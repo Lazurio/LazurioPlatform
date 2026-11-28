@@ -25,6 +25,7 @@ import {
   recoverAttempt,
   windowSince,
 } from "./meaning";
+import { serverWithModel } from "./meaning-pin";
 import { type MoveResult, moveKeepsDown, moveToPin, unitState } from "./move";
 import {
   brainPin,
@@ -39,7 +40,7 @@ import {
   type TakeoverResult,
   takeOverInterim,
 } from "./takeover";
-import { writeBrainUnits } from "./units";
+import { staleBrainUnits, writeBrainUnits } from "./units";
 import { convergeVault, recoverVaultJournal, type VaultResult } from "./vault";
 import { endStrayWriters } from "./writers";
 
@@ -136,6 +137,11 @@ export type SetupResult = Readonly<{
   /** gbrain's conversation archive, switched off where the brain runs the
    * pin (`./archive.ts`). */
   archive?: ArchiveResult;
+  /** Units an earlier release wrote, on a brain that runs the pin:
+   * `rewritten` to this release's shape and the server restarted,
+   * `waits-idle` until Buddy is idle, `failed` (the next run tries again).
+   * Absent where the units are this release's already. */
+  units?: "rewritten" | "waits-idle" | "failed";
   /** Search by meaning, where the brain runs the pin. */
   meaning?: MeaningResult;
   /** What the window of search by meaning this run ran reported
@@ -380,9 +386,18 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
     }
     case "outdated":
       return move(host, status.running as string);
-    case "running":
+    case "running": {
       if (pendingInstall) return install(host, status);
-      break;
+      const units = await refreshUnits(host);
+      if (units === "failed")
+        return Object.freeze({
+          server: "failed",
+          step: "units",
+          units,
+          status,
+        });
+      return finish(host, "running", units === null ? {} : { units });
+    }
     case "not-running":
       if (pendingInstall) return install(host, status);
       if (
@@ -401,6 +416,40 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
     }
   }
   return finish(host, status.state === "not-running" ? "started" : "running");
+}
+
+/** The units of a brain that runs the pin, brought to this release's shape
+ * (`brainUnitShapes` of `./units.ts`): a release that changes a unit (the
+ * model's batch limit, #1301) reaches a brain already on the pin only here,
+ * since a move rewrites the units only when the pin changes. Only while
+ * Buddy is idle, the server restarted and answering again; null where the
+ * units are this release's. A unit Lazurio did not write is never
+ * rewritten: the brain is `foreign` before this runs. */
+async function refreshUnits(
+  host: SetupHost,
+): Promise<"rewritten" | "waits-idle" | "failed" | null> {
+  const { paths } = host;
+  const state = await readBrainState(paths);
+  const release = state.release;
+  if (release?.commit !== brainPin.commit || release.source !== "lazurio")
+    return null;
+  const model = serverWithModel(state);
+  const stale = await staleBrainUnits(paths, release.command, model);
+  if (stale.length === 0) return null;
+  if (!(await (host.idle ?? (async () => false))())) return "waits-idle";
+  try {
+    await writeBrainUnits(paths, release.command, model);
+  } catch {
+    return "failed";
+  }
+  const command = { run: host.service, env: host.env };
+  if (!stale.includes(brainUnit))
+    return (await systemctl(command, "daemon-reload")) ? "rewritten" : "failed";
+  return (await systemctl(command, "daemon-reload")) &&
+    (await systemctl(command, "restart", brainUnit)) &&
+    (await answers(host))
+    ? "rewritten"
+    : "failed";
 }
 
 /** Lazurio's install of the pin, every step verified; resumable. The
@@ -517,7 +566,11 @@ export function keysAfterVault(
 async function finish(
   host: SetupHost,
   server: "installed" | "started" | "running" | "moved" | "held" | "waits-move",
-  extra: Readonly<{ takeover?: TakeoverResult; move?: MoveResult }> = {},
+  extra: Readonly<{
+    takeover?: TakeoverResult;
+    move?: MoveResult;
+    units?: NonNullable<SetupResult["units"]>;
+  }> = {},
 ): Promise<SetupResult> {
   const { paths } = host;
   const base = host.base ?? brainUrl;

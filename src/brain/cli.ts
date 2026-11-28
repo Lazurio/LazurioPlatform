@@ -45,6 +45,10 @@ brain setup [--json]
   filling gave up (then held): what it computed stays, nothing is brought
   back, and a later GBrain release tries it once more. restored:<why> only
   where a failed step brought the brain back from its copy.
+  Units an earlier release wrote, on a brain that runs the pin (units):
+  rewritten to this release's and the server restarted, only while Buddy
+  is idle (waits-idle until then); a unit Lazurio did not write is never
+  rewritten (server foreign).
   Exit status: 0 running the pin, 2 not here, waiting or held on the
   previous release, 1 not finished (a key not minted or an earlier one not
   revoked included) or stopped for a person.
@@ -171,6 +175,7 @@ const labelOf = (result: SetupResult) =>
     ),
     ...(result.takeover === undefined ? [] : [`takeover ${result.takeover}`]),
     ...(result.move === undefined ? [] : [`move ${result.move}`]),
+    ...(result.units === undefined ? [] : [`units ${result.units}`]),
     ...(result.vault === undefined ? [] : [`vault ${result.vault}`]),
     ...(result.archive === undefined ? [] : [`archive ${result.archive}`]),
     ...(result.meaning === undefined ? [] : [`meaning ${result.meaning}`]),
@@ -257,6 +262,7 @@ export async function runBrainCommand(
             keys: result.keys,
             takeover: result.takeover,
             move: result.move,
+            units: result.units,
             vault: result.vault,
             archive: result.archive,
             meaning: result.meaning,
