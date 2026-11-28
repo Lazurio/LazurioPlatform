@@ -581,18 +581,18 @@ const controlPlaneSkill: FolderSkill = {
       "The Control Plane is one page in your thread's right panel. You rewrite it whole with the tool `control_plane_publish` (`form` or `html`, `title`) of the `t3-code` server; when you do not see it, find it with `tool_search`. The panel shows the new version by itself, without a new row in the conversation. Only your thread has one.",
     ),
     t(
-      "Hlavní měřítko je, jak rychle a snadno uživatel rozhoduje. Stránka má ukázat, co se děje a co stojí na něm, a u každé položky přesnou větu k odpovědi a odkaz na podrobnosti.",
-      "The measure that counts is how quickly and easily the user decides. The page shows what is going on and what waits for them, and for every item the exact sentence to answer with and a link to the details.",
+      "Hlavní měřítko je, jak rychle a snadno uživatel rozhoduje. Control Plane má ukázat, co se děje a co stojí na něm; na co uživatel odpovídá, je položka formuláře s přesnou větou volby, a u každé položky je odkaz na podrobnosti.",
+      "The measure that counts is how quickly and easily the user decides. The Control Plane shows what is going on and what waits for them; what the user answers is a form item with the exact sentence of each option, and every item has a link to the details.",
     ),
     blank,
     t("**Obsah, v tomto pořadí:**", "**Content, in this order:**"),
     t(
-      "1. **Čeká na tebe:** rozhodnutí seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje. Pevný termín je jen datum, které určil uživatel nebo člověk mimo vaši práci. U každé položky: rozhodnutí jednou větou, termín, doporučení (nebo kdo ho dodá), věta k odpovědi a odkaz na místo, kde si přečte víc: vlákno T3 jako `t3-thread://…`, komentář na GitHubu nebo soubor.",
-      "1. **Waits for you:** decisions sorted by the nearest fixed deadline, then by the number of steps a decision unblocks. A fixed deadline is only a date set by the user or by a person outside your work. For every item: the decision in one sentence, the deadline, the recommendation (or who will give it), the sentence to answer with and a link to where they read more: a T3 thread as `t3-thread://…`, a comment on GitHub or a file.",
+      "1. **Čeká na tebe:** rozhodnutí seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje. Pevný termín je jen datum, které určil uživatel nebo člověk mimo vaši práci. Každá položka je rozhodnutí ve formuláři: rozhodnutí jednou větou, termín, doporučená volba (nebo kdo ji dodá), volby s přesnou větou (`sentence`) a odkaz na místo, kde si přečte víc: vlákno T3 jako `t3-thread://…`, komentář na GitHubu nebo soubor.",
+      "1. **Waits for you:** decisions sorted by the nearest fixed deadline, then by the number of steps a decision unblocks. A fixed deadline is only a date set by the user or by a person outside your work. Every item is a decision in the form: the decision in one sentence, the deadline, the recommended option (or who will give it), options with their exact sentence (`sentence`) and a link to where they read more: a T3 thread as `t3-thread://…`, a comment on GitHub or a file.",
     ),
     t(
-      "2. **Rozhodl jsem sám, pro informaci:** vratná rozhodnutí, která jsi udělal podle mandátu uživatele, každé s větou, kterou ho uživatel jednou odpovědí vrátí.",
-      "2. **I decided, for your information:** reversible decisions you made under the user's mandate, each with the sentence by which the user reverses it in one answer.",
+      "2. **Rozhodl jsem sám, pro informaci:** vratná rozhodnutí, která jsi udělal podle mandátu uživatele, každé jako vratné rozhodnutí formuláře, které uživatel ponechá, nebo jednou volbou vrátí.",
+      "2. **I decided, for your information:** reversible decisions you made under the user's mandate, each as a reversible item of the form that the user keeps or reverses with one choice.",
     ),
     t(
       "3. **Co běží, rizika, hotovo:** krátce, s odkazy. Žádné dlouhé texty; podrobnosti jsou za odkazem.",
