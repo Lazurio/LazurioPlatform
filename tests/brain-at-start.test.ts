@@ -323,6 +323,25 @@ describe("lazurio brain setup as the Launchpad's child", () => {
     });
   });
 
+  test("the rewrite of an earlier release's units is read, so the Launchpad repeats it while it waits", async () => {
+    const run: ToolRunner = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        server: "running",
+        units: "waits-idle",
+        status: { state: "running" },
+      }),
+      stderr: "",
+    });
+    const labels = await runBrainSetup({
+      executable: "/opt/lazurio",
+      run,
+      env: {},
+    });
+    expect(labels).toEqual({ server: "running", units: "waits-idle" });
+    expect(unitsWait(labels)).toBe(true);
+  });
+
   test("the archive's outcome is read, and one not off yet keeps the Launchpad running setup again", async () => {
     for (const [archive, waits] of [
       ["off", false],
