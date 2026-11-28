@@ -2,7 +2,12 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeDurableFile } from "../update/durable-file";
 import { unitMarker } from "../update/service-control";
-import { meaningConcurrency, meaningUnit, meaningUrl } from "./meaning-pin";
+import {
+  meaningBatchLimitMs,
+  meaningConcurrency,
+  meaningUnit,
+  meaningUrl,
+} from "./meaning-pin";
 import {
   type BrainPaths,
   brainPort,
@@ -34,6 +39,9 @@ export function renderBrainUnits(
     ? [
         `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
         `Environment=GBRAIN_EMBED_CONCURRENCY=${meaningConcurrency}`,
+        // The windows' drain runs in this server: its gateway, not the CLI's,
+        // must wait for a slow local model's batch (#1298).
+        `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
       ]
     : [];
   const after = meaning ? [`Wants=${meaningUnit}`, `After=${meaningUnit}`] : [];

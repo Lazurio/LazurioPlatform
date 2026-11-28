@@ -11,6 +11,7 @@ import {
   readBrainState,
   writeBrainState,
 } from "./keys";
+import { serverWithModel } from "./meaning-pin";
 import {
   type BrainPaths,
   brainPin,
@@ -281,7 +282,7 @@ class Move {
       await writeBrainUnits(
         host.paths,
         previous.command,
-        (await readBrainState(host.paths)).meaning !== undefined,
+        serverWithModel(await readBrainState(host.paths)),
       );
     } catch {
       return this.stayStopped("units");
@@ -340,7 +341,7 @@ class Move {
       await writeBrainUnits(
         host.paths,
         releaseCommand(host.paths, brainPin.commit),
-        this.state.meaning !== undefined,
+        serverWithModel(this.state),
       );
     } catch {
       return this.fallBack("units", true);
