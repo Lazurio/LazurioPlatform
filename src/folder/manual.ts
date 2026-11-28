@@ -627,26 +627,11 @@ function ownInstructionsPassage(
       ),
     ];
   const organization = ownInstructionsOfOrganization(preset);
-  // Only Buddy GEN4's folder renders them (root decision 0233's addendum of
-  // 2026-11-25); a person not yet converted has Buddy GEN3's layer, which
-  // does not, and a Work Environment has no Buddy at all.
-  const buddy =
-    machine?.entry?.buddyFolder !== undefined
-      ? t(
-          " Buddy je dostane spolu s tónem komunikace ve vlastní složce, v jejím `AGENTS.md`.",
-          " Buddy gets them, with the communication voice, in the `AGENTS.md` of Buddy's own folder.",
-        )
-      : organization
-        ? t("", "")
-        : t(
-            " Buddy v tomto Prostředí je zatím nedostává.",
-            " Buddy in this Environment does not get them yet.",
-          );
   return [
     heading,
     t(
-      `Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku \`AGENTS.md\` hned za tónem komunikace, takže je dostane agent, jehož harness čte \`AGENTS.md\`.${buddy.cs} Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.`,
-      `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
+      "Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku `AGENTS.md` hned za tónem komunikace, takže je dostane agent, jehož harness čte `AGENTS.md`; Buddy je nedostává. Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.",
+      "Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of `AGENTS.md`, right after the communication voice, so an agent whose harness reads `AGENTS.md` gets them; Buddy does not. No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.",
     ),
     t(
       '- **Řádek přidáš jen na slovo uživatele.** Když tě požádá, ať si zapamatuješ, jak s ním pracovat, navrhni mu nejdřív přesné znění řádku a po jeho souhlasu ho ulož: `lazurio folder instructions add "<řádek>"`. Celý text ukáže `lazurio folder instructions show`, nahradí ho `set` a odstraní `clear`. Sám od sebe tam nic nepřidávej.',
@@ -700,10 +685,6 @@ const brainRules: readonly Text[] = [
   t(
     "- **Co tam patří.** Co má vydržet, zapiš nástrojem `remember`: osobní poznámky a preference uživatele, dohody, rozhodnutí a co jsi slíbil. U práce Organizace jen krátký popis a odkaz na místo v Organizaci (plán, issue, pull request); její obsah, data a stav zůstávají v jejích repozitářích a aplikacích (0180, 0246).",
     "- **What belongs there.** What has to last, write with `remember`: the user's personal notes and preferences, agreements, decisions and what you promised. For an Organization's work only a short description and a link to its place in the Organization (a plan, an issue, a pull request); its content, data and state stay in its repositories and applications (0180, 0246).",
-  ),
-  t(
-    "- **Paměť nástroje je zápisník.** Paměť tvého nástroje (Claude Code, Codex) je pracovní zápisník, ne zdroj pravdy: jiný nástroj ani jiný agent ji nedostane. Rozhodnutí, dohodu, stálou preferenci, prioritu, slib a to, co čeká na uživatele, zapiš do Brainu ve stejném tahu, kdy vznikly; do paměti nástroje smíš uložit nejvýš odkaz na ně. Stálou preferenci zapisuj jako fakt s `entity` uživatele, jinak ji `recall` nenajde. Co v Brainu není, jiný agent neví.",
-    "- **Your tool's memory is a notebook.** The memory of your tool (Claude Code, Codex) is a working notebook, not the source of truth: another tool or another agent never gets it. Write a decision, an agreement, a lasting preference, a priority, a promise and what waits for the user into the Brain in the same turn they arise; into the tool's memory put at most a pointer to them. Write a lasting preference as a fact with the user as `entity`, or `recall` does not find it. What is not in the Brain, another agent does not know.",
   ),
   t(
     '- **Úpravy stránek.** Existující stránku měň přes `edit_page` (`expected_revision` a přesný `old_text` z `get_page` s `include_content: true`, `new_text` jako vlastní náhrada bez obalu); `put_page` jen pro novou stránku nebo přepis celé stránky vlastním textem. Text z jakéhokoli čtení může přijít obalený jako citace (`quoted: "transcript"`); obal není součást textu stránky, do zápisu ho nikdy nevkládej.',
