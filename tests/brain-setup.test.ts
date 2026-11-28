@@ -1026,6 +1026,73 @@ describe("units an earlier release wrote, on a brain that runs the pin", () => {
     expect(await readFile(join(paths.units, brainUnit), "utf8")).toBe(theirs);
   });
 
+  // Review of #1302: the files are written before systemd reloads them, so
+  // a reload or restart that failed, or a run that died after the write,
+  // left the next run nothing stale to see and the server on the old units.
+  for (const verb of ["daemon-reload", "restart"] as const)
+    test(`a ${verb} that fails is finished by the next run, though the files are current then`, async () => {
+      const { setupHost, paths, calls, failing } = await installed(true);
+      await putBack(paths, earlier(paths, "pinned+meaning"));
+      failing.add(verb);
+      const failed = await brainSetup(setupHost);
+      expect(failed).toMatchObject({
+        server: "failed",
+        step: "units",
+        units: "failed",
+      });
+      expect((await readBrainState(paths)).unitsRefresh).toBeDefined();
+      failing.delete(verb);
+      const before = restarts(calls);
+      const again = await brainSetup(setupHost);
+      expect(again).toMatchObject({ server: "running", units: "rewritten" });
+      expect(restarts(calls)).toBe(before + 1);
+      expect((await readBrainState(paths)).unitsRefresh).toBeUndefined();
+      expect(await readFile(join(paths.units, brainUnit), "utf8")).toContain(
+        "Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=600000",
+      );
+    });
+
+  test("a run that died after writing the units: the next run reloads and restarts", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    // As that run left it: this release's units on disk, the refresh owed.
+    await writeBrainState(paths, {
+      ...(await readBrainState(paths)),
+      unitsRefresh: { at: "2026-11-28T21:30:00.000Z" },
+    });
+    const before = restarts(calls);
+    const reloads = calls.filter((c) => c[2] === "daemon-reload").length;
+    expect(await brainSetup(setupHost)).toMatchObject({
+      server: "running",
+      units: "rewritten",
+    });
+    expect(restarts(calls)).toBe(before + 1);
+    expect(calls.filter((c) => c[2] === "daemon-reload").length).toBe(
+      reloads + 1,
+    );
+    expect((await readBrainState(paths)).unitsRefresh).toBeUndefined();
+  });
+
+  test("a stopped server with units of an earlier release starts on this release's", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    await putBack(paths, earlier(paths, "pinned+meaning"));
+    brain.up = false;
+    expect((await brainStatus(setupHost)).state).toBe("not-running");
+    const from = calls.length;
+    const result = await brainSetup(setupHost);
+    expect(result).toMatchObject({ server: "started", units: "rewritten" });
+    expect(await readFile(join(paths.units, brainUnit), "utf8")).toContain(
+      "Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=600000",
+    );
+    // Reloaded before the start, and no restart of a server that was down.
+    const run = calls.slice(from);
+    const reload = run.findIndex((c) => c[2] === "daemon-reload");
+    const start = run.findIndex((c) => c[2] === "start" && c[3] === brainUnit);
+    expect(reload).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(reload);
+    expect(run.filter((c) => c[2] === "restart")).toEqual([]);
+    expect(brain.up).toBe(true);
+  });
+
   test("without search by meaning nothing changes: those units are this release's already", async () => {
     const { setupHost, paths, calls } = await installed(false);
     const units = earlier(paths, "pinned");

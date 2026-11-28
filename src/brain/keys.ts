@@ -115,6 +115,12 @@ export type BrainState = Readonly<{
   /** The SHA-256 of the model's unit as Lazurio last wrote it: a unit of
    * that name is Lazurio's only if it is that or what it writes now. */
   meaningUnit?: string;
+  /** Units of an earlier release being brought to this release's
+   * (`refreshUnits` of `./setup.ts`): written before the units, removed
+   * once systemd reloaded them and the server runs on them, so a reload or
+   * restart that failed, or a run that died after the write, is finished by
+   * the next run. */
+  unitsRefresh?: Readonly<{ at: string }>;
   /** The last attempt to switch it on, while it is not on: `stopping` is
    * written before the server stops and `started` once the copy is whole;
    * a run that finds either recovers it first. `filling`: the model is on

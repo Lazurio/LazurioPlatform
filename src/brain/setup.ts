@@ -388,7 +388,7 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
       return move(host, status.running as string);
     case "running": {
       if (pendingInstall) return install(host, status);
-      const units = await refreshUnits(host);
+      const units = await refreshUnits(host, true);
       if (units === "failed")
         return Object.freeze({
           server: "failed",
@@ -398,14 +398,26 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
         });
       return finish(host, "running", units === null ? {} : { units });
     }
-    case "not-running":
+    case "not-running": {
       if (pendingInstall) return install(host, status);
+      // Units of an earlier release are brought up to date before the start,
+      // so the server starts on this release's (the stopped server needs no
+      // restart, and no idle Buddy).
+      const units = await refreshUnits(host, false);
+      if (units === "failed")
+        return Object.freeze({
+          server: "failed",
+          step: "units",
+          units,
+          status,
+        });
       if (
         !(await systemctl(command, "start", brainUnit)) ||
         !(await answers(host))
       )
         return failed("start", status);
-      break;
+      return finish(host, "started", units === null ? {} : { units });
+    }
     case "not-installed": {
       if (pendingInstall) return install(host, status);
       // A brain without a unit is someone's: never started without its
@@ -415,7 +427,8 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
       return install(host, status);
     }
   }
-  return finish(host, status.state === "not-running" ? "started" : "running");
+  // Every state above returns; this is only the shape the switch needs.
+  return finish(host, "running");
 }
 
 /** The units of a brain that runs the pin, brought to this release's shape
@@ -427,6 +440,7 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
  * rewritten: the brain is `foreign` before this runs. */
 async function refreshUnits(
   host: SetupHost,
+  serverRuns: boolean,
 ): Promise<"rewritten" | "waits-idle" | "failed" | null> {
   const { paths } = host;
   const state = await readBrainState(paths);
@@ -435,21 +449,34 @@ async function refreshUnits(
     return null;
   const model = serverWithModel(state);
   const stale = await staleBrainUnits(paths, release.command, model);
-  if (stale.length === 0) return null;
-  if (!(await (host.idle ?? (async () => false))())) return "waits-idle";
+  // A refresh an earlier run began (its reload or restart failed, or the run
+  // died after the write) is finished though the files are current already.
+  const owed = state.unitsRefresh !== undefined;
+  if (stale.length === 0 && !owed) return null;
+  // A running server restarts only while Buddy is idle; a stopped one is
+  // started on the new units by the caller.
+  if (serverRuns && !(await (host.idle ?? (async () => false))()))
+    return "waits-idle";
+  if (!owed)
+    await writeBrainState(paths, {
+      ...state,
+      unitsRefresh: { at: (host.now ?? (() => new Date()))().toISOString() },
+    });
   try {
     await writeBrainUnits(paths, release.command, model);
   } catch {
     return "failed";
   }
   const command = { run: host.service, env: host.env };
-  if (!stale.includes(brainUnit))
-    return (await systemctl(command, "daemon-reload")) ? "rewritten" : "failed";
-  return (await systemctl(command, "daemon-reload")) &&
-    (await systemctl(command, "restart", brainUnit)) &&
-    (await answers(host))
-    ? "rewritten"
-    : "failed";
+  if (!(await systemctl(command, "daemon-reload"))) return "failed";
+  if (
+    serverRuns &&
+    !((await systemctl(command, "restart", brainUnit)) && (await answers(host)))
+  )
+    return "failed";
+  const { unitsRefresh: _done, ...rest } = await readBrainState(paths);
+  await writeBrainState(paths, rest);
+  return "rewritten";
 }
 
 /** Lazurio's install of the pin, every step verified; resumable. The
