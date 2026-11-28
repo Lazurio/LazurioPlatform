@@ -40,6 +40,7 @@ import {
   interimRefreshTimer,
   interimServerUnit,
 } from "./fixtures/brain-interim-units";
+import released from "./fixtures/brain-units-released.json";
 import { userManager, userRuntime } from "./fixtures/user-manager";
 
 // The interim installer's brain taken over in place and moved to the pin
@@ -845,6 +846,71 @@ describe("the check before a takeover tells what a consented run would meet", ()
         attempt,
       );
     });
+
+  // The path of #1298's Environment on the update to 0.1.31: Lazurio's own
+  // brain on the earlier pin, its units exactly as v0.1.30 wrote them with
+  // the model (tests/fixtures/brain-units-released.json), the filling given
+  // up there. Only an update from an earlier release takes this path, so
+  // it is set up here from that release's units, not from this one's.
+  test("Lazurio's brain on an earlier pin, units as v0.1.30 wrote them, a filling given up: moved, the units this release's with the model and the limit", async () => {
+    const s = await stand({ consent: true, tagged: {} });
+    const earlierCommit = "f4f6a8ce5c1a2b3c4d5e6f708192a3b4c5d6e7f8";
+    const earlierCommand = releaseCommand(s.paths, earlierCommit);
+    await mkdir(dirname(earlierCommand), { recursive: true });
+    await writeFile(earlierCommand, "#!/bin/sh\n", { mode: 0o755 });
+    const shape = (
+      released as readonly {
+        releases: readonly string[];
+        units: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      }[]
+    )[0];
+    expect(shape?.releases).toContain("v0.1.30");
+    for (const [name, raw] of Object.entries(
+      shape?.units["pinned+meaning"] ?? {},
+    ))
+      await writeFile(
+        join(s.paths.units, name),
+        raw.replaceAll("{{command}}", earlierCommand),
+      );
+    const attempt = {
+      result: "restored",
+      reason: "embed-stalled",
+      windows: 4,
+      stalled: 2,
+      remaining: 385,
+    } as const;
+    await writeBrainState(s.paths, {
+      release: {
+        commit: earlierCommit,
+        version: "0.60.733.0-lazurio.3",
+        command: earlierCommand,
+        source: "lazurio",
+      },
+      meaningAttempt: {
+        provider: meaningPin.provider,
+        at: "2026-11-28T12:47:14.000Z",
+        backup: ".gbrain.bak-meaning-20261128T124714Z",
+        ...attempt,
+      },
+      meaningFacts: { plane: "2026-11-28T12:47:14.000Z" },
+    } as never);
+    s.systemd.running = "0.60.733.0-lazurio.3";
+    const status = await brainStatus(withoutConsent(s.host));
+    expect(status.state).toBe("outdated");
+    const result = await brainSetup(withoutConsent(s.host));
+    expect(result).toMatchObject({ server: "moved", move: "moved" });
+    const unit = await unitText(s.paths);
+    expect(unit).toContain(s.pinCommand);
+    expect(unit).toContain(
+      `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
+    );
+    expect(unit).toContain(
+      `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
+    );
+    expect((await readBrainState(s.paths)).meaningAttempt).toMatchObject(
+      attempt,
+    );
+  });
 
   test("the server runs with the model where search by meaning is on or a filling ran windows, not where the copy came back", () => {
     const attempt = (fields: Record<string, unknown>) =>

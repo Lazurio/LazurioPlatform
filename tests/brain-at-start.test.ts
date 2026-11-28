@@ -12,6 +12,7 @@ import {
   lostRunsInARow,
   moveWaits,
   runBrainSetup,
+  unitsWait,
 } from "../src/brain/at-start";
 import { brainPaths } from "../src/brain/pin";
 import type { CustomServerInput } from "../src/integrations/custom-server";
@@ -92,6 +93,20 @@ describe("setup at the Launchpad's start and once more when Machines mark the ha
   // #1298: a release that brings a new pin moves the brain only while Buddy
   // is idle; a start where Buddy worked moved it only at the next start, and
   // search by meaning (which runs only on the pin) waited with it.
+  test("units of an earlier release waiting for Buddy to be idle: setup runs again after the pause until they are rewritten", async () => {
+    const waiting = { server: "running", units: "waits-idle" };
+    const { state, input } = world([
+      waiting,
+      { server: "running", units: "rewritten" },
+    ]);
+    expect(await brainSetupAtStart(input)).toEqual({
+      server: "running",
+      units: "rewritten",
+    });
+    expect(state.runs).toBe(2);
+    expect(unitsWait({ server: "running", units: "rewritten" })).toBe(false);
+  });
+
   test("a move to the pin waiting for Buddy to be idle: setup runs again after the pause, then the windows go on", async () => {
     const waiting = { server: "waits-move", move: "waits-idle" };
     const { state, input } = world([
@@ -306,6 +321,25 @@ describe("lazurio brain setup as the Launchpad's child", () => {
       meaning: "waits:filling",
       meaningWindow: "exit 11, stop time_budget, embedded 8, remaining 377",
     });
+  });
+
+  test("the rewrite of an earlier release's units is read, so the Launchpad repeats it while it waits", async () => {
+    const run: ToolRunner = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        server: "running",
+        units: "waits-idle",
+        status: { state: "running" },
+      }),
+      stderr: "",
+    });
+    const labels = await runBrainSetup({
+      executable: "/opt/lazurio",
+      run,
+      env: {},
+    });
+    expect(labels).toEqual({ server: "running", units: "waits-idle" });
+    expect(unitsWait(labels)).toBe(true);
   });
 
   test("the archive's outcome is read, and one not off yet keeps the Launchpad running setup again", async () => {

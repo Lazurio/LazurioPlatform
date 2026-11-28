@@ -30,6 +30,8 @@ export type BrainSetupLabels = Readonly<{
   meaning?: string;
   /** What this run's window of search by meaning reported, counts only. */
   meaningWindow?: string;
+  /** Units an earlier release wrote: rewritten, or waiting (`./setup.ts`). */
+  units?: string;
 }>;
 
 /** Whether gbrain's conversation archive is not off yet and another run
@@ -53,6 +55,13 @@ export const folderWaits = (labels: BrainSetupLabels | null) =>
  * here: the next start tries it. */
 export const moveWaits = (labels: BrainSetupLabels | null) =>
   labels?.move === "waits-idle";
+
+/** Whether units an earlier release wrote wait to be rewritten (Buddy was
+ * working, or the rewrite failed): another run after the pause, so a
+ * release that changes a unit reaches a brain already on the pin within
+ * this start. */
+export const unitsWait = (labels: BrainSetupLabels | null) =>
+  labels?.units === "waits-idle" || labels?.units === "failed";
 
 /** How long the Launchpad lets one setup run: longer than its longest
  * supported step, a move or one window of search by meaning (gbrain's
@@ -157,7 +166,8 @@ export async function brainSetupAtStart(
           meaningWaits(labels) ||
           archiveWaits(labels) ||
           folderWaits(labels) ||
-          moveWaits(labels);
+          moveWaits(labels) ||
+          unitsWait(labels);
       if (!waiting) break;
       input.report?.(labels);
     }
@@ -220,6 +230,7 @@ export async function runBrainSetup(
       ...label("archive"),
       ...label("meaning"),
       ...label("meaningWindow"),
+      ...label("units"),
     });
   } catch {
     return null;

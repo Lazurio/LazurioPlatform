@@ -16318,6 +16318,19 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
         chunks installed and left, never a page) is kept in the attempt and
         printed by `lazurio brain setup` as `meaningWindow`, so the
         Launchpad's journal has it for each run.
+      - **The server gets the model's batch limit** (#1301): the windows'
+        drain runs in the server, whose gateway read gbrain's 60 s default,
+        not the limit Lazurio gave the CLI. A move keeps the model for a
+        brain still filling or whose filling gave up, and the Launchpad
+        repeats a move that waits for Buddy to be idle.
+      - **Units of every earlier release stay Lazurio's.** The canary of
+        v0.1.31-rc.2 found a brain foreign after the update, because only
+        this release's exact units were recognized. Every shape Lazurio has
+        written is recognized byte for byte (`brainUnitShapes`), anything
+        else stays foreign, and units of an earlier shape on a brain already
+        on the pin are rewritten while Buddy is idle, the server restarted.
+        A test holds the units of every release (rendered from the tags) and
+        fails when a unit changes until the release is added.
     - **Without the model.** gbrain falls back to words.
       `lazurio brain status` says so, and doctor warns with
       `brain-keyword-only`.
