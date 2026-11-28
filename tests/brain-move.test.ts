@@ -13,7 +13,12 @@ import { dirname, join } from "node:path";
 import type { BrainHttp } from "../src/brain/admin";
 import { brainStatusText, runBrainCommand } from "../src/brain/cli";
 import { readBrainState, writeBrainState } from "../src/brain/keys";
-import { meaningPin } from "../src/brain/meaning-pin";
+import {
+  meaningBatchLimitMs,
+  meaningPin,
+  meaningUrl,
+  serverWithModel,
+} from "../src/brain/meaning-pin";
 import {
   brainPaths,
   brainPin,
@@ -803,6 +808,67 @@ describe("the check before a takeover tells what a consented run would meet", ()
     });
     expect((await readBrainState(s.paths)).move?.result).toBe("done");
     expect((await readBrainState(s.paths)).meaning).toBeUndefined();
+  });
+
+  // #1298: a brain whose filling ran windows has the model enabled and its
+  // server ran with it. A move that wrote the units by `meaning` alone took
+  // the model away, so the retry on the new pin could compute nothing.
+  for (const [label, attempt] of [
+    [
+      "a filling that gave up after windows",
+      { result: "restored", reason: "embed-stalled", windows: 4, stalled: 2 },
+    ],
+    ["a filling under way", { result: "filling", windows: 3, stalled: 0 }],
+  ] as const)
+    test(`${label} keeps the model for the server through the move`, async () => {
+      const s = await stand({ consent: true, tagged: {} });
+      await writeBrainState(s.paths, {
+        meaningAttempt: {
+          provider: meaningPin.provider,
+          at: "2026-11-28T12:47:14.000Z",
+          backup: ".gbrain.bak-meaning-20261128T124714Z",
+          ...attempt,
+        },
+      } as never);
+      expect(await brainSetup(s.host)).toMatchObject({
+        takeover: "taken-over",
+      });
+      expect((await readBrainState(s.paths)).move?.result).toBe("done");
+      const unit = await unitText(s.paths);
+      expect(unit).toContain(
+        `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
+      );
+      expect(unit).toContain(
+        `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
+      );
+      expect((await readBrainState(s.paths)).meaningAttempt).toMatchObject(
+        attempt,
+      );
+    });
+
+  test("the server runs with the model where search by meaning is on or a filling ran windows, not where the copy came back", () => {
+    const attempt = (fields: Record<string, unknown>) =>
+      ({
+        meaningAttempt: {
+          provider: meaningPin.provider,
+          at: "2026-11-28T12:47:14.000Z",
+          ...fields,
+        },
+      }) as never;
+    expect(
+      serverWithModel({
+        meaning: { provider: meaningPin.provider, dimensions: 1024, at: "x" },
+      }),
+    ).toBe(true);
+    expect(serverWithModel(attempt({ result: "filling" }))).toBe(true);
+    expect(serverWithModel(attempt({ result: "restored", windows: 4 }))).toBe(
+      true,
+    );
+    expect(
+      serverWithModel(attempt({ result: "restored", reason: "enable" })),
+    ).toBe(false);
+    expect(serverWithModel(attempt({ result: "stopping" }))).toBe(false);
+    expect(serverWithModel({})).toBe(false);
   });
 
   test("an attempt for another model is not this one's: nothing is named", async () => {

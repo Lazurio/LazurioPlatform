@@ -442,6 +442,12 @@ describe("switching search by meaning on", () => {
     expect(await unit(paths, brainUnit)).toContain(
       "Environment=GBRAIN_EMBED_CONCURRENCY=2",
     );
+    // The windows' drain runs in the server: its own gateway waits for a slow
+    // model's batch as long as the CLI's (#1298, verification 1b: at gbrain's
+    // 60 s the server abandoned most batches of a slow model).
+    expect(await unit(paths, brainUnit)).toContain(
+      `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
+    );
     // A brain created without embeddings has bge-m3's width (1024): enabled
     // with the server stopped, then every vector computed after the server
     // started again (gbrain hands the drain to it, `writer_embed_stale`).

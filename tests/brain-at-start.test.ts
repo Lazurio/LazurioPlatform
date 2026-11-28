@@ -10,6 +10,7 @@ import {
   brainSetupAtStart,
   convergeBrainServer,
   lostRunsInARow,
+  moveWaits,
   runBrainSetup,
 } from "../src/brain/at-start";
 import { brainPaths } from "../src/brain/pin";
@@ -86,6 +87,31 @@ describe("setup at the Launchpad's start and once more when Machines mark the ha
     expect(await brainSetupAtStart(stopped)).toEqual(filling);
     expect(stopping.state.runs).toBe(1);
     close.abort();
+  });
+
+  // #1298: a release that brings a new pin moves the brain only while Buddy
+  // is idle; a start where Buddy worked moved it only at the next start, and
+  // search by meaning (which runs only on the pin) waited with it.
+  test("a move to the pin waiting for Buddy to be idle: setup runs again after the pause, then the windows go on", async () => {
+    const waiting = { server: "waits-move", move: "waits-idle" };
+    const { state, input } = world([
+      waiting,
+      waiting,
+      { server: "moved", move: "moved", meaning: "waits:filling" },
+      { server: "running", meaning: "on" },
+    ]);
+    expect(await brainSetupAtStart(input)).toEqual({
+      server: "running",
+      meaning: "on",
+    });
+    expect(state.runs).toBe(4);
+    expect(moveWaits(waiting)).toBe(true);
+    // A move waiting for anything else is the next start's.
+    const install = { server: "waits-move", move: "waits:install" };
+    expect(moveWaits(install)).toBe(false);
+    const other = world([install, waiting]);
+    expect(await brainSetupAtStart(other.input)).toEqual(install);
+    expect(other.state.runs).toBe(1);
   });
 
   test("another setup holding the lock while windows are left: the next run comes as well", async () => {
