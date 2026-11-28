@@ -577,12 +577,12 @@ const controlPlaneSkill: FolderSkill = {
   title: t("Control Plane", "Control Plane"),
   body: [
     t(
-      "Control Plane je jedna stránka v pravém panelu tvého vlákna. Přepisuješ ji celou nástrojem `control_plane_publish` (`html`, `title`, volitelně `answers`) ze serveru `t3-code`; když ho nevidíš, najdi ho přes `tool_search`. Panel novou verzi ukáže sám, bez nového řádku v rozhovoru. Má ji jen tvoje vlákno.",
-      "The Control Plane is one page in your thread's right panel. You rewrite it whole with the tool `control_plane_publish` (`html`, `title`, optionally `answers`) of the `t3-code` server; when you do not see it, find it with `tool_search`. The panel shows the new version by itself, without a new row in the conversation. Only your thread has one.",
+      "Control Plane je jedna stránka v pravém panelu tvého vlákna. Přepisuješ ji celou nástrojem `control_plane_publish` (`html`, `title`) ze serveru `t3-code`; když ho nevidíš, najdi ho přes `tool_search`. Panel novou verzi ukáže sám, bez nového řádku v rozhovoru. Má ji jen tvoje vlákno.",
+      "The Control Plane is one page in your thread's right panel. You rewrite it whole with the tool `control_plane_publish` (`html`, `title`) of the `t3-code` server; when you do not see it, find it with `tool_search`. The panel shows the new version by itself, without a new row in the conversation. Only your thread has one.",
     ),
     t(
-      "Hlavní měřítko je, jak rychle a snadno uživatel rozhoduje. Stránka má ukázat, co se děje a co stojí na něm, a dát mu jedním klepnutím odpověď a odkaz na podrobnosti.",
-      "The measure that counts is how quickly and easily the user decides. The page shows what is going on and what waits for them, and gives them an answer in one tap and a link to the details.",
+      "Hlavní měřítko je, jak rychle a snadno uživatel rozhoduje. Stránka má ukázat, co se děje a co stojí na něm, a u každé položky přesnou větu k odpovědi a odkaz na podrobnosti.",
+      "The measure that counts is how quickly and easily the user decides. The page shows what is going on and what waits for them, and for every item the exact sentence to answer with and a link to the details.",
     ),
     blank,
     t("**Obsah, v tomto pořadí:**", "**Content, in this order:**"),
@@ -609,8 +609,8 @@ const controlPlaneSkill: FolderSkill = {
       "- **The sentence to answer with** is exactly what the user sends: short, unambiguous and clear without the page. The page sends and approves nothing; the answer is always the user's turn in the thread.",
     ),
     t(
-      "- **Odpovědi jako tlačítka aplikace:** věty k odpovědi z oddílu 1 a věty k vrácení z oddílu 2 předej v `answers` nástroje `control_plane_publish`, každou jako `{ label, sentence }`: `label` je krátký popisek tlačítka, ze kterého je poznat položka (třeba „Lumbio: ano“, nejvýš 80 znaků), `sentence` je přesná věta (nejvýš 2 KiB), celkem nejvýš 12 odpovědí v pořadí fronty. Aplikace z nich pod hlavičkou okna vykreslí vlastní tlačítka označená „Návrh z Control Plane“; klik vloží větu do pole chatu a odešle ji uživatel sám. Nová věta nahradí tu, kterou Control Plane vložil předtím, dokud ji uživatel neupravil, a dokud v poli zůstává nedotčená, aplikace ukazuje, odkud je. Stránka sama tlačítka k odpovědi nemá: do aplikace nic poslat nemůže. Každou větu napiš ve stránce viditelně u její položky, ať ji uživatel přečte i bez tlačítka; položkám nad limit dvanácti odpovědí zůstane jen ta viditelná věta.",
-      "- **Answers as the app's buttons:** pass the sentences to answer with from section 1 and the sentences to reverse with from section 2 in `answers` of `control_plane_publish`, each as `{ label, sentence }`: `label` is the button's short label that tells the item (such as \"Lumbio: yes\", at most 80 characters), `sentence` the exact sentence (at most 2 KiB), at most 12 answers in the queue's order. The app draws them under the window's header as its own buttons marked \"Proposal from the Control Plane\"; a click puts the sentence into the chat field and the user sends it. A new sentence replaces the one the Control Plane put there before, as long as the user has not edited it, and while it stands there untouched the app shows where it came from. The page itself has no buttons that answer: it cannot send anything to the app. Write every sentence visibly beside its item on the page, so the user reads it without the button too; items beyond the limit of twelve answers keep only that visible sentence.",
+      "- **Bez tlačítek odpovědí:** nástroj `answers` nepřijme a aplikace tlačítka odpovědí nemá. Každou větu napiš ve stránce viditelně u její položky; uživatel ji napíše nebo zkopíruje do chatu sám.",
+      "- **No answer buttons:** the tool does not accept `answers` and the app has no answer buttons. Write every sentence visibly beside its item on the page; the user types or copies it into the chat.",
     ),
     t(
       "- **Zařazení:** když položku poprvé ukážeš, zapiš do Brainu k rozhodnutí, kdy jsi ho zařadil.",
