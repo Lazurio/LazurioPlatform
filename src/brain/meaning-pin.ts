@@ -47,6 +47,15 @@ export const meaningPort = 3132;
 /** Embedding requests gbrain sends the local model at once (its default of
  * 20 times out on 4 vCPU). */
 export const meaningConcurrency = 2;
+/** How long one batch to the local model may take. gbrain's default (60 s)
+ * is for a provider across a network; a batch of 32 texts on a fully loaded
+ * Environment of 4 vCPU needs longer, and an abandoned batch is computed
+ * again (verified 2026-11-20: 192 batches abandoned, the step failed). It
+ * goes to gbrain's CLI and to the server: a window's drain runs in the
+ * server (`writer_embed_stale`), whose gateway reads the limit from its own
+ * environment, so a limit given only to the CLI left the server at 60 s and
+ * a slow model's batches were abandoned there (#1298, verification 1b). */
+export const meaningBatchLimitMs = 10 * 60_000;
 export const meaningUrl = `http://127.0.0.1:${meaningPort}`;
 export const meaningUnit = "lazurio-gbrain-meaning.service";
 
@@ -73,6 +82,26 @@ export function retriesFilling(
     attempt.windows !== undefined &&
     version !== undefined &&
     attempt.heldOn !== version
+  );
+}
+
+/** Whether the brain's server runs with the local model, so units written
+ * for it (a move to the pin, its way back) keep the model's environment:
+ * search by meaning is on, or a filling of this model is under way or gave
+ * up after windows (the switch enabled the model in the brain and wrote the
+ * units with it; a later release retries it, `retriesFilling`). A brain
+ * brought back from its copy (`restored` before any window) has no model.
+ * Before #1298 a move looked at `meaning` only, so a brain still filling was
+ * moved without the model and every window after it failed. */
+export function serverWithModel(
+  state: Pick<BrainState, "meaning" | "meaningAttempt">,
+): boolean {
+  if (state.meaning !== undefined) return true;
+  const attempt = state.meaningAttempt;
+  return (
+    attempt?.provider === meaningPin.provider &&
+    (attempt.result === "filling" ||
+      (attempt.result === "restored" && attempt.windows !== undefined))
   );
 }
 

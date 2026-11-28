@@ -15,6 +15,7 @@ import { writeDurableFile } from "../update/durable-file";
 import { systemctl, unitMarker } from "../update/service-control";
 import { type BrainState, readBrainState, writeBrainState } from "./keys";
 import {
+  meaningBatchLimitMs,
   meaningConcurrency,
   meaningPaths,
   meaningPin,
@@ -328,11 +329,7 @@ export const meaningWindowMs = 3 * 60_000;
  * chunks left after four windows (Lazurio/LazurioPlatform#1298). Four
  * chunks take under a minute there, so every window keeps something. */
 export const meaningInstallEvery = 4;
-/** How long one batch to the local model may take. gbrain's default (60 s)
- * is for a provider across a network; a batch of 32 texts on a fully loaded
- * Environment of 4 vCPU needs longer, and an abandoned batch is computed
- * again (verified 2026-11-20: 192 batches abandoned, the step failed). */
-export const meaningBatchLimitMs = 10 * 60_000;
+export { meaningBatchLimitMs };
 /** The limit of one window's process: its budget, a batch begun just before
  * it, and the rest; a run that reaches it ends gbrain's process group. */
 export const meaningEmbedLimitMs =
