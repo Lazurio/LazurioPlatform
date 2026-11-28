@@ -577,8 +577,8 @@ const controlPlaneSkill: FolderSkill = {
   title: t("Control Plane", "Control Plane"),
   body: [
     t(
-      "Control Plane je jedna stránka v pravém panelu tvého vlákna. Přepisuješ ji celou nástrojem `control_plane_publish` (`html`, `title`) ze serveru `t3-code`; když ho nevidíš, najdi ho přes `tool_search`. Panel novou verzi ukáže sám, bez nového řádku v rozhovoru. Má ji jen tvoje vlákno.",
-      "The Control Plane is one page in your thread's right panel. You rewrite it whole with the tool `control_plane_publish` (`html`, `title`) of the `t3-code` server; when you do not see it, find it with `tool_search`. The panel shows the new version by itself, without a new row in the conversation. Only your thread has one.",
+      "Control Plane je jedna stránka v pravém panelu tvého vlákna. Přepisuješ ji celou nástrojem `control_plane_publish` (`form` nebo `html`, `title`) ze serveru `t3-code`; když ho nevidíš, najdi ho přes `tool_search`. Panel novou verzi ukáže sám, bez nového řádku v rozhovoru. Má ji jen tvoje vlákno.",
+      "The Control Plane is one page in your thread's right panel. You rewrite it whole with the tool `control_plane_publish` (`form` or `html`, `title`) of the `t3-code` server; when you do not see it, find it with `tool_search`. The panel shows the new version by itself, without a new row in the conversation. Only your thread has one.",
     ),
     t(
       "Hlavní měřítko je, jak rychle a snadno uživatel rozhoduje. Stránka má ukázat, co se děje a co stojí na něm, a u každé položky přesnou větu k odpovědi a odkaz na podrobnosti.",
@@ -605,12 +605,12 @@ const controlPlaneSkill: FolderSkill = {
     blank,
     t("**Odpověď a zápis:**", "**The answer and its record:**"),
     t(
-      "- **Věta k odpovědi** je přesně to, co uživatel pošle: krátká, jednoznačná a pochopitelná i bez stránky. Stránka nic neodesílá ani neschvaluje; odpověď je vždy tah uživatele ve vlákně.",
-      "- **The sentence to answer with** is exactly what the user sends: short, unambiguous and clear without the page. The page sends and approves nothing; the answer is always the user's turn in the thread.",
+      "- **Věta k odpovědi** (u volby formuláře její `sentence`) je přesně to, co odpověď ponese: krátká, jednoznačná a pochopitelná i bez Control Plane. Formulář ani stránka nic neodesílají bez kliku uživatele na „Potvrdit“; odpověď je vždy jeho tah.",
+      '- **The sentence to answer with** (for a form option its `sentence`) is exactly what the answer carries: short, unambiguous and clear without the Control Plane. Neither the form nor the page sends anything without the user\'s click on "Potvrdit"; the answer is always their turn.',
     ),
     t(
-      "- **Bez tlačítek odpovědí:** nástroj `answers` nepřijme a aplikace tlačítka odpovědí nemá. Každou větu napiš ve stránce viditelně u její položky; uživatel ji napíše nebo zkopíruje do chatu sám.",
-      "- **No answer buttons:** the tool does not accept `answers` and the app has no answer buttons. Write every sentence visibly beside its item on the page; the user types or copies it into the chat.",
+      "- **Odpověď jen formulářem:** položky, na které uživatel odpovídá (rozhodnutí, výběr, text, vratné rozhodnutí), zveřejni jako formulář: `control_plane_publish` s `form` podle schématu jeho parametru. Uživatel je vyplní, uvidí „Co se odešle“ a jedním „Potvrdit“ je pošle jako jednu zprávu do tvého vlákna. Nástroj `answers` nepřijme a aplikace tlačítka odpovědí nemá. Stránku (`html`) používej nejvýš jako přehled bez vět k odpovědi.",
+      '- **Answers only in the form:** publish the items the user answers (decisions, choices, text, reversible decisions) as a form: `control_plane_publish` with `form`, by the schema of that parameter. The user fills it in, sees "Co se odešle" and sends it with one "Potvrdit" as one message to your thread. The tool does not accept `answers` and the app has no answer buttons. Use the page (`html`) at most as an overview without sentences to answer with.',
     ),
     t(
       "- **Zařazení:** když položku poprvé ukážeš, zapiš do Brainu k rozhodnutí, kdy jsi ho zařadil.",
