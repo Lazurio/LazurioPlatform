@@ -881,9 +881,15 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
     "kdo (uživatel), kdy (čas jeho tahu) a jeho přesnou větu",
   );
   expect(cs).toContain("kdy jsi ho zařadil");
-  expect(cs).toContain("Stránka nic neodesílá ani neschvaluje");
-  expect(cs).toContain("předej v `answers` nástroje `control_plane_publish`");
-  expect(cs).toContain("Stránka sama tlačítka k odpovědi nemá");
+  expect(cs).toContain(
+    "Formulář ani stránka nic neodesílají bez kliku uživatele",
+  );
+  expect(cs).toContain(
+    "zveřejni jako formulář: `control_plane_publish` s `form`",
+  );
+  expect(cs).not.toContain("Návrh z Control Plane");
+  expect(cs).toContain("formulář je ukáže jen jako informaci");
+  expect(cs).toContain("dej do `copy` jako text");
   expect(cs).not.toContain("postMessage");
   expect(cs).toContain("a jen pokud k ní máš přístup");
   expect(cs).toContain("Nic z toho nepočítej ani neodhaduj sám");
