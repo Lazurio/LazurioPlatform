@@ -108,8 +108,8 @@ const lazurio: readonly Text[] = [
   blank,
   t("## Model v jedné větě", "## The model in one sentence"),
   t(
-    "> Owner vlastní Environment jako jednu runtime, bezpečnostní a recovery hranici. Dlouhodobě na něm může žít Rezident, Agenti na něm dočasně vykonávají práci a Lazurio distribuuje a koordinuje, aniž by stálo mezi Ownerem a jeho prostředím.",
-    "> An Owner owns an Environment as one runtime, security and recovery boundary. A Resident may live on it long-term, Agents execute work on it temporarily, and Lazurio distributes and coordinates without standing between the Owner and their environment.",
+    "> Owner vlastní Environment jako jednu runtime, bezpečnostní a recovery hranici. Agenti na něm dočasně vykonávají práci a Lazurio distribuuje a koordinuje, aniž by stálo mezi Ownerem a jeho prostředím.",
+    "> An Owner owns an Environment as one runtime, security and recovery boundary. Agents execute work on it temporarily, and Lazurio distributes and coordinates without standing between the Owner and their environment.",
   ),
   blank,
   same("```text"),
@@ -117,10 +117,6 @@ const lazurio: readonly Text[] = [
   t(
     "└── Environment             jedna bezpečnostní hranice",
     "└── Environment             one security boundary",
-  ),
-  t(
-    "    ├── Rezident (volitelný) dlouhodobá identita a mandát",
-    "    ├── Resident (optional) long-lived identity and mandate",
   ),
   t(
     "    └── relace Agentů       dočasní vykonavatelé práce",
@@ -164,8 +160,8 @@ const lazurio: readonly Text[] = [
     "- **Process over mechanism.** Where no mechanism can enforce a boundary, the boundary still stands: process and the moral contract hold it. An Agent keeps it, admits uncertainty and does not continue without the needed authority. Conversely, what a mechanism can guarantee (a script, a skill, a doctor gate) is not left to prose; prose only points to the mechanism.",
   ),
   t(
-    "- **Plný přístup uvnitř Environmentu.** Agent tu pracuje bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je Environment (decision 0172). Kdo potřebuje užší práva, dostane samostatný Environment. Plný přístup je schopnost, ne souhlas: Publikace, zápisy do napojených aplikací, Personalspace a oddělení Organizací platí dál. Oprávnění harnessu nastavuje uživatel; sandbox Rezidenta (Buddyho) zůstává.",
-    "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions; the Resident's (Buddy's) sandbox stays.",
+    "- **Plný přístup uvnitř Environmentu.** Agent tu pracuje bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je Environment (decision 0172). Kdo potřebuje užší práva, dostane samostatný Environment. Plný přístup je schopnost, ne souhlas: Publikace, zápisy do napojených aplikací, Personalspace a oddělení Organizací platí dál. Oprávnění harnessu nastavuje uživatel.",
+    "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions.",
   ),
   blank,
   t("## Kdo rozhoduje o přístupu", "## Who decides access"),
@@ -227,8 +223,8 @@ const lazurio: readonly Text[] = [
     "| Personal conversation with a Buddy | the user's Personal Environment; in Buddy GEN4 Buddy's thread in his window in Lazurio |",
   ),
   t(
-    "| Dlouhodobé znalosti Rezidenta | GBrain |",
-    "| Long-term knowledge of a Resident | GBrain |",
+    "| Dlouhodobé znalosti v Osobním Prostředí | GBrain |",
+    "| Long-term knowledge in the Personal Environment | GBrain |",
   ),
   t(
     "| Software, dokumentace a review | GitHub |",
@@ -1042,8 +1038,8 @@ function workingHere(
     ),
     blank,
     t(
-      "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici, kdo je Rezident a jaký má mandát, který Agent práci vykonává a komu se výsledek připíše, který provider vynucuje přístup, kde bude trvalý výsledek a kde paměť, jestli Rezident funguje dál, když Lazurio není dostupné, a jaký konkrétní problém nový mechanismus řeší. Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
-      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, who is the Resident and with what mandate, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Resident keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
+      "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici, který Agent práci vykonává a komu se výsledek připíše, který provider vynucuje přístup, kde bude trvalý výsledek a kde paměť, jestli Environment funguje dál, když Lazurio není dostupné, a jaký konkrétní problém nový mechanismus řeší. Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
+      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Environment keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
     ),
     blank,
     t(
@@ -1396,8 +1392,8 @@ const roles: readonly Text[] = [
   blank,
   same("## Buddy"),
   t(
-    "Důvěryhodný osobní zástupce uživatele, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy je Rezident: dlouhodobá identita s kontinuitou, pamětí a mandátem. Rezident a Agent jsou různé identity a nikdy se neslučují.",
-    "A user's trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is a Resident: a long-lived identity with continuity, memory and mandate. Resident and Agent are different identities and never merge.",
+    "Důvěryhodný osobní zástupce uživatele, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy není Task Agent ani bot (decision 0180).",
+    "A user's trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is not a Task Agent or a bot (decision 0180).",
   ),
   blank,
   t(
@@ -1543,10 +1539,6 @@ const glossary: readonly Text[] = [
   t(
     "| Buddy | Osobní zástupce uživatele s trvalými, scoped a odvolatelnými mandáty (decision 0089). Má ho každý uživatel v Osobním Prostředí. V Buddy GEN4 je to vlákno v okně v Lazuriu toho Prostředí (postavička vpravo dole), v projektu Buddy téhož T3 Code jako Chat, se složkou `~/Buddy`; znak na postavičce: bez znaku klid, „?“ čekající otázka, tečka odpověděl, „!“ selhání, šedá s přeškrtnutým odznakem teď není k zastižení. Používá nástroje a zdroj AI Prostředí, bez vlastního přihlášení a Telegramu; jméno a oslovení v Nastavení → Buddy. Lidé se převádějí postupně; nepřevedené Prostředí má do převodu předchozího Buddyho. |",
     "| Buddy | A user's personal representative with standing, scoped, revocable mandates (decision 0089). Every user has one in their Personal Environment. In Buddy GEN4 it is a thread in a window in that Environment's Lazurio (the figure at the bottom right), in the Buddy project of the same T3 Code as Chat, with the folder `~/Buddy`; the sign on the figure: no mark quiet, “?” a waiting question, a dot he answered, “!” a failure, grey with a struck-through badge he cannot be reached right now. Uses the Environment's tools and AI source, with no sign-in of his own and no Telegram; name and address in Settings → Buddy. People move one by one; an Environment not moved yet keeps the earlier Buddy until its move. |",
-  ),
-  t(
-    "| Rezident (Resident) | Dlouhodobá identita s kontinuitou, pamětí a mandátem; Buddy je profil Rezidenta. |",
-    "| Resident | A long-lived identity with continuity, memory and mandate; a Buddy is a Resident profile. |",
   ),
   t(
     "| Persona | Jméno a charakter agentů na Environmentu; jen popis, nikdy identita ani autorita (decision 0156). |",
@@ -2619,8 +2611,8 @@ const presetMeaning: Readonly<Record<PresetName, Text>> = {
     "The user's own workstation, without a handover. The signed-in user is also its Owner. Personalspace is present, Organization repositories live under `organizations/<org>/`, and the user's own sign-ins are used. Applications started from the Launchpad live only for its session.",
   ),
   "hosted-personal": t(
-    "Jediný osobní Remote Environment uživatele (decision 0153). Personalspace je přítomný a intimní; svého Buddyho tu má každý uživatel jako rezidenta téhož Environmentu, ne jako druhý host. Žádná repa Organizací tu nejsou namountovaná: práce v Organizaci probíhá na Environmentech, které Organizace vlastní. Používají se vlastní přihlášení uživatele a aplikace vlastní OS service manager.",
-    "A user's one personal Remote Environment (decision 0153). Personalspace is present and intimate; every user has their Buddy here as a resident of this same Environment, not as a second host. No Organization repositories are mounted: Organization work happens in Environments the Organization owns. The user's own sign-ins are used, and applications are owned by the OS service manager.",
+    "Jediný osobní Remote Environment uživatele (decision 0153). Personalspace je přítomný a intimní; svého Buddyho tu má každý uživatel v témže Environmentu, ne na druhém hostu. Žádná repa Organizací tu nejsou namountovaná: práce v Organizaci probíhá na Environmentech, které Organizace vlastní. Používají se vlastní přihlášení uživatele a aplikace vlastní OS service manager.",
+    "A user's one personal Remote Environment (decision 0153). Personalspace is present and intimate; every user has their Buddy here in this same Environment, not on a second host. No Organization repositories are mounted: Organization work happens in Environments the Organization owns. The user's own sign-ins are used, and applications are owned by the OS service manager.",
   ),
   "hosted-organization-personal": t(
     "Pracovní Remote Environment vlastněný Organizací a přiřazený jednomu uživateli; agenti jednají za něj v jeho živých právech. Personalspace tu nikdy není. Repozitáře Organizací žijí v `organizations/<org>/`; uživatel se přihlašuje vlastní identitou. Aplikace vlastní OS service manager.",
