@@ -53,9 +53,9 @@ installs itself (a signed-in GitHub CLI checks it independently as well); the in
 `lazurio` verifies the attestation of every later update itself,
 updates through one activation path, initializes or adopts a Lazurio Folder from the
 Machine handover with a workspace preset, re-renders its generated files when Machines
-rewrites that handover (`lazurio machine folder-refresh`), and runs the Launchpad. Hosted Machines still run the legacy resident beside
-it until the hosted entry and content synchronization land; existing installations
-remain on their current implementation until then.
+rewrites that handover (`lazurio machine folder-refresh`), and runs the Launchpad.
+Existing installations remain on their current implementation until the hosted entry
+and content synchronization land.
 
 - [Architecture and ownership](ARCHITECTURE.md)
 - [Decisions, alternatives and required amendments](docs/decisions.md)
@@ -76,7 +76,7 @@ remain on their current implementation until then.
 - [Stack profiles of Modules](docs/stack-profiles.md)
 - [Agent contribution contract](AGENTS.md)
 
-The target includes local and hosted human work, Buddy and AI Colleague environments.
+The target includes local and hosted human work and the Personal Environment with Buddy.
 A hosted workspace is either private, dedicated to one user, or an
 Organization-owned team workspace that several users connect to without personal
 credentials; a personal environment is never shared ad hoc. OS/CPU, purpose and
