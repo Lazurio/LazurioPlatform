@@ -32,8 +32,8 @@ export const oponentura: readonly Text[] = [
     "   - the person's request verbatim, not your reading of it;",
   ),
   t(
-    "   - přesný commit, na kterém kód posuzuje (sám předem stáhni `origin/main` a uveď jeho hash), a cesty ke kódu a k podkladům, nepřevyprávěné; oponent je čte jen čtením (`git show <commit>:<cesta>`, `git grep <commit>`);",
-    "   - the exact commit the code is reviewed at (fetch `origin/main` yourself beforehand and give its hash), and paths to the code and the documents, not retold; the opponent only reads them (`git show <commit>:<path>`, `git grep <commit>`);",
+    "   - přesný commit, na kterém kód posuzuje (sám předem stáhni `origin/main` a uveď jeho hash), a cesty ke kódu a k podkladům, nepřevyprávěné; oponent je čte jen čtením (`git show <commit>:<cesta>`, `git grep <vzor> <commit>`);",
+    "   - the exact commit the code is reviewed at (fetch `origin/main` yourself beforehand and give its hash), and paths to the code and the documents, not retold; the opponent only reads them (`git show <commit>:<path>`, `git grep <pattern> <commit>`);",
   ),
   t(
     "   - popis toho, jak návrh funguje.",
