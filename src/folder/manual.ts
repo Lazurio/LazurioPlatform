@@ -1056,6 +1056,15 @@ function workingHere(
     ),
     blank,
     t(
+      "## Když PR nahrazuje postup, uklidí po něm",
+      "## A PR that replaces a procedure cleans up after it",
+    ),
+    t(
+      "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka.",
+      "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner.",
+    ),
+    blank,
+    t(
       "## Nálezy z review přijímej s úsudkem (decision 0163)",
       "## Take review findings with judgment (decision 0163)",
     ),
