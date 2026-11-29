@@ -32,8 +32,8 @@ export const oponentura: readonly Text[] = [
     "   - the person's request verbatim, not your reading of it;",
   ),
   t(
-    "   - cesty ke kódu na `origin/main` (s pokynem nejdřív `git fetch`) a k podkladům, nepřevyprávěné;",
-    "   - paths to the code on `origin/main` (with the instruction to `git fetch` first) and to the documents, not retold;",
+    "   - přesný commit, na kterém kód posuzuje (sám předem stáhni `origin/main` a uveď jeho hash), a cesty ke kódu a k podkladům, nepřevyprávěné; oponent je čte jen čtením (`git show <commit>:<cesta>`, `git grep <commit>`);",
+    "   - the exact commit the code is reviewed at (fetch `origin/main` yourself beforehand and give its hash), and paths to the code and the documents, not retold; the opponent only reads them (`git show <commit>:<path>`, `git grep <commit>`);",
   ),
   t(
     "   - popis toho, jak návrh funguje.",
@@ -44,8 +44,8 @@ export const oponentura: readonly Text[] = [
     "3. **Do not send it** your recommendation, its defence, your cost estimates or the thread's history. An opponent that knows your conclusion tends to confirm it.",
   ),
   t(
-    "4. **V zadání vždy výslovně uveď:** nic neměň, nespouštěj, nevstupuj do Prostředí a nic nezveřejňuj; jména zákazníků z podkladů nepřebírej.",
-    "4. **Always state in the request:** change nothing, run nothing, enter no Environment and publish nothing; do not carry customers' names over from the material.",
+    "4. **V zadání vždy výslovně uveď:** nic neměň, nespouštěj nic kromě čtení souborů a gitu na daném commitu, nevstupuj do Prostředí a nic nezveřejňuj; jména zákazníků z podkladů nepřebírej.",
+    "4. **Always state in the request:** change nothing, run nothing but reading files and git at the given commit, enter no Environment and publish nothing; do not carry customers' names over from the material.",
   ),
   t(
     "5. **Ptej se pochybností,** ne otázkou na ano nebo ne:",

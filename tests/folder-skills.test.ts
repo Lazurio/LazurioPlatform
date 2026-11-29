@@ -1022,7 +1022,8 @@ test("every Environment renders the skill oponentura in its locale, the same byt
       for (const line of cs
         ? [
             "Nepošli mu",
-            "nic neměň, nespouštěj, nevstupuj do Prostředí a nic nezveřejňuj",
+            "nic neměň, nespouštěj nic kromě čtení souborů a gitu na daném commitu",
+            "git show <commit>:<cesta>",
             "co po ní zůstane v kódu",
             "Musí jít rozhodnout bez čtení oponentury",
             "Oponentura není ověření",
@@ -1030,7 +1031,8 @@ test("every Environment renders the skill oponentura in its locale, the same byt
           ]
         : [
             "Do not send it",
-            "change nothing, run nothing, enter no Environment and publish nothing",
+            "change nothing, run nothing but reading files and git at the given commit",
+            "git show <commit>:<path>",
             "what it leaves in the code",
             "It must be possible to decide without reading the review",
             "The review is no verification",
