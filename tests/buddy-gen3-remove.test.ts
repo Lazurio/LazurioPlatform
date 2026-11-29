@@ -669,6 +669,11 @@ linux(
         "~/.local/bin/hermes",
         ...buddyLayerPaths.map((path) => `~/Lazurio/${path}`),
       ]);
+      // A `delegace` that is not Lazurio's Delegace script stays, and the
+      // proof says why.
+      expect(answer.kept).toEqual([
+        { path: "~/.local/bin/delegace", reason: "origin-unproven" },
+      ]);
       noSecrets(JSON.stringify(answer));
       const open = await readFile(
         w.at("Buddy", "archiv", `gen3-otevrene-${stamp}.md`),
@@ -1101,6 +1106,47 @@ linux(
       } finally {
         await w.cleanup();
       }
+    }
+  },
+);
+
+linux(
+  "Delegace's own script and the drop-in of its unit go with Buddy GEN3; nothing is kept",
+  async () => {
+    const w = await world();
+    try {
+      await writeFile(
+        w.at(".local", "bin", "delegace"),
+        '#!/usr/bin/env python3\nACTING_SENDER = "delegace"\nparser = argparse.ArgumentParser(prog="delegace")\n',
+        { mode: 0o700 },
+      );
+      await mkdir(w.at(".config", "systemd", "user", "delegace.service.d"), {
+        recursive: true,
+      });
+      await writeFile(
+        w.at(
+          ".config",
+          "systemd",
+          "user",
+          "delegace.service.d",
+          "lazurio.conf",
+        ),
+        "[Service]\nEnvironment=X=1\n",
+      );
+      await runGen3(w);
+      const answer = await remover(w).run();
+      expect(answer.state).toBe("removed");
+      expect(answer.removed).toContain("~/.local/bin/delegace");
+      expect(answer.removed).toContain(
+        "~/.config/systemd/user/delegace.service.d",
+      );
+      expect(answer.kept).toBeUndefined();
+      expect(await present(w.at(".local", "bin", "delegace"))).toBe(false);
+      expect(
+        await present(w.at(".config", "systemd", "user", "delegace.service.d")),
+      ).toBe(false);
+    } finally {
+      await w.cleanup();
     }
   },
 );

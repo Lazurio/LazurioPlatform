@@ -101,6 +101,8 @@ export type Gen3Remove = Readonly<{
   /** The readable list of what was open, when anything was. */
   open_items?: string;
   removed?: readonly string[];
+  /** Buddy GEN3's leftovers whose origin could not be proven: kept, with why. */
+  kept?: readonly Readonly<{ path: string; reason: string }>[];
   buddy?: Readonly<{ generation: 4; instructions: "current" | "behind" }>;
   /** A refusal before any removal: whether the services run again. */
   services?: "restored" | "restore-failed" | "untouched";
@@ -178,7 +180,7 @@ type RunRecord = Readonly<{
 }>;
 
 type Target = Readonly<{
-  kind: "unit" | "dropin" | "dir" | "bin" | "layer";
+  kind: "unit" | "dropin" | "dir" | "bin" | "delegace" | "layer";
   path: string;
   unit?: Gen3Unit;
 }>;
@@ -192,6 +194,8 @@ type Context = Readonly<{
   stateDirectory: string;
   archiv: string;
   targets: readonly Target[];
+  /** Targets left in place because their origin is not proven (checkOrigins). */
+  kept: Map<string, string>;
 }>;
 
 const sha256 = (bytes: Uint8Array | string) =>
@@ -264,14 +268,19 @@ export async function removeBuddyGen3(
     now,
     stateDirectory,
     archiv: join(home, "Buddy", "archiv"),
+    kept: new Map(),
     targets: [
       ...gen3Units.map(
         (unit): Target => ({ kind: "unit", path: join(units, unit), unit }),
       ),
       { kind: "dropin", path: join(units, "hermes-gateway.service.d") },
+      { kind: "dropin", path: join(units, "delegace.service.d") },
       { kind: "dir", path: join(home, ".t3-buddy") },
       { kind: "dir", path: join(home, ".hermes") },
       { kind: "bin", path: join(home, ".local", "bin", "hermes") },
+      // Delegace's script, installed by hand from src/buddy/delegace/ (its
+      // README): removed only when it is that script, otherwise kept.
+      { kind: "delegace", path: join(home, ".local", "bin", "delegace") },
       ...buddyLayerPaths.map(
         (path): Target => ({ kind: "layer", path: join(folder, path) }),
       ),
@@ -368,11 +377,17 @@ async function underLock(context: Context, answer: Answer) {
 }
 
 /** Only Buddy GEN3's own presence counts: his layer in the Folder alone is
- * no Buddy GEN3 and is left as it is. */
+ * no Buddy GEN3 and is left as it is, nor is a Delegace script alone. */
 const gen3Here = async (context: Context) =>
   (await presentTargets(context.targets)).some(
-    (target) => target.kind !== "layer",
+    (target) => target.kind !== "layer" && target.kind !== "delegace",
   );
+
+/** Lines only Lazurio's Delegace script (src/buddy/delegace/delegace) has. */
+const delegaceMarkers = [
+  'ACTING_SENDER = "delegace"',
+  'prog="delegace"',
+] as const;
 
 async function absent(context: Context, answer: Answer) {
   const proof = await readFile(join(context.archiv, proofName), "utf8").then(
@@ -426,6 +441,20 @@ async function checkOrigins(context: Context): Promise<void> {
         throw new Stop("unit-foreign");
     } else if (target.kind === "dropin" || target.kind === "dir") {
       if (!info.isDirectory()) throw new Stop("target-foreign");
+    } else if (target.kind === "delegace") {
+      // Kept, never a stop: a script whose origin is not proven stays where
+      // it is and the proof names it.
+      const content = info.isFile()
+        ? await readFile(target.path, "utf8").catch(() => undefined)
+        : undefined;
+      if (content === undefined)
+        context.kept.set(
+          target.path,
+          info.isFile() ? "unreadable" : "not-a-file",
+        );
+      else if (!delegaceMarkers.every((marker) => content.includes(marker)))
+        context.kept.set(target.path, "origin-unproven");
+      else context.kept.delete(target.path);
     } else if (target.kind === "bin") {
       if (info.isSymbolicLink()) {
         const to = resolve(
@@ -746,9 +775,9 @@ async function prepare(
       memories: memories.length,
     },
     sources: await sourcesDigest(context),
-    targets: (await presentTargets(context.targets)).map((target) =>
-      shownPath(context.home, target.path),
-    ),
+    targets: (await presentTargets(context.targets))
+      .filter((target) => !context.kept.has(target.path))
+      .map((target) => shownPath(context.home, target.path)),
   };
   await writeRecord(context.stateDirectory, record);
   return record;
@@ -1241,6 +1270,14 @@ async function removeAndFinish(
         ? {}
         : { open_items: shownPath(context.home, openItems.path) }),
       removed: record.targets ?? [],
+      ...(context.kept.size === 0
+        ? {}
+        : {
+            kept: [...context.kept].map(([path, reason]) => ({
+              path: shownPath(context.home, path),
+              reason,
+            })),
+          }),
       buddy: { generation: 4, instructions: current ? "current" : "behind" },
     });
     await mkdir(context.archiv, { recursive: true, mode: 0o700 });
@@ -1281,7 +1318,8 @@ async function removeTargets(context: Context): Promise<void> {
   if (t3 !== undefined) await remove(t3);
   context.options.crash?.("mid-removal");
   if (hermes !== undefined) await remove(hermes);
-  for (const target of of("bin")) await remove(target);
+  for (const target of [...of("bin"), ...of("delegace")])
+    if (!context.kept.has(target.path)) await remove(target);
   // Buddy GEN3's layer, the four files Lazurio owns and nothing beside them,
   // under the Folder's own lock as every write of it; a directory of the
   // layer goes only once it is empty.
@@ -1303,7 +1341,11 @@ async function removeTargets(context: Context): Promise<void> {
 }
 
 async function checkGone(context: Context): Promise<void> {
-  if ((await presentTargets(context.targets)).length > 0)
+  if (
+    (await presentTargets(context.targets)).some(
+      (target) => !context.kept.has(target.path),
+    )
+  )
     throw new Stop("remove-incomplete", "failed");
   for (const unit of gen3Units)
     if ((await unitState(context, unit)).load !== "not-found")
