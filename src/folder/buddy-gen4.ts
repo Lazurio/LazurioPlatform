@@ -216,7 +216,7 @@ const reach: readonly Text[] = [
 // Brain holds every agreement and the tool's memory at most a pointer to it.
 // The tool's memory stays on; Lazurio does not switch it off.
 const brain: readonly Text[] = [
-  t("## Paměť: Brain", "## Memory: the Brain"),
+  t("## Brain", "## The Brain"),
   t(
     "Brain (GBrain) je jedno místo, které drží pravdu o tom, na čem se s uživatelem dohodnete. Rozhovor se časem shrnuje nebo začne znovu; co je jen v něm, se ztratí.",
     "The Brain (GBrain) is the one place that holds the truth of what you and the user agree on. The conversation is summarised over time or starts again; what lives only in it is lost.",
@@ -480,8 +480,8 @@ const brainSkill: FolderSkill = {
   title: t("Práce s Brainem", "Working with the Brain"),
   body: [
     t(
-      "Brain je GBrain tohoto Osobního Prostředí, napojený přes MCP. Pravidla, co do něj patří, jsou v `AGENTS.md`, oddíl Paměť: Brain.",
-      "The Brain is this Personal Environment's GBrain, connected over MCP. The rules of what belongs there are in `AGENTS.md`, section Memory: the Brain.",
+      "Brain je GBrain tohoto Osobního Prostředí, napojený přes MCP. Pravidla, co do něj patří, jsou v `AGENTS.md`, oddíl Brain.",
+      "The Brain is this Personal Environment's GBrain, connected over MCP. The rules of what belongs there are in `AGENTS.md`, section The Brain.",
     ),
     blank,
     t(
@@ -493,8 +493,8 @@ const brainSkill: FolderSkill = {
       "- **Facts and preferences:** `remember` always with `provenance` (required: who and when) and with `entity`, the name or slug of whom or what the fact is about (a person, a company, a project). Without `entity` GBrain tries to infer it, which is not reliable, and `recall` finds facts by it. Do not use `share: true`, which makes the fact readable to every reader of the source, for facts about a person.",
     ),
     t(
-      "- **Viditelnost:** přes Executor vrací `recall` jen fakta `world`. Fakt `world` čte každý čtenář zdroje: agenti Prostředí, mapa paměti v Lazuriu a každý, komu GBrain ke zdroji dal přístup. Fakt `private` nenajdeš ty ani žádný jiný agent. Běžné fakty, které mají agenti umět najít (dohody, priority, co se má udělat), zapisuj bez `visibility`. `private` pošli, jen když si to člověk výslovně přeje, a řekni mu, že takový fakt pak agenti nenajdou. Jeho volbu nikdy sám nerozšiřuj na `world`.",
-      "- **Visibility:** through Executor `recall` returns `world` facts only. A `world` fact is read by every reader of the source: the Environment's agents, the memory map in Lazurio and anyone GBrain grants access to the source. A `private` fact is found neither by you nor by any other agent. Write ordinary facts the agents should find (agreements, priorities, what is to be done) without `visibility`. Pass `private` only when the person explicitly wants it, and tell them that the agents will not find such a fact. Never widen their choice to `world` yourself.",
+      "- **Viditelnost:** přes Executor vrací `recall` jen fakta `world`. Fakt `world` čte každý čtenář zdroje: agenti Prostředí, mapa Brainu v Lazuriu a každý, komu GBrain ke zdroji dal přístup. Fakt `private` nenajdeš ty ani žádný jiný agent. Běžné fakty, které mají agenti umět najít (dohody, priority, co se má udělat), zapisuj bez `visibility`. `private` pošli, jen když si to člověk výslovně přeje, a řekni mu, že takový fakt pak agenti nenajdou. Jeho volbu nikdy sám nerozšiřuj na `world`.",
+      "- **Visibility:** through Executor `recall` returns `world` facts only. A `world` fact is read by every reader of the source: the Environment's agents, the Brain's map in Lazurio and anyone GBrain grants access to the source. A `private` fact is found neither by you nor by any other agent. Write ordinary facts the agents should find (agreements, priorities, what is to be done) without `visibility`. Pass `private` only when the person explicitly wants it, and tell them that the agents will not find such a fact. Never widen their choice to `world` yourself.",
     ),
     t(
       "- **Kam co patří.** Stejná místa v každém Osobním Prostředí, aby na ně navázal kterýkoli agent a kterýkoli nástroj:",
@@ -557,8 +557,8 @@ const brainSkill: FolderSkill = {
       "- **An incomplete result:** an empty or thin result is no proof that nothing is there when the answer reports that part of the search did not run: in `recall` the field `facts_degraded` (facts without meaning search, the reason in `reason`) or `search_degraded` (words only), elsewhere the notice `degraded_recall` or `_meta.retrieval.degraded` (a stage left out, such as the rerank or the embedding). Try other words, `get_page` or `entity`; after a transient failure (`timeout`, `rate_limited`) repeat the call a little later.",
     ),
     t(
-      "- **Ověření:** po každém zápisu ho přečti zpět. Když `remember` vrátí `visibility: private`, ač jsi `private` neposlal, GBrain ho tak nastavil sám (třeba soukromou stránkou nebo nastavením paměti). Fakt je uložený, ale agenti ho nenajdou. Neříkej, že je zapamatovaný a ověřený, a znovu ho sám nezapisuj. Řekni to člověku a zeptej se, jestli ho má zapsat jako `world`, viditelný všem čtenářům zdroje. Teprve na jeho souhlas ho zapiš jednou s `visibility: world`. Když i pak přijde `private`, dál nezapisuj a řekni mu, že zápis nejde ověřit. `replaces` tu nepomůže, GBrain soukromý fakt faktem `world` nenahradí. Zdraví Brainu: `get_brain_health`.",
-      "- **Check:** read every write back. When `remember` returns `visibility: private` though you did not pass `private`, GBrain set it so itself (a private page or the memory's setting, for example). The fact is saved, but the agents will not find it. Do not say it is remembered and checked, and do not write it again on your own. Tell the person and ask whether to write it as `world`, readable by every reader of the source. Only on their yes write it once with `visibility: world`. When `private` comes back again, write no more and tell them the write cannot be checked. `replaces` does not help here, GBrain does not let a `world` fact replace a private one. The Brain's health: `get_brain_health`.",
+      "- **Ověření:** po každém zápisu ho přečti zpět. Když `remember` vrátí `visibility: private`, ač jsi `private` neposlal, GBrain ho tak nastavil sám (třeba soukromou stránkou nebo nastavením Brainu). Fakt je uložený, ale agenti ho nenajdou. Neříkej, že je zapamatovaný a ověřený, a znovu ho sám nezapisuj. Řekni to člověku a zeptej se, jestli ho má zapsat jako `world`, viditelný všem čtenářům zdroje. Teprve na jeho souhlas ho zapiš jednou s `visibility: world`. Když i pak přijde `private`, dál nezapisuj a řekni mu, že zápis nejde ověřit. `replaces` tu nepomůže, GBrain soukromý fakt faktem `world` nenahradí. Zdraví Brainu: `get_brain_health`.",
+      "- **Check:** read every write back. When `remember` returns `visibility: private` though you did not pass `private`, GBrain set it so itself (a private page or the Brain's setting, for example). The fact is saved, but the agents will not find it. Do not say it is remembered and checked, and do not write it again on your own. Tell the person and ask whether to write it as `world`, readable by every reader of the source. Only on their yes write it once with `visibility: world`. When `private` comes back again, write no more and tell them the write cannot be checked. `replaces` does not help here, GBrain does not let a `world` fact replace a private one. The Brain's health: `get_brain_health`.",
     ),
     t(
       "- **Hranice:** u práce Organizace zapiš jen krátký popis a odkaz na místo v Organizaci; nikdy kopii plánu, dat ani tajemství.",

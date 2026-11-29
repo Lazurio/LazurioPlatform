@@ -25,8 +25,21 @@ test("only a Personal Remote Environment gets the Brain: one line in AGENTS.md, 
     ]).toEqual([composition.preset, !brain]);
     expect([
       composition.preset,
-      manual.includes(cs ? "## Paměť: Brain" : "## Memory: the Brain"),
+      manual.includes(cs ? "\n## Brain\n" : "\n## The Brain\n"),
     ]).toEqual([composition.preset, brain]);
+    // The Brain, not memory (Matěj 2026-11-28, LZD-0033 task 574): memory
+    // names only a tool's own memory, the Environment's or a cache.
+    expect(manual).not.toMatch(
+      cs
+        ? /Paměť: Brain|paměť Brain/
+        : /Memory: the Brain|memory called the Brain/,
+    );
+    if (brain)
+      expect(manual).toContain(
+        cs
+          ? "Slovem paměť se myslí jen vlastní paměť nástroje (Claude Code, Codex, Claude, ChatGPT), ne Brain."
+          : "The word memory means only a tool's own memory (Claude Code, Codex, Claude, ChatGPT), never the Brain.",
+      );
     if (!brain) continue;
     expect(agents).toContain("`manual/working-here.md`");
     // Every write is signed with the agent and the thread (Matěj's choice

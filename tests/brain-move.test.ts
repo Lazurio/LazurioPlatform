@@ -604,7 +604,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
         expect(after).not.toBe(before);
         expect(s.calls.some((call) => call[2] === "stop")).toBe(false);
         expect(text).toContain(
-          `once its owner agrees, a run with consent takes the memory over, but does not move it to ${brainPin.version}: ${c.blocker}`,
+          `once its owner agrees, a run with consent takes the Brain over, but does not move it to ${brainPin.version}: ${c.blocker}`,
         );
         expect(text).not.toContain("refused");
       }
@@ -635,7 +635,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           at: "2026-11-18T23:00:00.000Z",
         },
       },
-      tail: `If that completes, in the same run a run with consent takes the memory over and moves it to ${brainPin.version}; if it does not, setup stops there for a person.`,
+      tail: `If that completes, in the same run a run with consent takes the Brain over and moves it to ${brainPin.version}; if it does not, setup stops there for a person.`,
       result: { takeover: "taken-over" },
       serverAfter: true,
       takenOver: true,
@@ -651,7 +651,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           result: "stopped:previous-missing",
         },
       },
-      tail: "A move stopped for a person keeps the memory stopped and disabled in every run until a person decides; no run takes it over.",
+      tail: "A move stopped for a person keeps the Brain stopped and disabled in every run until a person decides; no run takes it over.",
       result: { server: "stopped", move: "stopped:previous-missing" },
       serverAfter: false,
       takenOver: false,
@@ -669,7 +669,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           result: "stopped:previous-missing",
         },
       },
-      tail: "A move stopped for a person keeps the memory stopped and disabled in every run until a person decides; no run takes it over.",
+      tail: "A move stopped for a person keeps the Brain stopped and disabled in every run until a person decides; no run takes it over.",
       result: { server: "stopped", move: "stopped:previous-missing" },
       serverAfter: false,
       takenOver: false,
@@ -703,7 +703,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
       });
       const text = brainStatusText(status);
       expect(text).toContain(
-        `an earlier step was left unfinished (${c.blocker}). Setup deals with it first, in any run, also without consent: it may stop the memory, put units or a copy back or finish that step. ${c.tail}`,
+        `an earlier step was left unfinished (${c.blocker}). Setup deals with it first, in any run, also without consent: it may stop the Brain, put units or a copy back or finish that step. ${c.tail}`,
       );
       expect(text).not.toContain("refused");
       expect(text).not.toContain("change nothing");
@@ -801,7 +801,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
     expect(status).toMatchObject({ takeoverBlockers: ["meaning-held"] });
     const text = brainStatusText(status);
     expect(text).toContain(
-      `once its owner agrees, a run with consent takes the memory over and moves it to ${brainPin.version}, but does not switch search by meaning on: meaning-held`,
+      `once its owner agrees, a run with consent takes the Brain over and moves it to ${brainPin.version}, but does not switch search by meaning on: meaning-held`,
     );
     expect(text).not.toContain("refused");
     expect(await brainSetup(s.host)).toMatchObject({

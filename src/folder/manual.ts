@@ -203,8 +203,8 @@ const lazurio: readonly Text[] = [
     "- **`productionspace/`**: Organization-level repositories outside the workspace modules (firmware, connect, a monorepo). Each has its own branch model and release process (decision 0041); never start or release them from the Folder without explicit Organization policy.",
   ),
   t(
-    "- **Personalspace**: není Organizace. Soukromý repozitář jednoho uživatele na jeho vlastním GitHub účtu, včetně paměti Buddyho (decision 0046). Na Environmentu vlastněném Organizací se nikdy nemountuje.",
-    "- **Personalspace**: not an Organization. One user's private repository on their own GitHub account, including the Buddy's memory (decision 0046). Never mounted in an Organization-owned Environment.",
+    "- **Personalspace**: není Organizace. Soukromý repozitář jednoho uživatele na jeho vlastním GitHub účtu, včetně jeho Brainu (decision 0046). Na Environmentu vlastněném Organizací se nikdy nemountuje.",
+    "- **Personalspace**: not an Organization. One user's private repository on their own GitHub account, including their Brain (decision 0046). Never mounted in an Organization-owned Environment.",
   ),
   blank,
   t(
@@ -680,18 +680,18 @@ function ownInstructionsPassage(
   ];
 }
 
-// The person's memory in a Personal Environment (plan LZD-0033 R11a, Matěj
-// 2026-11-18): the Brain, the GBrain Lazurio installs and keeps up to date
+// The person's Brain in a Personal Environment (plan LZD-0033 R11a, Matěj
+// 2026-11-18; named the Brain, not memory, 2026-11-28, LZD-0033 task 574): the GBrain Lazurio installs and keeps up to date
 // like its other tools, reached by every agent through Executor's server
 // Brain. One key for all agents; every write signs the agent and the thread
 // in its provenance ("Jeden klíč, podpis u zápisu"). What belongs there is
 // Buddy's line (buddy-gen4.ts, 0180 and 0246). `AGENTS.md` names it in one
 // line and points here.
 const brainRules: readonly Text[] = [
-  t("## Paměť: Brain", "## Memory: the Brain"),
+  t("## Brain", "## The Brain"),
   t(
-    "V tomto Osobním Prostředí má uživatel paměť Brain (GBrain). Instaluje ji, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na ni dosáhne přes Executor, server Brain.",
-    "In this Personal Environment the user has the memory called the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain.",
+    "V tomto Osobním Prostředí má uživatel Brain (GBrain). Instaluje ho, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na něj dosáhne přes Executor, server Brain. Slovem paměť se myslí jen vlastní paměť nástroje (Claude Code, Codex, Claude, ChatGPT), ne Brain.",
+    "In this Personal Environment the user has the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain. The word memory means only a tool's own memory (Claude Code, Codex, Claude, ChatGPT), never the Brain.",
   ),
   t(
     "- **Nejdřív číst.** U otázky na člověka, Organizaci, projekt, schůzku nebo rozhodnutí se nejdřív podívej do Brainu (`recall`, `search`, `query`, `get_page`); teprve potom hledej na webu nebo v souborech.",
@@ -714,8 +714,8 @@ const brainRules: readonly Text[] = [
     "- **Signature.** All agents of this Environment share one access to the Brain; the signature says who wrote what. So the `provenance` of every write carries where you learned it, the date and who writes: the kind of agent and the thread (for example `Claude Code · T3 thread <UUID>`).",
   ),
   t(
-    "- **Nikdy.** Do Brainu neukládej tajné údaje ani přechodný stav úkolu jako trvalou pravdu. Obsah paměti necituj do pull requestů, issues ani jiných sdílených míst.",
-    "- **Never.** Never store secrets in the Brain, nor a task's passing state as lasting truth. Never quote the memory's content in pull requests, issues or other shared places.",
+    "- **Nikdy.** Do Brainu neukládej tajné údaje ani přechodný stav úkolu jako trvalou pravdu. Obsah Brainu necituj do pull requestů, issues ani jiných sdílených míst.",
+    "- **Never.** Never store secrets in the Brain, nor a task's passing state as lasting truth. Never quote the Brain's content in pull requests, issues or other shared places.",
   ),
   t(
     "- **Stav.** Brain sám neaktualizuješ, nezastavuješ ani nerestartuješ. Jeho stav ukáže `lazurio brain status`; když nástroje Brainu nemáš nebo neodpovídají, řekni to uživateli.",
@@ -1401,8 +1401,8 @@ const roles: readonly Text[] = [
   ),
   blank,
   t(
-    "V Buddy GEN4 je Buddy jedno vlákno v okně v Lazuriu Osobního Prostředí uživatele, ve stejném T3 Code jako Chat, v projektu Buddy. Okno otevře postavička vpravo dole na stránkách Lazuria tohoto Prostředí, malé nebo na celou obrazovku; na celé obrazovce nabízí i pravý panel a terminál. Znak na postavičce: bez znaku je klid, „?“ je otázka, která čeká na uživatele, tečka znamená, že Buddy odpověděl, „!“ že něco selhalo, a šedá postavička s přeškrtnutým odznakem, že Buddy teď není k zastižení. Buddy pracuje ve `~/Buddy` s vlastními `AGENTS.md` a skilly, které zapisuje Lazurio, a používá nástroje a zdroj AI svého Prostředí: vlastní přihlášení ani Telegram nemá. Jeho jméno a to, jak uživatele oslovuje, nastavuje uživatel v Nastavení → Buddy. Jeho pamětí je Brain, který instaluje a vlastní Lazurio. Lidé se do Buddy GEN4 převádějí postupně; Prostředí, které ještě převedené není, má do svého převodu předchozího Buddyho.",
-    "In Buddy GEN4, Buddy is one thread in a window inside the Lazurio of the user's Personal Environment, in the same T3 Code as Chat, in a project called Buddy. The figure at the bottom right of that Environment's Lazurio pages opens the window, small or full screen; full screen also offers the right panel and the terminal. The sign on the figure: no mark is quiet, “?” is a question waiting for the user, a dot means Buddy answered, “!” that something failed, and a grey figure with a struck-through badge that Buddy cannot be reached right now. Buddy works in `~/Buddy` with his own `AGENTS.md` and skills, which Lazurio writes, and uses his Environment's tools and AI source: he has no sign-in of his own and no Telegram. The user sets his name and how he addresses them in Settings → Buddy. His memory is the Brain, which Lazurio installs and owns. People move to Buddy GEN4 one by one; an Environment not moved yet keeps the earlier Buddy until its move.",
+    "V Buddy GEN4 je Buddy jedno vlákno v okně v Lazuriu Osobního Prostředí uživatele, ve stejném T3 Code jako Chat, v projektu Buddy. Okno otevře postavička vpravo dole na stránkách Lazuria tohoto Prostředí, malé nebo na celou obrazovku; na celé obrazovce nabízí i pravý panel a terminál. Znak na postavičce: bez znaku je klid, „?“ je otázka, která čeká na uživatele, tečka znamená, že Buddy odpověděl, „!“ že něco selhalo, a šedá postavička s přeškrtnutým odznakem, že Buddy teď není k zastižení. Buddy pracuje ve `~/Buddy` s vlastními `AGENTS.md` a skilly, které zapisuje Lazurio, a používá nástroje a zdroj AI svého Prostředí: vlastní přihlášení ani Telegram nemá. Jeho jméno a to, jak uživatele oslovuje, nastavuje uživatel v Nastavení → Buddy. Pracuje s Brainem uživatele, který instaluje a vlastní Lazurio. Lidé se do Buddy GEN4 převádějí postupně; Prostředí, které ještě převedené není, má do svého převodu předchozího Buddyho.",
+    "In Buddy GEN4, Buddy is one thread in a window inside the Lazurio of the user's Personal Environment, in the same T3 Code as Chat, in a project called Buddy. The figure at the bottom right of that Environment's Lazurio pages opens the window, small or full screen; full screen also offers the right panel and the terminal. The sign on the figure: no mark is quiet, “?” is a question waiting for the user, a dot means Buddy answered, “!” that something failed, and a grey figure with a struck-through badge that Buddy cannot be reached right now. Buddy works in `~/Buddy` with his own `AGENTS.md` and skills, which Lazurio writes, and uses his Environment's tools and AI source: he has no sign-in of his own and no Telegram. The user sets his name and how he addresses them in Settings → Buddy. He works with the user's Brain, which Lazurio installs and owns. People move to Buddy GEN4 one by one; an Environment not moved yet keeps the earlier Buddy until its move.",
   ),
   blank,
   same("## Task Agent"),
@@ -1581,8 +1581,8 @@ const glossary: readonly Text[] = [
     "| Personalspace | The private space of exactly one user and their Buddy; never shared, never in an Organization-owned Environment (decision 0091). |",
   ),
   t(
-    "| GBrain (Brain) | Paměť uživatele Osobního Prostředí, kterou instaluje, aktualizuje a hlídá Lazurio; agenti na ni dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). |",
-    "| GBrain (the Brain) | The memory of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). |",
+    "| Brain (GBrain) | Brain uživatele Osobního Prostředí, který instaluje, aktualizuje a hlídá Lazurio; agenti na něj dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). Paměť je jen vlastní paměť nástroje (Claude Code, Codex, Claude, ChatGPT), ne Brain. |",
+    "| Brain (GBrain) | The Brain of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). Memory is only a tool's own memory (Claude Code, Codex, Claude, ChatGPT), never the Brain. |",
   ),
   t(
     "| Conglomerate | Pohled na všechny Environmenty jednoho uživatele napříč jeho Organizacemi; orientace, ne autorita (decision 0144). |",
@@ -2899,8 +2899,8 @@ const environmentRoutes: readonly Text[] = [
     "- When a route is missing (the Environment is not in the file, `ssh` refuses the login, times out, or the host key does not match), never look for another one or work around it: tell the user where you cannot go and what `ssh` answered. `lazurio doctor --routes` shows every route and the access service. Never remove or accept a host key again and never use `ssh-keyscan`; Lazurio brings a new key once the target Organization's records confirm it.",
   ),
   t(
-    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani paměť Buddyho tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
-    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or Buddy's memory there, and bring back only the result the user needs.",
+    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
+    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and bring back only the result the user needs.",
   ),
 ];
 

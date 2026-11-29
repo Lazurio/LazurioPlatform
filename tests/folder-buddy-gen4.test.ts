@@ -210,11 +210,17 @@ test("buddy-brain: what the pinned GBrain asks for, checked against its source",
   expect(en).toContain("`recall` returns `world` facts only");
   // Who reads a world fact, as it is: not only the person's agents.
   expect(cs).toContain(
-    "agenti Prostředí, mapa paměti v Lazuriu a každý, komu GBrain ke zdroji dal přístup",
+    "agenti Prostředí, mapa Brainu v Lazuriu a každý, komu GBrain ke zdroji dal přístup",
   );
   expect(en).toContain(
-    "the Environment's agents, the memory map in Lazurio and anyone GBrain grants access to the source",
+    "the Environment's agents, the Brain's map in Lazurio and anyone GBrain grants access to the source",
   );
+  // The Brain, not memory (LZD-0033 task 574): the skill points at the
+  // section by its new name, and memory stays only for the tool's own.
+  expect(cs).toContain("jsou v `AGENTS.md`, oddíl Brain.");
+  expect(en).toContain("are in `AGENTS.md`, section The Brain.");
+  expect(cs).not.toMatch(/mapa paměti|nastavením paměti|Paměť: Brain/);
+  expect(en).not.toMatch(/memory map|the memory's setting|Memory: the Brain/);
   // Ordinary facts without visibility; an explicit private choice is kept.
   expect(cs).toContain("zapisuj bez `visibility`");
   expect(en).toContain("without `visibility`");
