@@ -3426,7 +3426,12 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   ("Nastavení" · "Začínáme tu najdete kdykoli."). Every
   bubble but the last offers **"Dokončím později"**, which puts it away for the current
   view only: until the basics exist the tour is back on the next page load, and Začínáme
-  never goes away. It steps aside while a dialog or the Environment browser is open and
+  never goes away. On a stop that leads to Buddy's step (the gear, Začínáme, his step)
+  it also puts his step off in this browser (`lazurio.buddy-later:<Environment id>`,
+  Matěj 2026-11-29): from then the tour, the line in Apps and Začínáme's focus lead to
+  the AI, GitHub and the content first, and to his step again once they are done, when
+  "Dokončím později" is for the view only, as on every basic. His step stays first in
+  Začínáme and in the count, and his avatar and window stay where they are. It steps aside while a dialog or the Environment browser is open and
   waits while its element is not on the page (a preparation that runs).
 - **Where the bubble stands** (`src/shell/guide-placement.ts`, which the guide shares
   since F56; Lazurio/LazurioPlatform#461): one
