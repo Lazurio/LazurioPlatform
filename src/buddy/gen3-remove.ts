@@ -32,7 +32,7 @@ import {
   userUnitDirectory,
 } from "../update/service-control";
 import { type ArchiveExport, exportArchive, shownPath } from "./archive/export";
-import { directoryStamp, manifestName } from "./archive/format";
+import { directoryStamp, manifestName, recordsName } from "./archive/format";
 import { verifyArchive } from "./archive/verify";
 import { applyBuddyFolderPersona, buddyFolderInPlace } from "./persona-folder";
 
@@ -48,8 +48,10 @@ import { applyBuddyFolderPersona, buddyFolderInPlace } from "./persona-folder";
 //   preparing  services stopped (their state before is in the record);
 //              the next run prepares anew, a refusal starts them again
 //   ready      the final export, its manifest's digest, the copies and the
-//              exact targets; the next run checks them again and exports
-//              anew only when Buddy GEN3's sources changed since
+//              exact targets; the next run checks them again, exports once
+//              more beside them to compare, and prepares anew when anything
+//              of Buddy GEN3's (a record, an attachment, a copied file's
+//              bytes) changed since
 //   removing   the first removal may have happened; the next run checks the
 //              archive and the copies by the record and removes what is
 //              left, never exporting again (the exporter needs Hermes's
@@ -139,8 +141,8 @@ export type Gen3RemoveOptions = Readonly<{
   /** How long stopped processes get to end, and the quiet window after. */
   settleMs?: number;
   quietMs?: number;
-  /** Tests only: throws `Interrupted` at a point. */
-  crash?: (point: CrashPoint) => void;
+  /** Tests only: throws `Interrupted` at a point, or changes the world. */
+  crash?: (point: CrashPoint) => void | Promise<void>;
 }>;
 
 type ServiceBefore = Readonly<{
@@ -175,7 +177,6 @@ type RunRecord = Readonly<{
   }>;
   copies?: readonly Copy[];
   counts?: Counts;
-  sources?: string;
   targets?: readonly string[];
 }>;
 
@@ -334,7 +335,8 @@ async function underLock(context: Context, answer: Answer) {
         services: "untouched",
       });
     const restored = await restoreServices(context, record.services);
-    await rm(join(context.stateDirectory, "record.json"), { force: true });
+    if (restored)
+      await rm(join(context.stateDirectory, "record.json"), { force: true });
     return answer(origins.state, {
       reason: origins.reason,
       services: restored ? "restored" : "restore-failed",
@@ -358,16 +360,20 @@ async function underLock(context: Context, answer: Answer) {
       });
     await stopServices(context);
     await stopProcesses(context);
-    context.options.crash?.("after-stop");
+    await context.options.crash?.("after-stop");
     ready =
       record?.phase === "ready" && (await stillReady(context, record))
         ? record
         : await prepare(context, services);
-    context.options.crash?.("after-ready");
+    await context.options.crash?.("after-ready");
   } catch (error) {
     if (error instanceof Interrupted) throw error;
+    // Nothing was removed: the services run again as they were. When they
+    // cannot all be started, the record with their states stays for the
+    // next run.
     const restored = await restoreServices(context, services);
-    await rm(join(context.stateDirectory, "record.json"), { force: true });
+    if (restored)
+      await rm(join(context.stateDirectory, "record.json"), { force: true });
     return answer(error instanceof Stop ? error.state : "failed", {
       reason: error instanceof Stop ? error.reason : "error",
       services: restored ? "restored" : "restore-failed",
@@ -383,11 +389,24 @@ const gen3Here = async (context: Context) =>
     (target) => target.kind !== "layer" && target.kind !== "delegace",
   );
 
-/** Lines only Lazurio's Delegace script (src/buddy/delegace/delegace) has. */
-const delegaceMarkers = [
-  'ACTING_SENDER = "delegace"',
-  'prog="delegace"',
-] as const;
+/** The sha256 of every version of `src/buddy/delegace/delegace` that was
+ * ever on `main`, the script its README installs as `~/.local/bin/delegace`;
+ * only a byte-for-byte copy of one of them is Lazurio's and is removed. From
+ * `git log --format=%H --follow main -- src/buddy/delegace/delegace`, each
+ * commit's file through `git show <commit>:<its path then> | sha256sum`.
+ * The four oldest commits hold `src/buddy/budicek/budicek`, which installed
+ * as `~/.local/bin/budicek` and never under this name, so they are not
+ * here; neither is the digest of an empty file. A new version of the
+ * script adds its digest here (tests/buddy-gen3-remove.test.ts checks the
+ * script in the repository against this list). */
+export const delegaceDigests: ReadonlySet<string> = new Set([
+  "b7b28275b0cd6020506d1f7d5954ef0d5cb2544fbae3664e2f20e2d7c3e31dde", // 838537c3, 2026-10-23
+  "393f7ea3e0a573f229db92d616a9843cea2d7b626450b9537faa0fb7b4726bfc", // 9781aeda, 2026-10-25
+  "eec031f85cd5c0cacc965653c6bd9e18c2268c7272fe82da0794291fcc80833f", // 4fbf8a45, 2026-10-25
+  "2e40c5c2b9052ba5a518143aebf524dcb59a4d67cea369e44a91842a9984f201", // 9093f38d, 2026-10-27
+  "8b9bbf49640913f7424c8e810514f84e85b5b4f3ae5b3e5b59af7a62e1c3a63c", // c00efef1, 2026-10-30
+  "6cfc8bf456114ef5d72fbe14c32e6946f6c8c2a967c1124977718e55c454d398", // d4880c40, 2026-11-03
+]);
 
 async function absent(context: Context, answer: Answer) {
   const proof = await readFile(join(context.archiv, proofName), "utf8").then(
@@ -442,18 +461,19 @@ async function checkOrigins(context: Context): Promise<void> {
     } else if (target.kind === "dropin" || target.kind === "dir") {
       if (!info.isDirectory()) throw new Stop("target-foreign");
     } else if (target.kind === "delegace") {
-      // Kept, never a stop: a script whose origin is not proven stays where
-      // it is and the proof names it.
-      const content = info.isFile()
-        ? await readFile(target.path, "utf8").catch(() => undefined)
+      // Kept, never a stop: only a regular file whose bytes are one of the
+      // released scripts is removed; anything else stays where it is and
+      // the proof names it.
+      const bytes = info.isFile()
+        ? await readNoFollow(target.path).catch(() => undefined)
         : undefined;
-      if (content === undefined)
+      if (bytes === undefined)
         context.kept.set(
           target.path,
           info.isFile() ? "unreadable" : "not-a-file",
         );
-      else if (!delegaceMarkers.every((marker) => content.includes(marker)))
-        context.kept.set(target.path, "origin-unproven");
+      else if (!delegaceDigests.has(sha256(bytes)))
+        context.kept.set(target.path, "modified-or-unknown");
       else context.kept.delete(target.path);
     } else if (target.kind === "bin") {
       if (info.isSymbolicLink()) {
@@ -475,6 +495,15 @@ async function checkOrigins(context: Context): Promise<void> {
       );
       if (observed.kind === "unsafe") throw new Stop("layer-unsafe");
     }
+  }
+}
+
+async function readNoFollow(path: string): Promise<Buffer> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await file.readFile();
+  } finally {
+    await file.close();
   }
 }
 
@@ -676,7 +705,7 @@ async function prepare(
   // What the copies read is read before the export, so that an unreadable
   // list of tasks stops before anything new lies in the archive.
   const tasks = await readTasks(join(home, ".hermes", "cron", "jobs.json"));
-  const skills = await customSkills(join(home, ".hermes", "skills"));
+  const sources = await copySources(context);
 
   const exporter = context.options.exporter ?? exportArchive;
   const exported: ArchiveExport = await exporter({
@@ -701,37 +730,14 @@ async function prepare(
     copies.push({ name, ...done });
     return done;
   };
-  await copy(
-    "skills",
-    `hermes-skills-${stamp}`,
-    (
-      await Promise.all(
-        skills.map((skill) =>
-          listing(join(home, ".hermes", "skills", skill), true, skill),
-        ),
-      )
-    ).flat(),
-  );
+  await copy("skills", `hermes-skills-${stamp}`, sources.files.skills);
   const cronDirectory = `hermes-cron-${stamp}`;
-  await copy(
-    "cron",
-    cronDirectory,
-    await listing(join(home, ".hermes", "cron"), true),
-  );
-  const memories = await listing(join(home, ".hermes", "memories"), true);
+  await copy("cron", cronDirectory, sources.files.cron);
+  const memories = sources.files.memories;
   await copy("memories", `hermes-memories-${stamp}`, memories);
-  const delegationsSource = join(
-    home,
-    ".local",
-    "state",
-    "lazurio",
-    "buddy",
-    "delegations",
-  );
-  const delegationFiles = await listing(delegationsSource, true);
   const delegationsDirectory = `delegations-${stamp}`;
-  await copy("delegations", delegationsDirectory, delegationFiles);
-  const delegations = await readDelegations(delegationFiles);
+  await copy("delegations", delegationsDirectory, sources.files.delegations);
+  const delegations = await readDelegations(sources.files.delegations);
   const openDelegations = delegations.filter((delegation) => delegation.open);
 
   if (tasks.length > 0 || openDelegations.length > 0) {
@@ -771,10 +777,9 @@ async function prepare(
       tasks: tasks.length,
       delegations: delegations.length,
       delegationsOpen: openDelegations.length,
-      skills: skills.length,
+      skills: sources.skills.length,
       memories: memories.length,
     },
-    sources: await sourcesDigest(context),
     targets: (await presentTargets(context.targets))
       .filter((target) => !context.kept.has(target.path))
       .map((target) => shownPath(context.home, target.path)),
@@ -783,17 +788,50 @@ async function prepare(
   return record;
 }
 
-/** A ready record still holds when Buddy GEN3's sources are what they were
- * and the archive and copies check as recorded; otherwise the preparation
- * runs again, with a new final export. */
+/** A ready record still holds when the archive and copies check as
+ * recorded, every copied source still has the bytes it had (through any
+ * symlink), and an export made now yields the same records as the recorded
+ * one, attachments by their sha256; otherwise the preparation runs again,
+ * with a new final export. */
 async function stillReady(context: Context, record: RunRecord) {
-  if (record.sources !== (await sourcesDigest(context))) return false;
   try {
     await checkArchived(record);
-    return true;
+    const sources = await copySources(context);
+    for (const name of copyNames) {
+      const files = sources.files[name];
+      const now = files.length === 0 ? undefined : digestOf(files);
+      const recorded = record.copies?.find((copy) => copy.name === name);
+      if (now !== recorded?.digest) return false;
+    }
+    return await sameExport(context, record);
   } catch (error) {
     if (error instanceof Stop) return false;
     throw error;
+  }
+}
+
+/** An export into a directory of the run's own state, compared with the
+ * recorded one by `records.jsonl` (which names each attachment's sha256),
+ * and removed again. */
+async function sameExport(context: Context, record: RunRecord) {
+  const exported = record.export;
+  if (exported === undefined) return false;
+  const check = join(context.stateDirectory, `check-${randomUUID()}`);
+  try {
+    const answer = await (context.options.exporter ?? exportArchive)({
+      home: context.home,
+      output: check,
+      version: context.options.version,
+      now: () => context.now,
+    });
+    if (answer.state !== "exported") return false;
+    const [now, then] = await Promise.all([
+      readFile(join(check, recordsName)),
+      readFile(join(exported.path, recordsName)),
+    ]);
+    return sha256(now) === sha256(then);
+  } finally {
+    await rm(check, { recursive: true, force: true });
   }
 }
 
@@ -826,30 +864,77 @@ async function checkArchived(record: RunRecord): Promise<void> {
   }
 }
 
-/** One digest of what Buddy GEN3 could still change: his two stores and the
- * directories copied. Symlinks count by their target's name. */
-async function sourcesDigest(context: Context): Promise<string> {
+const copyNames = ["skills", "cron", "memories", "delegations"] as const;
+type CopyName = (typeof copyNames)[number];
+
+/** What the copies hold, read through every symlink: Buddy GEN3's own
+ * skills, his scheduler, his memory and Delegace's state. */
+async function copySources(context: Context): Promise<
+  Readonly<{
+    skills: readonly string[];
+    files: Readonly<Record<CopyName, readonly Entry[]>>;
+  }>
+> {
   const { home } = context;
-  const hash = createHash("sha256");
-  for (const file of [
-    join(".hermes", "state.db"),
-    join(".hermes", "state.db-wal"),
-    join(".t3-buddy", "userdata", "statev2.sqlite"),
-    join(".t3-buddy", "userdata", "statev2.sqlite-wal"),
-  ])
-    hash.update(
-      `${file}\0${await readFile(join(home, file)).then(sha256, () => "-")}\n`,
+  const removed = await removedRoots(context);
+  const skillsRoot = join(home, ".hermes", "skills");
+  const skills = await customSkills(skillsRoot, removed);
+  const skillFiles: Entry[] = [];
+  for (const skill of skills)
+    skillFiles.push(
+      ...(await listing(join(skillsRoot, skill), true, skill, removed)),
     );
-  for (const directory of [
-    join(".hermes", "skills"),
-    join(".hermes", "cron"),
-    join(".hermes", "memories"),
-    join(".local", "state", "lazurio", "buddy", "delegations"),
-  ])
-    hash.update(
-      `${directory}\0${await listing(join(home, directory), false).then(digestOf, () => "?")}\n`,
-    );
-  return hash.digest("hex");
+  return {
+    skills,
+    files: {
+      skills: skillFiles,
+      cron: await listing(join(home, ".hermes", "cron"), true, "", removed),
+      memories: await listing(
+        join(home, ".hermes", "memories"),
+        true,
+        "",
+        removed,
+      ),
+      delegations: await listing(
+        join(home, ".local", "state", "lazurio", "buddy", "delegations"),
+        true,
+        "",
+        removed,
+      ),
+    },
+  };
+}
+
+/** The directories the removal deletes whole, by their real paths: a
+ * symlinked directory inside them is copied through the link. */
+async function removedRoots(context: Context): Promise<string[]> {
+  const roots: string[] = [];
+  for (const target of context.targets)
+    if (target.kind === "dir") {
+      roots.push(target.path);
+      const real = await realpath(target.path).catch(() => undefined);
+      if (real !== undefined && real !== target.path) roots.push(real);
+    }
+  return roots;
+}
+
+/** A symlinked directory a copy follows: its real path, which must lie in
+ * a directory the removal deletes (`copy-link-outside`: outside them it
+ * outlives the removal, and an unknown tree is not copied blindly into the
+ * archive) and must not be one the walk is already in (`copy-loop`). */
+async function linkedDirectory(
+  path: string,
+  chain: readonly string[],
+  removed: readonly string[],
+): Promise<string> {
+  const real = await realpath(path).catch(() => {
+    throw new Stop("copy-unreadable");
+  });
+  if (!removed.some((root) => inside(root, real)))
+    throw new Stop("copy-link-outside");
+  if (chain.some((directory) => inside(real, directory)))
+    throw new Stop("copy-loop");
+  return real;
 }
 
 // --- Files -------------------------------------------------------------------
@@ -865,17 +950,24 @@ type Entry = Readonly<{
 }>;
 
 /** Every file under `root`, sorted. `follow`: a symlink to a regular file
- * counts as that file (a copy holds its bytes); a symlink to anything else
- * stops the step, since its copy could not be read once the source is gone.
- * Without `follow`, a symlink is listed by its target. Sockets and pipes
- * are no file to keep. An absent root lists nothing. */
+ * counts as that file (a copy holds its bytes), and a symlink to a
+ * directory inside `removed` counts as that directory (`linkedDirectory`);
+ * any other symlink stops the step, since its copy could not be read once
+ * the source is gone. Without `follow`, a symlink is listed by its target.
+ * Sockets and pipes are no file to keep. An absent root lists nothing. */
 async function listing(
   root: string,
   follow: boolean,
   prefix = "",
+  removed: readonly string[] = [],
 ): Promise<Entry[]> {
   const entries: Entry[] = [];
-  const walk = async (directory: string, at: string) => {
+  // `chain`: the real paths of the directories the walk is in.
+  const walk = async (
+    directory: string,
+    at: string,
+    chain: readonly string[],
+  ) => {
     let names: string[];
     try {
       names = (await readdir(directory)).sort();
@@ -889,13 +981,15 @@ async function listing(
         return;
       throw new Stop("copy-unreadable");
     }
+    const real = chain[chain.length - 1] ?? directory;
     for (const name of names) {
       const path = join(directory, name);
       const rel = at === "" ? name : `${at}/${name}`;
       const info = await lstat(path).catch(() => {
         throw new Stop("copy-unreadable");
       });
-      if (info.isDirectory()) await walk(path, rel);
+      if (info.isDirectory())
+        await walk(path, rel, [...chain, join(real, name)]);
       else if (info.isFile()) entries.push(await fileEntry(path, rel, false));
       else if (info.isSymbolicLink()) {
         if (!follow) {
@@ -904,16 +998,26 @@ async function listing(
           continue;
         }
         const target = await stat(path).catch(() => undefined);
-        if (target === undefined || !target.isFile())
-          throw new Stop("copy-unsupported");
-        entries.push(await fileEntry(path, rel, true));
+        if (target?.isFile()) entries.push(await fileEntry(path, rel, true));
+        else if (target?.isDirectory())
+          await walk(path, rel, [
+            ...chain,
+            await linkedDirectory(path, chain, removed),
+          ]);
+        else throw new Stop("copy-unsupported");
       }
     }
   };
   const top = await lstat(root).catch(() => undefined);
   if (top === undefined) return [];
-  if (!top.isDirectory()) throw new Stop("copy-unsupported");
-  await walk(root, prefix);
+  if (top.isDirectory()) await walk(root, prefix, [await realpath(root)]);
+  else if (
+    follow &&
+    top.isSymbolicLink() &&
+    (await stat(root).catch(() => undefined))?.isDirectory()
+  )
+    await walk(root, prefix, [await linkedDirectory(root, [], removed)]);
+  else throw new Stop("copy-unsupported");
   return entries;
 }
 
@@ -1075,8 +1179,13 @@ async function readTasks(path: string): Promise<Task[]> {
 
 /** Buddy GEN3's own skills: each directory with a `SKILL.md` under
  * `~/.hermes/skills` whose name `.bundled_manifest` (Hermes's list of the
- * skills it ships, `name:hash` per line) does not name. */
-async function customSkills(root: string): Promise<string[]> {
+ * skills it ships, `name:hash` per line) does not name. A symlinked
+ * directory is followed as `listing` follows it, so a skill that lives
+ * behind a link inside `~/.hermes` is found and copied. */
+async function customSkills(
+  root: string,
+  removed: readonly string[],
+): Promise<string[]> {
   if (!(await exists(root))) return [];
   let bundled: Set<string>;
   try {
@@ -1093,13 +1202,18 @@ async function customSkills(root: string): Promise<string[]> {
     bundled = new Set();
   }
   const skills: string[] = [];
-  const walk = async (directory: string, at: string) => {
+  const walk = async (
+    directory: string,
+    at: string,
+    chain: readonly string[],
+  ) => {
     let names: string[];
     try {
       names = (await readdir(directory)).sort();
     } catch {
       throw new Stop("skills-unreadable");
     }
+    const real = chain[chain.length - 1] ?? directory;
     if (at !== "" && names.includes("SKILL.md")) {
       const name = at.split("/").pop() ?? at;
       if (!bundled.has(name)) skills.push(at);
@@ -1108,12 +1222,21 @@ async function customSkills(root: string): Promise<string[]> {
     for (const name of names) {
       if (name.startsWith(".")) continue;
       const path = join(directory, name);
+      const rel = at === "" ? name : `${at}/${name}`;
       const info = await lstat(path).catch(() => undefined);
       if (info?.isDirectory())
-        await walk(path, at === "" ? name : `${at}/${name}`);
+        await walk(path, rel, [...chain, join(real, name)]);
+      else if (
+        info?.isSymbolicLink() &&
+        (await stat(path).catch(() => undefined))?.isDirectory()
+      )
+        await walk(path, rel, [
+          ...chain,
+          await linkedDirectory(path, chain, removed),
+        ]);
     }
   };
-  await walk(root, "");
+  await walk(root, "", [await realpath(root)]);
   return skills;
 }
 
@@ -1230,21 +1353,30 @@ async function removeAndFinish(
   record: RunRecord,
   answer: Answer,
 ): Promise<Gen3Remove> {
+  // A run that comes from readiness knows whether it removed anything; one
+  // that resumes a removal may follow an earlier one that did.
+  const resumed = record.phase === "removing";
+  let marked = false;
+  let removing = false;
   try {
     // The archive and copies by the record; a missing or changed one stops
     // everything, and nothing is exported again.
     await checkArchived(record);
-    if (record.phase !== "removing")
+    if (!resumed) {
       await writeRecord(context.stateDirectory, {
         ...record,
         phase: "removing",
       });
+      marked = true;
+    }
     // Whatever of the units is still there stays stopped, and no process
     // runs from what is still there.
     await stopServices(context);
     await stopProcesses(context);
-    await removeTargets(context);
-    context.options.crash?.("after-removal");
+    await removeTargets(context, () => {
+      removing = true;
+    });
+    await context.options.crash?.("after-removal");
     await checkGone(context);
     // Buddy GEN4's instructions once Buddy GEN3 is gone, then the proof.
     const failure = await applyBuddyFolderPersona(context.folder);
@@ -1290,15 +1422,32 @@ async function removeAndFinish(
     return result;
   } catch (error) {
     if (error instanceof Interrupted) throw error;
-    return answer(error instanceof Stop ? error.state : "failed", {
-      reason: error instanceof Stop ? error.reason : "error",
+    const state = error instanceof Stop ? error.state : "failed";
+    const reason = error instanceof Stop ? error.reason : "error";
+    if (resumed || removing) return answer(state, { reason });
+    // Nothing was removed: the services run again as they were, and the
+    // record goes; when they cannot all be started, it stays, back at
+    // readiness, with their states for the next run.
+    const restored = await restoreServices(context, record.services);
+    if (restored)
+      await rm(join(context.stateDirectory, "record.json"), { force: true });
+    else if (marked)
+      await writeRecord(context.stateDirectory, { ...record, phase: "ready" });
+    return answer(state, {
+      reason,
+      services: restored ? "restored" : "restore-failed",
     });
   }
 }
 
-async function removeTargets(context: Context): Promise<void> {
+/** `removing` is called before the first removal is tried. */
+async function removeTargets(
+  context: Context,
+  removing: () => void,
+): Promise<void> {
   await checkOrigins(context);
   const remove = async (target: Target) => {
+    removing();
     try {
       if (target.kind === "dir" || target.kind === "dropin")
         await rm(target.path, { recursive: true, force: true });
@@ -1316,7 +1465,7 @@ async function removeTargets(context: Context): Promise<void> {
     throw new Stop("remove-failed", "failed");
   const [t3, hermes] = of("dir");
   if (t3 !== undefined) await remove(t3);
-  context.options.crash?.("mid-removal");
+  await context.options.crash?.("mid-removal");
   if (hermes !== undefined) await remove(hermes);
   for (const target of [...of("bin"), ...of("delegace")])
     if (!context.kept.has(target.path)) await remove(target);

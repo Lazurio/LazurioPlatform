@@ -20,6 +20,7 @@ import { verifyArchive } from "../src/buddy/archive/verify";
 import { type BuddyContext, runBuddyCommand } from "../src/buddy/cli";
 import {
   type CrashPoint,
+  delegaceDigests,
   type Gen3Remove,
   Interrupted,
   removeBuddyGen3,
@@ -98,8 +99,11 @@ type Options = Readonly<{
   tasks?: boolean | "unreadable";
   skills?: boolean;
   delegations?: boolean;
-  memoriesLink?: "file" | "directory";
+  memoriesLink?: "file" | "directory" | "directory-outside";
   skillLink?: boolean;
+  /** A custom skill whose directory is a symlink: into `~/.hermes`, or to
+   * a directory outside every removed path. */
+  linkedSkill?: "inside" | "outside";
   gen4?: boolean;
 }>;
 
@@ -168,8 +172,23 @@ async function world(options: Options = {}) {
       await put(at("elsewhere.md"), "mimo");
       await symlink(at("elsewhere.md"), at(".hermes", "memories", "link.md"));
     }
-    if (options.memoriesLink === "directory")
-      await symlink(at(".hermes", "skills"), at(".hermes", "memories", "dir"));
+    if (options.memoriesLink === "directory") {
+      await put(at(".hermes", "notes", "older.md"), "starší poznámka");
+      await symlink(at(".hermes", "notes"), at(".hermes", "memories", "dir"));
+    }
+    if (options.memoriesLink === "directory-outside") {
+      await put(at("notes", "older.md"), "starší poznámka");
+      await symlink(at("notes"), at(".hermes", "memories", "dir"));
+    }
+    if (options.linkedSkill !== undefined) {
+      const skill =
+        options.linkedSkill === "inside"
+          ? at(".hermes", "skill-store", "jedinecny")
+          : at("my-skills", "jedinecny");
+      await put(join(skill, "SKILL.md"), "jedinečný skill");
+      await put(join(skill, "scripts", "run.sh"), "echo jedinečný");
+      await symlink(skill, at(".hermes", "skills", "jedinecny"));
+    }
     if (options.tasks === true) {
       await put(
         at(".hermes", "cron", "jobs.json"),
@@ -330,7 +349,7 @@ case "$verb" in
     ;;
   disable) [ -e "$S/fail-$u" ] && exit 1; rm -f "$S/$u.enabled" "$S/$u.active" ;;
   enable) touch "$S/$u.enabled" ;;
-  start) touch "$S/$u.active" ;;
+  start) [ -e "$S/fail-start-$u" ] && exit 1; touch "$S/$u.active" ;;
   daemon-reload)
     for f in "$S"/*.loaded; do
       [ -e "$f" ] || continue
@@ -412,10 +431,15 @@ const nextNow = () => {
 type Run = Readonly<{
   crash?: CrashPoint;
   exporter?: typeof exportArchive;
+  /** Changes the world at a point, without interrupting. */
+  at?: Readonly<{ point: CrashPoint; change: () => Promise<void> }>;
 }>;
 
+/** `exports()`: final exports into ~/Buddy/archiv; `checks()`: the
+ * comparison exports of a run that resumes at readiness. */
 function remover(w: World) {
   let exports = 0;
+  let checks = 0;
   const run = (options: Run = {}) =>
     removeBuddyGen3({
       folder: w.folder,
@@ -426,14 +450,16 @@ function remover(w: World) {
       settleMs: 3000,
       quietMs: 300,
       exporter: async (input) => {
-        exports += 1;
+        if (input.output === undefined) exports += 1;
+        else checks += 1;
         return (options.exporter ?? exportArchive)(input);
       },
-      crash: (point) => {
+      crash: async (point) => {
+        if (point === options.at?.point) await options.at.change();
         if (point === options.crash) throw new Interrupted(point);
       },
     });
-  return { run, exports: () => exports };
+  return { run, exports: () => exports, checks: () => checks };
 }
 
 const gen3Paths = (w: World) => [
@@ -672,7 +698,7 @@ linux(
       // A `delegace` that is not Lazurio's Delegace script stays, and the
       // proof says why.
       expect(answer.kept).toEqual([
-        { path: "~/.local/bin/delegace", reason: "origin-unproven" },
+        { path: "~/.local/bin/delegace", reason: "modified-or-unknown" },
       ]);
       noSecrets(JSON.stringify(answer));
       const open = await readFile(
@@ -771,11 +797,16 @@ for (const [what, options, reason] of [
     { tasks: "unreadable" },
     "tasks-unreadable",
   ],
-  ["a skill that cannot be copied", { skillLink: true }, "copy-unsupported"],
+  ["a skill that links back into itself", { skillLink: true }, "copy-loop"],
   [
-    "a memory symlink to a directory",
-    { memoriesLink: "directory" },
-    "copy-unsupported",
+    "a memory symlink to a directory outside the removed paths",
+    { memoriesLink: "directory-outside" },
+    "copy-link-outside",
+  ],
+  [
+    "a custom skill linked to a directory outside the removed paths",
+    { linkedSkill: "outside" },
+    "copy-link-outside",
   ],
 ] as const)
   linux(`3, 4, 13: ${what} stops everything before any removal`, async () => {
@@ -1110,15 +1141,30 @@ linux(
   },
 );
 
+const delegaceScript = () =>
+  readFile(join(import.meta.dir, "..", "src", "buddy", "delegace", "delegace"));
+
+test("the script in the repository is one of the released Delegace scripts the removal recognizes", async () => {
+  expect(
+    delegaceDigests.has(
+      createHash("sha256")
+        .update(await delegaceScript())
+        .digest("hex"),
+    ),
+  ).toBe(true);
+});
+
 linux(
-  "Delegace's own script and the drop-in of its unit go with Buddy GEN3; nothing is kept",
+  "Delegace's own script, byte for byte as released, and the drop-in of its unit go with Buddy GEN3; nothing is kept",
   async () => {
     const w = await world();
     try {
       await writeFile(
         w.at(".local", "bin", "delegace"),
-        '#!/usr/bin/env python3\nACTING_SENDER = "delegace"\nparser = argparse.ArgumentParser(prog="delegace")\n',
-        { mode: 0o700 },
+        await delegaceScript(),
+        {
+          mode: 0o755,
+        },
       );
       await mkdir(w.at(".config", "systemd", "user", "delegace.service.d"), {
         recursive: true,
@@ -1145,6 +1191,267 @@ linux(
       expect(
         await present(w.at(".config", "systemd", "user", "delegace.service.d")),
       ).toBe(false);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+for (const [what, content, reason] of [
+  [
+    "the released script with one line added",
+    async () =>
+      Buffer.concat([await delegaceScript(), Buffer.from("# mine\n")]),
+    "modified-or-unknown",
+  ],
+  [
+    "a script that only shares the released script's lines",
+    async () =>
+      Buffer.from(
+        '#!/usr/bin/env python3\nACTING_SENDER = "delegace"\nparser = argparse.ArgumentParser(prog="delegace")\n',
+      ),
+    "modified-or-unknown",
+  ],
+  ["a symlink to the released script", undefined, "not-a-file"],
+] as const)
+  linux(
+    `~/.local/bin/delegace as ${what} stays, named in the proof`,
+    async () => {
+      const w = await world();
+      try {
+        const path = w.at(".local", "bin", "delegace");
+        if (content === undefined) {
+          await rm(path);
+          await symlink(
+            join(import.meta.dir, "..", "src", "buddy", "delegace", "delegace"),
+            path,
+          );
+        } else await writeFile(path, await content(), { mode: 0o755 });
+        const before = await lstat(path).then(async (info) =>
+          info.isSymbolicLink() ? "link" : await readFile(path, "base64"),
+        );
+        const answer = await remover(w).run();
+        expect(answer.state).toBe("removed");
+        expect(answer.removed).not.toContain("~/.local/bin/delegace");
+        expect(answer.kept).toEqual([
+          { path: "~/.local/bin/delegace", reason },
+        ]);
+        expect(
+          await lstat(path).then(async (info) =>
+            info.isSymbolicLink() ? "link" : await readFile(path, "base64"),
+          ),
+        ).toBe(before);
+      } finally {
+        await w.cleanup();
+      }
+    },
+  );
+
+linux(
+  "finding 1: after readiness, a changed T3 attachment makes the next run export anew instead of reusing the archive",
+  async () => {
+    const w = await world();
+    try {
+      const { run, exports, checks } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      const attachment = w.at(
+        ".t3-buddy",
+        "userdata",
+        "attachments",
+        "buddy-1111.png",
+      );
+      await writeFile(attachment, "png-bytes, edited since");
+      const digest = createHash("sha256")
+        .update("png-bytes, edited since")
+        .digest("hex");
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect({ exports: exports(), checks: checks() }).toEqual({
+        exports: 2,
+        checks: 1,
+      });
+      const final = w.at(
+        "Buddy",
+        "archiv",
+        (answer.archive?.path ?? "").slice("~/Buddy/archiv/".length),
+      );
+      const files = await readdir(join(final, "attachments"));
+      expect(files.some((name) => name.startsWith(digest.slice(0, 12)))).toBe(
+        true,
+      );
+      // The comparison export left nothing behind.
+      expect(
+        (
+          await readdir(
+            w.at(".local", "state", "lazurio", "buddy", "gen3-remove"),
+          )
+        ).filter((name) => name.includes("check-")),
+      ).toEqual([]);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "finding 1: after readiness, a changed file behind a memory symlink makes the next run copy it anew",
+  async () => {
+    const w = await world({ memoriesLink: "file" });
+    try {
+      const { run, exports } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await writeFile(w.at("elsewhere.md"), "mimo, změněno");
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(2);
+      const memories = (await archivEntries(w)).filter((name) =>
+        name.startsWith("hermes-memories-"),
+      );
+      expect(memories.length).toBe(2);
+      expect(
+        await readFile(
+          w.at("Buddy", "archiv", memories[1] ?? "", "link.md"),
+          "utf8",
+        ),
+      ).toBe("mimo, změněno");
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "finding 1: after readiness with nothing changed, the comparison export matches and the archive is reused",
+  async () => {
+    const w = await world({ memoriesLink: "file" });
+    try {
+      const { run, exports, checks } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await expectRemoved(w, await run());
+      expect({ exports: exports(), checks: checks() }).toEqual({
+        exports: 1,
+        checks: 1,
+      });
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "finding 2: a custom skill whose directory is a symlink into ~/.hermes is copied as real files before ~/.hermes goes",
+  async () => {
+    const w = await world({ linkedSkill: "inside", memoriesLink: "directory" });
+    try {
+      const answer = await remover(w).run();
+      await expectRemoved(w, answer);
+      expect(answer.skills).toBe(2);
+      const archiv = await archivEntries(w);
+      const skills = archiv.find((name) => name.startsWith("hermes-skills-"));
+      const memories = archiv.find((name) =>
+        name.startsWith("hermes-memories-"),
+      );
+      for (const [file, text] of [
+        [join(skills ?? "", "jedinecny", "SKILL.md"), "jedinečný skill"],
+        [
+          join(skills ?? "", "jedinecny", "scripts", "run.sh"),
+          "echo jedinečný",
+        ],
+        [join(memories ?? "", "dir", "older.md"), "starší poznámka"],
+      ] as const) {
+        const path = w.at("Buddy", "archiv", file);
+        expect({ file, regular: (await lstat(path)).isFile() }).toEqual({
+          file,
+          regular: true,
+        });
+        expect(await readFile(path, "utf8")).toBe(text);
+      }
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "finding 3: an archive that changes after readiness stops the removal, and the services run again as they were",
+  async () => {
+    const w = await world();
+    try {
+      const record = w.at(
+        ".local",
+        "state",
+        "lazurio",
+        "buddy",
+        "gen3-remove",
+        "record.json",
+      );
+      const change = async () => {
+        const { export: exported } = JSON.parse(await readFile(record, "utf8"));
+        const manifest = join(exported.path, "manifest.json");
+        await writeFile(manifest, `${await readFile(manifest, "utf8")} `);
+      };
+      const answer = await remover(w).run({
+        at: { point: "after-ready", change },
+      });
+      expect(answer).toMatchObject({
+        state: "refused",
+        reason: "archive-changed",
+        services: "restored",
+      });
+      for (const unit of units)
+        for (const mark of ["enabled", "active"])
+          expect({
+            unit,
+            mark,
+            there: await present(join(w.systemd, `${unit}.${mark}`)),
+          }).toEqual({ unit, mark, there: true });
+      expect(Object.values(await presence(w)).every(Boolean)).toBe(true);
+      expect(await present(record)).toBe(false);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "finding 3: when the services cannot be started again, the record with their states stays, back at readiness",
+  async () => {
+    const w = await world();
+    try {
+      const record = w.at(
+        ".local",
+        "state",
+        "lazurio",
+        "buddy",
+        "gen3-remove",
+        "record.json",
+      );
+      await writeFile(join(w.systemd, "fail-start-hermes-gateway.service"), "");
+      const change = async () => {
+        const { export: exported } = JSON.parse(await readFile(record, "utf8"));
+        const manifest = join(exported.path, "manifest.json");
+        await writeFile(manifest, `${await readFile(manifest, "utf8")} `);
+      };
+      const answer = await remover(w).run({
+        at: { point: "after-ready", change },
+      });
+      expect(answer).toMatchObject({
+        state: "refused",
+        reason: "archive-changed",
+        services: "restore-failed",
+      });
+      const kept = JSON.parse(await readFile(record, "utf8"));
+      expect(kept.phase).toBe("ready");
+      expect(kept.services).toEqual(
+        units.map((unit) => ({ unit, enabled: true, active: true })),
+      );
+      expect(Object.values(await presence(w)).every(Boolean)).toBe(true);
     } finally {
       await w.cleanup();
     }
