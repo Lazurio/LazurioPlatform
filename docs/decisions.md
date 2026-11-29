@@ -20841,11 +20841,13 @@ exist.
 
 ## F55 — A public Environment: a demo onboarding, a quiet notice that it is public, nothing to sign in to
 
-*Retired as a path on 2026-11-12 (register decisions 0246 and 0204): entry without a
-tailnet is retired, and the reference Organization is to have no public Environment
-and no Environment that admits any Lazurio account. This decision describes the one
-shared visitors' Environment that keeps running until it is retired; nothing further
-is built on it.*
+*Retired on 2026-11-12 (register decisions 0246 and 0204): entry without a tailnet
+is retired, and the reference Organization has no public Environment and no
+Environment that admits any Lazurio account. The visitors' Environment ended on
+2026-11-12 and the reference Organization returned to its tailnet on 2026-11-14.
+Under 0246 as amended on 2026-11-29, the code of the public Environment is being
+removed, and this decision goes with it; until then the text below describes code
+that no Environment runs.*
 
 **Decided by Matěj (Organization Admin) on 2026-10-16 (root decision 0204 points 3, 4 and
 6 and its line on 0201, plan DEV-6668 slice 1); the handover member is
