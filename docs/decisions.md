@@ -4143,6 +4143,34 @@ poskytnout tuhle informaci, tak by to bylo fajn, aby přesně nedocházelo k tě
 Template revision `base-instructions-132`. Verified by `tests/folder-manual.test.ts` and the pinned
 digest. Not proven: that agents in every harness follow the text.
 
+**Addendum 2026-11-29, proposed (to be confirmed in the review of the pull request): the skill
+`oponentura`; manifest schema 7.** Agents put proposed mechanisms to people with the complexity
+they had built into them, and the person had to find what was too much. At the request of the
+Environment's owner of 2026-11-29, a proposal now goes through an opposing review by a model of
+another vendor first, which looks for a clean, simple solution instead of more machinery. The
+skill's own text went through such a review.
+
+- **The skill `oponentura`**, in the Folder's locale, byte-identical for both harnesses, for every
+  preset: before a proposed mechanism goes to a person for a decision, a model of another vendor
+  reviews it as a new agent without the author's history. It gets the person's request verbatim,
+  the exact commit the author fetched beforehand, paths to the code and the material, and how the
+  proposal works; never the author's recommendation, cost estimates or history. The request
+  always says to change nothing, to run nothing but reading files and git at that commit, to
+  enter and publish nothing and not to carry customers' names over. It asks with doubt (the simplest
+  solution, what can go, which safeguards are needed, what is left after a failure halfway,
+  which claims lack support) and wants the variants with what each leaves in the code. The
+  author checks the objections in the source and puts to the person a proposal that can be
+  decided without reading the review.
+- **What it is not:** it approves nothing and verifies nothing; a trial or live evidence is a
+  separate step, and the review of a pull request and the Publication rules stand. A single
+  irreversible act on the person's word, a bug fix, a visual change and work by an existing
+  standard do not need it. Without a model of another vendor the proposal stays in progress.
+- **Manifest schema 7** records the skill; a Folder at schemas 2 to 6 gains it on its next change
+  where nothing is at its paths.
+
+Template revision `base-instructions-162`. Verified by `tests/folder-skills.test.ts` and the pinned
+digest. Not proven: that agents in every harness load it by its description and follow it.
+
 ## F15 — The Platform Launchpad replaces the resident Launchpad; `launchpad.gen3.json` is legacy without a successor
 
 **Matěj's decision 2026-09-23, not implemented.** On a hosted Machine delivered
