@@ -1039,7 +1039,7 @@ function workingHere(
     blank,
     t(
       "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici, který Agent práci vykonává a komu se výsledek připíše, který provider vynucuje přístup, kde bude trvalý výsledek a kde paměť, jestli Environment funguje dál, když Lazurio není dostupné, a jaký konkrétní problém nový mechanismus řeší. Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
-      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, who is the Resident and with what mandate, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Resident keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
+      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Environment keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
     ),
     blank,
     t(
