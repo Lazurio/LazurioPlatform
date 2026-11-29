@@ -1173,7 +1173,7 @@ of [0171](decision-register.md#0171--lazurio-module-standard); plan LZD-0037).
 
 **Status.** The registry, both transports and the test helpers are in
 `@lazurio/module-kit/tools`, `/tools/testing` and `/webmcp` of module-kit
-v0.4.0 and later; the stack profiles pin v0.6.0 from release 2027.02. The Application host's gateway admits `/mcp` today (Machines
+v0.4.0 and later; the stack profiles pin v0.7.0 from release 2027.04. The Application host's gateway admits `/mcp` today (Machines
 v0.12.244 and later states the scope, below). Apps offers an Application's MCP server where the account says it has one
 and Apps' probe finds its host admitting MCP sign-in: its tile's menu
 "Připojit k agentům" opens Integrations → Custom filled in, and the person
