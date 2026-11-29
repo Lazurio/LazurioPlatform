@@ -599,7 +599,7 @@ target, attribution of every change to the Team and revocation on GitHub blockin
 next provider operation. Disclose parent-operator access.
 
 Drain the old workshop, prevent concurrent writers, redirect only owner-approved
-entrypoints and verify the human/AI Colleague flows. After the agreed observation
+entrypoints and verify the human and bot flows. After the agreed observation
 and restore period, revoke old shared credentials through their owner, remove old
 routes/services and retire the old shared profile and docs in their owning repos.
 An unresolved attribution or restore test blocks decommission, not permission to
