@@ -888,6 +888,8 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
     "zveřejni jako formulář: `control_plane_publish` s `form`",
   );
   expect(cs).not.toContain("Návrh z Control Plane");
+  expect(cs).toContain("formulář je ukáže jen jako informaci");
+  expect(cs).toContain("dej do `copy` jako text");
   expect(cs).not.toContain("postMessage");
   expect(cs).toContain("a jen pokud k ní máš přístup");
   expect(cs).toContain("Nic z toho nepočítej ani neodhaduj sám");
