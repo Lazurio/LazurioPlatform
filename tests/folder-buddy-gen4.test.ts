@@ -169,6 +169,37 @@ test("while Buddy GEN3 is still in the home, the text says to leave his folders,
   expect(gen3["AGENTS.md"]).not.toBe(plain["AGENTS.md"]);
 });
 
+test("Buddy's own instructions always say where the old Buddy's archive is and how to search it, with or without GEN3 beside him (Matěj 2026-11-29)", () => {
+  for (const locale of locales)
+    for (const gen3 of [false, true]) {
+      const text = renderBuddyAgents(source(locale), "buddy", persona, {
+        gen3,
+      });
+      // In what he reaches, before the Brain.
+      const archive = text.indexOf("~/Buddy/archiv/buddy-gen3-*/records.jsonl");
+      expect({ locale, gen3, found: archive > text.indexOf("## ") }).toEqual({
+        locale,
+        gen3,
+        found: true,
+      });
+      expect(archive).toBeLessThan(
+        text.indexOf(locale === "cs" ? "## Brain" : "## The Brain"),
+      );
+      expect(text).toContain("manifest.json");
+      expect(text).toContain("jq -c --arg q");
+    }
+  const cs = renderBuddyAgents(source("cs"), "buddy", persona);
+  expect(cs).toContain("prohledej všechny exporty, ne jen poslední");
+  expect(cs).toContain("Archiv jen čti");
+  const en = renderBuddyAgents(source("en"), "buddy", persona);
+  expect(en).toContain("search every export, not only the latest");
+  expect(en).toContain("Only read the archive");
+  // The AI Employee has no Buddy GEN3 conversation of his own.
+  expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
+    "buddy-gen3-*",
+  );
+});
+
 test("Buddy GEN3 counts as present while ~/.t3-buddy or ~/.hermes exists in any form", async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen3-")));
   try {
