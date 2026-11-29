@@ -690,8 +690,8 @@ function ownInstructionsPassage(
 const brainRules: readonly Text[] = [
   t("## Brain", "## The Brain"),
   t(
-    "V tomto Osobním Prostředí má uživatel Brain (GBrain). Instaluje ho, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na něj dosáhne přes Executor, server Brain. Slovem paměť se myslí jen vlastní paměť nástroje (Claude Code, Codex, Claude, ChatGPT), ne Brain.",
-    "In this Personal Environment the user has the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain. The word memory means only a tool's own memory (Claude Code, Codex, Claude, ChatGPT), never the Brain.",
+    "V tomto Osobním Prostředí má uživatel Brain (GBrain). Instaluje ho, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na něj dosáhne přes Executor, server Brain. Brainu neříkej paměť: paměť nástroje (Claude Code, Codex, Claude, ChatGPT) je jiná věc než Brain.",
+    "In this Personal Environment the user has the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain. Do not call the Brain memory: a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing than the Brain.",
   ),
   t(
     "- **Nejdřív číst.** U otázky na člověka, Organizaci, projekt, schůzku nebo rozhodnutí se nejdřív podívej do Brainu (`recall`, `search`, `query`, `get_page`); teprve potom hledej na webu nebo v souborech.",
@@ -1581,8 +1581,8 @@ const glossary: readonly Text[] = [
     "| Personalspace | The private space of exactly one user and their Buddy; never shared, never in an Organization-owned Environment (decision 0091). |",
   ),
   t(
-    "| Brain (GBrain) | Brain uživatele Osobního Prostředí, který instaluje, aktualizuje a hlídá Lazurio; agenti na něj dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). Paměť je jen vlastní paměť nástroje (Claude Code, Codex, Claude, ChatGPT), ne Brain. |",
-    "| Brain (GBrain) | The Brain of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). Memory is only a tool's own memory (Claude Code, Codex, Claude, ChatGPT), never the Brain. |",
+    "| Brain (GBrain) | Brain uživatele Osobního Prostředí, který instaluje, aktualizuje a hlídá Lazurio; agenti na něj dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). Neříká se mu paměť; paměť nástroje (Claude Code, Codex, Claude, ChatGPT) je jiná věc. |",
+    "| Brain (GBrain) | The Brain of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). It is not called memory; a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing. |",
   ),
   t(
     "| Conglomerate | Pohled na všechny Environmenty jednoho uživatele napříč jeho Organizacemi; orientace, ne autorita (decision 0144). |",
