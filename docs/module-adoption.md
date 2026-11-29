@@ -438,35 +438,6 @@ Module-owned dependency/DB preparation and adaptation to the target standard fol
 [the architecture contract](../ARCHITECTURE.md#workspace-module-contract-and-first-usable-milestone).
 Do not replace that ownership with application-specific Platform DB provisioning.
 
-### Local draft verification — 2026-09-14
-
-The current integrated working tree passed `bun run check` on macOS ARM64 with
-Bun 1.4.2: 234 tests passed, one Windows-specific test was skipped, and none failed
-(235 tests across 42 files, 1525 assertions).
-Lint, TypeScript, the narrow public-input guard and standalone proof smoke passed.
-The separate Chromium harness passed in Czech and English: canonical inventory discovery
-and application selection in the panel, explicit frozen install and declared module preparation,
-start, healthy status, opening the synthetic page and stop through the browser, followed
-by the compiled CLI journey against the same lifecycle owner. Changing the selected
-module clears the preceding application result instead of showing stale readiness.
-
-Module preparation tests additionally run a declared script only after the install,
-refuse absent/option-like script selections, reject success when postconditions fail,
-and cancel a real preparation process with a live descendant. The retained guard
-reports group-stopped, the descendant's heartbeat stops, and partial synthetic data
-survives. This is POSIX local fixture evidence, not native Windows or arbitrary
-module/Git recovery qualification.
-
-This evidence applies to the local uncommitted draft and isolated synthetic fixtures,
-not an approved release or qualification of actual Organization bindings, either real
-candidate, clean-install, or VM/platform coverage. Repeat it on the exact review commit
-before treating it as commit-bound integration evidence.
-
-The canonical application inspection tests include the compiled CLI and exercise canonical-only acquisition,
-conflict quarantine, missing/foreign modules, invalid runtime and linked-parent refusal.
-Authenticated discovery tests reject browser-supplied directories and foreign origins,
-re-read changed canonical state and prove that discovery alone does not grant app control.
-
 ### Native artifact lifecycle runner
 
 Compile `scripts/smoke-application-native.ts` and `src/cli.ts` for the same target
