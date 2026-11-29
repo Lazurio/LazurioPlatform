@@ -776,7 +776,7 @@ test("his five beats in order, each one idea in his words with its drawing, vy b
   });
   expect(views[3]?.drawing).toEqual({
     kind: "memory",
-    title: "Paměť",
+    title: "Brain",
     items: [
       "Faktury do pátku",
       "Stručné odpovědi",
