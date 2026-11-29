@@ -349,11 +349,12 @@ Decided on 2026-11-24 (F69, addendum). Every table on this page holds for
 #### 2027.02
 
 Decided on 2026-11-23 (F69, addendum). Every table on this page holds for
-`2027.02` except one pin of `app-data`:
+`2027.02` except these pins:
 
 | Tool | Exact pin in `2027.02` |
 | --- | --- |
-| `@lazurio/repository-db` | `github:Lazurio/repository-db#v3.2.6` |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.6.0` |
+| `@lazurio/repository-db` (`app-data`) | `github:Lazurio/repository-db#v3.2.6` |
 
 #### 2027.01
 
