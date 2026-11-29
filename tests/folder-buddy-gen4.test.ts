@@ -200,6 +200,48 @@ test("Buddy's own instructions always say where the old Buddy's archive is and h
   );
 });
 
+test("Buddy's own instructions say where the old Buddy's tasks and delegations lie and what to do with an open-items file, with or without GEN3 beside him (plan LZD-0033 R9)", () => {
+  for (const locale of locales)
+    for (const gen3 of [false, true]) {
+      const text = renderBuddyAgents(source(locale), "buddy", persona, {
+        gen3,
+      });
+      const archive = text.indexOf("~/Buddy/archiv/buddy-gen3-*/records.jsonl");
+      const open = text.indexOf("gen3-otevrene-");
+      // Right after the archive's sentence, still in what he reaches.
+      expect({ locale, gen3, after: open > archive }).toEqual({
+        locale,
+        gen3,
+        after: true,
+      });
+      expect(open).toBeLessThan(
+        text.indexOf(locale === "cs" ? "## Brain" : "## The Brain"),
+      );
+      for (const folder of [
+        "hermes-cron-",
+        "delegations-",
+        "hermes-skills-",
+        "hermes-memories-",
+      ])
+        expect(text).toContain(folder);
+    }
+  const cs = renderBuddyAgents(source("cs"), "buddy", persona);
+  expect(cs).toContain(
+    "při prvním otevření, co bylo rozpracované a kde to leží",
+  );
+  expect(cs).toContain("nabídni, že na to navážeš");
+  expect(cs).toContain("sám nic z toho neobnovuj");
+  const en = renderBuddyAgents(source("en"), "buddy", persona);
+  expect(en).toContain(
+    "at the first opening what was in progress and where it lies",
+  );
+  expect(en).toContain("offer to take it up");
+  expect(en).toContain("restore, run or recreate none of it yourself");
+  expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
+    "gen3-otevrene-",
+  );
+});
+
 test("Buddy GEN3 counts as present while ~/.t3-buddy or ~/.hermes exists in any form", async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen3-")));
   try {
