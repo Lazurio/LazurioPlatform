@@ -62,7 +62,6 @@ and content synchronization land.
 - [Migration, upgrade and recovery](docs/migration-and-recovery.md)
 - [Build and qualification lifecycle](docs/release-cycle.md)
 - [Product update contract](docs/update.md)
-- [Selective Launchpad adoption and Doctor direction](docs/legacy-adoption.md)
 - [Developer commands and conventions](docs/development.md)
 - [Future shared marketplace](docs/marketplace.md)
 - [Elastic License 2.0 and output boundaries](docs/licensing.md)

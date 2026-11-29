@@ -120,9 +120,7 @@ Current-source observation is pinned to `HumanAndMachines/Lazurio` commit
 `distribution/npm-package-gate.mjs` expects `LAZURIO_LAUNCHPAD_RUNTIME_UNAVAILABLE`.
 This is evidence of a missing full-product packaging path, not evidence that every
 existing runtime is broken. Module length alone is not a refactoring criterion.
-The [adoption map](docs/legacy-adoption.md) specifies keep/adapt/remove decisions,
-the first installed discover/start/status/stop consumer, and the accepted read-only
-Doctor/explicit repair direction. Compatibility adapters must have retirement gates.
+Compatibility adapters must have retirement gates.
 
 ## Ownership and dependencies
 
