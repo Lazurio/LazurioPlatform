@@ -293,7 +293,7 @@ manifest/lifecycle contract, not on dashboard research or marketplace backend:
    roles or memberships satisfy connected operation checks. Existing connected fixtures
    retain current access semantics after the schema amendment.
 
-## Product visibility and analyst dogfood acceptance
+## Product visibility acceptance
 
 Before the first public product version, show source-linked product activation,
 returning use/completed work, community activity and commercial outcomes, with date range,
@@ -303,20 +303,3 @@ separate. An existing analytics/CRM proposal is sufficient for design; actual co
 needs the consent/transport gate in profile-evidence.md. No fabricated zero fills gaps.
 This gate belongs to the first public product version, not to the canary path; missing
 or declined measurement never blocks installation, update or use.
-
-The first AI Colleague pilot uses the same pinned transferable analyst profile without
-waiting for a marketplace backend. Prove installation → profile adoption → actual own-seat
-Organization access → scheduled bounded work → attributable daily report and deeper weekly
-analysis → compatible update/recovery. Each finding references its source and observation
-window; distinguish facts, hypotheses and recommendations. Missing/revoked access yields a
-missing-data report, never another identity's credentials. Source content stays private.
-
-Before any run, the owner approves the dedicated Machine, separate seat/identity, human
-custodian, scopes, report destination and effective mandates. Reuse an existing scheduler
-and report store. Exercise sleep, restart, missed runs, duplicate wakeups, interrupted work,
-revocation, upgrade and rollback: show missed periods, coalesce catch-up under an agreed
-policy, verify checkpoints, avoid duplicate reports/actions and never claim work while
-asleep. Schedule/timezone, retention and catch-up policy must be selected before activation.
-Named equipment/custody and operational evidence belong only to private owner records.
-This gate specifies future evidence; no identity, machine or scheduled job exists by
-virtue of this document and this audit authorizes none.
