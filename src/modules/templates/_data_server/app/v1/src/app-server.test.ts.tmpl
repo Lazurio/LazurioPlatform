@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { gatewayRequest, hostedEnvironment, TEST_ORIGIN } from "@lazurio/module-kit/tools/testing";
 import { agentTools } from "./agent-tools.ts";
-import { createHandler, type ServerParts } from "./app-server.ts";
+import { createHandler, type ServerParts, staticFiles } from "./app-server.ts";
 
 const env = hostedEnvironment({ listener: "{{listener_id}}", writer: true });
 
@@ -78,4 +78,18 @@ test("a page elsewhere is refused, the App's own origin is not", async () => {
     headers: { origin: "https://attacker.invalid" },
   });
   expect((await serve(session)).status).toBe(403);
+});
+
+test("in a DEV run a page wears the DEV frame; any other run sends it unchanged", async () => {
+  const root = `${import.meta.dir}/../.dev-frame-test`;
+  await Bun.write(`${root}/index.html`, "<!doctype html><html><body><main></main></body></html>");
+  const dev = staticFiles(root, true, {
+    LAZURIO_RUNTIME_SHELL_SCRIPT: "http://127.0.0.1:20000/.lazurio/shell.js",
+  });
+  const page = await (await dev("/")).text();
+  expect(page).toContain('<lazurio-buddy version="dev">');
+  expect(page).toContain('src="http://127.0.0.1:20000/.lazurio/shell.js"');
+  const other = await (await staticFiles(root, true, {})("/")).text();
+  expect(other).not.toContain("lazurio-buddy");
+  await Bun.$`rm -rf ${root}`;
 });

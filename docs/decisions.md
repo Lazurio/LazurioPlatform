@@ -26688,7 +26688,8 @@ adds the DEV frame of a Module's app (`viteDevFramePlugin`,
 `bunDevFramePlugin`, `devFrameHtml`): only in a DEV run, where the agent sets
 `LAZURIO_RUNTIME_SHELL_SCRIPT`, the page gets Lazurio's shell and
 `<lazurio-buddy version="dev">`; a build, STAGING and PROD get nothing. The
-`vite-react` template registers `viteDevFramePlugin()`. Astro renders its
+`vite-react` template registers `viteDevFramePlugin()`, and with data its own
+server sends its pages through `devFrameHtml`. Astro renders its
 pages without Vite's `transformIndexHtml`, so `astro` and `astro-starlight`
 take the pin without a plugin. Nothing else changes. `lazurio module create`
 follows: `stackProfilesRelease` `2027.04` and

@@ -389,8 +389,11 @@ except these pins:
 
 One change, in the common base: `@lazurio/module-kit` moves from v0.6.0 to
 v0.7.0 (for a Python app, `lazurio-module-kit` at the same tag), and the
-`vite-react` template registers its DEV frame plugin. The profiles `content`,
-`app`, `app-data` and `app-database` do not change otherwise.
+`vite-react` template wears the DEV frame: served by `vite serve` it
+registers `viteDevFramePlugin()`, and with data (`--data`), whose development
+run is its own server, that server sends its pages through `devFrameHtml`.
+The profiles `content`, `app`, `app-data` and `app-database` do not change
+otherwise.
 
 - **Why.** A Module's app in DEV and in STAGING wears a blue frame with a
   label, so work in progress is told from PROD at a glance (decision 0249,
@@ -433,7 +436,10 @@ its pinned uv 0.11.6, locked `lazurio-module-kit` at the tag v0.7.0, synced, and
 passed its check and its tests. The generated `vite-react` app, served by
 `vite serve` with `LAZURIO_RUNTIME_SHELL_SCRIPT` set, carried
 `<lazurio-buddy version="dev">` and `<html data-lazurio-shell="host">`; its
-build carried neither. The generated `astro` app with `viteDevFramePlugin`
+build carried neither. The generated `vite-react --data` app, run by its own
+`dev` script (`src/server.ts`) with the variable set, served its page with the
+same element, and its test of `staticFiles` checks both a DEV run and any
+other. The generated `astro` app with `viteDevFramePlugin`
 added to its Vite plugins served its page without the element, which is why
 the Astro templates take the pin without a plugin. Not verified: macOS and
 Windows, and the existing Modules and templates, which adopt the release in
