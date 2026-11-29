@@ -62,11 +62,6 @@ also retired. The existing Environment browser provides the review path, so prev
 need neither a second gateway catalog nor a new preview URL service. An SSH tunnel
 is not the default handoff when the Environment browser is available.
 
-This change updates the generated Folder instructions in both locales. A normal
-versioned Platform release and Folder refresh must deliver them to installed
-Environments; a source merge alone does not do that. Existing active chats may have
-loaded older instructions and need to reread the refreshed Folder.
-
 An app that declares its build (`build_output`, or `start_script` for an app with its
 own server) already starts from `main` as that build ([F58](decisions.md#f58--a-static-app-starts-from-main-as-its-build-each-commit-built-once-outside-the-checkout-served-by-the-platform-rebuilt-after-a-pull)).
 An app without one still runs its declared development command, and calling its

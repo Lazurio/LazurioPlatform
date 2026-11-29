@@ -1997,7 +1997,11 @@ Slice P8 of the Launchpad parity (shaping `docs/launchpad-parity.md` B9): the
 healthy-product readback of an Environment, the machine-readable preflight of C.2 step 4
 and the readback of C.3 item 4. One core, `collectDoctor` in `src/doctor/doctor.ts`;
 the terminal surface is `src/doctor/cli.ts`. `lazurio recover` stays the
-broken-product path with its evidence, prompt and issue; doctor points to it.
+broken-product path with its evidence, prompt and issue; doctor points to it. Doctor
+only checks: a repair, were one ever built, is a separate explicit operation with its
+own authority, preview and recovery conditions, and its structured errors and exit
+codes come from the real CLI and Launchpad consumers first (the accepted Doctor
+direction).
 
 **CLI.** `lazurio doctor [--folder <absolute Folder>] [--sign-in] [--routes] [--json]`. The Folder
 is `--folder`, the supervised unit's, or on a hosted Machine the declared operator's
