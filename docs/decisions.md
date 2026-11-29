@@ -25368,6 +25368,8 @@ conversation or when it matters; you do not start every reply or question with i
 
 *Buddy GEN3 (note of 2026-11-16).* Buddy's sign-in step in Začínáme belongs to Buddy GEN3 and ends under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed), which drops Buddy's own sign-in. The text below stays in force for each person until their conversion.
 
+*Dokončím později (note of 2026-11-29).* Matěj: "Pro buddyho nechci mít přepínač, který ho bude skrývat… Maximálně ať jde odkliknout 'dokončit později' onboarding Buddyho." Point 3's order holds until the person puts his step off: "Dokončím později" on a stop of the tour that leads to his step (the gear, Začínáme, his step) also keeps `lazurio.buddy-later:<Environment id>` in this browser, and from then the tour and the line in Apps lead to the AI, GitHub and the content first and to his step again once they are done; "Dokončím později" there puts the tour away for the view only, as on every basic. Nothing hides him: his step stays first in Začínáme and counts in "X ze 4", and his avatar and window stay. A browser that refuses the mark leads to his step first, as before.
+
 **Proposed for plan DEV-6676 in the Buddy lead's shaping of 2026-10-25 (its §3.2, §3.4 to
 §3.6, §3.9, §3.10 and PR 3) and the wireframe of HumanAndMachine-ai/prototypes-lazurio #90
 (`b24c4d0b`); implemented in this revision on F63 (#635) and F64 (#636), revised after Pablo's review of

@@ -36,7 +36,9 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // live facts only; nothing about them is stored. Until they exist the
 // onboarding shows on every page load: the tour points at the next missing
 // basic, Apps says it in one line and the shell's column keeps a quiet
-// prompt. "Dokončím později" puts the tour away for this view only. The
+// prompt. "Dokončím později" puts the tour away for this view only; on a
+// stop that leads to Buddy's step it also puts his step behind the other
+// basics in this browser (Matěj 2026-11-29, `putsOffBuddy`). The
 // browser keeps only where the introduction after the basics points. It runs
 // only where the Environment has the onboarding (`hasOnboarding`). A public
 // Environment (root decision 0204, decision F55) has none of it: nobody signs
@@ -337,6 +339,10 @@ export type TourFacts = Readonly<{
   /** Buddy's basic where the Environment has Buddy (an Osobní Prostředí
    * whose entry names his origin); absent everywhere else. */
   buddy?: BuddyFact | undefined;
+  /** The person put Buddy's step off in this browser ("Dokončím později"
+   * on it, Matěj 2026-11-29): the other basics lead first, then his step
+   * again (`nextBasic`). Absent or false: his step leads, as F65 says. */
+  buddyLater?: boolean | undefined;
 }>;
 
 /** A public Environment's demo onboarding (root decision 0204's line on
@@ -473,7 +479,8 @@ export function basicsDone(facts: TourFacts): number {
 }
 
 /** The first basic still missing, in the order Buddy (where he is) → AI →
- * GitHub → content; null when all are there (or the Environment has no
+ * GitHub → content, with Buddy's step put off AI → GitHub → content →
+ * Buddy; null when all are there (or the Environment has no
  * first run); undefined while one that decides it is not known yet. Buddy
  * and the AI before their first answer, an unknown GitHub and an unread
  * content wait; an AI that could not be read (`unknown`) is never claimed
@@ -481,10 +488,57 @@ export function basicsDone(facts: TourFacts): number {
  * sign-in cannot be read once his names are confirmed. */
 export function nextBasic(facts: TourFacts): Basic | null | undefined {
   if (!basicsOnboarding(facts)) return null;
-  if (facts.buddy !== undefined) {
-    if (facts.buddy === "loading") return undefined;
-    if (buddyState(facts.buddy) === "missing") return "buddy";
+  if (facts.buddy === undefined) return nextOther(facts);
+  if (facts.buddy === "loading") return undefined;
+  if (buddyState(facts.buddy) !== "missing") return nextOther(facts);
+  if (facts.buddyLater !== true) return "buddy";
+  // His step put off: the rest first, then his step again.
+  const other = nextOther(facts);
+  return other === null ? "buddy" : other;
+}
+
+/** Whether "Dokončím později" on the stop shown now puts Buddy's step off,
+ * rather than only putting the tour away for this view: while his step
+ * leads and it was not put off yet. Once the rest is done and his step
+ * leads again, it is put away for the view as every other basic. */
+export function putsOffBuddy(facts: TourFacts, step: TourStep): boolean {
+  return (
+    (step === "gear" || step === "settings-start" || step === "buddy") &&
+    facts.buddyLater !== true &&
+    nextBasic(facts) === "buddy"
+  );
+}
+
+/** Where this browser keeps that Buddy's step was put off, for one
+ * Environment (as the tour keeps its progress). */
+export const buddyLaterKey = (environment: string): string =>
+  `lazurio.buddy-later:${environment}`;
+
+/** Whether Buddy's step was put off here; false without storage to say. */
+export function buddyLaterIn(
+  storage: Pick<Storage, "getItem">,
+  environment: string,
+): boolean {
+  try {
+    return storage.getItem(buddyLaterKey(environment)) !== null;
+  } catch {
+    return false;
   }
+}
+
+/** Keeps that Buddy's step was put off; a refused storage keeps nothing,
+ * and his step then leads again on the next page load, as before. */
+export function keepBuddyLater(
+  storage: Pick<Storage, "setItem">,
+  environment: string,
+): void {
+  try {
+    storage.setItem(buddyLaterKey(environment), "1");
+  } catch {}
+}
+
+/** The first basic missing after Buddy's: the AI, GitHub, the content. */
+function nextOther(facts: TourFacts): Basic | null | undefined {
   if (facts.ai === "loading") return undefined;
   if (facts.ai === "missing") return "ai";
   const github = basicState(facts, "github");

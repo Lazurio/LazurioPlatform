@@ -91,6 +91,7 @@ import {
   type AutoStart,
   appsSetupLine,
   autoStartStep,
+  buddyLaterIn,
   composioFact,
   contentBlockedBy,
   createComposioOrganizationReader,
@@ -101,6 +102,7 @@ import {
   githubRefused,
   hasOnboarding,
   idleAutoStart,
+  keepBuddyLater,
   nextBasic,
   personaGithub,
   readFragment,
@@ -640,9 +642,23 @@ function firstRunFacts(): TourFacts | null {
     content: content.fact(),
     githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
-      ? { buddy: buddyFact(buddyClient.reading(), buddyClient.refused()) }
+      ? {
+          buddy: buddyFact(buddyClient.reading(), buddyClient.refused()),
+          buddyLater: buddyLaterHere(),
+        }
       : {}),
   };
+}
+/** Whether the person put Buddy's step off in this browser (the tour's
+ * "Dokončím později" on it, Matěj 2026-11-29). */
+function buddyLaterHere(): boolean {
+  const environment = environmentKey();
+  if (environment === null) return false;
+  try {
+    return buddyLaterIn(localStorage, environment);
+  } catch {
+    return false;
+  }
 }
 // Whether this Environment's GitHub identity can prepare the Organization
 // of a stop that only its root's writers fix (root decision 0201 point 8),
@@ -878,6 +894,15 @@ const tour = createTour({
   attention: guideAttention,
   // Buddy GEN4's introduction waits for the end of this tour.
   advanced: () => offerBuddyIntroduction(),
+  // His step put off: Začínáme, the line in Apps and the tour follow at once.
+  putOffBuddy: () => {
+    const environment = environmentKey();
+    if (environment === null) return;
+    try {
+      keepBuddyLater(localStorage, environment);
+    } catch {}
+    firstRun();
+  },
 });
 // Nastavení → Začínáme (root decision 0201): the basics from the same facts,
 // the vault's state as Apps → Trezor reads it, the optional steps and the
