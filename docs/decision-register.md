@@ -991,7 +991,7 @@ Agents never switch, sign out or stop an Environment's own network, and they rea
 
 ### 0218 — Coordinator of Lazurio's development
 
-- **Status:** decided, implementation in progress · **Applies to:** internal (LazurioDevelopment) · **Decided:** 2026-10-28 (amended 2026-10-31, 2026-11-01, 2026-11-05 and 2026-11-06)
+- **Status:** decided, implementation in progress · **Applies to:** internal (LazurioDevelopment) · **Decided:** 2026-10-28 (amended 2026-10-31, 2026-11-01, 2026-11-05, 2026-11-06 and 2026-11-29)
 
 Threads do not coordinate with each other: each takes its own request through with its own worktree (one per pull request), pull request, verification and assignee, messages another thread only when its user explicitly asks, and puts whatever needs an order or depends on other work into the main roadmap in the Organization's Mission Control, kept by whoever holds the Organization's queue (usually its Henry). Every text an agent writes on GitHub ends with `Agent: environment <UUID> · T3 thread <UUID>` (a MausBot bot writes `bot <UUID>`), which names no Environment and therefore also fits public repositories. The rest of the decision, on the coordinator of Lazurio's own development, is internal to the LazurioDevelopment Organization, apart from the exception to 0205 for a provider persona, which 0205 states.
 
@@ -1021,10 +1021,12 @@ An Organization may host a Module of another, home Organization as a shared Modu
 
 ### 0222 — Every pull request has an assignee who takes it to `main`
 
-- **Status:** in force; enforcement not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-11-18 by 0250)
+- **Status:** in force; enforcement not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-11-18 by 0250 and 2026-11-29 by 0218)
 - **Related:** 0103, 0171, 0218, 0250
 
 Every pull request in every Organization has an assignee, the one who takes it all the way to `main`: the author, the Organization's persona (its Henry, or the coordinator in Lazurio's own development) or another eligible Kolega. A pull request without an assignee is an unfinished assignment and is not merged until its author assigns it; personas merge only pull requests on which they are the assignee, and a review request without assignment is only a check. Where the GitHub plan allows it, a required check that fails without an assignee enforces the rule; elsewhere a process holds it, with a bot that labels such pull requests and asks the author, rolled out first on the reference Organization.
+
+**Amendment of 2026-11-29 — Lazurio's own development.** There the coordinator merges no pull request it reviewed or was assigned: an assignment hands it the pull request up to merge-ready (an independent approval on the current head, required checks green, no unresolved conversation), and the Owner's Buddy merges it after that approval and a merge mark from the author's thread. The coordinator still merges the lane pull requests of the reference Organization, and a plan is merged by the thread that asked for its verification. Henrys of other Organizations keep the rule above (0218).
 
 ### 0223 — Agents in one Environment do not block each other
 
