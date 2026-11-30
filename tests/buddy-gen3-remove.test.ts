@@ -349,6 +349,7 @@ case "$verb" in
     ;;
   disable) [ -e "$S/fail-$u" ] && exit 1; rm -f "$S/$u.enabled" "$S/$u.active" ;;
   enable) touch "$S/$u.enabled" ;;
+  reset-failed) [ -e "$S/fail-reset-$u" ] && exit 1; rm -f "$S/$u.failed" ;;
   start) [ -e "$S/fail-start-$u" ] && exit 1; touch "$S/$u.active" ;;
   daemon-reload)
     for f in "$S"/*.loaded; do
@@ -604,6 +605,12 @@ linux(
         units.map((unit) => `systemctl --user disable --now -- ${unit}`),
       );
       expect(calls).toContain("systemctl --user daemon-reload");
+      // #1333: each unit's failed state is cleared after the reload, so no
+      // removed unit stays listed as failed.
+      for (const unit of units)
+        expect(
+          calls.indexOf(`systemctl --user reset-failed -- ${unit}`),
+        ).toBeGreaterThan(calls.indexOf("systemctl --user daemon-reload"));
       for (const call of calls) {
         expect(call).toMatch(/^systemctl --user /);
         expect(call).not.toMatch(/t3code|launchpad|mausbot|gbrain|restart/);

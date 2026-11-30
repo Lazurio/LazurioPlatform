@@ -1463,6 +1463,12 @@ async function removeTargets(
   const reload = await systemctl(context, "daemon-reload");
   if (reload === undefined || !reload.ok)
     throw new Stop("remove-failed", "failed");
+  // A unit that exited non-zero when it was stopped stays loaded as
+  // `failed` after its file is gone, until `reset-failed` (#1333). Clear it
+  // so nothing lists a unit that no longer exists; a unit systemd does not
+  // hold answers non-zero, which is fine.
+  for (const unit of gen3Units)
+    await systemctl(context, "reset-failed", "--", unit);
   const [t3, hermes] = of("dir");
   if (t3 !== undefined) await remove(t3);
   await context.options.crash?.("mid-removal");
