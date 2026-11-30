@@ -384,7 +384,7 @@ test("Buddy GEN4's meeting whose names did not reach him stays open and says so,
   expect(texts).toContain(en.buddyNotApplied);
 });
 
-test("Buddy GEN4's introduction as a tour plays his six beats alone, keeps that it was seen and ends in his window", () => {
+test("Buddy GEN4's introduction as a tour plays his beats alone, links his recorded address on the phone beat and ends in his window", () => {
   const byId = new Map<string, FakeNode>();
   const node = (selector: string) => {
     let found = byId.get(selector);
@@ -429,6 +429,8 @@ test("Buddy GEN4's introduction as a tour plays his six beats alone, keeps that 
     finished: () => events.push("finished"),
     closed: () => undefined,
     telegram: () => undefined,
+    buddyHost: () => "buddy.alena.example.test",
+    buddyOrigin: () => "https://buddy.alena.example.test",
   });
   dialog.open("introduce", "tour");
   expect(events).toEqual([]);
@@ -437,20 +439,35 @@ test("Buddy GEN4's introduction as a tour plays his six beats alone, keeps that 
       (child) => child.tagName === "button" && child.textContent === label,
     );
   const beats: string[] = [];
+  let phoneLink: FakeNode | undefined;
   for (let n = 0; n < 10; n += 1) {
     const stage = [...node("#buddy-meet-body").walk()].find(
       (child) => child.dataset?.beat !== undefined,
     );
     beats.push(String(stage?.dataset.beat));
+    if (stage?.dataset.beat === "phone")
+      phoneLink = [...stage.walk()].find((child) => child.tagName === "a");
     const next = navButton(cs.buddyBeatNext);
     if (next === undefined) break;
     next.click();
   }
-  expect(beats).toEqual(["hello", "chats", "does", "place", "memory", "signs"]);
+  expect(beats).toEqual([
+    "hello",
+    "chats",
+    "does",
+    "place",
+    "memory",
+    "signs",
+    "phone",
+  ]);
+  // His address opens his recorded origin in a new tab; nothing composes it.
+  expect(phoneLink?.href).toBe("https://buddy.alena.example.test");
+  expect(phoneLink?.target).toBe("_blank");
   // No questions in a tour: the last beat opens his window.
   expect(navButton(cs.buddyContinue)).toBeUndefined();
-  // His launcher rises while his signs show.
-  expect(spotlights.at(-1)).toBe(true);
+  // His launcher rose while his signs showed, and is let back on the phone beat.
+  expect(spotlights).toContain(true);
+  expect(spotlights.at(-1)).toBe(false);
   navButton(cs.buddyTourOpen)?.click();
   expect(events).toEqual(["finished"]);
 });
