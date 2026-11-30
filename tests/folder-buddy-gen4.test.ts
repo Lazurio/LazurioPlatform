@@ -1154,6 +1154,14 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
   expect(cs).toContain("„Upravit znění“ souhlas není");
   expect(cs).toContain('položce dej `"state": "done"`');
   expect(cs).not.toContain("u každé položky je odkaz na podrobnosti");
+  // A done item stays settled whatever its content (the web's settledItems);
+  // `about` names only an info or a decision in the same section.
+  expect(cs).toContain("zůstane tam, i když změníš její obsah");
+  expect(cs).toContain('vrať jí `"state": "waiting"`');
+  expect(cs).toContain(
+    "`about` smí mířit jen na `info` nebo `decision` ve stejné sekci",
+  );
+  expect(cs).not.toContain("jakákoli jiná změna obsahu položku otevře znovu");
   expect(cs).toContain("dej do `copy` jako text");
   expect(cs).not.toContain("postMessage");
   expect(cs).toContain("a jen pokud k ní máš přístup");
