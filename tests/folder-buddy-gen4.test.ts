@@ -1143,7 +1143,17 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
     "zveřejni jako formulář: `control_plane_publish` s `form`",
   );
   expect(cs).not.toContain("Návrh z Control Plane");
-  expect(cs).toContain("formulář je ukáže jen jako informaci");
+  // Since Lazurio/t3code#289 the form answers a message to people and an
+  // irreversible step, each bound to its digest (Matěj 2026-11-28, decisions
+  // 2 and 3); the user's browser settles an item Buddy marks done.
+  expect(cs).not.toContain("formulář je ukáže jen jako informaci");
+  expect(cs).toContain(
+    "dej jako `irreversible` s přesnou větou kroku v `action`",
+  );
+  expect(cs).toContain("Souhlas platí jen pro znění s tímto otiskem.");
+  expect(cs).toContain("„Upravit znění“ souhlas není");
+  expect(cs).toContain('položce dej `"state": "done"`');
+  expect(cs).not.toContain("u každé položky je odkaz na podrobnosti");
   expect(cs).toContain("dej do `copy` jako text");
   expect(cs).not.toContain("postMessage");
   expect(cs).toContain("a jen pokud k ní máš přístup");
