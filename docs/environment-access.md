@@ -257,8 +257,7 @@ repository has no code for it yet, and today's Platform does not accept its name
 Every gateway refreshes the session at least every two minutes, so a removed member
 is refused any new request or connection within two minutes (decision 0247). It ends
 every upgraded or long-open connection five minutes after it opened, so the member
-loses everything within seven minutes; this bound on open connections is still
-recorded in decision 0213, which 0247 refers to for it.
+loses everything within seven minutes (decision 0247).
 
 ## Module data: the Environment's ceiling (decision 0196)
 

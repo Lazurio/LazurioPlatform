@@ -6,20 +6,6 @@ allocates their numbers; the "maintained Lazurio decision register" and
 "upstream" below mean that register. The F decisions here are this
 repository's implementation decisions.
 
-Status: review draft, updated 2026-09-19. These local identifiers are Platform proposals,
-not new numbers in the maintained Lazurio decision register. They do not override
-legacy runtime contracts until the owning decision is amended and consumers migrate.
-Canonical decision 0144 has now accepted the Machines/Environment handover boundary
-and the Conglomerate graph meaning; those two points are no longer pending amendments.
-
-The 2026-09-19 reconciliation rewrote F2 and added F8–F12 from Matěj's
-direction and an architecture review. Where a canonical upstream decision contradicts
-a Platform proposal, upstream wins and the proposal is rewritten; where Matěj's
-direction changes upstream behaviour, the change is listed as a required upstream
-amendment below. F8–F12 are accepted direction; F8 is implemented for Linux (see F8),
-F9–F12 are not implemented. (Later status is in each decision: F9's installation
-half is implemented since its addendum of 2026-10-04.)
-
 ## F0 — Confirmed vocabulary and responsibility split
 
 **Direction confirmed by Matěj:** the product is **Lazurio Platform**. Its public,
@@ -194,14 +180,10 @@ have different transactions and compatibility checks. See [recovery](migration-a
 | Decisions 0128 and 0144 / `Conglomerate Host` | Accepted: deprecated root/product name stays deprecated; Conglomerate means the Operator's Machine graph, Host is a specific infrastructure Machine | No new authority, ACL or registry; consumer terminology migration remains separate |
 | Decisions 0136 and resident-distribution knowledge | Platform source is optional development input; installed product owns runtime; Folder Factory preserves the canonical Lazurio Folder path | Legacy source-working directory supported until explicit migration and restore proof; no second active Lazurio Folder |
 | Decision 0137, session semantics (F8) | **Required upstream amendment.** Long-running module applications are owned by the OS service manager (Linux first), not by the Launchpad process: Start survives a Launchpad restart, Stop stops the service, persistence across reboot is an explicit per-application setting. macOS workstations keep session-scoped applications | Module-owned ports and collision refusal; no foreign process adopted or signalled; health, catalog and background requests start nothing; production still accepts only a reproducible Build; no Lazurio supervisor or daemon |
-| Decisions 0147–0149 and the Hosted Team Workspace | No amendment: Platform's former F2 proposal to retire shared Team execution is withdrawn. Platform consumes the brokered identity, attribution and live-grant contract as written | No personal credentials or Personalspace on a team workspace; live Team-grant verification remains a broker change upstream |
 | Decisions 0091, 0092, 0094 and Machine architecture | Clarify private versus team hosted use, infrastructure ownership and custodian recovery | Personalspace remains private, Buddy not Operator, AI Colleague own identity, parent hosting operator boundary explicit |
 | Decision 0129 (F9) | **Required upstream amendment.** Product upgrade uses artifacts and is a separate operation from content synchronization. Content synchronization keeps 0129's hierarchy, atomic materialization, fast-forward-only rule, sibling quarantine and exclusions, but dirty or wrong-branch checkouts **block** instead of being stashed and switched to `main` | No product updater scanning/rewriting repositories; no reset or auto-merge; Source update retired by cohort; an explicit separate preservation operation replaces the implicit stash |
 | Decision 0144 and the Machine identity schema (F10) | **Conditional upstream amendment.** Only if preset provenance must appear in `lazurio.machine.json`: add the field upstream in the hosting engine, then re-pin and conformance-test here | Identity stays descriptive and grants nothing; nothing is derived from names; `account` stays `null` until its contract exists |
-| Decision 0145 (F12) | No amendment to the decision. **Admission superseded 2026-09-28** (Matěj, question H1, decision F22 point 1): canonical-only `current` roots execute now (variant B), without waiting for an upstream identity continuity proof; the proof requirement F12 stated is historical | Transition-only admission is retired, variant A kept one line away for the record; no fallback to the deprecated projection; no second schema; `legacy`, `projection_drift`, `conflict`, `missing` and templates still refuse |
 | Decision 0146 (F11) | No amendment: Platform consumes the per-application hostname, catalog and session model through a hosted request adapter | Gateway authenticates; forwarded identity headers are not trusted; unknown hosts refused |
-| Decision 0166 (F21) | **Accepted 2026-09-28** (Matěj, questions Q1–Q6 of the recovery-mode shaping); **amended 2026-10-27** (the canary of `v0.1.14-rc.2` lasts 3 hours) **and 2026-10-31** (the 8-hour window is replaced by one recorded smoke test as a test account of the pilot Organization and its green light, from 0.1.19 on; HumanAndMachines/Lazurio#687, #752). No program rollback; Recovery mode with a repair agent or a sanitized issue for every entry; quality gates and an 8-hour canary on the pilot Organization's work VMs and its operators' personal VMs. Within this repository it amends F4, F13, F17 (with its addendum point 3) and F18; in the root it replaces 0161's mention of the Platform's own rollback | Atomic failure, refusal before the switch, floor and high-water stay; no shorter or narrower canary without Matěj's decision recorded in the register; Machines' own rule is a separate Machines decision, not done |
-| Decisions 0167 and 0168 (F22) | No amendment: **accepted 2026-09-28** (Matěj, questions H1, H4, H6, H3 in direction, the drops of the parity shaping). The Platform Launchpad replaces the resident in one Machines apply; Ubuntu 24.04 on every hosted Machine, personal VMs by a rebuild with state transfer. Amends F8's "Not done" list, F12's admission (its addendum) and F15; in the root 0167 amends 0137 and 0049, and 0168 ends the 0159 exception on Team Environments | No side-by-side period, transition hostname or way back; no new Folder state; `entry` written only by Machines; H2, H5, H7 and the preview lease rules (B14) stay open |
 | Decisions 0134, 0140 | Installed executable carries its runtime; development/module toolchain checks remain capability-specific | No automatic machine-wide PATH/tool upgrades; packaging does not claim third-party app dependencies bundled |
 | Decision 0142 | Lazurio Folder Factory composes purpose, behavior and locale from versioned inputs | Organization language ownership and stable locale-neutral reason codes preserved |
 | Collaboration constitution / 0132 | Define coordinator acceptance with real harness capability and independent verification | Operator retains scope, access and publication authority |
@@ -247,25 +229,6 @@ must be implemented and exercised before public release. The controlled pilot ex
 above defers OS publisher signing only, not release verification, preservation or recovery.
 No keys or workflows
 are created by this draft.
-
-## Open gates, owners and resolution evidence
-
-The [release cycle proposal](release-cycle.md) recommends one product version,
-immutable candidates and promotion without rebuild. Its two test paths, explicit Machine-wide candidate activation and promotion of the
-same qualified artifact are accepted requirements. How a release is selected, trusted, detected and activated is decided by F13 and the
-[product update contract](update.md): `latest` or one explicit exact tag selects a GitHub Release; there is no update channel and no channel promotion.
-
-| Gate | Accountable function | Evidence needed |
-| --- | --- | --- |
-| Decision amendment acceptance | Product owner and maintained decision owner | Reviewed canonical amendments, explicit migration scope |
-| License/IP and product release | Authorized repository/IP owner | Reused-source inventory, license disposition, explicit product-release instruction; repository visibility is already public by request |
-| Native supported platform floor | Lazurio Platform maintainer | Native OS/CPU/ABI tests; build success alone insufficient |
-| Hosting envelope for private and team workspaces | Infrastructure owner | Isolation and identity smoke per kind, brokered attribution and revocation on the team kind, recovery plan; legacy shared workshops converge to one of the two kinds |
-| Release trust and recovery | Distribution owner | One real release candidate verified by a compiled client, tamper and wrong-identity denial, protected tag and release environment in place (F13) |
-| Coordinator capability | Harness integration owner | Actual delegated and unavailable-tool scenarios, not generated text assertions |
-
-Function labels describe required responsibility, not granted permissions. Concrete
-assignment and scheduling belong to the Organization's Mission Control.
 
 ## F4 — Qualification and one active installed product
 
@@ -344,26 +307,6 @@ The licensing model is Elastic-2.0 for public Platform code plus a separately ne
 commercial license for approved service providers. This is source-available, not OSI
 open source. Human and Machine s.r.o. is the named licensor; accepting outside contributions
 or relicensing additionally requires verified inbound rights.
-
-## Discussion gap audit and implementation routing
-
-The initial foundation covered ownership, preservation and a preview proof. The
-following gaps are now specified as contracts; this table is a coverage map, not a
-claim of completed implementation or a second delivery ledger.
-
-| Clarified requirement | Gap in initial foundation | Canonical implementation contract |
-| --- | --- | --- |
-| First transition usable on three OS / two harnesses | Compilation matrix did not bind actual harness behavior | acceptance.md: first usable transition gate |
-| Retire legacy development checkout | Legacy path was only provenance | migration-and-recovery.md: retirement gate |
-| Isolated tests and Machine candidate | No explicit distinction or active-selector lifecycle | release-cycle.md: two modes, state/failure contract |
-| Dynamic discovery | Access checks lacked generated-agent entry flow | ARCHITECTURE.md: discovery at task entry |
-| Expertise and proactivity | Collaboration/detail omitted domain competence | ARCHITECTURE.md: axes and profiles |
-| Machine and Organization mandates | Scope was underspecified | ARCHITECTURE.md: scoped consent intersection |
-| Optional evidence | No minimization/consent/bias contract | profile-evidence.md |
-| Community loop | Catalog fields lacked share/try/adapt/feedback and moderation | marketplace.md: community loop |
-| Provider business model | Not technical public-source authority | Owning Organization's private knowledge and planning; no customer/business data here |
-| Paid immutable modules | No purchased-release integration/update consumer | marketplace.md: source purchase and integration |
-| Dashboard assistance | No scoped execution/budget/recovery contract | hosted-assistance.md |
 
 ## F6 — Two priority local entry journeys
 
@@ -20841,11 +20784,13 @@ exist.
 
 ## F55 — A public Environment: a demo onboarding, a quiet notice that it is public, nothing to sign in to
 
-*Retired as a path on 2026-11-12 (register decisions 0246 and 0204): entry without a
-tailnet is retired, and the reference Organization is to have no public Environment
-and no Environment that admits any Lazurio account. This decision describes the one
-shared visitors' Environment that keeps running until it is retired; nothing further
-is built on it.*
+*Retired on 2026-11-12 (register decisions 0246 and 0204): entry without a tailnet
+is retired, and the reference Organization has no public Environment and no
+Environment that admits any Lazurio account. The visitors' Environment ended on
+2026-11-12 and the reference Organization returned to its tailnet on 2026-11-14.
+Under 0246 as amended on 2026-11-29, the code of the public Environment is being
+removed, and this decision goes with it; until then the text below describes code
+that no Environment runs.*
 
 **Decided by Matěj (Organization Admin) on 2026-10-16 (root decision 0204 points 3, 4 and
 6 and its line on 0201, plan DEV-6668 slice 1); the handover member is
