@@ -191,9 +191,15 @@ test("Buddy's own instructions always say where the old Buddy's archive is and h
   const cs = renderBuddyAgents(source("cs"), "buddy", persona);
   expect(cs).toContain("prohledej všechny exporty, ne jen poslední");
   expect(cs).toContain("Archiv jen čti");
+  // Where it is, so a person finds it without technical knowledge: the whole
+  // path, and that Lazurio's Files does not show it (it shows only Documents).
+  expect(cs).toContain("řekni mu celou cestu `~/Buddy/archiv/`");
+  expect(cs).toContain("v Souborech Lazuria vidět není");
   const en = renderBuddyAgents(source("en"), "buddy", persona);
   expect(en).toContain("search every export, not only the latest");
   expect(en).toContain("Only read the archive");
+  expect(en).toContain("give the whole path `~/Buddy/archiv/`");
+  expect(en).toContain("Lazurio's Files does not show it");
   // The AI Employee has no Buddy GEN3 conversation of his own.
   expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
     "buddy-gen3-*",
