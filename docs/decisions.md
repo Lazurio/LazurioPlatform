@@ -26681,6 +26681,21 @@ fields that both store a new revision merge without a conflict on
 `3.4.0`. `2027.02` is taken, so this release is `2027.03`. The table of
 `2027.02` stays in [stack-profiles.md](stack-profiles.md#202702).
 
+
+**Addendum: release 2027.04 (2026-11-29; asked for by the frame thread under the coordinating agent APLIKACE ORGANIZACE, for the Operator's request of 2026-11-28 for a blue frame on DEV and STAGING; to be confirmed by the Operator).**
+The common base pins `@lazurio/module-kit` v0.7.0 instead of v0.6.0, which
+adds the DEV frame of a Module's app (`viteDevFramePlugin`,
+`bunDevFramePlugin`, `devFrameHtml`): only in a DEV run, where the agent sets
+`LAZURIO_RUNTIME_SHELL_SCRIPT`, the page gets Lazurio's shell and
+`<lazurio-buddy version="dev">`; a build, STAGING and PROD get nothing. The
+`vite-react` template registers `viteDevFramePlugin()`, and with data its own
+server sends its pages through `devFrameHtml`. Astro renders its
+pages without Vite's `transformIndexHtml`, so `astro` and `astro-starlight`
+take the pin without a plugin. Nothing else changes. `lazurio module create`
+follows: `stackProfilesRelease` `2027.04` and
+`defaultScaffoldVersions.moduleKit` `0.7.0`. `2027.03` is taken, so this
+release is `2027.04`. The table of `2027.03` stays in
+[stack-profiles.md](stack-profiles.md#202703).
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).

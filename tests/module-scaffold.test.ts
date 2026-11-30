@@ -145,17 +145,22 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // every Bun stack names 2027.03; before it they were 7d9bac72… (vite-react),
 // e4745a5d… (astro), b16be9b7… (astro-starlight) and 6c2386ba…
 // (bun-service). python-uv names no profile release and keeps its hash.
+// Since the stack profiles' release 2027.04 (module-kit v0.7.0, the DEV
+// frame) every stack with an app pins v0.7.0 and every Bun stack names
+// 2027.04, and vite-react registers viteDevFramePlugin; before it they were
+// 232b011f… (vite-react), 23417bec… (astro), 07fa36e6… (astro-starlight),
+// 0db66850… (bun-service) and 446af188… (python-uv).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:232b011f06f35826e546b19252624078e7aff4128b751d761725872c2fcce7c7",
+    "sha256:23f90f7e16da4fdd63e9dde53916d8ca83d74db93afffe1253cffcd9e9dc6ef2",
   astro:
-    "sha256:23417becf3291d81d5fc26b32e79f66996841f3eec35995de0108c7d38d6e3ea",
+    "sha256:4cc04fbaaea4fc2e3d1201d0159477f6548aa21ddfc4219668c2fa4138b66d32",
   "astro-starlight":
-    "sha256:07fa36e6b6ca0d47c907c7e0255bba600a058109b8894e08b5d80e84833f9083",
+    "sha256:31d558bfe1c465fe21496cb0340eca0787b1633005e5c5919487c8ae38101c40",
   "bun-service":
-    "sha256:0db66850d61509a94024c3e3433655226f89d09a3ddc62faf08fa345ab249f71",
+    "sha256:31f3b4667b97736ca523c2ca50ebe971b1c5c48374f1eb75331f082a8dfba02c",
   "python-uv":
-    "sha256:446af188a3d78c683e8e5b31058a44382ac9be246328eff9a5c8aa3e436811ad",
+    "sha256:69047960ec4603d98e20ce95efb4528114f440b1fd4cb55c9c5ca49f899d658f",
   none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
 };
 
@@ -168,7 +173,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:71f9359d2631976e2e27129d296d51a68fd5f314e6ecaa71d4c23e1755863abd",
+      "sha256:3e4d1782a74a7c8ff5832f75580603185cea01b2b40603f8b5e91d593057fa57",
     );
   });
 
