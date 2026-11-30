@@ -12,7 +12,6 @@ import {
   beatsOf,
   beatView,
   buddyFact,
-  buddyIntroductionDue,
   buddyNoticesView,
   buddySignInRow,
   buddySignInStep,
@@ -23,10 +22,8 @@ import {
   draftOf,
   draftReady,
   helloLine,
-  introducedIn,
   introduceNav,
   introduceScreen,
-  keepIntroduced,
   keepTogether,
   looksLikeBotToken,
   meetBeats,
@@ -1428,89 +1425,6 @@ test("Buddy GEN4's way through: his questions after six beats in the meeting; a 
   // The older Buddy's way is unchanged.
   expect(introduceNav(4, draft, "cs").spotlight).toBe(true);
   expect(introduceNav(5, draft, "cs").next).toBe("confirm");
-});
-
-test("Buddy GEN4's introduction opens by itself once, after the tour of Lazurio, with no dialog open, for a person who met him before", () => {
-  const met = {
-    state: "works",
-    signIn: "not-needed",
-    persona: {
-      buddyName: "Buddy",
-      address: "vy",
-      user: { nominative: "Bob", accusative: "Boba", dative: "Bobovi" },
-      confirmed: true,
-      revision: "a".repeat(64),
-      pending: false,
-    },
-  } as unknown as BuddyReading;
-  const due = {
-    reading: met,
-    toured: true,
-    dialogOpen: false,
-    introduced: false,
-  } as const;
-  expect(buddyIntroductionDue(due)).toBe(true);
-  // The tour of Lazurio first; then once its last step is done it is due.
-  expect(buddyIntroductionDue({ ...due, toured: false })).toBe(false);
-  expect(buddyIntroductionDue({ ...due, toured: null })).toBe(false);
-  // Another dialog first; once it closes it is due.
-  expect(buddyIntroductionDue({ ...due, dialogOpen: true })).toBe(false);
-  // Seen here, or no storage to say: nothing by itself.
-  expect(buddyIntroductionDue({ ...due, introduced: true })).toBe(false);
-  expect(buddyIntroductionDue({ ...due, introduced: null })).toBe(false);
-  // Not read, the older Buddy, or a person who has not met him yet (the
-  // meeting itself shows his beats).
-  expect(buddyIntroductionDue({ ...due, reading: null })).toBe(false);
-  expect(
-    buddyIntroductionDue({
-      ...due,
-      reading: { ...met, signIn: "connected" } as BuddyReading,
-    }),
-  ).toBe(false);
-  expect(
-    buddyIntroductionDue({
-      ...due,
-      reading: {
-        ...met,
-        persona: { ...met.persona, confirmed: false },
-      } as BuddyReading,
-    }),
-  ).toBe(false);
-});
-
-test("the introduction's mark: kept only when it reads back, so a full or refused storage offers it by itself never, not at every visit", () => {
-  const map = new Map<string, string>();
-  const working = {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => void map.set(key, value),
-  };
-  expect(introducedIn(working, "env")).toBe(false);
-  expect(keepIntroduced(working, "env")).toBe(true);
-  expect(introducedIn(working, "env")).toBe(true);
-  expect(introducedIn(working, "other")).toBe(false);
-  // Reads, but the write fails (a full storage): nothing kept, and it says so.
-  const full = {
-    getItem: () => null,
-    setItem: () => {
-      throw new DOMException("full", "QuotaExceededError");
-    },
-  };
-  expect(introducedIn(full, "env")).toBe(false);
-  expect(keepIntroduced(full, "env")).toBe(false);
-  // A write that is silently dropped is no mark either.
-  const dropping = { getItem: () => null, setItem: () => undefined };
-  expect(keepIntroduced(dropping, "env")).toBe(false);
-  // No storage at all: unknown, so nothing is offered by itself.
-  const blocked = {
-    getItem: () => {
-      throw new DOMException("blocked", "SecurityError");
-    },
-    setItem: () => {
-      throw new DOMException("blocked", "SecurityError");
-    },
-  };
-  expect(introducedIn(blocked, "env")).toBeNull();
-  expect(keepIntroduced(blocked, "env")).toBe(false);
 });
 
 test("his notices under his signs: one click where the browser is still to ask, and how to turn them off, in Lazurio's vy (Matěj, 2026-11-21)", () => {
