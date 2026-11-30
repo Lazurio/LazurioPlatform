@@ -13,11 +13,12 @@ content, history and artifact contents before sharing. Follow `docs/public-devel
 Do not invent a secret store or hide harmless implementation details.
 
 Read `ARCHITECTURE.md`, `docs/migration-and-recovery.md` and `docs/acceptance.md`
-before implementation. Read decisions through the index, not through
+before implementation. Read decisions through the register, not through
 `docs/decisions.md`: in `docs/decision-register.md` find the numbered decisions on
-your task's topic and read their `Status`, `Applies to` and `Related`; from
-`docs/decisions.md` read only the F decisions that the register or the code at the
-place you change refers to, and in a long one the addendum that concerns that place.
+your task's topic and read each of those entries in full, since its text, not its
+`Status`, `Applies to` and `Related` alone, is the norm; from `docs/decisions.md`
+read only the F decisions that the register or the code at the place you change
+refers to, and in a long one the addendum that concerns that place.
 Read `docs/update.md`, the accepted
 contract for product update, before any distribution work, and `docs/release-cycle.md`
 for the build, qualification and promotion lifecycle and the two distinct test paths, `docs/profile-evidence.md` for optional measurement
