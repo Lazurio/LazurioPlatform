@@ -439,7 +439,7 @@ test("Buddy GEN4's introduction as a tour plays his beats alone, links his recor
       (child) => child.tagName === "button" && child.textContent === label,
     );
   const beats: string[] = [];
-  let phoneLink: FakeNode | undefined;
+  let phoneLink: (FakeNode & { href?: string; target?: string }) | undefined;
   for (let n = 0; n < 10; n += 1) {
     const stage = [...node("#buddy-meet-body").walk()].find(
       (child) => child.dataset?.beat !== undefined,
