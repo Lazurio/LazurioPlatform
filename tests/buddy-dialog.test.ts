@@ -76,7 +76,6 @@ function page(
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    introduced: () => undefined,
     telegram: () => undefined,
   });
   dialog.open("sign-in", mode);
@@ -357,7 +356,6 @@ test("Buddy GEN4's meeting whose names did not reach him stays open and says so,
     spotlight: () => undefined,
     finished: () => finished.push("finished"),
     closed: () => undefined,
-    introduced: () => undefined,
     telegram: () => undefined,
   });
   dialog.open("introduce");
@@ -430,11 +428,10 @@ test("Buddy GEN4's introduction as a tour plays his six beats alone, keeps that 
     spotlight: (on) => spotlights.push(on),
     finished: () => events.push("finished"),
     closed: () => undefined,
-    introduced: () => events.push("introduced"),
     telegram: () => undefined,
   });
   dialog.open("introduce", "tour");
-  expect(events).toEqual(["introduced"]);
+  expect(events).toEqual([]);
   const navButton = (label: string) =>
     [...node("#buddy-meet-nav").walk()].find(
       (child) => child.tagName === "button" && child.textContent === label,
@@ -455,7 +452,7 @@ test("Buddy GEN4's introduction as a tour plays his six beats alone, keeps that 
   // His launcher rises while his signs show.
   expect(spotlights.at(-1)).toBe(true);
   navButton(cs.buddyTourOpen)?.click();
-  expect(events).toEqual(["introduced", "finished"]);
+  expect(events).toEqual(["finished"]);
 });
 
 test("his signs beat: Zapnout oznámení asks right in the click and the row then says they are on and how to turn them off", async () => {
@@ -502,7 +499,6 @@ test("his signs beat: Zapnout oznámení asks right in the click and the row the
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    introduced: () => undefined,
     telegram: () => undefined,
     notices: {
       state: async () => state,
@@ -587,7 +583,6 @@ test("his signs beat with an unreadable choice: no claim that notices are on, an
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    introduced: () => undefined,
     telegram: () => undefined,
     notices: {
       // The guide's reading of an Environment whose choice does not answer.

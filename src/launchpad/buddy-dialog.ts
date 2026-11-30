@@ -266,9 +266,6 @@ export function createBuddyDialog(
     finished: () => void;
     /** The dialog closed: the page draws again (its tour comes back). */
     closed: () => void;
-    /** Buddy GEN4's introduction was shown to the end of its first beat:
-     * the page keeps that the person has seen it. */
-    introduced: () => void;
     /** His notices on this origin (the guide's `readGuideNoticesState` and the shell's
      * `enableBuddyNotices`); without it his signs beat says nothing of
      * them. `enable` is called right in the click, as the browser asks, and
@@ -276,6 +273,9 @@ export function createBuddyDialog(
     /** His own address on the web (`buddy.<slug>.lazurio.io`), shown on
      * his phone beat; null where the page has none (no phone beat). */
     buddyHost?: () => string | null;
+    /** His recorded origin (the entry's `buddyOrigin`), which the address on
+     * the phone beat links to; null without one. */
+    buddyOrigin?: () => string | null;
     notices?: Readonly<{
       state: () => Promise<GuideNoticesState>;
       enable: () => Promise<GuideNoticesState>;
@@ -706,8 +706,17 @@ export function createBuddyDialog(
         // browser shows it, then his chat.
         const phone = element("div", "buddy-beat-handset");
         const bar = element("span", "buddy-beat-handset-address");
-        // A long address breaks after its dots, never inside a word.
-        const words = element("span", "buddy-beat-handset-host");
+        // A long address breaks after its dots, never inside a word. It is a
+        // link: a tap opens his window there, a long press copies it.
+        const origin = options.buddyOrigin?.() ?? null;
+        let words: HTMLElement = element("span", "buddy-beat-handset-host");
+        if (origin !== null) {
+          const link = element("a", "buddy-beat-handset-host");
+          link.href = origin;
+          link.target = "_blank";
+          link.rel = "noopener";
+          words = link;
+        }
         drawing.host.split(".").forEach((part, n) => {
           if (n > 0) words.append(".", element("wbr"));
           words.append(part);
@@ -971,8 +980,6 @@ export function createBuddyDialog(
     // Names saved but not brought to Buddy (`unapplied`): the meeting stays,
     // with the line that says so, rather than greeting as if he had them.
     if (result.kind === "saved" && result.unapplied !== true) {
-      // He has introduced himself: a later visit does not play it again.
-      if (gen4()) options.introduced();
       // Buddy GEN4 has no Telegram of his own: the meeting ends here.
       if (buddyOwnSignIn(options.facts().reading)) move("telegram");
       else finish();
@@ -1147,7 +1154,6 @@ export function createBuddyDialog(
       only = mode === "sign-in";
       tour = mode === "tour";
       screen = only ? "sign-in" : tour ? "introduce" : start;
-      if (tour) options.introduced();
       line = null;
       fixing = false;
       beat = 0;

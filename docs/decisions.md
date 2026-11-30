@@ -25501,6 +25501,24 @@ Buddy with its menu, Odhlásit's confirm and a rename; no error of the page in t
 - His face is his picture from his origin, the launcher's; where it does not load, his
   initial.
 
+### F65 addendum of 2026-11-30: Buddy GEN4's introduction never opens by itself
+
+**Decided by Matěj (Organization Admin) on 2026-11-30**, in his answer in the Control Plane form
+at 08:40:53Z: „Úvod k Buddymu se sám neotvírá; zůstává v Začínáme a v Nastavení, ano.“ It
+replaces the rule of #1153 (2026-11-21), by which a person moved over from the older Buddy saw
+his beats once, by themselves, as a tour that ended in his window.
+
+- **Why.** A test on a phone found the tour over the page at the first visit of every new
+  browser: whether it was seen was kept only in that browser (`lazurio.buddy-introduced:<id>`),
+  so each new phone, computer or cleared Safari showed it again, with his figure under it. One tap
+  closed it, but Matěj wants Buddy visible and at hand at once (2026-11-29: „Chci aby byl Buddy
+  vždy viditelný a dostupný.“).
+- **What stays.** A person who has not met Buddy meets him in Začínáme's step, where his beats
+  are part of the meeting. Nastavení → Buddy plays them on request ("Přehrát představení").
+  Nothing is kept about it any more, in the browser or on the server.
+- **His address on the phone beat** is a link to his recorded origin (the entry's `buddyOrigin`),
+  opened in a new tab, so a person can tap it or long-press to copy it. No origin is composed.
+
 ## F66 — Buddy's Telegram: his own bot from BotFather, connected in Nastavení → Buddy through Hermes's own writers
 
 *Buddy GEN3 (note of 2026-11-16).* Telegram is not part of Buddy GEN4's standard configuration under decision 0210's addendum of 2026-11-16 (decided, not yet deployed). The text below stays in force for people with Buddy GEN3 until their conversion and is then retired.
