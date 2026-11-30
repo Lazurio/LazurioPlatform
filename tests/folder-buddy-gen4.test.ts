@@ -385,6 +385,8 @@ test("buddy-brain: what the pinned GBrain asks for, checked against its source",
 // table of every state an item can be in, with what the skill does there and
 // what the item adds to the count recorded with `hotovo`. Each row names the
 // rules that decide it; the test requires every one of them in both locales.
+// Since root decision 0210's addendum of 2026-11-30 every item has one
+// required place, and the Brain pages that are a source stay untouched.
 type Locale = "cs" | "en";
 const catchUpRules = {
   record: {
@@ -392,16 +394,16 @@ const catchUpRules = {
     en: "what happened and what was moved is held only by the page `buddy/dorovnani`: on top one status line per source",
   },
   sources: {
-    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu a dřívější stránky priorit v Brainu",
-    en: "The sources are Claude Code's memory in this folder, Codex's memory and the earlier priority pages in the Brain",
+    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu a stránky `buddy/dohody` a `buddy/ceka`, pokud existují",
+    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain and the pages `buddy/dohody` and `buddy/ceka` where they exist",
   },
   missingSource: {
     cs: "zdroj, který neexistuje, zapiš jako `hotovo` s 0",
     en: "write a source that does not exist as `hotovo` with 0",
   },
-  notByPage: {
-    cs: "Dorovnání je hotové, až mají `hotovo` všechny zdroje, i když `buddy/dohody` už existuje",
-    en: "The catch-up is done when every source says `hotovo`, even when `buddy/dohody` already exists",
+  allDone: {
+    cs: "Dorovnání je hotové, až mají `hotovo` všechny zdroje.",
+    en: "The catch-up is done when every source says `hotovo`.",
   },
   afterDone: {
     cs: "Zdroj, který má ve stavu `hotovo`, znovu neprocházej",
@@ -415,17 +417,13 @@ const catchUpRules = {
     cs: "zdroj, který odsud přečíst nejde, nech otevřený pro Buddyho na tom nástroji",
     en: "leave a source you cannot read from here open for Buddy on that tool",
   },
-  recordFound: {
-    cs: "Má-li ji, nic nezapisuj a jen to zapiš do řádku",
-    en: "If it does, write nothing and only record that in the row",
-  },
   places: {
-    cs: "stálá dohoda nebo preference fakt i `buddy/dohody`",
-    en: "a lasting agreement or preference a fact and `buddy/dohody`",
+    cs: "má jedno povinné místo podle oddílu výše: stálá dohoda, preference nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
+    en: "has one required place by the section above: a lasting agreement, preference or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
   },
   rowFirst: {
-    cs: "nejdřív čtením zjisti, která povinná místa ji už mají, a teprve potom založ řádek",
-    en: "first check by reading which required places already hold it, and only then create its row",
+    cs: "nejdřív čtením zjisti, jestli ji povinné místo už má, a teprve potom založ řádek",
+    en: "first check by reading whether its required place already holds it, and only then create its row",
   },
   beforeOnce: {
     cs: "Ten údaj zapiš jen při založení řádku a už ho neměň",
@@ -435,49 +433,49 @@ const catchUpRules = {
     cs: "Do Brainu za položku nic nezapisuj, dokud nemá řádek",
     en: "Write nothing into the Brain for an item before it has a row",
   },
-  fillEach: {
-    cs: "u každého povinného místa, které podle řádku položku nemá",
-    en: "for each required place the row says does not hold the item",
-  },
   recheck: {
-    cs: "nejdřív čtením ověř, jestli ji přece jen nemá",
-    en: "first check by reading whether it does after all",
+    cs: "nemá-li ho položka podle řádku, nejdřív čtením ověř, jestli ho přece jen nemá",
+    en: "when the row says the item lacks it, first check by reading whether it holds it after all",
   },
-  halfNotDone: {
-    cs: "Položka, která je v Brainu jen na jednom ze dvou míst, ještě hotová není",
-    en: "An item that is in the Brain in only one of two places is not done yet",
+  recordFound: {
+    cs: "Má-li ho, nic nezapisuj a jen to zapiš do řádku",
+    en: "If it does, write nothing and only record that in the row",
+  },
+  writeMissing: {
+    cs: "Chybí-li, zapiš ho, ověř čtením a zapiš to do řádku",
+    en: "If it is missing, write it, check it by reading and record that in the row",
   },
   pointerLast: {
-    cs: "teprve když řádek ukazuje všechna povinná místa, nahraď položku ve zdroji odkazem",
-    en: "only when the row shows every required place, replace the item in its source with the pointer",
+    cs: "teprve když řádek ukazuje povinné místo, nahraď položku v paměti nástroje odkazem",
+    en: "only when the row shows the required place, replace the item in the tool's memory with the pointer",
   },
-  noPointerPartial: {
-    cs: "Položce, která nemá všechna povinná místa, odkaz nedávej",
-    en: "Give no pointer to an item that lacks a required place",
+  noPointerWithout: {
+    cs: "Položce bez povinného místa odkaz nedávej",
+    en: "Give no pointer to an item without its required place",
+  },
+  pagesUntouched: {
+    cs: "Ve stránkách Brainu, které jsou zdrojem, nic neměň ani nemaž; jejich položka je hotová, když má povinné místo",
+    en: "Change or delete nothing in Brain pages that are a source; their item is done when it has its required place",
   },
   restart: {
     cs: "položky, které řádek mají, pokračují podle něj, ostatní dostanou řádek jako poprvé",
     en: "items that have a row continue from it, the others get a row as the first time",
   },
   count: {
-    cs: "Počet přenesených položek zdroje je počet jeho řádků s `před během: ne` nebo `částečně`, které mají všechna povinná místa i odkaz",
-    en: "The number of items moved from a source is the number of its rows with `před během: ne` or `částečně` that have every required place and the pointer",
-  },
-  once: {
-    cs: "takže se počítá jednou, i když má dvě místa",
-    en: "so it counts once even with two places",
+    cs: "Počet přenesených položek zdroje je počet jeho řádků s `před během: ne`, které mají povinné místo a v paměti nástroje i odkaz",
+    en: "The number of items moved from a source is the number of its rows with `před během: ne` that have the required place and, in a tool's memory, the pointer",
   },
   wholeNotCounted: {
-    cs: "položka, kterou měl Brain celou už před během (`celá`), dostane jen odkaz a nepočítá se",
-    en: "an item the Brain held whole before the run (`celá`) only gets its pointer and does not count",
+    cs: "Položka, kterou měl Brain už před během (`celá`), se nepočítá; v paměti nástroje dostane jen odkaz",
+    en: "An item the Brain held before the run (`celá`) does not count; in a tool's memory it only gets its pointer",
   },
-  partCounted: {
-    cs: "položka, kterou měl jen zčásti, se počítá, protože zbytek přenesl tento běh",
-    en: "an item it held only in part counts, because this run moved the rest",
+  twoSources: {
+    cs: "Stejná položka ve dvou zdrojích má řádek v každém, ale počítá se jen tam, kde ji tento běh zapsal",
+    en: "The same item in two sources has a row in each, but counts only where this run wrote it",
   },
   doneLast: {
-    cs: "`hotovo` zapiš do řádku stavu zdroje, až mají všechny jeho řádky všechna místa i odkaz",
-    en: "Write `hotovo` on a source's status line when every row of it has every place and the pointer",
+    cs: "`hotovo` zapiš do řádku stavu zdroje, až jsou všechny jeho řádky hotové",
+    en: "Write `hotovo` on a source's status line when every row of it is done",
   },
   zero: {
     cs: "s časem a tímto počtem, i když je to 0",
@@ -494,11 +492,12 @@ const catchUpRules = {
 } as const satisfies Record<string, Readonly<Record<Locale, string>>>;
 type CatchUpRule = keyof typeof catchUpRules;
 
-// An agreement has two required places (fact F, page P); a priority one
-// (page). "Brain" is what the Brain holds for the item when the run reaches
-// it; "row" is the item's row on buddy/dorovnani then (none on a first run,
-// or before the row was created); "counts" is what the item adds to the
-// count once it is done.
+// Every item has one required place: a fact (F) for an agreement, preference
+// or promise; the page buddy/priority for a priority; a line (L) in its
+// section for an open decision. "Brain" is what the Brain holds for the item
+// when the run reaches it; "row" is the item's row on buddy/dorovnani then
+// (none on a first run, or before the row was created); "counts" is what the
+// item adds to the count once it is done.
 const catchUpStates: readonly Readonly<{
   state: string;
   does: string;
@@ -507,118 +506,77 @@ const catchUpStates: readonly Readonly<{
 }>[] = [
   // First run, no row: whatever the Brain holds was there before the run.
   {
-    state: "agreement · Brain: none · row: none (first run)",
-    does: "row ne; write F and P; pointer",
+    state: "agreement in a tool's memory · Brain: none · row: none (first run)",
+    does: "row ne; write F; pointer",
     counts: 1,
     rules: [
+      "places",
       "rowFirst",
       "noWriteWithoutRow",
-      "fillEach",
+      "writeMissing",
       "pointerLast",
       "count",
-      "once",
     ],
   },
   {
-    state: "agreement · Brain: F only, before the run · row: none",
-    does: "row částečně; write P; pointer",
-    counts: 1,
-    rules: ["rowFirst", "beforeOnce", "fillEach", "halfNotDone", "partCounted"],
-  },
-  {
-    state: "agreement · Brain: P only, before the run · row: none",
-    does: "row částečně; write F; pointer",
-    counts: 1,
-    rules: ["rowFirst", "beforeOnce", "fillEach", "halfNotDone", "partCounted"],
-  },
-  {
-    state: "agreement · Brain: F and P, before the run · row: none",
+    state:
+      "agreement in a tool's memory · Brain: F, before the run · row: none",
     does: "row celá; write nothing; pointer",
     counts: 0,
     rules: ["rowFirst", "beforeOnce", "pointerLast", "wholeNotCounted"],
   },
   {
-    state: "priority · Brain: none · row: none",
-    does: "row ne; write P; pointer",
+    state: "priority in a tool's memory · Brain: none · row: none",
+    does: "row ne; write it on buddy/priority; pointer",
     counts: 1,
-    rules: ["places", "rowFirst", "fillEach", "pointerLast", "count"],
+    rules: ["places", "rowFirst", "writeMissing", "pointerLast", "count"],
+  },
+  {
+    state: "open decision on buddy/ceka · Brain: no line · row: none",
+    does: "row ne; write L; buddy/ceka unchanged, no pointer",
+    counts: 1,
+    rules: ["sources", "places", "writeMissing", "pagesUntouched", "count"],
+  },
+  {
+    state: "agreement on buddy/dohody · Brain: F, before the run · row: none",
+    does: "row celá; buddy/dohody unchanged",
+    counts: 0,
+    rules: ["sources", "pagesUntouched", "wholeNotCounted"],
+  },
+  {
+    state: "priority on an earlier priority page · Brain: none · row: none",
+    does: "row ne; write it on buddy/priority; the earlier page unchanged",
+    counts: 1,
+    rules: ["sources", "writeMissing", "pagesUntouched", "count"],
   },
   // Repeat after an interruption: the row says what was before the run.
   {
     state: "agreement · Brain: none · row: ne (interrupted after the row)",
-    does: "write F and P; pointer",
-    counts: 1,
-    rules: ["restart", "fillEach", "pointerLast", "count"],
-  },
-  {
-    state: "agreement · Brain: F written by this run · row: ne, F recorded",
-    does: "write P; pointer",
-    counts: 1,
-    rules: [
-      "restart",
-      "fillEach",
-      "halfNotDone",
-      "noPointerPartial",
-      "count",
-      "once",
-    ],
-  },
-  {
-    state: "agreement · Brain: P written by this run · row: ne, P recorded",
     does: "write F; pointer",
     counts: 1,
-    rules: [
-      "restart",
-      "fillEach",
-      "halfNotDone",
-      "noPointerPartial",
-      "count",
-      "once",
-    ],
+    rules: ["restart", "writeMissing", "pointerLast", "count"],
   },
   {
-    state:
-      "agreement · Brain: F written by this run · row: ne, F not recorded yet",
-    does: "re-read finds F: record it in the row, no second write; write P; pointer",
+    state: "agreement · Brain: F written by this run · row: ne, F not recorded",
+    does: "re-read finds F: record it in the row, no second write; pointer",
     counts: 1,
-    rules: ["restart", "recheck", "recordFound", "fillEach", "count", "once"],
+    rules: ["restart", "recheck", "recordFound", "count"],
   },
   {
     state:
-      "agreement · Brain: F and P written by this run · row: ne, neither recorded",
-    does: "re-read finds both: record both, no write; pointer",
-    counts: 1,
-    rules: [
-      "restart",
-      "recheck",
-      "recordFound",
-      "pointerLast",
-      "count",
-      "once",
-    ],
-  },
-  {
-    state:
-      "agreement · Brain: F and P written by this run · row: ne, no pointer",
+      "agreement · Brain: F written by this run · row: ne, F recorded, no pointer",
     does: "pointer",
     counts: 1,
-    rules: ["restart", "pointerLast", "count", "once"],
+    rules: ["restart", "pointerLast", "noPointerWithout", "count"],
   },
   {
-    state: "agreement · Brain: F and P written by this run · row: ne, pointer",
+    state: "agreement · Brain: F written by this run · row: ne, pointer",
     does: "nothing",
     counts: 1,
-    rules: ["restart", "count", "once"],
+    rules: ["restart", "count"],
   },
   {
-    state:
-      "agreement · Brain: F before the run, P written by this run · row: částečně",
-    does: "pointer if missing",
-    counts: 1,
-    rules: ["restart", "beforeOnce", "partCounted"],
-  },
-  {
-    state: "agreement · Brain: F and P before the run · row: celá, no pointer",
+    state: "agreement · Brain: F before the run · row: celá, no pointer",
     does: "pointer",
     counts: 0,
     rules: ["restart", "beforeOnce", "wholeNotCounted"],
@@ -629,6 +587,12 @@ const catchUpStates: readonly Readonly<{
     counts: 1,
     rules: ["restart", "noWriteWithoutRow", "rowFirst"],
   },
+  {
+    state: "the same agreement in a tool's memory and on buddy/dohody",
+    does: "a row in each; the first written counts, the other finds F (celá)",
+    counts: 1,
+    rules: ["twoSources", "wholeNotCounted"],
+  },
   // Sources and the whole catch-up.
   {
     state: "a source holds nothing to move",
@@ -637,7 +601,7 @@ const catchUpStates: readonly Readonly<{
     rules: ["doneLast", "zero"],
   },
   {
-    state: "a source does not exist (that tool was never used)",
+    state: "a source does not exist (that tool was never used, no buddy/ceka)",
     does: "its status hotovo with 0",
     counts: 0,
     rules: ["sources", "missingSource"],
@@ -650,7 +614,7 @@ const catchUpStates: readonly Readonly<{
   },
   {
     state: "two tools: Buddy on Claude Code, Codex's memory readable from here",
-    does: "both memories and the priority pages in this run; each its status",
+    does: "both memories and the Brain pages in this run; each its status",
     counts: 0,
     rules: ["sources", "otherTool", "doneLast"],
   },
@@ -659,7 +623,7 @@ const catchUpStates: readonly Readonly<{
       "two tools: Buddy on Claude Code finished its sources, Codex's memory not readable from here",
     does: "Codex's status stays open; Buddy on Codex goes through it later",
     counts: 0,
-    rules: ["leaveOpen", "afterDone", "notByPage"],
+    rules: ["leaveOpen", "afterDone", "allDone"],
   },
   {
     state: "Buddy on Codex later, Claude Code's sources already hotovo",
@@ -669,23 +633,119 @@ const catchUpStates: readonly Readonly<{
   },
   {
     state: "every source hotovo",
-    does: "catch-up done, also when buddy/dohody exists; the user hears only the numbers",
+    does: "catch-up done; the user hears only the numbers",
     counts: 0,
-    rules: ["notByPage", "zero", "privacy", "noQuote"],
+    rules: ["allDone", "zero", "privacy", "noQuote"],
   },
 ];
+// Wording that must not come back: the two places of an agreement, the page
+// buddy/ceka as the place of what waits, a partial row, and older forms.
 const catchUpNever: Readonly<Record<Locale, readonly string[]>> = {
   cs: [
     "se značkou `(dorovnání)`",
     "počet odkazů",
     "když stránka `buddy/dohody` ještě neexistuje",
+    "krátká stránka `buddy/dohody`",
+    "stránka `buddy/ceka`, jedna položka na věc",
+    "jen na jednom ze dvou míst",
+    "`částečně`",
+    "pak ji přesuneš do deníku",
   ],
   en: [
     "with the mark `(dorovnání)`",
     "number of `→ Brain",
     "when the page `buddy/dohody` does not exist yet",
+    "the short page `buddy/dohody`",
+    "the page `buddy/ceka`, one item per matter",
+    "in only one of two places",
+    "`částečně`",
+    "then you move it to the diary",
   ],
 };
+
+// Root decision 0210's addendum of 2026-11-30: agreements only as facts, the
+// open decisions on the one priority page, the Control Plane their view.
+const decisionsWait = {
+  agentsWhere: {
+    cs: "- **Kam co patří.** Stálé dohody, preference a sliby jsou fakty přes `remember` s `entity` uživatele, žádná stránka. Priority a otevřená rozhodnutí, která čekají na uživatele, drží jedna stránka `buddy/priority`",
+    en: "- **Where each goes.** Lasting agreements, preferences and promises are facts through `remember` with the user as `entity`, no page. Priorities and the open decisions that wait for the user are held by one page, `buddy/priority`",
+  },
+  section: {
+    cs: "oddíl `## Čeká na rozhodnutí` na konci stránky `buddy/priority`, jedna položka na řádek a nic jiného",
+    en: "the section `## Waiting for a decision` at the end of the page `buddy/priority`, one item per line and nothing else",
+  },
+  personal: {
+    cs: "`` - `<id>` · <přesná věta k rozhodnutí> · doporučuji: <volba> (<proč, jednou větou>) · ptá se: <kdo> · do: <datum, nebo „bez termínu“> · zařazeno: <datum a čas UTC> ``",
+    en: "`` - `<id>` · <the exact sentence to decide> · recommend: <option> (<why, in one sentence>) · asks: <who> · by: <date, or “no deadline”> · queued: <date and time UTC> ``",
+  },
+  organization: {
+    cs: "`` - `<id>` · Organizace <jméno>: <o čem rozhoduje, jednou větou> · <odkaz> · zařazeno: <datum a čas UTC> ``",
+    en: "`` - `<id>` · Organization <name>: <what it decides, in one sentence> · <link> · queued: <date and time UTC> ``",
+  },
+  linkWhereSentence: {
+    cs: "Rozhodnutí Organizace jen popis a odkaz tam, kde přesná věta je",
+    en: "An Organization's decision only a description and a link to where its exact sentence is",
+  },
+  oneLine: {
+    cs: "Položka je vždy jeden řádek: věta k rozhodnutí smí být dlouhá, ale je jedna, bez odrážek a bez zalomení",
+    en: "An item is always one line: the sentence to decide may be long, but it is one sentence, with no bullets and no line break",
+  },
+  noState: {
+    cs: "Stav, závislosti ani historii do oddílu nepiš; co v oddílu je, je otevřené",
+    en: "Write no state, dependencies or history into the section; what is in the section is open",
+  },
+  id: {
+    cs: "je tentýž řetězec jako `id` položky ve formuláři Control Plane: popisný slug z malých písmen, číslic a pomlček (`[a-z0-9-]`), nejvýš 48 znaků",
+    en: "is the same string as the `id` of the item in the Control Plane form: a descriptive slug of lowercase letters, digits and hyphens (`[a-z0-9-]`), at most 48 characters",
+  },
+  neverReused: {
+    cs: "Je jedinečný a nerecykluje se: jedno `id` nikdy neoznačí jinou věc",
+    en: "It is unique and never reused: one `id` never names another matter",
+  },
+  replaced: {
+    cs: "zapiš fakt „`<staré id>` nahrazeno položkou `<nové id>`“",
+    en: "write the fact “`<old id>` replaced by the item `<new id>`”",
+  },
+  answerOrder: {
+    cs: "ověř ho čtením a teprve potom položku z oddílu odeber přes `edit_page`",
+    en: "check it by reading, and only then remove the item from the section with `edit_page`",
+  },
+  answerFact: {
+    cs: "„`<id>` rozhodnuto: „<jeho přesná věta>““",
+    en: "“`<id>` decided: “<their exact sentence>””",
+  },
+  alreadyDecided: {
+    cs: "Když fakt s tímtéž `id` už je, je rozhodnuto: položku, která v oddílu zůstala, jen odeber a nic znovu nezapisuj",
+    en: "When a fact with the same `id` is already there, it is decided: only remove an item still left in the section and write nothing again",
+  },
+  oldPagesKept: {
+    cs: "Dřívější stránky `buddy/dohody` a `buddy/ceka` nemaž ani neměň",
+    en: "Do not delete or change the earlier pages `buddy/dohody` and `buddy/ceka`",
+  },
+  view: {
+    cs: "Control Plane je pohled na oddíl `## Čeká na rozhodnutí`: osobní rozhodnutí, které v něm není, na Control Plane nepatří",
+    en: "the Control Plane is a view of the section `## Waiting for a decision`: a personal decision that is not in it does not belong on the Control Plane",
+  },
+  queueFirst: {
+    cs: "nejdřív zapiš do oddílu `## Čeká na rozhodnutí` na stránce `buddy/priority`",
+    en: "first write an item you want to show into the section `## Waiting for a decision` on the page `buddy/priority`",
+  },
+} as const satisfies Record<string, Readonly<Record<Locale, string>>>;
+const brainSkillRules: readonly (keyof typeof decisionsWait)[] = [
+  "section",
+  "personal",
+  "organization",
+  "linkWhereSentence",
+  "oneLine",
+  "noState",
+  "id",
+  "neverReused",
+  "replaced",
+  "answerOrder",
+  "answerFact",
+  "alreadyDecided",
+  "oldPagesKept",
+];
 
 test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the places and the catch-up (LZD-0033 R11d)", () => {
   for (const locale of locales)
@@ -695,6 +755,10 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
       const skills = [
         files[".agents/skills/buddy-brain/SKILL.md"],
         files[".claude/skills/buddy-brain/SKILL.md"],
+      ];
+      const controlPlane = [
+        files[".agents/skills/buddy-control-plane/SKILL.md"],
+        files[".claude/skills/buddy-control-plane/SKILL.md"],
       ];
       const cs = locale === "cs";
       // The rule: written in the same turn, the tool's memory a pointer at most.
@@ -711,6 +775,11 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
           ? "Co v Brainu není, jiný agent neví."
           : "What is not in the Brain, another agent does not know.",
       );
+      // Where each goes stands in AGENTS.md itself, which every turn loads,
+      // not only in the skill a model may not load (#1339).
+      expect(agents).toContain(decisionsWait.agentsWhere[locale]);
+      for (const gone of ["`buddy/dohody`", "`buddy/ceka`"])
+        expect([gone, agents.includes(gone)]).toEqual([gone, false]);
       // Read the Brain after a summary and after a switch of the model.
       expect(agents).toContain(
         cs ? "po přepnutí modelu" : "after a switch of the model",
@@ -721,23 +790,19 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
         expect(text).not.toContain("generate_memories");
       }
       for (const skill of skills) {
-        // The same four places in every Personal Environment.
-        for (const page of [
-          "`buddy/dohody`",
-          "`buddy/priority`",
-          "`buddy/ceka`",
-          "`buddy/denik/2026-11`",
-        ])
+        for (const page of ["`buddy/priority`", "`buddy/denik/2026-11`"])
           expect(skill).toContain(page);
         expect(skill).toContain(
           cs ? "deník jen na dotaz" : "the diary only when asked",
         );
-        // A decided item keeps the user's words verbatim and the time.
-        expect(skill).toContain(
-          cs ? "jeho slova doslova a čas" : "their words verbatim and the time",
-        );
+        // The open decisions: one line each in one section of buddy/priority.
+        for (const rule of brainSkillRules)
+          expect([rule, skill.includes(decisionsWait[rule][locale])]).toEqual([
+            rule,
+            true,
+          ]);
         // The one catch-up of what is only in the tool's memory today: every
-        // row of the case table below, in this locale.
+        // row of the case table above, in this locale.
         for (const row of catchUpStates)
           for (const rule of row.rules)
             expect([
@@ -747,6 +812,17 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
             ]).toEqual([row.state, rule, true]);
         for (const phrase of catchUpNever[locale])
           expect([phrase, skill.includes(phrase)]).toEqual([phrase, false]);
+      }
+      // The Control Plane is the view of that section: an item is written
+      // there first, and the answer is recorded by the skill buddy-brain.
+      for (const skill of controlPlane) {
+        expect(skill).toContain(decisionsWait.view[locale]);
+        expect(skill).toContain(decisionsWait.queueFirst[locale]);
+        expect(skill).not.toContain(
+          cs
+            ? "zapiš do Brainu k rozhodnutí"
+            : "write into the Brain with the decision",
+        );
       }
     }
 });
@@ -962,10 +1038,14 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
   expect(cs).toContain(
     "seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje",
   );
+  // Since root decision 0210's addendum of 2026-11-30 the answer and the time
+  // of queueing are recorded by the skill buddy-brain, on buddy/priority and
+  // as a fact with the same `id`.
   expect(cs).toContain(
-    "kdo (uživatel), kdy (čas jeho tahu) a jeho přesnou větu",
+    "zapiš rozhodnutí podle skillu `buddy-brain` (fakt s tímtéž `id`, pak položku z oddílu odeber)",
   );
-  expect(cs).toContain("kdy jsi ho zařadil");
+  expect(cs).toContain("v `zařazeno` čas zařazení");
+  expect(cs).toContain("Položka formuláře má tentýž `id`.");
   expect(cs).toContain(
     "Formulář ani stránka nic neodesílají bez kliku uživatele",
   );
