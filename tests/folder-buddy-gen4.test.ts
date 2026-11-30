@@ -394,8 +394,8 @@ const catchUpRules = {
     en: "what happened and what was moved is held only by the page `buddy/dorovnani`: on top one status line per source",
   },
   sources: {
-    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu a stránky `buddy/dohody` a `buddy/ceka`, pokud existují",
-    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain and the pages `buddy/dohody` and `buddy/ceka` where they exist",
+    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu, stránky `buddy/dohody` a `buddy/ceka`, pokud existují, a fakty uživatele o věcech, které čekají na jeho rozhodnutí",
+    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain, the pages `buddy/dohody` and `buddy/ceka` where they exist, and the user's facts about matters that wait for their decision",
   },
   missingSource: {
     cs: "zdroj, který neexistuje, zapiš jako `hotovo` s 0",
@@ -454,8 +454,24 @@ const catchUpRules = {
     en: "Give no pointer to an item without its required place",
   },
   pagesUntouched: {
-    cs: "Ve stránkách Brainu, které jsou zdrojem, nic neměň ani nemaž; jejich položka je hotová, když má povinné místo",
-    en: "Change or delete nothing in Brain pages that are a source; their item is done when it has its required place",
+    cs: "Ve zdrojích v Brainu, stránkách i faktech, nic neměň ani nemaž; jejich položka je hotová, když má povinné místo",
+    en: "Change or delete nothing in sources in the Brain, pages and facts alike; their item is done when it has its required place",
+  },
+  newSource: {
+    cs: "zdroj, který na `buddy/dorovnani` řádek stavu ještě nemá, projdi, i když ostatní mají `hotovo`",
+    en: "go through a source that has no status line on `buddy/dorovnani` yet, even when the others say `hotovo`",
+  },
+  openOnly: {
+    cs: "převezmi jen věc, kterou žádný pozdější fakt neuzavírá (rozhodnutí nebo zrušení)",
+    en: "take over only a matter that no later fact closes (a decision or a withdrawal)",
+  },
+  notGiven: {
+    cs: "pole, které neuvádí, napiš jako `neuvedeno` a nic nedomýšlej",
+    en: "write a field it does not give as `neuvedeno` (not given) and invent nothing",
+  },
+  queuedNotGiven: {
+    cs: "`zařazeno` je čas, kdy věc ve zdroji vznikla, a když ho zdroj nemá, `neuvedeno`",
+    en: "`queued` is when the matter arose in the source, and `neuvedeno` when the source does not say",
   },
   restart: {
     cs: "položky, které řádek mají, pokračují podle něj, ostatní dostanou řádek jako poprvé",
@@ -548,6 +564,31 @@ const catchUpStates: readonly Readonly<{
     does: "row ne; write it on buddy/priority; the earlier page unchanged",
     counts: 1,
     rules: ["sources", "writeMissing", "pagesUntouched", "count"],
+  },
+  // An open decision kept only as the user's fact (#1339's writes on Claude):
+  // the user's facts are a source of their own, gone through even when a
+  // catch-up under the earlier wording already marked the other sources done.
+  {
+    state:
+      "open decision only as the user's fact · Brain: no line · row: none · the other sources already hotovo",
+    does: "the facts source has no status line, so it runs; write L from what the fact gives, `neuvedeno` for the rest; the fact unchanged",
+    counts: 1,
+    rules: [
+      "sources",
+      "newSource",
+      "openOnly",
+      "notGiven",
+      "queuedNotGiven",
+      "writeMissing",
+      "pagesUntouched",
+      "count",
+    ],
+  },
+  {
+    state: "a matter in the user's facts that a later fact decided or withdrew",
+    does: "not taken over; no line",
+    counts: 0,
+    rules: ["openOnly"],
   },
   // Repeat after an interruption: the row says what was before the run.
   {
@@ -650,6 +691,7 @@ const catchUpNever: Readonly<Record<Locale, readonly string[]>> = {
     "jen na jednom ze dvou míst",
     "`částečně`",
     "pak ji přesuneš do deníku",
+    "Když fakt s tímtéž `id` už je",
   ],
   en: [
     "with the mark `(dorovnání)`",
@@ -660,6 +702,7 @@ const catchUpNever: Readonly<Record<Locale, readonly string[]>> = {
     "in only one of two places",
     "`částečně`",
     "then you move it to the diary",
+    "When a fact with the same `id` is already there",
   ],
 };
 
@@ -715,8 +758,16 @@ const decisionsWait = {
     en: "“`<id>` decided: “<their exact sentence>””",
   },
   alreadyDecided: {
-    cs: "Když fakt s tímtéž `id` už je, je rozhodnuto: položku, která v oddílu zůstala, jen odeber a nic znovu nezapisuj",
-    en: "When a fact with the same `id` is already there, it is decided: only remove an item still left in the section and write nothing again",
+    cs: "Rozhodnuto je jen tehdy, když už je fakt, který začíná „`<id>` rozhodnuto:“ s přesně tímto `id`: pak položku, která v oddílu zůstala, jen odeber a nic znovu nezapisuj",
+    en: "It is decided only when there already is a fact that begins “`<id>` decided:” with exactly this `id`: then only remove an item still left in the section and write nothing again",
+  },
+  replacedNoDecision: {
+    cs: "Fakt o nahrazení („`<staré id>` nahrazeno položkou `<nové id>`“) rozhodnutím není, ani pro staré, ani pro nové `id`",
+    en: "A replacement fact (“`<old id>` replaced by the item `<new id>`”) is no decision, neither for the old nor for the new `id`",
+  },
+  lateAnswer: {
+    cs: "Pozdní odpověď na nahrazené `id` neber jako odpověď na novou položku a řekni to uživateli",
+    en: "Do not take a late answer to a replaced `id` as the answer to the new item, and tell the user",
   },
   oldPagesKept: {
     cs: "Dřívější stránky `buddy/dohody` a `buddy/ceka` nemaž ani neměň",
@@ -731,6 +782,37 @@ const decisionsWait = {
     en: "first write an item you want to show into the section `## Waiting for a decision` on the page `buddy/priority`",
   },
 } as const satisfies Record<string, Readonly<Record<Locale, string>>>;
+// An answer to an item, with what is in the Brain when it comes (#1341
+// review): only a fact "<id> decided:" for exactly that id proves a
+// decision; a replacement fact names the new id too and proves nothing.
+const answerStates: readonly Readonly<{
+  state: string;
+  does: string;
+  rules: readonly (keyof typeof decisionsWait)[];
+}>[] = [
+  {
+    state: "answer to `a` · no fact for `a`",
+    does: "write `a` decided, check it, then remove the line",
+    rules: ["answerFact", "answerOrder"],
+  },
+  {
+    state:
+      "answer to `a` · `a` decided already, line still there (stopped between)",
+    does: "only remove the line; write nothing again",
+    rules: ["alreadyDecided"],
+  },
+  {
+    state:
+      "`a` replaced by `b`, then an answer to `b` · only the fact `a` replaced by `b`",
+    does: "not decided: write `b` decided, check it, then remove the line of `b`",
+    rules: ["replaced", "replacedNoDecision", "answerFact", "answerOrder"],
+  },
+  {
+    state: "`a` replaced by `b`, then a late answer to `a`",
+    does: "not taken as the answer to `b`; tell the user",
+    rules: ["replacedNoDecision", "lateAnswer"],
+  },
+];
 const brainSkillRules: readonly (keyof typeof decisionsWait)[] = [
   "section",
   "personal",
@@ -744,6 +826,7 @@ const brainSkillRules: readonly (keyof typeof decisionsWait)[] = [
   "answerOrder",
   "answerFact",
   "alreadyDecided",
+  "replacedNoDecision",
   "oldPagesKept",
 ];
 
@@ -796,6 +879,13 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
           cs ? "deník jen na dotaz" : "the diary only when asked",
         );
         // The open decisions: one line each in one section of buddy/priority.
+        for (const row of answerStates)
+          for (const rule of row.rules)
+            expect([
+              row.state,
+              rule,
+              skill.includes(decisionsWait[rule][locale]),
+            ]).toEqual([row.state, rule, true]);
         for (const rule of brainSkillRules)
           expect([rule, skill.includes(decisionsWait[rule][locale])]).toEqual([
             rule,
