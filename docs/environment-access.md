@@ -13,9 +13,9 @@ through the recording entry point, among others. This
 document marks as "in GEN4" the statements this revision touches; for the scope
 of any other statement the register's paragraph it comes from decides. Each of
 the three ends with "What runs today"; where this document describes today's
-mechanism instead of the target, it says so. Entry into an Environment without a
-tailnet is retired (decision 0246) and its record lives only in the git history;
-the public entry of production applications (decision 0239) stays. Decision 0196 is in force;
+mechanism instead of the target, it says so. The public-DNS mode of
+decision 0213 is retired (0246) and no longer runs anywhere: the reference Organization
+is back in its tailnet since 2026-11-14 (decision 0204); decision 0196 is in force;
 decision 0231 (application roles and what a Module receives) and decision 0234 (the
 names of access roles) are decided, not yet deployed.
 This document is the public model of access to an Environment. The Lazurio Root's
@@ -36,7 +36,9 @@ working logins, integrations and existing remote access. The sharing user
 accepts this risk. Do not require sign-out, profile wiping, credential
 replacement, conversion to a Team/broker mode or another approval of the Organization Admin as
 a prerequisite. Active same-Organization membership and the Organization Admin's approval of
-the recipient's exact device remain mandatory; friends or family are not exceptions. Personalspace is outside this work-sharing
+the recipient's exact device remain mandatory; the reference
+Organization's former public-DNS mode without device approval (decision 0213, below)
+ended with its return to its tailnet; friends or family are not exceptions. Personalspace is outside this work-sharing
 feature.
 
 Explain this scope at the normal sharing action, with a clearly labelled
@@ -86,7 +88,9 @@ An organizational Environment and its apps require all three:
 1. Tailscale against the correct Headscale, with the Organization Admin's approval of the exact
    device before protected reachability. OIDC or another approved device is
    not that approval. There is no public alternative to protected work URLs
-   (decision 0246).
+   (decision 0246); the retired public-DNS mode (below), which dropped this
+   condition, no longer runs anywhere, since the reference Organization is back
+   in its tailnet.
 2. Active Lazurio Organization membership, identified by immutable issuer
    and subject, not email, a GitHub login or the current tailnet user name.
 3. An exact full-Environment or named-app grant in the account authority.
@@ -252,12 +256,34 @@ repository has no code for it yet, and today's Platform does not accept its name
   the Public Suffix List, and how the operator administers the servers follow the plan
   of the personal tailnet.
 
-## Session refresh at every gateway (decision 0247)
+## Retired: public-DNS mode (decisions 0213 and 0246)
 
-Every gateway refreshes the session at least every two minutes, so a removed member
-is refused any new request or connection within two minutes (decision 0247). It ends
+Entry without a tailnet was retired on 2026-11-12 (decision 0246): no Organization and no
+Personal Environment switches to it, and nothing further is built for it. The
+reference Organization, the last to run it, is back in its tailnet since 2026-11-14
+(decision 0204), so it runs nowhere now and decision 0213 describes it as history. The gateways and the
+server's public entry that carried it belong to Machines; this repository has no code for
+it. The points below record the contract as it ran.
+
+- **Entry.** The server's entry reads only the server name from TLS without opening
+  the connection, passes only declared Environment names to their gateways and closes
+  any other name. In the reference Organization's Environments a Lazurio account with
+  active membership and a specific grant replaces the device approved by the
+  Organization Admin: condition 1 above and device approval do not apply to people
+  there. Only its shared visitors' Environment, public for trying Lazurio, admits any
+  Lazurio account, with no membership or grant, until it is retired (decision 0204).
+- **What people get.** Only the web interface (the Launchpad, chat, MausBot, Buddy):
+  no SSH for people, no native T3 pairing exception, no desktop T3 Code and no vault
+  from their devices. The Organization's vault stays reachable for people only inside
+  the tailnet; people see their Environment's vault on its Vault page.
+- **What stays.** The Environments stay server nodes of the Organization's tailnet,
+  with the same enrollment, default grants and SSH between Environments; the services
+  Environment that carries the public entry stays outside the tailnet.
+
+Every gateway, in any mode, refreshes the session at least every two minutes, so a
+removed member is refused any new request or connection within two minutes, and ends
 every upgraded or long-open connection five minutes after it opened, so the member
-loses everything within seven minutes (decision 0247).
+loses everything within seven minutes.
 
 ## Module data: the Environment's ceiling (decision 0196)
 

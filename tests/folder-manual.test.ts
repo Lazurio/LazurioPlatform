@@ -2771,7 +2771,8 @@ test("the remaining rules of the Root's inventory each have one place in the man
       en: "so a module with restricted rights always has a server part and the browser never reaches its store.",
     },
     {
-      // Decision 0246 (it consolidates 0243), where access is decided.
+      // Decision 0246 (it consolidates 0243), where access is decided; the
+      // public-DNS mode of 0213 is retired.
       path: "manual/lazurio.md",
       on: every,
       cs: "Do každého Environmentu se vstupuje jen přes tailnet (decision 0246, cílový model; přechod není dokončený): do Environmentů Organizace přes tailnet jejího Conglomerate se zařízením, které schválil Admin Organizace, do Osobního Prostředí mimo Conglomerate přes osobní tailnet Lazuria, kde Admin není a zařízení si cílově schvaluje jeho uživatel sám.",
