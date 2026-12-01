@@ -138,3 +138,46 @@ export function downloadFailedNotice(name: string, say: Words): Notice {
     title: name,
   });
 }
+
+/** The notices above the page, one shown at a time (F39's addendum of
+ * 2026-12-01): any notice shows at once; a download's offer shows at once
+ * when nothing else does, else waits its turn, and the offer a later notice
+ * takes the place of comes back first in line. So every downloaded file
+ * keeps its own button. `show` puts a notice on the page. */
+export class NoticeLine {
+  private readonly waiting: Notice[] = [];
+  /** The download's offer shown now, if the shown notice is one. */
+  private download: Notice | null = null;
+  private showing = false;
+
+  constructor(private readonly show: (notice: Notice) => void) {}
+
+  /** Any notice but a download's offer. */
+  notice(found: Notice): void {
+    if (this.download !== null) this.waiting.unshift(this.download);
+    this.put(found, null);
+  }
+
+  /** A downloaded file's offer, or the news that it did not download. */
+  offer(found: Notice): void {
+    if (this.showing) this.waiting.push(found);
+    else this.put(found, found);
+  }
+
+  /** The person opened or dismissed the notice shown: the next offer
+   * waiting is shown, and true; false when none waits. */
+  dismissed(): boolean {
+    this.showing = false;
+    this.download = null;
+    const next = this.waiting.shift();
+    if (next === undefined) return false;
+    this.put(next, next);
+    return true;
+  }
+
+  private put(found: Notice, download: Notice | null): void {
+    this.download = download;
+    this.showing = true;
+    this.show(found);
+  }
+}

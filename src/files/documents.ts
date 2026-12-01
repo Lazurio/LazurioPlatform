@@ -662,16 +662,11 @@ export async function keepDownload(
     ? source
     : join(directory, `.lazurio-upload-${randomBytes(8).toString("hex")}.part`);
   try {
-    if (!move) {
-      try {
-        await copyFile(source, from, constants.COPYFILE_EXCL);
-      } catch (error) {
-        if (missing(error)) return null;
-        throw error;
-      }
-    }
     let info: Stats;
     try {
+      // Only a regular file, never what a link points to.
+      if (!(await lstat(source)).isFile()) return null;
+      if (!move) await copyFile(source, from, constants.COPYFILE_EXCL);
       info = await lstat(from);
     } catch (error) {
       if (missing(error)) return null;
