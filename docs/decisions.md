@@ -1657,9 +1657,9 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 - **An older recorded revision is an upgrade (2026-09-24).** The one Folder change planner
   treats a recorded revision older than the product's (`base-instructions-<n>`, ordered by `n`)
   as an upgrade: the next `machine folder-refresh` (which Machines runs after every apply) or
-  profile change re-renders every generated file with the recorded preset, profile and binding,
-  through the same transaction, archive and recovery, and records the new revision and digests
-  in the same final manifest rename.
+  profile, tools or settings change re-renders every generated file with the recorded preset,
+  profile and binding, through the same transaction, archive and recovery, and records the new
+  revision and digests in the same final manifest rename.
   - **No drift.** The old bytes cannot be rendered by the new product, so the recorded digests
     are the only proof of ownership: every generated file must still match its digest. One
     edited, removed or linked file refuses the whole upgrade with `drift` or `unsafe-path` and
@@ -1723,11 +1723,10 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   the schemas from 2 to the current one (`folderStateSchemas.manifest`) and writes the current
   one (`instructionManifestSchema`). Where two pull requests plan the same schema number, the
   one merged later takes the next.
-  - The next change of a Folder at an older template revision (the refresh Machines runs after
-    every apply, or a profile, tools or settings change) upgrades it as before. The new outputs
-    have no recorded digest, so the planner creates them only where nothing is at their paths;
-    anything there is the person's and the upgrade is refused with `unowned-file` and that path,
-    nothing written.
+  - A Folder at an older template revision is upgraded by its next change, as "template
+    revisions" above says. The new outputs have no recorded digest, so the planner creates them
+    only where nothing is at their paths; anything there is the person's and the upgrade is
+    refused with `unowned-file` and that path, nothing written.
   - The transaction journal is schema 4: `before.json` records `null` as the previous identity
     of an output the change creates. Preparation, inspection, activation, resume and the
     retirement of an incomplete preparation require it to be absent until its own rename; a file
@@ -2020,7 +2019,8 @@ one Machine).
   continue safely or the decision is the user's. It does not close, assign or prioritize issues
   without instruction; plan, priority and responsibility stay in the Organization's Mission
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
-  states the rule in a short paragraph and `manual/working-here.md` in full.
+  states this rule and the next one each in a short paragraph, and `manual/working-here.md` each
+  in full, in its own section.
 - **Take review findings with judgment (2026-09-28, decision 0163).** A real defect found in
   review is fixed at once. Trivia, speculation about a future change or a widening of the scope
   gets a factual objection on the pull request and a request for a verdict on the unchanged
@@ -2103,18 +2103,17 @@ one Machine).
   2026-11-01 that sentence and how to ask are in the manual's safe habits.
 - **The handoff (2026-10-20).** The standardized block stays text and ends with „Lokálně
   nezůstává nic mimo PR.“; the closing question is not inside it. Right below it the agent asks
-  with the question tool, and the Publication pair only when the user has not allowed
-  Publication in advance (the consent rule under "pull requests and Publication"): on every
-  preset but the Team the pair „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného
-  Kolegu o kontrolu a Publikaci?“ with the options „Publikovat vaším jménem“ and „Požádat jiného
-  Kolegu“, neither marked as recommended, because the choice is the user's (decision 0103); on a
-  Team Environment „Komu mám říct, aby tyhle změny publikoval?“. The merge bullet starts from
-  the user choosing Publication in the thread, the option in the tool or an explicit „Publikuj“.
-  Without the tool the question goes below the block in text, the pair as numbered options, with
-  a note that the agent waits. The wording of the pair and of the Team question is decision
-  0199's. "After every Publication" is the agent's own question („si polož otázku“), whose
-  answer it proposes to the user, so it is not taken for a question to put through the tool. No
-  harness is configured by the Folder.
+  with the question tool: on every preset but the Team the pair „Mám změny Publikovat vaším
+  jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ with the options „Publikovat
+  vaším jménem“ and „Požádat jiného Kolegu“, neither marked as recommended, because the choice
+  is the user's (decision 0103), and asked only as the consent rule under "pull requests and
+  Publication" says; on a Team Environment „Komu mám říct, aby tyhle změny publikoval?“. The
+  merge bullet starts from the user choosing Publication in the thread, the option in the tool
+  or an explicit „Publikuj“. Without the tool the question goes below the block in text, the
+  pair as numbered options, with a note that the agent waits. The wording of the pair and of the
+  Team question is decision 0199's. "After every Publication" is the agent's own question („si
+  polož otázku“), whose answer it proposes to the user, so it is not taken for a question to put
+  through the tool. No harness is configured by the Folder.
 - **A chat without network asks for full access (2026-10-08, issue #264).** People drive Codex
   through ChatGPT Desktop, which sets permissions per chat; a sandboxed turn without network
   gets `CODEX_SANDBOX_NETWORK_DISABLED=1` in its environment, and the variable is absent under
@@ -2260,11 +2259,10 @@ one Machine).
   confirms an access change or a deletion as the exact operation. A person without the right to
   create the module confirms a description and the agent prepares a request by the skill
   `admin-request`, which names a new module and access to a module (2026-11-05). The hosting is
-  never run from an Organization's Environment. A member's agent proposes no change of the
-  Environment in the Organization's `infra` and hands it to the Admin with the skill
-  `admin-request` (2026-11-14); how the Admin makes it is under "the texts follow the access
-  model" above, and the Admin's work in the repository until the target is deployed is, as
-  before, a pull request or an issue.
+  never run from an Organization's Environment. Who may propose a change of the Environment and
+  how the Admin makes it is under "the texts follow the access model" above (2026-11-14); the
+  Admin's work in the repository until the target is deployed is, as before, a pull request or
+  an issue.
 - **The Module Standard in the manual (2026-11-02).** The summary points to its full text,
   `docs/module-standard.md`, and its stop rule follows it: a clean exit 0 on `SIGTERM`, killed
   after 5 seconds on Linux and 1 second on macOS. It covers module data (decision 0196) and the
@@ -2511,11 +2509,11 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   - **What people and agents are told.** Next to the own instructions Settings says where the
     Personalspace is and that it belongs to the Organization with the Environment; the notice of
     the own instructions extends to the local Personalspace, before the person first saves
-    anything there, and Lazurio says whose it is wherever it shows. On
-    `hosted-organization-personal`, `AGENTS.md` and `this-machine.md` replace "Personalspace tu
-    nikdy není" with the local Personalspace and its rules, and the glossary gives Personalspace
-    its two meanings by kind: private on a Personal Environment (decision 0091), local and the
-    Organization's on a Work Environment. A Personal Environment and the Team and Steward
+    anything there. On `hosted-organization-personal`, `AGENTS.md` and `this-machine.md` replace
+    "Personalspace tu nikdy není" with the local Personalspace and its rules, and the glossary
+    gives Personalspace its two meanings by kind: private on a Personal Environment (decision
+    0091), local and the Organization's on a Work Environment; under that one name Lazurio says
+    whose a Personalspace is wherever it shows. A Personal Environment and the Team and Steward
     presets keep their text.
   - **Admins** read it as they read the rest of the Environment (decision 0228, now 0245 and
     0247); a view in the Organization's Dashboard is a later step.
