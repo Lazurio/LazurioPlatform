@@ -1656,10 +1656,10 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 
 - **An older recorded revision is an upgrade (2026-09-24).** The one Folder change planner
   treats a recorded revision older than the product's (`base-instructions-<n>`, ordered by `n`)
-  as an upgrade: the next `machine folder-refresh` (which Machines runs after every apply) or
-  profile, tools or settings change re-renders every generated file with the recorded preset,
-  profile and binding, through the same transaction, archive and recovery, and records the new
-  revision and digests in the same final manifest rename.
+  as an upgrade: the next change of the Folder (`machine folder-refresh`, which Machines runs
+  after every apply, or a profile, tools or settings change) re-renders every generated file
+  with the recorded preset, profile and binding, through the same transaction, archive and
+  recovery, and records the new revision and digests in the same final manifest rename.
   - **No drift.** The old bytes cannot be rendered by the new product, so the recorded digests
     are the only proof of ownership: every generated file must still match its digest. One
     edited, removed or linked file refuses the whole upgrade with `drift` or `unsafe-path` and
@@ -1723,10 +1723,10 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
   the schemas from 2 to the current one (`folderStateSchemas.manifest`) and writes the current
   one (`instructionManifestSchema`). Where two pull requests plan the same schema number, the
   one merged later takes the next.
-  - A Folder at an older template revision is upgraded by its next change, as "template
-    revisions" above says. The new outputs have no recorded digest, so the planner creates them
-    only where nothing is at their paths; anything there is the person's and the upgrade is
-    refused with `unowned-file` and that path, nothing written.
+  - On the upgrade of an older template revision ("template revisions" above) the new outputs
+    have no recorded digest, so the planner creates them only where nothing is at their paths;
+    anything there is the person's and the upgrade is refused with `unowned-file` and that path,
+    nothing written.
   - The transaction journal is schema 4: `before.json` records `null` as the previous identity
     of an output the change creates. Preparation, inspection, activation, resume and the
     retirement of an incomplete preparation require it to be absent until its own rename; a file
