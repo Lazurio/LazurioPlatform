@@ -12803,8 +12803,11 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    `entry.launchpad`). Its notice says "Staženo do Prostředí: <name> (<size>)". The button
    "Stáhnout do počítače" opens that link in a new tab of the person's own browser, where
    they are signed in, and the Files page downloads the file. Nothing downloads without
-   that click, and no path to the files other than Files is opened. A viewer who comes
-   later gets nothing. A download that ends without a file says "Soubor se nestáhl"
+   that click, and no path to the files other than Files is opened. The offer goes to those
+   who viewed the tab when the download ended and still view it once the file is kept; a
+   viewer who comes later gets nothing, however long keeping a large file takes. No download
+   is forgotten before it ends: the hub keeps them across a reconnect to the same browser
+   and lets them go when the browser restarted (Pablo's review of #1367). A download that ends without a file says "Soubor se nestáhl"
    (`download-failed`). Several downloads are offered one after another, so every file
    keeps its own button (`NoticeLine` in `people/bar.ts`). Without a Files page, or without
    a usable Documents folder, nothing is offered, and without the latter the hub leaves
@@ -12824,7 +12827,8 @@ against a real temporary home, taken names, a source that vanished or is no regu
 Documents folder that links to the home, the Files link, the notice's words),
 `tests/environment-browser-view.test.ts` (the hub's folder at each connection, a file of its
 own and of another client's folder, the folder set again, an unviewed tab, a later viewer,
-a cancelled download, nothing to keep, no seam or folder) and
+a cancelled download, nothing to keep, no seam or folder, a slow keep with a viewer leaving
+and another coming, 70 downloads at once, a reconnect) and
 `tests/environment-browser-view-client.test.ts` (the order of the notices). The events are
 those of Chrome for Testing 156, measured on a separate headless Chrome with its own
 profile (`scripts/proof-browser-downloads.ts`).

@@ -4800,3 +4800,80 @@ test("after a reconnect to the browser the hub sets its folder again", async () 
     behavior,
   ]);
 });
+
+// Pablo's review of #1367: the offer goes to those who view the tab when the
+// download ends, however long keeping the file takes.
+test("a slow keep offers the file to the viewers at its end who still view the tab, never to one who came later", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      await gate;
+      return kept;
+    },
+  };
+  const { base } = await serve(browser, { downloads: slow });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const stays = await person(base, id(1));
+  const leaves = await person(base, id(1));
+  download(browser, id(1), "g11", "velky.zip").completed();
+  await until(() => folder.kept.length > 0);
+  // While the file is being kept, one viewer goes and another comes.
+  leaves.socket.close();
+  await leaves.closed;
+  const late = await person(base, id(1));
+  await settle(50);
+  release();
+  await until(() => stays.of("downloaded").length > 0);
+  await settle(50);
+  expect(stays.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "velky.zip",
+      size: 13,
+      url: filesLink("velky.zip"),
+    },
+  ]);
+  expect(late.of("downloaded")).toEqual([]);
+  expect(leaves.of("downloaded")).toEqual([]);
+});
+
+test("many downloads at once each keep their name and their offer", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const count = 70;
+  const all = Array.from({ length: count }, (_, n) =>
+    download(browser, id(1), `m${n}`, `soubor-${n}.pdf`),
+  );
+  // The first one begun ends last.
+  for (const one of [...all.slice(1), all[0]]) one?.completed();
+  await until(() => view.of("downloaded").length === count);
+  expect(folder.kept.map(([, name]) => name).sort()).toEqual(
+    Array.from({ length: count }, (_, n) => `soubor-${n}.pdf`).sort(),
+  );
+  expect(view.of("downloaded").at(-1)?.name).toBe("soubor-0.pdf");
+});
+
+test("a download keeps its name and offer across a reconnect to the same browser", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const pending = download(browser, id(1), "g12", "pomaly.pdf");
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  pending.completed();
+  await until(() => view.of("downloaded").length > 0);
+  expect(view.of("downloaded")[0]?.name).toBe("pomaly.pdf");
+});

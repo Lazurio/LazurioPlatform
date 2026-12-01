@@ -499,10 +499,6 @@ export function clampSize(size: ViewSize): ViewSize {
   };
 }
 
-/** Downloads under way the hub remembers at most (F39's addendum of
- * 2026-12-01). */
-const maxDownloads = 64;
-
 export class BrowserHub {
   private cdp: CdpConnection | null = null;
   /** The GitHub login of the browser's kept github.com sign-in at the last
@@ -2622,20 +2618,18 @@ export class BrowserHub {
   }
 
   /** A download began: Chrome names it on the tab's session (the tab) and
-   * on the browser's (only the frame); both suggest its name. */
+   * on the browser's (only the frame); both suggest its name. Every download
+   * Chrome begins also ends, completed or cancelled, so none is forgotten
+   * before its end: the hub keeps them across a reconnect to the same
+   * browser and lets them go only when the browser restarted, which ends
+   * them all (Pablo's review of #1367: no download loses its name or its
+   * offer to a bound). */
   private downloadBegan(guid: string, tab: string | null, name: unknown): void {
     const known = this.downloads.get(guid);
-    this.downloads.delete(guid);
     this.downloads.set(guid, {
       tab: tab ?? known?.tab ?? null,
       name: typeof name === "string" ? name : (known?.name ?? ""),
     });
-    // Downloads that never end (a browser that went away) are not kept for
-    // ever: the oldest goes.
-    if (this.downloads.size > maxDownloads) {
-      const oldest = this.downloads.keys().next().value;
-      if (oldest !== undefined) this.downloads.delete(oldest);
-    }
   }
 
   /** A download ended. A completed file is kept in the Documents folder,
@@ -2648,19 +2642,19 @@ export class BrowserHub {
   ): Promise<void> {
     const begun = this.downloads.get(guid);
     this.downloads.delete(guid);
-    const viewed = () => {
-      const tab = begun?.tab == null ? undefined : this.tabs.get(begun.tab);
-      return tab !== undefined && tab.viewers.size > 0 ? tab : null;
-    };
+    // Those who view the tab when the download ends, and no one who comes
+    // later (Pablo's review of #1367): keeping a large file takes time.
+    const tab = begun?.tab == null ? undefined : this.tabs.get(begun.tab);
+    const audience = new Set(tab?.viewers ?? []);
     const seams = this.seams.downloads;
     const incoming = this.incoming;
     if (state === "canceled") {
-      const tab = viewed();
-      if (tab !== null && begun !== undefined)
-        this.broadcast(tab, {
-          t: "download-failed",
-          name: downloadName(begun.name, process.platform),
-        });
+      if (begun !== undefined)
+        for (const viewer of audience)
+          viewer.send({
+            t: "download-failed",
+            name: downloadName(begun.name, process.platform),
+          });
       return;
     }
     if (seams === undefined || incoming === null) return;
@@ -2683,15 +2677,16 @@ export class BrowserHub {
     }
     // Gone meanwhile (the client that chose its place moved it), or kept
     // where the Environment has no Files page: nothing to offer.
-    if (kept === null || kept.url === null) return;
-    const tab = viewed();
-    if (tab === null) return;
-    this.broadcast(tab, {
-      t: "downloaded",
-      name: kept.name,
-      size: kept.size,
-      url: kept.url,
-    });
+    if (kept === null || kept.url === null || tab === undefined) return;
+    // Of the audience, those who still view the tab.
+    for (const viewer of audience)
+      if (tab.viewers.has(viewer))
+        viewer.send({
+          t: "downloaded",
+          name: kept.name,
+          size: kept.size,
+          url: kept.url,
+        });
   }
 
   // ---- Window size ---------------------------------------------------------
@@ -3720,10 +3715,12 @@ export class BrowserHub {
       this.browserId !== null &&
       browser !== this.browserId
     ) {
-      // The browser restarted: no tab of it comes back, asleep or awake.
+      // The browser restarted: no tab of it comes back, asleep or awake, and
+      // no download of it ends (F39's addendum of 2026-12-01).
       for (const sleeper of [...this.sleeping.values()])
         this.endSleeper(sleeper);
       this.aliases.clear();
+      this.downloads.clear();
     }
     if (browser !== null) this.browserId = browser;
     this.persist();
