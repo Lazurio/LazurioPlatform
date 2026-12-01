@@ -5007,6 +5007,32 @@ test("a download into another client's folder that ends while the hub is away is
   expect(view.of("downloaded")).toEqual([]);
 });
 
+test("a download into another client's folder still written at the reconnect is never found, and its end is never heard", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(
+    browser,
+    id(1),
+    "3c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    "bezi-jinde.zip",
+  );
+  // Still written in the agent's folder when the hub comes back: its own
+  // folder holds nothing of it, so the sweep neither keeps nor waits for it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  // It ends later; Chrome tells the end only to the connection it began on.
+  await settle(120);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
 test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {
   expect(
     incomingFiles([

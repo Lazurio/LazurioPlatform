@@ -12787,11 +12787,13 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    writes over a file of the same name. And the folder a client sets lasts only while that
    client is connected; Chrome then falls back to its own `~/Downloads` (both measured on
    Chrome for Testing 156). So agent-browser's `downloadPath` stays unset.
-2. **Every completed file is kept in `~/Documents/Downloads`**, whoever began it and whether
-   anyone views its tab. A completed `Browser.downloadProgress` names the file
-   (`filePath`); `Page.downloadWillBegin` on the tab's session names the tab. The file
-   keeps the name its page gave (`downloadName`: its last name, no control character, no
-   leading dot, an over-long stem shortened with the extension kept). A name that is taken
+2. **Every completed file the hub learns of is kept in `~/Documents/Downloads`**, whoever
+   began it and whether anyone views its tab; point 4 says which ones it cannot learn of. A
+   completed `Browser.downloadProgress` names the file (`filePath`);
+   `Page.downloadWillBegin` on the tab's session names the tab. The file keeps the name its
+   page gave wherever the hub knows it (point 4), made servable by `downloadName`: its last
+   name, no control character, no leading dot, an over-long stem shortened with the
+   extension kept. A name that is taken
    gets ` (2)`, ` (3)` and so on: the names and the publish of an upload to Files
    (`uploadNames`, `keepDownload` in `src/files/documents.ts`), which never replace an
    entry. A file of the hub's own folder is moved. One that landed elsewhere (an
@@ -12824,13 +12826,16 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    neither there nor written any more was cancelled, or went into another client's folder,
    and the hub forgets it: Chrome names a download's path only in the event of its end, so
    a file that ended in another client's folder while the hub was away stays there and is
-   not copied. A restart of the browser ends them all. No bound drops a download before its
+   not copied. The same holds for one into another client's folder that is still written
+   at the reconnect: the sweep cannot see it, and the new connection never hears its end.
+   A restart of the browser ends them all. No bound drops a download before its
    end.
 5. **Agents** read in the manual that downloads are in `~/Documents/Downloads`
    (`base-instructions-166`). An `agent-browser download` still saves to the path it is
    given.
-6. **What it does not do.** A download into another client's folder that ends while the hub
-   is away stays in that folder (point 4). The kept files stay until someone removes them; there is no
+6. **What it does not do.** A download into another client's folder whose end the hub misses
+   (it ends while the hub is away, or is still written at the reconnect) stays in that
+   folder (point 4). The kept files stay until someone removes them; there is no
    retention or size limit. Should an agent-browser `download` be under way at the very
    moment the hub sets its folder again, its file lands in the common folder and the command
    reports that it found none. A client that keeps a folder for a long time (Playwright over
@@ -12844,7 +12849,8 @@ Documents folder that links to the home, the Files link, the notice's words),
 own and of another client's folder, the folder set again, an unviewed tab, a later viewer,
 a cancelled download, nothing to keep, no seam or folder, a slow keep with a viewer leaving
 and another coming, 70 downloads at once, downloads that end or go on while the hub is
-away, a reconnect during a sweep, another client's folder during an outage) and
+away, a reconnect during a sweep, another client's folder during an outage, ended or still
+written) and
 `tests/environment-browser-view-client.test.ts` (the order of the notices). The events are
 those of Chrome for Testing 156, measured on a separate headless Chrome with its own
 profile (`scripts/proof-browser-downloads.ts`).
