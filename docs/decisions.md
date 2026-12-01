@@ -4792,9 +4792,8 @@ every agent read it.
    page within 3 s of printing it. The code it shows (`<code>#<state>`) then goes to the
    CLI's input as one line: pasted in the terminal running the command, or into the one
    field of Začínáme (`POST /api/tools/login/code`). Only a whole code is taken, and
-   only while the sign-in waits for one (the code route refuses any other); a whole code
-   that is wrong goes to the waiting CLI all the same, and the sign-in ends by the CLI's
-   result. A code is never logged, stored or answered, nor left in a file.
+   only while the sign-in waits for one (the code route refuses any other); a code is
+   never logged, stored or answered, nor left in a file.
 4. **What starts nothing.** A Remote Environment without the Environment browser
    (`blocked`, `no-environment-browser`): the page could not return to the CLI there,
    and Začínáme says why; for the sign-in by code see point 3 of the addendum of
@@ -4834,9 +4833,8 @@ every agent read it.
      turned on; its sign-in is T3's own report, not this check.
 
    `signed-in` carries `services: { appServer?, t3 }`. The command exits 0 only when
-   signed in and neither the restart nor T3 Code failed; its lines in the terminal say
-   where the page opens. The Launchpad drops the AI reading it keeps when a sign-in
-   ends, so Začínáme reads it again at once.
+   signed in and neither the restart nor T3 Code failed. The Launchpad drops the AI
+   reading it keeps when a sign-in ends, so Začínáme reads it again at once.
 
 6. **Začínáme's AI step** (the wireframe's states, prototypes-lazurio #48 and #49):
    "Zajišťuje vaše Organizace." (done, nothing runs); "Přihlásit ChatGPT" and "Přihlásit
@@ -4845,10 +4843,9 @@ every agent read it.
    telefon, protože správce hesel ani passkey z počítače tu nefungují.", 0201 point 7);
    signing in with where to finish it, "Otevřít přihlášení" and "Zrušit"; Claude's code
    field; connected with the accounts and "Přihlásit jiný účet"; a sign-in that did not
-   finish with "Zkusit znovu"; without the Environment browser the sentence why (checked
-   in a browser with the fake CLIs, in Czech and English). *(Since F36's addendum of
-   2026-10-16: only the title and the two buttons, each with its mark, and no sentence
-   before them.)*
+   finish with "Zkusit znovu"; without the Environment browser the sentence why.
+   *(Since F36's addendum of 2026-10-16: only the title and the two buttons, each with
+   its mark, and no sentence before them.)*
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -4998,10 +4995,9 @@ connected again.
    explicit cancel ends a session in any step (the CLI's Ctrl-C) and a new start
    replaces a running one.
 
-What a closed window cannot cover (a reload of the page, a Launchpad restart, an expiry,
-a failure) the status covers: gh signed in without a working link reads `incomplete`,
-and "Připojit znovu" finishes it (checked in a headless browser on the preview with the
-fake gh and ssh, in both languages).
+What a closed window cannot cover (a reload of the page, a Launchpad restart, an expiry, a
+failure) the status covers: gh signed in without a working link reads `incomplete`, and
+"Připojit znovu" finishes it.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -5073,8 +5069,8 @@ setup-token` is not offered.
    page, while Codex just waits, so an expired sign-in by code tells the terminal to
    turn the setting on first. When Codex exits 0, `codex login status` confirms the
    sign-in and then, as for the browser sign-in, the Codex app-server unit is restarted
-   and T3 Code reads the providers again (`aiSignInEnd`, one end for both, with its ends
-   `tool-exit` and `not-confirmed`). Cancel kills the CLI.
+   and T3 Code reads the providers again (`aiSignInEnd`, one end for both). Cancel kills
+   the CLI. The other ends of a sign-in by code include `tool-exit` and `not-confirmed`.
 5. **Začínáme.** Beneath "Přihlásit ChatGPT" and "Přihlásit Claude" a quiet "Přihlásit
    kódem" (a link-coloured button, ChatGPT's) with its one line, since 2026-10-22 "Kdyby
    stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení
@@ -5088,12 +5084,11 @@ setup-token` is not offered.
    While its code waits the step says "Otevřete stránku ChatGPT v kterémkoli prohlížeči,
    třeba v telefonu, a opište kód. Platí 15 minut." with the waiting mark and "Zrušit",
    and shows the code with "Kopírovat" and "Otevřít ChatGPT" (a new tab): the block of
-   gh's code in its dialog, one helper for both (`device-code-block.ts`), gh's dialog
-   with its code in Czech and English too. Nothing opens in the right panel. A sign-in
-   by code that did not finish offers "Zkusit znovu" by code. The page follows it as it
-   follows the browser sign-in (`ai-sign-in.ts`): a poll every 2 s, and a poll left
-   without an answer for 45 s cancels the session, as before. The step's states are in
-   both languages.
+   gh's code in its dialog, one helper for both (`device-code-block.ts`). Nothing opens
+   in the right panel. A sign-in by code that did not finish offers "Zkusit znovu" by
+   code. The page follows it as it follows the browser sign-in (`ai-sign-in.ts`): a poll
+   every 2 s, and a poll left without an answer for 45 s cancels the session, as before.
+   The step's states are in both languages.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -5195,14 +5190,15 @@ say something else.
    three attempts in all. Any greeting of the account is `linked`. The kept proofs of
    point 3 of the addendum of 2026-10-19 keep the whole series as one proof, for the
    times that point gives.
-2. **Only a refusal of the offered key is GitHub's.** Only the last attempt runs the
-   same `ssh -T` with `-v`. The refusal counts as GitHub's (`refusedOffered`) only when
-   ssh offered the key of this Environment's fingerprint ("Offering public key: …") and
-   GitHub never accepted it ("Server accepts key: …"). A key ssh did not offer (left out
-   by `~/.ssh/config`, or not loaded) and a key GitHub accepted before ssh failed to use
-   it (a private key with unsafe permissions: OpenSSH offers its `.pub`, the server
-   accepts it, then "bad permissions") are this Environment's to fix. They stay
-   `not-linked` with `proof-failed` and keep "Připojit znovu" (Pablo's review of #851).
+2. **Only a refusal of the offered key is GitHub's.** The last attempt runs the same
+   `ssh -T` with `-v`; where every attempt is refused, only the last attempt is verbose.
+   The refusal counts as GitHub's (`refusedOffered`) only when ssh offered the key of
+   this Environment's fingerprint ("Offering public key: …") and GitHub never accepted
+   it ("Server accepts key: …"). A key ssh did not offer (left out by `~/.ssh/config`,
+   or not loaded) and a key GitHub accepted before ssh failed to use it (a private key
+   with unsafe permissions: OpenSSH offers its `.pub`, the server accepts it, then "bad
+   permissions") are this Environment's to fix. They stay `not-linked` with
+   `proof-failed` and keep "Připojit znovu" (Pablo's review of #851).
 3. **The status.** GitHub's refusal of the offered key is `unknown` with the new reason
    `refused` and the fingerprint. `githubFact` stays `unknown`, so nothing that counts
    GitHub missing (the count, the content's `contentBlockedBy`, Apps' line, the shell's
