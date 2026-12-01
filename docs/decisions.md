@@ -4055,8 +4055,9 @@ register, and each states the target and what holds until it is deployed:
 Citations of the superseded entries 0154, 0155, 0192, 0202, 0224, 0228 and 0243 move to
 0245, 0246 and 0247 by what each sentence is about. A citation that states a status uses a
 form the register's Status line carries, such as "(decision 0245, target model)". The lines
-of `AGENTS.md` change a number only, so its size does not change. The notes marked
-*Superseded* above in this decision point here; the dated addenda themselves stay as written.
+of `AGENTS.md` change a number only, so its size does not change. When a norm of this
+decision changes, its text is rewritten to the wording in force; earlier wordings are
+in the git history of this file (Matěj, 2026-11-30).
 
 Template revision `base-instructions-123`. Verified by `tests/folder-mechanisms.test.ts`
 (every cited decision exists in the register and each stated status is in its Status line),
