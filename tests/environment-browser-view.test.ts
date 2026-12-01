@@ -24,6 +24,7 @@ import {
   navigableAddress,
 } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
+import { incomingFiles } from "../src/browser/people/downloads";
 import {
   browserExtensionFiles,
   browserExtensionWorker,
@@ -395,8 +396,9 @@ async function serve(
     /** The cookie sweep at each connection (#504). */
     sweepCookies?: HubSeams["sweepCookies"];
     /** Where the browser's downloads are kept (F39's addendum of
-     * 2026-12-01). */
+     * 2026-12-01), and how soon the hub looks into its folder again. */
     downloads?: HubSeams["downloads"];
+    downloadSweepMs?: number;
     /** Decision F57's times and what the hub writes down. */
     idleSleepMs?: number;
     sleepCloseMs?: number;
@@ -435,6 +437,9 @@ async function serve(
       ...(options.downloads === undefined
         ? {}
         : { downloads: options.downloads }),
+      ...(options.downloadSweepMs === undefined
+        ? {}
+        : { downloadSweepMs: options.downloadSweepMs }),
       holds:
         options.holds ??
         (async () => {
@@ -4598,9 +4603,19 @@ function fakeDownloads(
   folder: string | null = incoming,
 ) {
   const kept: [string, string, boolean][] = [];
+  /** What the hub's folder holds, as Chrome names the files. */
+  const files: { completed: string[]; running: string[] } = {
+    completed: [],
+    running: [],
+  };
   return {
     kept,
+    files,
     seams: {
+      sweep: async () => ({
+        completed: [...files.completed],
+        running: [...files.running],
+      }),
       incoming: async () => folder,
       keep: async (file: string, name: string, own: boolean) => {
         kept.push([file, name, own]);
@@ -4863,17 +4878,76 @@ test("many downloads at once each keep their name and their offer", async () => 
   expect(view.of("downloaded").at(-1)?.name).toBe("soubor-0.pdf");
 });
 
-test("a download keeps its name and offer across a reconnect to the same browser", async () => {
+// Pablo's review of #1367: Chrome tells a download's end only to the
+// connection that saw it begin, and replays nothing to a new one (measured on
+// Chrome 156: the file goes from <guid>.crdownload to <guid> in the hub's
+// folder all the same).
+test("a download that ends while the hub is away is kept at the reconnect and offered to nobody; one still written is kept when it ends", async () => {
   const browser = new FakeBrowser([tab(1)]);
   const folder = fakeDownloads();
-  const { base } = await serve(browser, { downloads: folder.seams });
+  const { base, logs } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
   await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
   const view = await person(base, id(1));
-  const pending = download(browser, id(1), "g12", "pomaly.pdf");
+  const guids = {
+    ended: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    running: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02",
+    cancelled: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e03",
+  };
+  download(browser, id(1), guids.ended, "skoncil.pdf");
+  download(browser, id(1), guids.running, "bezi.zip");
+  download(browser, id(1), guids.cancelled, "zrusen.pdf");
+  // The hub is away; meanwhile one ends, one goes on, one is cancelled.
   browser.drop();
+  folder.files.completed = [guids.ended];
+  folder.files.running = [guids.running];
   await until(() => browser.connections > 1);
-  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
-  pending.completed();
-  await until(() => view.of("downloaded").length > 0);
-  expect(view.of("downloaded")[0]?.name).toBe("pomaly.pdf");
+  await until(() => folder.kept.length > 0);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${guids.ended}`, "skoncil.pdf", true],
+  ]);
+  expect(
+    logs.some((line) => line.includes("while the hub was not connected")),
+  ).toBe(true);
+  // The one still written ends later, with no event: the hub looks again.
+  folder.files.completed = [guids.running];
+  folder.files.running = [];
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([
+    `${incoming}/${guids.running}`,
+    "bezi.zip",
+    true,
+  ]);
+  await settle(60);
+  expect(folder.kept).toHaveLength(2);
+  // Who viewed the tab when they ended is not known: no offer.
+  expect(view.of("downloaded")).toEqual([]);
+  // The cancelled one was forgotten: should its GUID ever turn up, it has
+  // no name any more.
+  folder.files.completed = [guids.cancelled];
+  browser.drop();
+  await until(() => folder.kept.length > 2);
+  expect(folder.kept[2]).toEqual([
+    `${incoming}/${guids.cancelled}`,
+    "download",
+    true,
+  ]);
+});
+
+test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {
+  expect(
+    incomingFiles([
+      "0A8F2C1E-1B2C-4D3E-8F40-5A6B7C8D9E01",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02.crdownload",
+      "faktura.pdf",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e0.crdownload",
+      "x0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e04",
+      ".lazurio-upload-ab.part",
+    ]),
+  ).toEqual({
+    completed: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01"],
+    running: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02"],
+  });
 });

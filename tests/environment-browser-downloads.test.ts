@@ -243,3 +243,24 @@ test("the notice names the file and its size in the person's language and opens 
     title: "velky.zip",
   });
 });
+
+test("the sweep reads the hub's folder as Chrome names the files", async () => {
+  const { host } = await account();
+  const seams = documentsDownloads(host, async () => origin);
+  const incoming = (await seams.incoming()) as string;
+  await writeFile(join(incoming, "409aa574-bed8-425a-9d07-82ddc49deadf"), "x");
+  await writeFile(
+    join(incoming, "ac1dfdb5-2ae5-4d9b-86cb-95f0b62f3ed2.crdownload"),
+    "y",
+  );
+  await writeFile(join(incoming, "notes.txt"), "z");
+  expect(await seams.sweep(incoming)).toEqual({
+    completed: ["409aa574-bed8-425a-9d07-82ddc49deadf"],
+    running: ["ac1dfdb5-2ae5-4d9b-86cb-95f0b62f3ed2"],
+  });
+  // A folder that is gone reads as empty.
+  expect(await seams.sweep(join(incoming, "gone"))).toEqual({
+    completed: [],
+    running: [],
+  });
+});

@@ -1,4 +1,4 @@
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type DocumentsHost,
@@ -48,7 +48,38 @@ export type DownloadSeams = Readonly<{
     name: string,
     own: boolean,
   ) => Promise<KeptDownload | null>;
+  /** What lies in `incoming`, by the GUIDs Chrome names the files with:
+   * downloads it completed (`<guid>`) and those it is still writing
+   * (`<guid>.crdownload`). A download whose end the hub did not hear of
+   * (it was disconnected, and Chrome tells the end only to the client
+   * connected then) is found here. */
+  sweep: (incoming: string) => Promise<IncomingFiles>;
 }>;
+
+export type IncomingFiles = Readonly<{
+  completed: readonly string[];
+  running: readonly string[];
+}>;
+
+const guidName =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.crdownload)?$/i;
+
+/** The downloads in a listing of `incoming` (F39's addendum of
+ * 2026-12-01): a name that is a GUID is a completed one, the same with
+ * `.crdownload` one Chrome still writes (measured on Chrome 156); anything
+ * else is no download of the browser's. */
+export function incomingFiles(names: readonly string[]): IncomingFiles {
+  const completed: string[] = [];
+  const running: string[] = [];
+  for (const name of names) {
+    const found = guidName.exec(name);
+    if (found === null) continue;
+    (found[2] === undefined ? completed : running).push(
+      (found[1] as string).toLowerCase(),
+    );
+  }
+  return Object.freeze({ completed, running });
+}
 
 /** The downloads of this account's Documents folder. `filesOrigin` is the
  * origin of this Environment's Launchpad, whose Files page serves the
@@ -100,5 +131,7 @@ export function documentsDownloads(
             : `${origin}${filesUrlPath(entry.segments)}`,
       });
     },
+    sweep: async (incoming) =>
+      incomingFiles(await readdir(incoming).catch(() => [])),
   });
 }

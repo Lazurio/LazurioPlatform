@@ -144,6 +144,9 @@ export type HubSeams = Readonly<{
   releaseGraceMs?: number;
   holdsEveryMs?: number;
   reconnectMs?: number;
+  /** How often the hub looks again for a download that a reconnect left
+   * without events (F39's addendum of 2026-12-01). */
+  downloadSweepMs?: number;
   /** Overridable for tests and measurements: how many frames a viewer that
    * acknowledges may have unacknowledged (`frameWindow`), and how long a
    * viewer may hold Chrome without progress before it no longer holds the
@@ -499,6 +502,10 @@ export function clampSize(size: ViewSize): ViewSize {
   };
 }
 
+/** How often the hub looks again for a download a reconnect left without
+ * events (F39's addendum of 2026-12-01). */
+const downloadSweepMs = 5_000;
+
 export class BrowserHub {
   private cdp: CdpConnection | null = null;
   /** The GitHub login of the browser's kept github.com sign-in at the last
@@ -572,8 +579,13 @@ export class BrowserHub {
   private incoming: string | null = null;
   private readonly downloads = new Map<
     string,
-    Readonly<{ tab: string | null; name: string }>
+    Readonly<{ tab: string | null; name: string; connection: number }>
   >();
+  /** Counts the hub's connections to the browser: Chrome tells a download's
+   * events only to the connection that saw it begin. */
+  private connection = 0;
+  private sweepTimer: ReturnType<typeof setTimeout> | null = null;
+  private sweeping = false;
   /** The last address of every tab by its id, least recently seen first
    * (F57's addendum of 2026-11-03), and its writing. */
   private readonly remembered = new Map<string, RememberedTab>();
@@ -596,6 +608,7 @@ export class BrowserHub {
   private readonly releaseGraceMs: number;
   private readonly holdsEveryMs: number;
   private readonly reconnectMs: number;
+  private readonly downloadSweepMs: number;
   private readonly frameWindow: number;
   private readonly stallMs: number;
   private readonly idleSleepMs: number;
@@ -625,6 +638,7 @@ export class BrowserHub {
     this.releaseGraceMs = seams.releaseGraceMs ?? browserTimes.releaseGraceMs;
     this.holdsEveryMs = seams.holdsEveryMs ?? browserTimes.holdsEveryMs;
     this.reconnectMs = seams.reconnectMs ?? browserTimes.reconnectMs;
+    this.downloadSweepMs = seams.downloadSweepMs ?? downloadSweepMs;
     this.frameWindow = seams.frameWindow ?? frameWindow;
     this.stallMs = seams.stallMs ?? stallMs;
     this.idleSleepMs = seams.idleSleepMs ?? sleepTimes.idleMs;
@@ -683,6 +697,8 @@ export class BrowserHub {
 
   stop(): void {
     this.stopped = true;
+    if (this.sweepTimer !== null) clearTimeout(this.sweepTimer);
+    this.sweepTimer = null;
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     if (this.holdsTimer !== null) clearInterval(this.holdsTimer);
     if (this.pressureTimer !== null) clearInterval(this.pressureTimer);
@@ -1703,6 +1719,7 @@ export class BrowserHub {
       return;
     }
     this.cdp = cdp;
+    this.connection += 1;
     cdp.onEvent((event) => this.event(event));
     cdp.onClose(() => {
       if (this.cdp !== cdp) return;
@@ -2614,21 +2631,79 @@ export class BrowserHub {
       this.incoming = incoming;
     } catch (error) {
       this.seams.log(`downloads left to the browser: ${String(error)}`);
+      return;
+    }
+    await this.sweepDownloads();
+  }
+
+  /** The downloads whose events this connection never gets (Pablo's review
+   * of #1367): Chrome tells a download's end only to the client connected
+   * when it ends, and a new connection hears nothing of one that began
+   * before it. So at each connection the hub looks into its folder. A file
+   * named by a GUID alone completed: it is kept under the name the hub
+   * knew (`download` when the view itself restarted meanwhile) and offered
+   * to nobody, since who viewed its tab when it ended is not known. One
+   * still written that began before this connection is looked for again
+   * until it ends. A download from before that is neither there nor written
+   * any more was cancelled, and the hub forgets it. One that began on this
+   * connection is left to its events. */
+  private async sweepDownloads(): Promise<void> {
+    const seams = this.seams.downloads;
+    const incoming = this.incoming;
+    if (seams === undefined || incoming === null || this.sweeping) return;
+    this.sweeping = true;
+    try {
+      const found = await seams.sweep(incoming);
+      const current = (guid: string) =>
+        this.downloads.get(guid)?.connection === this.connection;
+      for (const guid of found.completed) {
+        if (current(guid)) continue;
+        const begun = this.downloads.get(guid);
+        this.downloads.delete(guid);
+        const kept = await seams
+          .keep(join(incoming, guid), begun?.name || "download", true)
+          .catch((error) => {
+            this.seams.log(`a download could not be kept: ${String(error)}`);
+            return null;
+          });
+        if (kept !== null)
+          this.seams.log(
+            "kept a download that ended while the hub was not connected; nobody is offered it",
+          );
+      }
+      const running = new Set(found.running);
+      for (const [guid, begun] of [...this.downloads])
+        if (begun.connection !== this.connection && !running.has(guid))
+          this.downloads.delete(guid);
+      if (
+        found.running.some((guid) => !current(guid)) &&
+        this.sweepTimer === null &&
+        !this.stopped
+      )
+        this.sweepTimer = setTimeout(() => {
+          this.sweepTimer = null;
+          void this.sweepDownloads();
+        }, this.downloadSweepMs);
+    } catch (error) {
+      this.seams.log(
+        `the downloads folder could not be read: ${String(error)}`,
+      );
+    } finally {
+      this.sweeping = false;
     }
   }
 
   /** A download began: Chrome names it on the tab's session (the tab) and
-   * on the browser's (only the frame); both suggest its name. Every download
-   * Chrome begins also ends, completed or cancelled, so none is forgotten
-   * before its end: the hub keeps them across a reconnect to the same
-   * browser and lets them go only when the browser restarted, which ends
-   * them all (Pablo's review of #1367: no download loses its name or its
-   * offer to a bound). */
+   * on the browser's (only the frame); both suggest its name. No bound drops
+   * one before its end (Pablo's review of #1367): its event ends it, or the
+   * sweep after a reconnect does, or a restart of the browser, which ends
+   * them all. */
   private downloadBegan(guid: string, tab: string | null, name: unknown): void {
     const known = this.downloads.get(guid);
     this.downloads.set(guid, {
       tab: tab ?? known?.tab ?? null,
       name: typeof name === "string" ? name : (known?.name ?? ""),
+      connection: known?.connection ?? this.connection,
     });
   }
 
@@ -2664,7 +2739,11 @@ export class BrowserHub {
     const own = dirname(file) === incoming;
     let kept: Awaited<ReturnType<DownloadSeams["keep"]>> = null;
     try {
-      kept = await seams.keep(file, begun?.name || basename(file), own);
+      kept = await seams.keep(
+        file,
+        begun?.name || (own ? "download" : basename(file)),
+        own,
+      );
     } catch (error) {
       this.seams.log(`a download could not be kept: ${String(error)}`);
     }
