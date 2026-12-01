@@ -13636,13 +13636,14 @@ says when the reading is read again and what a card says meanwhile.
   sign-in.
 - **Never sent away while signed in.** A card whose reading still asks for Composio's
   sign-in, and a connect refused for it, read the tools live first: signed in, the
-  person stays on Integrace, the Integrace are read again and the card's form opens, in
-  Czech and English; signed out, Settings → Tools opens Composio's sign-in, as before.
-  An unreadable state never sends the person away: only that read's own reading, proving
-  Composio signed out or not installed, opens Settings → Tools; a read that failed, was
-  not a reading or was superseded by a later read, and a sign-in the reading does not
-  know, keep the person on Integrace with "Stav Composia se nepodařilo načíst. Zkuste to
-  znovu." ("Composio's state could not be read. Try again."; Pablo's review of #523).
+  person stays on Integrace, the Integrace are read again and the card's form opens, so
+  a card read before the sign-in connects after a live check, in Czech and English;
+  signed out, Settings → Tools opens Composio's sign-in, as before. An unreadable state
+  never sends the person away: only that read's own reading, proving Composio signed out
+  or not installed, opens Settings → Tools; a read that failed, was not a reading or was
+  superseded by a later read, and a sign-in the reading does not know, keep the person
+  on Integrace with "Stav Composia se nepodařilo načíst. Zkuste to znovu." ("Composio's
+  state could not be read. Try again."; Pablo's review of #523).
 - **Off for agents is said.** Signed in but with "Používají agenti" off is its own
   state of the reading's Composio source (`off`), which `lazurio integrations list`
   prints too. Its cards say "Composio je připojené, ale agenti ho nepoužívají:
@@ -14043,9 +14044,9 @@ contract (HumanAndMachines/Lazurio#549). The reference is
    `client_secret`, a password or a callback with a query never passes, and an
    Organization adding the company app keeps its Composio switch applying. A delivered
    answer whose `microsoft365` names a secret-like key, nested too, or a non-GUID id is
-   refused whole rather than kept as `unsupported` (F45 point 3). Each of the four
-   leaves is a report item (`integrations.microsoft365.tenant_id`, …), as Core's keys
-   are.
+   refused whole rather than kept as `unsupported`; an unknown field of a delivered
+   setting is kept apart as F45 point 3 says. Each of the four leaves is a report item
+   (`integrations.microsoft365.tenant_id`, …), as Core's keys are.
 2. **One integration, applied (F45).** The Folder records the setting like every other
    (F45 point 4). Once it took it, the Launchpad applies it to the Environment's
    Executor: ONE OpenAPI integration `m365` and one manual OAuth client `microsoft365`
@@ -14138,10 +14139,9 @@ contract (HumanAndMachines/Lazurio#549). The reference is
    `AADSTS65001` or `AADSTS90094` means a missing consent, which the Admin adds), and on
    an Organization's Environment how agents use the one Integrace `m365`: several
    accounts may stand side by side, so they ask the person which one where it is not
-   clear; mail only as a plain-text draft, read back, shown and sent as point 5 of the
-   addendum of 2026-11-17 says; a calendar event with attendees a Publication; folders
-   walked by item id with every page of `@odata.nextLink` read; uploads beside the
-   original with `conflictBehavior=fail`.
+   clear; mail only as point 5 of the addendum of 2026-11-17 says; a calendar event with
+   attendees a Publication; folders walked by item id with every page of
+   `@odata.nextLink` read; uploads beside the original with `conflictBehavior=fail`.
 10. **When Microsoft wants MFA the sign-in did not do (addendum of 2026-10-22,
    #596).** Microsoft decides per sign-in, by the risk of the address, whether it
    asks for MFA, and evaluates the code's redemption separately. Verified on the
@@ -14243,15 +14243,15 @@ rest is unchanged.
    token that carries `Mail.Send`. The trimmed document leaves "send an existing
    draft" as the only ordinary way to send; that the approved text is what goes
    out rests on the rule. The tenant's barrier is its consent to `Mail.Send`.
-5. **The Folder (`base-instructions-136`).** Mail is a draft read back and shown by
-   its `webLink`; sent only after the person's consent to send, and then exactly
-   the draft they approved (`POST /me/messages/{id}/send`). A draft that changed
-   after the approval needs a new consent to its new text, unless the earlier
-   consent explicitly covered such a change. Where the Integration has no `send`
-   operation, sending is not on there; where Microsoft refuses a send (a `403`,
-   say), the draft stays and the agent reports the refusal with Microsoft's
-   error, naming a cause only when it knows it (a `403` can also come from an
-   access policy or mailbox permissions).
+5. **The Folder (`base-instructions-136`).** Mail is a plain-text draft read back and
+   shown by its `webLink`; sent only after the person's consent to send, and then
+   exactly the draft they approved (`POST /me/messages/{id}/send`). A draft that changed
+   after the approval needs a new consent to its new text, unless the earlier consent
+   explicitly covered such a change. Where the Integration has no `send` operation,
+   sending is not on there; where Microsoft refuses a send (a `403`, say), the draft
+   stays and the agent reports the refusal with Microsoft's error, naming a cause only
+   when it knows it (a `403` can also come from an access policy or mailbox
+   permissions).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
