@@ -1589,12 +1589,12 @@ Linux activation journey listed in the contract.
 ## F14 — Agent manuals live in the Lazurio Folder
 
 **Decided by Matěj 2026-09-22; implemented in the local Folder model.** This is the decision's
-text in force, ordered by topic. When a norm of this decision changes, its text is rewritten to
-the wording in force; the dated addenda this text was condensed from, and every earlier wording,
-are in the git history of this file (Matěj, 2026-11-30). A date in brackets is the date of the
-decision that set or last changed a norm, with who decided it where the record says so. A code
-comment or a document that cites "F14's addendum of" a date means the norm that carries that
-date here. Decisions cited by number are in the [decision register](decision-register.md).
+text in force, ordered by topic. It was condensed from the decision's dated addenda on Matěj's
+word of 2026-11-30; those addenda, and every earlier wording, are in the git history of this
+file. A date in brackets here is the date of the decision that set or last changed a norm, with
+who decided it where the record says so; these are the dates of the former addenda, which code
+comments and documents cite as "F14's addendum of" a date. Decisions cited by number are in the
+[decision register](decision-register.md).
 
 ### F14: the generated Folder and its change path
 
@@ -1638,13 +1638,13 @@ date here. Decisions cited by number are in the [decision register](decision-reg
   repository, and no Root command or path enters the Folder (2026-11-01): an agent on a hosted
   Machine knows only the Platform, and the root repository is to carry only a migration
   procedure from itself to the Platform before it is retired for those Machines.
-- **Rules for agents are defined here (Matěj, 2026-10-02, 2026-10-31 and 2026-11-01).** A rule
-  that is to hold for agents in Environments is defined in this repository, so that it reaches
-  every Folder. The Root's rules are carried over where they have lasting value, without the
-  noise, each in the right place, for the right reader and in the right voice; installation
-  stays off the agent's hot path but easy to find; and agents get everything they need to
-  develop Lazurio itself. Operator matters of the hosting (Machines lanes, Plans and caches) are
-  no rules for every user.
+- **The Root's rules for agents reach the Folder (Matěj, 2026-10-02, 2026-10-31 and
+  2026-11-01).** A rule defined for the Lazurio Root that is to hold for agents in Environments
+  in general is defined in this repository too, so that it reaches the Folder. The Root's rules
+  are carried over where they have lasting value, without the noise, each in the right place,
+  for the right reader and in the right voice; installation stays off the agent's hot path but
+  easy to find; and agents get everything they need to develop Lazurio itself. Operator matters
+  of the hosting (Machines lanes, Plans and caches) are no rules for every user.
 - **Not built.** An operator `notes/` area for hand-written notes was deferred on 2026-09-22: an
   edited generated file is refused and there is no restore command, and the troubleshooting page
   says so. The Launchpad may later show which product version rendered the Folder.
@@ -1689,8 +1689,9 @@ date here. Decisions cited by number are in the [decision register](decision-reg
 ### F14: the Folder's skills
 
 - **Skills are owned outputs (Matěj, 2026-10-14).** The Folder carries real agent skills as
-  owned outputs. A procedure has one home, its skill, with no manual page beside it, and a brief
-  the Launchpad hands to Chat is short and names the skill.
+  owned outputs. The procedure of a new module has one home, the skill `new-module`, with no
+  manual page beside it, and the brief the Launchpad's "+ Nový modul" hands to Chat is short and
+  names the skill.
 - **One text, two harness roots.** `src/folder/outputs.ts` holds the list of skill names
   (`skillNames`) and the two harness roots. Each skill is one text, rendered in the Folder's
   locale and written byte-identical to `.agents/skills/<name>/SKILL.md` (Codex) and
@@ -1714,16 +1715,19 @@ date here. Decisions cited by number are in the [decision register](decision-reg
   `.lazurio` as owned top-level names once the Folder has state; before adoption they are
   foreign like any other entry. Initialization has a `skills` step after `manual`, carried by
   the last skill file.
-- **Manifest schemas.** A new output is a new manifest schema, taken through the one change
-  path. Schema 2 owns `AGENTS.md` and the six manual pages; schema 3 adds `new-module`
-  (2026-10-14); schema 4 adds `henry-review` and `module-standard` (2026-11-01); schemas 5, 6
-  and 7 come from the proposed addenda kept below. The product reads every schema from 2 on
-  (`folderStateSchemas.manifest`) and writes the latest (`instructionManifestSchema`). Where two
-  pull requests plan the same schema number, the one merged later takes the next.
-  - The next change of a Folder at an older schema upgrades it as a template upgrade does. The
-    new outputs have no recorded digest, so the planner creates them only where nothing is at
-    their paths; anything there is the person's and the upgrade is refused with `unowned-file`
-    and that path, nothing written.
+- **Manifest schemas.** A new output file is a manifest migration on every existing Folder,
+  taken through the one change path. Schema 2 owns `AGENTS.md` and the six manual pages; schema
+  3 adds `new-module` (2026-10-14); schema 4 adds `henry-review` and `module-standard`
+  (2026-11-01). Schemas 5, 6 and 7 are those of the proposed addenda kept below: the product
+  implements them, and whether they are approved is what those addenda state. The product reads
+  the schemas from 2 to the current one (`folderStateSchemas.manifest`) and writes the current
+  one (`instructionManifestSchema`). Where two pull requests plan the same schema number, the
+  one merged later takes the next.
+  - The next change of a Folder at an older template revision (the refresh Machines runs after
+    every apply, or a profile, tools or settings change) upgrades it as before. The new outputs
+    have no recorded digest, so the planner creates them only where nothing is at their paths;
+    anything there is the person's and the upgrade is refused with `unowned-file` and that path,
+    nothing written.
   - The transaction journal is schema 4: `before.json` records `null` as the previous identity
     of an output the change creates. Preparation, inspection, activation, resume and the
     retirement of an incomplete preparation require it to be absent until its own rename; a file
@@ -1760,13 +1764,14 @@ date here. Decisions cited by number are in the [decision register](decision-reg
   (stopping only what the agent started, with the full target; the Launchpad on macOS). It
   points to the full standard, `docs/module-standard.md`. No command checks conformance yet
   (#423); the skill says so.
-- **What stays in the Root.** The Root's skills are read, kept where they serve the Platform and
-  rewritten short, in Lazurio's voice, without the Root's mechanics (Matěj, 2026-11-01). The
-  Root's `lazurio module setup` and Organization manifest migration stay GEN3, and
-  `admin-pr-sweep`, `worktree-development-discipline` and `lazurio-workstation-install` stay in
-  the Root or move to the development Organization, not to every Folder. The glossary names GEN3
-  and GEN4 (the Lazurio Root, and the Lazurio Platform with its Folder; decision 0225) and does
-  not call the Module Standard GEN3-only.
+- **What stays in the Root.** The Root's two procedures behind `henry-review` and
+  `module-standard` were, at Matěj's request, read, kept where they serve the Platform and
+  rewritten short, in Lazurio's voice, without the Root's mechanics (2026-11-01). The Root's
+  `lazurio module setup` and Organization manifest migration stay GEN3, and `admin-pr-sweep`,
+  `worktree-development-discipline` and `lazurio-workstation-install` stay in the Root or move
+  to the development Organization, not to every Folder. The glossary names GEN3 and GEN4 (the
+  Lazurio Root, and the Lazurio Platform with its Folder; decision 0225) and does not call the
+  Module Standard GEN3-only.
 - **`new-module`** is under "building in Lazurio and modules" below.
 
 ### F14: `AGENTS.md` and the manual
@@ -1843,8 +1848,8 @@ date here. Decisions cited by number are in the [decision register](decision-reg
 - **The Publication block (the Organization Admin, 2026-10-28, in their own words; the rule was
   first set by Matěj on 2026-10-05).** `publicationRules` in `src/folder/render.ts` holds the
   approved Czech wording and its English counterpart. In substance:
-  1. Every task is done in its own worktree. The work goes to GitHub at once as a Draft pull
-     request, and the agent keeps pushing to it.
+  1. Every task is done in its own worktree. The work goes to GitHub at once as a pull request,
+     as the lifecycle below says, and the agent keeps pushing to it.
   2. When done, the agent checks in a browser what people will see, marks the pull request Ready
      with an assignee who takes it to `main`, returns to the chat and asks the user to check it
      and to consent to Publication (the check and the assignee since 2026-11-01).
@@ -1852,17 +1857,16 @@ date here. Decisions cited by number are in the [decision register](decision-reg
      request, sending an e-mail or a message, submitting a form, a payment. Until then the agent
      only prepares: an open pull request, an e-mail draft in the mailbox, a filled-in form.
   4. The agent publishes only when the user allows it, for instance with „publikuj“. „Napiš mu“
-     or „odpověz mu“ is the brief to prepare a draft, not consent to send.
+     or „odpověz mu“, and likewise „Pošli to“ (2026-10-27), is the brief to prepare a draft, not
+     consent to send.
   5. When the user allows Publication in advance, at the start of a task or for a whole thread,
      the agent publishes by itself after finishing and does not ask again. That holds until the
      user takes it back; the user's latest word always wins.
   6. When the agent does not know whether a step can be undone, it treats it as irreversible.
-- **Before an irreversible step (the Organization Admin, 2026-10-27).** What cannot be taken
-  back or what someone else will see (an e-mail or message, a form, a payment, a deletion, a
-  merge, a deployment, publishing) is first prepared, and the agent shows in the chat what
-  exactly it will do, to whom and where. „Pošli to“, like „napiš mu“ or „odpověz mu“, is the
-  request to prepare the draft, never the instruction to send. The block of 2026-10-28 replaced
-  the wording of this rule and changed its meaning in one point only, consent given in advance.
+- **Kept from the rule of 2026-10-27 (the Organization Admin).** Before a step of point 3 the
+  agent shows in the chat what exactly it will do, to whom and where; a deletion, a deployment
+  and publishing are such steps too. The block of 2026-10-28 replaced that rule's wording and
+  changed its meaning in one point only, consent given in advance (point 5).
 - **What Publication rests on.** Publication belongs to the user. Their live rights to the exact
   operation decide whether they may approve it, and "Publish" is their full mandate to finish
   that work (send it, submit it, make it public, whatever finishing means in that application),
@@ -1921,11 +1925,12 @@ date here. Decisions cited by number are in the [decision register](decision-reg
   persona publishes a pull request a user with write access assigned to it; that is a
   restriction, not a statement of what the intake reacts to. Not proven: whether Lazurio
   MausBot's intake reacts to an assignment without the old comment.
-- **A browser check before Ready (2026-11-01, decision 0178).** The agent opens a change people
-  will meet in a browser itself, and the page renders and its main path works. It signs in with
-  a test account the user or the Organization named, never one of its own; otherwise it asks the
-  user for one sign-in. After a deployment whoever publishes checks it the same way. The result,
-  or that the check is missing, goes under "Verified" in the handoff.
+- **A browser check before Ready (2026-11-01, decision 0178).** The Ready line of `AGENTS.md`
+  says it in a few words; the manual's pull-request lifecycle says it in full. The agent opens a
+  change people will meet in a browser itself, and the page renders and its main path works. It
+  signs in with a test account the user or the Organization named, never one of its own;
+  otherwise it asks the user for one sign-in. After a deployment whoever publishes checks it the
+  same way. The result, or that the check is missing, goes under "Verified" in the handoff.
 - **After a Publication (2026-10-02)** the agent pulls the clean checkout the application runs
   from and checks the change through the application's `runtime.url`.
 - **Worktrees.** One worktree is one branch and one pull request; a plan may own several with
@@ -1949,14 +1954,14 @@ date here. Decisions cited by number are in the [decision register](decision-reg
   publishes its pull requests, the agent never merges, not even on „Publikuj“, and asks „Komu
   mám říct, aby tyhle změny publikoval?“ with the question tool and hands that person the pull
   request; the Team line follows the block. A public Environment publishes and files nothing.
-- **Buddy.** Buddy GEN3's layer takes the question rule and, since he delegates and does not
-  code, the block's four bullets from the definition on (`buddyPublicationRules`), without the
-  worktree and pull request bullets. His "never" line, and the `AGENTS.md` line for work Buddy
-  hands over with his mark, say that Publication needs the user's consent: on „publikuj“, or
-  when the user allowed it in advance. His orchestration skill approves a merge or Publication,
-  and relays „Publikuj“, only on the user's „publikuj“ for that pull request or their unrevoked
-  permission given in advance, and never assumes consent. The rest of his layer is in the last
-  subsection.
+- **Buddy.** Buddy GEN3's layer takes the question rule, in the same shorter line as `AGENTS.md`
+  since 2026-11-01, and, since he delegates and does not code, the block's four bullets from the
+  definition on (`buddyPublicationRules`), without the worktree and pull request bullets. His
+  "never" line, and the `AGENTS.md` line for work Buddy hands over with his mark, say that
+  Publication needs the user's consent: on „publikuj“, or when the user allowed it in advance.
+  His orchestration skill approves a merge or Publication, and relays „Publikuj“, only on the
+  user's „publikuj“ for that pull request or their unrevoked permission given in advance, and
+  never assumes consent. The rest of his layer is in the last subsection.
 
 ### F14: Git, GitHub, forks and safe habits
 
@@ -2063,11 +2068,12 @@ one Machine).
      broker minting read and issue tokens for read grants is separate work in
      `Lazurio/github-app`).
 
-  `AGENTS.md` has the proposal line right before the escalation line, and
-  `manual/working-here.md` the section "A repository you only read: propose the change in an
-  issue" right before "When you lack the rights for something". The manual's knowledge section
-  names the proposal issue next to the pull request, and when bringing a diverged checkout back
-  cannot push, `manual/troubleshooting.md` says the same.
+  `AGENTS.md` has the proposal line, with the Team's check on the Team preset, right before the
+  escalation line, and `manual/working-here.md` the section "A repository you only read: propose
+  the change in an issue" right before "When you lack the rights for something". The manual's
+  knowledge section names the proposal issue next to the pull request, and on presets with
+  Organizations `manual/troubleshooting.md` says the same for the case when bringing a diverged
+  checkout back cannot push.
 
 ### F14: asking the user, and the user's client
 
@@ -2097,16 +2103,18 @@ one Machine).
   2026-11-01 that sentence and how to ask are in the manual's safe habits.
 - **The handoff (2026-10-20).** The standardized block stays text and ends with „Lokálně
   nezůstává nic mimo PR.“; the closing question is not inside it. Right below it the agent asks
-  with the question tool: on every preset but the Team the pair „Mám změny Publikovat vaším
-  jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ with the options „Publikovat
-  vaším jménem“ and „Požádat jiného Kolegu“, neither marked as recommended, because the choice
-  is the user's (decision 0103); on a Team Environment „Komu mám říct, aby tyhle změny
-  publikoval?“. The merge bullet starts from the user choosing Publication in the thread, the
-  option in the tool or an explicit „Publikuj“. Without the tool the question goes below the
-  block in text, the pair as numbered options, with a note that the agent waits. The wording of
-  the pair and of the Team question is decision 0199's. "After every Publication" is the agent's
-  own question („si polož otázku“), whose answer it proposes to the user, so it is not taken for
-  a question to put through the tool. No harness is configured by the Folder.
+  with the question tool, and the Publication pair only when the user has not allowed
+  Publication in advance (the consent rule under "pull requests and Publication"): on every
+  preset but the Team the pair „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného
+  Kolegu o kontrolu a Publikaci?“ with the options „Publikovat vaším jménem“ and „Požádat jiného
+  Kolegu“, neither marked as recommended, because the choice is the user's (decision 0103); on a
+  Team Environment „Komu mám říct, aby tyhle změny publikoval?“. The merge bullet starts from
+  the user choosing Publication in the thread, the option in the tool or an explicit „Publikuj“.
+  Without the tool the question goes below the block in text, the pair as numbered options, with
+  a note that the agent waits. The wording of the pair and of the Team question is decision
+  0199's. "After every Publication" is the agent's own question („si polož otázku“), whose
+  answer it proposes to the user, so it is not taken for a question to put through the tool. No
+  harness is configured by the Folder.
 - **A chat without network asks for full access (2026-10-08, issue #264).** People drive Codex
   through ChatGPT Desktop, which sets permissions per chat; a sandboxed turn without network
   gets `CODEX_SANDBOX_NETWORK_DISABLED=1` in its environment, and the variable is absent under
@@ -2145,9 +2153,11 @@ one Machine).
 - **Deleting a thread in ChatGPT Desktop (Matěj, 2026-10-09).** A thread's menu in the sidebar
   offers **Permanently delete** only when the mode switcher at the top left is set to **Codex**;
   in **ChatGPT** mode it offers only **Archive**. The chats bullet of a Remote Environment's
-  `manual/this-machine.md` says so, and is left out where the handover records that the user
-  does not connect over SSH. It is a fact of the client's interface, not a rule: when the client
-  changes, the sentence changes with a new revision. The agent never deletes session files.
+  `manual/this-machine.md`, personal and Organization variant, says so after "the Operator
+  deletes and archives chats in their own client", and is left out where the handover records
+  that the user does not connect over SSH. It is a fact of the client's interface, not a rule:
+  when the client changes, the sentence changes with a new revision. The agent never deletes
+  session files.
 
 ### F14: authority, the network and other Environments
 
@@ -2212,12 +2222,15 @@ one Machine).
   `~/.ssh/config.d/lazurio-environments.conf`. `AGENTS.md`, the network line of a hosted
   Environment: another Environment only by `ssh <id>` on a route Lazurio wrote, never around it;
   in a Personal Environment also no hand-written alias, `-J` or `-A`, a Team Environment in two
-  steps through the person's own Work Environment, and a missing route reported.
-  `manual/this-machine.md` of every Environment with a handover has the section "Cesty do jiných
-  Prostředí" before the SSH rules: what the routes are and where they come from (Pracovní
-  přístup, Team via Work, Správcovský přístup), how to list them, the two-hop rule with an
-  example and the Admin's station, what to do when a route is missing or a host key changed
-  (`lazurio doctor --routes`), and that the target Environment's own `AGENTS.md` applies.
+  steps through the person's own Work Environment, and a missing route reported. The
+  tailnet-hostname rule for devices stays in the same sentence, and the full rule is in the
+  manual. `manual/this-machine.md` of every Environment with a handover has the section "Cesty
+  do jiných Prostředí" before the SSH rules: what the routes are and where they come from
+  (Pracovní přístup, Team via Work, Správcovský přístup), how to list them, the two-hop rule
+  with an example and the Admin's station, what to do when a route is missing or a host key
+  changed (`lazurio doctor --routes`), and that the target Environment's own `AGENTS.md`
+  applies. The SSH rules after that section are headed for devices and other peers and say that
+  another Environment is reached only by such a route.
 - **Devices and other peers.** SSH to a device or another peer goes only to the tailnet hostname
   the handover records, with a pinned host key (`HostKeyAlias`, a dedicated
   `UserKnownHostsFile`, `StrictHostKeyChecking yes`) after verifying the active tailnet, never
@@ -2247,9 +2260,11 @@ one Machine).
   confirms an access change or a deletion as the exact operation. A person without the right to
   create the module confirms a description and the agent prepares a request by the skill
   `admin-request`, which names a new module and access to a module (2026-11-05). The hosting is
-  never run from an Organization's Environment; a change of the Environment goes to the
-  Organization's `infra`, where the Admin works as before, and a member's agent proposes nothing
-  there and hands the change to the Admin with the skill `admin-request` (2026-11-14).
+  never run from an Organization's Environment. A member's agent proposes no change of the
+  Environment in the Organization's `infra` and hands it to the Admin with the skill
+  `admin-request` (2026-11-14); how the Admin makes it is under "the texts follow the access
+  model" above, and the Admin's work in the repository until the target is deployed is, as
+  before, a pull request or an issue.
 - **The Module Standard in the manual (2026-11-02).** The summary points to its full text,
   `docs/module-standard.md`, and its stop rule follows it: a clean exit 0 on `SIGTERM`, killed
   after 5 seconds on Linux and 1 second on macOS. It covers module data (decision 0196) and the
@@ -2285,8 +2300,9 @@ one Machine).
   means no data layer of their own. `app/v4` is decided and not yet deployed (#818). People hear
   where the data lives, not the numbers.
 - **No database outside the Organization is recommended**, as a consequence of decision 0209 and
-  F69. A database is never created for a new module. The tool `neon` stays in the catalog: it is
-  an Integration for those who use Neon, not a recommendation for a module.
+  F69; when a module gets a database at all is in the skill `new-module` below. The tool `neon`
+  stays in the catalog: it is an Integration for those who use Neon, not a recommendation for a
+  module.
 - **The skill `new-module` (Matěj, 2026-10-14; amended 2026-11-05)** is the whole procedure, a
   function of the preset:
   - it applies to any new module, app, tool, overview or website, with or without the
@@ -2360,21 +2376,23 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   (decision 0091).
 - **The preference.** `customInstructions` holds the own instructions: plain text without
   includes, links to files or control characters other than tab and line ends, at most 4,096
-  UTF-8 bytes (`maxOwnInstructionsBytes`); the empty text means none, and a save above the bound
-  is refused with nothing written. The rules are in `src/folder/own-instructions.ts`. A stored
-  text that breaks them is a state refusal that names the field and never its content.
+  UTF-8 bytes (`maxOwnInstructionsBytes`); the empty text means none, and a save of a text above
+  the bound or not plain is refused with nothing written. The rules are in
+  `src/folder/own-instructions.ts`. A stored text that breaks them is a state refusal that names
+  the field and never its content.
 - **The section.** `AGENTS.md` renders „Vlastní pokyny uživatele“ ("The user's own
   instructions") right after the communication style and before the Environment's facts, because
-  it says whose assistant the agent is and frames everything after it. Its first paragraph
-  carries the precedence: the instructions change how agents work here and never widen access, a
-  mandate, Publication or Release, secrets or the Personalspace boundary; Lazurio's rules and
-  the rules of the Organization the agent works in win over them, and the agent says why when it
-  does not follow one. An own instruction that is risky but within the person's rights, such as
-  a standing consent to publish, is the person's mandate, as consent given in advance allows;
-  live GitHub rights and branch rules still decide. On `hosted-organization-personal` the same
-  paragraph adds that the instructions belong to the Organization with the Environment and that
-  its Admins may read them. The text sits in a fence it cannot close, built like the voice's.
-  There is no section without a text.
+  it says whose assistant the agent is and frames everything after it. Its first sentence
+  carries the precedence, as the voice's first sentence carries the voice's limits: the
+  instructions change how agents work here and never widen access, a mandate, Publication or
+  Release, secrets or the Personalspace boundary; Lazurio's rules and the rules of the
+  Organization the agent works in win over them, and the agent says why when it does not follow
+  one. An own instruction that is risky but within the person's rights, such as a standing
+  consent to publish, is the person's mandate, as consent given in advance allows; live GitHub
+  rights and branch rules still decide. On `hosted-organization-personal` its first paragraph
+  adds that the instructions belong to the Organization with the Environment and that its Admins
+  may read them. The text sits in a fence it cannot close, built like the voice's. There is no
+  section without a text.
 - **Presets.** `local`, `hosted-personal` and `hosted-organization-personal` have own
   instructions (`ownInstructionsAllowed`); `hosted-organization-team`,
   `hosted-organization-steward` and a public Environment, whatever preset its Folder records,
@@ -2402,12 +2420,14 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   of each. The assistant's name is a line of the own instructions, with no separate field; the
   manual tells agents of a Work Environment that they are the person's assistant, while the
   Organization's persona (Henry) is the Organization's worker with its own Environment.
+  `manual/working-here.md` holds this in its passage on own instructions, which also says where
+  there are none.
 - **Whose they are, before the first save.** On a Work Environment the own instructions belong
   to the Organization with the Environment; the person and the Organization's Admins see them
   (decision 0228, now 0245 and 0247), and private matters belong to a Personal Environment.
-  Lazurio says so before the person saves anything: the field shows `ownInstructionsNotice` from
-  its first drawing, the command states it with its answer, and the manual's rule has the agent
-  say it before the first saved line.
+  Lazurio says so before the person saves anything: the field shows `ownInstructionsNotice`
+  above its buttons from its first drawing, the command states it with its answer, and the
+  manual's rule has the agent say it before the first saved line.
 - **One shared budget for the text a person writes (Matěj, 2026-11-15).** The own instructions
   keep their 4 KiB bound and share the custom voice's 8 KiB budget. The planner refuses, as
   `person-text-too-large` with the sizes, every change after which the active voice text (the
@@ -2459,9 +2479,10 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   `AGENTS.override.md` or `.codex/`; everything else there is the person's and is not reported;
   the person decides about such a file, and the Folder does not delete it. Not delivered: the
   report still names every such entry (`src/folder/foreign-entries.ts`). Adoption still refuses
-  every foreign entry, and a name a new release is about to own is the one real collision: it is
-  refused by name before the journal, and the person moves the entry. Whether a top-level `.git`
-  is refused by its own name in the Platform, as Machines refuses it (decision 0144), is not
+  every foreign entry. Still refused by name and before the journal are an owned name that is
+  not what the Folder recorded (`drift`, `unsafe-path`) and a name a new release is about to
+  own, the one real collision, where the person moves the entry. Whether a top-level `.git` is
+  refused by its own name in the Platform, as Machines refuses it (decision 0144), is not
   decided.
 - **The local Personalspace on a Work Environment. Decided, not implemented:** the preset's
   Personalspace policy is still `present` or `never` (`src/folder/presets.ts`), and the
@@ -2488,7 +2509,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     holder, no installation, no „Připravit“, no personal modules and no module creation in it
     (#186, #383). A tool the person needs on a Work Environment is a module of the Organization.
   - **What people and agents are told.** Next to the own instructions Settings says where the
-    Personalspace is and that it belongs to the Organization with the Environment. On
+    Personalspace is and that it belongs to the Organization with the Environment; the notice of
+    the own instructions extends to the local Personalspace, before the person first saves
+    anything there, and Lazurio says whose it is wherever it shows. On
     `hosted-organization-personal`, `AGENTS.md` and `this-machine.md` replace "Personalspace tu
     nikdy není" with the local Personalspace and its rules, and the glossary gives Personalspace
     its two meanings by kind: private on a Personal Environment (decision 0091), local and the
@@ -2498,11 +2521,12 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     0247); a view in the Organization's Dashboard is a later step.
   - **Delivery and its tests.** What remains is delivered in this order: the local Personalspace
     with its skills (preset, Folder, catalog, the line in Settings, the manual), then the
-    narrower report of top-level entries; later and separately the Admins' view in the
-    Dashboard. The tests on the real consumers: on `hosted-organization-personal` `folder-init`
-    creates `personalspace/`, a Git checkout there is refused and a skill in it reaches both
-    harnesses' skill lists; a collision is refused by name; the doctor names a top-level
-    `CLAUDE.md` and not a `notes.txt`; the Team and Steward presets get neither.
+    narrower report of top-level entries; later and separately the Admins' view in the Dashboard
+    and the Lazurio Root on a workstation. The tests on the real consumers: on
+    `hosted-organization-personal` `folder-init` creates `personalspace/`, a Git checkout there
+    is refused and a skill in it reaches both harnesses' skill lists; a collision is refused by
+    name; the doctor names a top-level `CLAUDE.md` and not a `notes.txt`; the Team and Steward
+    presets get neither.
   - **Limits.** On an Environment that carries several Organizations it belongs to the
     Environment's Owner Organization, and the agent keeps no data of another Organization there.
     It lives on the Environment's disk without Git; its recovery is the Environment's, and
@@ -2529,6 +2553,8 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 | Re-render automatically on product activation | A write the person did not ask for, and a second writer beside the change path; the update the person asked for runs the refresh instead |
 | A separate `folder-upgrade` command | The same planner and transaction under a second name, and one more step for Machines |
 | New manual chapters `building.md`, `apps.md` and `installation.md` | Rejected for now: clearer file names, but every output needs a digest in the instruction manifest, so a new file is a manifest schema migration on every existing Folder. The titles and the index name the content instead |
+| One SSH rule for every hosted Environment ("never send localhost") | Wrong where a client forwards ports; the rule depends on whether the user connects over SSH (Matěj) |
+| State that Codex Desktop forwards the port | Undocumented by OpenAI and missing in older versions; the agent checks that the page loaded instead |
 | A Folder-owned files area, or an own file in the Folder (`notes/`, `AGENTS.local.md`, `personalspace/AGENTS.md`) | A new owned top-level name is a boundary change; the OS Documents folder is the person's; a file is read only because `AGENTS.md` says so, with no preview and no bound |
 | Escalate missing rights only to the user in the chat | The work waited without a named owner |
 | Escalate a read-only repository as a missing right (ask for write) | Only Owners write; it would flood them with grant requests instead of content |
