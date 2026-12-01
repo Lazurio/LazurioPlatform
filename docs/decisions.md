@@ -13036,6 +13036,13 @@ implemented in this revision.** It supersedes the proposal of the same number
 preferences), which was never merged. The reference is
 [integrations](integrations.md).
 
+This is the decision's text in force. It was condensed from the decision's dated addenda
+and notes on Matěj's word of 2026-11-30; those, and every earlier wording, are in the
+git history of this file. Each subsection below is one former addendum or note, under
+its date and its label where it had one ((2), (3), (b), (c)), by which code comments and
+documents cite it; where a later addendum or note changed an earlier point, the point
+carries the wording in force and names it.
+
 1. **One list, one path per app.** Apps → Integrace (`/integrations`, the tabs
    Vše, Připojené and Vlastní, an app's card at `/integrations/app/<id>`, under
    `app/` so that no app id is ever a tab; a card link lists its app even where
@@ -13051,53 +13058,52 @@ preferences), which was never merged. The reference is
    connection.
 2. **Executor's typed API, never its console.** The Launchpad's server drives the
    Environment's Executor over the HTTP API the console uses (Executor 1.6.10 on
-   127.0.0.1:4789): it reads integrations and connections, adds an official MCP
-   server once under the catalog's slug, creates its connection, and for OAuth
-   creates the client from Executor's client ID metadata document or registers one
-   dynamically, then starts the flow. Executor's callback returns to localhost on
-   the Environment, so on a Remote Environment the person signs in in the
-   Environment browser (a tab the right panel shows) and on their own computer in
-   their own browser; a Remote Environment without the Environment browser says it
-   cannot. *Amended 2026-10-13 (addendum below):* on a Remote Environment a server
-   that registers the Launchpad's own address returns the person's own browser to
-   the Launchpad, and the Environment browser stays only where that cannot work. The console token is read for each call from an owner-only regular file,
-   sent only after the listener of the port is proven this account's, over
-   `node:http` so that no proxy of the environment sees it, and never answered,
-   logged or kept. A custom server's key goes from the page to the Launchpad once
-   and on to Executor only. An integration is an app's only as the remote MCP
-   server at the catalog's endpoint, never by its slug: one that holds an app's
-   slug and points elsewhere is a custom server, and while it holds the slug,
-   connecting the app refuses (`integration-conflict`) instead of reusing it,
+   127.0.0.1:4789): it reads integrations and connections, adds an official MCP server
+   once under the catalog's slug, creates its connection, and for OAuth creates the
+   client from Executor's client ID metadata document or registers one dynamically, then
+   starts the flow. Executor's callback returns to localhost on the Environment, so on
+   their own computer the person signs in in their own browser. On a Remote Environment
+   a server that registers the Launchpad's own address returns the person's own browser
+   to the Launchpad (the addendum of 2026-10-13), and the sign-in runs in the
+   Environment browser (a tab the right panel shows) only where that cannot work; a
+   Remote Environment without the Environment browser says it cannot. The console token
+   is read for each call from an owner-only regular file, sent only after the listener
+   of the port is proven this account's, over `node:http` so that no proxy of the
+   environment sees it, and never answered, logged or kept. A custom server's key goes
+   from the page to the Launchpad once and on to Executor only. An integration is an
+   app's only as the remote MCP server at the catalog's endpoint, never by its slug: one
+   that holds an app's slug and points elsewhere is a custom server, and while it holds
+   the slug, connecting the app refuses (`integration-conflict`) instead of reusing it,
    even where the app's server is also there under another slug (agents find
-   integrations by slug). Signing an account without
-   sign-in in again re-syncs and checks it, and answers connected only when
-   Executor then reads it as working (`still-failing` otherwise).
-3. **Composio through its CLI, as before.** `composio link --no-wait` makes the
-   link; its URL is answered only to the request that started it and opened in a
-   window of the person's browser; the Launchpad asks for a second account's name
-   before linking. It disconnects only where the CLI removes without a terminal
-   (`--yes`, which 0.4.x does not have): otherwise it says so and the person
-   disconnects in Composio. Its accounts count only where Composio is allowed,
-   switched on for agents, installed and signed in. *Amended 2026-10-13
-   (addendum (2) below):* on an Organization's Environment, in the person's
-   Composio organization of the Organization's name where it exists, and not
-   at all where that organization cannot be told. *Amended 2026-10-13 (addendum
-   (3) below):* Lazurio installs its own build of the CLI, which has `--yes`.
+   integrations by slug). Signing an account without sign-in in again re-syncs and
+   checks it, and answers connected only when Executor then reads it as working
+   (`still-failing` otherwise).
+3. **Composio through its CLI, as before.** `composio link --no-wait` makes the link;
+   its URL is answered only to the request that started it and opened in a window of the
+   person's browser; the Launchpad asks for a second account's name before linking. It
+   disconnects only where the CLI removes without a terminal (`--yes`, which Composio's
+   own 0.4.x does not have; Lazurio installs its own build of the CLI, which has it,
+   addendum (3)): otherwise it says so and the person disconnects in Composio. Its
+   accounts count only where Composio is allowed, switched on for agents, installed and
+   signed in; on an Organization's Environment, in the person's Composio organization of
+   the Organization's name where it exists, and not at all where that organization
+   cannot be told (addendum (2)).
 4. **Who allows Composio is one seam.** `composioPolicy()` answers `{allowed,
    source: "organization" | "environment"}`; until the Organization's settings
    reach the Environment (root decision 0194, plan DEV-6653) it is the
    Environment's, allowed, as it has been since F18. The page, the rule and the
    reading read only that seam; the Folder never says whether Composio is allowed,
    it defers to the card's path.
-5. **One reading for people and agents.** `GET /api/integrations` and
-   `lazurio integrations list [--json]` answer the same document from the same
-   core: each source with its own state (`ok`, `unavailable`, `absent`,
-   `unreadable`, `signed-out`, `not-allowed`), so a source that is down is never
+5. **One reading for people and agents.** `GET /api/integrations` and `lazurio
+   integrations list [--json]` answer the same document from the same core: each source
+   with its own state (`ok`, `unavailable`, `absent`, `unreadable`, `signed-out`,
+   `not-allowed`; for Composio also `organization`, addendum (2), point 4, and `off`,
+   the note of 2026-10-19 on Composio's sign-in), so a source that is down is never
    taken for "nothing connected" and never fails the page. An Environment without
-   Executor (`absent`: F44 does not set Executor up there, as on a computer, or
-   its row in Settings → Tools says it is not installed) offers no direct path,
-   and its apps go the way that connects there. The Launchpad keeps its last
-   reading for a minute and reads again on request and after every change.
+   Executor (`absent`: F44 does not set Executor up there, as on a computer, or its row
+   in Settings → Tools says it is not installed) offers no direct path, and its apps go
+   the way that connects there. The Launchpad keeps its last reading for a minute and
+   reads again on request and after every change.
 6. **The catalog is Lazurio's to keep.** 67 curated apps, built from Composio's and
    Executor's public catalogs by `scripts/integrations-catalog.ts` and checked in;
    a direct path only where the probe of the official endpoint verified it (one
@@ -13107,122 +13113,76 @@ preferences), which was never merged. The reference is
    the app's first letter: the page asks no third party for a logo. A maintainer
    refreshes it with the script and a pull request.
 7. **The Folder (template revision `base-instructions-39`).** AGENTS.md gains the
-   section Integrace after Tools: the three paths, `lazurio integrations list
-   --json`, the order tool → Executor → Composio, never connecting an Integrace
-   (the card's link, or on a workstation the page named), a custom MCP server only
-   on the person's explicit instruction and always into Executor. The manual's
-   "Connected applications" (F14 addendum of 2026-10-02) becomes Integrace, with
-   Executor's approvals: Executor 1.6.10 returns a destructive MCP tool's call or
-   an API write to the agent as `waiting_for_interaction` (elicitation mode
-   `model`), and the agent accepts it only for a Draft or a Publication the
-   Operator explicitly approved; Lazurio does not change Executor's policy. F18's
-   instruction that MCP servers are set up per harness and never recorded is
-   retired, and so are `composio link` for agents, "send the link the command
-   returns" and "no cloud connector other than Composio". Settings → Tools says
-   that apps are connected in Apps → Integrace, and its MCP card prepares an
+   section Integrace after Tools: the three paths, `lazurio integrations list --json`,
+   the order tool → Executor → Composio (in the exact words of point 7 of the addendum
+   of 2026-10-27 on ChatGPT's apps), never connecting an Integrace (the card's link, or
+   on a workstation the page named), a custom MCP server only on the person's explicit
+   instruction and always into Executor. The manual's "Connected applications" (F14
+   addendum of 2026-10-02) becomes Integrace, with Executor's approvals: Executor 1.6.10
+   returns a destructive MCP tool's call or an API write to the agent as
+   `waiting_for_interaction` (elicitation mode `model`), and the agent accepts it only
+   for a Draft or a Publication the Operator explicitly approved; Lazurio does not
+   change Executor's policy. F18's instruction that MCP servers are set up per harness
+   and never recorded is retired, and so are `composio link` for agents, "send the link
+   the command returns" and "no cloud connector other than Composio". Settings → Tools
+   says that apps are connected in Apps → Integrace, and its MCP card prepares an
    agent's prompt that adds the server to Executor.
 
-Not in this revision: the Organization's settings themselves (DEV-6653), the
-company apps of Google Workspace and Microsoft 365 (task 685; their cards show
-that the company app is not set up, with a link to the Organization's Dashboard
-for its Admin and a message to copy for anyone else), the Dashboard's place for
-"Požádat Admina", and Executor 2. *Amended 2026-10-14:* Microsoft 365's company app,
-addendum (c) below.
+Not in this revision: the Organization's settings themselves (DEV-6653), the company
+apps of Google Workspace and Microsoft 365 (task 685; their cards show that the company
+app is not set up, with a link to the Organization's Dashboard for its Admin and a
+message to copy for anyone else), the Dashboard's place for "Požádat Admina", and
+Executor 2. Microsoft 365's company app came with addendum (c).
 
-**Addendum 2026-10-11 (issue #312), asked for by the Organization Admin: a Composio
-account says its name and opens in Composio's dashboard.** In Apps → Integrace every
-Composio account without a name said only "účet", so a person with several Google or
-Microsoft accounts could not tell them apart, and nothing led to Composio, the place
-where an account is seen and changed. The reference is
-[integrations](integrations.md#account-names-and-composios-dashboard).
+### F42: a direct sign-in opens in the person's own browser (addendum of 2026-10-13)
 
-1. **The name is Composio's alias, read for a single account too.** `composio
-   connections list` prints an alias only where a toolkit has several accounts. Where
-   a toolkit's only account is active and unnamed there, the reading asks `composio
-   link <toolkit> --list`, which lists the toolkit's active accounts with their
-   aliases: once per such toolkit and for no other. One `composio` process takes
-   about 200 MB and a second, and a Remote Environment may have little memory to
-   spare (8 GB without swap, plan DEV-6656), so at most two lookups run at once, for
-   all readings of a Launchpad together; each starts only within one Composio budget
-   (15 s) and is bounded by it, so naming adds at most two budgets to a reading,
-   within the route's own two minutes. The Launchpad keeps a name it read for half
-   an hour by toolkit and word id, beyond the reading's minute: an account's word id
-   is stable and its name changes only when the person renames it in Composio. So a
-   page opened again asks nothing once the names are known. "Zkontrolovat
-   připojení" reads every name again, by a reading of its own that never adopts one
-   or a lookup started before it; connecting, signing in again or disconnecting an
-   account of a toolkit here reads that toolkit's again. A lookup that was running
-   when its names were forgotten keeps nothing: every forgetting, of one toolkit or
-   of all names, counts a generation, and an answer is kept only when the
-   generations it started with are unchanged. A failure, an unclear answer and an
-   account without a word id are never kept. `lazurio integrations
-   list`, a process of its own, reads the names each time, two at a time. The alias
-   is taken only where `--list` lists exactly one active account and, where both
-   lists name a word id, the same one; any other answer, a failure or a timeout
-   leaves "účet". An account that is not active stays unnamed (`--list` lists only
-   active accounts), and a word id is never shown as a name.
-2. **A "⋯" menu on each Composio account.** "Spravovat v Composiu" opens, in a new
-   tab of the person's browser, the app's page in their Composio organization:
-   `https://dashboard.composio.dev/<organization name>/~/connect/apps/<toolkit>`,
-   the name encoded as one path segment, without the CLI's `?open=true`, which would
-   open the dialog that connects another account. Composio's dashboard has no page
-   of one connected account, so the app's page, which lists its accounts, is the
-   closest. The organization is the one Composio's sign-in probe already reads
-   (`current_org_name` of `composio whoami`, Settings → Tools); where it is not
-   known, the link is `https://dashboard.composio.dev/~/org/connect/apps/<toolkit>`,
-   the person's current organization through `~/org/`, a shortcut inferred from the
-   links in Composio's documentation, not documented for this page. The server
-   builds the link once, as the `manage` of each Composio account in the reading,
-   and the page takes only a link to Composio's dashboard. "Odpojit" moves into the
-   menu; "Přihlásit znovu" stays in the row of an expired account. An Executor
-   account is unchanged: no menu, "Odpojit" in its row.
-3. **Not in this addendum, until Composio's CLI offers them.** Renaming an account
-   needs a project API key (`PATCH /api/v3/connected_accounts/{id}`) and the CLI has
-   no rename, so the page offers none; the person renames in Composio. The
-   provider's identity of an account (a mail address, a login), which Composio
-   keeps as `state.val.displayName`, is stripped from every output of the CLI;
-   naming an account by it waits for an upstream change (#312, point 3).
-   *Amended 2026-10-13 (addendum (3) below):* Lazurio's build of the CLI prints it
-   as `display_name`, which names an account without an alias, and every alias,
-   so no lookup runs with it.
+Asked for by the Organization Admin: sign-ins in the person's own browser, where they
+use the Launchpad and have their passwords, passkeys and second factor, wherever that
+can work. The reference is [integrations](integrations.md#executor-api-executor-1610).
+
+1. **The Launchpad's own address for the return.** On a Remote Environment the
+   Launchpad registers Executor's client with the authorization server for its own
+   address, `<entry>/api/integrations/oauth/callback` (dynamic client registration
+   with that `redirectUri`), and starts the flow for it. The person signs in in a
+   window of the browser they use the Launchpad in. The server returns that window
+   to the Launchpad through the gateway it already passes (the gateway's session
+   cookie is `SameSite=Lax`, sent on that top-level navigation), and the Launchpad
+   hands the return to Executor's own callback (`GET /api/oauth/callback`, the code
+   path of a return on localhost): Executor exchanges the code, syncs the tools in
+   the background, and its long poll tells the outcome as before. The window then
+   says how the sign-in went.
+2. **Only a sign-in started here.** The Launchpad hands on only what Executor's
+   callback reads (`state`, `code`, `error`, `error_description`, `domain`, `site`),
+   each once and bounded, and only for a sign-in this Launchpad started for its own
+   address that still waits. Anything else gets a page saying that the sign-in is no
+   longer valid, and Executor never hears of it; a reload hands nothing on again.
+   The page has no script and no link and shows nothing of the return.
+3. **The Environment browser where that cannot work.** A server that refuses the
+   Launchpad's address (some register only loopback addresses, RFC 8252, as
+   Vercel's does) or registers no client dynamically (Executor's client ID metadata
+   document lists only loopback addresses) keeps the way of point 2: Executor's
+   client for its callback on localhost, and the sign-in in the Environment browser.
+   Where a server offers both, the person's own browser wins: dynamic registration
+   for the Launchpad's address comes before the metadata document. A workstation is
+   unchanged: Executor's callback on localhost is the person's own.
+4. **One window, claimed in the click.** The page opens a window of this browser in
+   the click for every sign-in, on every Environment, and closes it again where the
+   answer is the Environment browser's view or a connection without sign-in. Once
+   the app is connected, the page closes the window the sign-in used, Composio's
+   too; Composio's sign-in already opened in the person's own browser (point 3).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| Ask `--list` for every toolkit | Repeats what `connections list` already names and reads expired accounts that `--list` never lists; rejected: only a toolkit's only active, unnamed account |
-| Take the alias by the count alone | A word id that differs means two lists describe different accounts; rejected: the word ids must agree where both lists have them |
-| Show the word id where there is no alias | A word id is Composio's selector (`castle`), not a name the person gave; rejected |
-| Keep the names only as long as the reading | Every page opened after a minute asked again for every single account; rejected in review: half an hour by toolkit and word id, read again on "Zkontrolovat připojení" and per toolkit on a connect or disconnect |
-| Four lookups at a time | About 800 MB at once from opening a page, on an Environment that may have 750 MB free; rejected in review: two, for all readings together |
-| Forget names without a generation | A lookup already running when its toolkit is forgotten writes the old name back for half an hour, and a refresh adopted a reading already running; rejected in review: an answer is kept only while the generations it started with are unchanged, and a refresh starts a reading of its own |
-| Read the accounts from Composio's API | The CLI keeps the person's key and the Environment reads no Composio credential; rejected |
+| Keep every direct sign-in in the Environment browser | One way for every server; but the person signs in to their apps in a browser that is not theirs, which the Admin asked to change; rejected |
+| A client ID metadata document of Lazurio's listing every Environment's address | Would cover servers with only a metadata document; but a public document on an address the gateway does not guard, a new mechanism for servers the catalog does not have; rejected |
+| Complete through `POST /api/oauth/complete` | A typed JSON answer; but it waits for the tool sync (a slow server keeps the window waiting, a failing sync fails a connection Executor already stored) and tells no long poll; rejected: Executor's own callback |
 
-Verified by tests: the alias read only for a toolkit's only active, unnamed account,
-taken from exactly one active account with the same word id, and kept unnamed for
-two active accounts, another word id, no alias, a failure, a timeout and none
-active; two lookups at a time for seven single accounts, also for two readings at
-once, and none started after the budget; a name kept half an hour by toolkit and
-word id, also "no name", never a failure or an account without a word id, and
-forgotten per toolkit or entirely, never kept from a lookup that was running when
-its toolkit's names or all names were forgotten, while another toolkit's running
-lookup is still kept (`tests/integrations-model.test.ts`); the reading's names, read
-once while the reading is kept, not again for an unchanged account in a new
-reading, again after a connect or a disconnect of its toolkit and after a refresh,
-a refresh answered by a fresh lookup while an older one is still held and that
-older answer not kept, and the link with the organization encoded or, without one,
-`~/org/` (`tests/integrations-routes.test.ts`); the link's
-encoding without a query, the toolkit rather than the catalog's id, none for an
-Executor account (`tests/integrations-model.test.ts`); the menu's label, its items,
-"Přihlásit znovu" in the row, Executor's row unchanged and only a link to Composio's
-dashboard taken by the page (`tests/integrations-page.test.ts`).
+### F42: a custom MCP server is connected as in Codex Desktop, Vlastní (addendum of 2026-10-11)
 
-**Addendum 2026-10-11 (Vlastní), asked for by the Organization Admin: a custom MCP
-server is connected as in Codex Desktop.** "Prosím pojďme zkopírovat, jak to dělá
-Codex": Apps → Integrace → Vlastní had a form of its own (two radio buttons, narrow
-fields, one optional header or variable, a command line split into words) that did
-not read as a finished product. The page now follows Codex Desktop's "Connect to a
-custom MCP" field for field wherever Executor 1.6.10 can honour the field, and an
-existing server opens on the same page. Executor's behaviour below was read from its
-source at tag `v1.6.10` and confirmed by running its shipped program (the npm
+Asked for by the Organization Admin. Apps → Integrace → Vlastní follows Codex Desktop's
+"Connect to a custom MCP" field for field wherever Executor 1.6.10 can honour the field,
+and an existing server opens on the same page. Executor's behaviour below was read from
+its source at tag `v1.6.10` and confirmed by running its shipped program (the npm
 package's darwin-arm64 build, integrity checked) in isolation against two MCP servers
 that report what they receive. The reference is
 [integrations](integrations.md#custom-mcp-servers-vlastní).
@@ -13302,35 +13262,9 @@ key without entering the others, which Executor's API does not offer.
 | Show passthrough and headers from environment variables and ignore them | Looks like Codex and silently does nothing; rejected: left out, named as gaps |
 | Keep remove-and-add for an edit | Fewer calls; but every key and the server's tools go with a typo fixed; rejected: Executor updates a server in place |
 
-Verified by tests: a command added with its arguments as typed, a space kept, its
-variables as Executor's one-shot `env` and `~` resolved, its edit form with the
-variables' names only and no static environment; a remote server with the Bearer
-token and two headers probed with all three, declared as one method by name and given
-as the account's values; a remote server without keys that needs a sign-in starting
-it; an edit renaming, changing the arguments and the working directory and keeping the
-variable, refusing a kept variable beside a new one before Executor is asked, creating
-the account anew with every key, then without keys; another type and a catalog app's
-server refused; an unchanged address keeping its stored query, never shown, a header
-beside a kept token refused, a new token with the header creating the account anew,
-a new address with the stored keys kept refused (`keys-required`) without a probe,
-even where the address would refuse a probe without them, and with every key typed
-again probed with them, moved and its account made anew; a new address for a server
-without keys moved, and one that signs in signed in again; every value refused by
-the form refused by the route before Executor is asked, and no key in an answer, the
-journal or the Folder (`tests/integrations-routes.test.ts`); the rules for an address,
-a working directory, each field and an edit's keys, and Executor's shapes in both
-directions (`tests/integrations-custom-server.test.ts`); the routes of the page, the
-form as it opens, rows added and removed, the type switched and back without loss,
-Save enabled only when the rules pass, the lines under the fields, and an edit's
-stored keys marked "Uloženo" and then "Zadejte znovu" with no line or note beside them,
-and the refusals (`tests/integrations-custom-form.test.ts`).
+### F42: the page says what Composio's accounts are (addendum of 2026-10-12)
 
-**Addendum 2026-10-12, asked for by the Organization Admin: the page says what
-Composio's accounts are.** A person could not disconnect a Gmail account here, so
-they disconnected it in Composio's dashboard. The card still said "Připojeno přes
-Composio" and listed an unfinished sign-in ("Dokonči připojení v prohlížeči") and an
-account whose sign-in had expired, neither of which the dashboard showed. Three
-things in the reading were wrong. The reference is
+Asked for by the Organization Admin. The reference is
 [integrations](integrations.md#composio-composio-04x).
 
 1. **Connected means a working account.** An app is connected through its tool or an
@@ -13357,15 +13291,14 @@ things in the reading were wrong. The reference is
    pending account has none, no pending account is listed. The Launchpad's cached
    reading is read again when a sign-in starts, ends or is cancelled. Any other
    pending account is left out, on the page and for agents.
-3. **"Odpojit" only where it can work.** Composio's CLI (0.4.2, and `next` on
-   2026-10-12) removes an account only after a prompt, which no Launchpad answers for
-   a person, so "Odpojit" always failed (`disconnect-unsupported`). The reading says
+3. **"Odpojit" only where it can work.** Composio's own CLI (0.4.2, and `next` on
+   2026-10-12) removes an account only after a prompt, which no Launchpad answers for a
+   person, so with it "Odpojit" fails (`disconnect-unsupported`). The reading says
    whether this CLI removes without a prompt (`--yes` in `connections remove --help`,
-   read with the accounts), and the "⋯" menu offers "Odpojit" only then; "Spravovat
-   v Composiu" stays. The flag is proposed upstream (ComposioHQ/composio#4817, issue
-   #4816); once a release has it and the Platform pins that release, "Odpojit"
-   appears by itself. *Amended 2026-10-13 (addendum (3) below):* the Platform pins
-   Lazurio's build of the CLI, which has the flag.
+   read with the accounts), and the "⋯" menu offers "Odpojit" only then; "Spravovat v
+   Composiu" stays. The flag is proposed upstream (ComposioHQ/composio#4817,
+   issue #4816); the Platform pins Lazurio's build of the CLI, which has the flag (addendum
+   (3)), so "Odpojit" appears by itself.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -13374,446 +13307,106 @@ things in the reading were wrong. The reference is
 | Answer the CLI's prompt through a pseudo-terminal | Removal today; but it depends on the prompt's text and keys, which the CLI may change in any beta; rejected: the flag upstream |
 | Remove through Composio's API with the person's key | Removal today; but a second client of a consumer API that Composio's maintainers ask products not to build on (ComposioHQ/composio#3187); rejected |
 
-Verified by tests: an app whose only account expired listed but not connected
-(`tests/integrations-model.test.ts`, `tests/integrations-routes.test.ts`); a pending
-account left out without a waiting sign-in, older than every sign-in, after a sign-in
-that ended, where any earlier word ids are unknown and without a word id, and a
-waiting sign-in's own listed, by the order of two sign-ins of one toolkit too
-(`tests/integrations-model.test.ts`); an unfinished sign-in left out, and when the
-person tries the same toolkit again only the new sign-in's pending account listed,
-in the cached reading too, none once it is cancelled, and of two sign-ins at once
-only the earlier's after the later is cancelled; two sign-ins started at once with
-the first link's answer held, each keeping its own account whichever is cancelled; `composio.disconnect` false for a CLI without `--yes` and
-true with it; `lazurio integrations list` naming the expired app under "Not working"
-(`tests/integrations-routes.test.ts`); the "⋯" menu without "Odpojit" where the CLI
-cannot remove (`tests/integrations-page.test.ts`).
+### F42: a Composio account says its name and opens in Composio's dashboard (addendum of 2026-10-11, issue #312)
 
+Asked for by the Organization Admin. The reference is
+[integrations](integrations.md#account-names-and-composios-dashboard).
 
-**Addendum 2026-10-13, asked for by the Organization Admin: a direct sign-in opens in
-the person's own browser.** On a Remote Environment, connecting an app directly
-(ClickUp) opened its sign-in in a new tab of the Environment browser, not in the
-browser of the person's own computer, where they use the Launchpad and have their
-passwords, passkeys and second factor. The person asked for sign-ins in their own
-browser wherever that can work. The reference is
-[integrations](integrations.md#executor-api-executor-1610).
-
-1. **The Launchpad's own address for the return.** On a Remote Environment the
-   Launchpad registers Executor's client with the authorization server for its own
-   address, `<entry>/api/integrations/oauth/callback` (dynamic client registration
-   with that `redirectUri`), and starts the flow for it. The person signs in in a
-   window of the browser they use the Launchpad in. The server returns that window
-   to the Launchpad through the gateway it already passes (the gateway's session
-   cookie is `SameSite=Lax`, sent on that top-level navigation), and the Launchpad
-   hands the return to Executor's own callback (`GET /api/oauth/callback`, the code
-   path of a return on localhost): Executor exchanges the code, syncs the tools in
-   the background, and its long poll tells the outcome as before. The window then
-   says how the sign-in went.
-2. **Only a sign-in started here.** The Launchpad hands on only what Executor's
-   callback reads (`state`, `code`, `error`, `error_description`, `domain`, `site`),
-   each once and bounded, and only for a sign-in this Launchpad started for its own
-   address that still waits. Anything else gets a page saying that the sign-in is no
-   longer valid, and Executor never hears of it; a reload hands nothing on again.
-   The page has no script and no link and shows nothing of the return.
-3. **The Environment browser where that cannot work.** A server that refuses the
-   Launchpad's address (some register only loopback addresses, RFC 8252, as
-   Vercel's does) or registers no client dynamically (Executor's client ID metadata
-   document lists only loopback addresses) keeps the way of point 2: Executor's
-   client for its callback on localhost, and the sign-in in the Environment browser.
-   Where a server offers both, the person's own browser wins: dynamic registration
-   for the Launchpad's address comes before the metadata document. A workstation is
-   unchanged: Executor's callback on localhost is the person's own.
-4. **One window, claimed in the click.** The page opens a window of this browser in
-   the click for every sign-in, on every Environment, and closes it again where the
-   answer is the Environment browser's view or a connection without sign-in. Once
-   the app is connected, the page closes the window the sign-in used, Composio's
-   too; Composio's sign-in already opened in the person's own browser (point 3).
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Keep every direct sign-in in the Environment browser | One way for every server; but the person signs in to their apps in a browser that is not theirs, which the Admin asked to change; rejected |
-| A client ID metadata document of Lazurio's listing every Environment's address | Would cover servers with only a metadata document; but a public document on an address the gateway does not guard, a new mechanism for servers the catalog does not have; rejected |
-| Complete through `POST /api/oauth/complete` | A typed JSON answer; but it waits for the tool sync (a slow server keeps the window waiting, a failing sync fails a connection Executor already stored) and tells no long poll; rejected: Executor's own callback |
-
-Verified by tests: on a Remote Environment a direct sign-in answers an address for the
-person's browser, registers and starts the flow for the Launchpad's address, and its
-return (with a server's own parameters beside Executor's) reaches Executor's callback
-exactly once with only what it reads, answers a page without the code or a script
-that says the app is connected, and connects the account, a reload handing nothing on
-again; a refusal at the server returns, ends the sign-in and says so in Czech; a
-server that registers only loopback addresses registers Executor's own callback after
-the refusal and keeps the Environment browser, whose state never returns through the
-Launchpad; dynamic registration preferred to a metadata document, and a server with
-only the document in the Environment browser; a return without a state, with an
-unknown or repeated one, an oversized code or a cancelled sign-in, and a POST, never
-reaching Executor; a return Executor cannot take ending the sign-in, said on the page
-(`tests/integrations-routes.test.ts`).
-
-**Addendum 2026-10-13 (2), asked for by the Organization Admin: one Composio
-organization of the person's own for each Organization.** A person signs in to
-Composio with their own account, which may have several organizations, and the CLI
-works in the one it has selected. Every account connected through it lands there,
-so an Environment of one Organization could connect apps into another
-Organization's organization, or into the person's personal one, unnoticed. The
-Organization Admin decided the model: each person has one Composio account,
-signed in with GitHub; in it one organization of their own for each Lazurio
-Organization, named as the Organization is and with nobody else in it; the
-personal Environment uses the account's default organization. The Launchpad links
-them strictly by name, helps create a missing one, opens "Spravovat v Composiu"
-in the right one, and explains the model in a figure. A shared Composio
-organization with invited members, keys and sharing is not used: the
-Organization tried that model with a password manager, and it does not work. The
-reference is [integrations](integrations.md#the-composio-organization-of-an-environment).
-
-1. **The Organization's name is the rule.** An Environment whose Machine binding
-   names an owning Organization works in the Composio organization of that
-   Organization's display name, matched whatever the case, the spaces and the
-   diacritics ("Human and Machine" is `humanandmachine`); punctuation counts
-   *(withdrawn on 2026-10-17, evening: only letters and digits count, see the
-   note of 2026-10-17)*. No
-   setting holds the name: the Organization's own name is it. Where an
-   Organization owns the Environment but its name cannot be read (its root is
-   missing from the Folder, its manifest unreadable), the rule is `unverified`:
-   never taken for the person's choice and never guessed (Pablo's review of
-   #372). Any other Environment, a personal one or a computer, works in the
-   organization the person chose *(amended 2026-10-26: a personal Environment works
-   in the account's default organization, see the addendum of that day)*.
-   *(Amended 2026-10-13, after rc.65:)* the owning
-   Organization is the one Organization settings select (F45):
-   `selectCatalogOrganization` with the binding's `owner.organization`, the manifest
-   slug compared case-insensitively as GitHub compares slugs, else the directory
-   name. The handover names the owner in lower case (`example`) while a manifest
-   keeps its capitals (`Example`); rc.65 compared them exactly and so left every
-   Environment whose Organization's slug has capitals `unverified`, with nothing of
-   Composio counted there. A GitHub login alone selects nothing, so Composio never
-   counts where the Organization's settings, which say whether Composio is allowed,
-   are not read (Pablo's review of #398). Missing or ambiguous is `unverified`.
-2. **The Launchpad brings it current.** The reading, and the sign-in dialog of
-   Settings → Tools after a sign-in, make the organization of that name current
-   with the CLI's `orgs switch` where another one is, so that agents using
-   Composio work in it too. Every link and every removal through Composio asks
-   it live first, never the page's reading, which may be a minute old while the
-   CLI's choice changed (Pablo's review of #372). The switch is journaled as
-   `composio-organization` with its outcome, nothing else; `lazurio
-   integrations list` writes that line on stderr. Where the person chooses,
-   nothing is read or changed.
-3. **A missing organization is said, and nothing breaks.** The Operator decided
-   on 2026-10-13 that people who already connect through Composio must not
-   connect anything again (root decision 0162, addendum of 2026-10-09). So where
-   the account has no organization of that name, or more than one (none is
-   guessed), Composio works in the person's current organization: its accounts
-   count, and links and removals go there. Apps → Integrace says what to do,
-   with a link to Composio's dashboard and the figure, and `lazurio integrations
-   list` tells agents. Once the person creates it, or keeps only one, the next
-   reading makes it current.
-4. **Nothing of Composio counts where its organization cannot be told.** The
-   rule is `unverified`, or the organization of the name exists but could not
-   be made current (`elsewhere`). Then the Composio source reads
-   `organization`: none of its accounts is listed, since they may be another
-   organization's, and a link or a removal is refused (`composio-organization`)
-   with nothing written. The page and agents say why.
-5. **Created in Composio's dashboard, found by name.** Neither Composio's CLI nor
-   its documented API creates an organization (the API lists them only), so the
-   person creates it in the dashboard and "Zkontrolovat připojení" (or "Zkontrolovat
-   znovu" in the sign-in dialog) finds it by name.
-6. **The figure.** Apps → Integrace and the sign-in dialog draw the model as a
-   grid of text in the page's type and colours: the person's one account, the
-   organization of this Environment's Organization (marked), one for each other
-   Organization, and the default one, each to its Environments; "Do svých
-   organizací nikoho nezvete a žádný klíč nesdílíte." *(Amended 2026-10-14: the
-   Organization Admin asked for natural Czech; the earlier "Každá organizace je jen
-   vaše…" was not.)*
-7. **The default organization, advised.** Composio's CLI does not say which
-   organization an account had first (its list has no date), so a personal
-   Environment's sign-in dialog advises the default organization, the one
-   Composio made at the sign-up, and the person chooses it. Once the CLI prints
-   when an organization was created, the oldest one can be chosen by the rule.
-   *(Done on 2026-10-26, see the addendum of that day.)*
+1. **The name is Composio's alias, read for a single account too.** This point holds
+   where the list carries no ids, as the list of Composio's own CLI; with the list of
+   Lazurio's build no lookup runs (addendum (3), point 4). `composio connections list`
+   prints an alias only where a toolkit has several accounts. Where a toolkit's only
+   account is active and unnamed there, the reading asks `composio link <toolkit>
+   --list`, which lists the toolkit's active accounts with their aliases: once per such
+   toolkit and for no other. One `composio` process takes about 200 MB and a second, and
+   a Remote Environment may have little memory to spare (8 GB without swap, plan
+   DEV-6656), so at most two lookups run at once, for all readings of a Launchpad
+   together; each starts only within one Composio budget (15 s) and is bounded by it, so
+   naming adds at most two budgets to a reading, within the route's own two minutes. The
+   Launchpad keeps a name it read for half an hour by toolkit and word id, beyond the
+   reading's minute: an account's word id is stable and its name changes only when the
+   person renames it in Composio. So a page opened again asks nothing once the names are
+   known. "Zkontrolovat připojení" reads every name again, by a reading of its own that
+   never adopts one or a lookup started before it; connecting, signing in again or
+   disconnecting an account of a toolkit here reads that toolkit's again. A lookup that
+   was running when its names were forgotten keeps nothing: every forgetting, of one
+   toolkit or of all names, counts a generation, and an answer is kept only when the
+   generations it started with are unchanged. A failure, an unclear answer and an
+   account without a word id are never kept. `lazurio integrations list`, a process of
+   its own, reads the names each time, two at a time. The alias is taken only where
+   `--list` lists exactly one active account and, where both lists name a word id, the
+   same one; any other answer, a failure or a timeout leaves "účet". An account that is
+   not active stays unnamed (`--list` lists only active accounts), and a word id is
+   never shown as a name.
+2. **A "⋯" menu on each Composio account.** "Spravovat v Composiu" opens, in a new
+   tab of the person's browser, the app's page in their Composio organization:
+   `https://dashboard.composio.dev/<organization name>/~/connect/apps/<toolkit>`,
+   the name encoded as one path segment, without the CLI's `?open=true`, which would
+   open the dialog that connects another account. Composio's dashboard has no page
+   of one connected account, so the app's page, which lists its accounts, is the
+   closest. The organization is the one Composio's sign-in probe already reads
+   (`current_org_name` of `composio whoami`, Settings → Tools); where it is not
+   known, the link is `https://dashboard.composio.dev/~/org/connect/apps/<toolkit>`,
+   the person's current organization through `~/org/`, a shortcut inferred from the
+   links in Composio's documentation, not documented for this page. The server
+   builds the link once, as the `manage` of each Composio account in the reading,
+   and the page takes only a link to Composio's dashboard. "Odpojit" moves into the
+   menu; "Přihlásit znovu" stays in the row of an expired account. An Executor
+   account is unchanged: no menu, "Odpojit" in its row.
+3. **Not in this addendum, until Composio's CLI offers them.** Renaming an account needs
+   a project API key (`PATCH /api/v3/connected_accounts/{id}`) and the CLI has no
+   rename, so the page offers none; the person renames in Composio. The provider's
+   identity of an account (a mail address, a login), which Composio keeps as
+   `state.val.displayName`, is stripped from every output of Composio's own CLI (#312,
+   point 3); Lazurio's build of the CLI prints it as `display_name`, which names an
+   account without an alias, and every alias, so no lookup runs with it (addendum (3)).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| One shared Composio organization of the Organization, with its members | One place for the Organization's connections; but invited members, shared keys and one person's sign-ins in common, the model the Organization found not to work; rejected by the Admin |
-| The name as a setting of the Organization | Free to differ from the Organization's name; but one more value to keep and to drift; rejected: the Organization's own name |
-| The name exactly as written | No ambiguity in the match; but people write a name differently; rejected by the Admin |
-| Switch only when the person confirms | Nothing changes behind the person; but agents work in the wrong organization until then; rejected: the Launchpad brings it current, and only to the organization of the Organization's name |
-| Block Composio until the organization exists | The strictest separation; but people who already connect through Composio would lose their connections on work Environments and connect again; rejected by the Operator on 2026-10-13: a notice, nothing breaks |
-| Take an unreadable Organization's name for the person's choice | Composio keeps working on a broken Folder; but then any organization the CLI has selected takes links, unnoticed; rejected (Pablo's review of #372): `unverified`, nothing written |
-| Create the organization from the Launchpad | One click; but Composio offers no way to create one outside its dashboard; not possible |
-| The default organization by a name ending in `_workspace` | Automatic on a personal Environment; but a guess about Composio's naming; rejected until the CLI says which organization is oldest |
+| Ask `--list` for every toolkit | Repeats what `connections list` already names and reads expired accounts that `--list` never lists; rejected: only a toolkit's only active, unnamed account |
+| Take the alias by the count alone | A word id that differs means two lists describe different accounts; rejected: the word ids must agree where both lists have them |
+| Show the word id where there is no alias | A word id is Composio's selector (`castle`), not a name the person gave; rejected |
+| Keep the names only as long as the reading | Every page opened after a minute asked again for every single account; rejected in review: half an hour by toolkit and word id, read again on "Zkontrolovat připojení" and per toolkit on a connect or disconnect |
+| Four lookups at a time | About 800 MB at once from opening a page, on an Environment that may have 750 MB free; rejected in review: two, for all readings together |
+| Forget names without a generation | A lookup already running when its toolkit is forgotten writes the old name back for half an hour, and a refresh adopted a reading already running; rejected in review: an answer is kept only while the generations it started with are unchanged, and a refresh starts a reading of its own |
+| Read the accounts from Composio's API | The CLI keeps the person's key and the Environment reads no Composio credential; rejected |
 
-Verified by tests: a name one whatever its case, spaces and diacritics, and not its
-punctuation; the verdict `chosen`, `matches`, `elsewhere`, `missing` and
-`ambiguous` over an account's organizations; the rule by the display name of the
-Organization a Machine binding names, `unverified` without that Organization in
-the Folder, chosen on a personal Environment and on a computer
-(`tests/integrations-composio-organization.test.ts`); an Organization's
-Environment switched to the organization of its name by the reading, journaled
-without a name or an id, its accounts listed with "Spravovat v Composiu" in that
-organization, and a second reading switching nothing; without the organization,
-its accounts listed, a link made in the person's current organization with
-nothing switched, and the agents' text saying so; two organizations of the name,
-none chosen, the current one working; an organization of the name that cannot be
-made current, and an Organization's name that becomes unreadable behind the
-reading, with no account listed and a link and a removal refused with nothing
-written; where the person chooses, no organization read or changed; a link and a
-removal after the organization was switched away behind the reading made in this
-Environment's organization again, switched back first, and in the person's
-current one where it is gone since; `lazurio integrations list` journaling its
-switch on stderr without a name or an id (the same file); the sign-in dialog's
-answer naming no rule on a computer (`tests/launchpad-curated.test.ts`).
+### F42: Lazurio installs its own build of Composio's CLI until Composio's own has what Integrace needs (addendum (3) of 2026-10-13)
 
-*Note of 2026-10-17, asked for by the Organization Admin after walking through the
-onboarding of a work Environment (root decision 0162, addendum of 2026-10-17,
-HumanAndMachines/Lazurio#564; plan DEV-6626, task `task-2026-10-17-986`,
-HumanAndMachine-ai/mission-control-data#391): the sign-in dialog asks only for what
-the person still has to do.* He signed in to Composio without trouble and then got
-lost in the dialog: a step strip of three "done" chips, "Connected as" naming the
-account's default organization (the one Composio makes at the sign-up, current
-because the Organization's one did not exist yet), a paragraph about the missing
-organization, four buttons and the figure. Points 3, 4 and 7 are unchanged; this
-note amends how points 5 and 6 reach the person.
-
-- **One step, one button.** Composio's dialog draws no steps. Where the account has
-  no organization of the Organization's name, it says "Ještě jeden krok v Composiu"
-  and one line, "Založte v Composiu organizaci s tímto jménem.", the Organization's
-  exact name in a read-only box with "Kopírovat", and a drawing of Composio's
-  dashboard (DOM and CSS, the design system's guide pattern): the cursor "Vy" on the
-  "FOR YOU" chip at the top of the sidebar (1), on the organization card at its
-  bottom (2), on "Create Org" in the list that opens (3), then the name typed in and
-  the confirm button (4), the places numbered in `--lz-blue-500`, the name box
-  numbered 4 as the field it belongs in; under `prefers-reduced-motion` the open
-  list with "Create Org" ringed. Composio's labels are drawn in English as its
-  dashboard writes them, from one constants block matched to the Organization
-  Admin's screenshot of 2026-10-17; the create step has no screenshot yet, so its
-  two labels are placeholders. The drawn organizations are fictional. One primary
-  button, "Otevřít Composio", opens the dashboard's root in the person's own tab:
-  the drawing teaches the path inside it, and no deeper address
-  (`/create-workspace`) could be verified signed in. Two of the name: one
-  sentence, rename the extra one, and the same button. The organization not made
-  current, the Organization's name or the organizations unreadable, or no
-  organization current (an empty list, or none marked current): one sentence
-  each, and the dialog keeps reading; it is never "connected" without an
-  organization current. `unverified` keeps its refusal.
-- **Found by itself.** "Zkontrolovat znovu" is gone: while the person works in
-  Composio, the dialog reads `/api/tools/composio/organizations` again, first
-  after 4 seconds and then each time half as long again, at most every 30
-  seconds; not while the page is hidden, at once when it shows again, never once
-  connected or closed. Each reading is the one point 2 describes, so the
-  organization becomes current as soon as it exists, and a quiet line says "Až ji
-  založíte, Lazurio bude pokračovat samo." Nothing blocks meanwhile: Composio works in the
-  person's current organization and agents keep their notice (point 3).
-- **Done.** "Composio je připojené", with the account and the organization current
-  after that reading (the line used to name the organization the sign-in named,
-  before the switch), and one primary button, "Vybrat aplikace", to Apps →
-  Integrace. Where the person chooses among several organizations, one native
-  select "Organizace v Composiu" stands under it, without the advice.
-- **No figure.** The figure of point 6 is removed from the dialog and from Apps →
-  Integrace, and no text replaces it: the model is explained in the documentation
-  ([integrations](integrations.md#the-composio-organization-of-an-environment)).
-  Apps → Integrace keeps its one line and "Otevřít Composio".
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Create the organization from the Launchpad | One click; but Composio's API and CLI cannot create or rename an organization (only its dashboard can, under the person's own sign-in); still not possible |
-| Link to `/create-workspace` | One step shorter; but the route could not be verified signed in, and a wrong deep link strands the person; the dashboard's root with the drawn path instead |
-| Keep "Zkontrolovat znovu" beside the reading | A way to hurry it; but a second action, and the reading at the page's return finds it at once; rejected |
-| Keep the figure, folded | The model at hand; but it explains how it works instead of showing what to do; rejected: the documentation |
-
-Verified by tests: Composio's dialog draws no steps; each answer of the
-organizations' reading as create, rename, one sentence or connected, the connected
-line naming the organization the answer marks current, and the pace of the
-readings with when they stop and pause (`tests/tools-view.test.ts`); on the
-Launchpad with the fake Composio, missing first, the organization created
-afterwards found by the next reading, switched and named, two of the name and a
-failed switch in one sentence, a personal Environment connected with its choice
-(`tests/integrations-composio-organization.test.ts`). The dialog's states were
-rendered in Chromium in Czech and English at desktop and phone widths.
-
-*Addition of 2026-10-17 (evening), after the Organization Admin's screenshot of
-Composio's create screen:* "Create Org" opens a page of its own,
-`/create-workspace`: a card under the heading "Composio", "Create Organization",
-"Set up a new workspace for your team", the field "Organization name" with the
-placeholder `my_organization`, the hint "Must start with a letter. Only letters,
-numbers, and underscores allowed.", a full-width "Create organization" and
-"← Back". Composio so refuses the very name the dialog asked for ("Lazurio Example
-Organization"), which amends point 1 and this note.
-
-- **The name the person creates** is the Organization's display name as Composio
-  accepts it (`composioOrganizationName`): its words without diacritics, each with
-  only its letters and digits, joined in CamelCase with its other capitals kept
-  ("Lazurio Example Organization" is `LazurioExampleOrganization`, "Rozjedeme.ai"
-  `RozjedemeAi`, "Šťastná Firma" `StastnaFirma`), with `Org` before a name that
-  would not start with a letter ("3M Česko" is `Org3MCesko`). The dialog shows it
-  in the name box with "Kopírovat", types it in the drawing and names it in its
-  two-of-the-name and not-switched sentences; Apps → Integrace and the agents'
-  text name the organization so too, the Organization by its own name.
-- **The rule compares letters and digits alone** (`organizationKey`): diacritics,
-  case, spaces, punctuation and underscores do not count, so every name Composio
-  allows for the Organization matches it (`LazurioExampleOrganization`,
-  `lazurio_example_organization` and `lazurioexampleorganization` all match
-  "Lazurio Example Organization"), and the existing `humanandmachine`, `spectoda`
-  and `lumbio` keep matching. "Punctuation counts" of point 1 is withdrawn: no
-  organization in Composio can hold it. A name that had to start with `Org` is
-  also compared in that form, and the two forms together are two of the name. A
-  display name with no letter or digit Composio could write is `unverified`, as an
-  unreadable one is.
-- **The drawing's step 4 is that page**, drawn light: after "Create Org" the
-  dashboard slides away and the page fades in, the name is typed into the field
-  (4) and the cursor clicks "Create organization"; the loop is 15 seconds. Under
-  `prefers-reduced-motion` the frame stays the open list with "Create Org" ringed
-  and the places 1 to 3: the page itself says what to do, and the dialog's own name
-  box numbered 4 gives the name, while the path to "Create Org" is what the person
-  could not find alone. The labels are in `composioScreen`, matched to the
-  screenshot; no placeholder is left.
-
-Verified by tests: the Composio name of each kind of display name and the names
-that give none; each Composio-allowed form matching the Organization, its own
-Composio name included, the `Org` form in both spellings and the two together
-ambiguous (`tests/integrations-composio-organization.test.ts`); the dialog's
-create, rename and not-switched views carrying `LazurioExampleOrganization`, and a
-name with nothing Composio accepts never asked for (`tests/tools-view.test.ts`).
-The dialog, its drawing frame by frame and under reduced motion, and Apps →
-Integrace were rendered headless in Chromium in Czech and English.
-
-*Note of 2026-10-19, after the end-to-end test as Bob, the Owner of the public
-reference Organization LazurioExampleOrganization, in his Work Environment on
-Platform 0.1.9-rc.6 (plan DEV-6626):* the path from the sign-in to a connected
-Composio works; what the person saw on the way did not always agree. Points 1 to
-7 and the notes above are unchanged; this note amends how the pages follow the
-verdict. The reference is
-[integrations](integrations.md#the-composio-organization-of-an-environment).
-
-- **No stale verdict.** The dialog said "Composio je připojené", and "Vybrat
-  aplikace" opened Apps → Integrace, which still said the organization was
-  missing: the page kept the reading it made when the sign-in ended, and the
-  Launchpad keeps a reading for a minute. An answer of the organizations' reading
-  that finds the organization or makes it current, and a person's choice of
-  organization, now drop the Launchpad's reading; the page reads the Integrace
-  again when a tool's sign-in changes, Composio's account and organization
-  included.
-- **Integrace waits as the dialog does.** Its line asked to click "Zkontrolovat
-  připojení", an unlabelled icon. Where the organization is missing or there
-  twice, the page now reads the organizations' verdict again while it is shown,
-  with the dialog's own pace (after 4 s, then half as long again, at most every
-  30 s, not while hidden, at once when shown again), reads the Integrace once the
-  verdict changed, and its line ends with the dialog's waiting line ("Až ji
-  založíte, Lazurio bude pokračovat samo."). The lines of an organization that
-  could not be made current, and of an unreadable name, keep naming the check.
-- **Začínáme agrees.** Its Composio row said "Připojeno" from the sign-in alone.
-  It now reads the same verdict when it is shown; signed in but not in the
-  organization of the Organization's name (missing, twice, not made current, or
-  the name unreadable), the row says "Nedokončeno" with "Dokončit", which opens
-  the dialog at the step left in Composio. An answer counts only for the sign-in
-  it was read with, and when the sign-in changes while a read runs, Začínáme
-  reads again for the new one (`createComposioOrganizationReader`). Nástroje
-  keeps "Připojeno jako …": the sign-in itself is done.
-- **The drawing has the person's menu.** In Composio's dashboard the card at the
-  bottom left is the person's own (their name and current organization) and opens
-  a menu whose top row, "Organization", opens the list with "Create Org". The
-  drawing now shows that menu as its own place: five places, the dialog's name box
-  numbered 5, a loop of 16.5 s; under reduced motion the menu and the list stand
-  open.
-- **Composio stores the name in lower case** ("Will be created as
-  lazurioexampleorganization"). The match already ignores case; the dialog keeps
-  offering the readable CamelCase form. Nothing else changes.
-- **Beside F42.** An account of an app connected through its own tool (GitHub
-  through gh) is spare too, "Navíc přes Composio, nepoužívá se"; the rule exempted
-  the tool path, which no decision asked for. A sign-out in Nástroje says what
-  happened without the tool's id ("Odpojeno v tomto Prostředí. …"), for every
-  tool; it still asks nothing first, as no action in Nástroje does.
-- **Not ours.** The dialog waited 60 to 70 s after "Authorize" because Composio's
-  CLI polls the pending login with a growing interval (`login --poll`: the larger
-  of 5 s and 0.3 s doubling per attempt, so checks at about 0, 5, 10, 15, 20, 25,
-  35, 54, 92 and 169 s); the Launchpad asks its session every 2 s.
-
-Verified by tests: an account beside the app's tool spare
-(`tests/integrations-model.test.ts`); the reading without a refresh saying
-"matches" once the dialog found the organization, and a personal Environment's
-choice moving the links at once (`tests/integrations-composio-organization.test.ts`);
-the sign-ins' key with Composio's organization, what the page waits for, when an
-answer changes it and its line (`tests/integrations-page.test.ts`); Začínáme's
-Composio fact and row (`tests/first-run.test.ts`, `tests/start-view.test.ts`); the
-drawing's places and words, and a sign-out's sentence without the tool's id
-(`tests/tools-view.test.ts`). Začínáme, the dialog connecting and "Vybrat
-aplikace", Apps → Integrace waiting and finding the organization by itself, and the
-drawing frame by frame and under reduced motion were rendered headless in Chromium
-in Czech and English on the preview with the fake Composio.
-
-*Note of 2026-10-19, decided by Matěj after the end-to-end test of that day (root
-decision 0162, addendum of 2026-10-17; plan DEV-6626): in a Team Environment Composio
-is signed in with the Team's Composio account, and the copy says so.* In a Team
-Environment's Settings → Tools the Composio row said "…s vaším vlastním účtem" right
-under the banner that asks for team accounts only and sends personal ones to the
-person's own Environment. Composio stays available in Team Environments (the tools
-reading's `sharedEnvironment: true`, the shell document's kind `team`). There it is
-signed in with the Team's Composio account, not anyone's personal one: an Environment
-of the same Organization with other credentials signs in with a separate Composio
-account, as the root addendum of 2026-10-17 has it. In that account, too, the
-Composio organization carries the Organization's name; points 1 to 7 are unchanged.
-
-- **The copy, in Team Environments only.** Settings → Tools, from the reading's
-  `sharedEnvironment`: the Composio row says "Snadná cesta k mnoha aplikacím přes
-  Composio, s týmovým účtem Composia. Aplikace připojíte v Apps → Integrace.", and the
-  sign-in dialog beside "Otevřít Composio" "Přihlaste se do Composia v prohlížeči
-  týmovým účtem Composia, ne osobním." Apps → Integrace, from the shell document's
-  kind as the catalog's and the theme's Team copy: where the Team's account has no
-  organization of the Organization's name or more than one, the notice, and the same
-  line on a refused link or removal, says "V týmovém účtu Composia…" instead of "Ve
-  vašem účtu Composia…" and "ve vaší vlastní organizaci". Integrace's "?" plays its
-  own `integrations-composio-team`: "Composio přihlásíte týmovým účtem", "Ne osobním
-  účtem nikoho z Teamu", and the step on the agents without the line on a Personal
-  Environment, which the Team's account does not have. Personal, work and Automated
-  Environments and a computer keep their copy.
-- **Nothing else.** No setting and no check of which account is signed in: a Team's
-  account is an ordinary Composio account. The Folder keeps its text, since its
-  warning for a shared Environment already asks agents for a team account in
-  Composio too. The lines that name the organizations of the account signed in here
-  as "vaše" (the dialog reading them, a switch that failed, a disconnect) stay.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Hide Composio in Team Environments | Nothing to explain; but the Team loses the easy way to many apps; rejected by Matěj: Composio stays, with the Team's account |
-| One sentence for every kind ("the account signed in here") | One text to keep; but a personal or work Environment loses the plain "your own account"; rejected: only Team Environments change |
-
-Verified by tests: the Composio row and the sign-in line with and without
-`sharedEnvironment` (`tests/tools-view.test.ts`); the missing and ambiguous notices,
-and a refused link and removal, in a Team and a work Environment, and the failed
-switch the same in both (`tests/integrations-composio-organization.test.ts`); the
-"?" of Integrace in a Team Environment and in every other kind
-(`tests/launchpad-guide.test.ts`). Nástroje and Apps → Integrace of a Team
-Environment were rendered headless in Chromium in Czech and English.
-
-**Addendum 2026-10-13 (3), decided by the Operator: Lazurio installs its own build of
-Composio's CLI until Composio's own has what Integrace needs.** Composio's stable CLI
-(0.4.2, 0.4.3) removes an account only after a prompt, so the "⋯" menu of a Composio
-account offered only "Spravovat v Composiu", and an expired account or an unfinished
-sign-in could be removed by the person nowhere; and its `connections list` prints no
-ids and no provider identity, so an account was named only by an alias found through
-per-toolkit `link <toolkit> --list` lookups (addendum of 2026-10-11), otherwise
-"účet". The Operator decided on 2026-10-13 that Lazurio uses its own build from the
-fork Lazurio/composio now and returns to Composio's once a stable release has the
-changes (proposed upstream: `--yes` in ComposioHQ/composio#4817, issue #4816; the
-list's ids and names in #4809). The reference is
+Decided by the Operator on 2026-10-13: Lazurio uses its own build from the fork
+Lazurio/composio now and returns to Composio's once a stable release has the changes
+(proposed upstream: `--yes` in ComposioHQ/composio#4817, issue #4816; the list's ids and
+names in #4809). The reference is
 [integrations](integrations.md#lazurios-build-of-the-cli).
 
-1. **The build.** Composio's stable 0.4.3 with exactly two changes, released as
-   `@composio/cli@0.4.3-lazurio.1` in Lazurio/composio with Composio's assets
-   (`composio-<target>.zip`, `checksums.txt`); `composio --version` prints
-   `0.4.3-lazurio.1`. (a) `connections remove <account> --yes` (and `-y`) removes
-   without a prompt. (b) `connections list` prints on every entry its `id` (`ca_…`),
-   its `alias` wherever it has one (a toolkit's only account too; `null` may stand for
-   none) and, where Composio knows the provider's identity (a mail address, a login),
-   `display_name`, trimmed and at most 200 characters. The build's `composio upgrade`,
-   update check, skill installation and companion self-repair default to the fork's
-   releases. One constant pins it (`composioBuild`, `src/tools/composio-build.ts`):
-   the release's tag and the commit of the fork's installer, which come from the same
-   release and change together in one reviewed change; the constant goes when
-   Composio's own stable CLI has both changes.
+1. **The build.** Composio's stable 0.4.3 with Lazurio's changes, released in
+   Lazurio/composio with Composio's assets (`composio-<target>.zip`, `checksums.txt`);
+   the pinned release is `@composio/cli@0.4.3-lazurio.3` (since the addendum of
+   2026-10-26), and `composio --version` prints `0.4.3-lazurio.3`. (a) `connections
+   remove <account> --yes` (and `-y`) removes without a prompt. (b) `connections list`
+   prints on every entry its `id` (`ca_…`), its `alias` wherever it has one (a toolkit's
+   only account too; `null` may stand for none) and, where Composio knows the provider's
+   identity (a mail address, a login), `display_name`, trimmed and at most 200
+   characters. (c) From `0.4.3-lazurio.2` on (the note of 2026-10-19,
+   Lazurio/composio#3), `composio login --poll` and the browser wait of `composio login`
+   check every 5 s for up to 10 minutes, `--key` about 75 s. What `0.4.3-lazurio.3` adds
+   (Lazurio/composio#4) is in point 1 of the addendum of 2026-10-26. The build's
+   `composio upgrade`, update check, skill installation and companion self-repair
+   default to the fork's releases. One constant pins it (`composioBuild`,
+   `src/tools/composio-build.ts`): the release's tag and the commit of the fork's
+   installer, which come from the same release and change together in one reviewed
+   change, and the four archives' SHA-256 as the release's `checksums.txt` lists them
+   and the downloaded archives hash; for `0.4.3-lazurio.3` the installer is at the
+   release's own commit `5bcde7de8dc78681e8d44262fcf134afab19e091` (the squash of
+   Lazurio/composio#4; its `install.sh` byte for byte the one of `0.4.3-lazurio.2`). The
+   constant goes once Composio's own stable CLI has all three changes (a) to (c) (the
+   poll is proposed upstream nowhere yet).
 2. **Installed by Composio's installer from Lazurio's fork, pinned.** `lazurio tools
    install composio` and Settings → Tools run Composio's installer, as before without
    agent plugins or shell files, with `COMPOSIO_GITHUB_OWNER=Lazurio`,
-   `COMPOSIO_GITHUB_REPO=composio` and
-   `COMPOSIO_INSTALL_VERSION=@composio/cli@0.4.3-lazurio.1`. The script is the fork's
-   `install.sh` at a fixed commit
+   `COMPOSIO_GITHUB_REPO=composio` and `COMPOSIO_INSTALL_VERSION` set to the pinned tag
+   (`@composio/cli@0.4.3-lazurio.3`). The script is the fork's `install.sh` at a fixed
+   commit
    (`https://raw.githubusercontent.com/Lazurio/composio/<installerCommit>/install.sh`),
    not `https://composio.dev/install`: that script accepts an explicit version only as
    `X.Y.Z` or `X.Y.Z-beta.N` (its `normalize_version`, read 2026-10-13) and resolves
@@ -13821,19 +13414,19 @@ list's ids and names in #4809). The reference is
    build. The fork's `install.sh` is Composio's with that one check widened to accept
    `X.Y.Z-lazurio.N`, a source of `Lazurio/composio` strict (no `checksums.txt`, no
    entry or no SHA-256 tool refuses the installation) and `COMPOSIO_INSTALL_SHA256`;
-   everything else is Composio's installer. Pinned by commit, its URL is immutable:
-   what runs is exactly the reviewed script, whatever happens later to a branch or a
-   tag of the fork. The commit pins the script, not the archive it downloads, so the
-   Launchpad also passes the SHA-256 of the target's archive (`composioBuild.archives`,
-   from the release's `checksums.txt` and the archives themselves), of the archive the
-   installer downloads: on macOS an x64 process that Rosetta 2 translates
+   everything else is Composio's installer. Pinned by commit, its URL is immutable: what
+   runs is exactly the reviewed script, whatever happens later to a branch or a tag of
+   the fork. The commit pins the script, not the archive it downloads, so the Launchpad
+   also passes the SHA-256 of the target's archive (`composioBuild.archives`, from the
+   release's `checksums.txt` and the archives themselves), of the archive the installer
+   downloads: on macOS an x64 process that Rosetta 2 translates
    (`sysctl.proc_translated` 1) gets the arm64 one, as the installer's `detect_target`
-   chooses (Pablo's second review of #395). The installer
-   refuses any other archive before it extracts or replaces anything, and a refused
-   installation or update changes nothing (Pablo's review of #395). The installed tool
-   must then print exactly the pinned version. Were another version to run after an
-   installer that ignored the pins, it fails at `verify` with `version-mismatch`, and
-   what runs stays (it is not removed, and never said to be the build).
+   chooses (Pablo's second review of #395). The installer refuses any other archive
+   before it extracts or replaces anything, and a refused installation or update changes
+   nothing (Pablo's review of #395). The installed tool must then print exactly the
+   pinned version. Were another version to run after an installer that ignored the pins,
+   it fails at `verify` with `version-mismatch`, and what runs stays (it is not removed,
+   and never said to be the build).
 3. **Updated to it on request.** `lazurio tools update composio` (the updater kind
    `curated`) runs the same installer again at the pinned build, whatever runs now:
    Composio's stable CLI, an older build or a newer release of Composio's. The
@@ -13867,6 +13460,15 @@ still ask `link <toolkit> --list` (they name no account); Composio's organizatio
 (addendum (2)) and pending sign-ins (addendum of 2026-10-12), which are unchanged; and
 Windows, which has no curated installer.
 
+**Since the note of 2026-10-19, which moved the build to `0.4.3-lazurio.2` on the
+Operator's instruction:**
+
+- **An Environment on an earlier build of Lazurio's** (`0.4.3-lazurio.1`, and
+  `0.4.3-lazurio.2` since the pin moved again on 2026-10-26) is not the build Lazurio
+  pins: Settings → Tools says so in amber, naming the pinned version, and offers
+  "Aktualizovat"; `lazurio tools update composio` installs the pinned build in place and
+  keeps the sign-in. As point 3 has it, nothing updates it unasked.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Keep Composio's stable CLI and wait for upstream | No fork to keep; but no person can remove an account anywhere, and single accounts stay "účet"; rejected by the Operator on 2026-10-13 |
@@ -13878,161 +13480,11 @@ Windows, which has no curated installer.
 | Converge without asking (at the Launchpad's start, in a rollout) | Every Environment on the build at once; but an update of the person's tool they did not ask for (decision 0161); rejected: "Aktualizovat" and `lazurio tools update composio` |
 | Keep the `link --list` lookups with the build | One way to name accounts; but up to two `composio` processes (about 200 MB each) per reading for names the list already has; rejected: none where every entry has an id |
 
-Verified by tests: the pinned build's constant (the tag and the installer's commit)
-and the installer's URL by that commit; the installation of the build with the
-installer's environment (the fork, the tag, no plugins, no shell) and its one request
-to that URL, a failed download running nothing, a failing installer's safe tail, a
-tool that does not run removed, and another version kept but refused as
-`version-mismatch`; the update over Composio's CLI and over an older build ending with
-the pinned version and the sign-in file unchanged, a mismatch failing, a composio
-elsewhere on PATH refused without a download, and `lazurio tools update composio` in
-text and JSON with its exit codes (`tests/tools-install.test.ts`); composio's updater
-`curated` and its target state (`tests/tools.test.ts`, `tests/folder-tools.test.ts`);
-the Tools page's note and "Update" only where the update can work, its sentences in
-both languages, its notice and the pin read from the server's answer
-(`tests/tools-view.test.ts`); the route's admission, its refusal of a tool without a
-pin, an update of Composio's CLI through it and the pin in the tools reading
-(`tests/launchpad-curated.test.ts`, `tests/launchpad-tools.test.ts`); the list's ids,
-aliases and identities read strictly, a display name that fails validation left out
-and an invalid id refusing the list, names by alias, identity or none, selectors by id
-or word id, and no lookup where every entry has an id while a list without ids keeps
-them (`tests/integrations-model.test.ts`); the reading of the build's list without a
-lookup, "Odpojit" removing by id with `--yes`, a word id naming no account there, and
-`lazurio integrations list --json` carrying the same names
-(`tests/integrations-routes.test.ts`).
+### F42: "Odpojit" says it is working, and Integrace asks people to update Composio (addendum (b) of 2026-10-14)
 
-*Note of 2026-10-19, released on the Operator's instruction (plan DEV-6626): Lazurio's
-build moves to 0.4.3-lazurio.2: the login poll checks every 5 s.* The note of
-2026-10-19 above (the end-to-end test as Bob, "Not ours") found the dialog waiting 60
-to 70 s after "Authorize", because Composio's CLI polls a pending login with a growing
-pause. The fork fixes it (Lazurio/composio#3) and releases
-`@composio/cli@0.4.3-lazurio.2` from the squash of #3,
-`e52fc87e7eaf07b7d83e0b50a8dd0c392d215294`: `composio login --poll` and the browser
-wait of `composio login` check every 5 s for up to 10 minutes, `--key` about 75 s.
-Points 1 to 4 are unchanged but for the pin and the number of changes.
-
-- **The pin.** `composioBuild` names 0.4.3-lazurio.2, the installer at that same
-  commit (its `install.sh` byte for byte the one of the merge of #2, so the
-  installation behaves as before) and the four archives' SHA-256 from the release's
-  `checksums.txt`, which the downloaded archives match (read 2026-10-19).
-- **Three changes.** The build is Composio's stable 0.4.3 with three changes; the
-  constant goes once Composio's own stable CLI has all three (the poll is proposed
-  upstream nowhere yet).
-- **An Environment on 0.4.3-lazurio.1** is not the build Lazurio pins: Settings →
-  Tools says so in amber, naming 0.4.3-lazurio.2, and offers "Aktualizovat";
-  `lazurio tools update composio` installs 0.4.3-lazurio.2 in place and keeps the
-  sign-in. As point 3 has it, nothing updates it unasked.
-- **Integrace does not ask for it.** The line of addendum (b) of 2026-10-14, point 2,
-  promises disconnecting and names ("Aktualizujte Composio, ať tu můžete účty
-  odpojovat a vidět jejich jména."), and its point 4 tells agents that until the
-  update accounts cannot be disconnected. 0.4.3-lazurio.1 already does both, so
-  `composio.update` is now also false where the CLI removes without a prompt
-  (`composio.disconnect`): no line on Integrace and none for agents there; the update
-  stays in Settings → Tools.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Keep the line for 0.4.3-lazurio.1 | Everyone is pushed to the newest build; but the line and the agents' line would promise what the person already has; rejected |
-| Another line for an earlier Lazurio build ("so the sign-in is noticed at once") | True, and still pushes everyone; but a second sentence for a gain that matters only at the next sign-in, which happens in Settings → Tools, where the update is offered; not now |
-
-Verified by tests: the pinned constant and the installer's environment with the new
-tag and digests, and the update from 0.4.3-lazurio.1 (and an older build) to
-0.4.3-lazurio.2 keeping the sign-in (`tests/tools-install.test.ts`); the Tools page's
-note and "Update" for 0.4.3-lazurio.1 (`tests/tools-view.test.ts`); the route
-updating an Environment on 0.4.3-lazurio.1 (`tests/launchpad-curated.test.ts`); no
-update offered on Integrace where the CLI removes without a prompt
-(`tests/integrations-model.test.ts`), and for 0.4.3-lazurio.1 Settings → Tools
-offering it while Integrace and `lazurio integrations list` do not
-(`tests/integrations-routes.test.ts`).
-
-**Addendum 2026-10-14, asked for by the Organization Admin: "Aplikace v Composiu"
-leads to Composio's own Apps.** Lazurio's catalog (point 6) does not list every app
-Composio offers. Wispr Flow's MCP, for example, could be connected only in Composio's
-dashboard, and nothing on the page led there except the "⋯" menu of an account that
-already existed. The Admin asked for a button to Composio's Apps, put in the wireframe
-first (HumanAndMachine-ai/prototypes-lazurio#46). Until the Launchpad connects every
-app comfortably, people click through to Composio, which does it well, and see the
-result here. The reference is
-[integrations](integrations.md#composios-own-apps-aplikace-v-composiu).
-
-1. **The server builds the link.** The reading's `composio.apps` is the Apps section of
-   the Composio organization this Environment works in (addendum (2) of 2026-10-13):
-   `https://dashboard.composio.dev/<organization name>/~/connect/apps`, the name one
-   encoded path segment, and `~/org/` where the organization is not known. This is the
-   page above every app's page that "Spravovat v Composiu" opens
-   (`composioManageUrl` is `composioAppsUrl` and the toolkit). The page takes only a
-   link to Composio's dashboard.
-2. **Only where Composio's accounts count.** `apps` is set where they are listed here:
-   Composio allowed, installed, signed in, on for agents and its source read. It is
-   null otherwise, including the `organization` state, where the organization cannot
-   be told. An app connected in Composio would not show here then, and the page's
-   cards and notices already say why. So the page shows no link.
-3. **Where a person looks for a missing app.** "Aplikace v Composiu ↗" stands in the
-   page's corner beside "Jak to funguje", on every tab: a place always in view. "Aplikaci
-   tu nenajdete? Připojte ji v Composiu ↗" ends Vše, and the empty line of a search there
-   that found nothing, which is the moment the person learns the app is missing. Both
-   open a new tab of the person's own browser, as "Spravovat v Composiu" does. Below
-   768 px the corner link shows only its icon, as the Browser toggle does.
-4. **One reading on the way back.** Once one of the links was used and the page lost
-   the person (the tab hidden or the window blurred), their return reads the
-   Integrace once, as "Zkontrolovat připojení" does (`composioTrip`). This happens
-   only while the page is shown, with no polling. A link opened in the background
-   reads only once the person did leave and came back.
-5. **An app outside the catalog, named.** An account of a toolkit the catalog does not
-   know was already listed as an app of its own, but named by its slug (`wispr_flow`).
-   It is now named from the slug alone (`toolkitName`: "Wispr Flow"), with nothing
-   asked. Its card says "Z Composia, mimo katalog Lazuria." instead of repeating the
-   name, and it stands under Připojené once an account is active. *(Since F36's addendum
-   of 2026-10-16: "Z Composia.", without Lazurio's catalog.)* Its id stays the
-   toolkit, so agents find it as before. `lazurio integrations list` prints
-   `Wispr Flow (wispr_flow)` and, where `apps` is set, where the person connects an
-   app the catalog does not list.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Only "Požádat Composio o novou aplikaci" | Asks Composio to add an app; but Wispr Flow is in Composio already, only not in Lazurio's catalog; not this need |
-| Composio's dashboard Home (`/~/connect`) | One page for everything; but the person came for an app, and Apps is where apps are found and connected; rejected: Apps |
-| Every Composio toolkit in the catalog | No trip to Composio; but about 1,600 toolkits without a curated name, icon, sentence or path, against point 6; not now |
-| Read again on every focus | Simplest; but every reading may start `composio` processes (about 200 MB each) on an Environment with little memory, on every switch of tabs; rejected: only after the link was used |
-| Poll while the person is in Composio | Shows a connection the moment it is made; but reads Composio repeatedly for nothing; rejected: one reading on return |
-| The toolkit's real name from Composio | The exact name; but a network call, or the CLI's undocumented cache file, in every reading; rejected for now: the slug made readable |
-| The link also where Composio is off, signed out or its organization unknown | Lets people manage their apps anyway; but what they connect would not count here, and the link would contradict the page's notices; rejected |
-
-Verified by tests:
-- The link with the organization encoded, `~/org/` without one, without a query or
-  a fragment, and `composioManageUrl` as the app's page below it.
-- `apps` null where Composio is not allowed, not ready, or its source is
-  unavailable, unreadable, signed out or in no organization that can be told.
-- A toolkit outside the catalog named "Wispr Flow", connected, with the slug as its
-  id (`tests/integrations-model.test.ts`).
-- The Apps of the organization of the Organization's name once it is current, of the
-  person's current organization where that organization is missing and where the
-  person chooses, none where it cannot be made current or the name cannot be read,
-  and the agents' line with it or without it
-  (`tests/integrations-composio-organization.test.ts`).
-- The reading listing an account of `wispr_flow` as "Wispr Flow", connected, with
-  its `manage`, the route's `apps`, and `lazurio integrations list` naming
-  `Wispr Flow (wispr_flow)` with the line (`tests/integrations-routes.test.ts`,
-  `tests/organization-settings-surfaces.test.ts`).
-- The page taking only a link to Composio's dashboard; one reading after the person
-  left and came back, none on a second return, a background open or a return
-  without the link; the out-of-catalog app under Připojené and found by its name
-  and its toolkit, with its line, and the copy in both languages
-  (`tests/integrations-page.test.ts`).
-- The corner link beside Jak to funguje: Integrace only, a new tab, hidden and
-  without an address until the reading carries one
-  (`tests/launchpad-page-corners.test.ts`).
-- How it looks, the corner, the foot, the empty search, the new tab and the reading
-  on return: checked in a headless browser on the hosted preview (root decision
-  0178).
-
-**Addendum 2026-10-14 (b), asked for by the Organization Admin: "Odpojit" says it is
-working, and Integrace asks people to update Composio.** "Odpojit" worked, but the
-page changed only about two seconds later, with nothing in between, so people did not
-know whether it had. And Lazurio's build of Composio's CLI (addendum (3)) reached a
-person only if they found "Aktualizovat" in Settings → Tools; the Admin wants everyone
-to switch, told on Integrace "short and to the point". The reference is
-[integrations](integrations.md#lazurios-build-of-the-cli).
+Asked for by the Organization Admin, who wants everyone to switch to Lazurio's build of
+Composio's CLI (addendum (3)) and to be told so on Integrace "short and to the point".
+The reference is [integrations](integrations.md#lazurios-build-of-the-cli).
 
 1. **The row says "Odpojuji…" until a reading without the account.** OK in the
    confirmation closes it at once. The account's row is dimmed, a spinner stands
@@ -14069,9 +13521,13 @@ to switch, told on Integrace "short and to the point". The reference is
    "Aktualizujte Composio, ať tu můžete účty odpojovat a vidět jejich jména." / "Update
    Composio to disconnect accounts here and see their names.", with "Aktualizovat" /
    "Update". It says what the person gains, in no word they would have to decode
-   ("build", "CLI", a version). Elsewhere it is not shown: Composio off, not
-   installed or signed out has its own card lines and notices, and an installation
-   elsewhere on PATH is for an agent to straighten (decision 0161).
+   ("build", "CLI", a version). Elsewhere it is not shown: Composio off, not installed
+   or signed out has its own card lines and notices, and an installation elsewhere on
+   PATH is for an agent to straighten (decision 0161). Since the note of 2026-10-19 on
+   the build, `composio.update` is also false where the CLI removes without a prompt
+   (`composio.disconnect`), because such a CLI already disconnects accounts and names
+   them: no line on Integrace and none for agents there; the update stays in Settings →
+   Tools.
 3. **The click is the consent and runs the same update.** It posts
    `/api/tools/upgrade` with `{tool: "composio"}`, the route and core of "Update" in
    Settings → Tools and of `lazurio tools update composio`. From the click until the
@@ -14098,266 +13554,65 @@ to switch, told on Integrace "short and to the point". The reference is
 | Update Composio without asking, at the Launchpad's start | Everyone switches at once; but an update of the person's tool they did not ask for (decision 0161); rejected, as in addendum (3) |
 | Show the line also where Composio is signed out or off | Prepares the switch early; but the update helps no one there, and the page already asks for the sign-in or says Composio is off; rejected |
 | Compute "not the build" in the page from the version | No new field; but the page would need the tools reading and repeat the rule of Settings → Tools; rejected: the server answers `update` from the same rule |
+| Keep the line for 0.4.3-lazurio.1 | Everyone is pushed to the newest build; but the line and the agents' line would promise what the person already has; rejected |
+| Another line for an earlier Lazurio build ("so the sign-in is noticed at once") | True, and still pushes everyone; but a second sentence for a gain that matters only at the next sign-in, which happens in Settings → Tools, where the update is offered; not now |
 
-Verified by tests:
-- The row while "Odpojit" runs, after it answered, after a reading without the
-  account and after a failure, by account; a failed refresh, a stale one (re-read
-  twice, then the plain line) and one that overlaps the removal; "Odpojuji…" in
-  both languages; why a removal failed, from the
-  route's answers; the line about the update only where the reading offers it, while
-  the update runs, after a failure, its texts in both languages without technical
-  words, and only `tool-updated` as an update; a reading without `update` refused
-  (`tests/integrations-page.test.ts`).
-- `composio.update` only where Composio is allowed and ready and the update is
-  offered (`tests/integrations-model.test.ts`); true for Composio's own CLI in the
-  standard path, false for the build and where signed out, and the agents' line with
-  it and without it (`tests/integrations-routes.test.ts`,
-  `tests/organization-settings-surfaces.test.ts`); the shared rule through "Update"
-  in Settings → Tools (`tests/tools-view.test.ts`).
-- How it looks and the click paths: the pending row during a slowed removal, a
-  failed removal, the line before, during and after the update and after a failed
-  one, checked in a headless browser on the hosted preview, whose `/api/tools/upgrade`
-  the browser automation answered instead of the network (root decision 0178).
+### F42: "Aplikace v Composiu" leads to Composio's own Apps (addendum of 2026-10-14)
 
-**Addendum 2026-10-14 (c), decided by the Organization Admin: the Microsoft 365
-company app.** The catalog routed Outlook, OneDrive, SharePoint and Teams to
-Executor's curated Microsoft Graph specs behind `company-app:microsoft`, but nothing
-filled the seam: every Microsoft card said "Nastavit v Dashboardu", and companies
-connected their mail and files through ChatGPT's connectors outside the Environment.
-The Organization Admin approved the design of DEV-6626 task 685 on 2026-10-14 (a
-public client without a secret, Graph through Executor, no `Mail.Send` by default,
-Teams in phase 2, scopes fixed in the Platform, new Environments in the Environment
-browser until their callback is registered) and on the same day simplified it to
-rules that fit in one breath: "Přidat účet" is one Microsoft sign-in, and the
-account is connected and agents use it; several accounts side by side are the
-person's choice; "Odpojit" disconnects one; nothing disconnects or expires on
-Lazurio's side by itself. The setting's shape is root decision 0162's addendum of
-2026-10-14 and Lazurio Core's contract (HumanAndMachines/Lazurio#549). The reference
-is [integrations](integrations.md#the-microsoft-365-company-app).
+Asked for by the Organization Admin: Lazurio's catalog (point 6 of the decision) does
+not list every app Composio offers, and until the Launchpad connects every app
+comfortably, people click through to Composio, which does it well, and see the result
+here. The reference is
+[integrations](integrations.md#composios-own-apps-aplikace-v-composiu).
 
-1. **The setting is identifiers only.** `settings.integrations.microsoft365` is
-   `{tenant_id, client_id, apps, callbacks}`: the tenant and the client id of the
-   single-tenant app the Organization registered in its own tenant (lowercase
-   GUIDs), the catalog apps it turns on (a non-empty subset of `outlook`,
-   `one_drive`, `share_point`; Teams joins in phase 2) and the Launchpad callbacks
-   registered at Microsoft, possibly none, at most 255 (Entra registers 256, the
-   localhost one included), each exactly a work Environment's Launchpad,
-   `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`:
-   any other host would receive the authorization response. All four are required
-   and the object is closed: the Platform's copy of the tree
-   (`src/organizations/organization-settings.ts`) is Core's, with Core's
-   `settings_value_invalid`, so a `client_secret`, a password or a callback with a
-   query never passes, and an Organization adding the company app keeps its Composio
-   switch applying. A delivered answer whose `microsoft365` names a secret-like key
-   is refused whole rather than kept as `unsupported`. Each of the four leaves is a
-   report item (`integrations.microsoft365.tenant_id`, …), as Core's keys are.
-2. **One integration, applied (F45).** The Folder records the setting like every
-   other (F45 point 4). Once it took it, the Launchpad applies it to the
-   Environment's Executor: ONE OpenAPI integration `m365` and one manual OAuth client
-   `microsoft365` of the Environment with the client id and an empty secret, which
-   makes it a public client with PKCE. `apps` chooses what goes into the integration:
-   Outlook its mail and calendar, OneDrive the files, SharePoint its sites and the
-   files (walking a library's folders needs the files' drive items). Applying is
-   idempotent and never signs anybody in or touches a connection. Its four items are
-   `applied`, or `failed` with `spec-unavailable`, `spec-mismatch`, `spec-conflict`,
-   `spec-too-large`, `executor-unavailable`, `executor-refused`, `executor-failed`
-   or `integration-conflict` (another kind of integration holds `m365`), and a failed
-   item is applied again at the next question (F45 point 6).
-3. **One document from specs pinned per release.** The parts are Executor's curated
-   specs (integrations.sh), pinned by the commit of their public source
-   (`UsefulSoftwareCo/integrations`, `public/specs/microsoft-graph/*.json`) and by the
-   SHA-256 of each. The Launchpad downloads them, refuses any whose bytes differ,
-   merges their paths and components (a component several parts define identically
-   kept once, any other overlap a conflict that fails), replaces each part's own
-   security scheme (`common`, its own scopes) by one of the union of the enabled
-   parts' scopes, and gives Executor the document as a blob. All four make 13.2
-   million characters and 2,825 paths, within the 32 MiB Executor parses; a larger
-   document fails before Executor is asked. The integration's description names the
-   document's id (the merge's version and the parts' hashes), so applying again
-   downloads nothing while it matches, and other apps rebuild it in place
-   (`POST …/m365/spec`, connections kept). The auth template names the tenant and
-   the scopes: the sign-in's (`openid profile email offline_access User.Read`) and
-   each part's least privilege: `Mail.ReadWrite`, `Calendars.ReadWrite`,
-   `Files.ReadWrite.All`, `Sites.Read.All`. Never `Mail.Send` or
-   `MailboxSettings.ReadWrite`, which the curated mail spec declares; the setting
-   has no way to add them yet.
-4. **One sign-in connects every app.** Executor 1.6.10 takes a sign-in's scopes from
-   the integration's selected auth template (`resolveOAuthScopePolicy`, declared
-   scopes) and mints one connection `(owner, integration, name)` whose token pair
-   every operation of the integration uses. So "Připojit" is one Microsoft sign-in
-   that connects mail, calendar, files and sites at once. "Přidat účet" starts
-   another with `newConnection`, which gets a free name (`default`, `default2`, …):
-   several accounts stand side by side, each with its own "Odpojit", which removes
-   only that connection. Lazurio passes no `identityLabel`, so the ID token names
-   each account (its email, else its user name). "Přihlásit znovu" signs an expired
-   account in again under its own name.
-5. **Where the person signs in.** Where the setting's `callbacks` lists this
-   Launchpad's callback, the sign-in returns to it in a window of the person's own
-   browser (the addendum of 2026-10-13). Elsewhere Microsoft would show an error page
-   and never return, so the sign-in returns to Executor's callback on localhost
-   (`http://localhost:4789/api/oauth/callback`, which Entra matches against a
-   registered `http://localhost/api/oauth/callback`, ignoring the port) in the
-   Environment browser. That browser is the agents' too, and a Microsoft session left
-   there would reach Outlook on the web, which can send mail whatever the app's
-   scopes. So once such a sign-in ends (connected, failed, expired or cancelled), the
-   Launchpad clears the cookies and storage of Microsoft's sign-in origins there
-   (`login.microsoftonline.com`, `login.microsoft.com`, `login.live.com`; CDP
-   `Storage.clearDataForOrigin` over the browser's own endpoint on loopback, the
-   person's other sign-ins kept) and journals whether it could. This disconnects
-   nothing. Limits: a page of the tenant's own web apps the person opened there
-   meanwhile (`*.sharepoint.com`, Outlook on the web) keeps its own cookies until
-   they expire, and a clearing that failed is only journaled; registering the
-   Environment's callback avoids the Environment browser entirely. Never dynamic
-   client registration or a metadata document for a company app.
-6. **One card on every Environment of the Organization.** Where the setting is
-   recorded, one card "Microsoft 365" stands in place of Outlook, OneDrive and
-   SharePoint (a search for any of them, or for Microsoft, finds it) on every
-   Environment of the Organization, work, Team or Automated, like Composio: whoever
-   uses the Environment decides which accounts to connect there. Without the setting
-   the three cards stay as they were, with Composio where it is allowed; accounts
-   left from before the setting went keep the card, so "Odpojit" still reaches
-   them. A personal
-   Environment and the person's own computer have no company app (root decision 0194
-   point 5). Existing Composio accounts of those apps stay listed under their
-   toolkits.
-7. **Nothing disconnects by itself.** Lazurio removes a Microsoft account only on
-   "Odpojit". Handing an Environment over means that whoever hands it over, or
-   receives it, disconnects there the accounts that should no longer be used; turning
-   the setting off or removing an app stops offering the card but disconnects
-   nothing. The company's off switch is Entra's: blocking the account, revoking its
-   sessions (its refresh then fails, and Executor shows the account expired),
-   disabling the app or removing its consent.
-8. **What the company app allows.** Delegated scopes reach only what the signed-in
-   person reaches, but within it: `Mail.ReadWrite` reads, drafts, moves and deletes
-   mail (no sending); `Calendars.ReadWrite` creates, changes and cancels events, which
-   sends invitations and cancellations to attendees; `Files.ReadWrite.All` reads,
-   writes and deletes files and creates sharing links; `Sites.Read.All` reads sites
-   and lists. Executor holds writes and deletions for the agent's approval
-   (`waiting_for_interaction`), which the Folder lets agents give only for a Draft
-   or an approved Publication; that is a rule agents follow, not a technical
-   barrier. Content an agent reads goes, like everything an agent reads, to the AI
-   model provider of its harness.
-9. **The Folder (`base-instructions-53`).** The chapter Integrace says how the IT
-   consent of a company app works (the Admin's consent once for everyone; an
-   `AADSTS65001` or `AADSTS90094` means a missing consent, which the Admin adds), and
-   on an Organization's Environment how agents use the one Integrace `m365`: several
-   accounts may stand side by side, so they ask the person which one where it is not
-   clear; mail only as a plain-text draft read back with its `webLink`, never `send`
-   or `sendMail` without the person's Publication instruction; a calendar event with
-   attendees a Publication; folders walked by item id with every page of
-   `@odata.nextLink` read; uploads beside the original with
-   `conflictBehavior=fail`.
-10. **When Microsoft wants MFA the sign-in did not do (addendum of 2026-10-22,
-   #596).** Microsoft decides per sign-in, by the risk of the address, whether it
-   asks for MFA, and evaluates the code's redemption separately. Verified on the
-   reference Organization's test tenant (security defaults, no Conditional Access):
-   - a sign-in in the person's own browser at home skipped MFA;
-   - Executor redeeming the code from one data centre's address then got AADSTS50076
-     ("you moved to a new location, you must use multi-factor authentication"),
-     while another data centre's address got the token;
-   - neither `amr_values` (refused: AADSTS901002) nor `prompt=login` makes Microsoft
-     ask;
-   - Executor 1.6.10 keeps no claims challenge, only the text of its failure.
-
-   So where Executor's failure names AADSTS50076, 50074, 50079 or 50072, the
-   company app's sign-in ends as `mfa-required` and is journaled with that reason.
-   On a sign-in that ran in the person's own browser of a Remote Environment, the
-   return page and the card say that Microsoft wants multi-factor authentication
-   and guides the person through it in the Environment browser, or first through
-   setting up a verification method (50079 and 50072 mean a method to register
-   first, so the copy never promises a code), and the card offers
-   "Přihlásit v prohlížeči Prostředí". That button starts a new sign-in in the
-   Environment browser, which returns to Executor's callback on localhost even
-   where the Launchpad's callback is registered (`POST /api/integrations/connect`
-   with `browser: "environment"`).
-
-   There the sign-in comes from the address the code is redeemed at, so Microsoft
-   asks for the MFA step (or the registration of a method) in that browser, and the
-   code carries the completed MFA. It
-   was verified on the test tenant in two parts: the Environment browser's sign-in
-   asked for the code, and a code with MFA done redeemed from that address. Its
-   Microsoft session is cleared afterwards as in point 5. A refusal there, or on an
-   Environment without that browser, is only said.
+1. **The server builds the link.** The reading's `composio.apps` is the Apps section of
+   the Composio organization this Environment works in (addendum (2) of 2026-10-13):
+   `https://dashboard.composio.dev/<organization name>/~/connect/apps`, the name one
+   encoded path segment, and `~/org/` where the organization is not known. This is the
+   page above every app's page that "Spravovat v Composiu" opens
+   (`composioManageUrl` is `composioAppsUrl` and the toolkit). The page takes only a
+   link to Composio's dashboard.
+2. **Only where Composio's accounts count.** `apps` is set where they are listed here:
+   Composio allowed, installed, signed in, on for agents and its source read. It is
+   null otherwise, including the `organization` state, where the organization cannot
+   be told. An app connected in Composio would not show here then, and the page's
+   cards and notices already say why. So the page shows no link.
+3. **Where a person looks for a missing app.** "Aplikace v Composiu ↗" stands in the
+   page's corner beside "Jak to funguje", on every tab: a place always in view. "Aplikaci
+   tu nenajdete? Připojte ji v Composiu ↗" ends Vše, and the empty line of a search there
+   that found nothing, which is the moment the person learns the app is missing. Both
+   open a new tab of the person's own browser, as "Spravovat v Composiu" does. Below
+   768 px the corner link shows only its icon, as the Browser toggle does.
+4. **One reading on the way back.** Once one of the links was used and the page lost
+   the person (the tab hidden or the window blurred), their return reads the
+   Integrace once, as "Zkontrolovat připojení" does (`composioTrip`). This happens
+   only while the page is shown, with no polling. A link opened in the background
+   reads only once the person did leave and came back.
+5. **An app outside the catalog, named.** An account of a toolkit the catalog does not
+   know was already listed as an app of its own, but named by its slug (`wispr_flow`).
+   It is now named from the slug alone (`toolkitName`: "Wispr Flow"), with nothing
+   asked. Its card says "Z Composia." (since F36's addendum of 2026-10-16; before it "Z
+   Composia, mimo katalog Lazuria.") instead of repeating the name, and it stands under
+   Připojené once an account is active. Its id stays the toolkit, so agents find it as
+   before. `lazurio integrations list` prints `Wispr Flow (wispr_flow)` and, where
+   `apps` is set, where the person connects an app the catalog does not list.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| A confidential client with a secret in a vault (0162's first wording) | Microsoft's documented server pattern; but a secret per Environment or Organization to store, distribute and rotate (at most 24 months), and 0198 point 8 is not decided; rejected by the Admin: a public client, the fallback if test V1 on a real tenant fails |
-| One integration per spec, sign-ins chained per card (the first revision of this PR) | Each spec as integrations.sh ships it; but two or more sign-ins per account, identities to keep consistent across them, a files connection shared between cards; rejected by the Admin as too complex: one integration, one sign-in |
-| The spec by its commit-pinned address, fetched by Executor | No download in the Launchpad; but one address per integration, which one merged document cannot have, and nothing checks the bytes; replaced: the Launchpad downloads, checks the SHA-256 and gives the merged blob |
-| Live from integrations.sh | Always current; but a change there widens the tools silently; rejected |
-| Disconnect on reassignment, fail closed until it did (the second revision of this PR) | Protects against a previous person's mailbox; but a mechanism the person cannot see or explain, which blocks sign-ins when it cannot read the handover; rejected by the Admin: "Odpojit" is the only disconnect, Entra the off switch |
-| Offer the company app only on one person's work Environment | One person's mailbox never on a shared Environment; but a rule beside Composio's that people would have to learn; rejected by the Admin: offered like Composio, whoever uses the Environment decides |
-| Scopes narrowable in the setting | The Organization picks `Mail.Send`; rejected for now (Q5): fixed per release, a later setting field may add sending |
-| Keep the three cards beside the company app | No change of the page; but three "Připojit" for one sign-in; rejected: one card |
-| Dynamic registration or a wildcard callback | No list of callbacks; but Entra offers no registration and discourages wildcards; rejected (design 4.5) |
-| An isolated browser context for the Environment-browser sign-in | Nothing left behind at all; but the Environment browser offers no such context to the Launchpad; the sign-in origins are cleared instead |
-| Force MFA in the authorize request, or restart with Microsoft's claims challenge (#596) | One sign-in in the person's own browser; but Entra refuses `amr_values`, `prompt=login` does not ask, and Executor 1.6.10 drops the token error's `claims`; the Environment browser instead, where Microsoft's own location rule asks |
+| Only "Požádat Composio o novou aplikaci" | Asks Composio to add an app; but Wispr Flow is in Composio already, only not in Lazurio's catalog; not this need |
+| Composio's dashboard Home (`/~/connect`) | One page for everything; but the person came for an app, and Apps is where apps are found and connected; rejected: Apps |
+| Every Composio toolkit in the catalog | No trip to Composio; but about 1,600 toolkits without a curated name, icon, sentence or path, against point 6; not now |
+| Read again on every focus | Simplest; but every reading may start `composio` processes (about 200 MB each) on an Environment with little memory, on every switch of tabs; rejected: only after the link was used |
+| Poll while the person is in Composio | Shows a connection the moment it is made; but reads Composio repeatedly for nothing; rejected: one reading on return |
+| The toolkit's real name from Composio | The exact name; but a network call, or the CLI's undocumented cache file, in every reading; rejected for now: the slug made readable |
+| The link also where Composio is off, signed out or its organization unknown | Lets people manage their apps anyway; but what they connect would not count here, and the link would contradict the page's notices; rejected |
 
-Verified by tests:
-- The closed tree as Core's: the setting beside Composio valid and its four keys
-  governed, no callback valid, and a `client_secret`, a non-GUID or uppercase id, a
-  callback with a query, http, a port, an uppercase host, another path or a host
-  that is not a Launchpad's under `lazurio.io` (`attacker.example`,
-  `launchpad.m.org.lazurio.io.attacker.example`), 256 callbacks, Teams, an app twice,
-  no app and a missing field refused with Core's codes and pointers
-  (`tests/organization-settings.test.ts`); the delivered setting beside Composio with
-  an unknown field kept apart, and a secret-like key, nested too, and a non-GUID id
-  refusing the answer (`tests/organization-settings-relay.test.ts`).
-- Applying: recorded in the Folder, then Executor's outcome as its four items, a
-  failure and a thrown apply `failed`, lifting it without asking Executor, and a
-  Folder that refuses never reaching Executor
-  (`tests/organization-settings-apply.test.ts`).
-- The document and Executor: the apps choosing the parts and the union of the
-  scopes, never sending; the parts merged with a shared component once and one
-  scheme of the union, never `common`; a conflicting path or component, an invalid
-  part and a document over the limit failing; a part whose bytes differ from its
-  SHA-256, or that cannot be downloaded, refused; one integration from the blob with
-  the tenant's template and one public client, nothing downloaded or written the
-  second time; other apps rebuilt in place, another tenant replacing the template and
-  the client, an account kept; a squatter refused, a mismatching part never reaching
-  Executor, and Executor down said; the four pinned files, where a maintainer has
-  them (`LAZURIO_M365_SPECS`), matching their hashes and merging to 13.2 million
-  characters (`tests/integrations-microsoft365.test.ts`).
-- The card and the sign-in: one card in place of three on a work, a Team and an
-  Automated Environment, Teams unchanged; the three cards without the setting,
-  Composio where allowed, none on a personal Environment; one sign-in at the tenant
-  with the client id, the callback and every scope, the manual client, no label,
-  `newConnection`, one return and the account connected and named by the ID token;
-  two accounts side by side and "Odpojit" removing only one; the Environment browser
-  without a registered callback, its Microsoft session cleared after a connected and
-  after a failed sign-in, origin by origin and only where there is a browser; an
-  expired account signed in again under its name; Executor down; a code Microsoft
-  refuses for MFA ending `mfa-required` with the return page saying so, the sign-in
-  again in the Environment browser returning to Executor though the Launchpad's
-  callback is registered, a refusal there only said, any other `browser` refused
-  (`tests/integrations-microsoft365.test.ts`); the card found by Outlook, OneDrive,
-  SharePoint and Microsoft, "Připojit" then "Přidat účet" with "Odpojit" on the
-  account (`tests/integrations-page.test.ts`).
-- How it looks after an MFA refusal: the return page's words, the card's warning
-  with "Přihlásit v prohlížeči Prostředí", and the Environment browser opening on
-  it, checked in a headless browser on the hosted preview with a stand-in Microsoft
-  (2026-10-22).
-- How it looks: one card, one sign-in at a stand-in for Microsoft, two accounts and
-  "Odpojit", checked in a headless browser on the hosted preview (root decision
-  0178).
+### F42: right after Composio's sign-in, "Připojit" connects (note of 2026-10-19)
 
-Not in this addendum: verification on a real tenant (design V1 to V6; V1 decides
-public against confidential client), the Dashboard's editor and drift view of the
-setting, Teams, Google Workspace's company app, sending mail, and company apps on the
-person's own computer.
-
-*Note of 2026-10-19, after the Organization Admin's onboarding of a work Environment
-(plan DEV-6626): right after Composio's sign-in, "Připojit" connects.* On Apps →
-Integrace, "Připojit" on a Composio app (Gmail) sent the person to Settings → Tools,
-where nothing opened, until the page was reloaded. The sign-in switches Composio's
-"Používají agenti" on (Matěj 2026-10-04), but only after the reading the sign-in
-caused, and that reading also read the Integrace; Composio counts only installed,
-signed in and on for agents (the reading's `composioReady`), so every Composio card kept
-asking for its sign-in. Nothing read the Integrace again: the page compared only the
-tools' sign-ins, the Launchpad kept its reading for a minute after
-`/api/tools/update` (so a connect was refused as `composio-signed-out` too), and
-Integrace read only on its first visit. Points 3 and 5 are unchanged; this note says
-when the reading is read again and what a card says meanwhile.
+After the Organization Admin's onboarding of a work Environment. The sign-in switches
+Composio's "Používají agenti" on (Matěj 2026-10-04), and Composio counts only installed,
+signed in and on for agents (the reading's `composioReady`). Points 3 and 5 are
+unchanged; this note says when the reading is read again and what a card says meanwhile.
 
 - **Read again after the change.** The Launchpad drops its reading after a recorded
   change of the tools (`/api/tools/update`) and after a tool's sign-in that ends
@@ -14389,27 +13644,243 @@ when the reading is read again and what a card says meanwhile.
 | Switch "Používají agenti" on from the card | One click fewer; but a change of the Folder's tools from another page, against the person's own switch; rejected: the card says so and opens Settings → Tools |
 | Keep "off" inside `unavailable` and decide on the page from the tools' reading | No new state; but agents read only the reading, and the page would read two sources for one fact; rejected |
 
-Verified by tests: a switch-on and a completed sign-in making the next reading
-current without a refresh, a connect then starting (`authorize`) and a really
-signed-out Composio still refused, the reading's `off` and its card, the key
-that reads the Integrace again, and a failed, invalid or superseded tools read
-keeping the person on Integrace while a really signed-out Composio still opens its
-sign-in (`composioSignIn`; `tests/integrations-composio-ready.test.ts`, red on
-main). In a headless browser on the preview with `composio-signed-out`, in Czech and
-English: on main, after the sign-in Gmail's "Připojit" landed on Settings → Tools; now
-it stays on Integrace with its form, a card read before the sign-in connects after a
-live check, and a Composio switched off says so on its cards.
+### F42: one Composio organization of the person's own for each Organization (addendum (2) of 2026-10-13)
 
-**Addendum 2026-10-26, reported by the Operator: a personal Environment works in the
-account's default Composio organization.** On his personal Environment the Operator
-found the apps of a work organization where his personal ones belong. Composio's browser
-sign-in lands in the organization open in Composio's dashboard, and that is often an
-Organization's one, since the person creates those there (point 5 of addendum (2) of
-2026-10-13); the Launchpad then left a personal Environment's organization to the
-person, because the CLI did not say which organization is the default (point 7). Root
-decision 0162 says the personal Environment uses the account's default organization
-(its addendum of 2026-10-13, point 2), and point 7 named the missing step: the CLI
-printing when each organization was created.
+The Organization Admin decided the model: each person has one Composio account, signed
+in with GitHub; in it one organization of their own for each Lazurio Organization, named
+as the Organization is and with nobody else in it; the personal Environment uses the
+account's default organization. The Launchpad links them strictly by name, helps create
+a missing one and opens "Spravovat v Composiu" in the right one. A shared Composio
+organization with invited members, keys and sharing is not used: the Organization tried
+that model with a password manager, and it does not work. The reference is
+[integrations](integrations.md#the-composio-organization-of-an-environment).
+
+1. **The Organization's name is the rule.** An Environment whose Machine binding names
+   an owning Organization works in the Composio organization of that Organization's
+   display name, matched by its letters and digits alone, whatever the case, the spaces,
+   the diacritics, the punctuation and underscores ("Human and Machine" is
+   `humanandmachine`; the addition of 2026-10-17, evening, below). No setting holds the
+   name: the Organization's own name is it. Where an Organization owns the Environment
+   but its name cannot be read (its root is missing from the Folder, its manifest
+   unreadable), the rule is `unverified`: never taken for the person's choice and never
+   guessed (Pablo's review of #372). A personal Environment works in the account's
+   default organization (the addendum of 2026-10-26); a computer works in the
+   organization the person chose. The owning Organization is the one Organization
+   settings select (F45): `selectCatalogOrganization` with the binding's
+   `owner.organization`, the manifest slug compared case-insensitively as GitHub
+   compares slugs, else the directory name. The handover names the owner in lower case
+   (`example`) while a manifest keeps its capitals (`Example`); rc.65 compared them
+   exactly and so left every Environment whose Organization's slug has capitals
+   `unverified`, with nothing of Composio counted there. A GitHub login alone selects
+   nothing, so Composio never counts where the Organization's settings, which say
+   whether Composio is allowed, are not read (Pablo's review of #398). Missing or
+   ambiguous is `unverified`.
+2. **The Launchpad brings it current.** The reading, and the sign-in dialog of
+   Settings → Tools after a sign-in, make the organization of that name current
+   with the CLI's `orgs switch` where another one is, so that agents using
+   Composio work in it too. Every link and every removal through Composio asks
+   it live first, never the page's reading, which may be a minute old while the
+   CLI's choice changed (Pablo's review of #372). The switch is journaled as
+   `composio-organization` with its outcome, nothing else; `lazurio
+   integrations list` writes that line on stderr. Where the person chooses,
+   nothing is read or changed.
+3. **A missing organization is said, and nothing breaks.** The Operator decided on
+   2026-10-13 that people who already connect through Composio must not connect anything
+   again (root decision 0162, addendum of 2026-10-09). So where the account has no
+   organization of that name, or more than one (none is guessed), Composio works in the
+   person's current organization: its accounts count, and links and removals go there.
+   Apps → Integrace says what to do, with a link to Composio's dashboard, and `lazurio
+   integrations list` tells agents. Once the person creates it, or keeps only one, the
+   next reading makes it current.
+4. **Nothing of Composio counts where its organization cannot be told.** The
+   rule is `unverified`, or the organization of the name exists but could not
+   be made current (`elsewhere`). Then the Composio source reads
+   `organization`: none of its accounts is listed, since they may be another
+   organization's, and a link or a removal is refused (`composio-organization`)
+   with nothing written. The page and agents say why.
+5. **Created in Composio's dashboard, found by name.** Neither Composio's CLI nor its
+   documented API creates an organization (the API lists them only), so the person
+   creates it in the dashboard and "Zkontrolovat připojení" finds it by name; the
+   sign-in dialog reads again by itself ("Zkontrolovat znovu" is gone, the note of
+   2026-10-17 below).
+6. **The figure.** There is none: it was removed from the dialog and from Apps →
+   Integrace on 2026-10-17 ("No figure" in the note of that day below).
+7. **The default organization.** On a personal Environment it is the oldest one, by the
+   rule of the addendum of 2026-10-26; the sign-in dialog does not advise one (the note
+   of 2026-10-17 below).
+
+**The sign-in dialog asks only for what the person still has to do (note of 2026-10-17,
+asked for by the Organization Admin after walking through the onboarding of a work
+Environment; root decision 0162, addendum of 2026-10-17,
+HumanAndMachines/Lazurio#564).** Points 3 and 4 are unchanged; this note amends how
+points 5 and 6 reach the person.
+
+- **One step, one button.** Composio's dialog draws no steps. Where the account has no
+  organization of the Organization's name, it says "Ještě jeden krok v Composiu" and one
+  line, "Založte v Composiu organizaci s tímto jménem.", the name the person creates
+  (the addition of the same evening, below) in a read-only box with "Kopírovat", and a
+  drawing of Composio's dashboard (DOM and CSS, the design system's guide pattern). The
+  drawing has five places, numbered in `--lz-blue-500`, and the cursor "Vy" goes through
+  them: the "FOR YOU" chip at the top of the sidebar; the card at the bottom left, which
+  is the person's own (their name and current organization); the menu that card opens,
+  whose top row, "Organization", opens the list; "Create Org" in that list; and
+  Composio's page `/create-workspace`, drawn light, which fades in as the dashboard
+  slides away, where the name is typed into the field and the cursor clicks "Create
+  organization". The dialog's name box is numbered 5, as the field the name belongs in,
+  and the loop is 16.5 s. Under `prefers-reduced-motion` the menu and the list stand
+  open, with "Create Org" ringed: the page itself says what to do, and the dialog's own
+  name box gives the name, while the path to "Create Org" is what the person could not
+  find alone. Composio's labels are drawn in English as its dashboard writes them, from
+  one constants block (`composioScreen`) matched to the Organization Admin's screenshots
+  of 2026-10-17; no placeholder is left. The drawn organizations are fictional. One
+  primary button, "Otevřít Composio", opens the dashboard's root in the person's own
+  tab: the drawing teaches the path inside it, and no deeper address
+  (`/create-workspace`) could be verified signed in. Two of the name: one sentence,
+  rename the extra one, and the same button. The organization not made current, the
+  Organization's name or the organizations unreadable, or no organization current (an
+  empty list, or none marked current): one sentence each, and the dialog keeps reading;
+  it is never "connected" without an organization current. `unverified` keeps its
+  refusal.
+- **Found by itself.** "Zkontrolovat znovu" is gone: while the person works in
+  Composio, the dialog reads `/api/tools/composio/organizations` again, first
+  after 4 seconds and then each time half as long again, at most every 30
+  seconds; not while the page is hidden, at once when it shows again, never once
+  connected or closed. Each reading is the one point 2 describes, so the
+  organization becomes current as soon as it exists, and a quiet line says "Až ji
+  založíte, Lazurio bude pokračovat samo." Nothing blocks meanwhile: Composio works in the
+  person's current organization and agents keep their notice (point 3).
+- **Done.** "Composio je připojené", with the account and the organization current
+  after that reading (the line used to name the organization the sign-in named,
+  before the switch), and one primary button, "Vybrat aplikace", to Apps →
+  Integrace. Where the person chooses among several organizations, one native
+  select "Organizace v Composiu" stands under it, without the advice.
+- **No figure.** The figure of point 6 is removed from the dialog and from Apps →
+  Integrace, and no text replaces it: the model is explained in the documentation
+  ([integrations](integrations.md#the-composio-organization-of-an-environment)).
+  Apps → Integrace keeps its one line and "Otevřít Composio".
+
+**The name Composio accepts (addition of 2026-10-17, evening, after the Organization
+Admin's screenshot of Composio's create screen).** "Create Org" opens a page of its own,
+`/create-workspace`: a card under the heading "Composio", "Create Organization", "Set up
+a new workspace for your team", the field "Organization name" with the placeholder
+`my_organization`, the hint "Must start with a letter. Only letters, numbers, and
+underscores allowed.", a full-width "Create organization" and "← Back". Composio so
+refuses a name written as the Organization's is ("Lazurio Example Organization").
+
+- **The name the person creates** is the Organization's display name as Composio
+  accepts it (`composioOrganizationName`): its words without diacritics, each with
+  only its letters and digits, joined in CamelCase with its other capitals kept
+  ("Lazurio Example Organization" is `LazurioExampleOrganization`, "Rozjedeme.ai"
+  `RozjedemeAi`, "Šťastná Firma" `StastnaFirma`), with `Org` before a name that
+  would not start with a letter ("3M Česko" is `Org3MCesko`). The dialog shows it
+  in the name box with "Kopírovat", types it in the drawing and names it in its
+  two-of-the-name and not-switched sentences; Apps → Integrace and the agents'
+  text name the organization so too, the Organization by its own name.
+- **The rule compares letters and digits alone** (`organizationKey`): diacritics, case,
+  spaces, punctuation and underscores do not count, so every name Composio allows for
+  the Organization matches it (`LazurioExampleOrganization`,
+  `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
+  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
+  keep matching. Punctuation does not count, because no organization in Composio can
+  hold it. A name that had to start with `Org` is also compared in that form, and the
+  two forms together are two of the name. A display name with no letter or digit
+  Composio could write is `unverified`, as an unreadable one is.
+
+**The pages follow the verdict (note of 2026-10-19, after the end-to-end test as Bob,
+the Owner of the public reference Organization LazurioExampleOrganization, in his Work
+Environment).** Points 1 to 7 and the notes above are unchanged; this note amends how
+the pages follow the verdict. The reference is
+[integrations](integrations.md#the-composio-organization-of-an-environment).
+
+- **No stale verdict.** The dialog said "Composio je připojené", and "Vybrat
+  aplikace" opened Apps → Integrace, which still said the organization was
+  missing: the page kept the reading it made when the sign-in ended, and the
+  Launchpad keeps a reading for a minute. An answer of the organizations' reading
+  that finds the organization or makes it current, and a person's choice of
+  organization, now drop the Launchpad's reading; the page reads the Integrace
+  again when a tool's sign-in changes, Composio's account and organization
+  included.
+- **Integrace waits as the dialog does.** Its line asked to click "Zkontrolovat
+  připojení", an unlabelled icon. Where the organization is missing or there
+  twice, the page now reads the organizations' verdict again while it is shown,
+  with the dialog's own pace (after 4 s, then half as long again, at most every
+  30 s, not while hidden, at once when shown again), reads the Integrace once the
+  verdict changed, and its line ends with the dialog's waiting line ("Až ji
+  založíte, Lazurio bude pokračovat samo."). The lines of an organization that
+  could not be made current, and of an unreadable name, keep naming the check.
+- **Začínáme agrees.** Its Composio row said "Připojeno" from the sign-in alone.
+  It now reads the same verdict when it is shown; signed in but not in the
+  organization of the Organization's name (missing, twice, not made current, or
+  the name unreadable), the row says "Nedokončeno" with "Dokončit", which opens
+  the dialog at the step left in Composio. An answer counts only for the sign-in
+  it was read with, and when the sign-in changes while a read runs, Začínáme
+  reads again for the new one (`createComposioOrganizationReader`). Nástroje
+  keeps "Připojeno jako …": the sign-in itself is done.
+- **Composio stores the name in lower case** ("Will be created as
+  lazurioexampleorganization"). The match already ignores case; the dialog keeps
+  offering the readable CamelCase form. Nothing else changes.
+- **Beside F42.** An account of an app connected through its own tool (GitHub
+  through gh) is spare too, "Navíc přes Composio, nepoužívá se"; the rule exempted
+  the tool path, which no decision asked for. A sign-out in Nástroje says what
+  happened without the tool's id ("Odpojeno v tomto Prostředí. …"), for every
+  tool; it still asks nothing first, as no action in Nástroje does.
+- **The wait after "Authorize".** The dialog waited 60 to 70 s after "Authorize" because
+  Composio's own CLI polls the pending login with a growing interval (`login --poll`:
+  the larger of 5 s and 0.3 s doubling per attempt, so checks at about 0, 5, 10, 15, 20,
+  25, 35, 54, 92 and 169 s); Lazurio's build no longer does from `0.4.3-lazurio.2` on
+  (addendum (3), point 1). The Launchpad asks its session every 2 s.
+
+**In a Team Environment Composio is signed in with the Team's Composio account, and the
+copy says so (note of 2026-10-19, decided by Matěj after the end-to-end test of that
+day; root decision 0162, addendum of 2026-10-17).** Composio stays available in Team
+Environments (the tools reading's `sharedEnvironment: true`, the shell document's kind
+`team`). There it is signed in with the Team's Composio account, not anyone's personal
+one: an Environment of the same Organization with other credentials signs in with a
+separate Composio account, as the root addendum of 2026-10-17 has it. In that account,
+too, the Composio organization carries the Organization's name; points 1 to 7 are
+unchanged.
+
+- **The copy, in Team Environments only.** Settings → Tools, from the reading's
+  `sharedEnvironment`: the Composio row says "Snadná cesta k mnoha aplikacím přes
+  Composio, s týmovým účtem Composia. Aplikace připojíte v Apps → Integrace.", and the
+  sign-in dialog beside "Otevřít Composio" "Přihlaste se do Composia v prohlížeči
+  týmovým účtem Composia, ne osobním." Apps → Integrace, from the shell document's
+  kind as the catalog's and the theme's Team copy: where the Team's account has no
+  organization of the Organization's name or more than one, the notice, and the same
+  line on a refused link or removal, says "V týmovém účtu Composia…" instead of "Ve
+  vašem účtu Composia…" and "ve vaší vlastní organizaci". Integrace's "?" plays its
+  own `integrations-composio-team`: "Composio přihlásíte týmovým účtem", "Ne osobním
+  účtem nikoho z Teamu", and the step on the agents without the line on a Personal
+  Environment, which the Team's account does not have. Personal, work and Automated
+  Environments and a computer keep their copy.
+- **Nothing else.** No setting and no check of which account is signed in: a Team's
+  account is an ordinary Composio account. The Folder keeps its text, since its
+  warning for a shared Environment already asks agents for a team account in
+  Composio too. The lines that name the organizations of the account signed in here
+  as "vaše" (the dialog reading them, a switch that failed, a disconnect) stay.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| One shared Composio organization of the Organization, with its members | One place for the Organization's connections; but invited members, shared keys and one person's sign-ins in common, the model the Organization found not to work; rejected by the Admin |
+| The name as a setting of the Organization | Free to differ from the Organization's name; but one more value to keep and to drift; rejected: the Organization's own name |
+| The name exactly as written | No ambiguity in the match; but people write a name differently; rejected by the Admin |
+| Switch only when the person confirms | Nothing changes behind the person; but agents work in the wrong organization until then; rejected: the Launchpad brings it current, and only to the organization of the Organization's name |
+| Block Composio until the organization exists | The strictest separation; but people who already connect through Composio would lose their connections on work Environments and connect again; rejected by the Operator on 2026-10-13: a notice, nothing breaks |
+| Take an unreadable Organization's name for the person's choice | Composio keeps working on a broken Folder; but then any organization the CLI has selected takes links, unnoticed; rejected (Pablo's review of #372): `unverified`, nothing written |
+| The default organization by a name ending in `_workspace` | Automatic on a personal Environment; but a guess about Composio's naming; rejected; since the addendum of 2026-10-26 the oldest organization is the default |
+| Create the organization from the Launchpad | One click; but Composio's API and CLI cannot create or rename an organization (only its dashboard can, under the person's own sign-in); still not possible |
+| Link to `/create-workspace` | One step shorter; but the route could not be verified signed in, and a wrong deep link strands the person; the dashboard's root with the drawn path instead |
+| Keep "Zkontrolovat znovu" beside the reading | A way to hurry it; but a second action, and the reading at the page's return finds it at once; rejected |
+| Keep the figure, folded | The model at hand; but it explains how it works instead of showing what to do; rejected: the documentation |
+| Hide Composio in Team Environments | Nothing to explain; but the Team loses the easy way to many apps; rejected by Matěj: Composio stays, with the Team's account |
+| One sentence for every kind ("the account signed in here") | One text to keep; but a personal or work Environment loses the plain "your own account"; rejected: only Team Environments change |
+
+### F42: a personal Environment works in the account's default Composio organization (addendum of 2026-10-26)
+
+Reported by the Operator. Root decision 0162 says the personal Environment uses the
+account's default organization (its addendum of 2026-10-13, point 2), and point 7 of
+addendum (2) named the missing step: the CLI printing when each organization was
+created.
 
 1. **The default organization is the oldest.** Composio marks none as the default and
    lists the newest first; the one it made at the sign-up is the account's oldest.
@@ -14434,55 +13905,23 @@ printing when each organization was created.
    Composio counts, as in point 4.
 4. **Unchanged:** an Organization's Environment and a Team Environment (the rule of the
    Organization's name), and a computer, where the person chooses.
-5. **The pin moves to `0.4.3-lazurio.3`.** `composioBuild` names it, the installer at the
-   release's own commit `5bcde7de8dc78681e8d44262fcf134afab19e091` (the squash of
-   Lazurio/composio#4; its `install.sh` byte for byte the one of `0.4.3-lazurio.2`) and
-   the four archives' SHA-256 as the release's `checksums.txt` lists them and the
-   downloaded archives hash (read 2026-10-26). An Environment with `0.4.3-lazurio.2`
-   keeps the person's choice until the person updates Composio in Settings → Tools,
-   which then says that it is not the build Lazurio uses, as with every pin (note of
-   2026-10-19). The release ran its own installation check on Linux and macOS; its
-   macOS arm64 build, run in an isolated home with a copy of one real account's
-   sign-in, printed each organization's `created_at` and the default one as the oldest.
+5. **The pin is `0.4.3-lazurio.3`** (addendum (3), point 1). An Environment with
+   `0.4.3-lazurio.2` keeps the person's choice until the person updates Composio in
+   Settings → Tools, which then says that it is not the build Lazurio uses, as with
+   every pin (the note of 2026-10-19 on the build).
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| The default organization by a name ending in `_workspace` | No CLI change; but a guess about Composio's naming; rejected as in addendum (2) |
 | The default organization as the last one `orgs list` prints | No CLI change; but Composio documents no order; rejected |
 | Remember the person's choice for the Environment | Survives a new sign-in; but the first sign-in still lands in the open organization, and root decision 0162 names the default one; rejected |
 | Read the dates from Composio's API in the Launchpad | No CLI release; but a second way to Composio with the person's key beside the one CLI (root decision 0162, addendum of 2026-10-08, point 4); rejected |
 
-Verified by tests: the dates kept as `createdAt` where they are dates and left out
-otherwise (`tests/tools-login.test.ts`); the oldest organization as the default, and
-`chosen` without a date for each, between two equally old, without any and on a full
-page of 50; the rule
-`default` on a personal Environment and `chosen` on a computer; on a personal
-Environment the sign-in dialog and the Integrace reading making the default
-organization current after a sign-in that landed in another one, the dialog with
-nothing to choose, an organization made current behind the reading switched back and
-a link going to the default organization, switched back first; a default organization
-that cannot be made current with no account listed, a link refused, and the page and
-`lazurio integrations list` naming it as Composio does; a CLI without dates leaving
-the choice to the person as before (`tests/integrations-composio-organization.test.ts`);
-Začínáme's Composio step done only where the default organization is current
-(`tests/first-run.test.ts`).
+### F42: an app that could not be verified is unknown, never "not connected" (addendum of 2026-10-27)
 
-**Addendum 2026-10-27, reported by the Operator: an app that could not be verified is
-unknown, never "not connected".** On two Remote Environments of a client
-Organization, `lazurio integrations list --json` answered `"connected": false,
-"accounts": []` for every Composio app while Composio's organization could not be
-verified (`sources.composio` `organization`, `composio.organization` `{name: null,
-state: "unverified"}`); seven minutes later the same Environment read Outlook
-connected, with one working and one expired account. Agents trusted the first
-reading, told the person that Outlook was not connected and took another way. Each of
-the three such readings in October came 6 to 11 seconds after the agent had started
-`lazurio update` in the background, as the Folder's rules ask at the beginning of
-work; about twenty other readings near an update were right. The update
-fast-forwards the Organization's root while the rule of the Composio organization
-reads it for the Organization's name (addendum (2) of 2026-10-13), and a reading in
-the middle of that write found no owner. Point 5 already said that a source that is
+Reported by the Operator. Point 5 of the decision already said that a source that is
 down is never "nothing connected"; the app's own `connected` said it anyway. The
-reference is [integrations](integrations.md#the-reading-get-apiintegrations-and-lazurio-integrations-list).
+reference is
+[integrations](integrations.md#the-reading-get-apiintegrations-and-lazurio-integrations-list).
 
 1. **Unknown is not false.** An app's `connected` is `false` only where every source
    that could connect it here was read; where one was not, it is `null` and `unknown`
@@ -14540,31 +13979,274 @@ reference is [integrations](integrations.md#the-reading-get-apiintegrations-and-
 | Unknown also where Composio is not installed, signed out or off | One rule for every non-`ok` source; but those are states of this Environment the card turns into a step (install, sign in, switch on), not readings that failed; rejected |
 | Let agents use an unverified Composio | The operation may work at once; but the CLI may then act in another Organization's Composio organization, the boundary the review of #372 kept; rejected |
 
-Verified by tests: the reading of 10:31 and of 10:38 as the model reads them,
-unknown by each reason and in the agents' order, a connected app kept connected, a
-settled state never unknown, the CLI's text, the page's card, tab, empty Připojené
-and its refusal of an unknown without a known reason, the Folder's rule in both
-languages, a catalog reading that throws once read again with the account connected,
-the owner's manifest half written until the wait read again, one that never settles
-unknown and nothing switched, an Organization not in the Folder unverified without a
-wait, `lazurio integrations list --json` with the Organization's root gone,
-Composio's or gh's sign-in probe timed out leaving only its own apps unknown, and
-a probe that says signed out settling them (`tests/integrations-unknown.test.ts`); Executor down or not this account's leaving
-Notion unknown (`tests/integrations-routes.test.ts`); sources not read leaving each
-app unknown by its own reason (`tests/integrations-model.test.ts`).
+### F42: an app that its tool connects starts that from its card (note of 2026-10-28, Matěj)
 
-**Addendum 2026-10-27, decided by Matěj as the Owner: "Aplikace z ChatGPT", the apps of the
-person's ChatGPT account are no way to an Integrace unless allowed.** Codex 0.162 (its
-feature `apps`, stable and on) gives agents every app, plugin and connector of the
-signed-in ChatGPT account as the MCP server `codex_apps`. On the hosted Environments
-of one client Organization agents used them beside the Integrace: one mailbox had two
-unmanaged ways (`composio execute OUTLOOK_*` and the account's own Outlook
-connector), one agent made and deployed a website through the ChatGPT account's
-Sites app, and where Lazurio wrongly said Outlook was not connected, an agent
-searched the account's plugins for one. The Folder's rule "the app's tool, then
-Executor, then Composio" read as "the app's own tool", a ChatGPT app, and nothing
-said that ChatGPT's apps are not a way. Root decisions 0162 (one way per app) and
-0194 (the Organization's settings in the Dashboard) give the model; the reference is
+Points 3 and 5 are unchanged.
+
+- **The card's button is "Připojit".** It names the tool (`open-tools` with `tool`).
+- **The tool's own sign-in opens over Integrace** where the tool has one, as its row
+  would open it (`tools.connect`): wacli's QR code, gh's device code.
+- **Otherwise Settings → Tools opens at the tool's row** (`tools.reveal`), for a tool an
+  agent sets up or a tool signed in but off for agents. The row is scrolled to the middle
+  and tinted for a moment, and the mark ends on the row drawn at that moment. The control to
+  act on next takes the focus (`revealControl`): the sign-in or installation, "Link SSH key"
+  or the setup with an agent, else the switch. A row the Organization decides has nothing to
+  act on: the row itself takes the focus, with its sentence why.
+- **Elsewhere:** Composio's card for its switch ("Otevřít Nástroje") opens at Composio's
+  switch. Začínáme's GitHub and Composio steps reveal their row where their sign-in cannot
+  open.
+
+### F42: the Microsoft 365 company app (addendum (c) of 2026-10-14)
+
+Decided by the Organization Admin, who approved the design on 2026-10-14 (a public
+client without a secret, Graph through Executor, no `Mail.Send` by default, Teams in
+phase 2, scopes fixed in the Platform, new Environments in the Environment browser until
+their callback is registered) and on the same day simplified it to rules that fit in one
+breath: "Přidat účet" is one Microsoft sign-in, and the account is connected and agents
+use it; several accounts side by side are the person's choice; "Odpojit" disconnects
+one; nothing disconnects or expires on Lazurio's side by itself. Sending came with the
+addendum of 2026-11-17, which follows; the points below are worded with it. The
+setting's shape is root decision 0162's addendum of 2026-10-14 and Lazurio Core's
+contract (HumanAndMachines/Lazurio#549). The reference is
+[integrations](integrations.md#the-microsoft-365-company-app).
+
+1. **The setting is identifiers only.** `settings.integrations.microsoft365` is
+   `{tenant_id, client_id, apps, callbacks}`, with the optional `send_mail` of the
+   addendum of 2026-11-17: the tenant and the client id of the single-tenant app the
+   Organization registered in its own tenant (lowercase GUIDs), the catalog apps it
+   turns on (a non-empty subset of `outlook`, `one_drive`, `share_point`; Teams joins in
+   phase 2) and the Launchpad callbacks registered at Microsoft, possibly none, at most
+   255 (Entra registers 256, the localhost one included), each exactly a work
+   Environment's Launchpad,
+   `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`:
+   any other host would receive the authorization response. These four are required and
+   the object is closed: the Platform's copy of the tree
+   (`src/organizations/organization-settings.ts`) is Core's, with Core's
+   `settings_value_invalid`, so a `client_secret`, a password or a callback with a query
+   never passes, and an Organization adding the company app keeps its Composio switch
+   applying. A delivered answer whose `microsoft365` names a secret-like key is refused
+   whole rather than kept as `unsupported`. Each of the four leaves, and `send_mail`, is
+   a report item (`integrations.microsoft365.tenant_id`, …), as Core's keys are.
+2. **One integration, applied (F45).** The Folder records the setting like every other
+   (F45 point 4). Once it took it, the Launchpad applies it to the Environment's
+   Executor: ONE OpenAPI integration `m365` and one manual OAuth client `microsoft365`
+   of the Environment with the client id and an empty secret, which makes it a public
+   client with PKCE. `apps` chooses what goes into the integration: Outlook its mail and
+   calendar, OneDrive the files, SharePoint its sites and the files (walking a library's
+   folders needs the files' drive items). Applying is idempotent and never signs anybody
+   in or touches a connection. Its items (the four, and `send_mail` as a fifth) are
+   `applied`, or `failed` with `spec-unavailable`, `spec-mismatch`, `spec-conflict`,
+   `spec-too-large`, `executor-unavailable`, `executor-refused`, `executor-failed` or
+   `integration-conflict` (another kind of integration holds `m365`), and a failed item
+   is applied again at the next question (F45 point 6).
+3. **One document from specs pinned per release.** The parts are Executor's curated
+   specs (integrations.sh), pinned by the commit of their public source
+   (`UsefulSoftwareCo/integrations`, `public/specs/microsoft-graph/*.json`) and by the
+   SHA-256 of each. The Launchpad downloads them, refuses any whose bytes differ, merges
+   their paths and components (a component several parts define identically kept once,
+   any other overlap a conflict that fails), replaces each part's own security scheme
+   (`common`, its own scopes) by one of the union of the enabled parts' scopes, and
+   gives Executor the document as a blob. All four made 13.2 million characters and
+   2,825 paths, within the 32 MiB Executor parses (the paths since the addendum of
+   2026-11-17 are in its point 3); a larger document fails before Executor is asked. The
+   integration's description names the document's id (the merge's version and the parts'
+   hashes), so applying again downloads nothing while it matches, and other apps rebuild
+   it in place (`POST …/m365/spec`, connections kept). The auth template names the
+   tenant and the scopes: the sign-in's (`openid profile email offline_access
+   User.Read`) and each part's least privilege: `Mail.ReadWrite`, `Calendars.ReadWrite`,
+   `Files.ReadWrite.All`, `Sites.Read.All`; Outlook's mail part also `Mail.Send` where
+   the setting's `send_mail` is on (the addendum of 2026-11-17, point 2). Never
+   `MailboxSettings.ReadWrite`, which the curated mail spec declares.
+4. **One sign-in connects every app.** Executor 1.6.10 takes a sign-in's scopes from
+   the integration's selected auth template (`resolveOAuthScopePolicy`, declared
+   scopes) and mints one connection `(owner, integration, name)` whose token pair
+   every operation of the integration uses. So "Připojit" is one Microsoft sign-in
+   that connects mail, calendar, files and sites at once. "Přidat účet" starts
+   another with `newConnection`, which gets a free name (`default`, `default2`, …):
+   several accounts stand side by side, each with its own "Odpojit", which removes
+   only that connection. Lazurio passes no `identityLabel`, so the ID token names
+   each account (its email, else its user name). "Přihlásit znovu" signs an expired
+   account in again under its own name.
+5. **Where the person signs in.** Where the setting's `callbacks` lists this
+   Launchpad's callback, the sign-in returns to it in a window of the person's own
+   browser (the addendum of 2026-10-13). Elsewhere Microsoft would show an error page
+   and never return, so the sign-in returns to Executor's callback on localhost
+   (`http://localhost:4789/api/oauth/callback`, which Entra matches against a
+   registered `http://localhost/api/oauth/callback`, ignoring the port) in the
+   Environment browser. That browser is the agents' too, and a Microsoft session left
+   there would reach Outlook on the web, which can send mail whatever the app's
+   scopes. So once such a sign-in ends (connected, failed, expired or cancelled), the
+   Launchpad clears the cookies and storage of Microsoft's sign-in origins there
+   (`login.microsoftonline.com`, `login.microsoft.com`, `login.live.com`; CDP
+   `Storage.clearDataForOrigin` over the browser's own endpoint on loopback, the
+   person's other sign-ins kept) and journals whether it could. This disconnects
+   nothing. Limits: a page of the tenant's own web apps the person opened there
+   meanwhile (`*.sharepoint.com`, Outlook on the web) keeps its own cookies until
+   they expire, and a clearing that failed is only journaled; registering the
+   Environment's callback avoids the Environment browser entirely. Never dynamic
+   client registration or a metadata document for a company app.
+6. **One card on every Environment of the Organization.** Where the setting is
+   recorded, one card "Microsoft 365" stands in place of Outlook, OneDrive and
+   SharePoint (a search for any of them, or for Microsoft, finds it) on every
+   Environment of the Organization, work, Team or Automated, like Composio: whoever
+   uses the Environment decides which accounts to connect there. Without the setting
+   the three cards stay as they were, with Composio where it is allowed; accounts
+   left from before the setting went keep the card, so "Odpojit" still reaches
+   them. A personal
+   Environment and the person's own computer have no company app (root decision 0194
+   point 5). Existing Composio accounts of those apps stay listed under their
+   toolkits.
+7. **Nothing disconnects by itself.** Lazurio removes a Microsoft account only on
+   "Odpojit". Handing an Environment over means that whoever hands it over, or
+   receives it, disconnects there the accounts that should no longer be used; turning
+   the setting off or removing an app stops offering the card but disconnects
+   nothing. The company's off switch is Entra's: blocking the account, revoking its
+   sessions (its refresh then fails, and Executor shows the account expired),
+   disabling the app or removing its consent.
+8. **What the company app allows.** Delegated scopes reach only what the signed-in
+   person reaches, but within it: `Mail.ReadWrite` reads, drafts, moves and deletes mail
+   (no sending; where `send_mail` is on, an existing draft is sent as the addendum of
+   2026-11-17 says); `Calendars.ReadWrite` creates, changes and cancels events, which
+   sends invitations and cancellations to attendees; `Files.ReadWrite.All` reads, writes
+   and deletes files and creates sharing links; `Sites.Read.All` reads sites and lists.
+   Executor holds writes and deletions for the agent's approval
+   (`waiting_for_interaction`), which the Folder lets agents give only for a Draft or an
+   approved Publication; that is a rule agents follow, not a technical barrier. Content
+   an agent reads goes, like everything an agent reads, to the AI model provider of its
+   harness.
+9. **The Folder (`base-instructions-53`).** The chapter Integrace says how the IT
+   consent of a company app works (the Admin's consent once for everyone; an
+   `AADSTS65001` or `AADSTS90094` means a missing consent, which the Admin adds), and on
+   an Organization's Environment how agents use the one Integrace `m365`: several
+   accounts may stand side by side, so they ask the person which one where it is not
+   clear; mail only as a plain-text draft read back with its `webLink`, and sent only as
+   point 5 of the addendum of 2026-11-17 says; a calendar event with attendees a
+   Publication; folders walked by item id with every page of `@odata.nextLink` read;
+   uploads beside the original with `conflictBehavior=fail`.
+10. **When Microsoft wants MFA the sign-in did not do (addendum of 2026-10-22,
+   #596).** Microsoft decides per sign-in, by the risk of the address, whether it
+   asks for MFA, and evaluates the code's redemption separately. Verified on the
+   reference Organization's test tenant (security defaults, no Conditional Access):
+   - a sign-in in the person's own browser at home skipped MFA;
+   - Executor redeeming the code from one data centre's address then got AADSTS50076
+     ("you moved to a new location, you must use multi-factor authentication"),
+     while another data centre's address got the token;
+   - neither `amr_values` (refused: AADSTS901002) nor `prompt=login` makes Microsoft
+     ask;
+   - Executor 1.6.10 keeps no claims challenge, only the text of its failure.
+
+   So where Executor's failure names AADSTS50076, 50074, 50079 or 50072, the
+   company app's sign-in ends as `mfa-required` and is journaled with that reason.
+   On a sign-in that ran in the person's own browser of a Remote Environment, the
+   return page and the card say that Microsoft wants multi-factor authentication
+   and guides the person through it in the Environment browser, or first through
+   setting up a verification method (50079 and 50072 mean a method to register
+   first, so the copy never promises a code), and the card offers
+   "Přihlásit v prohlížeči Prostředí". That button starts a new sign-in in the
+   Environment browser, which returns to Executor's callback on localhost even
+   where the Launchpad's callback is registered (`POST /api/integrations/connect`
+   with `browser: "environment"`).
+
+   There the sign-in comes from the address the code is redeemed at, so Microsoft
+   asks for the MFA step (or the registration of a method) in that browser, and the
+   code carries the completed MFA. It
+   was verified on the test tenant in two parts: the Environment browser's sign-in
+   asked for the code, and a code with MFA done redeemed from that address. Its
+   Microsoft session is cleared afterwards as in point 5. A refusal there, or on an
+   Environment without that browser, is only said.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| A confidential client with a secret in a vault (0162's first wording) | Microsoft's documented server pattern; but a secret per Environment or Organization to store, distribute and rotate (at most 24 months), and 0198 point 8 is not decided; rejected by the Admin: a public client, the fallback if test V1 on a real tenant fails |
+| One integration per spec, sign-ins chained per card (the first revision of this PR) | Each spec as integrations.sh ships it; but two or more sign-ins per account, identities to keep consistent across them, a files connection shared between cards; rejected by the Admin as too complex: one integration, one sign-in |
+| The spec by its commit-pinned address, fetched by Executor | No download in the Launchpad; but one address per integration, which one merged document cannot have, and nothing checks the bytes; replaced: the Launchpad downloads, checks the SHA-256 and gives the merged blob |
+| Live from integrations.sh | Always current; but a change there widens the tools silently; rejected |
+| Disconnect on reassignment, fail closed until it did (the second revision of this PR) | Protects against a previous person's mailbox; but a mechanism the person cannot see or explain, which blocks sign-ins when it cannot read the handover; rejected by the Admin: "Odpojit" is the only disconnect, Entra the off switch |
+| Offer the company app only on one person's work Environment | One person's mailbox never on a shared Environment; but a rule beside Composio's that people would have to learn; rejected by the Admin: offered like Composio, whoever uses the Environment decides |
+| Scopes narrowable in the setting | The Organization picks `Mail.Send`; rejected (Q5): fixed per release; sending came as the setting's own field `send_mail` (the addendum of 2026-11-17) |
+| Keep the three cards beside the company app | No change of the page; but three "Připojit" for one sign-in; rejected: one card |
+| Dynamic registration or a wildcard callback | No list of callbacks; but Entra offers no registration and discourages wildcards; rejected (design 4.5) |
+| An isolated browser context for the Environment-browser sign-in | Nothing left behind at all; but the Environment browser offers no such context to the Launchpad; the sign-in origins are cleared instead |
+| Force MFA in the authorize request, or restart with Microsoft's claims challenge (#596) | One sign-in in the person's own browser; but Entra refuses `amr_values`, `prompt=login` does not ask, and Executor 1.6.10 drops the token error's `claims`; the Environment browser instead, where Microsoft's own location rule asks |
+
+Not in this addendum: verification on a real tenant (design V1 to V6; V1 decides public
+against confidential client), the Dashboard's editor and drift view of the setting,
+Teams, Google Workspace's company app, and company apps on the person's own computer.
+
+### F42: the Microsoft 365 company app sends mail the person approved, `send_mail` (addendum of 2026-11-17)
+
+Matěj decided on 2026-11-17 that agents may send an e-mail after the person approves it,
+"stejně jako to máme teďka: agent připraví draft, dá ho uživateli a uživatel pak řekne:
+‚Ano, publikuj.‘ Tím pádem to agent pošle", the Publication rule every other mail path
+already follows. Root decision 0162 already said that the Organization turns sending on
+deliberately, as a separate extension of the permissions with the admin's consent.
+Points 3, 8 and 9 of addendum (c) changed with it and are worded accordingly above; the
+rest is unchanged.
+
+1. **An optional switch of the setting.** `settings.integrations.microsoft365` gains
+   `send_mail` (boolean, optional, absent and `false` off), one more report item
+   (`integrations.microsoft365.send_mail`) applied with the other four. A setting
+   written before stays valid, and a tenant whose admin never consented to
+   `Mail.Send` keeps connecting: only an Organization that turns sending on asks
+   for it. Readers first: an Organization writes the field only once its
+   Environments run a release that knows it, since an older reader refuses the
+   whole `settings` section, Composio's switch included.
+2. **One scope, own mailbox only.** Where `send_mail` is on and the setting turns
+   Outlook on, Outlook's mail part asks for `Mail.Send` beside `Mail.ReadWrite`; the
+   spec is the same pinned file. Never `Mail.Send.Shared` (shared mailboxes, on
+   behalf of others) or `MailboxSettings.ReadWrite`. A tenant that connected before
+   needs its admin's consent to `Mail.Send` before the next sign-in. Microsoft's
+   delegated scopes are additive: once the tenant consented, an access token
+   carries every consented scope of Graph, requested or not (except one a
+   Conditional Access policy guards and the request did not name), so tokens of
+   accounts already connected carry `Mail.Send` from their next refresh, and so
+   do tokens where `send_mail` is off. What sends is therefore decided by the
+   document (point 3) and the rule (point 4), never by the requested scopes.
+3. **Only a draft that exists is sent.** The merged document never carries the
+   operations that send at once (`sendMail`, and a message's `reply`, `replyAll`
+   and `forward`, under `/me` and `/users/{user-id}`), whether or not sending is
+   on, and carries a draft's `send` (`…/messages/{message-id}/send`) only where it
+   is on. So through Executor an agent can send only an existing draft in the
+   person's mailbox (in any folder: the kept paths include
+   `…/mailFolders/{mailFolder-id}/messages/{message-id}/send` and its
+   child-folder variant). The guard filters operation paths: it checks neither
+   which draft it is, nor its content, nor whether it changed after the
+   approval, which the rule of point 5 covers. The document's id moves to
+   version 2 (`lazurio.m365.spec.v2`, with whether it sends), so every Environment
+   rebuilds its document once, in place, connections kept. With the four pinned
+   specs it is 2,799 paths without sending and 2,805 with it.
+4. **What holds and what does not.** When an agent sends is the Publication rule:
+   the person's "publikuj", or consent given in advance and not taken back. Executor
+   holds the write for approval (`waiting_for_interaction`), and the agent gives
+   that approval under the same rule. Neither is a technical barrier: the
+   connection's tokens lie on the Environment, readable by its agents (point 8 and
+   the IT page), so an agent that broke the rule could call Graph directly with a
+   token that carries `Mail.Send`. The trimmed document leaves "send an existing
+   draft" as the only ordinary way to send; that the approved text is what goes
+   out rests on the rule. The tenant's barrier is its consent to `Mail.Send`.
+5. **The Folder (`base-instructions-136`).** Mail is a draft read back and shown by
+   its `webLink`; sent only after the person's consent to send, and then exactly
+   the draft they approved (`POST /me/messages/{id}/send`). A draft that changed
+   after the approval needs a new consent to its new text, unless the earlier
+   consent explicitly covered such a change. Where the Integration has no `send`
+   operation, sending is not on there; where Microsoft refuses a send (a `403`,
+   say), the draft stays and the agent reports the refusal with Microsoft's
+   error, naming a cause only when it knows it (a `403` can also come from an
+   access policy or mailbox permissions).
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| `Mail.Send` as part of Outlook for every Organization | One switch fewer; but every tenant connected before fails its next sign-in (`AADSTS65001`) until its admin consents again, and a company that does not want agents sending has to refuse Outlook whole; rejected |
+| Keep `sendMail` and the immediate replies in the document | Fewer requests for a reply; but an agent could send a text the person never saw in their mailbox; rejected: a draft first, then its `send` |
+| Tokens out of the agents' reach, sending confirmed by the person outside the agent | A real barrier; but a broker of its own for every company app and a confirmation surface in the Launchpad; not now, a decision of its own |
+| `Mail.Send.Shared` for shared mailboxes and "send as" | What some teams use; but Exchange permissions besides the scope and another mailbox to choose; out of scope |
+
+### F42: "Aplikace z ChatGPT", the apps of the person's ChatGPT account are no way to an Integrace unless allowed (addendum of 2026-10-27)
+
+Decided by Matěj as the Owner. Codex 0.162 (its feature `apps`, stable and on) gives
+agents every app, plugin and connector of the signed-in ChatGPT account as the MCP
+server `codex_apps`. Root decisions 0162 (one way per app) and 0194 (the Organization's
+settings in the Dashboard) give the model; the reference is
 [integrations](integrations.md#chatgpt-apps-aplikace-z-chatgpt).
 
 1. **One setting, off unless allowed.** `integrations.chatgpt_apps.allowed` (a
@@ -14678,120 +14360,6 @@ before an Organization writes it (0194 point 6), the Dashboard its editor.
 | Codex's managed `requirements.toml` | A lock the person cannot undo; but per app, written by Machines as root, and a lock on a personal Environment is not the person's choice; not now |
 | The instructions alone | Nothing changes in Codex; but the evidence was agents using the tools they had; rejected |
 | Allowed by default, like Composio | Nothing changes for anyone; but the evidence; rejected by the Owner |
-
-Verified by tests: the leaf, its key in the vocabulary, the answer and the report with
-the key (`tests/organization-settings.test.ts`,
-`tests/chatgpt-apps.test.ts`); the policy with absent as off; the person's preference
-recorded, carried by a tools change, removed again and refused on an Organization's
-Environment; the Folder's lines in both languages for all four cases and the two
-working rules; the apply's item from Codex's outcome; doctor's outcomes
-(`tests/chatgpt-apps.test.ts`); the converge on a temporary CODEX_HOME, appending only
-its table to the person's configuration, idempotent, its mode kept, exactly reversed
-(also a file without a final newline, the person's lines with their own spacing and
-a header ending the file, in the text and in the file),
-the person's own line written back, an exception reported, a dotted form, a link and a
-missing Codex left alone (`tests/codex-apps.test.ts`); the Launchpad's reading, the
-person's switch and Codex following it, an Organization's refusal and the CLI's repair
-(`tests/integrations-chatgpt-apps.test.ts`).
-
-*Note of 2026-10-28 (Matěj): an app that its tool connects starts that from its card.*
-On Apps → Integrace, WhatsApp's card said "Připojuje se nástrojem wacli." and offered
-"Otevřít Nástroje". The button only switched the page to Settings → Tools, with nothing
-scrolled to or opened. A person who did not know to scroll down to wacli and press its
-button never connected WhatsApp.
-- **The card's button is "Připojit".** It names the tool (`open-tools` with `tool`).
-- **The tool's own sign-in opens over Integrace** where the tool has one, as its row
-  would open it (`tools.connect`): wacli's QR code, gh's device code.
-- **Otherwise Settings → Tools opens at the tool's row** (`tools.reveal`), for a tool an
-  agent sets up or a tool signed in but off for agents. The row is scrolled to the middle
-  and tinted for a moment, and the mark ends on the row drawn at that moment. The control to
-  act on next takes the focus (`revealControl`): the sign-in or installation, "Link SSH key"
-  or the setup with an agent, else the switch. A row the Organization decides has nothing to
-  act on: the row itself takes the focus, with its sentence why.
-- **Elsewhere:** Composio's card for its switch ("Otevřít Nástroje") opens at Composio's
-  switch. Začínáme's GitHub and Composio steps reveal their row where their sign-in cannot
-  open.
-
-Points 3 and 5 are unchanged. Tested: `revealControl` (`tests/tools-view.test.ts`) and
-the cards (`tests/integrations-page.test.ts`, `tests/integrations-composio-ready.test.ts`).
-
-**Addendum 2026-11-17, decided by Matěj as the Owner: the Microsoft 365 company app
-sends mail the person approved (`send_mail`).** Addendum (c) of 2026-10-14 read and
-drafted mail and never sent it; its point 3 left `Mail.Send` out and its alternatives
-said "a later setting field may add sending". Matěj decided on 2026-11-17 that agents
-may send an e-mail after the person approves it, "stejně jako to máme teďka: agent
-připraví draft, dá ho uživateli a uživatel pak řekne: ‚Ano, publikuj.‘ Tím pádem to
-agent pošle", the Publication rule every other mail path already follows. Root
-decision 0162 already said that the Organization turns sending on deliberately, as a
-separate extension of the permissions with the admin's consent. Points 3, 8 and 9 of
-addendum (c) change as follows; the rest is unchanged.
-
-1. **An optional switch of the setting.** `settings.integrations.microsoft365` gains
-   `send_mail` (boolean, optional, absent and `false` off), one more report item
-   (`integrations.microsoft365.send_mail`) applied with the other four. A setting
-   written before stays valid, and a tenant whose admin never consented to
-   `Mail.Send` keeps connecting: only an Organization that turns sending on asks
-   for it. Readers first: an Organization writes the field only once its
-   Environments run a release that knows it, since an older reader refuses the
-   whole `settings` section, Composio's switch included.
-2. **One scope, own mailbox only.** Where `send_mail` is on and the setting turns
-   Outlook on, Outlook's mail part asks for `Mail.Send` beside `Mail.ReadWrite`; the
-   spec is the same pinned file. Never `Mail.Send.Shared` (shared mailboxes, on
-   behalf of others) or `MailboxSettings.ReadWrite`. A tenant that connected before
-   needs its admin's consent to `Mail.Send` before the next sign-in. Microsoft's
-   delegated scopes are additive: once the tenant consented, an access token
-   carries every consented scope of Graph, requested or not (except one a
-   Conditional Access policy guards and the request did not name), so tokens of
-   accounts already connected carry `Mail.Send` from their next refresh, and so
-   do tokens where `send_mail` is off. What sends is therefore decided by the
-   document (point 3) and the rule (point 4), never by the requested scopes.
-3. **Only a draft that exists is sent.** The merged document never carries the
-   operations that send at once (`sendMail`, and a message's `reply`, `replyAll`
-   and `forward`, under `/me` and `/users/{user-id}`), whether or not sending is
-   on, and carries a draft's `send` (`…/messages/{message-id}/send`) only where it
-   is on. So through Executor an agent can send only an existing draft in the
-   person's mailbox (in any folder: the kept paths include
-   `…/mailFolders/{mailFolder-id}/messages/{message-id}/send` and its
-   child-folder variant). The guard filters operation paths: it checks neither
-   which draft it is, nor its content, nor whether it changed after the
-   approval, which the rule of point 5 covers. The document's id moves to
-   version 2 (`lazurio.m365.spec.v2`, with whether it sends), so every Environment
-   rebuilds its document once, in place, connections kept. With the four pinned
-   specs it is 2,799 paths without sending and 2,805 with it.
-4. **What holds and what does not.** When an agent sends is the Publication rule:
-   the person's "publikuj", or consent given in advance and not taken back. Executor
-   holds the write for approval (`waiting_for_interaction`), and the agent gives
-   that approval under the same rule. Neither is a technical barrier: the
-   connection's tokens lie on the Environment, readable by its agents (point 8 and
-   the IT page), so an agent that broke the rule could call Graph directly with a
-   token that carries `Mail.Send`. The trimmed document leaves "send an existing
-   draft" as the only ordinary way to send; that the approved text is what goes
-   out rests on the rule. The tenant's barrier is its consent to `Mail.Send`.
-5. **The Folder (`base-instructions-136`).** Mail is a draft read back and shown by
-   its `webLink`; sent only after the person's consent to send, and then exactly
-   the draft they approved (`POST /me/messages/{id}/send`). A draft that changed
-   after the approval needs a new consent to its new text, unless the earlier
-   consent explicitly covered such a change. Where the Integration has no `send`
-   operation, sending is not on there; where Microsoft refuses a send (a `403`,
-   say), the draft stays and the agent reports the refusal with Microsoft's
-   error, naming a cause only when it knows it (a `403` can also come from an
-   access policy or mailbox permissions).
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| `Mail.Send` as part of Outlook for every Organization | One switch fewer; but every tenant connected before fails its next sign-in (`AADSTS65001`) until its admin consents again, and a company that does not want agents sending has to refuse Outlook whole; rejected |
-| Keep `sendMail` and the immediate replies in the document | Fewer requests for a reply; but an agent could send a text the person never saw in their mailbox; rejected: a draft first, then its `send` |
-| Tokens out of the agents' reach, sending confirmed by the person outside the agent | A real barrier; but a broker of its own for every company app and a confirmation surface in the Launchpad; not now, a decision of its own |
-| `Mail.Send.Shared` for shared mailboxes and "send as" | What some teams use; but Exchange permissions besides the scope and another mailbox to choose; out of scope |
-
-Verified by tests: the setting with and without `send_mail` valid, `send_mail` as
-text refused with Core's code and pointer (`tests/organization-settings.test.ts`,
-`tests/organization-schema.test.ts`); sending asking only Outlook's mail part for
-`Mail.Send`, never `Mail.Send.Shared` or `MailboxSettings.ReadWrite`, nothing
-without Outlook, another document id; the immediate sends never in the document, a
-draft's `send` only where sending is on, a calendar event's `forward` and the
-drafting operations kept; the four pinned specs merged both ways
-(`tests/integrations-microsoft365.test.ts`). On a real tenant: see the pull request.
 
 ## F43 — The Environment vault: one Vaultwarden account per Environment, its Bitwarden CLI pinned, one session for its agents
 
