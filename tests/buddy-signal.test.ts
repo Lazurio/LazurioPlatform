@@ -323,6 +323,95 @@ posix(
 );
 
 posix(
+  "a follow process that ignores SIGTERM ends by SIGKILL after the grace",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "buddy-signal-"));
+    try {
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      await writeFile(join(root, "first"), `${quietLine}\n`);
+      await writeFile(
+        join(bin, "t3"),
+        `#!/bin/sh\ntrap '' TERM\ncat "${root}/first"\nwhile :; do sleep 1; done\n`,
+        { mode: 0o755 },
+      );
+      const seen: string[] = [];
+      const started = await buddySignalProcess({
+        path: `${bin}:/usr/bin:/bin`,
+        home: root,
+        platform: process.platform,
+        stopGraceMs: 200,
+      })((text) => seen.push(parseBuddySignalLine(text).state));
+      const deadline = Date.now() + 5_000;
+      while (seen.length < 1 && Date.now() < deadline) await Bun.sleep(20);
+      expect(seen).toEqual(["quiet"]);
+      started.stop();
+      await exitsSoon(started.exited);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
+
+posix(
+  "when its group cannot be signalled, a stopped follow process still settles, and the possible survivor is reported",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "buddy-signal-"));
+    const groups: number[] = [];
+    try {
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      await writeFile(join(root, "first"), `${quietLine}\n`);
+      // A descendant keeps stdout; only the leader can be signalled.
+      await writeFile(
+        join(bin, "t3"),
+        `#!/bin/sh\n(sleep 30) &\ncat "${root}/first"\nsleep 30\n`,
+        { mode: 0o755 },
+      );
+      const warnings: string[] = [];
+      const onWarning = (warning: Error) => warnings.push(warning.message);
+      process.on("warning", onWarning);
+      try {
+        const seen: string[] = [];
+        const started = await buddySignalProcess({
+          path: `${bin}:/usr/bin:/bin`,
+          home: root,
+          platform: process.platform,
+          stopGraceMs: 200,
+          kill: (pid, signal) => {
+            if (pid < 0) {
+              groups.push(-pid);
+              throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+            }
+            process.kill(pid, signal);
+          },
+        })((text) => seen.push(parseBuddySignalLine(text).state));
+        const deadline = Date.now() + 5_000;
+        while (seen.length < 1 && Date.now() < deadline) await Bun.sleep(20);
+        expect(seen).toEqual(["quiet"]);
+        started.stop();
+        await exitsSoon(started.exited);
+        await Bun.sleep(0);
+        expect(warnings).toContain(
+          "Buddy's sign: the follow process group could not be signalled; a descendant may outlive it",
+        );
+      } finally {
+        process.off("warning", onWarning);
+      }
+    } finally {
+      // The survivor the stop could not reach: end it here.
+      for (const group of new Set(groups))
+        try {
+          process.kill(-group, "SIGKILL");
+        } catch {}
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
+
+posix(
   "a stopped follower's process ends with its group, also when the group's leader has already exited",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "buddy-signal-"));
