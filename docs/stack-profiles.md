@@ -66,7 +66,7 @@ Every profile builds on this base.
 | Bun: runtime, package manager, tests | `packageManager: "bun@1.4.4"` | The App's runtime ([Bun is the App's runtime](module-standard.md#bun-is-the-apps-runtime), F62). 1.4 brought `bun test --parallel`, `--changed` and `--isolate`. |
 | `@types/bun` | `1.4.4` | Always the pinned Bun's own version. |
 | `@biomejs/biome` | `2.6.4` | Lint and format with one tool and one configuration. |
-| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.6.0` | The one runtime library Modules share (`MS-10`): `appAccess`, who came and with which application role (0231), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.7.0` | The one runtime library Modules share (`MS-10`): `appAccess`, who came and with which application role (0231), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
 | Tests | `bun test`, built in | The tests run on the same runtime as the App and add no dependency. |
 | CI | the one Linux workflow of the standard ([CI](module-standard.md#ci)) | Unchanged. |
 
@@ -334,17 +334,27 @@ release.
 
 ### Earlier releases
 
-Every earlier release pins `@lazurio/repository-db` at
+Every release before 2027.03 pins `@lazurio/repository-db` at
 `github:Lazurio/repository-db#v3.2.6` in `app-data`.
+
+#### 2027.03
+
+Decided on 2026-11-24 (F69, addendum). Every table on this page holds for
+`2027.03` except one pin of the common base:
+
+| Tool | Exact pin in `2027.03` |
+| --- | --- |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.6.0` |
 
 #### 2027.02
 
 Decided on 2026-11-23 (F69, addendum). Every table on this page holds for
-`2027.02` except one pin of `app-data`:
+`2027.02` except these pins:
 
 | Tool | Exact pin in `2027.02` |
 | --- | --- |
-| `@lazurio/repository-db` | `github:Lazurio/repository-db#v3.2.6` |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.6.0` |
+| `@lazurio/repository-db` (`app-data`) | `github:Lazurio/repository-db#v3.2.6` |
 
 #### 2027.01
 
@@ -375,6 +385,66 @@ except these pins:
 | --- | --- |
 | `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.2.0` |
 | `@lazurio/repository-db` (`app-data`) | `github:Lazurio/repository-db#v3.2.6` |
+
+## Release 2027.04
+
+One change, in the common base: `@lazurio/module-kit` moves from v0.6.0 to
+v0.7.0 (for a Python app, `lazurio-module-kit` at the same tag), and the
+`vite-react` template wears the DEV frame: served by `vite serve` it
+registers `viteDevFramePlugin()`, and with data (`--data`), whose development
+run is its own server, that server sends its pages through `devFrameHtml`.
+The profiles `content`, `app`, `app-data` and `app-database` do not change
+otherwise.
+
+- **Why.** A Module's app in DEV and in STAGING wears a blue frame with a
+  label, so work in progress is told from PROD at a glance (decision 0249,
+  addendum of 2026-11-22; the Operator asked on 2026-11-28 for a blue frame on
+  both). v0.7.0 adds what DEV needs: `viteDevFramePlugin` for an app served by
+  `vite serve`, `bunDevFramePlugin` for one whose development run bundles its
+  page with Bun, and `devFrameHtml` for a server that sends its own pages.
+  Each inserts Lazurio's shell and `<lazurio-buddy version="dev">` only in a
+  DEV run, where the agent sets `LAZURIO_RUNTIME_SHELL_SCRIPT` from the
+  Environment's manual; Lazurio removes the variable from every run it starts,
+  so a build, STAGING and PROD get nothing.
+- **What may change for a Module.** Nothing it imports changes: v0.7.0 only
+  adds. A Module that registers no plugin behaves exactly as on v0.6.0.
+- **What an existing Module changes.** In its own pull request: its pin,
+  `"@lazurio/module-kit": "github:Lazurio/module-kit#v0.7.0"`, then
+  `bun install` to refresh `bun.lock`, then `bun run check`; and, for the DEV
+  frame, `viteDevFramePlugin()` in `vite.config.ts` (a Vite app),
+  `bunDevFramePlugin` in `bunfig.toml` (a Bun-bundled page) or `devFrameHtml`
+  around the pages its own server sends. A Python app (`python-uv`) moves its
+  `tag = "v0.7.0"` of `lazurio-module-kit` in `pyproject.toml`, then
+  `uv lock --upgrade-package lazurio-module-kit`, `uv sync --frozen` and
+  `bun run check`; the Python package is the same as in v0.6.0.
+- **Astro.** Astro renders its pages itself and does not pass them through
+  Vite's `transformIndexHtml`, so `viteDevFramePlugin` does not reach an Astro
+  page. `astro` and `astro-starlight` take the new pin without a plugin; their
+  DEV frame waits for a way module-kit offers for Astro.
+- **A template** adopts it in a release of its own, as every release.
+- **The name.** `2027.03` is taken, so it takes the next free month,
+  `2027.04` ([Releases](#releases)).
+
+## Verification of release 2027.04
+
+On 2026-11-29 on Linux x64 with Bun 1.4.4, the plans of `lazurio module create`
+(`planModuleScaffold` with this release's pins) were written out for
+`vite-react`, `vite-react --data`, `astro`, `astro-starlight`, `bun-service`
+and `python-uv`. Each Bun app installed `@lazurio/module-kit` 0.7.0 from its tag,
+and `bun install` and `bun run check` passed in each; `bun run build` passed
+for the three static stacks and `vite-react --data`. The `python-uv` plan, with
+its pinned uv 0.11.6, locked `lazurio-module-kit` at the tag v0.7.0, synced, and
+passed its check and its tests. The generated `vite-react` app, served by
+`vite serve` with `LAZURIO_RUNTIME_SHELL_SCRIPT` set, carried
+`<lazurio-buddy version="dev">` and `<html data-lazurio-shell="host">`; its
+build carried neither. The generated `vite-react --data` app, run by its own
+`dev` script (`src/server.ts`) with the variable set, served its page with the
+same element, and its test of `staticFiles` checks both a DEV run and any
+other. The generated `astro` app with `viteDevFramePlugin`
+added to its Vite plugins served its page without the element, which is why
+the Astro templates take the pin without a plugin. Not verified: macOS and
+Windows, and the existing Modules and templates, which adopt the release in
+their own pull requests.
 
 ## Release 2027.03
 

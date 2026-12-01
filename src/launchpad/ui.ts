@@ -47,7 +47,6 @@ import { createBrowserPanel } from "./browser-panel";
 import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
 import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
-import { createBuddyIntroduction } from "./buddy-introduction";
 import { createBuddyPanel } from "./buddy-panel";
 import { createTelegramDialog } from "./buddy-telegram-dialog";
 import {
@@ -91,6 +90,7 @@ import {
   type AutoStart,
   appsSetupLine,
   autoStartStep,
+  buddyLaterIn,
   composioFact,
   contentBlockedBy,
   createComposioOrganizationReader,
@@ -101,6 +101,7 @@ import {
   githubRefused,
   hasOnboarding,
   idleAutoStart,
+  keepBuddyLater,
   nextBasic,
   personaGithub,
   readFragment,
@@ -640,9 +641,23 @@ function firstRunFacts(): TourFacts | null {
     content: content.fact(),
     githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
-      ? { buddy: buddyFact(buddyClient.reading(), buddyClient.refused()) }
+      ? {
+          buddy: buddyFact(buddyClient.reading(), buddyClient.refused()),
+          buddyLater: buddyLaterHere(),
+        }
       : {}),
   };
+}
+/** Whether the person put Buddy's step off in this browser (the tour's
+ * "Dokončím později" on it, Matěj 2026-11-29). */
+function buddyLaterHere(): boolean {
+  const environment = environmentKey();
+  if (environment === null) return false;
+  try {
+    return buddyLaterIn(localStorage, environment);
+  } catch {
+    return false;
+  }
 }
 // Whether this Environment's GitHub identity can prepare the Organization
 // of a stop that only its root's writers fix (root decision 0201 point 8),
@@ -786,23 +801,6 @@ const contentTransport: ContentTransport = async (method, path, body) => {
   if (mode !== null) enterRecovery(mode);
   return { status: response.status, value };
 };
-// Buddy GEN4's introduction for a person who met him before
-// (buddy-introduction.ts): made before anything that redraws the page.
-const buddyIntroduction = createBuddyIntroduction({
-  here: () => framed && buddyHere(),
-  reading: () => buddyClient.reading(),
-  toured: () => tour.toured(),
-  dialogOpen: () => document.querySelector("dialog[open]") !== null,
-  environment: () => environmentKey(),
-  storage: () => {
-    try {
-      return localStorage;
-    } catch {
-      return null;
-    }
-  },
-  open: () => buddyDialog.open("introduce", "tour"),
-});
 const content = createContentPanel({
   client: createContentClient(contentTransport),
   copy: () => copy,
@@ -876,8 +874,15 @@ const tour = createTour({
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,
-  // Buddy GEN4's introduction waits for the end of this tour.
-  advanced: () => offerBuddyIntroduction(),
+  // His step put off: Začínáme, the line in Apps and the tour follow at once.
+  putOffBuddy: () => {
+    const environment = environmentKey();
+    if (environment === null) return;
+    try {
+      keepBuddyLater(localStorage, environment);
+    } catch {}
+    firstRun();
+  },
 });
 // Nastavení → Začínáme (root decision 0201): the basics from the same facts,
 // the vault's state as Apps → Trezor reads it, the optional steps and the
@@ -1068,8 +1073,8 @@ const buddyDialog = createBuddyDialog({
   spotlight: (on) => buddyElement()?.spotlight(on),
   finished: () => meetingFinished(),
   closed: () => firstRun(),
-  introduced: () => keepBuddyIntroduced(),
   buddyHost,
+  buddyOrigin: () => entry?.buddyOrigin ?? null,
   // His notices under his signs (Matěj, 2026-11-21): the shell's one
   // function that turns them on, called right in the click, and the guide's
   // reading, which says it does not know where the choice cannot be read.
@@ -1174,24 +1179,8 @@ const buddyPanel = createBuddyPanel({
   },
   introduce: () => buddyDialog.open("introduce", "tour"),
 });
-// Buddy GEN4's introduction (the guide to Buddy, 2026-11-21): a person who
-// met him before it existed, moved over from the older Buddy, sees it once,
-// as a tour of his beats that ends in his window. Whether it was seen is kept
-// in this browser for each Environment, as the tour of Lazurio keeps its
-// progress (`tourStorageKey`); a person who meets him now sees his beats in
-// the meeting itself.
-function keepBuddyIntroduced() {
-  buddyIntroduction.keep();
-}
-function offerBuddyIntroduction() {
-  buddyIntroduction.offer();
-}
-// Another dialog closing (a sign-in, a prompt) lets it come: looked at again
-// once the page has settled, as the tour comes back after a dialog.
-new MutationObserver(() => queueMicrotask(offerBuddyIntroduction)).observe(
-  document.body,
-  { attributes: true, attributeFilter: ["open"], subtree: true },
-);
+// Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
+// person plays it from Nastavení → Buddy, and meets him in Začínáme's step.
 const buddyNav = document.querySelector<HTMLElement>("#buddy-nav");
 // The codes' countdowns, filled in place each second while one waits.
 let buddyTicker: ReturnType<typeof setInterval> | undefined;
@@ -1363,7 +1352,6 @@ function firstRun() {
   drawGuide(shell.route());
   tour.update();
   takeStart();
-  offerBuddyIntroduction();
 }
 /** The column head of this page counts the basics from what the page
  * itself read, which is newer than the shell document's last reading: the

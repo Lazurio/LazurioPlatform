@@ -129,10 +129,6 @@ export const adminRequest: readonly Text[] = [
     "- **Týmové Prostředí**: issue zakládá identita Teamu, kterou sdílí celý Team, takže jméno v textu žadatele neověřuje. Jmenuj člověka, který o věc žádá, a řekni mu, ať žádost potvrdí svým vlastním účtem komentářem v issue; bez toho ji Admin Organizace vede jako neověřenou.",
     "- **A Team Environment**: the Team's identity, which the whole Team shares, files the issue, so a name in the text does not verify the requester. Name the person who asks and tell them to confirm the request with their own account in a comment on the issue; without that the Organization Admin treats it as unverified.",
   ),
-  t(
-    "- **Veřejné Prostředí** nic nezakládá: vysvětli, jak by to v Organizaci šlo.",
-    "- **A public Environment** files nothing: explain how it would go in an Organization.",
-  ),
   blank,
   t("## Nikdy", "## Never"),
   t(

@@ -1,4 +1,4 @@
-import { namesConfirmed } from "../buddy/names-confirmed";
+import { namesStep } from "../buddy/names-confirmed";
 import type { BuddyPersonaShown } from "../buddy/persona-save";
 import {
   type BuddyNoticesChoice,
@@ -214,13 +214,14 @@ export function buddyFact(
       reading.signIn === "connected" && refused !== undefined
         ? "none"
         : reading.signIn,
-    // Buddy GEN4's names count once ~/Buddy holds them (names-confirmed.ts).
+    // Buddy GEN4's names count once ~/Buddy holds them; confirmed names
+    // still owed there are neither (names-confirmed.ts).
     confirmed:
       reading.persona === null
         ? reading === unknownBuddyReading
           ? null
           : false
-        : namesConfirmed(reading.persona, reading.signIn === "not-needed"),
+        : namesStep(reading.persona, reading.signIn === "not-needed"),
   };
 }
 
@@ -932,65 +933,6 @@ export type MeetBeat =
   | (typeof meetBeats)[number]
   | (typeof gen4Beats)[number]
   | typeof phoneBeat;
-
-/** Whether Buddy GEN4's introduction opens by itself now, as a tour, for a
- * person who met him before it existed (moved over from the older Buddy):
- * Buddy GEN4 read with his names confirmed, the tour of Lazurio seen to its
- * end, no dialog open, and not seen here yet (`introduced` false; null,
- * unknown or without storage, offers nothing). */
-export function buddyIntroductionDue(
-  input: Readonly<{
-    reading: BuddyReading | null;
-    toured: boolean | null;
-    dialogOpen: boolean;
-    introduced: boolean | null;
-  }>,
-): boolean {
-  const { reading } = input;
-  if (reading === null || buddyOwnSignIn(reading)) return false;
-  const fact = buddyFact(reading);
-  return (
-    fact !== "loading" &&
-    fact.confirmed === true &&
-    input.toured === true &&
-    !input.dialogOpen &&
-    input.introduced === false
-  );
-}
-
-/** Where this browser keeps that Buddy GEN4's introduction was seen, for
- * one Environment (as the tour of Lazurio keeps its progress). */
-export const buddyIntroducedKey = (environment: string): string =>
-  `lazurio.buddy-introduced:${environment}`;
-
-/** The part of the browser's storage the introduction's mark uses. */
-export type IntroducedStorage = Pick<Storage, "getItem" | "setItem">;
-
-/** Whether the introduction was seen here: null without storage to say. */
-export function introducedIn(
-  storage: IntroducedStorage,
-  environment: string,
-): boolean | null {
-  try {
-    return storage.getItem(buddyIntroducedKey(environment)) !== null;
-  } catch {
-    return null;
-  }
-}
-
-/** Keeps that the introduction was seen; true only once the mark reads back
- * (a full or refused storage keeps nothing, and says so). */
-export function keepIntroduced(
-  storage: IntroducedStorage,
-  environment: string,
-): boolean {
-  try {
-    storage.setItem(buddyIntroducedKey(environment), "1");
-    return storage.getItem(buddyIntroducedKey(environment)) !== null;
-  } catch {
-    return false;
-  }
-}
 
 /** Buddy's notices on this page's origin, as the shell reads them
  * (`readBuddyNoticesState`): `on` only where the browser allows them and the

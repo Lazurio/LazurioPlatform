@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { namesConfirmed, namesStep } from "../src/buddy/names-confirmed";
 import type { BuddyPersonaShown } from "../src/buddy/persona-save";
-import type { BuddyReading } from "../src/launchpad/buddy-view";
+import { type BuddyReading, buddyFact } from "../src/launchpad/buddy-view";
 import type { ContentItem, ContentList } from "../src/launchpad/content-client";
 import type { ContentFact } from "../src/launchpad/content-view";
 import {
@@ -11,16 +12,21 @@ import {
   basicsDone,
   basicsOf,
   buddyGate,
+  buddyLaterIn,
+  buddyLaterKey,
   buddyNextOf,
   contentBlockedBy,
   firstProgress,
   freshTourProgress,
   isStartRequest,
+  keepBuddyLater,
   nextBasic,
+  putsOffBuddy,
   readFragment,
   shellSetup,
   startDecision,
   type TourFacts,
+  type TourStep,
   tourStep,
   tourStop,
   withBuddySetup,
@@ -458,4 +464,144 @@ test("his bubble's request opens his dialog where his step stands, only where he
   expect(
     asked({ buddy: fact("none", false), ai: "loading", github: "unknown" }),
   ).toBe("meet-buddy");
+});
+
+test("names confirmed but still owed to ~/Buddy: the tour neither leads to Buddy's step nor sends Nastavení → Buddy back to Začínáme (Matěj 2026-11-28)", () => {
+  // Buddy GEN4's names saved while he works: the page says „Projeví se, až
+  // Buddy dokončí, co právě dělá“ and the step's row shows them as told.
+  const reading: BuddyReading = {
+    state: "works",
+    signIn: "not-needed",
+    persona: { ...persona(true), pending: true },
+  };
+  const buddy = buddyFact(reading);
+  expect(buddy).toEqual({ signIn: "not-needed", confirmed: null });
+  const ready = tour({
+    buddy,
+    ai: "connected",
+    github: "connected",
+    content: { state: "ready" },
+  });
+  // Nothing is left for the person: no step leads back to Buddy's.
+  expect(nextBasic(ready)).toBeNull();
+  expect(basicState(ready, "buddy")).toBe("unknown");
+  expect(tourStep(ready, freshTourProgress, "start")).not.toBe("buddy");
+  // „Upravit“ opens Nastavení → Buddy: no stop sends the person back.
+  expect(tourStep(ready, freshTourProgress, "buddy")).not.toBe(
+    "settings-start",
+  );
+  expect(buddyNextOf(buddy)).toBeUndefined();
+  // Another basic still missing is led to as before, not Buddy's.
+  expect(tourStep(tour({ buddy }), freshTourProgress, "start")).toBe("ai");
+  // Once ~/Buddy holds the names the step is done; unconfirmed it is missing.
+  expect(
+    buddyFact({ ...reading, persona: { ...persona(true), pending: false } }),
+  ).toEqual({ signIn: "not-needed", confirmed: true });
+  expect(buddyFact({ ...reading, persona: persona(false) })).toEqual({
+    signIn: "not-needed",
+    confirmed: false,
+  });
+  // His meeting and gate keep the strict rule: still closed while pending.
+  expect(namesConfirmed({ ...persona(true), pending: true }, true)).toBe(false);
+  expect(namesStep({ ...persona(true), pending: true }, true)).toBeNull();
+  expect(namesStep({ ...persona(true), pending: true }, false)).toBe(true);
+  expect(namesStep(persona(false), true)).toBe(false);
+});
+
+test("Dokončím později on Buddy's step puts it behind the other basics: the tour and the line in Apps lead to the rest, then to his step again; the count keeps him (Matěj 2026-11-29)", () => {
+  const gen4 = fact("not-needed", false);
+  const off = (overrides: Partial<TourFacts> = {}) =>
+    tour({ buddy: gen4, buddyLater: true, ...overrides });
+  // Not put off: his step leads, as F65 says.
+  expect(nextBasic(tour({ buddy: gen4 }))).toBe("buddy");
+  expect(nextBasic(tour({ buddy: gen4, buddyLater: false }))).toBe("buddy");
+  // Put off: the AI, GitHub and the content first.
+  expect(nextBasic(off())).toBe("ai");
+  expect(nextBasic(off({ ai: "connected" }))).toBe("github");
+  expect(nextBasic(off({ ai: "connected", github: "connected" }))).toBe(
+    "content",
+  );
+  // Not known yet waits, as without Buddy.
+  expect(nextBasic(off({ ai: "loading" }))).toBeUndefined();
+  // The rest done: his step leads again.
+  const rest = {
+    ai: "connected",
+    github: "connected",
+    content: { state: "ready" },
+  } as const;
+  expect(nextBasic(off(rest))).toBe("buddy");
+  // Met him: nothing is left, the mark changes nothing.
+  expect(
+    nextBasic(off({ ...rest, buddy: fact("not-needed", true) })),
+  ).toBeNull();
+  expect(
+    nextBasic(tour({ buddy: "loading", buddyLater: true })),
+  ).toBeUndefined();
+
+  // The tour follows the order.
+  expect(tourStep(off(), freshTourProgress, null)).toBe("gear");
+  expect(tourStep(off(), freshTourProgress, "start")).toBe("ai");
+  expect(tourStep(off(rest), freshTourProgress, "start")).toBe("buddy");
+  const apps = { chat: true, automate: true };
+  expect(tourStop("gear", off(), apps, cs).title).toBe("Nejdřív připojte AI");
+  expect(appsSetupLine(off(), cs)?.text).toBe(cs.setupAi);
+  expect(appsSetupLine(off(rest), cs)?.text).toBe("Buddy na vás čeká.");
+
+  // His step stays in Začínáme and in the count until he is met.
+  expect(basicsDone(off(rest))).toBe(3);
+  expect(startCount(off(rest))).toBe("3/4");
+});
+
+test("only a stop that leads to Buddy's step puts it off, and only once; elsewhere Dokončím později puts the tour away for this view", () => {
+  const gen4 = fact("not-needed", false);
+  const leads = tour({ buddy: gen4 });
+  for (const step of [
+    "gear",
+    "settings-start",
+    "buddy",
+  ] as const satisfies readonly TourStep[])
+    expect(putsOffBuddy(leads, step)).toBe(true);
+  expect(putsOffBuddy(leads, "apps")).toBe(false);
+  // Already put off, and leading again after the rest: the view only.
+  const again = tour({
+    buddy: gen4,
+    buddyLater: true,
+    ai: "connected",
+    github: "connected",
+    content: { state: "ready" },
+  });
+  expect(nextBasic(again)).toBe("buddy");
+  expect(putsOffBuddy(again, "buddy")).toBe(false);
+  // Another basic leads, or no Buddy here: nothing to put off.
+  expect(putsOffBuddy(tour({ buddy: fact("not-needed", true) }), "gear")).toBe(
+    false,
+  );
+  expect(putsOffBuddy(tour(), "gear")).toBe(false);
+  // Buddy GEN3, whose step has a sign-in too, the same.
+  expect(putsOffBuddy(tour({ buddy: fact("none", false) }), "buddy")).toBe(
+    true,
+  );
+});
+
+test("the mark of a put-off step is kept per Environment in this browser; a storage that refuses keeps nothing and says not put off", () => {
+  const kept = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  };
+  expect(buddyLaterKey("env-a")).toBe("lazurio.buddy-later:env-a");
+  expect(buddyLaterIn(storage, "env-a")).toBe(false);
+  keepBuddyLater(storage, "env-a");
+  expect(buddyLaterIn(storage, "env-a")).toBe(true);
+  expect(buddyLaterIn(storage, "env-b")).toBe(false);
+  const refusing = {
+    getItem: (): string | null => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+  };
+  expect(() => keepBuddyLater(refusing, "env-a")).not.toThrow();
+  expect(buddyLaterIn(refusing, "env-a")).toBe(false);
 });

@@ -4540,7 +4540,12 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
     rememberKeepMs: 400,
     rememberRefreshMs: 100,
   });
-  await until(() => String(written).includes("https://example.com/ends"));
+  // The first write waits for the hub's start; a loaded macOS runner has
+  // needed more than 2 s for it (#1229), while every later wait is short.
+  await until(
+    () => String(written).includes("https://example.com/ends"),
+    10_000,
+  );
   browser.targets.delete(id(2));
   browser.emit("Target.targetDestroyed", { targetId: id(2) });
   // Nothing else changes: the beat alone lets the ended tab go.
@@ -4562,4 +4567,4 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
   await until(() => opened(browser, "https://example.com/stays") !== undefined);
   await until(() => view.of("browser").some((m) => m.state === "connected"));
   expect(view.of("closed")).toEqual([]);
-});
+}, 20_000);

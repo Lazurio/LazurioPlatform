@@ -28,6 +28,10 @@ export type BrainSetupLabels = Readonly<{
   vault?: string;
   archive?: string;
   meaning?: string;
+  /** What this run's window of search by meaning reported, counts only. */
+  meaningWindow?: string;
+  /** Units an earlier release wrote: rewritten, or waiting (`./setup.ts`). */
+  units?: string;
 }>;
 
 /** Whether gbrain's conversation archive is not off yet and another run
@@ -42,6 +46,22 @@ export const archiveWaits = (labels: BrainSetupLabels | null) =>
  * refresh may be writing it, #1214): another run after the pause. */
 export const folderWaits = (labels: BrainSetupLabels | null) =>
   labels?.server === "waits-folder";
+
+/** Whether a move to the pin waits only for Buddy to be idle: another run
+ * after the pause. Without it a release that brings a new pin moved only
+ * where Buddy happened to be idle at the Launchpad's start, and search by
+ * meaning (which runs only on the pin) waited for the next start (#1298).
+ * A move waiting for anything else (an install, a count) is not repeated
+ * here: the next start tries it. */
+export const moveWaits = (labels: BrainSetupLabels | null) =>
+  labels?.move === "waits-idle";
+
+/** Whether units an earlier release wrote wait to be rewritten (Buddy was
+ * working, or the rewrite failed): another run after the pause, so a
+ * release that changes a unit reaches a brain already on the pin within
+ * this start. */
+export const unitsWait = (labels: BrainSetupLabels | null) =>
+  labels?.units === "waits-idle" || labels?.units === "failed";
 
 /** How long the Launchpad lets one setup run: longer than its longest
  * supported step, a move or one window of search by meaning (gbrain's
@@ -143,7 +163,11 @@ export async function brainSetupAtStart(
     } else {
       if (labels.server !== "busy")
         waiting =
-          meaningWaits(labels) || archiveWaits(labels) || folderWaits(labels);
+          meaningWaits(labels) ||
+          archiveWaits(labels) ||
+          folderWaits(labels) ||
+          moveWaits(labels) ||
+          unitsWait(labels);
       if (!waiting) break;
       input.report?.(labels);
     }
@@ -205,6 +229,8 @@ export async function runBrainSetup(
       ...label("vault"),
       ...label("archive"),
       ...label("meaning"),
+      ...label("meaningWindow"),
+      ...label("units"),
     });
   } catch {
     return null;

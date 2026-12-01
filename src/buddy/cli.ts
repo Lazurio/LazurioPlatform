@@ -23,6 +23,7 @@ import { type ArchiveExport, exportArchive, shownPath } from "./archive/export";
 import { type ArchiveVerify, verifyArchive } from "./archive/verify";
 import { type BuddyChat, buddyChat } from "./chat";
 import type { ActiveWork } from "./gateway-refresh";
+import { type Gen3Remove, removeBuddyGen3 } from "./gen3-remove";
 import { createHermesGateway, type HermesGateway } from "./hermes-gateway";
 import { type BuddyPersona, buddyPersona } from "./persona-apply";
 import {
@@ -170,7 +171,54 @@ buddy archive verify <absolute dir> [--json]
   attachments?, attachments_missing?, covered_rows?, failed?} and {kind:
   "buddy-archive-verify", state: verified|failed, reason?, path, records?,
   checks?, failed?}.
-  Exit status: 0 exported or verified, 1 refused or failed, 2 usage.`;
+  Exit status: 0 exported or verified, 1 refused or failed, 2 usage.
+buddy gen3 remove [--folder <absolute Folder>] [--json]
+  Removes Buddy GEN3 for good (plan LZD-0033 R9) where the Folder's Machine
+  binding declares Buddy GEN4; elsewhere, or with a Folder it cannot read,
+  it does nothing (not-gen4, folder-unreadable). Only an approved apply of
+  the person's lane or the service entry runs it; lazurio update, a Folder
+  refresh and a write of Buddy's instructions never do, and nothing here
+  asks who runs it. Where Buddy GEN3 is not (no ~/.hermes, ~/.t3-buddy,
+  ~/.local/bin/hermes or unit of his) it changes nothing and answers absent,
+  never-here, or already-gone after an earlier removal. Otherwise, one run
+  at a time under a lock of its own: every target is checked to be Buddy
+  GEN3's by its origin (an ExecStart into ~/.t3-buddy, ~/.hermes or
+  Delegace, ~/.local/bin/hermes into ~/.hermes), then
+  lazurio-t3-buddy.service, hermes-gateway.service and delegace.service
+  are disabled and stopped and read back inactive, not enabled and
+  triggered by nothing, and every process of this account running from
+  ~/.hermes or ~/.t3-buddy gets TERM and must stay gone after a quiet
+  window. Then a final buddy archive export into a new
+  ~/Buddy/archiv/buddy-gen3-<UTC stamp>/ and its verify (earlier exports
+  stay), and copies as real owner-only files, checked against their
+  sources: his own skills (~/.hermes/skills without the bundled ones) into
+  hermes-skills-<stamp>/, his scheduler (~/.hermes/cron) into
+  hermes-cron-<stamp>/, his memory (~/.hermes/memories) into
+  hermes-memories-<stamp>/, Delegace's state
+  (~/.local/state/lazurio/buddy/delegations) into delegations-<stamp>/; a
+  list of tasks that cannot be read stops it (tasks-unreadable). Open tasks
+  and delegations are listed by name, schedule or deadline and their path in
+  the archive, without their text, in gen3-otevrene-<stamp>.md; nothing of
+  them runs again. A record in ~/.local/state/lazurio/buddy/gen3-remove/
+  binds the export's manifest digest, the copies and the targets before the
+  first removal; a run after an interruption continues only by it, and once
+  removal began it checks the archive by the record and never exports
+  again. Before any removal a refusal starts the services again as they
+  were. It removes exactly the three unit files and
+  hermes-gateway.service.d, ~/.t3-buddy, ~/.hermes, ~/.local/bin/hermes
+  and the four files of Buddy GEN3's layer the Folder owns in
+  .agents/buddy/, nothing beside them; it touches nothing else of ~/Buddy
+  but the archive, no earlier archive, ~/.gbrain, the Launchpad, Chat,
+  MausBot or gbrain. Then it checks that nothing is left, writes Buddy
+  GEN4's instructions again, and only then the proof
+  ~/Buddy/archiv/gen3-odstraneni.json. JSON on stdout, the same as the
+  proof: {kind: "buddy-gen3-remove", state: removed|absent|refused|failed,
+  reason?, at, version, archive?: {path, records, attachments,
+  attachments_missing}, tasks?, delegations?: {copied, open}, skills?,
+  memories?, open_items?, removed?, buddy?: {generation, instructions},
+  services?: restored|restore-failed|untouched}; names, counts and states
+  only. The Folder is found as for lazurio doctor.
+  Exit status: 0 removed or absent, 1 refused or failed, 2 usage.`;
 
 export type BuddyContext = CliContext &
   Readonly<{
@@ -191,7 +239,7 @@ export type BuddyContext = CliContext &
   }>;
 
 const usageText =
-  "Usage: buddy chat [--apply] | buddy status | buddy sign-in start | buddy sign-out | buddy persona [--apply] [--confirm], each with [--folder <absolute Folder>] [--json] | buddy archive export [--output <absolute dir>] [--json] | buddy archive verify <absolute dir> [--json]";
+  "Usage: buddy chat [--apply] | buddy status | buddy sign-in start | buddy sign-out | buddy persona [--apply] [--confirm], each with [--folder <absolute Folder>] [--json] | buddy archive export [--output <absolute dir>] [--json] | buddy archive verify <absolute dir> [--json] | buddy gen3 remove [--folder <absolute Folder>] [--json]";
 const usage = Object.freeze({ code: exitUsage, stderr: usageText });
 
 const exitOf = (answer: BuddyChat): number =>
@@ -216,6 +264,7 @@ const commands: Readonly<Record<string, readonly string[]>> = {
   persona: ["apply", "confirm", "json", "folder"],
   "archive export": ["output", "json"],
   "archive verify": ["json"],
+  "gen3 remove": ["json", "folder"],
 };
 
 const absent = Object.freeze({
@@ -311,6 +360,8 @@ export async function runBuddyCommand(
     return archive === undefined
       ? usage
       : archiveVerifyOutput(await verifyArchive(archive));
+  if (command === "gen3 remove")
+    return gen3RemoveOutput(await gen3Remove(context, values.folder));
   if (command === "chat" || command === "persona") {
     try {
       const folder = values.folder ?? (await operatorFolder(context));
@@ -471,6 +522,59 @@ function archiveExportOutput(
                   : "Buddy's conversation could not be archived; nothing was written.";
   return {
     code: answer.state === "exported" ? exitOk : exitFailure,
+    stdout: JSON.stringify(answer),
+    ...(words === undefined ? {} : { stderr: words }),
+  };
+}
+
+/** `gen3 remove` for this process's account. */
+async function gen3Remove(
+  context: BuddyContext,
+  folder: string | undefined,
+): Promise<Gen3Remove> {
+  const version = (context.identity as { version?: unknown } | undefined)
+    ?.version;
+  const tools = toolsEnvironmentOf(
+    context.env,
+    context.platform,
+    context.toolRun,
+  );
+  const now = context.now ?? (() => new Date());
+  const found =
+    folder ?? (await operatorFolder(context).catch(() => undefined));
+  if (found === undefined)
+    return {
+      kind: "buddy-gen3-remove",
+      state: "refused",
+      reason: "folder-unreadable",
+      at: now().toISOString(),
+      version: typeof version === "string" ? version : developmentVersion,
+    };
+  return removeBuddyGen3({
+    folder: found,
+    env: context.env,
+    run: tools.run,
+    version: typeof version === "string" ? version : developmentVersion,
+    now,
+  });
+}
+
+function gen3RemoveOutput(answer: Gen3Remove): CommandOutput {
+  const words =
+    answer.state === "removed" || answer.state === "absent"
+      ? undefined
+      : `Buddy GEN3 was not removed (${answer.reason ?? answer.state})${
+          answer.services === "restored"
+            ? "; his services run again as before"
+            : answer.services === "restore-failed"
+              ? "; his services could not all be started again"
+              : ""
+        }.`;
+  return {
+    code:
+      answer.state === "removed" || answer.state === "absent"
+        ? exitOk
+        : exitFailure,
     stdout: JSON.stringify(answer),
     ...(words === undefined ? {} : { stderr: words }),
   };

@@ -13,9 +13,18 @@ import { type KindLocale, kindLabel } from "./kind-name";
 // account. Both sides are compared only by an identity that survives a
 // rename, the Lazurio Auth subject or the immutable GitHub id, never by a
 // login or a username: a GitHub login can change, and it can equal another
-// person's frozen Lazurio username. Where either side is not known, the
-// frame is drawn: a frame too many costs a glance, a frame too few hides
-// that someone else's Environment is open. Pure: no DOM and no I/O.
+// person's frozen Lazurio username. The two unknowns differ:
+// - an owner not known (an Environment that records no identity, or a page
+//   whose document could not be read) is framed, for a viewer who is known:
+//   a frame too many costs a glance, a frame too few hides that someone
+//   else's Environment is open;
+// - a viewer not known (the account is read after the page's document, or
+//   cannot be read) draws no frame of the place on a person's Environment,
+//   own or another's: nobody sees their own Environment framed as someone
+//   else's, not even while it loads, and red appears once the account shows
+//   the page is not theirs (Matěj, 2026-11-28). Shared Environments and a
+//   Module's version are framed whoever views.
+// Pure: no DOM and no I/O.
 
 export type EnvFrame =
   | Readonly<{
@@ -37,20 +46,25 @@ export type EnvFrame =
       name: string | null;
     }>;
 
-/** True only when both identities surely name the same person: both carry
- * a Lazurio Auth subject and it is the same, or neither carries a subject
- * and both carry the same GitHub id. A subject on only one side is a
- * Lazurio account the other side does not name, and a GitHub id alone does
- * not prove it is that account (an account may relink GitHub), so it is not
- * known to be one person and the page stays framed. */
+/** True only when the viewer is surely the person the Environment records
+ * as its owner, judged by what the Environment records:
+ * - a Lazurio Auth subject: the viewer's subject is the same, whatever the
+ *   GitHub ids say;
+ * - only the immutable GitHub id (a personal Environment its GitHub
+ *   principal owns, a work one assigned by GitHub id): the viewer's GitHub id
+ *   is the same. The viewer's is the GitHub id their Lazurio account is
+ *   linked to, and the Environment's entry already trusts that GitHub
+ *   identity; an account that relinked GitHub elsewhere sees a frame, never
+ *   the reverse.
+ * Matěj, 2026-11-27: no frame on the person's own Work or Personal
+ * Environment, whichever way it records them. */
 export function sameIdentity(
-  a: ShellIdentity | undefined,
-  b: ShellIdentity | null,
+  owner: ShellIdentity | undefined,
+  viewer: ShellIdentity | null,
 ): boolean {
-  if (a === undefined || b === null) return false;
-  if (a.subject !== undefined || b.subject !== undefined)
-    return a.subject !== undefined && a.subject === b.subject;
-  return a.githubId !== undefined && a.githubId === b.githubId;
+  if (owner === undefined || viewer === null) return false;
+  if (owner.subject !== undefined) return owner.subject === viewer.subject;
+  return owner.githubId !== undefined && owner.githubId === viewer.githubId;
 }
 
 /** The frame of a page of `environment` for `viewer` (the identity of the
@@ -69,6 +83,11 @@ export function envFrame(
     case "automated":
       return { tone: "shared", shared: "henry", name };
     case "personal":
+      // Who views is not known yet (the account is read after the page's
+      // document) or not at all: no frame of the place, so nobody sees their
+      // own Environment framed as another's, not even while it loads (Matěj,
+      // 2026-11-28). Red appears once the account shows it is not theirs.
+      if (viewer === null) return null;
       if (sameIdentity(environment.ownerIdentity, viewer)) return null;
       return {
         tone: "person",
@@ -83,6 +102,7 @@ export function envFrame(
       if (environment.assignee === null) {
         return { tone: "shared", shared: "work", name };
       }
+      if (viewer === null) return null;
       if (sameIdentity(environment.ownerIdentity, viewer)) return null;
       return {
         tone: "person",
@@ -164,9 +184,15 @@ export function versionFrame(
   // A production Application is no Environment's page: never framed, even
   // without a document (its host serves none).
   if (version === "production") return null;
+  // A DEV page runs on the loopback of the Environment whose worktree it is,
+  // reached only through that Environment's own browser; no gateway serves
+  // it, so it never has a document and never reads the account. It is
+  // framed as the version it is, blue and dashed, not as another person's
+  // place (Matěj, 2026-11-27: the frame of DEV and STAGING warns that it is
+  // not PROD). STAGING and a page without a version keep the red frame.
   if (environment === undefined && environmentUnknown)
     return {
-      tone: "red",
+      tone: version === "dev" ? "blue" : "red",
       dashed: version === "dev",
       version: version === null ? null : version === "dev" ? "DEV" : "STAGING",
       environment: null,
@@ -179,6 +205,16 @@ export function versionFrame(
     version: version === null ? null : version === "dev" ? "DEV" : "STAGING",
     environment: frame === null ? null : envFrameLabel(frame, locale),
   };
+}
+
+/** The frame a page draws: none on Buddy's own page (`isBuddysOwnPage`),
+ * which is the person's own Buddy in his window, whatever its document or
+ * its account read says (Matěj, 2026-11-28); otherwise `versionFrame`. */
+export function pageFrame(
+  buddysOwnPage: boolean,
+  ...frame: Parameters<typeof versionFrame>
+): VersionFrame | null {
+  return buddysOwnPage ? null : versionFrame(...frame);
 }
 
 /** The `version` attribute of `<lazurio-buddy>`: "staging", "dev" or

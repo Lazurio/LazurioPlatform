@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { MachineBinding } from "../src/folder/machine-binding";
 import { ownerIdentity, shellDocument } from "../src/launchpad/shell-document";
 import {
+  isBuddysOwnPage,
   parseShell,
   parseShellAccount,
   type ShellEnvironment,
@@ -10,6 +11,7 @@ import {
 import {
   appVersionOf,
   envFrame,
+  pageFrame,
   sameIdentity,
   versionFrame,
 } from "../src/shell/env-frame";
@@ -47,23 +49,28 @@ const matej: ShellIdentity = { subject: matejSubject, githubId: 101 };
 const jana: ShellIdentity = { subject: janaSubject, githubId: 202 };
 
 describe("sameIdentity", () => {
-  test("one person only by a member both identities carry", () => {
+  test("the owner by what the Environment records: its subject, else its GitHub id", () => {
     expect(sameIdentity(matej, matej)).toBe(true);
-    // GitHub ids decide only where neither side has a subject: an identity
-    // with a subject is a Lazurio account, and a GitHub id alone does not
-    // prove it is the same one (an account may have relinked GitHub).
     expect(sameIdentity({ githubId: 101 }, { githubId: 101 })).toBe(true);
-    expect(sameIdentity({ githubId: 101 }, matej)).toBe(false);
+    // An Environment that records only the GitHub id (a principal's personal
+    // one, a work one assigned by GitHub id) is the viewer's when their
+    // account is linked to that GitHub id (Matěj, 2026-11-27).
+    expect(sameIdentity({ githubId: 101 }, matej)).toBe(true);
+    expect(sameIdentity({ githubId: 101 }, jana)).toBe(false);
+    expect(sameIdentity({ githubId: 101 }, { subject: matejSubject })).toBe(
+      false,
+    );
+    // An Environment that records a subject asks for that subject.
     expect(sameIdentity(matej, { githubId: 101 })).toBe(false);
     expect(
       sameIdentity({ subject: matejSubject }, { subject: matejSubject }),
     ).toBe(true);
     expect(sameIdentity(matej, jana)).toBe(false);
-    // No member in common: not known to be one person.
     expect(sameIdentity({ subject: matejSubject }, { githubId: 101 })).toBe(
       false,
     );
-    // The subject decides where both have one, whatever the GitHub ids say.
+    // The subject decides where the Environment has one, whatever the GitHub
+    // ids say.
     expect(
       sameIdentity(
         { subject: matejSubject, githubId: 101 },
@@ -72,6 +79,7 @@ describe("sameIdentity", () => {
     ).toBe(false);
     expect(sameIdentity(undefined, matej)).toBe(false);
     expect(sameIdentity(matej, null)).toBe(false);
+    expect(sameIdentity({}, matej)).toBe(false);
   });
 });
 
@@ -121,6 +129,23 @@ describe("envFrame", () => {
     expect(envFrame(relinked, matej)).toBeNull();
   });
 
+  test("the person's own Environments that record them by GitHub id alone have no frame, another person's a red one", () => {
+    // A work Environment assigned by GitHub id and a personal one its GitHub
+    // principal owns, viewed by a Lazurio account linked to that GitHub id
+    // (Matěj, 2026-11-27: no frame on one's own Work or Personal Environment).
+    const work = env({ assignee: "matej", ownerIdentity: { githubId: 101 } });
+    const personal = env({
+      kind: "personal",
+      organizations: [],
+      owner: "matej",
+      ownerIdentity: { githubId: 101 },
+    });
+    expect(envFrame(work, matej)).toBeNull();
+    expect(envFrame(personal, matej)).toBeNull();
+    expect(envFrame(work, jana)?.tone).toBe("person");
+    expect(envFrame(personal, jana)?.tone).toBe("person");
+  });
+
   test("a login equal to the viewer's username never makes another person's Environment the viewer's", () => {
     // Jana's GitHub login is "matej", the viewer's frozen Lazurio username.
     const work = env({ assignee: "matej", ownerIdentity: jana });
@@ -134,7 +159,7 @@ describe("envFrame", () => {
     expect(envFrame(personal, matej)?.tone).toBe("person");
   });
 
-  test("an Environment or a viewer without an identity always gets a frame, never none", () => {
+  test("an Environment without an identity is framed for a known viewer; an unknown viewer gets no frame of the place", () => {
     expect(envFrame(env({ assignee: "matej" }), matej)?.tone).toBe("person");
     expect(
       envFrame(
@@ -142,9 +167,11 @@ describe("envFrame", () => {
         matej,
       ),
     ).toEqual({ tone: "person", login: "matej", name: null, kind: "personal" });
+    // A viewer not known yet draws no frame of the place (Matěj,
+    // 2026-11-28): the account decides once it is read.
     expect(
-      envFrame(env({ assignee: "jana", ownerIdentity: jana }), null)?.tone,
-    ).toBe("person");
+      envFrame(env({ assignee: "jana", ownerIdentity: jana }), null),
+    ).toBeNull();
   });
 
   test("Team Environments, Henry and the services Environment of a server are framed blue for everyone", () => {
@@ -338,12 +365,18 @@ describe("the identity the Launchpad writes (ownerIdentity)", () => {
     expect(environment?.ownerIdentity).toEqual({ githubId: 12345 });
     expect(envFrame(environment, { githubId: 12345 })).toBeNull();
     expect(envFrame(environment, { githubId: 54321 })?.tone).toBe("person");
-    // A viewer known by their Lazurio account is not this principal owner by
-    // the GitHub id alone: framed until the Environment records a subject.
+    // The principal signed in with their Lazurio account, linked to that
+    // GitHub id, is the owner: no frame (Matěj, 2026-11-27).
     expect(
-      envFrame(environment, { subject: matejSubject, githubId: 12345 })?.tone,
+      envFrame(environment, { subject: matejSubject, githubId: 12345 }),
+    ).toBeNull();
+    expect(
+      envFrame(environment, { subject: matejSubject, githubId: 54321 })?.tone,
     ).toBe("person");
-    expect(envFrame(environment, null)?.tone).toBe("person");
+    expect(envFrame(environment, { subject: matejSubject })?.tone).toBe(
+      "person",
+    );
+    expect(envFrame(environment, null)).toBeNull();
   });
 });
 
@@ -415,7 +448,7 @@ describe("versionFrame", () => {
     expect(versionFrame(janas, matej, null, "cs")?.tone).toBe("red");
   });
 
-  test("an unknown page or viewer is framed, never left out", () => {
+  test("an unknown page shows its version; an unknown viewer gets no frame of the place", () => {
     // No document yet: a Module's app still shows its version.
     expect(versionFrame(undefined, null, "staging", "cs")).toEqual({
       tone: "blue",
@@ -423,8 +456,16 @@ describe("versionFrame", () => {
       version: "STAGING",
       environment: null,
     });
-    // The viewer not known: the person's own work Environment is framed red.
-    expect(versionFrame(own, null, "staging", "cs")?.tone).toBe("red");
+    // The viewer not known (the account still being read, or not readable):
+    // no frame of the place, so the person's own Environment is never framed
+    // as another's while it loads (Matěj, 2026-11-28); a Module's app keeps
+    // its version's frame, blue and without a label.
+    expect(versionFrame(own, null, "staging", "cs")).toEqual({
+      tone: "blue",
+      dashed: false,
+      version: "STAGING",
+      environment: null,
+    });
   });
 
   test("the attribute names the two versions and production", () => {
@@ -445,6 +486,27 @@ describe("versionFrame", () => {
     expect(versionFrame(undefined, null, null, "cs", true)?.tone).toBe("red");
   });
 
+  // A DEV page on the loopback of the Environment it is built in has no
+  // document and no account read: it is framed as its version, blue and
+  // dashed, never as an unknown person's place. STAGING without its
+  // document and a page without a version stay red (review of #1244).
+  test("a DEV page without its document is framed blue as DEV, nothing else changes", () => {
+    expect(versionFrame(undefined, null, "dev", "cs", true)).toEqual({
+      tone: "blue",
+      dashed: true,
+      version: "DEV",
+      environment: null,
+    });
+    expect(versionFrame(undefined, null, "staging", "cs", true)).toEqual({
+      tone: "red",
+      dashed: false,
+      version: "STAGING",
+      environment: null,
+    });
+    expect(versionFrame(undefined, null, null, "en", true)?.tone).toBe("red");
+    expect(versionFrame(undefined, null, "production", "cs", true)).toBeNull();
+  });
+
   test("the frame never takes a click, DEV is dashed, the version never gives way", () => {
     expect(frameCss).toContain("pointer-events: none");
     expect(frameCss).toMatch(
@@ -454,5 +516,86 @@ describe("versionFrame", () => {
     expect(frameCss).toMatch(/\.environment \{[^}]*text-overflow: ellipsis;/);
     expect(frameCss).toContain('.frame[data-tone="red"]');
     expect(frameCss).toMatch(/@media print/);
+  });
+});
+
+// Matěj, 2026-11-28: on 0.1.29 the person's own Environment flashed red with
+// their own name while the page loaded, because the account (who views) is
+// read after the page's document (whose Environment it is). And his own
+// Buddy's window stayed framed red. Neither may be framed.
+describe("no frame while who views is not known, none on Buddy's own page", () => {
+  const owner = {
+    subject: "https://auth.example/realms/workspace/7",
+    githubId: 7,
+  };
+  const other = {
+    subject: "https://auth.example/realms/workspace/8",
+    githubId: 8,
+  };
+  const work = env({
+    assignee: "ada",
+    assigneeName: "Ada",
+    ownerIdentity: owner,
+  });
+  const personal = env({
+    id: "ada-personal",
+    kind: "personal",
+    owner: "ada",
+    ownerIdentity: owner,
+  });
+  const team = env({
+    id: "team-env",
+    kind: "team",
+    label: "Výroba",
+    name: "Výroba",
+  });
+
+  test("a person's Environment, own or another's, has no frame of the place before the account says who views", () => {
+    expect(envFrame(work, null)).toBeNull();
+    expect(envFrame(personal, null)).toBeNull();
+    expect(versionFrame(work, null, null, "cs")).toBeNull();
+    expect(versionFrame(personal, null, null, "en")).toBeNull();
+  });
+
+  test("once the account says who views: the own has none, another person's is red with its name", () => {
+    expect(versionFrame(work, owner, null, "cs")).toBeNull();
+    expect(versionFrame(personal, owner, null, "cs")).toBeNull();
+    expect(versionFrame(work, other, null, "cs")).toEqual({
+      tone: "red",
+      dashed: false,
+      version: null,
+      environment: "Ada · Pracovní Prostředí",
+    });
+    expect(versionFrame(personal, other, null, "cs")?.tone).toBe("red");
+  });
+
+  test("a shared Environment and a Module's version are framed at once, whoever views", () => {
+    expect(versionFrame(team, null, null, "cs")?.environment).toBe(
+      "Týmové Prostředí · Výroba",
+    );
+    expect(versionFrame(work, null, "dev", "cs")).toEqual({
+      tone: "blue",
+      dashed: true,
+      version: "DEV",
+      environment: null,
+    });
+  });
+
+  test("Buddy's own page draws no frame, whatever it is told", () => {
+    const buddy = "https://buddy.ada.lazurio.io";
+    expect(isBuddysOwnPage(buddy)).toBe(true);
+    expect(
+      pageFrame(isBuddysOwnPage(buddy), personal, other, null, "cs"),
+    ).toBeNull();
+    expect(
+      pageFrame(isBuddysOwnPage(buddy), undefined, null, null, "cs", true),
+    ).toBeNull();
+    expect(
+      pageFrame(isBuddysOwnPage(buddy), personal, null, "staging", "cs"),
+    ).toBeNull();
+    // Any other page draws what versionFrame says.
+    const launchpad = "https://launchpad.ada.lazurio.io";
+    expect(isBuddysOwnPage(launchpad)).toBe(false);
+    expect(pageFrame(false, personal, other, null, "cs")?.tone).toBe("red");
   });
 });

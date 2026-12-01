@@ -15,7 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brainHttp } from "../src/brain/admin";
 import { archiveOffMark } from "../src/brain/archive";
-import { brainSetupAtStart, runBrainSetup } from "../src/brain/at-start";
+import {
+  brainSetupAtStart,
+  runBrainSetup,
+  unitsWait,
+} from "../src/brain/at-start";
 import { runBrainCommand } from "../src/brain/cli";
 import { readBrainState, writeBrainState } from "../src/brain/keys";
 import { meaningPin } from "../src/brain/meaning-pin";
@@ -28,11 +32,18 @@ import {
   releaseCommand,
 } from "../src/brain/pin";
 import { brainSetup, keysAfterVault, type SetupHost } from "../src/brain/setup";
+import { brainStatus } from "../src/brain/status";
 import { endStrayWriters, strayWriters } from "../src/brain/writers";
 import type { ToolRunner } from "../src/tools/status";
 import type { ProcessRunner } from "../src/update/self-check";
 import { unitMarker } from "../src/update/service-control";
+import released from "./fixtures/brain-units-released.json";
 import { userManager, userRuntime } from "./fixtures/user-manager";
+
+type ReleasedShape = Readonly<{
+  releases: readonly string[];
+  units: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}>;
 
 // `lazurio brain setup` on a Personal Environment (plan LZD-0033 R11a),
 // against stand-ins: Bun and `gbrain init` write what they would, systemctl
@@ -918,5 +929,180 @@ describe("setup where the Folder's state cannot be read right now", () => {
       context: async () => ({ kind: "unsupported", reason: "not-personal" }),
     });
     expect(ruledOut.server).toBe("unsupported");
+  });
+});
+
+// The canary of v0.1.31-rc.2: units an earlier release wrote, on a brain
+// already on the pin, were read as foreign and left; the server never got
+// the local model's batch limit (#1301). Each case starts from a brain
+// this release installed, then puts back units exactly as v0.1.24 to
+// v0.1.31-rc.1 wrote them (tests/fixtures/brain-units-released.json).
+describe("units an earlier release wrote, on a brain that runs the pin", () => {
+  const earlier = (
+    paths: ReturnType<typeof brainPaths>,
+    kind: "pinned" | "pinned+meaning",
+  ) => {
+    const shape = (released as readonly ReleasedShape[])[0] as ReleasedShape;
+    expect(shape.releases).toContain("v0.1.30");
+    expect(shape.releases).toContain("v0.1.31-rc.1");
+    const command = releaseCommand(paths, brainPin.commit);
+    return Object.entries(shape.units[kind] ?? {}).map(
+      ([name, raw]) => [name, raw.replaceAll("{{command}}", command)] as const,
+    );
+  };
+  const putBack = async (
+    paths: ReturnType<typeof brainPaths>,
+    units: readonly (readonly [string, string])[],
+  ) => {
+    for (const [name, text] of units)
+      await writeFile(join(paths.units, name), text);
+  };
+  const restarts = (calls: string[][]) =>
+    calls.filter((c) => c[2] === "restart" && c[3] === brainUnit).length;
+  /** A brain this release installed, search by meaning on. */
+  const installed = async (meaning: boolean) => {
+    const h = await host();
+    expect((await brainSetup(h.setupHost)).server).toBe("installed");
+    if (meaning)
+      await writeBrainState(h.paths, {
+        ...(await readBrainState(h.paths)),
+        meaning: {
+          provider: meaningPin.provider,
+          dimensions: meaningPin.dimensions,
+          at: "2026-11-20T05:55:07.000Z",
+        },
+      });
+    return h;
+  };
+
+  test("with search by meaning on (Bob from rc.1 or rc.2, any Environment from 0.1.24 to 0.1.30): rewritten with the batch limit and the server restarted", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    await putBack(paths, earlier(paths, "pinned+meaning"));
+    expect((await brainStatus(setupHost)).state).toBe("running");
+    const before = restarts(calls);
+    const result = await brainSetup(setupHost);
+    expect(result).toMatchObject({ server: "running", units: "rewritten" });
+    expect(restarts(calls)).toBe(before + 1);
+    const unit = await readFile(join(paths.units, brainUnit), "utf8");
+    expect(unit).toContain("Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=600000");
+    expect(unit).toContain(
+      "Environment=LLAMA_SERVER_BASE_URL=http://127.0.0.1:3132/v1",
+    );
+    // The next run finds them this release's: nothing restarts.
+    const again = await brainSetup(setupHost);
+    expect(again.units).toBeUndefined();
+    expect(restarts(calls)).toBe(before + 1);
+  });
+
+  test("while Buddy works: nothing is rewritten or restarted until a run where Buddy is idle", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    const units = earlier(paths, "pinned+meaning");
+    await putBack(paths, units);
+    const before = restarts(calls);
+    const busy = await brainSetup({ ...setupHost, idle: async () => false });
+    expect(busy).toMatchObject({ server: "running", units: "waits-idle" });
+    expect(restarts(calls)).toBe(before);
+    for (const [name, text] of units)
+      expect(await readFile(join(paths.units, name), "utf8")).toBe(text);
+    expect(unitsWait({ server: busy.server, units: "waits-idle" })).toBe(true);
+    expect((await brainSetup(setupHost)).units).toBe("rewritten");
+  });
+
+  test("a unit Lazurio did not write is left as it is: the brain is foreign", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    const units = earlier(paths, "pinned+meaning");
+    const [, server] = units.find(([name]) => name === brainUnit) as readonly [
+      string,
+      string,
+    ];
+    const theirs = `${server}Environment=THEIRS=1\n`;
+    await putBack(paths, units);
+    await writeFile(join(paths.units, brainUnit), theirs);
+    const before = restarts(calls);
+    const result = await brainSetup(setupHost);
+    expect(result.server).toBe("foreign");
+    expect(result.units).toBeUndefined();
+    expect(restarts(calls)).toBe(before);
+    expect(await readFile(join(paths.units, brainUnit), "utf8")).toBe(theirs);
+  });
+
+  // Review of #1302: the files are written before systemd reloads them, so
+  // a reload or restart that failed, or a run that died after the write,
+  // left the next run nothing stale to see and the server on the old units.
+  for (const verb of ["daemon-reload", "restart"] as const)
+    test(`a ${verb} that fails is finished by the next run, though the files are current then`, async () => {
+      const { setupHost, paths, calls, failing } = await installed(true);
+      await putBack(paths, earlier(paths, "pinned+meaning"));
+      failing.add(verb);
+      const failed = await brainSetup(setupHost);
+      expect(failed).toMatchObject({
+        server: "failed",
+        step: "units",
+        units: "failed",
+      });
+      expect((await readBrainState(paths)).unitsRefresh).toBeDefined();
+      failing.delete(verb);
+      const before = restarts(calls);
+      const again = await brainSetup(setupHost);
+      expect(again).toMatchObject({ server: "running", units: "rewritten" });
+      expect(restarts(calls)).toBe(before + 1);
+      expect((await readBrainState(paths)).unitsRefresh).toBeUndefined();
+      expect(await readFile(join(paths.units, brainUnit), "utf8")).toContain(
+        "Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=600000",
+      );
+    });
+
+  test("a run that died after writing the units: the next run reloads and restarts", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    // As that run left it: this release's units on disk, the refresh owed.
+    await writeBrainState(paths, {
+      ...(await readBrainState(paths)),
+      unitsRefresh: { at: "2026-11-28T21:30:00.000Z" },
+    });
+    const before = restarts(calls);
+    const reloads = calls.filter((c) => c[2] === "daemon-reload").length;
+    expect(await brainSetup(setupHost)).toMatchObject({
+      server: "running",
+      units: "rewritten",
+    });
+    expect(restarts(calls)).toBe(before + 1);
+    expect(calls.filter((c) => c[2] === "daemon-reload").length).toBe(
+      reloads + 1,
+    );
+    expect((await readBrainState(paths)).unitsRefresh).toBeUndefined();
+  });
+
+  test("a stopped server with units of an earlier release starts on this release's", async () => {
+    const { setupHost, paths, calls } = await installed(true);
+    await putBack(paths, earlier(paths, "pinned+meaning"));
+    brain.up = false;
+    expect((await brainStatus(setupHost)).state).toBe("not-running");
+    const from = calls.length;
+    const result = await brainSetup(setupHost);
+    expect(result).toMatchObject({ server: "started", units: "rewritten" });
+    expect(await readFile(join(paths.units, brainUnit), "utf8")).toContain(
+      "Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=600000",
+    );
+    // Reloaded before the start, and no restart of a server that was down.
+    const run = calls.slice(from);
+    const reload = run.findIndex((c) => c[2] === "daemon-reload");
+    const start = run.findIndex((c) => c[2] === "start" && c[3] === brainUnit);
+    expect(reload).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(reload);
+    expect(run.filter((c) => c[2] === "restart")).toEqual([]);
+    expect(brain.up).toBe(true);
+  });
+
+  test("without search by meaning nothing changes: those units are this release's already", async () => {
+    const { setupHost, paths, calls } = await installed(false);
+    const units = earlier(paths, "pinned");
+    await putBack(paths, units);
+    const before = restarts(calls);
+    const result = await brainSetup(setupHost);
+    expect(result.server).toBe("running");
+    expect(result.units).toBeUndefined();
+    expect(restarts(calls)).toBe(before);
+    for (const [name, text] of units)
+      expect(await readFile(join(paths.units, name), "utf8")).toBe(text);
   });
 });

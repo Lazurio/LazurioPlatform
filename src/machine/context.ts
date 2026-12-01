@@ -5,6 +5,7 @@ import Ajv2020 from "ajv/dist/2020";
 import type { MachineAccount } from "../folder/machine-binding";
 import { readCustodiedDeclarationBytes } from "../providers/owned-json";
 import { parseUniqueJson } from "../providers/unique-json";
+import { embeddedFixture } from "../update/identity";
 import {
   AssignmentReceiptError,
   type AuthSourcedHandover,
@@ -202,6 +203,9 @@ export type OrganizationWorkspaceContext = Readonly<{
     kind: "organization";
     organization: string;
     organization_key?: string;
+    /** The GitHub Organization's immutable id (#1281), where Machines
+     * writes it. */
+    organization_id?: number;
     team?: string;
     assignment?: OrganizationAssignment;
   }>;
@@ -404,14 +408,21 @@ export function assignedMachineContext(
  * that root. Production is Linux, `/` and root; a test names a private
  * directory it owns instead, so the same custody checks, parser and schema
  * read real files there. A parameter only: no CLI flag or environment
- * variable reaches it. */
+ * variable reaches it. The one other way is the build of a test's compiled
+ * product: a FIXTURE build (never a release) may carry the directory as its
+ * define (`FixtureBuild.machineRoot`), so that it does not read the handover
+ * of the host it runs on. */
 export type MachineContextSource = Readonly<{
   platform: string;
   root: string;
   custodian: number;
 }>;
 export const productionMachineContextSource: MachineContextSource =
-  Object.freeze({ platform: process.platform, root: "/", custodian: 0 });
+  Object.freeze({
+    platform: process.platform,
+    root: embeddedFixture()?.machineRoot ?? "/",
+    custodian: 0,
+  });
 
 // Read-only. A root-issued identity is descriptive context, never an access grant.
 // The production location/custodian cannot be overridden through CLI/env flags.

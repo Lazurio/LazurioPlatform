@@ -13,7 +13,12 @@ import { dirname, join } from "node:path";
 import type { BrainHttp } from "../src/brain/admin";
 import { brainStatusText, runBrainCommand } from "../src/brain/cli";
 import { readBrainState, writeBrainState } from "../src/brain/keys";
-import { meaningPin } from "../src/brain/meaning-pin";
+import {
+  meaningBatchLimitMs,
+  meaningPin,
+  meaningUrl,
+  serverWithModel,
+} from "../src/brain/meaning-pin";
 import {
   brainPaths,
   brainPin,
@@ -35,6 +40,7 @@ import {
   interimRefreshTimer,
   interimServerUnit,
 } from "./fixtures/brain-interim-units";
+import released from "./fixtures/brain-units-released.json";
 import { userManager, userRuntime } from "./fixtures/user-manager";
 
 // The interim installer's brain taken over in place and moved to the pin
@@ -598,7 +604,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
         expect(after).not.toBe(before);
         expect(s.calls.some((call) => call[2] === "stop")).toBe(false);
         expect(text).toContain(
-          `once its owner agrees, a run with consent takes the memory over, but does not move it to ${brainPin.version}: ${c.blocker}`,
+          `once its owner agrees, a run with consent takes the Brain over, but does not move it to ${brainPin.version}: ${c.blocker}`,
         );
         expect(text).not.toContain("refused");
       }
@@ -629,7 +635,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           at: "2026-11-18T23:00:00.000Z",
         },
       },
-      tail: `If that completes, in the same run a run with consent takes the memory over and moves it to ${brainPin.version}; if it does not, setup stops there for a person.`,
+      tail: `If that completes, in the same run a run with consent takes the Brain over and moves it to ${brainPin.version}; if it does not, setup stops there for a person.`,
       result: { takeover: "taken-over" },
       serverAfter: true,
       takenOver: true,
@@ -645,7 +651,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           result: "stopped:previous-missing",
         },
       },
-      tail: "A move stopped for a person keeps the memory stopped and disabled in every run until a person decides; no run takes it over.",
+      tail: "A move stopped for a person keeps the Brain stopped and disabled in every run until a person decides; no run takes it over.",
       result: { server: "stopped", move: "stopped:previous-missing" },
       serverAfter: false,
       takenOver: false,
@@ -663,7 +669,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
           result: "stopped:previous-missing",
         },
       },
-      tail: "A move stopped for a person keeps the memory stopped and disabled in every run until a person decides; no run takes it over.",
+      tail: "A move stopped for a person keeps the Brain stopped and disabled in every run until a person decides; no run takes it over.",
       result: { server: "stopped", move: "stopped:previous-missing" },
       serverAfter: false,
       takenOver: false,
@@ -697,7 +703,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
       });
       const text = brainStatusText(status);
       expect(text).toContain(
-        `an earlier step was left unfinished (${c.blocker}). Setup deals with it first, in any run, also without consent: it may stop the memory, put units or a copy back or finish that step. ${c.tail}`,
+        `an earlier step was left unfinished (${c.blocker}). Setup deals with it first, in any run, also without consent: it may stop the Brain, put units or a copy back or finish that step. ${c.tail}`,
       );
       expect(text).not.toContain("refused");
       expect(text).not.toContain("change nothing");
@@ -795,7 +801,7 @@ describe("the check before a takeover tells what a consented run would meet", ()
     expect(status).toMatchObject({ takeoverBlockers: ["meaning-held"] });
     const text = brainStatusText(status);
     expect(text).toContain(
-      `once its owner agrees, a run with consent takes the memory over and moves it to ${brainPin.version}, but does not switch search by meaning on: meaning-held`,
+      `once its owner agrees, a run with consent takes the Brain over and moves it to ${brainPin.version}, but does not switch search by meaning on: meaning-held`,
     );
     expect(text).not.toContain("refused");
     expect(await brainSetup(s.host)).toMatchObject({
@@ -803,6 +809,132 @@ describe("the check before a takeover tells what a consented run would meet", ()
     });
     expect((await readBrainState(s.paths)).move?.result).toBe("done");
     expect((await readBrainState(s.paths)).meaning).toBeUndefined();
+  });
+
+  // #1298: a brain whose filling ran windows has the model enabled and its
+  // server ran with it. A move that wrote the units by `meaning` alone took
+  // the model away, so the retry on the new pin could compute nothing.
+  for (const [label, attempt] of [
+    [
+      "a filling that gave up after windows",
+      { result: "restored", reason: "embed-stalled", windows: 4, stalled: 2 },
+    ],
+    ["a filling under way", { result: "filling", windows: 3, stalled: 0 }],
+  ] as const)
+    test(`${label} keeps the model for the server through the move`, async () => {
+      const s = await stand({ consent: true, tagged: {} });
+      await writeBrainState(s.paths, {
+        meaningAttempt: {
+          provider: meaningPin.provider,
+          at: "2026-11-28T12:47:14.000Z",
+          backup: ".gbrain.bak-meaning-20261128T124714Z",
+          ...attempt,
+        },
+      } as never);
+      expect(await brainSetup(s.host)).toMatchObject({
+        takeover: "taken-over",
+      });
+      expect((await readBrainState(s.paths)).move?.result).toBe("done");
+      const unit = await unitText(s.paths);
+      expect(unit).toContain(
+        `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
+      );
+      expect(unit).toContain(
+        `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
+      );
+      expect((await readBrainState(s.paths)).meaningAttempt).toMatchObject(
+        attempt,
+      );
+    });
+
+  // The path of #1298's Environment on the update to 0.1.31: Lazurio's own
+  // brain on the earlier pin, its units exactly as v0.1.30 wrote them with
+  // the model (tests/fixtures/brain-units-released.json), the filling given
+  // up there. Only an update from an earlier release takes this path, so
+  // it is set up here from that release's units, not from this one's.
+  test("Lazurio's brain on an earlier pin, units as v0.1.30 wrote them, a filling given up: moved, the units this release's with the model and the limit", async () => {
+    const s = await stand({ consent: true, tagged: {} });
+    const earlierCommit = "f4f6a8ce5c1a2b3c4d5e6f708192a3b4c5d6e7f8";
+    const earlierCommand = releaseCommand(s.paths, earlierCommit);
+    await mkdir(dirname(earlierCommand), { recursive: true });
+    await writeFile(earlierCommand, "#!/bin/sh\n", { mode: 0o755 });
+    const shape = (
+      released as readonly {
+        releases: readonly string[];
+        units: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      }[]
+    )[0];
+    expect(shape?.releases).toContain("v0.1.30");
+    for (const [name, raw] of Object.entries(
+      shape?.units["pinned+meaning"] ?? {},
+    ))
+      await writeFile(
+        join(s.paths.units, name),
+        raw.replaceAll("{{command}}", earlierCommand),
+      );
+    const attempt = {
+      result: "restored",
+      reason: "embed-stalled",
+      windows: 4,
+      stalled: 2,
+      remaining: 385,
+    } as const;
+    await writeBrainState(s.paths, {
+      release: {
+        commit: earlierCommit,
+        version: "0.60.733.0-lazurio.3",
+        command: earlierCommand,
+        source: "lazurio",
+      },
+      meaningAttempt: {
+        provider: meaningPin.provider,
+        at: "2026-11-28T12:47:14.000Z",
+        backup: ".gbrain.bak-meaning-20261128T124714Z",
+        ...attempt,
+      },
+      meaningFacts: { plane: "2026-11-28T12:47:14.000Z" },
+    } as never);
+    s.systemd.running = "0.60.733.0-lazurio.3";
+    const status = await brainStatus(withoutConsent(s.host));
+    expect(status.state).toBe("outdated");
+    const result = await brainSetup(withoutConsent(s.host));
+    expect(result).toMatchObject({ server: "moved", move: "moved" });
+    const unit = await unitText(s.paths);
+    expect(unit).toContain(s.pinCommand);
+    expect(unit).toContain(
+      `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
+    );
+    expect(unit).toContain(
+      `Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`,
+    );
+    expect((await readBrainState(s.paths)).meaningAttempt).toMatchObject(
+      attempt,
+    );
+  });
+
+  test("the server runs with the model where search by meaning is on or a filling ran windows, not where the copy came back", () => {
+    const attempt = (fields: Record<string, unknown>) =>
+      ({
+        meaningAttempt: {
+          provider: meaningPin.provider,
+          at: "2026-11-28T12:47:14.000Z",
+          ...fields,
+        },
+      }) as never;
+    expect(
+      serverWithModel({
+        meaning: { provider: meaningPin.provider, dimensions: 1024, at: "x" },
+      }),
+    ).toBe(true);
+    expect(serverWithModel(attempt({ result: "filling" }))).toBe(true);
+    expect(serverWithModel(attempt({ result: "restored", windows: 4 }))).toBe(
+      true,
+    );
+    expect(
+      serverWithModel(attempt({ result: "restored", reason: "enable" })),
+    ).toBe(false);
+    expect(serverWithModel(attempt({ result: "stopping" }))).toBe(false);
+    expect(serverWithModel({})).toBe(false);
   });
 
   test("an attempt for another model is not this one's: nothing is named", async () => {

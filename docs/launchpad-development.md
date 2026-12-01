@@ -28,33 +28,6 @@ Before state is available the page stays hidden, at most a second, and a hosted 
 is served in the Folder's language ([first paint](#the-shell-as-built-decision-f36));
 should the profile not be read, the page is in English.
 
-On 2026-09-13, real in-app browser interaction against a new temporary macOS fixture
-loaded revision 1, selected Czech instructions, previewed without writing, applied
-the selection and displayed revision 2 with apply disabled again. HTTP tests compare
-preview to the CLI's shared use case and verify update, stale revision, drift,
-unexpected Folder input and missing-token/cross-origin/Host denial. These tests use
-synthetic files only. No daily Environment was activated or migrated.
-
-The same panel was then served by the native compiled CLI with embedded assets.
-It loaded revision 2; a separate CLI update created revision 3, and the browser's
-Reload profile action displayed that revision. This confirms the shared state owner
-for that concrete local journey, not all concurrency or restart scenarios. The full
-host check passed 104 tests / 808 assertions; independent development review found
-no unresolved findings in this scope.
-
-The localized compiled panel was also exercised in the browser: English revision 3
-remained English through a Czech preview, confirmation produced Czech revision 4;
-changing another choice disabled the pending apply action, and a new preview plus
-confirmation returned to English at revision 5. This is a manual native macOS
-browser observation, not an automated multi-browser or three-OS localization gate.
-
-This is an initial functional profile panel, not the completed Launchpad consumer.
-Visual/accessibility qualification, repeatable
-browser automation, remote-human access, restart/session behavior and installed
-native three-OS acceptance remain open. Module discovery/start/status/stop must still
-use the reviewed manifest and existing lifecycle owner; this panel implements none
-of them. The original bounded proof is unchanged and is not relabelled as a full UI.
-
 ## Target shell
 
 **Decided by Matěj on 2026-10-03 (the Lazurio shell decisions); second iteration decided
@@ -1617,59 +1590,6 @@ module's page carries its lifecycle
 presentation (tested in `tests/catalog-view.test.ts`), `src/launchpad/catalog-panel.ts`
 the DOM, drawn with `textContent` only.
 
-**Verification 2026-10-03 (F32 final addendum).** `tests/organization-catalog.test.ts`
-reads the same fixture Folder and checks that `alpha`'s modules, its root-level
-application among its workspace modules, form one list in declaration order with no
-`layout`, and that its `repositories` are only `firmware` and `connect`: the checked-out
-`infra` with its GitHub remote is not there. The HTTP answer equals the CLI's JSON,
-passes the page's shape check and carries no `layout`. `tests/catalog-view.test.ts`
-checks in both languages that an Organization has at most two sections, Workspace and
-Productionspace, the Workspace section being the very flat list with a root-level
-application in the middle where it is declared, an empty section not drawn and no
-"Organizace"/"Organization" heading; `tests/apps-view.test.ts` that the Apps home's
-sections are Workspace and Productionspace with their counts, and that a production
-repository's tile has no action and a muted note instead of a dot.
-
-**Verification 2026-10-03 (F32 first addendum, superseded).** `tests/organization-catalog.test.ts`
-reads the fixture Folder, whose Organization `alpha` has a root-level application
-(`mission-control`), three workspace modules, a checked-out `infra` with a GitHub
-remote and two productionspace repositories, `firmware` checked out with an SSH
-remote and `connect` not checked out. It checks every module's `layout` and the
-repositories with their checkout state and page. A productionspace directory without
-`.git` is not checked out, and a slot path decides the group, not the id. The HTTP
-answer equals the CLI's JSON and passes the page's shape check.
-`tests/catalog-view.test.ts` checks the groups the page draws in both languages: the
-order Organization, Workspace, Productionspace; modules before repositories; an empty
-group not drawn; every module in exactly one group; the Personalspace group without
-groups. It also checks that an answer whose layout, repositories or link is malformed
-is not drawn. The page was rendered in headless Chrome against a fixture Folder (see
-the pull request).
-
-**Verification 2026-10-02 (F32).** `tests/catalog-view.test.ts` checks the pure view
-the sidebar, the overview and both pages draw (`catalogTree`, `organizationFacts`,
-`moduleFacts`): a module of two declared Teams, one of an undeclared Team and one of
-none are each listed once in declaration order, the Personalspace group stays last,
-and no drawn text names a Team, its membership source or `teams-invalid`, in both
-languages. The CLI's Teams column and legacy-alias note keep their tests in
-`tests/organization-catalog.test.ts`. The home, the sidebar, an Organization page and a
-module page were driven in headless Chrome (Playwright) against a temporary
-workstation Folder with two Organizations, three Teams sharing modules and a
-Personalspace module: every module once, no Team subheader, heading or badge, no page
-errors.
-
-**Verification 2026-09-28.** Unit and HTTP tests (`tests/organization-catalog.test.ts`,
-`tests/catalog-view.test.ts`, `tests/launchpad-routes.test.ts`, the hosted test) use a
-fixture Folder with two Organizations (one `transition` with a module in two Teams,
-one canonical-only `current`), one invalid, one template, a linked candidate and a
-duplicated slug; both admission variants were run by flipping the one constant. The
-home was driven in headless Chromium (Playwright) against an isolated home, an empty
-PATH and a temporary fixture Folder, in English and Czech: no form or banner, four
-groups, a module under two Teams, no row actions, sidebar and body links to the
-Organization and module routes with focus on the heading, the breadcrumb, back and
-forward, a deep link with the token, an unknown route, Settings and Escape back,
-the narrow sheet, light and dark, without page errors. Screen-reader output was not
-qualified by a manual run.
-
 ## Module lifecycle
 
 Slice P5 of the Launchpad parity (shaping `docs/launchpad-parity.md` B3, B4, B6; root
@@ -1797,46 +1717,6 @@ tail on the page, and the retirement of `/api/apps/*`, `app-request`,
 `--organization-directory` and `--bun-executable`: they keep working unchanged for their
 tests and `scripts/smoke-application-ui.ts`. The seams are marked in
 `src/modules/module-operations.ts`.
-
-**Verification 2026-09-28.** `tests/module-operations.test.ts` over the catalog's
-fixture Folder: every refusal equal from the CLI and over HTTP; the Linux path against
-the in-memory user manager (`tests/fixtures/fake-service-manager.ts`) with the compiled
-process guard running the declared start check (start from the page, CLI and HTTP
-status equal, `already-managed`, logs, a Launchpad restart keeping the invocation, stop
-from the CLI, `toolchain-missing`); the hosted link from a recorded entry and its
-absence without one; the session path with a real synthetic app, `launchpad-required`
-and `logs-unavailable` from the CLI, and the app ending with its Launchpad. The unit
-policy transition (an older unit with `null` output is `service-unrecognized`) is in
-`tests/systemd-user-runner.test.ts`. The page was driven in headless Chromium against the
-compiled executable on macOS with a temporary home and Folder: Start, the healthy
-status with Open to the loopback URL, Stop, focus on the action, and no action on a
-module that cannot run. A real systemd user manager and journal (Ubuntu 24.04) were
-**not** exercised by this slice; that is C.5.
-
-**Verification 2026-10-02 (F34).** `tests/module-declared-preparation.test.ts` runs the
-real Bun, the compiled process guard and the in-memory user manager over fixture modules
-with the standard declaration on a fresh checkout (a lockfile, no `node_modules`):
-`lazurio module start` installs, checks, runs `prepare_script`, checks again and starts
-(package and lockfile unchanged); a prepared tree's next start checks once and runs no
-`prepare_script`; a check that passes after the install runs no `prepare_script`; a
-failing `prepare_script`, a lockfile the package no longer matches (no check runs) and a
-check that still fails are each named and start nothing; a nested application only
-checks. A tree installed for an earlier lockfile whose check passes (#114's last
-comment) is installed by a start through a session Launchpad, and the real app serves
-the dependency version the lockfile pins. `lazurio module prepare` prepares without starting,
-for a declared and an undeclared app, names the same failures, is refused beneath its
-running app and while another app runs, answers like `POST …/prepare`, and is
-`launchpad-required` where apps are session-owned. Under shortened deadlines the routes
-answer in time: a start queued behind a preparation answers `start-pending` (202 over
-HTTP) and goes on, a runner selection slower than the deadline answers
-`operation-failed` and starts nothing, and a status read that does not finish answers an
-unobserved `start-pending` while the start goes on. `tests/frozen-install-process.test.ts`
-covers the steps' order and failures in the Bun preparation itself,
-`tests/module-lifecycle.test.ts` the core's decisions with fake adapters, and
-`tests/organization-applications.test.ts` a fresh declared module started through the
-compiled Launchpad's session. A real systemd user manager and a real Remote Environment
-were **not** exercised; `scripts/smoke-application-service.ts` was updated for the new
-start and not run.
 
 ## Module creation (decision F52)
 
@@ -1968,36 +1848,17 @@ to its Teams), mounts it with the app's own `repository-db init` on `v3` (the ho
 `logs` to the module command, so `lazurio module prepare` fell to the catalog's usage
 (issue #114); every verb of `moduleVerbs` reaches it now, and `create` its own command.
 
-**Verification.** `tests/personal-module-create.test.ts`: the exact plan from a task
-worktree and from outside one, on a workstation and on a personal Remote Environment;
-the filesystem unchanged and only GitHub reads in the stub's log; leases of an
-Organization's module and of a personal module avoided; a declared pool; and every
-refusal above against Personalspaces as the install leaves them
-(`tests/fixtures/personalspace-template.ts`, the template's own files with their
-placeholders). The real run against a stub GitHub that creates bare repositories and the
-product's git: the repository created once and verified, `main` pushed with every
-planned file and the lockfile, the module placed as a clean checkout of it, the slot and
-the pool in the task worktree byte for byte, the Personalspace's tracked files
-unchanged; a creation that fails, is taken meanwhile, is public or of another account
-(nothing placed, nothing pushed); a failed push and a failed install (the run goes on); no
-Git identity (GitHub's noreply identity as author and committer, no configuration written) and
-neither identity (nothing created); the run's own refusals; and the CLI's lines and exit
-codes. `tests/module-create-cli.test.ts`: through `runCli`, the usage errors, the
-refusals by name, `module prepare` reaching the lifecycle and the help; and the plan end
-to end in a child process of `src/cli.ts` with a fake gh and the real git.
-`tests/content-github.test.ts`: `POST /user/repos` and its answers.
-`tests/personalspace-modules.test.ts`: a created module listed the same by the reader,
-`module list --json` and `POST /api/catalog`, naming no owner, and its status through the
-lifecycle. Starting a freshly created app needs its dependencies from the network, so
-the tests start held personal modules from a runnable fixture instead.
-
 ## Doctor
 
 Slice P8 of the Launchpad parity (shaping `docs/launchpad-parity.md` B9): the
 healthy-product readback of an Environment, the machine-readable preflight of C.2 step 4
 and the readback of C.3 item 4. One core, `collectDoctor` in `src/doctor/doctor.ts`;
 the terminal surface is `src/doctor/cli.ts`. `lazurio recover` stays the
-broken-product path with its evidence, prompt and issue; doctor points to it.
+broken-product path with its evidence, prompt and issue; doctor points to it. Doctor
+only checks: a repair, were one ever built, is a separate explicit operation with its
+own authority, preview and recovery conditions, and its structured errors and exit
+codes come from the real CLI and Launchpad consumers first (the accepted Doctor
+direction).
 
 **CLI.** `lazurio doctor [--folder <absolute Folder>] [--sign-in] [--routes] [--json]`. The Folder
 is `--folder`, the supervised unit's, or on a hosted Machine the declared operator's
@@ -2064,17 +1925,6 @@ doctor does not know that.
 
 **Not in this slice.** The Launchpad surface `/settings/diagnostics` (B9) and child
 doctors of Organizations or modules.
-
-**Verification 2026-09-28.** `tests/doctor.test.ts` against a temporary install base,
-HOME and Folder with stand-in tools on a temporary PATH: a healthy fixture `ok` with
-nothing written, a pending transaction `broken`, a missing required tool `fail` and a
-missing recommended one `warn`, a module with an invalid default app and an unreadable
-Organization under a non-identifier name `warn`, the hosted binding against the same, a
-rewritten and a foreign handover and none, Recovery mode on the health socket, a
-verified newer release in Czech, usage, and the source CLI in a child process. Every
-JSON answer is checked against the tier-1 rules (ids, reasons, context rules, no string
-that is not an identifier, no path of the fixture) and every human answer row by row
-against the JSON.
 
 ## Gateway `ensure`
 
@@ -2165,24 +2015,6 @@ starts through the same core as `lazurio module start`, so it installs what a st
 installs: the frozen install from the lockfile, declared preparation or not, and for a
 declared preparation whose check then fails its `prepare_script` (F25, F34); a module
 whose check still fails after it answers `prerequisites-not-ready`.
-
-**Verification 2026-09-28.** `tests/launchpad-ensure.test.ts` against the fixture Folder:
-the gateway's exact subrequest (headers from `ingress.ts:124-138`, the M2 `Host`), each
-header dropped or changed (loopback `Host`, module `Host`, no `Origin`, a module
-`Origin`, no `Sec-Fetch-Site`, no or forged cookie: 401), browser routes unchanged;
-unknown, invalid, app-less, invalid-default and ambiguous ids (nothing started, the
-valid second app of the invalid-default module neither); on the Linux path with the
-in-memory user manager a background fetch and a WebSocket reconnect only reporting, a
-navigation starting the default app (204, empty body, one unit, `lazurio module status`
-showing it with the entry's link), repeated requests never starting again, an explicitly
-stopped app starting on the next navigation, `toolchain-missing` as 409 with
-`operation: "start"`, a start still under way answering 503 `start-pending` and becoming
-204, three concurrent navigations joining one failing slow check (one run, three 409
-`prerequisites-not-ready`; since F34 after the start's install); on the session path a real synthetic app started by a
-navigation, served on its declared port and ending with its Launchpad; and a
-workstation Launchpad answering 404. `tests/launchpad-hosted-trust.test.ts` covers the
-internal-namespace rule of the admission. A real gateway, Caddy and oauth2-proxy were
-**not** exercised; that is C.5.
 
 ## Chat entry
 
@@ -2332,75 +2164,6 @@ refused pairing answers 409 with a reason instead of 502 with the resident's
 follow-up of the slice (above). Since the addendum of 2026-10-31 the click itself no
 longer pairs, as the resident's did.
 
-**Verification 2026-09-28.** `tests/launchpad-chat.test.ts`: a hosted Folder from the
-handover fixture behind a fake auth endpoint (`/api/entry` 401 without the cookie, the
-public parts byte for byte with the auth values absent, 405 for `POST`), a fake launcher
-on a private PATH (missing: nothing run; 401 without same-origin; the resident's exact
-arguments, `HOME` and `PATH` only, the pair URL on the recorded origin; a failing call
-whose stderr holds the credential, non-JSON output and a short credential: one reason,
-the credential absent from the answer; nothing written in the home), a workstation
-(`entry: null` behind the token, no pairing route, nothing run), the page's parsers, the
-markup (hidden, outside every view) and a scan that no source under `src/launchpad`
-builds an origin or hostname from labels. `tests/launchpad-recovery-page.test.ts`: Recovery
-mode answers `/api/entry` behind the admission and refuses the pairing route;
-`tests/recovery-view.test.ts`: the Recovery page's link. Driven in headless Chromium on
-macOS against a workstation Launchpad, with `/api/entry` and `/api/chat/pair` stubbed
-for the hosted case: absent on the workstation; `href` the recorded origin on the home,
-Settings and the Recovery page; a click landing on the pair URL, and on the plain origin
-when the pairing is refused. A real gateway, a real T3 Code and the launcher of
-DEV-6624 were **not** exercised; that is C.5 items 10 and 14.
-`tests/chat-link-cli.test.ts` (the CLI): a hosted Folder from the handover fixture with a
-fake launcher on a private PATH (the pairing link on the recorded origin, the resident's
-exact arguments, human and `--json` answering the same link, nothing written in the
-home), the launcher missing (the plain origin with `t3-launcher-missing`, nothing run), a
-failing call whose stderr holds the credential (`t3-pairing-failed`, the credential in
-neither stream), `--plain` (nothing run), a workstation Folder and no Folder (exit 10,
-`not-hosted`), usage and an unreadable Folder, and the real command line in a child
-process with `HOME`, `PATH` and XDG in temporary directories (the link alone on stdout,
-no token on stderr).
-
-**Verification 2026-10-17 (the self-pairing).** `tests/launchpad-chat.test.ts`, behind
-the same fake auth endpoint, which names a Lazurio username where a test needs one, and
-with a fake launcher that answers `t3 lazurio capabilities` with or without
-`operatorPairing` and, as T3's CLI, refuses a `--json` to `t3 lazurio pairing`. A
-page's own fetch, sent with the Launchpad's Host, the session cookie and a script's
-Fetch Metadata, as the gateway forwards it: 200 without a redirect, exactly the JSON
-document, `no-store`, T3's id, label and scopes not passed on, `t3 lazurio pairing`
-without `--json` labelled `Lazurio · <username>`, and the click minting through the
-same calls. The
-refusals, each with nothing run: no session, a refused session, T3 Code's own Host, no
-Fetch Metadata, another site, a sibling site, a typed address, a navigation, a
-subresource, `Sec-Purpose` and `Purpose` prefetches and a prerender, a query, HEAD and
-POST. A public Environment's visitor gets the standard call, and T3 Code is not asked
-for its capabilities. A Team Environment's user gets the operator call. Without `t3`,
-or with a failing, unreadable, misshaped or expiry-less answer: 409 with one reason and
-never the output. On a workstation: 403 without the token, 404 with it. As unit tests,
-without a server: the label (only a Lazurio username, at most 49 characters), the Fetch
-Metadata rule and the command chosen for every answer of the capabilities: `true`,
-`false`, `"true"`, `1`, none, no `lazurio` command, not JSON, an array, a timeout or a
-failed call. `tests/launchpad-recovery-page.test.ts`: Recovery mode answers the
-self-pairing with its plain page. `tests/chat-link-cli.test.ts`: the CLI's calls with
-the capabilities first and the label `Lazurio`. The provider refresh reads the
-capabilities through the same `t3Offers`; its tests are unchanged and pass. A real
-gateway, a real T3 Code with the fork's self-pairing and a real browser were **not**
-exercised, and neither was how long the two `t3` calls take on an Environment against
-the client's five seconds.
-
-**Verification 2026-10-31 (the click without a pairing).** `tests/launchpad-app-click.test.ts`
-drives the hosted Launchpad in headless Chrome behind a loopback stand-in for the gateway
-that records every request; the apps' origins are answered inside the browser. A plain
-click on Chat and on Automate lands on exactly `<origin>/`; after the click the Launchpad
-gets no request under `/api/chat/` or `/api/mausbot/`, and no pairing route is asked in the
-whole visit. Other requests of the page (its own background reads) are not asserted. With the page's old click restored
-it fails, listing `POST /api/chat/pair`. `tests/launchpad-chat.test.ts` and
-`tests/launchpad-mausbot.test.ts`: `POST /api/chat/pair` and `POST /api/mausbot/pair`
-answer byte for byte what an unknown sibling route answers, with and without the
-same-origin proof, and run or ask nothing; the self-pairings mint as before, the
-standard call's exact arguments now asserted on T3 Code's own request; the prompt link
-is the plain origin with exactly the two fragment parameters. `tests/chat-link-cli.test.ts`:
-the plain origin with and without `--plain`, even with a launcher that would pair, which
-is never run. A real gateway, a real T3 Code and a real MausBot were **not** exercised.
-
 ## Lazurio MausBot entry
 
 DEV-6632 (decision 0169). On a Machine that runs Lazurio MausBot, the Environment's
@@ -2462,19 +2225,6 @@ or passed on, and nothing is recorded. A server that treats loopback as a servic
 **Page.** `mausbotHref` in `src/launchpad/chat-view.ts` accepts the origin only in the
 recorded shape. The link's `href` is `mausbotOrigin` itself, and a click follows it as a
 link does, with nothing asked on the way, as Chat does. There is no CLI of its own yet.
-
-**Verification.** `tests/launchpad-mausbot.test.ts`: the handover member on both branches
-and its refusals, the binding projection (both fields or neither, an older entry byte for
-byte), the pairing call against a fake OpenMausBot on loopback (the exact request, loopback
-`Host`, no `Origin` or forwarded headers; 403, 500, a redirect, non-JSON, `null`, no
-code, a code of another shape, a slow answer, nothing listening; the code absent from
-every refusal), the hosted routes behind the admission, the self-pairing (its exact answer
-and `no-store`, the removed click route asking MausBot nothing, every request that is not a
-page's own fetch refused with nothing minted, the method, query and 404 refusals, both
-blocked reasons with the code absent), and the page's parsers and markup. The Recovery
-mode test (`tests/launchpad-recovery-page.test.ts`) asks the self-pairing too.
-A real gateway and a real Lazurio MausBot were **not** exercised: the handover member
-waits for the Machines release that writes it.
 
 ## Tools section
 
@@ -2783,13 +2533,7 @@ Pure view logic lives in `src/launchpad/tools-view.ts` and is tested without a
 DOM (`tests/tools-view.test.ts`); `src/launchpad/tools-panel.ts` holds the DOM and
 renders every server and tool value with `textContent`. HTTP behavior is tested in
 `tests/launchpad-tools.test.ts` and `tests/launchpad-curated.test.ts` with fake tools
-on a private PATH, a temporary home and a fake official source. On 2026-09-28 the Settings layout was driven in headless Chromium (Playwright) against
-a temporary Folder, fake tools on a private PATH and a temporary home: routes, deep
-links, back/forward, Escape, focus after navigation, the narrow sheet, the gh dialog
-(focus to its title, Escape, focus back to the row), enable with Undo and a Czech
-round trip, light and dark, without page errors; the update pill and the shared
-Environment were shown by intercepting their answers in the browser. Screen-reader
-output and the clipboard path have not been qualified by a recorded manual run.
+on a private PATH, a temporary home and a fake official source.
 
 ## SSH from your devices
 
@@ -2805,16 +2549,6 @@ part `src/launchpad/ssh-view.ts` (`tests/ssh-view.test.ts`) and its DOM
 `src/launchpad/ssh-panel.ts`. `startLaunchpad` takes the SSH host as its last
 trusted-composition argument, so a preview runs against a temporary home, a host key file
 and a tailnet answer of its own and never touches the real `~/.ssh`.
-
-On 2026-10-12 the section was driven in headless Chrome (Playwright, the installed
-Chrome) against such a preview: the page and its navigation, a private key and an
-options prefix refused beside the key field, a key `ssh-keygen` had just created added
-(its fingerprint as `ssh-keygen -lf` prints it, the marked line in the temporary
-`authorized_keys`), the config block and the known_hosts line read from their
-`data-ssh-block` and accepted by OpenSSH itself (`ssh -G -F`, `ssh-keygen -F`), Copy, the
-two-step Remove, a key added outside Launchpad shown without Remove, a 390 px wide
-screen, and Czech, without page errors. A real Remote Environment, its network grant and
-`ssh <alias> true` from a device are not part of that check.
 
 ## Vault (Apps → Trezor)
 
@@ -3106,11 +2840,7 @@ Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a D
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders
 every server value with `textContent`. HTTP behavior is tested in
 `tests/launchpad-files.test.ts` against a temporary home, locally and behind a fake auth
-endpoint. On 2026-10-03 the page was driven in headless Chrome (Playwright, the installed
-Chrome) against a temporary Folder and home: the Documents folder, a task folder, an
-upload with its progress and a taken name, the drop overlay, an empty and a missing
-folder, light and dark, a 390 px wide screen with its sheet, and Czech, without page
-errors.
+endpoint.
 
 ## The right panel: the Environment browser
 
@@ -3426,7 +3156,12 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   ("Nastavení" · "Začínáme tu najdete kdykoli."). Every
   bubble but the last offers **"Dokončím později"**, which puts it away for the current
   view only: until the basics exist the tour is back on the next page load, and Začínáme
-  never goes away. It steps aside while a dialog or the Environment browser is open and
+  never goes away. On a stop that leads to Buddy's step (the gear, Začínáme, his step)
+  it also puts his step off in this browser (`lazurio.buddy-later:<Environment id>`,
+  Matěj 2026-11-29): from then the tour, the line in Apps and Začínáme's focus lead to
+  the AI, GitHub and the content first, and to his step again once they are done, when
+  "Dokončím později" is for the view only, as on every basic. His step stays first in
+  Začínáme and in the count, and his avatar and window stay where they are. It steps aside while a dialog or the Environment browser is open and
   waits while its element is not on the page (a preparation that runs).
 - **Where the bubble stands** (`src/shell/guide-placement.ts`, which the guide shares
   since F56; Lazurio/LazurioPlatform#461): one

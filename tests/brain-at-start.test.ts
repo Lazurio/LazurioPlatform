@@ -10,7 +10,9 @@ import {
   brainSetupAtStart,
   convergeBrainServer,
   lostRunsInARow,
+  moveWaits,
   runBrainSetup,
+  unitsWait,
 } from "../src/brain/at-start";
 import { brainPaths } from "../src/brain/pin";
 import type { CustomServerInput } from "../src/integrations/custom-server";
@@ -86,6 +88,45 @@ describe("setup at the Launchpad's start and once more when Machines mark the ha
     expect(await brainSetupAtStart(stopped)).toEqual(filling);
     expect(stopping.state.runs).toBe(1);
     close.abort();
+  });
+
+  // #1298: a release that brings a new pin moves the brain only while Buddy
+  // is idle; a start where Buddy worked moved it only at the next start, and
+  // search by meaning (which runs only on the pin) waited with it.
+  test("units of an earlier release waiting for Buddy to be idle: setup runs again after the pause until they are rewritten", async () => {
+    const waiting = { server: "running", units: "waits-idle" };
+    const { state, input } = world([
+      waiting,
+      { server: "running", units: "rewritten" },
+    ]);
+    expect(await brainSetupAtStart(input)).toEqual({
+      server: "running",
+      units: "rewritten",
+    });
+    expect(state.runs).toBe(2);
+    expect(unitsWait({ server: "running", units: "rewritten" })).toBe(false);
+  });
+
+  test("a move to the pin waiting for Buddy to be idle: setup runs again after the pause, then the windows go on", async () => {
+    const waiting = { server: "waits-move", move: "waits-idle" };
+    const { state, input } = world([
+      waiting,
+      waiting,
+      { server: "moved", move: "moved", meaning: "waits:filling" },
+      { server: "running", meaning: "on" },
+    ]);
+    expect(await brainSetupAtStart(input)).toEqual({
+      server: "running",
+      meaning: "on",
+    });
+    expect(state.runs).toBe(4);
+    expect(moveWaits(waiting)).toBe(true);
+    // A move waiting for anything else is the next start's.
+    const install = { server: "waits-move", move: "waits:install" };
+    expect(moveWaits(install)).toBe(false);
+    const other = world([install, waiting]);
+    expect(await brainSetupAtStart(other.input)).toEqual(install);
+    expect(other.state.runs).toBe(1);
   });
 
   test("another setup holding the lock while windows are left: the next run comes as well", async () => {
@@ -260,6 +301,45 @@ describe("lazurio brain setup as the Launchpad's child", () => {
     expect(calls).toEqual([["/opt/lazurio", "brain", "setup", "--json"]]);
     expect(labels).toEqual({ server: "moved", move: "moved" });
     expect(brainAnswers(labels)).toBe(true);
+  });
+
+  test("the window of search by meaning a run ran is read with its counts, for the journal line", async () => {
+    const run: ToolRunner = async () => ({
+      exitCode: 2,
+      stdout: JSON.stringify({
+        server: "running",
+        meaning: "waits:filling",
+        meaningWindow: "exit 11, stop time_budget, embedded 8, remaining 377",
+        status: { state: "running" },
+      }),
+      stderr: "",
+    });
+    expect(
+      await runBrainSetup({ executable: "/opt/lazurio", run, env: {} }),
+    ).toEqual({
+      server: "running",
+      meaning: "waits:filling",
+      meaningWindow: "exit 11, stop time_budget, embedded 8, remaining 377",
+    });
+  });
+
+  test("the rewrite of an earlier release's units is read, so the Launchpad repeats it while it waits", async () => {
+    const run: ToolRunner = async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        server: "running",
+        units: "waits-idle",
+        status: { state: "running" },
+      }),
+      stderr: "",
+    });
+    const labels = await runBrainSetup({
+      executable: "/opt/lazurio",
+      run,
+      env: {},
+    });
+    expect(labels).toEqual({ server: "running", units: "waits-idle" });
+    expect(unitsWait(labels)).toBe(true);
   });
 
   test("the archive's outcome is read, and one not off yet keeps the Launchpad running setup again", async () => {

@@ -1083,7 +1083,7 @@ test(".hermes.md fits the 20,000 characters Hermes loads of a context file witho
     expect(scriptLayer(locale)[buddyRulesPath].length).toBeLessThan(20_000);
 });
 
-test("every Environment's AGENTS.md says who Buddy is before the working rules: the user's representative, the mark, no channel to Buddy, Publication only from the user or a mandate, and gbrain only on the user's word, or in a Personal Remote Environment the person's memory, the Brain", () => {
+test("every Environment's AGENTS.md says who Buddy is before the working rules: the user's representative, the mark, no channel to Buddy, Publication only from the user or a mandate, and gbrain only on the user's word, or in a Personal Remote Environment the person's Brain", () => {
   for (const journey of journeys) {
     // The person's memory is Lazurio's tool of a Personal Remote Environment
     // (plan LZD-0033 R11a, decision F44's addendum of 2026-11-18): there the
@@ -1102,7 +1102,7 @@ test("every Environment's AGENTS.md says who Buddy is before the working rules: 
       "nástrojem na otázky",
       "Publikuješ jen se souhlasem uživatele: na „publikuj“",
       brain
-        ? "Paměť uživatele je Brain (Executor)"
+        ? "Brain uživatele (Executor)"
         : "gbrain nepoužívej, pokud ti to uživatel výslovně neřekne.",
     ])
       expect(buddy).toContain(phrase);
@@ -1111,7 +1111,7 @@ test("every Environment's AGENTS.md says who Buddy is before the working rules: 
       "personal representative",
       "do not look for a way to send Buddy a message or notify Buddy",
       brain
-        ? "The user's memory is the Brain (Executor)"
+        ? "The user's Brain (Executor)"
         : "Do not use gbrain unless the user explicitly tells you to.",
     ])
       expect(en).toContain(phrase);

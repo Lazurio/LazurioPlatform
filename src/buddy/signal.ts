@@ -197,6 +197,10 @@ export function buddySignalFollowerFor(
   });
 }
 
+/** How long a stopped follow process may take before it gets SIGKILL, and
+ * then before the Launchpad stops waiting for its output to close. */
+export const buddySignalStopGraceMs = 3_000;
+
 /** `t3 lazurio buddy signal --json --follow` of the shared T3 Code
  * (`~/.t3`), the `t3` on the Launchpad's PATH, in its own process group so
  * that a stop ends it whole. Only its standard output is read: its log on
@@ -205,7 +209,12 @@ export function buddySignalProcess(environment: {
   path: string | undefined;
   home: string | undefined;
   platform: string;
+  /** Seams for tests: how a process or group is signalled, and the grace. */
+  kill?: (pid: number, signal: NodeJS.Signals) => void;
+  stopGraceMs?: number;
 }): BuddySignalFollowerSeams["start"] {
+  const kill = environment.kill ?? ((pid, signal) => process.kill(pid, signal));
+  const grace = environment.stopGraceMs ?? buddySignalStopGraceMs;
   return async (onLine) => {
     const home = environment.home;
     if (home === undefined) throw new Error("No home for the shared T3 Code");
@@ -233,9 +242,15 @@ export function buddySignalProcess(environment: {
         windowsHide: true,
       },
     );
+    let ended = false;
+    let end = () => {};
     const exited = new Promise<void>((resolve) => {
-      child.once("error", () => resolve());
-      child.once("close", () => resolve());
+      end = () => {
+        ended = true;
+        resolve();
+      };
+      child.once("error", end);
+      child.once("close", end);
     });
     let buffer = "";
     // Within a line too long to be a sign, until its end.
@@ -257,15 +272,43 @@ export function buddySignalProcess(environment: {
         buffer = "";
       }
     });
-    const stop = () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+    // The whole group, also when its leader has exited: a descendant can
+    // still hold the pipe, and `close` waits for every holder (#1360).
+    let grouped = true;
+    const signal = (name: NodeJS.Signals) => {
       if (environment.platform !== "win32" && child.pid) {
         try {
-          process.kill(-child.pid, "SIGTERM");
+          kill(-child.pid, name);
           return;
         } catch {}
       }
-      child.kill("SIGTERM");
+      grouped = false;
+      try {
+        if (child.exitCode === null && child.signalCode === null)
+          child.kill(name);
+      } catch {}
+    };
+    const later = (run: () => void) => setTimeout(run, grace).unref?.();
+    // SIGTERM, then SIGKILL after the grace, then no more waiting: when the
+    // group could not be signalled, a descendant may still hold the pipe and
+    // outlive the stop. That is reported, not waited for, so `exited` settles.
+    const stop = () => {
+      if (ended) return;
+      signal("SIGTERM");
+      later(() => {
+        if (ended) return;
+        signal("SIGKILL");
+        later(() => {
+          if (ended) return;
+          child.stdout?.destroy();
+          process.emitWarning(
+            grouped
+              ? "Buddy's sign: the follow process did not close its output after SIGKILL"
+              : "Buddy's sign: the follow process group could not be signalled; a descendant may outlive it",
+          );
+          end();
+        });
+      });
     };
     return Object.freeze({ exited, stop });
   };

@@ -13,6 +13,7 @@ import {
   type Text,
 } from "./render";
 import { adminRequest, adminRequestDescription } from "./skill-admin-request";
+import { oponentura, oponenturaDescription } from "./skill-oponentura";
 
 // The agent skills the Folder carries (decision F14, addendum of 2026-10-14):
 // procedures a harness offers by their description and loads when the work
@@ -1028,6 +1029,14 @@ function skillText(source: InstructionSource, name: SkillName): string {
         newModuleDescription,
         { cs: "Nový modul", en: "A new module" },
         newModule(source.preset),
+      );
+    case "oponentura":
+      return skillDocument(
+        locale,
+        name,
+        oponenturaDescription,
+        { cs: "Oponentura návrhu", en: "Opposing review of a proposal" },
+        oponentura,
       );
     case "ui-craft":
       return skillDocument(

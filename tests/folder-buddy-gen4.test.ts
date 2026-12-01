@@ -55,6 +55,8 @@ test("the folder holds AGENTS.md and each skill in both harness directories, and
     ".claude/skills/buddy-vlakna/SKILL.md",
     ".agents/skills/buddy-brain/SKILL.md",
     ".claude/skills/buddy-brain/SKILL.md",
+    ".agents/skills/buddy-control-plane/SKILL.md",
+    ".claude/skills/buddy-control-plane/SKILL.md",
   ]);
   for (const locale of locales)
     for (const profile of ["buddy", "employee"] as const) {
@@ -167,6 +169,93 @@ test("while Buddy GEN3 is still in the home, the text says to leave his folders,
   expect(gen3["AGENTS.md"]).not.toBe(plain["AGENTS.md"]);
 });
 
+test("Buddy's own instructions always say where the old Buddy's archive is and how to search it, with or without GEN3 beside him (Matěj 2026-11-29)", () => {
+  for (const locale of locales)
+    for (const gen3 of [false, true]) {
+      const text = renderBuddyAgents(source(locale), "buddy", persona, {
+        gen3,
+      });
+      // In what he reaches, before the Brain.
+      const archive = text.indexOf("~/Buddy/archiv/buddy-gen3-*/records.jsonl");
+      expect({ locale, gen3, found: archive > text.indexOf("## ") }).toEqual({
+        locale,
+        gen3,
+        found: true,
+      });
+      expect(archive).toBeLessThan(
+        text.indexOf(locale === "cs" ? "## Brain" : "## The Brain"),
+      );
+      expect(text).toContain("manifest.json");
+      expect(text).toContain("jq -c --arg q");
+    }
+  const cs = renderBuddyAgents(source("cs"), "buddy", persona);
+  expect(cs).toContain("prohledej všechny exporty, ne jen poslední");
+  expect(cs).toContain("Archiv jen čti");
+  // Where it is, so a person finds it without technical knowledge: the whole
+  // path, and that Lazurio's Files does not show it (it shows only Documents).
+  expect(cs).toContain("řekni mu celou cestu `~/Buddy/archiv/`");
+  expect(cs).toContain("v Souborech Lazuria vidět není");
+  const en = renderBuddyAgents(source("en"), "buddy", persona);
+  expect(en).toContain("search every export, not only the latest");
+  expect(en).toContain("Only read the archive");
+  expect(en).toContain("give the whole path `~/Buddy/archiv/`");
+  expect(en).toContain("Lazurio's Files does not show it");
+  // Until people run a Chat with Lazurio/t3code#297, a folder link in Buddy's
+  // small window does nothing on a phone, so Buddy says how it opens.
+  expect(cs).toContain(
+    "na telefonu otevře po roztažení tvého okna na celou obrazovku",
+  );
+  expect(en).toContain(
+    "on a phone it opens once your window is stretched to full screen",
+  );
+  // The AI Employee has no Buddy GEN3 conversation of his own.
+  expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
+    "buddy-gen3-*",
+  );
+});
+
+test("Buddy's own instructions say where the old Buddy's tasks and delegations lie and what to do with an open-items file, with or without GEN3 beside him (plan LZD-0033 R9)", () => {
+  for (const locale of locales)
+    for (const gen3 of [false, true]) {
+      const text = renderBuddyAgents(source(locale), "buddy", persona, {
+        gen3,
+      });
+      const archive = text.indexOf("~/Buddy/archiv/buddy-gen3-*/records.jsonl");
+      const open = text.indexOf("gen3-otevrene-");
+      // Right after the archive's sentence, still in what he reaches.
+      expect({ locale, gen3, after: open > archive }).toEqual({
+        locale,
+        gen3,
+        after: true,
+      });
+      expect(open).toBeLessThan(
+        text.indexOf(locale === "cs" ? "## Brain" : "## The Brain"),
+      );
+      for (const folder of [
+        "hermes-cron-",
+        "delegations-",
+        "hermes-skills-",
+        "hermes-memories-",
+      ])
+        expect(text).toContain(folder);
+    }
+  const cs = renderBuddyAgents(source("cs"), "buddy", persona);
+  expect(cs).toContain(
+    "při prvním otevření, co bylo rozpracované a kde to leží",
+  );
+  expect(cs).toContain("nabídni, že na to navážeš");
+  expect(cs).toContain("sám nic z toho neobnovuj");
+  const en = renderBuddyAgents(source("en"), "buddy", persona);
+  expect(en).toContain(
+    "at the first opening what was in progress and where it lies",
+  );
+  expect(en).toContain("offer to take it up");
+  expect(en).toContain("restore, run or recreate none of it yourself");
+  expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
+    "gen3-otevrene-",
+  );
+});
+
 test("Buddy GEN3 counts as present while ~/.t3-buddy or ~/.hermes exists in any form", async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen3-")));
   try {
@@ -208,11 +297,17 @@ test("buddy-brain: what the pinned GBrain asks for, checked against its source",
   expect(en).toContain("`recall` returns `world` facts only");
   // Who reads a world fact, as it is: not only the person's agents.
   expect(cs).toContain(
-    "agenti Prostředí, mapa paměti v Lazuriu a každý, komu GBrain ke zdroji dal přístup",
+    "agenti Prostředí, mapa Brainu v Lazuriu a každý, komu GBrain ke zdroji dal přístup",
   );
   expect(en).toContain(
-    "the Environment's agents, the memory map in Lazurio and anyone GBrain grants access to the source",
+    "the Environment's agents, the Brain's map in Lazurio and anyone GBrain grants access to the source",
   );
+  // The Brain, not memory (LZD-0033 task 574): the skill points at the
+  // section by its new name, and memory stays only for the tool's own.
+  expect(cs).toContain("jsou v `AGENTS.md`, oddíl Brain.");
+  expect(en).toContain("are in `AGENTS.md`, section The Brain.");
+  expect(cs).not.toMatch(/mapa paměti|nastavením paměti|Paměť: Brain/);
+  expect(en).not.toMatch(/memory map|the memory's setting|Memory: the Brain/);
   // Ordinary facts without visibility; an explicit private choice is kept.
   expect(cs).toContain("zapisuj bez `visibility`");
   expect(en).toContain("without `visibility`");
@@ -292,6 +387,582 @@ test("buddy-brain: what the pinned GBrain asks for, checked against its source",
   }
   expect(cs).toContain("neznamená, že tam nic není");
   expect(en).toContain("no proof that nothing is there");
+});
+
+// The one-time catch-up (LZD-0033 R11d): the rules the skill states, and the
+// table of every state an item can be in, with what the skill does there and
+// what the item adds to the count recorded with `hotovo`. Each row names the
+// rules that decide it; the test requires every one of them in both locales.
+// Since root decision 0210's addendum of 2026-11-30 every item has one
+// required place, and the Brain pages that are a source stay untouched.
+type Locale = "cs" | "en";
+const catchUpRules = {
+  record: {
+    cs: "co proběhlo a co se přeneslo, drží jen stránka `buddy/dorovnani`: nahoře jeden řádek stavu na každý zdroj",
+    en: "what happened and what was moved is held only by the page `buddy/dorovnani`: on top one status line per source",
+  },
+  sources: {
+    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu, stránky `buddy/dohody` a `buddy/ceka`, pokud existují, a fakty uživatele o věcech, které čekají na jeho rozhodnutí",
+    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain, the pages `buddy/dohody` and `buddy/ceka` where they exist, and the user's facts about matters that wait for their decision",
+  },
+  missingSource: {
+    cs: "zdroj, který neexistuje, zapiš jako `hotovo` s 0",
+    en: "write a source that does not exist as `hotovo` with 0",
+  },
+  allDone: {
+    cs: "Dorovnání je hotové, až mají `hotovo` všechny zdroje.",
+    en: "The catch-up is done when every source says `hotovo`.",
+  },
+  afterDone: {
+    cs: "Zdroj, který má ve stavu `hotovo`, znovu neprocházej",
+    en: "Do not go through a source whose status says `hotovo` (done) again",
+  },
+  otherTool: {
+    cs: "Každý jiný zdroj, který z tohoto nástroje přečteš, projdi celý, i když je to paměť jiného nástroje",
+    en: "Go through every other source you can read from this tool whole, also when it is another tool's memory",
+  },
+  leaveOpen: {
+    cs: "zdroj, který odsud přečíst nejde, nech otevřený pro Buddyho na tom nástroji",
+    en: "leave a source you cannot read from here open for Buddy on that tool",
+  },
+  places: {
+    cs: "má jedno povinné místo podle oddílu výše: stálá dohoda, preference nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
+    en: "has one required place by the section above: a lasting agreement, preference or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
+  },
+  rowFirst: {
+    cs: "nejdřív čtením zjisti, jestli ji povinné místo už má, a teprve potom založ řádek",
+    en: "first check by reading whether its required place already holds it, and only then create its row",
+  },
+  beforeOnce: {
+    cs: "Ten údaj zapiš jen při založení řádku a už ho neměň",
+    en: "Write that once, when you create the row, and never change it",
+  },
+  noWriteWithoutRow: {
+    cs: "Do Brainu za položku nic nezapisuj, dokud nemá řádek",
+    en: "Write nothing into the Brain for an item before it has a row",
+  },
+  recheck: {
+    cs: "nemá-li ho položka podle řádku, nejdřív čtením ověř, jestli ho přece jen nemá",
+    en: "when the row says the item lacks it, first check by reading whether it holds it after all",
+  },
+  recordFound: {
+    cs: "Má-li ho, nic nezapisuj a jen to zapiš do řádku",
+    en: "If it does, write nothing and only record that in the row",
+  },
+  writeMissing: {
+    cs: "Chybí-li, zapiš ho, ověř čtením a zapiš to do řádku",
+    en: "If it is missing, write it, check it by reading and record that in the row",
+  },
+  pointerLast: {
+    cs: "teprve když řádek ukazuje povinné místo, nahraď položku v paměti nástroje odkazem",
+    en: "only when the row shows the required place, replace the item in the tool's memory with the pointer",
+  },
+  noPointerWithout: {
+    cs: "Položce bez povinného místa odkaz nedávej",
+    en: "Give no pointer to an item without its required place",
+  },
+  pagesUntouched: {
+    cs: "Ve zdrojích v Brainu, stránkách i faktech, nic neměň ani nemaž; jejich položka je hotová, když má povinné místo",
+    en: "Change or delete nothing in sources in the Brain, pages and facts alike; their item is done when it has its required place",
+  },
+  newSource: {
+    cs: "zdroj, který na `buddy/dorovnani` řádek stavu ještě nemá, projdi, i když ostatní mají `hotovo`",
+    en: "go through a source that has no status line on `buddy/dorovnani` yet, even when the others say `hotovo`",
+  },
+  openOnly: {
+    cs: "převezmi jen věc, kterou žádný pozdější fakt neuzavírá (rozhodnutí nebo zrušení)",
+    en: "take over only a matter that no later fact closes (a decision or a withdrawal)",
+  },
+  notGiven: {
+    cs: "pole, které neuvádí, napiš jako `neuvedeno` a nic nedomýšlej",
+    en: "write a field it does not give as `neuvedeno` (not given) and invent nothing",
+  },
+  queuedNotGiven: {
+    cs: "`zařazeno` je čas, kdy věc ve zdroji vznikla, a když ho zdroj nemá, `neuvedeno`",
+    en: "`queued` is when the matter arose in the source, and `neuvedeno` when the source does not say",
+  },
+  restart: {
+    cs: "položky, které řádek mají, pokračují podle něj, ostatní dostanou řádek jako poprvé",
+    en: "items that have a row continue from it, the others get a row as the first time",
+  },
+  count: {
+    cs: "Počet přenesených položek zdroje je počet jeho řádků s `před během: ne`, které mají povinné místo a v paměti nástroje i odkaz",
+    en: "The number of items moved from a source is the number of its rows with `před během: ne` that have the required place and, in a tool's memory, the pointer",
+  },
+  wholeNotCounted: {
+    cs: "Položka, kterou měl Brain už před během (`celá`), se nepočítá; v paměti nástroje dostane jen odkaz",
+    en: "An item the Brain held before the run (`celá`) does not count; in a tool's memory it only gets its pointer",
+  },
+  twoSources: {
+    cs: "Stejná položka ve dvou zdrojích má řádek v každém, ale počítá se jen tam, kde ji tento běh zapsal",
+    en: "The same item in two sources has a row in each, but counts only where this run wrote it",
+  },
+  doneLast: {
+    cs: "`hotovo` zapiš do řádku stavu zdroje, až jsou všechny jeho řádky hotové",
+    en: "Write `hotovo` on a source's status line when every row of it is done",
+  },
+  zero: {
+    cs: "s časem a tímto počtem, i když je to 0",
+    en: "with the time and this number, also when it is 0",
+  },
+  privacy: {
+    cs: "Řádek nese jen, kde položka je a kam patří, nic z jejího obsahu navíc",
+    en: "A row carries only where the item is and where it belongs, nothing more of its content",
+  },
+  noQuote: {
+    cs: "nic z paměti nástroje necituj",
+    en: "quote nothing from the tool's memory",
+  },
+} as const satisfies Record<string, Readonly<Record<Locale, string>>>;
+type CatchUpRule = keyof typeof catchUpRules;
+
+// Every item has one required place: a fact (F) for an agreement, preference
+// or promise; the page buddy/priority for a priority; a line (L) in its
+// section for an open decision. "Brain" is what the Brain holds for the item
+// when the run reaches it; "row" is the item's row on buddy/dorovnani then
+// (none on a first run, or before the row was created); "counts" is what the
+// item adds to the count once it is done.
+const catchUpStates: readonly Readonly<{
+  state: string;
+  does: string;
+  counts: 0 | 1;
+  rules: readonly CatchUpRule[];
+}>[] = [
+  // First run, no row: whatever the Brain holds was there before the run.
+  {
+    state: "agreement in a tool's memory · Brain: none · row: none (first run)",
+    does: "row ne; write F; pointer",
+    counts: 1,
+    rules: [
+      "places",
+      "rowFirst",
+      "noWriteWithoutRow",
+      "writeMissing",
+      "pointerLast",
+      "count",
+    ],
+  },
+  {
+    state:
+      "agreement in a tool's memory · Brain: F, before the run · row: none",
+    does: "row celá; write nothing; pointer",
+    counts: 0,
+    rules: ["rowFirst", "beforeOnce", "pointerLast", "wholeNotCounted"],
+  },
+  {
+    state: "priority in a tool's memory · Brain: none · row: none",
+    does: "row ne; write it on buddy/priority; pointer",
+    counts: 1,
+    rules: ["places", "rowFirst", "writeMissing", "pointerLast", "count"],
+  },
+  {
+    state: "open decision on buddy/ceka · Brain: no line · row: none",
+    does: "row ne; write L; buddy/ceka unchanged, no pointer",
+    counts: 1,
+    rules: ["sources", "places", "writeMissing", "pagesUntouched", "count"],
+  },
+  {
+    state: "agreement on buddy/dohody · Brain: F, before the run · row: none",
+    does: "row celá; buddy/dohody unchanged",
+    counts: 0,
+    rules: ["sources", "pagesUntouched", "wholeNotCounted"],
+  },
+  {
+    state: "priority on an earlier priority page · Brain: none · row: none",
+    does: "row ne; write it on buddy/priority; the earlier page unchanged",
+    counts: 1,
+    rules: ["sources", "writeMissing", "pagesUntouched", "count"],
+  },
+  // An open decision kept only as the user's fact (#1339's writes on Claude):
+  // the user's facts are a source of their own, gone through even when a
+  // catch-up under the earlier wording already marked the other sources done.
+  {
+    state:
+      "open decision only as the user's fact · Brain: no line · row: none · the other sources already hotovo",
+    does: "the facts source has no status line, so it runs; write L from what the fact gives, `neuvedeno` for the rest; the fact unchanged",
+    counts: 1,
+    rules: [
+      "sources",
+      "newSource",
+      "openOnly",
+      "notGiven",
+      "queuedNotGiven",
+      "writeMissing",
+      "pagesUntouched",
+      "count",
+    ],
+  },
+  {
+    state: "a matter in the user's facts that a later fact decided or withdrew",
+    does: "not taken over; no line",
+    counts: 0,
+    rules: ["openOnly"],
+  },
+  // Repeat after an interruption: the row says what was before the run.
+  {
+    state: "agreement · Brain: none · row: ne (interrupted after the row)",
+    does: "write F; pointer",
+    counts: 1,
+    rules: ["restart", "writeMissing", "pointerLast", "count"],
+  },
+  {
+    state: "agreement · Brain: F written by this run · row: ne, F not recorded",
+    does: "re-read finds F: record it in the row, no second write; pointer",
+    counts: 1,
+    rules: ["restart", "recheck", "recordFound", "count"],
+  },
+  {
+    state:
+      "agreement · Brain: F written by this run · row: ne, F recorded, no pointer",
+    does: "pointer",
+    counts: 1,
+    rules: ["restart", "pointerLast", "noPointerWithout", "count"],
+  },
+  {
+    state: "agreement · Brain: F written by this run · row: ne, pointer",
+    does: "nothing",
+    counts: 1,
+    rules: ["restart", "count"],
+  },
+  {
+    state: "agreement · Brain: F before the run · row: celá, no pointer",
+    does: "pointer",
+    counts: 0,
+    rules: ["restart", "beforeOnce", "wholeNotCounted"],
+  },
+  {
+    state: "any item · interrupted before its row was created",
+    does: "as on a first run: nothing was written for it, so the row is true",
+    counts: 1,
+    rules: ["restart", "noWriteWithoutRow", "rowFirst"],
+  },
+  {
+    state: "the same agreement in a tool's memory and on buddy/dohody",
+    does: "a row in each; the first written counts, the other finds F (celá)",
+    counts: 1,
+    rules: ["twoSources", "wholeNotCounted"],
+  },
+  // Sources and the whole catch-up.
+  {
+    state: "a source holds nothing to move",
+    does: "no rows for it; its status hotovo with 0",
+    counts: 0,
+    rules: ["doneLast", "zero"],
+  },
+  {
+    state: "a source does not exist (that tool was never used, no buddy/ceka)",
+    does: "its status hotovo with 0",
+    counts: 0,
+    rules: ["sources", "missingSource"],
+  },
+  {
+    state: "a source's status says hotovo",
+    does: "that source is not gone through again",
+    counts: 0,
+    rules: ["record", "afterDone"],
+  },
+  {
+    state: "two tools: Buddy on Claude Code, Codex's memory readable from here",
+    does: "both memories and the Brain pages in this run; each its status",
+    counts: 0,
+    rules: ["sources", "otherTool", "doneLast"],
+  },
+  {
+    state:
+      "two tools: Buddy on Claude Code finished its sources, Codex's memory not readable from here",
+    does: "Codex's status stays open; Buddy on Codex goes through it later",
+    counts: 0,
+    rules: ["leaveOpen", "afterDone", "allDone"],
+  },
+  {
+    state: "Buddy on Codex later, Claude Code's sources already hotovo",
+    does: "skips them, goes through Codex's memory, then its status hotovo",
+    counts: 0,
+    rules: ["afterDone", "otherTool", "doneLast"],
+  },
+  {
+    state: "every source hotovo",
+    does: "catch-up done; the user hears only the numbers",
+    counts: 0,
+    rules: ["allDone", "zero", "privacy", "noQuote"],
+  },
+];
+// Wording that must not come back: the two places of an agreement, the page
+// buddy/ceka as the place of what waits, a partial row, and older forms.
+const catchUpNever: Readonly<Record<Locale, readonly string[]>> = {
+  cs: [
+    "se značkou `(dorovnání)`",
+    "počet odkazů",
+    "když stránka `buddy/dohody` ještě neexistuje",
+    "krátká stránka `buddy/dohody`",
+    "stránka `buddy/ceka`, jedna položka na věc",
+    "jen na jednom ze dvou míst",
+    "`částečně`",
+    "pak ji přesuneš do deníku",
+    "Když fakt s tímtéž `id` už je",
+  ],
+  en: [
+    "with the mark `(dorovnání)`",
+    "number of `→ Brain",
+    "when the page `buddy/dohody` does not exist yet",
+    "the short page `buddy/dohody`",
+    "the page `buddy/ceka`, one item per matter",
+    "in only one of two places",
+    "`částečně`",
+    "then you move it to the diary",
+    "When a fact with the same `id` is already there",
+  ],
+};
+
+// Root decision 0210's addendum of 2026-11-30: agreements only as facts, the
+// open decisions on the one priority page, the Control Plane their view.
+const decisionsWait = {
+  agentsWhere: {
+    cs: "- **Kam co patří.** Stálé dohody, preference a sliby jsou fakty přes `remember` s `entity` uživatele, žádná stránka. Priority a otevřená rozhodnutí, která čekají na uživatele, drží jedna stránka `buddy/priority`",
+    en: "- **Where each goes.** Lasting agreements, preferences and promises are facts through `remember` with the user as `entity`, no page. Priorities and the open decisions that wait for the user are held by one page, `buddy/priority`",
+  },
+  section: {
+    cs: "oddíl `## Čeká na rozhodnutí` na konci stránky `buddy/priority`, jedna položka na řádek a nic jiného",
+    en: "the section `## Waiting for a decision` at the end of the page `buddy/priority`, one item per line and nothing else",
+  },
+  personal: {
+    cs: "`` - `<id>` · <přesná věta k rozhodnutí> · doporučuji: <volba> (<proč, jednou větou>) · ptá se: <kdo> · do: <datum, nebo „bez termínu“> · zařazeno: <datum a čas UTC> ``",
+    en: "`` - `<id>` · <the exact sentence to decide> · recommend: <option> (<why, in one sentence>) · asks: <who> · by: <date, or “no deadline”> · queued: <date and time UTC> ``",
+  },
+  organization: {
+    cs: "`` - `<id>` · Organizace <jméno>: <o čem rozhoduje, jednou větou> · <odkaz> · zařazeno: <datum a čas UTC> ``",
+    en: "`` - `<id>` · Organization <name>: <what it decides, in one sentence> · <link> · queued: <date and time UTC> ``",
+  },
+  linkWhereSentence: {
+    cs: "Rozhodnutí Organizace jen popis a odkaz tam, kde přesná věta je",
+    en: "An Organization's decision only a description and a link to where its exact sentence is",
+  },
+  oneLine: {
+    cs: "Položka je vždy jeden řádek: věta k rozhodnutí smí být dlouhá, ale je jedna, bez odrážek a bez zalomení",
+    en: "An item is always one line: the sentence to decide may be long, but it is one sentence, with no bullets and no line break",
+  },
+  noState: {
+    cs: "Stav, závislosti ani historii do oddílu nepiš; co v oddílu je, je otevřené",
+    en: "Write no state, dependencies or history into the section; what is in the section is open",
+  },
+  id: {
+    cs: "je tentýž řetězec jako `id` položky ve formuláři Control Plane: popisný slug z malých písmen, číslic a pomlček (`[a-z0-9-]`), nejvýš 48 znaků",
+    en: "is the same string as the `id` of the item in the Control Plane form: a descriptive slug of lowercase letters, digits and hyphens (`[a-z0-9-]`), at most 48 characters",
+  },
+  neverReused: {
+    cs: "Je jedinečný a nerecykluje se: jedno `id` nikdy neoznačí jinou věc",
+    en: "It is unique and never reused: one `id` never names another matter",
+  },
+  replaced: {
+    cs: "zapiš fakt „`<staré id>` nahrazeno položkou `<nové id>`“",
+    en: "write the fact “`<old id>` replaced by the item `<new id>`”",
+  },
+  answerOrder: {
+    cs: "ověř ho čtením a teprve potom položku z oddílu odeber přes `edit_page`",
+    en: "check it by reading, and only then remove the item from the section with `edit_page`",
+  },
+  answerFact: {
+    cs: "„`<id>` rozhodnuto: „<jeho přesná věta>““",
+    en: "“`<id>` decided: “<their exact sentence>””",
+  },
+  alreadyDecided: {
+    cs: "Rozhodnuto je jen tehdy, když už je fakt, který začíná „`<id>` rozhodnuto:“ s přesně tímto `id`: pak položku, která v oddílu zůstala, jen odeber a nic znovu nezapisuj",
+    en: "It is decided only when there already is a fact that begins “`<id>` decided:” with exactly this `id`: then only remove an item still left in the section and write nothing again",
+  },
+  replacedNoDecision: {
+    cs: "Fakt o nahrazení („`<staré id>` nahrazeno položkou `<nové id>`“) rozhodnutím není, ani pro staré, ani pro nové `id`",
+    en: "A replacement fact (“`<old id>` replaced by the item `<new id>`”) is no decision, neither for the old nor for the new `id`",
+  },
+  lateAnswer: {
+    cs: "Pozdní odpověď na nahrazené `id` neber jako odpověď na novou položku a řekni to uživateli",
+    en: "Do not take a late answer to a replaced `id` as the answer to the new item, and tell the user",
+  },
+  oldPagesKept: {
+    cs: "Dřívější stránky `buddy/dohody` a `buddy/ceka` nemaž ani neměň",
+    en: "Do not delete or change the earlier pages `buddy/dohody` and `buddy/ceka`",
+  },
+  view: {
+    cs: "Control Plane je pohled na oddíl `## Čeká na rozhodnutí`: osobní rozhodnutí, které v něm není, na Control Plane nepatří",
+    en: "the Control Plane is a view of the section `## Waiting for a decision`: a personal decision that is not in it does not belong on the Control Plane",
+  },
+  queueFirst: {
+    cs: "nejdřív zapiš do oddílu `## Čeká na rozhodnutí` na stránce `buddy/priority`",
+    en: "first write an item you want to show into the section `## Waiting for a decision` on the page `buddy/priority`",
+  },
+} as const satisfies Record<string, Readonly<Record<Locale, string>>>;
+// An answer to an item, with what is in the Brain when it comes (#1341
+// review): only a fact "<id> decided:" for exactly that id proves a
+// decision; a replacement fact names the new id too and proves nothing.
+const answerStates: readonly Readonly<{
+  state: string;
+  does: string;
+  rules: readonly (keyof typeof decisionsWait)[];
+}>[] = [
+  {
+    state: "answer to `a` · no fact for `a`",
+    does: "write `a` decided, check it, then remove the line",
+    rules: ["answerFact", "answerOrder"],
+  },
+  {
+    state:
+      "answer to `a` · `a` decided already, line still there (stopped between)",
+    does: "only remove the line; write nothing again",
+    rules: ["alreadyDecided"],
+  },
+  {
+    state:
+      "`a` replaced by `b`, then an answer to `b` · only the fact `a` replaced by `b`",
+    does: "not decided: write `b` decided, check it, then remove the line of `b`",
+    rules: ["replaced", "replacedNoDecision", "answerFact", "answerOrder"],
+  },
+  {
+    state: "`a` replaced by `b`, then a late answer to `a`",
+    does: "not taken as the answer to `b`; tell the user",
+    rules: ["replacedNoDecision", "lateAnswer"],
+  },
+];
+const brainSkillRules: readonly (keyof typeof decisionsWait)[] = [
+  "section",
+  "personal",
+  "organization",
+  "linkWhereSentence",
+  "oneLine",
+  "noState",
+  "id",
+  "neverReused",
+  "replaced",
+  "answerOrder",
+  "answerFact",
+  "alreadyDecided",
+  "replacedNoDecision",
+  "oldPagesKept",
+];
+
+test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the places and the catch-up (LZD-0033 R11d)", () => {
+  for (const locale of locales)
+    for (const profile of ["buddy", "employee"] as const) {
+      const files = renderBuddyFolder(source(locale), profile, persona);
+      const agents = files["AGENTS.md"];
+      const skills = [
+        files[".agents/skills/buddy-brain/SKILL.md"],
+        files[".claude/skills/buddy-brain/SKILL.md"],
+      ];
+      const controlPlane = [
+        files[".agents/skills/buddy-control-plane/SKILL.md"],
+        files[".claude/skills/buddy-control-plane/SKILL.md"],
+      ];
+      const cs = locale === "cs";
+      // The rule: written in the same turn, the tool's memory a pointer at most.
+      expect(agents).toContain(
+        cs
+          ? "**Paměť nástroje je zápisník.**"
+          : "**Your tool's memory is a notebook.**",
+      );
+      expect(agents).toContain(
+        cs ? "ve stejném tahu, kdy vznikly" : "in the same turn they arise",
+      );
+      expect(agents).toContain(
+        cs
+          ? "Co v Brainu není, jiný agent neví."
+          : "What is not in the Brain, another agent does not know.",
+      );
+      // Where each goes stands in AGENTS.md itself, which every turn loads,
+      // not only in the skill a model may not load (#1339).
+      expect(agents).toContain(decisionsWait.agentsWhere[locale]);
+      for (const gone of ["`buddy/dohody`", "`buddy/ceka`"])
+        expect([gone, agents.includes(gone)]).toEqual([gone, false]);
+      // Read the Brain after a summary and after a switch of the model.
+      expect(agents).toContain(
+        cs ? "po přepnutí modelu" : "after a switch of the model",
+      );
+      // The tool's memory stays on (decided 2026-11-25): nothing switches it off.
+      for (const text of Object.values(files)) {
+        expect(text).not.toContain("autoMemoryEnabled");
+        expect(text).not.toContain("generate_memories");
+      }
+      for (const skill of skills) {
+        for (const page of ["`buddy/priority`", "`buddy/denik/2026-11`"])
+          expect(skill).toContain(page);
+        expect(skill).toContain(
+          cs ? "deník jen na dotaz" : "the diary only when asked",
+        );
+        // The open decisions: one line each in one section of buddy/priority.
+        for (const row of answerStates)
+          for (const rule of row.rules)
+            expect([
+              row.state,
+              rule,
+              skill.includes(decisionsWait[rule][locale]),
+            ]).toEqual([row.state, rule, true]);
+        for (const rule of brainSkillRules)
+          expect([rule, skill.includes(decisionsWait[rule][locale])]).toEqual([
+            rule,
+            true,
+          ]);
+        // The one catch-up of what is only in the tool's memory today: every
+        // row of the case table above, in this locale.
+        for (const row of catchUpStates)
+          for (const rule of row.rules)
+            expect([
+              row.state,
+              rule,
+              skill.includes(catchUpRules[rule][locale]),
+            ]).toEqual([row.state, rule, true]);
+        for (const phrase of catchUpNever[locale])
+          expect([phrase, skill.includes(phrase)]).toEqual([phrase, false]);
+      }
+      // The Control Plane is the view of that section: an item is written
+      // there first, and the answer is recorded by the skill buddy-brain.
+      for (const skill of controlPlane) {
+        expect(skill).toContain(decisionsWait.view[locale]);
+        expect(skill).toContain(decisionsWait.queueFirst[locale]);
+        expect(skill).not.toContain(
+          cs
+            ? "zapiš do Brainu k rozhodnutí"
+            : "write into the Brain with the decision",
+        );
+      }
+    }
+});
+
+// Root decision 0233's addendum of 2026-11-25: Buddy GEN4's AGENTS.md
+// carries the person's voice and own instructions as the Folder renders
+// them; where the Environment has no own instructions, neither does Buddy.
+test("Buddy GEN4 renders the person's own voice and own instructions, and none where the Environment has none", () => {
+  const own = "Říkej mi nejdřív výsledek.";
+  const voice = { overrides: { cs: "Piš krátce.", en: "Write briefly." } };
+  for (const locale of locales)
+    for (const profile of ["buddy", "employee"] as const) {
+      const agents = renderBuddyAgents(
+        { ...source(locale), agentVoice: voice, ownInstructions: own },
+        profile,
+        persona,
+      );
+      expect(agents).toContain(
+        locale === "cs" ? "Piš krátce." : "Write briefly.",
+      );
+      expect(agents).toContain(
+        locale === "cs"
+          ? "## Vlastní pokyny uživatele"
+          : "## The user's own instructions",
+      );
+      expect(agents).toContain(own);
+      // The voice comes first, then the own instructions, as in the Folder.
+      expect(agents.indexOf(own)).toBeGreaterThan(
+        agents.indexOf(locale === "cs" ? "Piš krátce." : "Write briefly."),
+      );
+      // Without them the section is absent and the default voice stands.
+      const plain = renderBuddyAgents(source(locale), profile, persona);
+      expect(plain).not.toContain(own);
+      expect(plain).not.toContain(
+        locale === "cs"
+          ? "## Vlastní pokyny uživatele"
+          : "## The user's own instructions",
+      );
+    }
+  // Where an Environment has none (a Team Environment, an Environment with
+  // automations, a public one), `ownInstructionsSection` renders nothing for
+  // the Folder and Buddy alike: the one gate, `ownInstructionsAllowed`.
 });
 
 test("buddy-vlakna: no question tool on a round, and a status file's first sentence checked at its source", () => {
@@ -447,4 +1118,63 @@ test("a thread Buddy started takes its task from him; his main thread takes turn
     "the task from that parent is your task, within the scope it gave you",
   );
   expect(cs).not.toContain("Tahy bereš jen od svého uživatele.");
+});
+
+test("buddy-control-plane: the tool, the order of the queue, the record of an answer, and a page that sends nothing", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const files = renderBuddyFolder(source(locale), "buddy", persona);
+    const skill = files[".agents/skills/buddy-control-plane/SKILL.md"];
+    expect(files[".claude/skills/buddy-control-plane/SKILL.md"]).toBe(skill);
+    expect(skill).toContain("`control_plane_publish`");
+    expect(skill).toContain("`tool_search`");
+    expect(skill).toContain("`t3-thread://…`");
+    expect(files["AGENTS.md"]).toContain("`buddy-control-plane`");
+  }
+  const cs = renderBuddyFolder(source("cs"), "buddy", persona)[
+    ".agents/skills/buddy-control-plane/SKILL.md"
+  ];
+  expect(cs).toContain(
+    "seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje",
+  );
+  // Since root decision 0210's addendum of 2026-11-30 the answer and the time
+  // of queueing are recorded by the skill buddy-brain, on buddy/priority and
+  // as a fact with the same `id`.
+  expect(cs).toContain(
+    "zapiš rozhodnutí podle skillu `buddy-brain` (fakt s tímtéž `id`, pak položku z oddílu odeber)",
+  );
+  expect(cs).toContain("v `zařazeno` čas zařazení");
+  expect(cs).toContain("Položka formuláře má tentýž `id`.");
+  expect(cs).toContain(
+    "Formulář ani stránka nic neodesílají bez kliku uživatele",
+  );
+  expect(cs).toContain(
+    "zveřejni jako formulář: `control_plane_publish` s `form`",
+  );
+  expect(cs).not.toContain("Návrh z Control Plane");
+  // Since Lazurio/t3code#289 the form answers a message to people and an
+  // irreversible step, each bound to its digest (Matěj 2026-11-28, decisions
+  // 2 and 3); the user's browser settles an item Buddy marks done.
+  expect(cs).not.toContain("formulář je ukáže jen jako informaci");
+  expect(cs).toContain(
+    "dej jako `irreversible` s přesnou větou kroku v `action`",
+  );
+  expect(cs).toContain("Souhlas platí jen pro znění s tímto otiskem.");
+  expect(cs).toContain("„Upravit znění“ souhlas není");
+  expect(cs).toContain('položce dej `"state": "done"`');
+  expect(cs).not.toContain("u každé položky je odkaz na podrobnosti");
+  // A done item stays settled whatever its content (the web's settledItems);
+  // `about` names only an info or a decision in the same section.
+  expect(cs).toContain("zůstane tam, i když změníš její obsah");
+  expect(cs).toContain('vrať jí `"state": "waiting"`');
+  expect(cs).toContain(
+    "jen tehdy, když je ta položka `info` nebo `decision` ve stejné sekci a sama `about` nemá",
+  );
+  expect(cs).not.toContain("jakákoli jiná změna obsahu položku otevře znovu");
+  expect(cs).toContain("dej do `copy` jako text");
+  expect(cs).not.toContain("postMessage");
+  expect(cs).toContain("a jen pokud k ní máš přístup");
+  expect(cs).toContain("Nic z toho nepočítej ani neodhaduj sám");
+  expect(cs).toContain(
+    "Pole, které fronta neuvádí, na stránce označ jako chybějící",
+  );
 });

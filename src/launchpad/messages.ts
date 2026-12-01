@@ -1532,7 +1532,7 @@ const en = {
   buddyBotDone: "Done",
   buddyMemoryVy: "I remember what we agreed on and what you like.",
   buddyMemoryTy: "I remember what we agreed on and what you like.",
-  buddyMemoryTitle: "Memory",
+  buddyMemoryTitle: "Brain",
   buddyMemoryInvoices: "Invoices by Friday",
   buddyMemoryShort: "Short answers",
   buddyMemoryMornings: "Mornings without meetings",
@@ -1796,8 +1796,9 @@ const en = {
   vaultActionNamed: "{action}: bitwarden",
   vaultOpen: "Open the vault",
   vaultLoadFailed: "The vault's state could not be read.",
-  // Apps → Brain (plan LZD-0033 R11b; "Brain" is a working name, the code
-  // says memory): the map of what the agents remember about the person.
+  // Apps → Brain (plan LZD-0033 R11b; named the Brain toward people, not
+  // memory, Matěj 2026-11-28, task 574; the code says memory): the map of what
+  // the agents remember about the person.
   memoryTitle: "Brain",
   memoryFind: "Find a memory",
   memoryFindNone: "Nothing found",
@@ -1807,12 +1808,12 @@ const en = {
   memoryZoomFit: "Whole map",
   memoryLoading: "Reading the map…",
   memoryEmpty:
-    "The memory is empty so far. What the agents learn about you is saved here and shows on the map.",
-  memoryAbsent: "{This} has no memory yet.",
+    "The Brain is empty so far. What the agents learn about you is saved here and shows on the map.",
+  memoryAbsent: "{This} has no Brain yet.",
   memoryNoAccess:
-    "The map cannot read the memory of {this} yet. The next update gives it access; try again later.",
+    "The map cannot read the Brain of {this} yet. The next update gives it access; try again later.",
   memoryUnreachable:
-    "The memory is not answering right now. Try again in a moment.",
+    "The Brain is not answering right now. Try again in a moment.",
   memoryFailed: "The map could not be read. Try again.",
   memoryRetry: "Try again",
   memoryNodesOne: "{count} memory",
@@ -3990,7 +3991,7 @@ const cs: Record<MessageKey, string> = {
   buddyBotDone: "Hotovo",
   buddyMemoryVy: "Pamatuju si, na čem jsme se domluvili a co vám vyhovuje.",
   buddyMemoryTy: "Pamatuju si, na čem jsme se domluvili a co ti vyhovuje.",
-  buddyMemoryTitle: "Paměť",
+  buddyMemoryTitle: "Brain",
   buddyMemoryInvoices: "Faktury do pátku",
   buddyMemoryShort: "Stručné odpovědi",
   buddyMemoryMornings: "Ráno bez porad",
@@ -4247,11 +4248,11 @@ const cs: Record<MessageKey, string> = {
   memoryZoomFit: "Celá mapa",
   memoryLoading: "Načítám mapu…",
   memoryEmpty:
-    "Paměť je zatím prázdná. Co se o vás agenti dozvědí, uloží sem a objeví se to na mapě.",
-  memoryAbsent: "{V tomto} paměť zatím není.",
+    "Brain je zatím prázdný. Co se o vás agenti dozvědí, uloží sem a objeví se to na mapě.",
+  memoryAbsent: "{V tomto} Brain zatím není.",
   memoryNoAccess:
-    "Mapa k paměti {tohoto} zatím nemá přístup. Přidá ho příští aktualizace; zkuste to později.",
-  memoryUnreachable: "Paměť teď neodpovídá. Zkuste to za chvíli znovu.",
+    "Mapa k Brainu {tohoto} zatím nemá přístup. Přidá ho příští aktualizace; zkuste to později.",
+  memoryUnreachable: "Brain teď neodpovídá. Zkuste to za chvíli znovu.",
   memoryFailed: "Mapu se nepodařilo načíst. Zkuste to znovu.",
   memoryRetry: "Zkusit znovu",
   memoryNodesOne: "{count} vzpomínka",
@@ -4265,7 +4266,7 @@ const cs: Record<MessageKey, string> = {
     "Mapa vzpomínek. Kolečko myši nebo + a − přibližuje, šipky posouvají, 0 ukáže celou mapu.",
   memoryNoteClose: "Zavřít",
   memoryNoteLoading: "Načítám…",
-  memoryNoteMissing: "Tato vzpomínka už v paměti není.",
+  memoryNoteMissing: "Tato vzpomínka už v Brainu není.",
   memoryNoteFailed: "Vzpomínku se nepodařilo načíst. Zkuste to znovu.",
   memoryFacts: "Co si pamatuje",
   memorySettings: "Nastavení grafu",

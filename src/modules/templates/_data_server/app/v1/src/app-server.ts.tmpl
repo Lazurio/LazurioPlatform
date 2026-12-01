@@ -2,7 +2,7 @@
  * "Applications of an Organization"): the data, the tools for agents and the
  * built interface run in one process, so all access to the data runs in the
  * server (profile `app-data`). Free of the listener, so it has unit tests. */
-import { type AppAccess, appAccess } from "@lazurio/module-kit";
+import { type AppAccess, appAccess, devFrameHtml } from "@lazurio/module-kit";
 import { dataWriter } from "@lazurio/module-kit/tools";
 import { MCP_PATH } from "./agent-tools.ts";
 
@@ -116,9 +116,28 @@ export function createHandler(parts: ServerParts) {
   };
 }
 
+/** A file of the built interface as the server sends it. A page gets the DEV
+ * frame in a DEV run from a worktree, where the agent sets
+ * `LAZURIO_RUNTIME_SHELL_SCRIPT`: Lazurio's shell and
+ * `<lazurio-buddy version="dev">` (decision 0249). Lazurio removes the
+ * variable from every run it starts, so STAGING and PROD send it unchanged. */
+async function servedFile(
+  file: Bun.BunFile,
+  env: Record<string, string | undefined>,
+): Promise<Response> {
+  if (!file.name?.endsWith(".html")) return new Response(file);
+  return new Response(devFrameHtml(await file.text(), {}, env), {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+
 /** Serves the built interface from `root`; an unknown path gets `index.html`
  * when `spa` is true (client routing), otherwise its `index.html` or 404. */
-export function staticFiles(root: string, spa: boolean) {
+export function staticFiles(
+  root: string,
+  spa: boolean,
+  env: Record<string, string | undefined> = process.env,
+) {
   return async (pathname: string): Promise<Response> => {
     const clean = decodeURIComponent(pathname).replace(/\\/g, "/");
     if (clean.split("/").includes("..")) return new Response("Not found", { status: 404 });
@@ -127,11 +146,11 @@ export function staticFiles(root: string, spa: boolean) {
       : [clean, `${clean}/index.html`, `${clean}.html`];
     for (const candidate of candidates) {
       const file = Bun.file(`${root}${candidate}`);
-      if (await file.exists()) return new Response(file);
+      if (await file.exists()) return servedFile(file, env);
     }
     if (spa) {
       const index = Bun.file(`${root}/index.html`);
-      if (await index.exists()) return new Response(index);
+      if (await index.exists()) return servedFile(index, env);
     }
     return new Response("Not found", { status: 404 });
   };

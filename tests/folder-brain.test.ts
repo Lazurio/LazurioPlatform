@@ -25,8 +25,29 @@ test("only a Personal Remote Environment gets the Brain: one line in AGENTS.md, 
     ]).toEqual([composition.preset, !brain]);
     expect([
       composition.preset,
-      manual.includes(cs ? "## Paměť: Brain" : "## Memory: the Brain"),
+      manual.includes(cs ? "\n## Brain\n" : "\n## The Brain\n"),
     ]).toEqual([composition.preset, brain]);
+    // The Brain, not memory (Matěj 2026-11-28, LZD-0033 task 574): the Brain
+    // is not called memory, and a tool's own memory is another thing. The
+    // rule does not rule out memory's other meanings (the Environment's
+    // memory, a cache), review of #1309.
+    expect(manual).not.toMatch(
+      cs
+        ? /Paměť: Brain|paměť Brain/
+        : /Memory: the Brain|memory called the Brain/,
+    );
+    if (brain)
+      expect(manual).toContain(
+        cs
+          ? "Brainu neříkej paměť: paměť nástroje (Claude Code, Codex, Claude, ChatGPT) je jiná věc než Brain."
+          : "Do not call the Brain memory: a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing than the Brain.",
+      );
+    // No wording that would exclude memory's other meanings.
+    expect(manual).not.toMatch(
+      cs
+        ? /paměť se myslí jen|Paměť je jen/
+        : /memory means only|Memory is only/,
+    );
     if (!brain) continue;
     expect(agents).toContain("`manual/working-here.md`");
     // Every write is signed with the agent and the thread (Matěj's choice
@@ -35,6 +56,22 @@ test("only a Personal Remote Environment gets the Brain: one line in AGENTS.md, 
     expect(manual).toContain("`provenance`");
     expect(manual).toContain("T3 thread <UUID>");
     expect(manual).toContain("(0180, 0246)");
+    // The tool's own memory is a notebook (plan LZD-0033 R11d): every agent
+    // of a Personal Environment writes agreements into the Brain, so another
+    // tool or agent finds them; the tool's memory keeps a pointer at most.
+    expect(manual).toContain(
+      cs
+        ? "**Paměť nástroje je zápisník.**"
+        : "**Your tool's memory is a notebook.**",
+    );
+    expect(manual).toContain(
+      cs
+        ? "do paměti nástroje smíš uložit nejvýš odkaz na ně"
+        : "into the tool's memory put at most a pointer to them",
+    );
+    expect(manual).toContain(
+      cs ? "jako fakt s `entity` uživatele" : "with the user as `entity`",
+    );
   }
   expect(personal).toBeGreaterThan(0);
 });

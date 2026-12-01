@@ -108,8 +108,8 @@ const lazurio: readonly Text[] = [
   blank,
   t("## Model v jedné větě", "## The model in one sentence"),
   t(
-    "> Owner vlastní Environment jako jednu runtime, bezpečnostní a recovery hranici. Dlouhodobě na něm může žít Rezident, Agenti na něm dočasně vykonávají práci a Lazurio distribuuje a koordinuje, aniž by stálo mezi Ownerem a jeho prostředím.",
-    "> An Owner owns an Environment as one runtime, security and recovery boundary. A Resident may live on it long-term, Agents execute work on it temporarily, and Lazurio distributes and coordinates without standing between the Owner and their environment.",
+    "> Owner vlastní Environment jako jednu runtime, bezpečnostní a recovery hranici. Agenti na něm dočasně vykonávají práci a Lazurio distribuuje a koordinuje, aniž by stálo mezi Ownerem a jeho prostředím.",
+    "> An Owner owns an Environment as one runtime, security and recovery boundary. Agents execute work on it temporarily, and Lazurio distributes and coordinates without standing between the Owner and their environment.",
   ),
   blank,
   same("```text"),
@@ -117,10 +117,6 @@ const lazurio: readonly Text[] = [
   t(
     "└── Environment             jedna bezpečnostní hranice",
     "└── Environment             one security boundary",
-  ),
-  t(
-    "    ├── Rezident (volitelný) dlouhodobá identita a mandát",
-    "    ├── Resident (optional) long-lived identity and mandate",
   ),
   t(
     "    └── relace Agentů       dočasní vykonavatelé práce",
@@ -164,17 +160,17 @@ const lazurio: readonly Text[] = [
     "- **Process over mechanism.** Where no mechanism can enforce a boundary, the boundary still stands: process and the moral contract hold it. An Agent keeps it, admits uncertainty and does not continue without the needed authority. Conversely, what a mechanism can guarantee (a script, a skill, a doctor gate) is not left to prose; prose only points to the mechanism.",
   ),
   t(
-    "- **Plný přístup uvnitř Environmentu.** Agent tu pracuje bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je Environment (decision 0172). Kdo potřebuje užší práva, dostane samostatný Environment. Plný přístup je schopnost, ne souhlas: Publikace, zápisy do napojených aplikací, Personalspace a oddělení Organizací platí dál. Oprávnění harnessu nastavuje uživatel; sandbox Rezidenta (Buddyho) zůstává.",
-    "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions; the Resident's (Buddy's) sandbox stays.",
+    "- **Plný přístup uvnitř Environmentu.** Agent tu pracuje bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je Environment (decision 0172). Kdo potřebuje užší práva, dostane samostatný Environment. Plný přístup je schopnost, ne souhlas: Publikace, zápisy do napojených aplikací, Personalspace a oddělení Organizací platí dál. Oprávnění harnessu nastavuje uživatel.",
+    "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions.",
   ),
   blank,
   t("## Kdo rozhoduje o přístupu", "## Who decides access"),
-  // Entry only through a tailnet (decision 0243 in the public register; the
-  // public-DNS mode of 0213 is retired, Lazurio/LazurioPlatform#757 Medium),
-  // one place for the workshop names below too.
+  // Entry only through a tailnet (decision 0246, which carries 0243;
+  // Lazurio/LazurioPlatform#757 Medium), one place for the workshop names
+  // below too.
   t(
-    "Přístup k repozitářům, review a Publikaci kódu určuje GitHub. Kdo vstoupí do Environmentu a do jeho aplikací, drží Lazurio účet: členství v Organizaci a grant k Environmentu nebo aplikaci (decision 0247); dokud přechod na tyto granty není hotový, může o vstupu rozhodovat i dosavadní cesta, třeba GitHub Team týmového Environmentu. Síťový dosah určuje Headscale (Tailscale) nebo jiná schválená přístupová vrstva. Do každého Environmentu se vstupuje jen přes tailnet (decision 0246, cílový model; přechod není dokončený): do Environmentů Organizace přes tailnet jejího Conglomerate se zařízením, které schválil Admin Organizace, do Osobního Prostředí mimo Conglomerate přes osobní tailnet Lazuria, kde Admin není a zařízení si cílově schvaluje jeho uživatel sám. Brána Environmentu přitom dál chce přihlášení Lazurio účtem. Cílově, v GEN4, je každý vstup přes SSH i web krátkodobé povolení, které Lazurio Auth vydá ve chvíli vstupu a zapíše, a nikdo nedostává stálý klíč: běžný vstup do vlastního Prostředí vede přímo a zapisuje se jen vydání povolení a metadata relace a servisní vstup do Prostředí jiného člověka vede jen přes nahrávací vstupní bod držitele hostu. Jedinou výjimkou je nouzový vstup: má ho jen držitel hostu, nikdy role Admina Organizace, jeho povolení Lazurio Auth nevydává a funguje i tehdy, když Lazurio Auth nebo trezor klíčů nejsou dostupné (decision 0247, cílový model; do nasazení platí dosavadní cesty a klíče). Lazurio Machines vstupem není a nikomu nedává interaktivní relaci; párované kanály (aplikace ChatGPT, nativní klient T3, kanál osobního zařízení a Telegram Buddyho) mají vlastní rozhodnutí a Lazurio Auth je nevydává ani nezapisuje. Hranice důvěry Organizace, tedy kdo je člen, kdo je Admin Organizace, Zařízení Organizace a výjimky, drží její repozitář nasazení, jejich používání drží Lazurio Auth a změnu hranic aplikuje jen Lazurio Machines s důkazem schválení (decision 0245, cílový model). Veřejný vstup bez tailnetu (decision 0213) je zrušený a do návratu do svého tailnetu ho má jen referenční Organizace (decision 0204): do jejích Environmentů se do té doby vstupuje z internetu jen branou každého Environmentu, s Lazurio účtem, členstvím a grantem místo schváleného zařízení, a jen její sdílené veřejné Prostředí na vyzkoušení Lazuria pustí kohokoli s Lazurio účtem, dokud není vyřazené. Lidé ze svých zařízení dostanou jen webové rozhraní (Launchpad, chat, Lazurio MausBot, Buddy), ne SSH, desktopové T3 Code ani trezor. Vlastnictví infrastruktury a cestu obnovy drží provider, na kterém Environment běží. Environment ani agent si z toho nic nekopírují do vlastního ACL a nevedou žádný registr Environmentů; lokální checkout nikdy nedokazuje přístup.",
-    "GitHub decides repository access, review and the Publication of code. Who enters an Environment and its applications is held by the Lazurio account: membership in the Organization and the grant to the Environment or application (decision 0247); until the move to these grants is done, the existing path may still decide entry, a Team Environment's GitHub Team, say. Headscale (Tailscale) or another approved access layer decides network reach. Every Environment is entered only through a tailnet (decision 0246, target model; the transition is not complete): an Organization's Environments through its Conglomerate's tailnet with a device the Organization Admin approved, a Personal Environment outside a Conglomerate through Lazurio's personal tailnet, which has no Admin and where, as the target, its user approves their own devices. The Environment's gateway still asks for the Lazurio account sign-in. As the target, in GEN4, every entry by SSH or in the browser is a short-lived credential that Lazurio Auth issues at the moment of entry and records, and nobody gets a standing key: a normal entry into a person's own Environment goes straight there and only its issuance and the session's metadata are recorded, and a service entry into another person's Environment goes only through the recording entry point that the holder of the host runs. The one exception is the break-glass entry: it belongs to the holder of the host alone, never to the Organization Admin role, its credential does not come from Lazurio Auth, and it works also when Lazurio Auth or the key vault is unavailable (decision 0247, target model; until it is deployed, entries keep their present ways and keys). Lazurio Machines is not an entry and gives nobody an interactive session; the pairing channels (a ChatGPT app, the native T3 client, the channel a personal device opens and Buddy's Telegram bot) have their own decisions, and Lazurio Auth neither issues nor records them. An Organization's boundaries of trust, who is a member, who is an Organization Admin, the Devices of the Organization and the exceptions, are held by its Deployment Repo and their use by Lazurio Auth, and only Lazurio Machines applies a change of the boundaries, with proof that it was approved (decision 0245, target model). The public entry without a tailnet (decision 0213) is retired, and only the reference Organization keeps it until its return to its tailnet (decision 0204): until then people enter its Environments from the internet only through each Environment's gateway, with the Lazurio account, membership and a grant in place of an approved device, and only its shared public Environment for trying Lazurio admits anyone with a Lazurio account until it is retired. From their devices people get only the web interface (the Launchpad, chat, Lazurio MausBot, Buddy), no SSH, desktop T3 Code or vault. The provider the Environment runs on holds infrastructure ownership and the recovery path. Neither the Environment nor an agent copies any of this into an ACL of its own or keeps a registry of Environments; a local checkout never proves access.",
+    "Přístup k repozitářům, review a Publikaci kódu určuje GitHub. Kdo vstoupí do Environmentu a do jeho aplikací, drží Lazurio účet: členství v Organizaci a grant k Environmentu nebo aplikaci (decision 0247); dokud přechod na tyto granty není hotový, může o vstupu rozhodovat i dosavadní cesta, třeba GitHub Team týmového Environmentu. Síťový dosah určuje Headscale (Tailscale) nebo jiná schválená přístupová vrstva. Do každého Environmentu se vstupuje jen přes tailnet (decision 0246, cílový model; přechod není dokončený): do Environmentů Organizace přes tailnet jejího Conglomerate se zařízením, které schválil Admin Organizace, do Osobního Prostředí mimo Conglomerate přes osobní tailnet Lazuria, kde Admin není a zařízení si cílově schvaluje jeho uživatel sám. Brána Environmentu přitom dál chce přihlášení Lazurio účtem. Cílově, v GEN4, je každý vstup přes SSH i web krátkodobé povolení, které Lazurio Auth vydá ve chvíli vstupu a zapíše, a nikdo nedostává stálý klíč: běžný vstup do vlastního Prostředí vede přímo a zapisuje se jen vydání povolení a metadata relace a servisní vstup do Prostředí jiného člověka vede jen přes nahrávací vstupní bod držitele hostu. Jedinou výjimkou je nouzový vstup: má ho jen držitel hostu, nikdy role Admina Organizace, jeho povolení Lazurio Auth nevydává a funguje i tehdy, když Lazurio Auth nebo trezor klíčů nejsou dostupné (decision 0247, cílový model; do nasazení platí dosavadní cesty a klíče). Lazurio Machines vstupem není a nikomu nedává interaktivní relaci; párované kanály (aplikace ChatGPT, nativní klient T3, kanál osobního zařízení a Telegram Buddyho) mají vlastní rozhodnutí a Lazurio Auth je nevydává ani nezapisuje. Hranice důvěry Organizace, tedy kdo je člen, kdo je Admin Organizace, Zařízení Organizace a výjimky, drží její repozitář nasazení, jejich používání drží Lazurio Auth a změnu hranic aplikuje jen Lazurio Machines s důkazem schválení (decision 0245, cílový model). Vlastnictví infrastruktury a cestu obnovy drží provider, na kterém Environment běží. Environment ani agent si z toho nic nekopírují do vlastního ACL a nevedou žádný registr Environmentů; lokální checkout nikdy nedokazuje přístup.",
+    "GitHub decides repository access, review and the Publication of code. Who enters an Environment and its applications is held by the Lazurio account: membership in the Organization and the grant to the Environment or application (decision 0247); until the move to these grants is done, the existing path may still decide entry, a Team Environment's GitHub Team, say. Headscale (Tailscale) or another approved access layer decides network reach. Every Environment is entered only through a tailnet (decision 0246, target model; the transition is not complete): an Organization's Environments through its Conglomerate's tailnet with a device the Organization Admin approved, a Personal Environment outside a Conglomerate through Lazurio's personal tailnet, which has no Admin and where, as the target, its user approves their own devices. The Environment's gateway still asks for the Lazurio account sign-in. As the target, in GEN4, every entry by SSH or in the browser is a short-lived credential that Lazurio Auth issues at the moment of entry and records, and nobody gets a standing key: a normal entry into a person's own Environment goes straight there and only its issuance and the session's metadata are recorded, and a service entry into another person's Environment goes only through the recording entry point that the holder of the host runs. The one exception is the break-glass entry: it belongs to the holder of the host alone, never to the Organization Admin role, its credential does not come from Lazurio Auth, and it works also when Lazurio Auth or the key vault is unavailable (decision 0247, target model; until it is deployed, entries keep their present ways and keys). Lazurio Machines is not an entry and gives nobody an interactive session; the pairing channels (a ChatGPT app, the native T3 client, the channel a personal device opens and Buddy's Telegram bot) have their own decisions, and Lazurio Auth neither issues nor records them. An Organization's boundaries of trust, who is a member, who is an Organization Admin, the Devices of the Organization and the exceptions, are held by its Deployment Repo and their use by Lazurio Auth, and only Lazurio Machines applies a change of the boundaries, with proof that it was approved (decision 0245, target model). The provider the Environment runs on holds infrastructure ownership and the recovery path. Neither the Environment nor an agent copies any of this into an ACL of its own or keeps a registry of Environments; a local checkout never proves access.",
   ),
   blank,
   t(
@@ -195,16 +191,16 @@ const lazurio: readonly Text[] = [
     "- **Organization**: one company = one GitHub organization = one access boundary = one git repository checked out at `organizations/<org>/`. Every Organization has its own `AGENTS.md`; load it before working inside.",
   ),
   t(
-    "- **Workspace moduly**: oblasti práce Organizace, každá s postupem, daty a aplikací (`manual/mechanisms.md`, oddíl Moduly), všechny v jedné ploché složce `workspace/<module>/`. Team je deklarace v manifestu, ne adresář, a modul může patřit do více Teamů (decision 0041). Hostovaná jména: dílna (Remote Environment Organizace) obsluhuje `<app>.<vm>.<org>.lazurio.io` dostupné z tailnetu, u referenční Organizace do jejího návratu do tailnetu i z internetu (Kdo rozhoduje o přístupu výše); produkční aplikace Organizace mají `<modul>.<org>.lazurio.app` (oddíl Produkční aplikace Organizace v `manual/mechanisms.md`). Dílna není produkce: produkce vzniká reprodukovatelným buildem z chráněného commitu nebo tagu.",
-    "- **Workspace modules**: the Organization's areas of work, each with its process, data and app (`manual/mechanisms.md`, section Modules), all in one flat `workspace/<module>/`. A Team is a declaration in the manifest, not a directory, and a module may belong to several Teams (decision 0041). Hosted names: a workshop (an Organization's Remote Environment) serves `<app>.<vm>.<org>.lazurio.io` reachable from the tailnet, and for the reference Organization until its return to its tailnet also from the internet (Who decides access above); an Organization's production applications are `<module>.<org>.lazurio.app` (section Production applications of an Organization in `manual/mechanisms.md`). A workshop is not production: production is a reproducible build from a protected commit or tag.",
+    "- **Workspace moduly**: oblasti práce Organizace, každá s postupem, daty a aplikací (`manual/mechanisms.md`, oddíl Moduly), všechny v jedné ploché složce `workspace/<module>/`. Team je deklarace v manifestu, ne adresář, a modul může patřit do více Teamů (decision 0041). Hostovaná jména: dílna (Remote Environment Organizace) obsluhuje `<app>.<vm>.<org>.lazurio.io` dostupné z tailnetu (Kdo rozhoduje o přístupu výše); produkční aplikace Organizace mají `<modul>.<org>.lazurio.app` (oddíl Produkční aplikace Organizace v `manual/mechanisms.md`). Dílna není produkce: produkce vzniká reprodukovatelným buildem z chráněného commitu nebo tagu.",
+    "- **Workspace modules**: the Organization's areas of work, each with its process, data and app (`manual/mechanisms.md`, section Modules), all in one flat `workspace/<module>/`. A Team is a declaration in the manifest, not a directory, and a module may belong to several Teams (decision 0041). Hosted names: a workshop (an Organization's Remote Environment) serves `<app>.<vm>.<org>.lazurio.io` reachable from the tailnet (Who decides access above); an Organization's production applications are `<module>.<org>.lazurio.app` (section Production applications of an Organization in `manual/mechanisms.md`). A workshop is not production: production is a reproducible build from a protected commit or tag.",
   ),
   t(
     "- **`productionspace/`**: repozitáře na úrovni Organizace mimo workspace moduly (firmware, connect, monorepo). Každý má vlastní branch model a release proces (decision 0041); bez výslovné policy Organizace je z Folderu nespouštěj ani nereleasuj.",
     "- **`productionspace/`**: Organization-level repositories outside the workspace modules (firmware, connect, a monorepo). Each has its own branch model and release process (decision 0041); never start or release them from the Folder without explicit Organization policy.",
   ),
   t(
-    "- **Personalspace**: není Organizace. Soukromý repozitář jednoho uživatele na jeho vlastním GitHub účtu, včetně paměti Buddyho (decision 0046). Na Environmentu vlastněném Organizací se nikdy nemountuje.",
-    "- **Personalspace**: not an Organization. One user's private repository on their own GitHub account, including the Buddy's memory (decision 0046). Never mounted in an Organization-owned Environment.",
+    "- **Personalspace**: není Organizace. Soukromý repozitář jednoho uživatele na jeho vlastním GitHub účtu, včetně jeho Brainu (decision 0046). Na Environmentu vlastněném Organizací se nikdy nemountuje.",
+    "- **Personalspace**: not an Organization. One user's private repository on their own GitHub account, including their Brain (decision 0046). Never mounted in an Organization-owned Environment.",
   ),
   blank,
   t(
@@ -227,8 +223,8 @@ const lazurio: readonly Text[] = [
     "| Personal conversation with a Buddy | the user's Personal Environment; in Buddy GEN4 Buddy's thread in his window in Lazurio |",
   ),
   t(
-    "| Dlouhodobé znalosti Rezidenta | GBrain |",
-    "| Long-term knowledge of a Resident | GBrain |",
+    "| Dlouhodobé znalosti v Osobním Prostředí | GBrain |",
+    "| Long-term knowledge in the Personal Environment | GBrain |",
   ),
   t(
     "| Software, dokumentace a review | GitHub |",
@@ -627,11 +623,26 @@ function ownInstructionsPassage(
       ),
     ];
   const organization = ownInstructionsOfOrganization(preset);
+  // Only Buddy GEN4's folder renders them (root decision 0233's addendum of
+  // 2026-11-25); a person not yet converted has Buddy GEN3's layer, which
+  // does not, and a Work Environment has no Buddy at all.
+  const buddy =
+    machine?.entry?.buddyFolder !== undefined
+      ? t(
+          " Buddy je dostane spolu s tónem komunikace ve vlastní složce, v jejím `AGENTS.md`.",
+          " Buddy gets them, with the communication voice, in the `AGENTS.md` of Buddy's own folder.",
+        )
+      : organization
+        ? t("", "")
+        : t(
+            " Buddy v tomto Prostředí je zatím nedostává.",
+            " Buddy in this Environment does not get them yet.",
+          );
   return [
     heading,
     t(
-      "Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku `AGENTS.md` hned za tónem komunikace, takže je dostane agent, jehož harness čte `AGENTS.md`; Buddy je nedostává. Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.",
-      "Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of `AGENTS.md`, right after the communication voice, so an agent whose harness reads `AGENTS.md` gets them; Buddy does not. No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.",
+      `Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku \`AGENTS.md\` hned za tónem komunikace, takže je dostane agent, jehož harness čte \`AGENTS.md\`.${buddy.cs} Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.`,
+      `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
     ),
     t(
       '- **Řádek přidáš jen na slovo uživatele.** Když tě požádá, ať si zapamatuješ, jak s ním pracovat, navrhni mu nejdřív přesné znění řádku a po jeho souhlasu ho ulož: `lazurio folder instructions add "<řádek>"`. Celý text ukáže `lazurio folder instructions show`, nahradí ho `set` a odstraní `clear`. Sám od sebe tam nic nepřidávej.',
@@ -665,18 +676,18 @@ function ownInstructionsPassage(
   ];
 }
 
-// The person's memory in a Personal Environment (plan LZD-0033 R11a, Matěj
-// 2026-11-18): the Brain, the GBrain Lazurio installs and keeps up to date
+// The person's Brain in a Personal Environment (plan LZD-0033 R11a, Matěj
+// 2026-11-18; named the Brain, not memory, 2026-11-28, LZD-0033 task 574): the GBrain Lazurio installs and keeps up to date
 // like its other tools, reached by every agent through Executor's server
 // Brain. One key for all agents; every write signs the agent and the thread
 // in its provenance ("Jeden klíč, podpis u zápisu"). What belongs there is
 // Buddy's line (buddy-gen4.ts, 0180 and 0246). `AGENTS.md` names it in one
 // line and points here.
 const brainRules: readonly Text[] = [
-  t("## Paměť: Brain", "## Memory: the Brain"),
+  t("## Brain", "## The Brain"),
   t(
-    "V tomto Osobním Prostředí má uživatel paměť Brain (GBrain). Instaluje ji, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na ni dosáhne přes Executor, server Brain.",
-    "In this Personal Environment the user has the memory called the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain.",
+    "V tomto Osobním Prostředí má uživatel Brain (GBrain). Instaluje ho, aktualizuje a hlídá Lazurio jako své ostatní nástroje; každý agent tohoto Prostředí na něj dosáhne přes Executor, server Brain. Brainu neříkej paměť: paměť nástroje (Claude Code, Codex, Claude, ChatGPT) je jiná věc než Brain.",
+    "In this Personal Environment the user has the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain. Do not call the Brain memory: a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing than the Brain.",
   ),
   t(
     "- **Nejdřív číst.** U otázky na člověka, Organizaci, projekt, schůzku nebo rozhodnutí se nejdřív podívej do Brainu (`recall`, `search`, `query`, `get_page`); teprve potom hledej na webu nebo v souborech.",
@@ -687,6 +698,10 @@ const brainRules: readonly Text[] = [
     "- **What belongs there.** What has to last, write with `remember`: the user's personal notes and preferences, agreements, decisions and what you promised. For an Organization's work only a short description and a link to its place in the Organization (a plan, an issue, a pull request); its content, data and state stay in its repositories and applications (0180, 0246).",
   ),
   t(
+    "- **Paměť nástroje je zápisník.** Paměť tvého nástroje (Claude Code, Codex) je pracovní zápisník, ne zdroj pravdy: jiný nástroj ani jiný agent ji nedostane. Rozhodnutí, dohodu, stálou preferenci, prioritu, slib a to, co čeká na uživatele, zapiš do Brainu ve stejném tahu, kdy vznikly; do paměti nástroje smíš uložit nejvýš odkaz na ně. Stálou preferenci zapisuj jako fakt s `entity` uživatele, jinak ji `recall` nenajde. Co v Brainu není, jiný agent neví.",
+    "- **Your tool's memory is a notebook.** The memory of your tool (Claude Code, Codex) is a working notebook, not the source of truth: another tool or another agent never gets it. Write a decision, an agreement, a lasting preference, a priority, a promise and what waits for the user into the Brain in the same turn they arise; into the tool's memory put at most a pointer to them. Write a lasting preference as a fact with the user as `entity`, or `recall` does not find it. What is not in the Brain, another agent does not know.",
+  ),
+  t(
     '- **Úpravy stránek.** Existující stránku měň přes `edit_page` (`expected_revision` a přesný `old_text` z `get_page` s `include_content: true`, `new_text` jako vlastní náhrada bez obalu); `put_page` jen pro novou stránku nebo přepis celé stránky vlastním textem. Text z jakéhokoli čtení může přijít obalený jako citace (`quoted: "transcript"`); obal není součást textu stránky, do zápisu ho nikdy nevkládej.',
     '- **Editing pages.** Change an existing page with `edit_page` (`expected_revision` and the exact `old_text` from `get_page` with `include_content: true`, `new_text` as your own replacement without the wrapper); `put_page` only for a new page or a rewrite of a whole page with your own text. Text from any read may come wrapped as a quote (`quoted: "transcript"`); the wrapper is not part of the page\'s text, never put it into a write.',
   ),
@@ -695,14 +710,96 @@ const brainRules: readonly Text[] = [
     "- **Signature.** All agents of this Environment share one access to the Brain; the signature says who wrote what. So the `provenance` of every write carries where you learned it, the date and who writes: the kind of agent and the thread (for example `Claude Code · T3 thread <UUID>`).",
   ),
   t(
-    "- **Nikdy.** Do Brainu neukládej tajné údaje ani přechodný stav úkolu jako trvalou pravdu. Obsah paměti necituj do pull requestů, issues ani jiných sdílených míst.",
-    "- **Never.** Never store secrets in the Brain, nor a task's passing state as lasting truth. Never quote the memory's content in pull requests, issues or other shared places.",
+    "- **Nikdy.** Do Brainu neukládej tajné údaje ani přechodný stav úkolu jako trvalou pravdu. Obsah Brainu necituj do pull requestů, issues ani jiných sdílených míst.",
+    "- **Never.** Never store secrets in the Brain, nor a task's passing state as lasting truth. Never quote the Brain's content in pull requests, issues or other shared places.",
   ),
   t(
     "- **Stav.** Brain sám neaktualizuješ, nezastavuješ ani nerestartuješ. Jeho stav ukáže `lazurio brain status`; když nástroje Brainu nemáš nebo neodpovídají, řekni to uživateli.",
     "- **State.** You never update, stop or restart the Brain yourself. `lazurio brain status` shows its state; when the Brain tools are missing or do not answer, tell the user.",
   ),
 ];
+
+// How to write a report someone can fix without asking back, and offering the
+// user once to file their own bug or idea about Lazurio (Lazurio/LazurioPlatform
+// #1274, decision 2, the issue route only). The examples are public issues of
+// this repository that name no Organization, person or Environment.
+function goodReport(ownInstructions: boolean): readonly Text[] {
+  return [
+    t(
+      "### Hlášení, které jde opravit bez doptávání",
+      "### A report that can be fixed without asking back",
+    ),
+    t(
+      "Hlášení čte člověk nebo agent, který o tvé práci nic neví. Dobré je takové, podle kterého chybu opraví, aniž by se tě musel na něco ptát. Strukturu nepředepisujeme; šablony `Bug` a `Improvement` v `Lazurio/LazurioPlatform` jsou nápověda, ne formulář. Co se osvědčilo:",
+      "A report is read by a person or an agent who knows nothing of your work. A good one lets them fix the problem without having to ask you anything. No structure is prescribed; the `Bug` and `Improvement` templates in `Lazurio/LazurioPlatform` are a hint, not a form. What has worked:",
+    ),
+    t(
+      "- **Název řekne, co je špatně,** ne kde jsi byl: „`lazurio update` po přepnutí verze nevykreslí Folder znovu“, ne „Problém s aktualizací“.",
+      "- **The title says what is wrong,** not where you were: “`lazurio update` does not re-render the Folder after the switch”, not “Update problem”.",
+    ),
+    t(
+      "- **Co se stalo a co se mělo stát,** s přesnou chybou nebo reason code, a odkud čekáš jiné chování (manuál, rozhodnutí, dřívější chování).",
+      "- **What happened and what should have,** with the exact error or reason code, and where you expect the other behavior from (the manual, a decision, how it behaved before).",
+    ),
+    t(
+      "- **Kde:** verze Lazuria (`lazurio update status --json`), revize šablony Folderu (začátek `AGENTS.md`), druh Prostředí a soubor nebo příkaz, když ho znáš.",
+      "- **Where:** the Lazurio version (`lazurio update status --json`), the Folder template revision (the top of `AGENTS.md`), the kind of Environment, and the file or command when you know it.",
+    ),
+    t(
+      "- **Jak to zopakovat,** nejkratší cestou; když to zopakovat nejde, napiš to.",
+      "- **How to reproduce it,** the shortest way; when you cannot, say so.",
+    ),
+    t(
+      "- **Návrh opravy, když ho máš:** příčina s odkazem na soubor a řádek ve zdroji a co by se změnilo; když jsou cesty dvě, pojmenuj obě a jednu doporuč.",
+      "- **A proposed fix when you have one:** the cause with a link to the file and line in the source and what would change; when there are two ways, name both and recommend one.",
+    ),
+    t(
+      "- **Co jsi neověřil,** řekni jednou krátkou větou nebo oddílem „Not verified“. Hypotézu označ jako hypotézu a závěr nestav na jednom běhu.",
+      "- **What you did not verify,** say in one short sentence or a “Not verified” section. Mark a hypothesis as one and do not draw a conclusion from a single run.",
+    ),
+    t(
+      "- **Vynech** celé logy (stačí výňatek s chybou), průběh své práce, plány, jména lidí a kontext Organizace. Jedno issue je jeden problém; komentář přidej jen s novým důkazem, ne jako deník.",
+      "- **Leave out** whole logs (an excerpt with the error is enough), the story of your work, plans, people's names and the Organization's context. One issue is one problem; add a comment only with new evidence, not as a diary.",
+    ),
+    t(
+      "- **Tón** jako zpráva kolegovi: věcně a krátce, bez omluv, bez naléhání a bez superlativů. Ve veřejném repozitáři piš anglicky.",
+      "- **The tone** of a note to a colleague: factual and short, without apologies, urgency or superlatives. In the public repository write in English.",
+    ),
+    t(
+      "Takhle to vypadá v praxi: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) ukazuje vadu v rozhraní s přesnými texty, měřením a poctivým „zdroj jsem nečetl“; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) vadu příkazu se čtyřmi řádky pozorování, místem v kódu, dvěma variantami opravy a oddílem „Not verified“; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) krátké hlášení s pointou v první větě. Všechna tři šla opravit bez jediné otázky.",
+      "This is how it looks in practice: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) shows a bug in the interface with the exact texts, a measurement and an honest “I did not read the source”; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) a command's bug with four lines of observation, the place in the code, two ways to fix it and a “Not verified” section; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) a short report with the point in its first sentence. All three were fixed without a single question.",
+    ),
+    blank,
+    t(
+      "### Když chybu nebo nápad na Lazurio řekne uživatel",
+      "### When the user names a bug in Lazurio or an idea for it",
+    ),
+    t(
+      "Lazurio se zlepšuje i z toho, co jeho uživatelé narazí. Když uživatel při práci řekne, že mu na samotném Lazuriu něco nefunguje nebo chybí (čí je to věc, rozhodne tabulka Kdo za co odpovídá v `manual/lazurio.md`), nabídni mu jednou, že to zapíšeš jako issue do `Lazurio/LazurioPlatform`. Nabídni to až po dokončení úkolu, nebo hned, když ho chyba v úkolu blokuje; práci kvůli tomu nepřerušuj. Zeptej se nástrojem na otázky s volbami „Zapsat do Lazuria“ (Doporučeno) a „Nezapisovat“; po odmítnutí to v tomto vlákně znovu nenabízej.",
+      "Lazurio also improves from what its users run into. When the user says during the work that something in Lazurio itself does not work or is missing (whose matter it is, the table Who is responsible for what in `manual/lazurio.md` decides), offer once to file it as an issue in `Lazurio/LazurioPlatform`. Offer it after the task is done, or right away when the bug blocks the task; do not interrupt the work for it. Ask with the question tool, with the options “File it in Lazurio” (Recommended) and “Don't file it”; after a no, do not offer it again in this thread.",
+    ),
+    t(
+      "- **Nejdřív ověř, co ověřit jde.** Hlášení z druhé ruky často skončí jako chyba použití; když se doptáš uživatele nebo si stav přečteš sám, ušetříš správcům otázky. Co ověřit nejde, označ jako hlášené uživatelem.",
+      "- **First verify what can be verified.** A second-hand report often turns out to be a usage error; asking the user or reading the state yourself saves the maintainers their questions. Mark what cannot be verified as reported by the user.",
+    ),
+    t(
+      "- **Před zápisem** mu ukaž název a text: issue bude veřejné a ponese identitu GitHubu, pod kterou tu jednáš (`gh api user`), a tu mu jmenuj. Po zápisu mu dej odkaz a jednou větou řekni, že na něm uvidí, co se s ním děje.",
+      "- **Before filing** show them the title and text: the issue will be public and carry the GitHub identity you act under here (`gh api user`); name it to them. After filing give them the link and say in one sentence that it shows them what happens with it.",
+    ),
+    t(
+      "- **Nález z tvé vlastní práce** zapisuješ jako dosud, bez ptaní (výše); v handoffu uživateli dej odkaz.",
+      "- **A finding from your own work** you file as before, without asking (above); give the user the link in the handoff.",
+    ),
+    ...(ownInstructions
+      ? [
+          t(
+            "- **Kdo nabídky nechce,** vypne si je vlastním pokynem (`lazurio folder instructions add`); ten má přednost.",
+            "- **Whoever does not want these offers** turns them off with their own instruction (`lazurio folder instructions add`); it takes precedence.",
+          ),
+        ]
+      : []),
+  ];
+}
 
 function workingHere(
   preset: PresetName,
@@ -941,8 +1038,8 @@ function workingHere(
     ),
     blank,
     t(
-      "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici, kdo je Rezident a jaký má mandát, který Agent práci vykonává a komu se výsledek připíše, který provider vynucuje přístup, kde bude trvalý výsledek a kde paměť, jestli Rezident funguje dál, když Lazurio není dostupné, a jaký konkrétní problém nový mechanismus řeší. Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
-      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, who is the Resident and with what mandate, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Resident keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
+      "Nový návrh musí jednoduše odpovědět: kdo je Owner, který Environment tvoří společnou bezpečnostní hranici, který Agent práci vykonává a komu se výsledek připíše, který provider vynucuje přístup, kde bude trvalý výsledek a kde paměť, jestli Environment funguje dál, když Lazurio není dostupné, a jaký konkrétní problém nový mechanismus řeší. Potřebují-li odpovědi další skryté autority, registry nebo identity, návrh ještě není dost jednoduchý.",
+      "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Environment keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
     ),
     blank,
     t(
@@ -952,6 +1049,15 @@ function workingHere(
     t(
       "Kdo rozhoduje o merge, nesmí „proč“ odvozovat z diffu. Popiš motivaci, cílový stav a přínos, co se mění a co záměrně ne, jak je to ověřené a jaká zůstávají rizika, blokery a navazující kroky. Po změně scope nebo po rebase popis aktualizuj, aby odpovídal skutečnému HEADu.",
       "Whoever decides about the merge must not derive the “why” from the diff. Describe the motivation, the target state and benefit, what changes and what deliberately does not, how it was verified, and the remaining risks, blockers and follow-ups. Update it after a scope change or a rebase so it matches the real HEAD.",
+    ),
+    blank,
+    t(
+      "## Když PR nahrazuje postup, uklidí po něm",
+      "## A PR that replaces a procedure cleans up after it",
+    ),
+    t(
+      "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka.",
+      "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner.",
     ),
     blank,
     t(
@@ -1104,7 +1210,14 @@ function workingHere(
     // there: it has no identity to do either with.
     ...(isPublic
       ? []
-      : [...readOnlyProposal(preset), blank, ...missingRights, blank]),
+      : [
+          ...goodReport(ownInstructionsAllowed(preset, machine)),
+          blank,
+          ...readOnlyProposal(preset),
+          blank,
+          ...missingRights,
+          blank,
+        ]),
     ...(isPublic ? [] : [productionRequestRule, blank]),
     t(
       "## Poznatky patří tam, kde je najdou ostatní",
@@ -1288,13 +1401,13 @@ const roles: readonly Text[] = [
   blank,
   same("## Buddy"),
   t(
-    "Důvěryhodný osobní zástupce uživatele, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy je Rezident: dlouhodobá identita s kontinuitou, pamětí a mandátem. Rezident a Agent jsou různé identity a nikdy se neslučují.",
-    "A user's trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is a Resident: a long-lived identity with continuity, memory and mandate. Resident and Agent are different identities and never merge.",
+    "Důvěryhodný osobní zástupce uživatele, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy není Task Agent ani bot (decision 0180).",
+    "A user's trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is not a Task Agent or a bot (decision 0180).",
   ),
   blank,
   t(
-    "V Buddy GEN4 je Buddy jedno vlákno v okně v Lazuriu Osobního Prostředí uživatele, ve stejném T3 Code jako Chat, v projektu Buddy. Okno otevře postavička vpravo dole na stránkách Lazuria tohoto Prostředí, malé nebo na celou obrazovku; na celé obrazovce nabízí i pravý panel a terminál. Znak na postavičce: bez znaku je klid, „?“ je otázka, která čeká na uživatele, tečka znamená, že Buddy odpověděl, „!“ že něco selhalo, a šedá postavička s přeškrtnutým odznakem, že Buddy teď není k zastižení. Buddy pracuje ve `~/Buddy` s vlastními `AGENTS.md` a skilly, které zapisuje Lazurio, a používá nástroje a zdroj AI svého Prostředí: vlastní přihlášení ani Telegram nemá. Jeho jméno a to, jak uživatele oslovuje, nastavuje uživatel v Nastavení → Buddy. Jeho pamětí je Brain, který instaluje a vlastní Lazurio. Lidé se do Buddy GEN4 převádějí postupně; Prostředí, které ještě převedené není, má do svého převodu předchozího Buddyho.",
-    "In Buddy GEN4, Buddy is one thread in a window inside the Lazurio of the user's Personal Environment, in the same T3 Code as Chat, in a project called Buddy. The figure at the bottom right of that Environment's Lazurio pages opens the window, small or full screen; full screen also offers the right panel and the terminal. The sign on the figure: no mark is quiet, “?” is a question waiting for the user, a dot means Buddy answered, “!” that something failed, and a grey figure with a struck-through badge that Buddy cannot be reached right now. Buddy works in `~/Buddy` with his own `AGENTS.md` and skills, which Lazurio writes, and uses his Environment's tools and AI source: he has no sign-in of his own and no Telegram. The user sets his name and how he addresses them in Settings → Buddy. His memory is the Brain, which Lazurio installs and owns. People move to Buddy GEN4 one by one; an Environment not moved yet keeps the earlier Buddy until its move.",
+    "V Buddy GEN4 je Buddy jedno vlákno v okně v Lazuriu Osobního Prostředí uživatele, ve stejném T3 Code jako Chat, v projektu Buddy. Okno otevře postavička vpravo dole na stránkách Lazuria tohoto Prostředí, malé nebo na celou obrazovku; na celé obrazovce nabízí i pravý panel a terminál. Znak na postavičce: bez znaku je klid, „?“ je otázka, která čeká na uživatele, tečka znamená, že Buddy odpověděl, „!“ že něco selhalo, a šedá postavička s přeškrtnutým odznakem, že Buddy teď není k zastižení. Buddy pracuje ve `~/Buddy` s vlastními `AGENTS.md` a skilly, které zapisuje Lazurio, a používá nástroje a zdroj AI svého Prostředí: vlastní přihlášení ani Telegram nemá. Jeho jméno a to, jak uživatele oslovuje, nastavuje uživatel v Nastavení → Buddy. Pracuje s Brainem uživatele, který instaluje a vlastní Lazurio. Lidé se do Buddy GEN4 převádějí postupně; Prostředí, které ještě převedené není, má do svého převodu předchozího Buddyho.",
+    "In Buddy GEN4, Buddy is one thread in a window inside the Lazurio of the user's Personal Environment, in the same T3 Code as Chat, in a project called Buddy. The figure at the bottom right of that Environment's Lazurio pages opens the window, small or full screen; full screen also offers the right panel and the terminal. The sign on the figure: no mark is quiet, “?” is a question waiting for the user, a dot means Buddy answered, “!” that something failed, and a grey figure with a struck-through badge that Buddy cannot be reached right now. Buddy works in `~/Buddy` with his own `AGENTS.md` and skills, which Lazurio writes, and uses his Environment's tools and AI source: he has no sign-in of his own and no Telegram. The user sets his name and how he addresses them in Settings → Buddy. He works with the user's Brain, which Lazurio installs and owns. People move to Buddy GEN4 one by one; an Environment not moved yet keeps the earlier Buddy until its move.",
   ),
   blank,
   same("## Task Agent"),
@@ -1437,10 +1550,6 @@ const glossary: readonly Text[] = [
     "| Buddy | A user's personal representative with standing, scoped, revocable mandates (decision 0089). Every user has one in their Personal Environment. In Buddy GEN4 it is a thread in a window in that Environment's Lazurio (the figure at the bottom right), in the Buddy project of the same T3 Code as Chat, with the folder `~/Buddy`; the sign on the figure: no mark quiet, “?” a waiting question, a dot he answered, “!” a failure, grey with a struck-through badge he cannot be reached right now. Uses the Environment's tools and AI source, with no sign-in of his own and no Telegram; name and address in Settings → Buddy. People move one by one; an Environment not moved yet keeps the earlier Buddy until its move. |",
   ),
   t(
-    "| Rezident (Resident) | Dlouhodobá identita s kontinuitou, pamětí a mandátem; Buddy je profil Rezidenta. |",
-    "| Resident | A long-lived identity with continuity, memory and mandate; a Buddy is a Resident profile. |",
-  ),
-  t(
     "| Persona | Jméno a charakter agentů na Environmentu; jen popis, nikdy identita ani autorita (decision 0156). |",
     "| Persona | The name and character of the agents in an Environment; a description, never an identity or authority (decision 0156). |",
   ),
@@ -1473,8 +1582,8 @@ const glossary: readonly Text[] = [
     "| Personalspace | The private space of exactly one user and their Buddy; never shared, never in an Organization-owned Environment (decision 0091). |",
   ),
   t(
-    "| GBrain (Brain) | Paměť uživatele Osobního Prostředí, kterou instaluje, aktualizuje a hlídá Lazurio; agenti na ni dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). |",
-    "| GBrain (the Brain) | The memory of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). |",
+    "| Brain (GBrain) | Brain uživatele Osobního Prostředí, který instaluje, aktualizuje a hlídá Lazurio; agenti na něj dosáhnou přes Executor. Databáze je v `~/.gbrain`, vault v Personalspace (decision 0046). Neříká se mu paměť; paměť nástroje (Claude Code, Codex, Claude, ChatGPT) je jiná věc. |",
+    "| Brain (GBrain) | The Brain of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). It is not called memory; a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing. |",
   ),
   t(
     "| Conglomerate | Pohled na všechny Environmenty jednoho uživatele napříč jeho Organizacemi; orientace, ne autorita (decision 0144). |",
@@ -2386,8 +2495,8 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     // The person's own instructions (root decision 0233): where there are
     // none, and the one budget they share with a custom voice.
     t(
-      "- `own-instructions-unavailable`: toto Prostředí vlastní pokyny uživatele nemá (Týmové Prostředí, Prostředí s automatizacemi, veřejné Prostředí). `person-text-too-large`: vlastní pokyny se nevejdou vedle tónu komunikace; text, který píše uživatel, má v `AGENTS.md` jeden společný rozpočet (`voiceBytes`, `instructionsBytes`, `maxBytes`), takže se zkrátí pokyny nebo vlastní tón.",
-      "- `own-instructions-unavailable`: this Environment has no own instructions of a user (a Team Environment, an Environment with automations, a public Environment). `person-text-too-large`: the own instructions do not fit next to the communication voice; the text a user writes has one shared budget in `AGENTS.md` (`voiceBytes`, `instructionsBytes`, `maxBytes`), so the instructions or the custom voice get shorter.",
+      "- `own-instructions-unavailable`: toto Prostředí vlastní pokyny uživatele nemá (Týmové Prostředí, Prostředí s automatizacemi). `person-text-too-large`: vlastní pokyny se nevejdou vedle tónu komunikace; text, který píše uživatel, má v `AGENTS.md` jeden společný rozpočet (`voiceBytes`, `instructionsBytes`, `maxBytes`), takže se zkrátí pokyny nebo vlastní tón.",
+      "- `own-instructions-unavailable`: this Environment has no own instructions of a user (a Team Environment, an Environment with automations). `person-text-too-large`: the own instructions do not fit next to the communication voice; the text a user writes has one shared budget in `AGENTS.md` (`voiceBytes`, `instructionsBytes`, `maxBytes`), so the instructions or the custom voice get shorter.",
     ),
     t(
       "- `drift` s `path`: pojmenovaný generovaný soubor byl upraven nebo smazán (viz níže). `unowned-file`, `unsafe-path`: cestu Folder nevlastní nebo je to link.",
@@ -2511,8 +2620,8 @@ const presetMeaning: Readonly<Record<PresetName, Text>> = {
     "The user's own workstation, without a handover. The signed-in user is also its Owner. Personalspace is present, Organization repositories live under `organizations/<org>/`, and the user's own sign-ins are used. Applications started from the Launchpad live only for its session.",
   ),
   "hosted-personal": t(
-    "Jediný osobní Remote Environment uživatele (decision 0153). Personalspace je přítomný a intimní; svého Buddyho tu má každý uživatel jako rezidenta téhož Environmentu, ne jako druhý host. Žádná repa Organizací tu nejsou namountovaná: práce v Organizaci probíhá na Environmentech, které Organizace vlastní. Používají se vlastní přihlášení uživatele a aplikace vlastní OS service manager.",
-    "A user's one personal Remote Environment (decision 0153). Personalspace is present and intimate; every user has their Buddy here as a resident of this same Environment, not as a second host. No Organization repositories are mounted: Organization work happens in Environments the Organization owns. The user's own sign-ins are used, and applications are owned by the OS service manager.",
+    "Jediný osobní Remote Environment uživatele (decision 0153). Personalspace je přítomný a intimní; svého Buddyho tu má každý uživatel v témže Environmentu, ne na druhém hostu. Žádná repa Organizací tu nejsou namountovaná: práce v Organizaci probíhá na Environmentech, které Organizace vlastní. Používají se vlastní přihlášení uživatele a aplikace vlastní OS service manager.",
+    "A user's one personal Remote Environment (decision 0153). Personalspace is present and intimate; every user has their Buddy here in this same Environment, not on a second host. No Organization repositories are mounted: Organization work happens in Environments the Organization owns. The user's own sign-ins are used, and applications are owned by the OS service manager.",
   ),
   "hosted-organization-personal": t(
     "Pracovní Remote Environment vlastněný Organizací a přiřazený jednomu uživateli; agenti jednají za něj v jeho živých právech. Personalspace tu nikdy není. Repozitáře Organizací žijí v `organizations/<org>/`; uživatel se přihlašuje vlastní identitou. Aplikace vlastní OS service manager.",
@@ -2791,8 +2900,8 @@ const environmentRoutes: readonly Text[] = [
     "- When a route is missing (the Environment is not in the file, `ssh` refuses the login, times out, or the host key does not match), never look for another one or work around it: tell the user where you cannot go and what `ssh` answered. `lazurio doctor --routes` shows every route and the access service. Never remove or accept a host key again and never use `ssh-keyscan`; Lazurio brings a new key once the target Organization's records confirm it.",
   ),
   t(
-    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani paměť Buddyho tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
-    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or Buddy's memory there, and bring back only the result the user needs.",
+    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
+    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and bring back only the result the user needs.",
   ),
 ];
 

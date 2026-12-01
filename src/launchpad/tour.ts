@@ -4,6 +4,7 @@ import {
   firstProgress,
   freshTourProgress,
   parseTourProgress,
+  putsOffBuddy,
   type TourFacts,
   type TourProgress,
   type TourTarget,
@@ -26,7 +27,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // introduction runs. It steps aside while a dialog (a sign-in) is open.
 // "Dokončím později" puts it away for this view only: until the basics
 // exist it is back on the next page load, and Začínáme starts the
-// introduction again. This browser keeps only where the introduction
+// introduction again. On a stop that leads to Buddy's step it also puts his
+// step off, behind the other basics (Matěj 2026-11-29). This browser keeps only where the introduction
 // points, per Environment (first-run.ts). The rules are pure in
 // first-run.ts, where the bubble stands in the shell's guide-placement.ts
 // (Lazurio/LazurioPlatform#461), which the shell's guide follows too; this
@@ -52,6 +54,9 @@ export function createTour(
     /** The person moved the introduction on (Další, Hotovo): what waits for
      * its end (Buddy GEN4's introduction) looks again. */
     advanced?: () => void;
+    /** "Dokončím později" on a stop that leads to Buddy's step: his step
+     * waits behind the other basics from now on (`putsOffBuddy`). */
+    putOffBuddy?: () => void;
     /** The shell's guide (decision F56): told whether the tour wants
      * attention, asked whether it is out, heard when it ends, and when a
      * "?" asked while the tour comes first. */
@@ -255,7 +260,11 @@ export function createTour(
       };
       // Nothing is lost (0201 point 2): Začínáme stays in Settings, and
       // the next page load shows the tour again until the basics exist.
+      // On a stop that leads to Buddy's step it also puts his step off:
+      // from the next page load the tour leads to the rest first.
       const putAway = () => {
+        const now = options.facts();
+        if (now !== null && putsOffBuddy(now, next)) options.putOffBuddy?.();
         later = true;
         update();
       };

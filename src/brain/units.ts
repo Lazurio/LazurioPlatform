@@ -2,7 +2,12 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeDurableFile } from "../update/durable-file";
 import { unitMarker } from "../update/service-control";
-import { meaningConcurrency, meaningUnit, meaningUrl } from "./meaning-pin";
+import {
+  meaningBatchLimitMs,
+  meaningConcurrency,
+  meaningUnit,
+  meaningUrl,
+} from "./meaning-pin";
 import {
   type BrainPaths,
   brainPort,
@@ -19,9 +24,19 @@ import {
 // rewrites it, after its copy of the brain. The owner credential is read
 // from its 0600 file at start, never written into a unit.
 
+/** The shapes of the units Lazurio has written, newest first. A unit of an
+ * earlier shape is still Lazurio's (`unitOwnerOf`), so setup rewrites it to
+ * the current one instead of leaving the brain as foreign:
+ * - `batch-limit` (#1301): the server unit with the model also carries the
+ *   local model's batch limit;
+ * - `before-batch-limit`: up to v0.1.31-rc.1, the model without that limit. */
+export const brainUnitShapes = ["batch-limit", "before-batch-limit"] as const;
+export type BrainUnitShape = (typeof brainUnitShapes)[number];
+
 export function renderBrainUnits(
   command: string,
   meaning = false,
+  shape: BrainUnitShape = "batch-limit",
 ): Readonly<Record<string, string>> {
   // Search by meaning (`./meaning.ts`): gbrain asks the local model server
   // on loopback, started before it and not required by it, so the memory
@@ -34,6 +49,11 @@ export function renderBrainUnits(
     ? [
         `Environment=LLAMA_SERVER_BASE_URL=${meaningUrl}/v1`,
         `Environment=GBRAIN_EMBED_CONCURRENCY=${meaningConcurrency}`,
+        // The windows' drain runs in this server: its gateway, not the CLI's,
+        // must wait for a slow local model's batch (#1298).
+        ...(shape === "batch-limit"
+          ? [`Environment=GBRAIN_AI_EMBED_TIMEOUT_MS=${meaningBatchLimitMs}`]
+          : []),
       ]
     : [];
   const after = meaning ? [`Wants=${meaningUnit}`, `After=${meaningUnit}`] : [];
@@ -101,7 +121,8 @@ export function renderBrainUnits(
 /** Who wrote a unit of these names:
  * - `lazurio`: byte for byte what `renderBrainUnits` writes for a command
  *   Lazurio may name, a pinned release in its own directory or the interim
- *   installer's command it took over in place, with or without the model;
+ *   installer's command it took over in place, with or without the model,
+ *   in any shape it has written (`brainUnitShapes`);
  * - `interim`: the interim installer's own unit, by its exact command line;
  * - `foreign`: anything else; `unreadable`: it cannot be read; `absent`.
  * A marker alone never makes a unit Lazurio's. */
@@ -158,7 +179,9 @@ export function unitOwnerOf(
         : [];
   for (const command of commands)
     for (const meaning of [false, true])
-      if (renderBrainUnits(command, meaning)[name] === text) return "lazurio";
+      for (const shape of brainUnitShapes)
+        if (renderBrainUnits(command, meaning, shape)[name] === text)
+          return "lazurio";
   if (text.startsWith(unitMarker)) return "foreign";
   const exec = execLines(text);
   if (
@@ -201,6 +224,24 @@ export async function unitOwner(
       : "unreadable";
   }
   return unitOwnerOf(paths, name, text);
+}
+
+/** The units that differ from what this release writes for `command`
+ * (read only: nothing is written). Empty where they are this release's. */
+export async function staleBrainUnits(
+  paths: BrainPaths,
+  command: string,
+  meaning: boolean,
+): Promise<readonly string[]> {
+  const units = renderBrainUnits(command, meaning);
+  const stale: string[] = [];
+  for (const [name, text] of Object.entries(units)) {
+    const current = await readFile(join(paths.units, name), "utf8").catch(
+      () => undefined,
+    );
+    if (current !== text) stale.push(name);
+  }
+  return Object.freeze(stale);
 }
 
 export class ForeignBrainUnit extends Error {
