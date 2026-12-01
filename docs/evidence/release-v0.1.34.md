@@ -13,11 +13,11 @@ Against `v0.1.33` it carries:
   - test changes #1346, #1347, #1351 and #1356;
   - decision text #1350.
 
-The canary stage ran on 2026-12-01 from 08:47:47Z to 09:04:02Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
+The canary stage ran on 2026-12-01 from 08:47:47Z (the finish of the last apply) to 09:04:02Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
 
 The record is [`qualification/canary/v0.1.34-rc.2.json`](../../qualification/canary/v0.1.34-rc.2.json), added by the same pull request as this file. Machines are opaque ids under the key of the earlier records, kept only at the station, so every Machine keeps the id it had there.
 
-**This record is not a release.** After it merges, the final `v0.1.34` is tagged at this record's merge, or on a release commit whose parent is that merge and whose tree is `ba3de8de`'s outside `qualification/` and `docs/evidence/`. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
+**This record is not a release.** `main` moved past the candidate before this record (#1357, #1358, #1310 and #1359 changed `docs/decisions.md` and `docs/decision-register.md`), so the final `v0.1.34` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `ba3de8de`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
 **The Brain transfer test.** 0.1.34 changes Buddy's instructions (#1341, #1348, #1349), so the final waits for the transfer test. Its owner ran it on `0.1.34-rc.2` on the Owner test account's Personal Environment on 2026-12-01, about 08:32–08:55Z. It passed both ways, with the new criterion of #1341: a long open decision is one line with a valid `id`, a fresh agent finds it without its name, and after the answer it is gone and a fresh thread does not offer it (HumanAndMachine-ai/Machines#1704).
 
@@ -39,7 +39,7 @@ The record is [`qualification/canary/v0.1.34-rc.2.json`](../../qualification/can
   - Applied from the station 08:06:23–08:16:52Z, `success` and `conformant`. Only its two earlier `unknown` checks of user acceptance stayed open.
 - **The four Environments of the pilot Organization** on its tailnet host got it from LazurioExampleOrganization/infra#490: the Owner's and the member's Work Environments, the Team Environment and the Prostředí služeb.
   - The pull request was merged after Bob's apply, following an independent review on the exact head. CI reported its Plan current on that head: 34 actions, the same as `main`'s.
-  - Its push run (46605797307) applied it with `success`. It ended at **08:47:47Z**. That was the last time a Machine in scope got the candidate, and it is the start of the stage.
+  - Its push run (46605797307) applied it with `success`. The apply finished at **08:47:47Z** (`finished_at` of its evidence), and the GitHub job completed at 08:47:57Z. The apply's finish was the last time a Machine in scope got the candidate, and it is the start of the stage.
 - **Not in this record:**
   - the release owner's own Personal Environment;
   - the member test account's Personal Environment, which stays on an earlier release (its reading fails, as in the records of 0.1.30 to 0.1.33).
