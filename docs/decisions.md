@@ -13036,12 +13036,15 @@ implemented in this revision.** It supersedes the proposal of the same number
 preferences), which was never merged. The reference is
 [integrations](integrations.md).
 
-This is the decision's text in force. It was condensed from the decision's dated addenda
-and notes on Matěj's word of 2026-11-30; those, and every earlier wording, are in the
-git history of this file. Each subsection below is one former addendum or note, under
-its date and its label where it had one ((2), (3), (b), (c)), by which code comments and
-documents cite it; where a later addendum or note changed an earlier point, the point
-carries the wording in force and names it.
+This is the decision's text in force as its own addenda and notes leave it; where a
+later decision changed a point, that decision holds (so far known: point 7 of the
+addendum of 2026-10-27 on "zapamatuj si", which F14 changed, issue #1354). It was
+condensed from the decision's dated addenda and notes on Matěj's word of 2026-11-30;
+those, and every earlier wording, are in the git history of this file. Each subsection
+below is one former addendum or note, under its date and its label where it had one
+((2), (3), (b), (c)), by which code comments and documents cite it; where a later
+addendum or note changed an earlier point, the point carries the wording in force and
+names it.
 
 1. **One list, one path per app.** Apps → Integrace (`/integrations`, the tabs
    Vše, Připojené and Vlastní, an app's card at `/integrations/app/<id>`, under
