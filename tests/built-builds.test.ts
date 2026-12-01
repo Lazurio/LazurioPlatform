@@ -86,6 +86,7 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
   const failing = new Set<string>();
   const during = new Map<string, () => void>();
   const quirks = new Map<string, "noop" | "partial">();
+  const starts = new Map<string, () => void>();
   const inputs: BuildProcessInput[] = [];
   const run = async (input: BuildProcessInput) => {
     active++;
@@ -97,7 +98,9 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
     try {
       during.get(name)?.();
       during.delete(name);
-      if (gates.has(name))
+      starts.get(name)?.();
+      starts.delete(name);
+      if (gates.has(name) && !input.signal.aborted)
         await new Promise<void>((resolve) => {
           const release = gates.get(name) as () => void;
           gates.set(name, () => {
@@ -141,6 +144,11 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
     release(name: string) {
       gates.get(name)?.();
       gates.delete(name);
+    },
+    // Resolves when the script of `name` runs: its build is recorded as under
+    // way by then, so a test needs no fixed sleep for it.
+    started(name: string) {
+      return new Promise<void>((resolve) => starts.set(name, resolve));
     },
     failing,
     during,
@@ -619,8 +627,9 @@ test("shutdown ends the build under way and answers the queued ones", async () =
   const a = app("a", checkouts.get("a") as Checkout);
   const b = app("b", checkouts.get("b") as Checkout);
   fake.gate("a");
+  const started = fake.started("a");
   const running = builds.enqueue(a.job(), "foreground");
-  await Bun.sleep(20);
+  await started;
   const queued = builds.enqueue(b.job(), "background");
   await builds.close();
   expect(await running).toEqual({ kind: "closing" });
@@ -671,8 +680,9 @@ test("a build someone waits for is recorded as pending while it waits for its tu
     app(name, checkouts.get(name) as Checkout),
   ) as [ReturnType<typeof app>, ReturnType<typeof app>, ReturnType<typeof app>];
   fake.gate("a");
+  const started = fake.started("a");
   const first = builds.enqueue(a.job(), "foreground");
-  await Bun.sleep(20);
+  await started;
   const second = builds.enqueue(b.job(), "foreground");
   await Bun.sleep(20);
   // a holds the lock and is under way; b waits, recorded with this process.
