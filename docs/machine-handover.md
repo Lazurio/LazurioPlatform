@@ -371,6 +371,10 @@ It binds the declared user/home to the actual UID's Linux NSS record (not
 `$USER`/`$HOME`) and requires `operator.lazurio_root` to be that user's
 `/home/<user>/Lazurio`. The wire name remains `lazurio_root`; the product concept is
 **Lazurio Folder**. There is no CLI override for the production identity path or UID.
+The one other place a handover can be read from is a FIXTURE build's, which is never a
+release: the compiled product of a test carries, as a build define, an empty directory
+to read it under, so that it never reads the host's (`FixtureBuild.machineRoot`). No
+flag or variable reaches it either.
 
 The Linux base system must provide root-owned `/usr/bin/getent`; it is called
 without a shell, with a fixed `passwd <uid>` query and sanitized environment.
