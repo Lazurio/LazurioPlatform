@@ -270,6 +270,15 @@ test("from a quiet sign, a line it cannot read turns it unavailable at once", as
 
 const posix = test.skipIf(process.platform === "win32");
 
+/** `exited` settles within 5 s of `stop()`, or the test names the hang. */
+const exitsSoon = (exited: Promise<unknown>) =>
+  Promise.race([
+    exited,
+    Bun.sleep(5_000).then(() => {
+      throw new Error("the follow process did not end within 5 s of stop()");
+    }),
+  ]);
+
 posix(
   "the follower's process says unavailable as soon as a line grows too long, and reads the next line again",
   async () => {
@@ -304,8 +313,42 @@ posix(
         expect(seen).toEqual(["quiet", "unavailable", "waiting"]);
       } finally {
         started.stop();
-        await started.exited;
+        await exitsSoon(started.exited);
       }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
+
+posix(
+  "a stopped follower's process ends with its group, also when the group's leader has already exited",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "buddy-signal-"));
+    try {
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      await writeFile(join(root, "first"), `${quietLine}\n`);
+      // The leader prints a sign and exits; a descendant keeps its stdout.
+      await writeFile(
+        join(bin, "t3"),
+        `#!/bin/sh\n(sleep 30) &\ncat "${root}/first"\n`,
+        { mode: 0o755 },
+      );
+      const seen: string[] = [];
+      const started = await buddySignalProcess({
+        path: `${bin}:/usr/bin:/bin`,
+        home: root,
+        platform: process.platform,
+      })((text) => seen.push(parseBuddySignalLine(text).state));
+      const deadline = Date.now() + 5_000;
+      while (seen.length < 1 && Date.now() < deadline) await Bun.sleep(20);
+      expect(seen).toEqual(["quiet"]);
+      // Long enough for the leader to have exited.
+      await Bun.sleep(300);
+      started.stop();
+      await exitsSoon(started.exited);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

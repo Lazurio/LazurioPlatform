@@ -197,6 +197,9 @@ export function buddySignalFollowerFor(
   });
 }
 
+/** How long a stopped follow process may take before its group gets SIGKILL. */
+export const buddySignalStopGraceMs = 3_000;
+
 /** `t3 lazurio buddy signal --json --follow` of the shared T3 Code
  * (`~/.t3`), the `t3` on the Launchpad's PATH, in its own process group so
  * that a stop ends it whole. Only its standard output is read: its log on
@@ -233,9 +236,14 @@ export function buddySignalProcess(environment: {
         windowsHide: true,
       },
     );
+    let ended = false;
     const exited = new Promise<void>((resolve) => {
-      child.once("error", () => resolve());
-      child.once("close", () => resolve());
+      const end = () => {
+        ended = true;
+        resolve();
+      };
+      child.once("error", end);
+      child.once("close", end);
     });
     let buffer = "";
     // Within a line too long to be a sign, until its end.
@@ -257,15 +265,25 @@ export function buddySignalProcess(environment: {
         buffer = "";
       }
     });
-    const stop = () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      if (environment.platform !== "win32" && child.pid) {
-        try {
-          process.kill(-child.pid, "SIGTERM");
-          return;
-        } catch {}
+    const signalGroup = (signal: NodeJS.Signals): boolean => {
+      if (environment.platform === "win32" || !child.pid) return false;
+      try {
+        process.kill(-child.pid, signal);
+        return true;
+      } catch {
+        return false;
       }
-      child.kill("SIGTERM");
+    };
+    // The whole group, also when its leader has exited: a descendant can
+    // still hold the pipe, and `exited` waits for every holder (#1360).
+    // Whatever outlives SIGTERM gets SIGKILL, so `exited` always settles.
+    const stop = () => {
+      if (ended) return;
+      if (!signalGroup("SIGTERM")) child.kill("SIGTERM");
+      const timer = setTimeout(() => {
+        if (!ended && !signalGroup("SIGKILL")) child.kill("SIGKILL");
+      }, buddySignalStopGraceMs);
+      timer.unref?.();
     };
     return Object.freeze({ exited, stop });
   };
