@@ -1159,7 +1159,7 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
   expect(cs).toContain("zůstane tam, i když změníš její obsah");
   expect(cs).toContain('vrať jí `"state": "waiting"`');
   expect(cs).toContain(
-    "`about` smí mířit jen na `info` nebo `decision` ve stejné sekci",
+    "jen tehdy, když je ta položka `info` nebo `decision` ve stejné sekci a sama `about` nemá",
   );
   expect(cs).not.toContain("jakákoli jiná změna obsahu položku otevře znovu");
   expect(cs).toContain("dej do `copy` jako text");
