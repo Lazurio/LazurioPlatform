@@ -38,7 +38,7 @@ on, and only the operational details stay internal.
 
 ## Recording a decision
 
-A new decision takes the next free number, **0256**, by a pull request to this
+A new decision takes the next free number, **0261**, by a pull request to this
 file. Check `main` again before the merge, because a parallel pull request may
 take the same number, and fix a collision by renumbering before the merge. An
 amendment is folded into the entry with its date. An internal decision gets a
@@ -903,10 +903,12 @@ The only way to change an Organization's Machines and Environments is a pull req
 
 ### 0207 — People see three kinds of Environment; Buddy names the personal product
 
-- **Status:** in force (the tailnet part superseded by 0246; Telegram as the first channel superseded for Buddy GEN4 by 0210 on 2026-11-16, decided, not yet deployed) · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-17 (amended 2026-10-18, 2026-10-25, 2026-10-26, by 0170 on 2026-10-19, by 0209 on 2026-10-29, by 0192 and 0224 on 2026-11-01, by 0243 on 2026-11-12, by 0244 on 2026-11-13 and 2026-11-14, by 0210 on 2026-11-16, by 0245 on 2026-11-19 and 2026-11-21, and consolidated into 0246 on 2026-11-14)
-- **Related:** 0089, 0091, 0153, 0170, 0180, 0203, 0209, 0210, 0215, 0241, 0245, 0246, F28, F66
+- **Status:** in force (the tailnet part superseded by 0246; Telegram as the first channel superseded for Buddy GEN4 by 0210 on 2026-11-16, decided, not yet deployed) · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-17 (amended 2026-10-18, 2026-10-25, 2026-10-26, by 0170 on 2026-10-19, by 0209 on 2026-10-29, by 0192 and 0224 on 2026-11-01, by 0243 on 2026-11-12, by 0244 on 2026-11-13 and 2026-11-14, by 0210 on 2026-11-16, by 0245 on 2026-11-19 and 2026-11-21, consolidated into 0246 on 2026-11-14, and amended on 2026-12-01 with the Sensitive Environment, decided, not yet deployed)
+- **Related:** 0089, 0091, 0153, 0170, 0180, 0203, 0209, 0210, 0215, 0229, 0241, 0245, 0246, 0247, 0256, 0258, F28, F66
 
 People are shown three kinds of Environment — Personal, Work and Team Environment (Osobní, Pracovní, Týmové Prostředí): an Environment with automations is a plain Work Environment, named Henry where it needs a name, the person's own computer with a local Lazurio has no kind and is "your computer", and decision 0209 adds a fourth kind, the Services Environment, which is decided but not yet shown. A text about a specific Environment names its kind ("this Work Environment"), plain "Environment" stays for Environments in general or lists of them, and identifiers, schemas, commands and decision records are not renamed. Buddy is the name of the personal product a person creates and of the personal representative, the personal space's content is the Personal Workspace, and every new Personal Environment comes with Buddy, who also explains Lazurio from his floating bubble: that an Environment is a computer where agents work, that his Environment belongs to the person alone, and that agents may go from it into Work Environments but never back. GitHub stays a required onboarding step for every person who gets an Environment of an Organization or a Personal Environment in a Conglomerate's tailnet, while a Personal Environment outside every Conglomerate's tailnet is to need none (0245), Buddy GEN3's first recommended channel is Telegram with the person's own bot created at BotFather (there is no shared Lazurio bot), while Buddy GEN4 has no Telegram in the standard configuration and is reached on a phone in the browser over the tailnet (0210, addendum 2026-11-16), and a Personal Environment uses the person's own Bitwarden (0203); the Personalspace boundary (0091), one hosted personal Machine per person (0153) and the access model (0245) stay.
+
+**The Sensitive Environment (amended 2026-12-01, decided, not yet deployed).** Besides the Personal and the Work Environment, Lazurio has a further kind, the Sensitive Environment (Citlivé Prostředí), as a term and a mechanism of Lazurio. Its AI typically runs as a local model or with a provider under zero data retention (0229). An Organization Admin has no service entry configured into it (0247). How a Sensitive Environment is serviced is **not settled**: the product owner said it still has to be designed. The likely direction, which is a proposal for that design and not a rule, is that only the deployment pipeline changes it and that when it breaks, the one remedy is a rollback to a backup (0242). How the kind is declared, shown to people and created is left to that design. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
 
 ### 0208 — One colour theme per Environment, chosen in Apps → Settings and taken by Chat, Apps and Automate
 
@@ -982,9 +984,9 @@ Existing guests are never shrunk in place. Moving a person to a newly created sm
 
 ### 0217 — Stations of the development Organization
 
-- **Status:** decided, implementation in progress · **Applies to:** internal (LazurioDevelopment) · **Decided:** 2026-10-27 (amended 2026-10-28 and 2026-10-31)
+- **Status:** decided, implementation in progress · **Applies to:** internal (LazurioDevelopment) · **Decided:** 2026-10-27 (amended 2026-10-28, 2026-10-31 and 2026-12-01)
 
-Agents never switch, sign out or stop an Environment's own network, and they reach another tailnet only the way the Environment offers, such as an approved headless client's socket or that tailnet's own isolated network space chosen for each command, telling the user when it offers none; no tailnet is ever switched globally and nothing routes between tailnets. The rest of the decision, which lets a Work Environment of the development Organization act as its person's station for the Organizations they work in, is internal to the LazurioDevelopment Organization.
+Agents never switch, sign out or stop an Environment's own network, and they reach another tailnet only the way the Environment offers, such as an approved headless client's socket or that tailnet's own isolated network space chosen for each command, telling the user when it offers none; no tailnet is ever switched globally and nothing routes between tailnets. The rest of the decision, which lets a Work Environment of the development Organization act as its person's station for the Organizations they work in, is internal to the LazurioDevelopment Organization; since 2026-12-01 people work from their own Personal Environments, and the development Organization's stations take work only from agents in those Personal Environments.
 
 ### 0218 — Coordinator of Lazurio's development
 
@@ -1063,8 +1065,8 @@ A new Environment, including every Environment created while a new Organization 
 
 ### 0229 — The Organization Admin sets where each Work Environment takes its AI from
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-05 (proposed 2026-11-04, amended by 0245 on 2026-11-14)
-- **Related:** 0192, 0205, 0209, 0213, 0215, 0216, 0228, 0245, F71
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-05 (proposed 2026-11-04, amended by 0245 on 2026-11-14 and on 2026-12-01)
+- **Related:** 0192, 0205, 0207, 0209, 0213, 0215, 0216, 0228, 0245, 0257, F71
 
 A Work Environment on a server whose server services run the Organization's AI pool (0209) takes its AI from one of two sources: the pool, where Codex and Claude Code use the subscription accounts the Organization signed in once, or the person's own account, where the person signs in with their own ChatGPT account, a work account of the Organization's ChatGPT Business workspace or a personal one, and with Claude if they want it. The Organization Admin (0228) chooses the source for each Environment in the Organization's Dashboard, for one or several Environments at once. A new Environment on such a server starts on the pool, and a free Environment can be set before it is assigned (0216). Team Environments, the server services and Environments on a server without a pool are outside this choice.
 
@@ -1073,6 +1075,8 @@ A change is one pull request to the Organization's Deployment Repo (0205), appli
 Confirming a change needs the Admin role and no access to the Organization's Deployment Repo; where the Organization's rule of approval asks for an Owner, the Owner confirms or declines it in the Dashboard (0245). Until this is deployed, a change needs write access to the repository as before: Lazurio writes the pull request in the Admin's name after a one-time confirmation on GitHub, the Organization's reviewer checks it at its exact head, and an Admin without that access files the change as a request that a person with write access confirms or declines.
 
 The person sees the result in Getting started and in Connections: on the pool, AI provided by the Organization and no own sign-in, which Lazurio refuses there; on an own account, the sign-in and the pairing of a phone where pairing is available (F71, 0215). In Getting started the person may ask for the other source, their own account or the Organization's AI. The request reaches the Organization's Admins, who confirm it as a change or decline it, and the person can withdraw it while it waits. A change that is being applied is announced there in one sentence.
+
+**AI provided by the Organization through its own key (amended 2026-12-01).** An Organization can also provide its AI through its own API key in its own account with a provider such as Azure or Amazon Bedrock. Whether a given provider, model and account setting gives zero data retention is a property of that provider's terms and of the account's configuration; it is verified and stated per case, never assumed. The gateway for it runs in the server services (0209), and people see the source in the interface as "AI provided by the Organization" (in Czech „AI zajišťuje organizace“). Which gateway is used, how the source is chosen per Environment and how it relates to the pool are left to its implementation, which follows 0257. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
 
 ### 0230 — People ask the Organization Admin through Lazurio, with one kind of request for everything the Admin does
 
@@ -1271,10 +1275,10 @@ A pilot on 11 and 12 November 2026 exercised the earlier SSH channel on macOS 27
 
 ### 0242 — Company documents do not stay in an Environment: the Organization chooses its document storage, and Lazurio always watches the disk
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-12
-- **Related:** 0162, 0172, 0207, 0209, 0224, 0233, 0236, 0240
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-12 (amended 2026-12-01 with backups of whole Environments)
+- **Related:** 0162, 0172, 0207, 0209, 0224, 0233, 0236, 0240, 0256, 0257
 
-An Environment is the place where agents work, not where an Organization keeps its files. It holds the Organization's knowledge as checkouts synchronized from GitHub, work in progress for a limited time, the person's own things (the local Personalspace of 0233) and caches with an upper bound. Company documents, such as source material, contracts, audits and finished outputs for the Organization, belong in the Organization's document storage, and company knowledge, such as a process, a decision or a template, goes into the Organization's repositories by a pull request. Documents left in Environments are not shared, not backed up and fill the disk until writes fail unseen.
+An Environment is the place where agents work, not where an Organization keeps its files. It holds the Organization's knowledge as checkouts synchronized from GitHub, work in progress for a limited time, the person's own things (the local Personalspace of 0233) and caches with an upper bound. Company documents, such as source material, contracts, audits and finished outputs for the Organization, belong in the Organization's document storage, and company knowledge, such as a process, a decision or a template, goes into the Organization's repositories by a pull request. Documents left in Environments are not shared, are recoverable only with the whole Environment (see Backups below) and fill the disk until writes fail unseen.
 
 **The Organization's document storage** is a setting of the Organization that its Admin manages: one default destination and possibly others. A destination is either a cloud storage the Organization already pays for, reached through its Integration (Microsoft 365, Google Drive, Dropbox), or a company drive reached through a Module that declares itself as a storage, as Modules that mount a company's network drive do. An Organization may choose no storage on purpose; until it chooses anything, its Admin is reminded. The choice decides where agents put company documents; it never blocks a person's work.
 
@@ -1283,6 +1287,8 @@ An Environment is the place where agents work, not where an Organization keeps i
 **Lazurio always watches the disk**, whatever the Organization chooses, because a full disk stops Lazurio itself: the Environment's free space is shown beside its memory, a warning comes well before it runs out, the person is offered the work in progress older than a set number of days to delete, and nothing is deleted automatically unless the Organization's Admin turns that on. The exact thresholds, the age and the wording are set by the implementation and recorded in its F decision.
 
 People are told this with a guide for the Admin, who chooses the storage, and for every person, including what happens without one. Decision 0233's sentence on work products is amended to match: agents put their own work products in the person's Documents folder as a temporary desk, and company documents in the Organization's storage.
+
+**Backups (amended 2026-12-01).** Lazurio backs up each whole Environment with Borg. Every Organization has its own separate storage box, and the backups of its Environments on its servers are kept there encrypted. When a server goes down, it is rebuilt from scratch by the deployment pipeline and the data of its Environments is restored from the backup. A second copy of the backups is to come after 2027-01-31; where it is kept and what it covers are not settled. Backups do not change the rule above: company documents still belong in the Organization's document storage, because a backup restores an Environment, not a shared place for the Organization's files. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
 
 ### 0243 — Every Environment is entered only through a tailnet; Personal Environments outside a Conglomerate are in Lazurio's personal tailnet
 
@@ -1350,8 +1356,8 @@ The primary way in for everybody is Lazurio App (0241, 0248) on a computer and o
 
 ### 0247 — Entry into an Environment and its record: normal, service and break-glass entries, and what is not guaranteed
 
-- **Status:** in force as the target model; the transition is not complete; the amendment of 2026-11-17 on where entry is admitted and the amendment of 2026-11-18 on the Admin's full entry until the service entry are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-14 (consolidates 0157, 0192, 0202, 0224, 0228, 0243 and 0244; amended the same day, on 2026-11-17 and on 2026-11-18)
-- **Related:** 0157, 0183, 0205, 0207, 0209, 0210, 0213, 0214, 0215, 0217, 0233, 0234, 0240, 0241, 0245, 0246, F60
+- **Status:** in force as the target model; the transition is not complete; the amendment of 2026-11-17 on where entry is admitted and the amendment of 2026-11-18 on the Admin's full entry until the service entry are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-14 (consolidates 0157, 0192, 0202, 0224, 0228, 0243 and 0244; amended the same day, on 2026-11-17, on 2026-11-18 and on 2026-12-01)
+- **Related:** 0157, 0183, 0205, 0207, 0209, 0210, 0213, 0214, 0215, 0217, 0233, 0234, 0240, 0241, 0245, 0246, 0258, F60
 
 A paragraph that begins "In GEN4 only:" applies to GEN4 only, as the entries it comes from did; everything else in this entry applies to GEN3 and GEN4.
 
@@ -1374,6 +1380,8 @@ In GEN4 only: Official entry has only these ways: a normal entry with a credenti
 **What runs today.** Until the certificates described for GEN4 above are deployed, every SSH edge between Environments needs both the network grant and the source Environment's own key, which the target accepts only from the source's address and for the assigned account, and both appear and disappear with the facts they derive from. The source gets each target's host key from the records of the Organization that owns the target, never from the first connection; a changed host key stops the connection until those records confirm it. Until the service entry through the recording entry point is deployed, an appointed Admin has full entry into every Environment of their Organization, that is its Work Environments (an Environment with automations among them, 0207) and Team Environments, and into its server services (the Services Environment, 0209), in their web applications and by SSH, for themselves and for the agents acting for them, and never into a Personal Environment or another Organization (amended 2026-11-18). This is the decided rule; it is not deployed yet, and until it is, an Admin keeps the entry they hold today. It is a named exception declared as a boundary of trust (0245), today in the deployment repository of the Conglomerate Host's owner. Each exception names the person, the Organization and the Admin role it stands for, the source it starts from, the Environments it reaches, the reason, the decision of the Organization's Owner it rests on, and its end. The entry in the web applications and the entry by SSH derive from the same exception, so once both are deployed for an Environment, the Environments of the Organization that the Admin is shown in the web application are exactly those the Admin reaches by SSH; until then the conversion of each Organization names every Admin and Environment where the two still differ. In the web applications an Environment's gateway admits a person only by what its entry carries. An Environment converted to native entry admits an Admin of the exception through a named grant of service entry on its gateway client, written on the operator path with the exception as its reference. An Environment whose gateway still admits by a `groups` claim in the ID token, which a client-bound mapper issues only for the Owner's immutable GitHub ID, admits no Admin by this exception; until its entry is converted, the Admin reaches it only by SSH from the station. By SSH the source is the Admin's administrative station: it has one key for all its edges, a target accepts it only from the station's address, and its private part never leaves the station; no key or edge is derived from the role in the meantime, and every exception is listed in one register of stations. An exception is removed by the same declaration that created it and leaves no account, key or entry behind; it ends when the person's Admin role ends, and all of them end together when the service entry replaces them. A new one needs a new decision of an Owner, and the Owner role alone gives none (0245). The target of the service entry described above, opened explicitly with a reason and observing read only by default, does not change.
 
 In GEN4 only: **What runs today.** Until this is deployed, entries keep their present ways. Until this is deployed, the Admin's entry is neither announced nor recorded beyond the gateway's ordinary sign-in log.
+
+In GEN4 only: **Sensitive Environments and the kill switch (amended 2026-12-01, decided, not yet deployed).** The Organization Admin's service entry described above applies only to Environments that are not sensitive: a Sensitive Environment (0207) has no service entry configured by an Admin, and how it is serviced instead is not settled. In a crisis, an Environment's automations and outbound network are stopped by stopping the Environment as a whole (0258). The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
 
 ### 0248 — Lazurio App in two generations: GEN4 shows the web Lazurio in a native app with the built-in tailnet and the Device's capabilities, GEN5 is the native app on T3 Code
 
@@ -1524,8 +1532,8 @@ The ten open points above are settled thus: approved releases are chosen per Mod
 
 ### 0252 — Access that really ends: one passport, decisions at each Organization, and only short credentials for people
 
-- **Status:** decided, not yet deployed; the fixed windows are decided separately; the amendment of 2026-11-27 on where Lazurio Auth runs is in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-22 · **Amended:** 2026-11-27
-- **Related:** 0172, 0205, 0213, 0214, 0216, 0245, 0246, 0247, 0250
+- **Status:** decided, not yet deployed; the fixed windows are decided separately; the amendment of 2026-11-27 on where Lazurio Auth runs is in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-22 · **Amended:** 2026-11-27, 2026-12-01
+- **Related:** 0172, 0205, 0213, 0214, 0216, 0245, 0246, 0247, 0250, 0258, 0259
 
 **The goal.** When an authorized person removes someone's access, or the Organization's own directory blocks the account, Lazurio closes every way in that person had within a stated time, shows that each way is closed, and names any way it cannot close with what bounds it instead. After an Organization Admin's removal the stated time is five minutes.
 
@@ -1541,7 +1549,7 @@ The ten open points above are settled thus: approved releases are chosen per Mod
 
 **Every removal is a record with its source.** The record names the person, the Organization, who or what removed them (the Admin, the directory, the GitHub Organization or the Deployment Repo), the time, and what lifts it: an explicit restore, or for a block by the directory the directory re-admitting the person. It survives a restore of the authority's data. The Admin sees, per way in, whether it is closed, when it closes, whether it waits, whether it needs the Owner's step, or whether it cannot be closed.
 
-**The Organization's directory as a source.** Every Organization with its own directory is offered a connection to it as standard: its IT consents once that Lazurio may read its users' profiles, and a block in the directory then becomes a removal record within minutes. Where the IT does not consent, the longer bounds of a sign-in through the directory apply, and Lazurio states them in advance. A person's agents renew their credentials by machine, without the person signing in, and end with the person's removal or block. An Organization's own agent belongs to the Organization with a named holder and is not derived from a person; a change of holder hands the role on and does not end the agent.
+**The Organization's directory as a source.** A connection to an Organization's own directory works like this: its IT consents once that Lazurio may read its users' profiles, and a block in the directory then becomes a removal record within minutes. Whether and for whom this connection is built and offered is set by the amendment of 2026-12-01 at the end of this paragraph. Where the IT does not consent, the longer bounds of a sign-in through the directory apply, and Lazurio states them in advance. A person's agents renew their credentials by machine, without the person signing in, and end with the person's removal or block. An Organization's own agent belongs to the Organization with a named holder and is not derived from a person; a change of holder hands the role on and does not end the agent. **Amended 2026-12-01:** the automatic removal of accounts driven by the directory, the connection above, is not built for an Organization that accepts instead that access ends at the latest 12 hours after the account is blocked in its own directory. The 12 hours are a proposed bound, not yet measured. For such an Organization a block in its directory ends access through the bounds of a sign-in through the directory, and what this entry says elsewhere about the directory as a source applies only where the connection exists. Where an Organization does not accept that bound, whether the connection is built stays open. Where a case is critical, an Environment can in any case be cut off at once by the kill switch (0258). The product owner decided this on 2026-12-01 as an answer to a roadmap proposal; the literal wording is recorded in the development Organization's Mission Control.
 
 **When the authority cannot be reached.** Each server enforces from a copy of the facts it needs, signed by the authority. A refusal applies at once. While the authority cannot be reached, the copy may age only by a fixed window for each kind of access, approved separately, after which the server closes that access. An outage therefore does not stop people's work at once, and a removed person stays in no longer than that window. New sign-ins need the passport and wait for Lazurio Auth. **When Lazurio Auth itself is down,** work in progress continues for the fixed window and new sign-ins wait; this is solved by keeping Lazurio Auth highly reliable, as a binding requirement, never by another mechanism that issues identity locally or goes around it.
 
@@ -1592,3 +1600,40 @@ The ten open points above are settled thus: approved releases are chosen per Mod
 **What is still to be built.** Lazurio Machines admits the merge only by a live Owner of the GitHub Organization, or by a Steward on GitHub Free. A review policy is to be added for changes the server operator prepares: a live Owner approves the exact head, an Owner or the named server operator merges, the approver is never the author, and a pull request that changes access is admitted only when an Owner merged it, on free and paid plans alike. Separately, because 0245 gives the approval of a person's device to the Organization Admin within the boundaries, the readback of a Conglomerate Host is to verify the approver of a device recorded in the Deployment Repo against the Organization's declared Admins, whom an Owner declares, instead of the Owner role on GitHub; this concerns who may have approved a device, not who approves or merges a pull request. Until then a device approval that an earlier Owner gave is approved again by the current Owner in one pull request.
 
 **What runs today.** The Owner's agent approves under the Owner's account, an Owner merges, and the server operator deploys from its station. A pull request that the server operator merges stays merged but is not deployed, because the Permit refuses it.
+
+### 0256 — The data of Environments is encrypted at rest, unlocked over the network, and servers move to it by one clean migration
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-01
+- **Related:** 0205, 0209, 0242, 0246, 0247, 0257
+
+The storage that holds the data of an Organization's Environments on its servers is encrypted at rest. After a restart a server unlocks it over the network from the Conglomerate Host. The decision covers the storage of the Environments' data, not the whole system disk of the server.
+
+Servers move to encryption by one clean, one-time manual migration that brings every server to the same starting line instead of converting servers in place one by one. Rebuilding each Organization's server from scratch and migrating only the data of its Environments into it is the likely way, not yet settled. How unlocking over the network is built, and what happens when it is unavailable, are left to the implementation, which follows 0257. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+
+### 0257 — Standard tools before our own: an existing open-source standard tool is used instead of building one
+
+- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-01
+- **Related:** 0229, 0242, 0256, 0258
+
+Lazurio does not build its own custom solution where an established open-source or standard tool already does the job; such a tool is chosen first, and building something of our own needs a stated reason why no standard tool fits. A design, plan or pull request that proposes building its own mechanism says which standard tools it considered. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+
+### 0258 — The kill switch: in a crisis an Environment is stopped as a whole on its server
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-01
+- **Related:** 0207, 0209, 0247, 0252, 0257
+
+In a crisis, an Environment's automations and its outbound network are not stopped one by one: the Environment is stopped as a whole, by stopping its virtual machine on its Proxmox server, which cuts off everything that may be happening in it. Where a case is critical, it is also the way to cut off whatever may be happening in an Environment (0252). There is to be a mechanism to trigger it; who may trigger it, how it is triggered, how it is recorded and how the Environment is brought back are not settled. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+
+### 0259 — Two-factor authentication comes with Lazurio's own sign-in
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-01
+- **Related:** 0192, 0247, 0252
+
+Two-factor authentication is set up for people's sign-in as soon as Lazurio moves to its own Lazurio sign-in, which is not handled through a GitHub sign-in. Until then, sign-in stays as it is. Which second factors are offered and whether they are required for everyone are not settled. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+
+### 0260 — Reports of vulnerabilities go to the product owner, with a named deputy
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-01
+- **Related:** 0257
+
+Reports of security vulnerabilities in Lazurio are received by Lazurio's product owner, with a named deputy who receives them as well. The names, the address and how a report is made are published where Lazurio's security policy is published, not in this register. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
