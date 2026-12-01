@@ -52,6 +52,13 @@ held by review and by the release process.
   next sweep. The Environment's own apps and Modules open in it without a sign-in,
   through the gateway's loopback entry, which Machines runs (F39's addendum of
   2026-10-18).
+- **Downloads reach the person's computer** (F39's addendum of 2026-12-01). The view's
+  hub has Chrome save every download into a hidden folder of `~/Documents/Downloads` and
+  keeps each completed file there under the name its page gave, never over another file
+  (`src/browser/people/downloads.ts`). Whoever views the tab when it completes is offered
+  the file with "Stáhnout do počítače", which opens the Files page's link in their own
+  browser. Agents find the files there; `agent-browser download` still saves to the path
+  it is given.
 - **Test personas run elsewhere.** A check as a test persona runs in a separate
   browser with its own temporary profile, never in the Environment browser (decisions
   0178 and 0223).
