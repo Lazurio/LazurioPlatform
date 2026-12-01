@@ -1,3 +1,4 @@
+import { formatSize } from "../../launchpad/files-view";
 import {
   blockedNavigationError,
   browserViewUrl,
@@ -99,4 +100,41 @@ export function handOffNotice(url: unknown, say: Words): Notice | null {
         button: say.openInYourBrowser,
         title: open,
       });
+}
+
+/** The notice for a file the tab downloaded (`downloaded`, F39's addendum of
+ * 2026-12-01): its name and size in the person's language, and a button
+ * that opens the Files page's link in a new tab of the person's own browser,
+ * where it downloads the file. Only an http or https link is offered. */
+export function downloadNotice(
+  message: Readonly<{ name: string; size: number; url: string }>,
+  say: Words,
+  language: "cs" | "en",
+): Notice | null {
+  let open: string;
+  try {
+    const url = new URL(message.url);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    open = url.href;
+  } catch {
+    return null;
+  }
+  const size = formatSize(Math.max(0, message.size), language);
+  return Object.freeze({
+    text: `${say.downloaded}: ${message.name} (${size})`,
+    open,
+    button: say.downloadToComputer,
+    title: message.name,
+  });
+}
+
+/** The notice for a download of the tab that ended without a file: it says
+ * so, and has no button. */
+export function downloadFailedNotice(name: string, say: Words): Notice {
+  return Object.freeze({
+    text: `${say.downloadFailed}: ${name}`,
+    open: null,
+    button: say.open,
+    title: name,
+  });
 }

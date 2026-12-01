@@ -22,8 +22,11 @@ import {
 } from "../contract/pure";
 import {
   aloneAddress,
+  downloadFailedNotice,
+  downloadNotice,
   handOffNotice,
   menuStep,
+  type Notice,
   ownTabView,
   pictureKey,
   pictureOf,
@@ -520,6 +523,17 @@ class Viewer {
           showNotice(found.text, found.open, found.title, found.button);
         return;
       }
+      case "downloaded": {
+        // A file the tab downloaded, kept in ~/Documents/Downloads (F39's
+        // addendum of 2026-12-01): the person's own browser downloads it
+        // from the Files page.
+        const found = downloadNotice(message, say, language);
+        if (found !== null) offerDownload(found);
+        return;
+      }
+      case "download-failed":
+        offerDownload(downloadFailedNotice(message.name, say));
+        return;
       case "dialog":
         this.showDialog(message);
         return;
@@ -1258,6 +1272,12 @@ let submitted = false;
  * notice that only says something. */
 let offered: string | null = null;
 
+/** Downloads are offered one at a time (F39's addendum of 2026-12-01): the
+ * next once the person opened or dismissed the one shown, so every file
+ * keeps its own button. */
+const downloadOffers: Notice[] = [];
+let downloadShown: Notice | null = null;
+
 const shown = (url: string) => (url === "about:blank" ? "" : url);
 
 function showInfo(info: Info): void {
@@ -1521,6 +1541,10 @@ function showNotice(
   title = text,
   button = say.open,
 ): void {
+  // Another notice in place of a download's: the download waits first in
+  // line for its turn again.
+  if (downloadShown !== null) downloadOffers.unshift(downloadShown);
+  downloadShown = null;
   offered = open;
   noticeText.textContent = text;
   noticeText.title = title;
@@ -1568,7 +1592,20 @@ async function openOwnTab(tab: string | null): Promise<void> {
 function dismissNotice(): void {
   notice.hidden = true;
   offered = null;
-  main?.focus();
+  downloadShown = null;
+  const next = downloadOffers.shift();
+  if (next !== undefined) showDownload(next);
+  else main?.focus();
+}
+
+function offerDownload(found: Notice): void {
+  if (notice.hidden) showDownload(found);
+  else downloadOffers.push(found);
+}
+
+function showDownload(found: Notice): void {
+  showNotice(found.text, found.open, found.title, found.button);
+  downloadShown = found;
 }
 
 noticeOpen.addEventListener("click", () => {
