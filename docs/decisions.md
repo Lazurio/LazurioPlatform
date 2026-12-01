@@ -4166,6 +4166,16 @@ when a curated installer fails the operator is offered the prepared agent prompt
 (`toolPrompt`), so an agent completes the installation by that text. Tools with setup
 mode `agent` (`gogcli`, `neon`) get no curated flow; nothing changes for them.
 
+This is the decision's text in force as its own addenda and notes leave it; where a
+later decision changed a point, that decision holds (named at its point where the text
+already said so; besides those, so far known: the line on applications in the addendum
+of 2026-10-04, which point 7 of F42 changed, issue #1354). It was condensed from the
+decision's dated addenda and notes on Matěj's word of 2026-11-30; those, and every
+earlier wording, are in the git history of this file. Each subsection below is one
+former addendum or note, under its date, by which code comments and documents cite it;
+where a later addendum or note changed an earlier point, the point carries the wording
+in force and names it.
+
 **CLI first, Launchpad second, one core.** `src/tools/install.ts` (`installTool`) and
 `src/tools/login.ts` (`createLoginSessions`) are the core. `lazurio tools install`,
 `tools login`, `tools logout` and `tools composio-org` are the first adapter; the
@@ -4177,36 +4187,38 @@ second. The words follow the tools' own convention (`gh auth login`, `composio l
 the `signIn` field of the status response keep their names.
 
 **Installation rules.** For the current user, without root, into the standard path of
-F17: the binary or a link at `~/.local/bin/<command>`; a tool's own home only where
-its official installer creates one (`~/.composio`). A tool that works, found on PATH
-or in the standard path, is never touched (`already-installed`, nothing downloaded,
-nothing written), so there is no downgrade and no second installation; a broken copy
-elsewhere on PATH is not shadowed by a new one (`install-failed` at `preflight`, the
-agent's prompt covers the repair); a broken standard entry (for example a dangling
-link) is replaced. The version is the latest release resolved from the official
-source at install time (the GitHub release API of `cli/cli` and `openclaw/wacli`,
-composio's own installer); nothing is recorded as a pin. Only HTTPS, checked before a
-request and after its redirects. `gh` and `wacli`: the release's published checksums
-file (`gh_<version>_checksums.txt`, `checksums.txt`) gives the SHA-256 of exactly the
-asset, which is verified in memory before the archive is read; every entry of the
-archive is then checked, and an absolute name, a `..` segment, a backslash, a link
-whose target leaves the archive, a device, FIFO or other special entry, an encrypted or
-ZIP64 zip refuses the whole archive; only the one binary (`gh_<v>_<platform>/bin/gh`,
-`wacli`) is taken, written into a private directory (0700) beside its destination,
-made 0755 and renamed into place, and the directory is removed. `composio`: the
-documented installer `https://composio.dev/install` is downloaded into a private file
-first and then run with `COMPOSIO_INSTALL_PLUGINS=0`, `COMPOSIO_INSTALL_SHELL=none` and
-`COMPOSIO_INSTALL_HELP=0` (no agent plugins, no shell startup files); a failed
-download runs nothing. *Amended 2026-10-13 ([F42](#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad), addendum (3)):* composio is
-Lazurio's pinned build of the CLI, installed by Composio's installer from Lazurio's
-fork, pinned by commit, pointed at the fork's release, and `lazurio tools update
-composio` runs it again. A binary that does not answer `--version` afterwards is removed
-and reported. Results: `installed {version, path, onPath}`, `already-installed`,
-`unsupported-platform` and `install-failed {stage, reason, detail?}`, the last two
-with `fallback: "agent"`. `detail` is at most twelve plain lines of the installer's
-output with every line that looks like a token, key, login link or code withheld.
-Every process is bounded by a timeout that kills its process group; downloads are
-bounded in size. One install per tool at a time in the Launchpad.
+F17: the binary or a link at `~/.local/bin/<command>`; a tool's own home only where its
+official installer creates one (`~/.composio`). A tool that works, found on PATH or in
+the standard path, is never touched (`already-installed`, nothing downloaded, nothing
+written), so there is no downgrade and no second installation; a broken copy elsewhere
+on PATH is not shadowed by a new one (`install-failed` at `preflight`, the agent's
+prompt covers the repair); a broken standard entry (for example a dangling link) is
+replaced. The version is the latest release resolved from the official source at install
+time (the GitHub release API of `cli/cli` and `openclaw/wacli`, and, until addendum (3)
+of F42, composio's own installer); nothing is recorded as a pin, for composio until that
+addendum. Only HTTPS, checked before a request and after its redirects. `gh` and
+`wacli`: the release's published checksums file (`gh_<version>_checksums.txt`,
+`checksums.txt`) gives the SHA-256 of exactly the asset, which is verified in memory
+before the archive is read; every entry of the archive is then checked, and an absolute
+name, a `..` segment, a backslash, a link whose target leaves the archive, a device,
+FIFO or other special entry, an encrypted or ZIP64 zip refuses the whole archive; only
+the one binary (`gh_<v>_<platform>/bin/gh`, `wacli`) is taken, written into a private
+directory (0700) beside its destination, made 0755 and renamed into place, and the
+directory is removed. `composio`: until addendum (3) of F42 the documented installer
+`https://composio.dev/install` was downloaded into a private file first and then run
+with `COMPOSIO_INSTALL_PLUGINS=0`, `COMPOSIO_INSTALL_SHELL=none` and
+`COMPOSIO_INSTALL_HELP=0` (no agent plugins, no shell startup files); a failed download
+ran nothing. Since addendum (3) of
+[F42](#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad)
+(2026-10-13) composio is Lazurio's pinned build of the CLI, installed by Composio's
+installer from Lazurio's fork, pinned by commit, pointed at the fork's release, and
+`lazurio tools update composio` runs it again. A binary that does not answer `--version`
+afterwards is removed and reported. Results: `installed {version, path, onPath}`,
+`already-installed`, `unsupported-platform` and `install-failed {stage, reason,
+detail?}`, the last two with `fallback: "agent"`. `detail` is at most twelve plain lines
+of the installer's output with every line that looks like a token, key, login link or
+code withheld. Every process is bounded by a timeout that kills its process group;
+downloads are bounded in size. One install per tool at a time in the Launchpad.
 
 **Challenges and their lifetime.** A login is a session in the memory of the process
 that started it (a `tools login` command or the Launchpad server), one per tool; a new
@@ -4264,26 +4276,26 @@ two open a dialog with plain steps (installing, waiting for you, signed in) and 
 `aria-live` status; on a shared Environment the shared sign-ins warning comes before
 anything starts. gh shows the code in large selectable characters and a link to the
 device page in a new tab, with the sentence that the code is entered on any device;
-composio a link in a new tab and, after the sign-in, a select of the organizations
-with the current one marked and the hint that the Environment's connections belong to
-that account and organization; wacli the QR code with its text alternative, the path in
+composio a link in a new tab and, after the sign-in, a select of the organizations with
+the current one marked and the hint that the Environment's connections belong to that
+account and organization; wacli the QR code with its text alternative, the path in
 WhatsApp in words and the alternative of a pairing code for a phone number. The page
-polls every 2 seconds while the dialog is open; closing it cancels the login. A failure
-shows its reason and "Finish with an agent", which opens the prepared prompt.
-*Amended 2026-10-19 (addendum below, #516):* closing the dialog never cancels a sign-in
-that runs; only "Zrušit", while a code, link or QR code waits, does.
+polls every 2 seconds; what closing the dialog does to the poll and to the sign-in is in
+point 7 of the addendum of 2026-10-19. A failure shows its reason and "Finish with an
+agent", which opens the prepared prompt.
 
 **Deferred.** Windows (the flows are refused as `unsupported-platform` there), further
 tools, automatic updates of curated tools, the hand-over of the prompt into a T3 Code
 chat, and usage analytics. The real vendor flows are qualified on a test VM, not by this
 revision's tests, which use fake tools and a fake source only.
 
-**Addendum 2026-09-28 (Matěj): the gh sign-in links the Machine's SSH key.**
-Recorded from Matěj's words: the sign-in to gh through the Launchpad must link
-the SSH key as well, which is why it exists; the SSH key matters most, and gh over
-https is of no use here. Also decided, with no change needed: a broken tool outside the
-standard path is always left to an agent following the manual, and on a shared
-Environment a new sign-in replacing a running one is fine.
+### F19: the gh sign-in links the Machine's SSH key (addendum of 2026-09-28)
+
+Recorded from Matěj's words: the sign-in to gh through the Launchpad must link the SSH
+key as well, which is why it exists; the SSH key matters most, and gh over https is of
+no use here. Also decided, with no change needed: a broken tool outside the standard
+path is always left to an agent following the manual, and on a shared Environment a new
+sign-in replacing a running one is fine.
 
 *Target state.* `lazurio tools login gh` and the Launchpad's "Sign in" end with a
 Machine that can `git clone git@github.com:…` as the signed-in account. The device flow
@@ -4325,12 +4337,12 @@ to 5 after gh confirmed the sign-in, in the same session, as a step of its own
    as `host-key-mismatch` and nothing is changed. A changed host key is never replaced
    or accepted; GitHub's own guidance for its 2023 RSA key rotation is the agent's
    manual for that case.
-4. *Proof.* `ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15
-   git@github.com` must print "Hi <login>! You've successfully authenticated…" (it
+4. *Proof.* `ssh -T git@github.com`, with the options point 1 of the addendum of
+   2026-10-19 gives, must print "Hi <login>! You've successfully authenticated…" (it
    exits 1 by design) for the signed-in login. Another login is `proof-other-account`
    with `provedAs`; anything else `proof-failed`. The proof runs with the minimal
-   environment of every login process (no `SSH_AUTH_SOCK`), so it shows what the
-   default key and `~/.ssh/config` give an agent without an ssh agent.
+   environment of every login process (no `SSH_AUTH_SOCK`), so it shows what the default
+   key and `~/.ssh/config` give an agent without an ssh agent.
 
 Only then does the result say linked: `signed-in` carries `ssh: { state: "linked",
 key: { path, fingerprint, created }, registration, knownHosts }`; otherwise `ssh: {
@@ -4350,20 +4362,13 @@ exactly as the login does and fails when the browser signs in another account
 (`pkg/cmd/auth/refresh/refresh.go`). A gh that is not signed in ends as
 `not-signed-in`.
 
-*Status.* The gh sign-in probe (run only when the sign-in is asked for, as before)
-adds `ssh`: `linked` when the `.pub` of this Machine's key is among the account's keys
-(`gh api "user/keys?per_page=100"`, with the token scopes read from the probe's own
-`gh auth status` output), `not-linked` with `no-key` or `not-registered`, `unknown`
-with `scope-missing` or `unreadable`, and the public fingerprint. The private key is
-not read and nothing connects over SSH on a status call: the host keys and the proof
-are checked by the sign-in and "Link SSH key". The card shows "Signed in as X · SSH key
-linked", "… · SSH key not linked" or "… · SSH key not verified", and the last two offer
-"Link SSH key". *Amended 2026-10-19 ([addendum below](#f19--curated-installation-and-login-of-catalog-tools),
-#515):* the status now runs the sign-in's own proof, GitHub's host keys and `ssh -T`,
-wherever the key is listed or the list cannot be read, and keeps a passing proof for a
-while; `linked` means this Environment reaches GitHub over SSH as the account, and
-`unknown` only that GitHub could not be reached or read. *Amended 2026-11-04 ([addendum of 2026-11-04 below](#f19--curated-installation-and-login-of-catalog-tools)):*
-`unknown` also when GitHub refused, again and again, the very key the account lists.
+*Status.* The gh sign-in probe (run only when the sign-in is asked for, as before) adds
+`ssh` and the public fingerprint. It reads the account's keys with `gh api
+"user/keys?per_page=100"`, with the token scopes read from the probe's own `gh auth
+status` output. Its states, what a key list that cannot be read means and when the proof
+behind them runs are in points 2 and 3 of the addendum of 2026-10-19, with `refused` in
+the addendum of 2026-11-04. The card shows "Signed in as X · SSH key linked", "… · SSH
+key not linked" or "… · SSH key not verified", and the last two offer "Link SSH key".
 
 *Sign-out.* Before `gh auth logout`, the key of this Machine is removed from the
 account (`gh ssh-key delete <id> --yes`) when the token has `admin:public_key` and the
@@ -4402,16 +4407,17 @@ and the CLI are expected to run with the account's own home.
 prompt gh`, not rendered into the Folder) states this target state for an agent. The
 `usage` text rendered into the Folder instructions is unchanged in this revision.
 
-**Addendum 2026-09-28 (Matěj): gh on a Team Environment.** There are three kinds
-of Environment: Personal, Work (one operator) and Work Team (shared by several
-operators). "A Team VM is to work out of the box with the signed-in bot of the
-organization. So there is no need to sign in gh." A Team Environment
+### F19: gh on a Team Environment (addendum of 2026-09-28)
+
+There are three kinds of Environment: Personal, Work (one operator) and Work Team
+(shared by several operators). "A Team VM is to work out of the box with the signed-in
+bot of the organization. So there is no need to sign in gh." A Team Environment
 (`hosted-organization-team`, the preset whose provider identity is the brokered
 Organization identity) works in GitHub through the GitHub App "Lazurio for GitHub"
 installed under the Organization; a person's account is not signed in there and a
 person's SSH key is not linked. The earlier temporary exception that let any account
-sign in on a Team VM ends. composio and wacli stay as they are:
-signed in for the whole Environment, with the shared sign-ins warning.
+sign in on a Team VM ends. composio and wacli stay as they are: signed in for the whole
+Environment, with the shared sign-ins warning.
 
 *One rule in one place.* `githubActionRefused` in `src/tools/team-github.ts`, pure and
 dependency-free so that the Launchpad page decides with it too: on a brokered preset
@@ -4540,32 +4546,32 @@ Folder for a workstation, ended with #83.)
 here provisions the App, its token broker or a brokered `gh`. The product refuses the
 personal sign-in and relies on what the Machine delivers.
 
-**Addendum 2026-09-29 (#98): a sign-in that shows nothing ends with a reason, and the
-journal names it.** A sign-in that shows no challenge within one minute is killed and
-ends as `failed` with the fixed code `no-challenge`, instead of waiting out its
-lifetime; the linking of gh's SSH key, which has bounded steps of its own, is not
-affected. The Launchpad writes the start and the end of each sign-in to its journal:
-the tool, the outcome and the fixed reason code, never output, a challenge or an
-account. The dialog never waits for an answer of the Launchpad for longer than 45
-seconds, never shows the same sentence as its status and its detail, and every end of
-a sign-in that did not start, ended early or showed nothing says what to do next.
-A wacli that reports `connected` without a challenge was paired before this session:
-confirmed by its probe, the session ends as `signed-in` with `already: true` and the
-dialog says "already signed in"; this is a sign-in that changed nothing, not a new
-pairing. Only the probe confirms it: unconfirmed 20 s after `connected` (and always
-within the minute above) with no challenge shown, the process is killed and the
-session ends as `not-confirmed`. A session that has shown a challenge keeps its
-pairing lifetime. The wacli probe reads `wacli auth status --json`'s own envelope
-(`data.authenticated`, `data.phone`, `data.linked_jid`); it read the top level before
-and reported a paired wacli as not signed in.
+### F19: a sign-in that shows nothing ends with a reason, and the journal names it (addendum of 2026-09-29, #98)
 
-**Addendum 2026-10-04 (Matěj): agents send the Operator to the Launchpad for sign-ins and
-connections.** People who work in a Remote Environment through Codex Desktop, such as an office
-team with no technical background, do not know where a sign-in lives. An agent that lacks one
-either improvises a terminal flow or asks for a token. Where the Folder records a hosted entry
-(`entry.externalOrigin`), the generated instructions now carry the same lines in `AGENTS.md`
-(How work is done here) and in `manual/this-machine.md` (How the Operator works with you). One
-source renders them: `launchpadRouting` in `src/folder/render.ts`.
+A sign-in that shows no challenge within one minute is killed and ends as `failed` with
+the fixed code `no-challenge`, instead of waiting out its lifetime; the linking of gh's
+SSH key, which has bounded steps of its own, is not affected. The Launchpad writes the
+start and the end of each sign-in to its journal: the tool, the outcome and the fixed
+reason code, never output, a challenge or an account. The dialog never waits for an
+answer of the Launchpad for longer than 45 seconds, never shows the same sentence as its
+status and its detail, and every end of a sign-in that did not start, ended early or
+showed nothing says what to do next. A wacli that reports `connected` without a
+challenge was paired before this session: confirmed by its probe, the session ends as
+`signed-in` with `already: true` and the dialog says "already signed in"; this is a
+sign-in that changed nothing, not a new pairing. Only the probe confirms it: unconfirmed
+20 s after `connected` (and always within the minute above) with no challenge shown, the
+process is killed and the session ends as `not-confirmed`. A session that has shown a
+challenge keeps its pairing lifetime. The wacli probe reads `wacli auth status --json`'s
+own envelope (`data.authenticated`, `data.phone`, `data.linked_jid`); it read the top
+level before and reported a paired wacli as not signed in.
+
+### F19: agents send the Operator to the Launchpad for sign-ins and connections (addendum of 2026-10-04)
+
+Where the Folder records a hosted entry (`entry.externalOrigin`), the generated
+instructions carry the same lines in `AGENTS.md` (How work is done here) and in
+`manual/this-machine.md` (How the Operator works with you). One source renders them:
+`launchpadRouting` in `src/folder/render.ts`.
+
 - **The Launchpad.** The line gives its address and what it holds: applications, Files, and
   Settings behind the gear beside the Environment's name. Sign-ins and connections are the
   Operator's own and are made in the Launchpad. The agent sends the link and never asks for a
@@ -4594,12 +4600,14 @@ revision is `base-instructions-20`. The revision guard (`tests/folder-template-r
 now also pins compositions with an entry on the personal, work, Team and Automated presets, so
 text that renders only with an entry can no longer change under an existing revision.
 
-**Addendum 2026-10-04 evening (Matěj): in Codex Desktop the agent opens the Launchpad in the
-built-in browser.** For an office team, Codex Desktop is the entry point. They do not keep
-Launchpad addresses or open a browser themselves. Instead they write "Otevři mi Launchpad" (or
-Nástroje, Soubory) to their agent, and the agent opens it in Codex Desktop's built-in browser,
-in the panel beside the chat. Chat in the browser (T3 Code) is only the fallback when Codex
-Desktop breaks.
+### F19: in Codex Desktop the agent opens the Launchpad in the built-in browser (addendum of 2026-10-04, evening)
+
+For an office team, Codex Desktop is the entry point. They do not keep Launchpad
+addresses or open a browser themselves. Instead they write "Otevři mi Launchpad" (or
+Nástroje, Soubory) to their agent, and the agent opens it in Codex Desktop's built-in
+browser, in the panel beside the chat. Chat in the browser (T3 Code) is only the
+fallback when Codex Desktop breaks.
+
 - **The first line of `launchpadRouting`** now names the three exact addresses: the Launchpad,
   `<origin>/settings/tools` and `<origin>/files`.
   - They come from this Environment's handover (`entry.externalOrigin`, rendered into
@@ -4613,8 +4621,8 @@ Desktop breaks.
   A module's application keeps its own `runtime.url` from `lazurio module status`.
 - Template revision `base-instructions-21`.
 
-**Addendum 2026-10-04 late evening (Matěj): "Lazurio" towards people, the Operator's update, and
-chats.**
+### F19: "Lazurio" towards people, the Operator's update, and chats (addendum of 2026-10-04, late evening)
+
 - **Naming.** Towards people, the Launchpad is called **Lazurio**; "Launchpad" stays the internal
   name for developers. In the generated Folder, the Launchpad line tells the agent to call it
   Lazurio towards people, and that "Lazurio" and "Launchpad" from the Operator both mean this page.
@@ -4631,24 +4639,27 @@ chats.**
   A personal Remote Environment mounts no Organization, so there it is `lazurio update` and the
   tools. Updates otherwise keep running continuously at the start of work, and Publication stays
   the person's instruction.
+
 - **Chats.** Codex Desktop now deletes and archives remote chats. The manual no longer says it
   cannot. The Operator deletes chats in their client, and the agent never deletes session files
   (issue #177).
 - Template revision `base-instructions-22`.
 
-**Addendum 2026-10-04 night (Matěj): ChatGPT Desktop.** OpenAI rebranded Codex Desktop as
-**ChatGPT Desktop**. The generated Folder now uses that name. The first mention in the
-`localhost` line of `AGENTS.md` and in the client list of `manual/this-machine.md` adds
-"(formerly Codex Desktop)", so an agent whose harness still uses the old name recognises the
-client. Paths such as `~/.codex/attachments/` and the `codex` tool keep their names. Earlier
-entries in this log keep "Codex Desktop" as history. Template revision `base-instructions-23`.
+### F19: ChatGPT Desktop (addendum of 2026-10-04, night)
 
-**Addendum 2026-10-05 (Matěj): team accounts on the Team's shared Environment.** On the
-Team Environment people signed in to Composio and connected applications with their
-personal accounts. Some also used the Team Environment for work that belongs in their
-own. Composio on the Team Environment stays exactly as on a personal one (Tools →
-Composio → Sign in, then the agent connects an application). The words change; the
-mechanism does not:
+OpenAI rebranded Codex Desktop as **ChatGPT Desktop**. The generated Folder now uses
+that name. The first mention in the `localhost` line of `AGENTS.md` and in the client
+list of `manual/this-machine.md` adds "(formerly Codex Desktop)", so an agent whose
+harness still uses the old name recognises the client. Paths such as
+`~/.codex/attachments/` and the `codex` tool keep their names. Earlier entries in this
+log keep "Codex Desktop" as history. Template revision `base-instructions-23`.
+
+### F19: team accounts on the Team's shared Environment (addendum of 2026-10-05)
+
+Composio on the Team Environment stays exactly as on a personal one (Tools → Composio →
+Sign in, then the agent connects an application). The words change; the mechanism does
+not:
+
 - **People.** The shared notice on the Team Environment's Tools page, in the sign-in
   dialog and in a sign-in result now reads: "This is the whole Team's shared Environment.
   Sign in here with team accounts, such as a shared mailbox or calendar. Whatever you sign
@@ -4673,16 +4684,11 @@ mechanism does not:
   box); it shows it once.
 - Template revision `base-instructions-25`.
 
-**Addendum 2026-10-14 (Matěj): the gh sign-in sets the person's Git identity.**
-A person's assigned Remote Environment had no `user.name` or `user.email`, so publishing
-data from a repository-db app (`git commit` in its data checkout) failed with "Author
-identity unknown" after staging. A workstation works because its owner configured an
-identity long ago. Until now the Platform deliberately wrote no Git configuration: its own
-commits got the person's GitHub identity per commit (`git -c`, F9's addendum of the same
-day, #377), and every other commit in the Environment had nothing. Matěj decided: "Git
-Identity by měl řešit Launchpad při nastavování GH … v rámci onboardingu, kdy lidem
-nastavujeme nástroj GH, aby mohli fungovat ve svém environmentu, by se měla nastavit i ta
-identita."
+### F19: the gh sign-in sets the person's Git identity (addendum of 2026-10-14)
+
+Matěj decided: "Git Identity by měl řešit Launchpad při nastavování GH … v rámci
+onboardingu, kdy lidem nastavujeme nástroj GH, aby mohli fungovat ve svém environmentu,
+by se měla nastavit i ta identita."
 
 1. **Where.** In the curated gh session itself (`src/tools/login.ts`), after the SSH key
    step and whatever its outcome, before the session ends signed in. It is the one path of
@@ -4702,10 +4708,11 @@ identita."
    checked again right before its own write: one set meanwhile is skipped, and a check
    that cannot answer writes nothing more (fail closed).
 4. **Never on a Team Environment.** Its gh sign-in is refused (F19's addendum of
-   2026-09-28), so the step never runs. The session also asks the Team rule again right
-   before *each* field's write, as before every other step that changes the Machine,
-   and ends `blocked` without the next write. A field written before the Environment
-   became a Team one stays, as git's own value, like an SSH key linked before.
+   2026-09-28), so the step never runs: git is never run there. The session also asks
+   the Team rule again right before *each* field's write, as before every other step
+   that changes the Machine, and ends `blocked` without the next write. A field written
+   before the Environment became a Team one stays, as git's own value, like an SSH key
+   linked before.
 5. **A failure is reported as it is, not fatal.** The sign-in still ends signed in, with
    `gitIdentity` saying:
    - `present`: git has both fields; nothing was written (also when they appeared while
@@ -4719,10 +4726,12 @@ identita."
 
    Recovery is the same in every case: sign in again (it adds only what is still
    missing) or `git config --global user.name|user.email` by hand. The CLI prints what
-   was set and, for the rest, the reason and that fix. The Launchpad says aloud that
-   publishing from the Environment fails until both are set (a partial write included),
-   and names the identity in the folded details when it was set. The exit code of
-   `lazurio tools login gh` still follows the SSH key alone.
+   was set and, for the rest, the reason and that fix. The Launchpad parses
+   `gitIdentity` and says aloud that publishing from the Environment fails until both
+   are set (a partial write included), and names the identity in the folded details when
+   it was set. The exit code of `lazurio tools login gh` still follows the SSH key
+   alone.
+
 6. **The per-commit fallback stays.** Lazurio's own commits (F9's addendum, F52) keep
    `identitySettings`: an Environment whose gh was signed in by hand, before this change,
    or where the write failed still gets those commits right, and the fallback never
@@ -4736,90 +4745,77 @@ identita."
 | Overwrite with the GitHub identity on every sign-in | Changes an identity the person chose (a workstation's work address); rejected ("only when missing") |
 | A repository-local identity in each checkout | Misses every checkout made later; the global configuration is where git looks |
 
-Tests: `tests/tools-git-identity.test.ts` (through the login sessions with the system's
-git under a temporary home: missing → set from `gh api user`, the login without a profile
-name, present → unchanged and GitHub not asked, only the missing field added, system or
-included configuration counts as present, GitHub silent or another account → nothing
-written, a refused write, the Team rule turning true right before the write → `blocked`
-and nothing written, and between `user.name` and `user.email` → `blocked` before the
-email, a field set while GitHub answers → kept and the rest added (or `present`), a
-malformed configuration appearing meanwhile → `config-unreadable` and nothing written,
-the second write refused after the first → `set` with `incomplete`, completed by the next
-sign-in, a Team Environment → git never run); `tests/tools-curated-cli.test.ts`
-(the CLI's lines); `tests/tools-view.test.ts` (the Launchpad's parsing and sentence).
 Risks: a person who wants another address must change it themselves (as on a
-workstation); the step is not tested on Windows here (the curated gh flow is qualified on
-Linux and macOS), though `git config --global` behaves the same there.
+workstation); the step is not tested on Windows here (the curated gh flow is qualified
+on Linux and macOS), though `git config --global` behaves the same there.
 
-**Addendum 2026-10-15 (root decision 0201 points 3-6, plan DEV-6665 task 742,
-Lazurio/LazurioPlatform#422): ChatGPT and Claude sign in through their CLIs, with the
-page in the Environment browser.** On 2026-10-14 the Organization Admin ran both CLIs by
-hand on a work Remote Environment and opened their addresses in the Environment browser's
-panel: `codex login` returned to `http://localhost:1455/auth/callback` and printed
-"Successfully logged in"; `claude auth login` had printed only its code page (its return is
-`https://platform.claude.com/oauth/code/callback`), whose code must be pasted into the CLI,
-while on a computer Claude Code opens an automatic page that returns to localhost. A
-person never types into a terminal, and the sign-in must land where T3, Codex Desktop over
-SSH, the terminal and every agent read it.
+### F19: ChatGPT and Claude sign in through their CLIs, with the page in the Environment browser (addendum of 2026-10-15)
+
+Root decision 0201 points 3-6, Lazurio/LazurioPlatform#422. A person never types into a
+terminal, and the sign-in must land where T3, Codex Desktop over SSH, the terminal and
+every agent read it.
 
 1. **One command over the CLIs' own sign-in.** `lazurio tools login codex` runs `codex
-   login` (never `--device-auth`; *amended 2026-10-21 ([addendum below](#f19--curated-installation-and-login-of-catalog-tools),
-   root decision 0201 point 10):* `--device-code` runs `codex login --device-auth` as the
-   browser sign-in's quieter fallback), `lazurio tools login claude` runs `claude auth login`,
-   both through the curated sessions of this decision, as the Environment user with the
-   minimal environment and the account's name (`USER`, `LOGNAME`; Claude Code finds its
-   macOS keychain entry by it). Začínáme, agents and a person's terminal use the same
-   core. The sign-in lands in each CLI's own store (`~/.codex/auth.json`, Claude's). They
-   are no catalog tools of agents: no activation, nothing rendered into the Folder, and
+   login` (with `--device-code` it runs `codex login --device-auth` instead, as the
+   browser sign-in's quieter fallback: the addendum of 2026-10-21, root decision 0201
+   point 10), `lazurio tools login claude` runs `claude auth login`, both through the
+   curated sessions of this decision, as the Environment user with the minimal
+   environment and the account's name (`USER`, `LOGNAME`; Claude Code finds its macOS
+   keychain entry by it). Začínáme, agents and a person's terminal use the same core.
+   The sign-in lands in each CLI's own store (`~/.codex/auth.json`, Claude's). They are
+   no catalog tools of agents: no activation, nothing rendered into the Folder, and
    `install`, `update` and `logout` stay as F17 made them.
 2. **The page opens where the person sees it, and returns to the CLI inside the
    Environment.** Read from codex-cli 0.162.1 and Claude Code 2.1.301 in a throwaway
-   Ubuntu 24.04 container: both run `$BROWSER <page>` with the one address, also without a
-   display (Codex through the `webbrowser` crate, which splits it at whitespace and does
-   not wait; Claude Code as one command, waiting for it). Without `BROWSER`, Codex tries
-   `xdg-settings` and `x-www-browser`, and Claude Code runs `xdg-open` only where a display
-   exists. Codex prints the same page on stderr and listens on 127.0.0.1:1455; Claude Code
-   prints its code page on stdout and listens on a random 127.0.0.1 port. So on a Remote
-   Environment whose entry routes the Environment browser, the CLI's `BROWSER` is a private
-   stand-in (a 0700 directory per sign-in, removed with it) that hands the page to the
-   sign-in. A stand-in for `xdg-open` is not needed. Only an https page on the CLI's official
-   hosts is opened (`auth.openai.com`; `claude.com`, `claude.ai`, `platform.claude.com`,
+   Ubuntu 24.04 container: both run `$BROWSER <page>` with the one address, also without
+   a display (Codex through the `webbrowser` crate, which splits it at whitespace and
+   does not wait; Claude Code as one command, waiting for it). Without `BROWSER`, Codex
+   tries `xdg-settings` and `x-www-browser`, and Claude Code runs `xdg-open` only where
+   a display exists. Codex prints the same page on stderr and listens on 127.0.0.1:1455;
+   Claude Code prints its code page on stdout and listens on a random 127.0.0.1 port. So
+   on a Remote Environment whose entry routes the Environment browser, the CLI's
+   `BROWSER` is a private stand-in (a 0700 directory per sign-in, removed with it, on a
+   cancel too; no page state is left in a file) that hands the page to the sign-in. A
+   stand-in for `xdg-open` is not needed. Only an https page on the CLI's official hosts
+   is opened (`auth.openai.com`; `claude.com`, `claude.ai`, `platform.claude.com`,
    `console.anthropic.com`); any other address stops the CLI (`unexpected-url`). The
-   command opens it as `lazurio browser open` does (F38's addendum of 2026-10-15): in a T3
-   Code thread in the thread's panel, elsewhere in Přehled, and prints its link. The
+   command opens it as `lazurio browser open` does (F38's addendum of 2026-10-15): in a
+   T3 Code thread in the thread's panel, elsewhere in Přehled, and prints its link. The
    Launchpad opens it as an Integrace sign-in (`environmentBrowserOf`, F42's addendum of
    2026-10-13): a tab in its strip that it holds, and the page opens its right panel on
    it. This decides what F38's addendum left open: a CLI never calls the Launchpad; the
    Launchpad's own child hands it the page through the stand-in. A browser that does not
    open the page stops the CLI (`browser-unavailable`). On a workstation nothing is set:
-   the CLI opens the computer's own browser (root decision 0191's addendum of 2026-10-12,
-   point 30), and the printed page is offered beside it.
+   the CLI opens the computer's own browser (root decision 0191's addendum of
+   2026-10-12, point 30), and the printed page is offered beside it.
 3. **Claude's code page, without a terminal.** It opens only when the CLI hands over no
    page within 3 s of printing it. The code it shows (`<code>#<state>`) then goes to the
    CLI's input as one line: pasted in the terminal running the command, or into the one
-   field of Začínáme (`POST /api/tools/login/code`). Only a whole code is taken, and only
-   while the sign-in waits for one; a code is never logged, stored or answered.
+   field of Začínáme (`POST /api/tools/login/code`). Only a whole code is taken, and
+   only while the sign-in waits for one (the code route refuses any other); a code is
+   never logged, stored or answered, nor left in a file.
 4. **What starts nothing.** A Remote Environment without the Environment browser
-   (`blocked`, `no-environment-browser`): the page could not return to the CLI there, and
-   Začínáme says why. *(Since the addendum of 2026-10-21 this is the browser sign-in's
-   refusal only: ChatGPT's sign-in by code needs no Environment browser.)* Codex where its own `account/read` answers `requiresOpenaiAuth:
-   false` (0201 points 4 and 6): the Organization provides the AI, and a ChatGPT sign-in
-   would bypass its provider (`blocked`, `organization-provided`). Claude has no such
-   source yet (#422's open question). Exit 2, `409` from the Launchpad. The core asks
+   (`blocked`, `no-environment-browser`): the page could not return to the CLI there,
+   and Začínáme says why; for the sign-in by code see point 3 of the addendum of
+   2026-10-21. Codex where its own `account/read` answers `requiresOpenaiAuth: false`
+   (0201 points 4 and 6): the Organization provides the AI, and a ChatGPT sign-in would
+   bypass its provider (`blocked`, `organization-provided`). Claude has no such source
+   yet (#422's open question). Exit 2, `409` from the Launchpad. The core asks
    `account/read` itself, afresh, right before it starts `codex login`, for the command
-   and the Launchpad alike; the AI reading the Launchpad keeps a minute for its page never
-   decides it (Pablo's review of #441: an Organization that switched to its provider
-   within that minute would otherwise get a ChatGPT sign-in). An answer that cannot be
-   read starts nothing either (`failed`, `provider-unknown`, exit 1, fail closed): whether
-   the sign-in would bypass the Organization's provider is then not known. *(Since
-   [F36's addendum of 2026-11-11](#f36-addendum-of-2026-11-11-a-chatgpt-sign-in-that-no-longer-works-reads-signed-out)
+   and the Launchpad alike; the AI reading the Launchpad keeps a minute for its page
+   never decides it (Pablo's review of #441: an Organization that switched to its
+   provider within that minute would otherwise get a ChatGPT sign-in). An answer that
+   cannot be read starts nothing either (`failed`, `provider-unknown`, exit 1, fail
+   closed): whether the sign-in would bypass the Organization's provider is then not
+   known. *(Since [F36's addendum of
+   2026-11-11](#f36-addendum-of-2026-11-11-a-chatgpt-sign-in-that-no-longer-works-reads-signed-out)
    an `account/read` error that says the OpenAI sign-in no longer works reads signed out
    and starts the sign-in; any other error still starts nothing.)*
 5. **Done is what the CLI says; then the running services read it** (0201 point 4).
-   Signed in means the CLI exited 0 and its own status confirms it: `codex login status`
-   and `claude auth status --json`, the catalog's `signInProbe`, which moves from a
-   tool's activation to the tool, where codex and claude get theirs. Then, pending with
-   `step: "services"`:
+   Signed in means the CLI exited 0 and its own status confirms it (the sign-in's other
+   ends include `tool-exit` and `not-confirmed`): `codex login status` and `claude auth
+   status --json`, the catalog's `signInProbe`, which moves from a tool's activation to
+   the tool, where codex and claude get theirs. Then, pending with `step: "services"`:
    - the Codex app-server unit is restarted where it is the installer's (`systemctl
      --user restart lazurio-codex-app-server.service`), since a running app-server never
      rereads `auth.json`. It is that unit's one restart, the person's own act; install
@@ -4839,6 +4835,7 @@ SSH, the terminal and every agent read it.
    `signed-in` carries `services: { appServer?, t3 }`. The command exits 0 only when
    signed in and neither the restart nor T3 Code failed. The Launchpad drops the AI
    reading it keeps when a sign-in ends, so Začínáme reads it again at once.
+
 6. **Začínáme's AI step** (the wireframe's states, prototypes-lazurio #48 and #49):
    "Zajišťuje vaše Organizace." (done, nothing runs); "Přihlásit ChatGPT" and "Přihlásit
    Claude", both allowed, with the sentence before them where the page opens in the
@@ -4871,45 +4868,24 @@ CLIs' behaviour was read from the two versions above; a later CLI that stops run
 does not release the sign-in's tab afterwards, as Integrace does not. The wireframe's
 "Odpojit" (sign-out through Lazurio, and T3's state after it) is not built.
 
-Verified by tests: `tests/tools-ai-login.test.ts` (fake codex and claude as real
-processes: the page through `BROWSER` opened in a stand-in Environment browser and its
-return to the CLI, Claude's automatic page over its code page, the code page after the
-grace with its code, a wrong code, a workstation with nothing set, the T3 refresh naming
-every signed-in CLI, nothing started without the browser or with the Organization's AI, a
-foreign page and a refusing browser stopping the CLI, `tool-exit` and `not-confirmed`,
-cancel removing the stand-in, no page state or code left in a file); `tests/tools-ai-services.test.ts`
-(the unit restart only for the installer's unit, the T3 refresh only with
-`providerRefresh`, a driver mismatch and the failures); `tests/tools-ai-login-cli.test.ts`
-(where the page opens, the terminal's lines and exit codes, a code pasted in the
-terminal); `tests/launchpad-ai-sign-in.test.ts` (the routes, the code route, the refusals);
-`tests/ai-sign-in.test.ts` and `tests/start-view.test.ts` (the page's controller and the
-step's states); `tests/tools.test.ts` (the probes on the CLIs' real answers). And in a
-browser (root decision 0178) with the fake CLIs, in Czech and English.
+### F19: the Folder says where AI signs in (addendum of 2026-11-11, #831)
 
-**Addendum 2026-11-11 (Matěj, #831): the Folder says where AI signs in.** An agent in
-ChatGPT Desktop told the user to sign Claude in at Settings → Tools, which by design
-offers no Codex or Claude (`docs/environment-tools.md`). The Folder named Tools for
-sign-ins and said nothing about AI, so the agent reasoned from the gh line. On every
-Environment with Začínáme (a person's own sign-in or the persona's, `onboardingPresets`)
-`manual/this-machine.md` now adds one line after GitHub: ChatGPT and Claude sign in at
-Nastavení → Začínáme (`<origin>/settings/start`), step Připojit AI, and Tools has no AI
-sign-in. The line names the place only: a CLI's own login status does not tell an
-Organization's AI pool apart (F36, 2026-10-14). `AGENTS.md`, at its 32 KiB budget, says
-"(AI v Začínáme)" in the Launchpad's line on the same Environments. A Team Environment,
-whose hosting prepares its AI (0188 point 3), gets neither. Nothing in the Launchpad
-changes. Template revision `base-instructions-119`.
+On every Environment with Začínáme (a person's own sign-in or the persona's,
+`onboardingPresets`) `manual/this-machine.md` now adds one line after GitHub: ChatGPT
+and Claude sign in at Nastavení → Začínáme (`<origin>/settings/start`), step Připojit
+AI, and Tools has no AI sign-in. The line names the place only: a CLI's own login status
+does not tell an Organization's AI pool apart (F36, 2026-10-14). `AGENTS.md`, at its 32
+KiB budget, says "(AI v Začínáme)" in the Launchpad's line on the same Environments. A
+Team Environment, whose hosting prepares its AI (0188 point 3), gets neither. Nothing in
+the Launchpad changes. Template revision `base-instructions-119`.
 
-**Addendum 2026-10-19 (Matěj, plan DEV-6665, Lazurio/LazurioPlatform#515 and #516): GitHub
-is ready only when SSH works, and closing a sign-in window never breaks a sign-in.** In a
-real onboarding session on a hosted Environment on v0.1.9 a new person confirmed gh's
-device code and closed "Připojit GitHub" while the SSH key was linking. Closing cancelled
-the session, which killed the key's step: gh stayed signed in without a working key,
-Začínáme marked GitHub done because it read only the sign-in, and the Organization's
-download started and failed on `git clone git@github.com:…`. Matěj: during onboarding a
-person must not be able to click out of the sign-in before it is done, because the SSH key
-is then not created properly and the whole installation of the Organization fails; and
-when GitHub does not have the SSH key set up, nothing may look green and working: the page
-must say that GitHub is connected badly and must be connected again.
+### F19: GitHub is ready only when SSH works, and closing a sign-in window never breaks a sign-in (addendum of 2026-10-19, #515 and #516)
+
+Matěj: during onboarding a person must not be able to click out of the sign-in before it
+is done, because the SSH key is then not created properly and the whole installation of
+the Organization fails; and when GitHub does not have the SSH key set up, nothing may
+look green and working: the page must say that GitHub is connected badly and must be
+connected again.
 
 1. **One truth for "GitHub is ready".** gh is signed in *and* this Environment reaches
    GitHub over SSH as that account. The sign-in's proof (step 4 of the addendum of
@@ -4924,13 +4900,12 @@ must say that GitHub is connected badly and must be connected again.
    `no-key`, `not-registered` (the account's key list, readable with the token's scopes,
    does not have the key), `proof-failed` (ssh refused the key or the host, a github.com
    host key GitHub does not publish, ssh or ssh-keygen missing) or `other-account` (ssh
-   greeted another login); `unknown` (`unreadable`) only when GitHub could not be reached
-   or read (its key list or its published keys did not come, `ssh` did not reach
+   greeted another login); `unknown` (`unreadable`) only when GitHub could not be
+   reached or read (its key list or its published keys did not come, `ssh` did not reach
    github.com or timed out) or the home is not known. `scope-missing` is gone: a token
    that cannot read the account's keys leaves the proof alone to decide. Each step is
-   bounded by 20 s. *Amended 2026-11-04 ([addendum of 2026-11-04 below](#f19--curated-installation-and-login-of-catalog-tools)): a key the readable list has,
-   which ssh offered and GitHub refused on every one of three attempts, is `unknown` with
-   `refused`, no longer `proof-failed`; every other refusal stays `proof-failed`.*
+   bounded by 20 s. The one refusal that is not `proof-failed` is in the addendum of
+   2026-11-04.
 3. **The proof's cost.** The status is read often (Settings → Nástroje's reading on every
    page load, which the Launchpad answers from its reading of the last minute since plan
    DEV-6656, #535, and from an older one at once, as being checked, while it reads anew,
@@ -4994,29 +4969,31 @@ must say that GitHub is connected badly and must be connected again.
    own sign-in, or no Folder: a computer), a signed-in gh whose proof failed is `warn`
    `ssh-not-linked`; an SSH state that could not be read stays a fact of its context.
 7. **Closing a sign-in window never breaks a sign-in** (the shared dialog of
-   `tools-panel.ts`: gh, Composio and wacli alike). Its × (now a small icon in its corner)
-   and Escape detach a sign-in that starts or runs (`loginCloseAction`): the page keeps the
-   session handle and its one poll loop (`createLoginPoll`; a session answers its end only
-   once, so the window hiding and showing again never makes a second loop), and the end
-   runs as it would with the window open (`signedIn()` and `afterSignIn()`: the row and
-   Začínáme read it, "Používají agenti" turns on). Opening the same tool's sign-in again,
-   from its row, Začínáme or the line in Apps, shows that sign-in instead of starting
-   another, which would replace it on the server. Only "Zrušit" cancels, offered only
-   while a code, link or QR code waits for the person; the SSH key's steps after the code
-   (30 s each, at most 5 minutes) have no cancel. A poll that gets no answer ends nothing:
-   the page asks again until a minute after the session's own end (its `expiresAt`), since
-   the session goes on by itself and ends by its own expiry when nobody comes back. While
+   `tools-panel.ts`: gh, Composio and wacli alike). Its × (now a small icon in its
+   corner) and Escape detach a sign-in that starts or runs (`loginCloseAction`): the
+   page keeps the session handle and its one poll loop (`createLoginPoll`; a session
+   answers its end only once, so the window hiding and showing again never makes a
+   second loop), and the end runs as it would with the window open (`signedIn()` and
+   `afterSignIn()`: the row and Začínáme read it; what turns "Používají agenti" on is in
+   the addendum of 2026-10-28). Opening the same tool's sign-in again, from its row,
+   Začínáme or the line in Apps, shows that sign-in instead of starting another, which
+   would replace it on the server. Only "Zrušit" cancels, offered only while a code,
+   link or QR code waits for the person; the SSH key's steps after the code (30 s each,
+   at most 5 minutes) have no cancel. A poll that gets no answer ends nothing: the page
+   asks again until a minute after the session's own end (its `expiresAt`), since the
+   session goes on by itself and ends by its own expiry when nobody comes back. While
    the sign-in is under way the status line carries a waiting mark; while it finishes it
-   says "Dokončuji připojení…" and "Okno můžete zavřít, Lazurio připojení dokončí samo.",
-   never "Připojeno" before the proof passed. Začínáme's GitHub step shows a sign-in the
-   page runs ("Čeká na vaše potvrzení." or "Dokončuje se připojení…", with the waiting
-   mark) with "Otevřít", and the tool's row in Nástroje says "Čekám na přihlášení…" or
-   "Dokončuji připojení…". A detached sign-in keeps no code, link or QR in the page. Its
-   poll belongs to the running sign-in and goes on while the page is hidden: polling only
-   while the page is shown (plan DEV-6656, #535) is the update pill's rule, and a browser
-   that slows a hidden page's timers only delays the answer, which the session keeps until
-   it is read. The core (`login.ts`) keeps its rules: an explicit cancel ends a session in
-   any step (the CLI's Ctrl-C) and a new start replaces a running one.
+   says "Dokončuji připojení…" and "Okno můžete zavřít, Lazurio připojení dokončí
+   samo.", never "Připojeno" before the proof passed. Začínáme's GitHub step shows a
+   sign-in the page runs ("Čeká na vaše potvrzení." or "Dokončuje se připojení…", with
+   the waiting mark) with "Otevřít", and the tool's row in Nástroje says "Čekám na
+   přihlášení…" or "Dokončuji připojení…". A detached sign-in keeps no code, link or QR
+   in the page. Its poll belongs to the running sign-in and goes on while the page is
+   hidden: polling only while the page is shown (plan DEV-6656, #535) is the update
+   pill's rule, and a browser that slows a hidden page's timers only delays the answer,
+   which the session keeps until it is read. The core (`login.ts`) keeps its rules: an
+   explicit cancel ends a session in any step (the CLI's Ctrl-C) and a new start
+   replaces a running one.
 
 What a closed window cannot cover (a reload of the page, a Launchpad restart, an expiry, a
 failure) the status covers: gh signed in without a working link reads `incomplete`, and
@@ -5042,38 +5019,16 @@ The proof ran against the fakes of the sign-in's tests and the real `ssh-keygen`
 real `ssh` messages of a network without GitHub are read from OpenSSH's own wording. Composio's own wording and its Začínáme row are the Integrace
 work's (DEV-6626, #507).
 
-Verified by tests: `tests/tools-ssh-status.test.ts` (the status with fake gh and ssh:
-linked, registered without host keys, another account, a host key GitHub does not publish,
-no key and an unlisted key without an SSH connection, GitHub out of reach as unknown, a
-token that cannot read keys, the kept proofs, one set of them for the tools' reading and
-the shell's GitHub); `tests/launchpad-curated.test.ts` (connected badly, then linked,
-then signed out through the Launchpad: each page load, read as the page reads with
-`allowStale`, reads it as it is, never as the reading from before, though the Launchpad
-keeps its reading of the tools a minute, and Refresh status and Integrace's reading use
-the link's proof); `tests/tools-login.test.ts` (a holder that
-stops polling during `gh ssh-key add`: the session still ends signed in, linked and with
-the Git identity, read once, and the status keeps its proof; cancel and replace as
-before); `tests/first-run.test.ts` and `tests/start-view.test.ts` (`incomplete` throughout,
-the step, a running sign-in); `tests/tools-view.test.ts` (the Nástroje line, `signInMode`,
-`loginCloseAction`, `loginCancelOffered`, the finishing words, the one poll loop);
-`tests/first-run-shell.test.ts` (the shell's probe); `tests/doctor.test.ts`; and in a
-headless browser (root decision 0178) on the preview with the fake gh and ssh, in both
-languages.
+### F19: ChatGPT signs in by code too, as a quieter fallback (addendum of 2026-10-21)
 
-**Addendum 2026-10-21 (root decision 0201 point 10, plan DEV-6665,
-Lazurio/LazurioPlatform#517): ChatGPT signs in by code too, as a quieter fallback.** In
-an onboarding on a Remote Environment a new person could not finish "Přihlásit ChatGPT"
-in the Environment browser; Začínáme offered only the same path again, and without the
-Environment browser nothing started at all. The Environment browser knows neither the
-passkey nor the password manager of the person's own computer (0201 point 7), so such a
-sign-in can stop there. Root decision 0201's point 10
-(HumanAndMachines/Lazurio#606) refines its point 4: the browser sign-in stays the main
+Root decision 0201's point 10 (HumanAndMachines/Lazurio#606;
+Lazurio/LazurioPlatform#517) refines its point 4: the browser sign-in stays the main
 way, and beneath it ChatGPT offers a less prominent sign-in by code, which the person
 finishes on OpenAI's page in any browser, on their own computer or phone; where OpenAI's
 page refuses the code, the person turns sign-in with a code on in their ChatGPT security
-settings (a work account's admin allows it). *Amended 2026-10-22 (note below): the hint
-is now conditional, since a real account signed in without turning anything on.* Claude
-has no sign-in by code; a long-lived `claude setup-token` is not offered.
+settings (a work account's admin allows it). When the hint about that setting is shown
+is in the note of 2026-10-22 below. Claude has no sign-in by code; a long-lived `claude
+setup-token` is not offered.
 
 1. **The same command, one flag.** `lazurio tools login codex --device-code` and `POST
    /api/tools/login/start {tool: "codex", deviceCode: true}` start the core's
@@ -5110,27 +5065,30 @@ has no sign-in by code; a long-lived `claude setup-token` is not offered.
    stop it either.
 4. **15 minutes, then the browser sign-in's end.** The session lives as long as the code
    (`codex-device`, 15 minutes, after which Codex stops polling); never entered, it ends
-   `expired`. A code refused because the setting is off is refused only on OpenAI's page,
-   while Codex just waits, so an expired sign-in by code tells the terminal to turn the
-   setting on first. When Codex exits 0, `codex login status` confirms the sign-in and
-   then, as for the browser sign-in, the Codex app-server unit is restarted and T3 Code
-   reads the providers again (`aiSignInEnd`, one end for both). Cancel kills the CLI.
+   `expired`. A code refused because the setting is off is refused only on OpenAI's
+   page, while Codex just waits, so an expired sign-in by code tells the terminal to
+   turn the setting on first. When Codex exits 0, `codex login status` confirms the
+   sign-in and then, as for the browser sign-in, the Codex app-server unit is restarted
+   and T3 Code reads the providers again (`aiSignInEnd`, one end for both). Cancel kills
+   the CLI. The other ends of a sign-in by code include `tool-exit` and `not-confirmed`.
 5. **Začínáme.** Beneath "Přihlásit ChatGPT" and "Přihlásit Claude" a quiet "Přihlásit
    kódem" (a link-coloured button, ChatGPT's) with its one line, since 2026-10-22 "Kdyby
    stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení
-   ChatGPT. U pracovního účtu ho povoluje jeho správce." (before it: "Přihlášení kódem si
-   nejdřív zapněte…"): wherever the step offers the choice, also after "Přihlásit jiný účet";
-   never where the Organization provides the AI, while the AI is being read, on a Remote
-   Environment without the Environment browser (the step keeps its line, as before) or on
-   an Environment without the step (Team, public; the Automated Environment has it since
-   [F27's addendum of 2026-10-30](#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment)). While its code waits the
-   step says "Otevřete stránku ChatGPT v kterémkoli prohlížeči, třeba v telefonu, a
-   opište kód. Platí 15 minut." with the waiting mark and "Zrušit", and shows the code
-   with "Kopírovat" and "Otevřít ChatGPT" (a new tab): the block of gh's code in its
-   dialog, one helper for both (`device-code-block.ts`). Nothing opens in the right
-   panel. A sign-in by code that did not finish offers "Zkusit znovu" by code. The page
-   follows it as it follows the browser sign-in (`ai-sign-in.ts`): a poll every 2 s, and
-   a poll left without an answer for 45 s cancels the session, as before.
+   ChatGPT. U pracovního účtu ho povoluje jeho správce." (before it: "Přihlášení kódem
+   si nejdřív zapněte…"): wherever the step offers the choice, also after "Přihlásit
+   jiný účet"; never where the Organization provides the AI, while the AI is being read,
+   on a Remote Environment without the Environment browser (the step keeps its line, as
+   before) or on an Environment without the step (Team, public; the Automated
+   Environment has it since [F27's addendum of
+   2026-10-30](#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment)).
+   While its code waits the step says "Otevřete stránku ChatGPT v kterémkoli prohlížeči,
+   třeba v telefonu, a opište kód. Platí 15 minut." with the waiting mark and "Zrušit",
+   and shows the code with "Kopírovat" and "Otevřít ChatGPT" (a new tab): the block of
+   gh's code in its dialog, one helper for both (`device-code-block.ts`). Nothing opens
+   in the right panel. A sign-in by code that did not finish offers "Zkusit znovu" by
+   code. The page follows it as it follows the browser sign-in (`ai-sign-in.ts`): a poll
+   every 2 s, and a poll left without an answer for 45 s cancels the session, as before.
+   The step's states are in both languages.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -5139,34 +5097,21 @@ has no sign-in by code; a long-lived `claude setup-token` is not offered.
 | Take the page from any line | Codex's error lines name its API's addresses on the same host; rejected: only a line that is an address, else the CLI's exit says what happened |
 | `claude setup-token` for Claude | A long-lived token Lazurio would keep; rejected by 0201 point 10 |
 
-**Honest limits.** No real sign-in by code ran: the prompt, the page and the 15 minutes
-were read from Codex's source and binary, not seen on OpenAI's page. The code's shape is
-Codex's documented example's; a code of another shape ends the session as
-`no-challenge` after a minute, and the browser sign-in stays. Whether OpenAI's page says
-why it refuses a code is OpenAI's. Like `codex login`, `codex login --device-auth`
-signs a stored ChatGPT account out first (Codex's `clear_existing_auth_before_login`), so
-a sign-in of another account that is cancelled leaves Codex signed out.
+**Honest limits.** When this addendum was written no real sign-in by code had run: the
+prompt, the page and the 15 minutes were read from Codex's source and binary, not seen
+on OpenAI's page (a real one ran on 2026-10-22, the note below). The code's shape is
+Codex's documented example's; a code of another shape ends the session as `no-challenge`
+after a minute, and the browser sign-in stays. Whether OpenAI's page says why it refuses
+a code is OpenAI's. Like `codex login`, `codex login --device-auth` signs a stored
+ChatGPT account out first (Codex's `clear_existing_auth_before_login`), so a sign-in of
+another account that is cancelled leaves Codex signed out.
 
-Verified by tests: `tests/tools-ai-login.test.ts` (a fake `codex login --device-auth`
-that prints the coloured prompt and signs in once its code is entered: the call without
-`BROWSER` and nothing opened in the Environment browser, the plain page and code, 15
-minutes, nothing of them journaled, the CLI's status and the services; no Environment
-browser needed; only codex; the Organization's provider and an unreadable answer; a page
-on another host, the expiry, cancel, `tool-exit` and `not-confirmed`);
-`tests/tools-ai-login-cli.test.ts` (`--device-code` without the Environment browser, the
-lines, the refusals, the help); `tests/launchpad-ai-sign-in.test.ts` (`deviceCode` for
-codex only, the journal's lines without the code); `tests/ai-sign-in.test.ts` and
-`tests/start-view.test.ts` (the answer by code, the controller, the step's states in both
-languages). And in a headless browser (root decision 0178) on the preview with
-`codex-signed-out`, in Czech and English: the quiet button and its line, the code and
-OpenAI's page, signed in once entered, and gh's dialog with its code through the same
-block.
+### F19: the sign-in by code accepted with a real account, and the hint made conditional (note of 2026-10-22)
 
-**Note of 2026-10-22: accepted with a real account (root decision 0178), and the hint
-made conditional.** The real `lazurio tools login codex --device-code` from main
+Root decision 0178. The real `lazurio tools login codex --device-code` from main
 `435446a` ran on the user's Mac, in an isolated `HOME` and `CODEX_HOME` with file
-storage. The Mac's own Codex sign-in was untouched, and each run deleted its isolated home
-at its end, the signed-in run's with its sign-in (recorded on #576).
+storage. The Mac's own Codex sign-in was untouched, and each run deleted its isolated
+home at its end, the signed-in run's with its sign-in (recorded on #576).
 
 - Without an account, against OpenAI's live service:
   - the page was exactly `codexDevicePage` and the prompt said "expires in 15 minutes";
@@ -5189,19 +5134,7 @@ Still unseen: OpenAI's own refusal of a code where the setting is off. Also unch
 Začínáme's button on a real Environment, which Example cannot show, since its AI there
 is the Organization's. The evidence is on Lazurio/LazurioPlatform#576 and #517.
 
-**Addendum 2026-10-28 (Matěj, Lazurio/LazurioPlatform#682): the Launchpad turns
-"Používají agenti" on as a sign-in ends.**
-
-During an onboarding (Začínáme) on a work Environment, Composio's sign-in completed but
-its "Používají agenti" stayed off. Integrace then said that agents do not use Composio
-and offered no link, so Composio did not work. The v0.1.14 acceptance on the reference
-Organization's personal Environment had seen the same on 2026-10-27.
-
-The rule of 2026-10-04 lived in the page: after the reading that the sign-in caused, the
-page switched the tool on through `/api/tools/update`. For Composio, the dialog's check of
-the organizations started a second reading at the same moment. The later reading
-superseded the first, and the page, busy while it ran, dropped the change without a word.
-A page closed meanwhile never made the change at all.
+### F19: the Launchpad turns "Používají agenti" on as a sign-in ends (addendum of 2026-10-28, #682)
 
 Matěj: however a person sets Composio up, once it is signed in the switch is on and
 Integrace say so.
@@ -5224,6 +5157,7 @@ Integrace say so.
 
    A person may turn the switch off again; only the next sign-in that this Launchpad
    completes turns it back on.
+
 3. **The answer follows the switch.**
    - `/api/tools/login/poll` and `/start` answer `signed-in` once the switch followed,
      waiting at most 5 seconds, and then drop the Integrace reading. The page's reading
@@ -5240,82 +5174,55 @@ Integrace say so.
    else is written.
 
 Not in this addendum:
+
 - `lazurio tools login` takes no Folder and switches nothing.
 - A sign-in made outside Lazurio, such as `composio login` in a terminal, is not seen.
 - Začínáme's Composio step still says "Připojeno" from the sign-in and the organization
   alone.
 
-The tests are:
-- `tests/integrations-composio-ready.test.ts`: through the routes with the dialog polling
-  and with nobody polling; a switch turned off again stays off;
-- `tests/tools-login.test.ts`: the follower hears one end and no cancel, and a failing one
-  is harmless;
-- `tests/launchpad-wacli-sign-in.test.ts`: a tool signed in before stays off;
-- `tests/launchpad-sign-in-switch.test.ts`: two sign-ins of one tool overlap while the first
-  switch is held. Each answer waits for its own switch, and closing waits for both.
+### F19: GitHub refusing a key it lists is GitHub's, not a broken link (addendum of 2026-11-04, #851)
 
-**Addendum 2026-11-04 (Matěj, Lazurio/LazurioPlatform#851): GitHub refusing a key it
-lists is GitHub's, not a broken link.** On a hosted Environment on v0.1.19, Začínáme said
-"Připojení nefunguje." with "Připojit znovu" while gh was signed in, the account listed
-the Environment's key and nothing there was broken. GitHub had an open incident with its
-Git operations and answered the same `ssh -T git@github.com` with the same key
-alternately with its greeting and with `Permission denied (publickey)`. Every refusal
-made the status `not-linked` with `proof-failed` (point 2 of the addendum of
-2026-10-19), so the page asked the person to reconnect something that worked. Matěj: it
-must not say there is no access when GitHub is at its limits or down; it must say
-something else.
+Matěj: it must not say there is no access when GitHub is at its limits or down; it must
+say something else.
 
 1. **Asked again.** When the account's readable key list has this Environment's key and
-   ssh is denied (`Permission denied (publickey)`), `sshStatus` proves again, up to three
-   attempts in all. Any greeting of the account is `linked`. The kept proofs of point 3
-   of that addendum keep the whole series as one proof: a pass for 5 minutes, a refusal
-   for 20 s.
+   ssh is denied (`Permission denied (publickey)`), `sshStatus` proves again, up to
+   three attempts in all. Any greeting of the account is `linked`. The kept proofs of
+   point 3 of the addendum of 2026-10-19 keep the whole series as one proof, for the
+   times that point gives.
 2. **Only a refusal of the offered key is GitHub's.** The last attempt runs the same
-   `ssh -T` with `-v`. The refusal counts as GitHub's (`refusedOffered`) only when ssh
-   offered the key of this Environment's fingerprint ("Offering public key: …") and
-   GitHub never accepted it ("Server accepts key: …"). A key ssh did not offer (left out
-   by `~/.ssh/config`, or not loaded) and a key GitHub accepted before ssh failed to use
-   it (a private key with unsafe permissions: OpenSSH offers its `.pub`, the server
-   accepts it, then "bad permissions") are this Environment's to fix. They stay
-   `not-linked` with `proof-failed` and keep "Připojit znovu" (Pablo's review of #851).
+   `ssh -T` with `-v`; where every attempt is refused, only the last attempt is verbose.
+   The refusal counts as GitHub's (`refusedOffered`) only when ssh offered the key of
+   this Environment's fingerprint ("Offering public key: …") and GitHub never accepted
+   it ("Server accepts key: …"). A key ssh did not offer (left out by `~/.ssh/config`,
+   or not loaded) and a key GitHub accepted before ssh failed to use it (a private key
+   with unsafe permissions: OpenSSH offers its `.pub`, the server accepts it, then "bad
+   permissions") are this Environment's to fix. They stay `not-linked` with
+   `proof-failed` and keep "Připojit znovu" (Pablo's review of #851).
 3. **The status.** GitHub's refusal of the offered key is `unknown` with the new reason
    `refused` and the fingerprint. `githubFact` stays `unknown`, so nothing that counts
    GitHub missing (the count, the content's `contentBlockedBy`, Apps' line, the shell's
    `setup`) changes. A key the list does not have, a token that cannot read the list and
    every other failure are as before.
-4. **What the person reads.** Začínáme's GitHub step (`githubRefused`) keeps its
-   waiting mark, offers no action and says "SSH klíč na vašem účtu je, ale GitHub teď
-   připojení odmítá. Nejspíš má výpadek (githubstatus.com); za chvíli zkuste Zkontrolovat
-   znovu." ("The SSH key is on your account, but GitHub refuses the connection now. GitHub
-   most likely has an outage (githubstatus.com); try Check again in a while."). Nástroje's
-   gh line says "SSH klíč propojený, GitHub ho teď odmítá" ("SSH key linked, GitHub
-   refuses it now"), in no success colour, and `lazurio tools status` says the key is
-   linked and GitHub refuses it now.
+4. **What the person reads.** Začínáme's GitHub step (`githubRefused`, only for
+   `refused`) keeps its waiting mark, offers no action and says "SSH klíč na vašem účtu
+   je, ale GitHub teď připojení odmítá. Nejspíš má výpadek (githubstatus.com); za chvíli
+   zkuste Zkontrolovat znovu." ("The SSH key is on your account, but GitHub refuses the
+   connection now. GitHub most likely has an outage (githubstatus.com); try Check again
+   in a while."). Nástroje's gh line says "SSH klíč propojený, GitHub ho teď odmítá"
+   ("SSH key linked, GitHub refuses it now"), in no success colour, and `lazurio tools
+   status` says the key is linked and GitHub refuses it now.
 
 Not in this addendum:
+
 - The "Link SSH key" flow (`linkSshKey`, "Připojit znovu") still ends as `proof-failed`
   when GitHub refuses during its own proof. It runs only on the person's click and says
   what failed.
 - GitHub out of reach (`unreadable`) still reads "Ověřuji…" on Začínáme.
 
-The tests are:
-- `tests/tools-ssh-status.test.ts`: two refusals and then the greeting are `linked` after
-  three connections; refusals on every attempt are `unknown`/`refused`, and only the last
-  attempt is verbose; the same denial with the key not offered stays `not-linked`;
-  `refusedOffered` against OpenSSH's lines, the unsafe-permissions shape included;
-- `tests/first-run.test.ts`: `githubRefused` only for `refused`, and `githubFact` stays
-  `unknown`;
-- `tests/start-view.test.ts`: the refused text in both locales, without an action.
+### F19: GitHub's used-up rate limit is not a missing sign-in (addendum of 2026-11-23, #1223)
 
-**Addendum 2026-11-23 (Matěj, Lazurio/LazurioPlatform#1223): GitHub's used-up rate limit
-is not a missing sign-in.** In a Personal Environment on v0.1.26, Začínáme showed GitHub
-as "Nepřipojeno" with "Připojit", the count fell by one and the personal space could not
-be prepared, while gh was signed in. The account had used up its hourly REST limit (the
-Environment's agents work under the same account and share it). gh checks its token with
-one REST request; GitHub answered 403 "API rate limit exceeded", and `gh auth status`
-reports any failed check as an invalid token (`state: "error"`), which `ghStatus` read as
-signed out. Matěj: it must not look as if GitHub were not signed in at all; it must say
-the limit.
+Matěj: it must not look as if GitHub were not signed in at all; it must say the limit.
 
 1. **The reading.** `gh auth status --json hosts` with `state: "error"` whose `error` is
    GitHub's rate limit (HTTP 403 or 429 with "rate limit", primary or secondary;
@@ -5377,42 +5284,29 @@ the limit.
    that cannot tell or never answers is followed by another a minute later, at most an
    hour of them, until GitHub is known (Pablo's review of #1224).
 5. **Wording**, saying only what GitHub said. Začínáme's GitHub step keeps its done mark
-   and, for the hourly limit, says "Připojeno jako @{login}. GitHub teď odmítá požadavky,
-   protože je vyčerpaný hodinový limit. Obnoví se v {time}, nic znovu nepřipojujte."
-   ("… It resets at {time}; there is nothing to connect again."), with "Obnoví se sám"
-   where the reset is not known; {time} is the page's clock. For the secondary limit:
-   "GitHub teď dočasně odmítá požadavky, protože jich přišlo příliš mnoho najednou.
-   Obvykle to během pár minut samo přejde, nic znovu nepřipojujte."; for a limit of no
-   known kind: "GitHub teď odmítá požadavky kvůli svému limitu. Přejde to samo, nic
-   znovu nepřipojujte.". The content step says "Čeká, až GitHub znovu přijme
+   and, for the hourly limit, says "Připojeno jako @{login}. GitHub teď odmítá
+   požadavky, protože je vyčerpaný hodinový limit. Obnoví se v {time}, nic znovu
+   nepřipojujte." ("… It resets at {time}; there is nothing to connect again."), with
+   "Obnoví se sám" where the reset is not known; {time} is the page's clock. For the
+   secondary limit: "GitHub teď dočasně odmítá požadavky, protože jich přišlo příliš
+   mnoho najednou. Obvykle to během pár minut samo přejde, nic znovu nepřipojujte."; for
+   a limit of no known kind: "GitHub teď odmítá požadavky kvůli svému limitu. Přejde to
+   samo, nic znovu nepřipojujte.". The content step says "Čeká, až GitHub znovu přijme
    požadavky.", its panel "Spustí se samo, až GitHub znovu přijme požadavky.", and Apps'
    line that GitHub refuses requests for its limit and the preparation starts by itself
    once it accepts them again: true for every kind. Nástroje says, in no success colour
-   and without "Propojit SSH klíč", "GitHub do {time} odmítá požadavky, hodinový limit je
-   vyčerpaný", "GitHub teď dočasně odmítá požadavky, přišlo jich příliš mnoho najednou"
-   or "GitHub teď odmítá požadavky kvůli svému limitu". `lazurio tools status` names the
-   hourly limit with its reset, the secondary limit, or the limit alone, and `lazurio
-   doctor --sign-in` warns `github-rate-limited`.
+   and without "Propojit SSH klíč", "GitHub do {time} odmítá požadavky, hodinový limit
+   je vyčerpaný", "GitHub teď dočasně odmítá požadavky, přišlo jich příliš mnoho
+   najednou" or "GitHub teď odmítá požadavky kvůli svému limitu". `lazurio tools status`
+   names the hourly limit with its reset, the secondary limit, or the limit alone, and
+   `lazurio doctor --sign-in` warns `github-rate-limited`, without any further gh API
+   request or ssh.
 
 Not in this addendum:
+
 - The content routes still ask `gh api user` and repository reads while the limit lasts;
   they answer GitHub as unavailable, never signed out.
 - A limit that a signed-out gh meets is not seen: gh checks no token then.
-
-The tests are `tests/github-rate-limit.test.ts` (the reading, the reset, the memory and
-its forget, the older gh, the tools' sign-in without proof, the shell's GitHub, 401 still
-signed out and an unreachable check unknown, Začínáme, the content, Apps, Nástroje, the
-start after the reset and after a stopped run, the page's reading at the reset, the
-content's per-operation refusal, an older outage, a mixed permission and membership stop
-and an earlier limit's stop through a later limit and its reset, the item the limit
-stopped behind an unrelated stop running alone after the reset, the secondary limit on
-Začínáme, Nástroje and in the CLI) and `tests/content-rate-limit.test.ts` (a real run: an
-Organization's missing write permission with the Personalspace stopped by the limit in
-either order, a membership the limit refused beside a known lack of write permission,
-the limit alone, the role's `unanswered`, `observeLimit`, `withLimitDetails`, and the
-Organization's unrelated stop through the Personalspace's retry after the reset: while
-it runs, after it succeeds and after it stops for an outage, each through a reload) and `tests/doctor.test.ts`
-(`github-rate-limited` without any further gh API request or ssh).
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
