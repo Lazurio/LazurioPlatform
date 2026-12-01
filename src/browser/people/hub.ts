@@ -586,6 +586,7 @@ export class BrowserHub {
   private connection = 0;
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private sweeping = false;
+  private sweepAgain = false;
   /** The last address of every tab by its id, least recently seen first
    * (F57's addendum of 2026-11-03), and its writing. */
   private readonly remembered = new Map<string, RememberedTab>();
@@ -2650,40 +2651,20 @@ export class BrowserHub {
   private async sweepDownloads(): Promise<void> {
     const seams = this.seams.downloads;
     const incoming = this.incoming;
-    if (seams === undefined || incoming === null || this.sweeping) return;
+    if (seams === undefined || incoming === null) return;
+    // A connection that comes while a sweep runs gets a sweep of its own
+    // after it: the running one read the folder before (Pablo's review of
+    // #1367).
+    if (this.sweeping) {
+      this.sweepAgain = true;
+      return;
+    }
     this.sweeping = true;
     try {
-      const found = await seams.sweep(incoming);
-      const current = (guid: string) =>
-        this.downloads.get(guid)?.connection === this.connection;
-      for (const guid of found.completed) {
-        if (current(guid)) continue;
-        const begun = this.downloads.get(guid);
-        this.downloads.delete(guid);
-        const kept = await seams
-          .keep(join(incoming, guid), begun?.name || "download", true)
-          .catch((error) => {
-            this.seams.log(`a download could not be kept: ${String(error)}`);
-            return null;
-          });
-        if (kept !== null)
-          this.seams.log(
-            "kept a download that ended while the hub was not connected; nobody is offered it",
-          );
-      }
-      const running = new Set(found.running);
-      for (const [guid, begun] of [...this.downloads])
-        if (begun.connection !== this.connection && !running.has(guid))
-          this.downloads.delete(guid);
-      if (
-        found.running.some((guid) => !current(guid)) &&
-        this.sweepTimer === null &&
-        !this.stopped
-      )
-        this.sweepTimer = setTimeout(() => {
-          this.sweepTimer = null;
-          void this.sweepDownloads();
-        }, this.downloadSweepMs);
+      do {
+        this.sweepAgain = false;
+        await this.sweepOnce(seams, incoming);
+      } while (this.sweepAgain && !this.stopped);
     } catch (error) {
       this.seams.log(
         `the downloads folder could not be read: ${String(error)}`,
@@ -2691,6 +2672,54 @@ export class BrowserHub {
     } finally {
       this.sweeping = false;
     }
+  }
+
+  /** One look into the hub's folder, judged by the connection it began on:
+   * a download that began on an earlier one gets no events any more. */
+  private async sweepOnce(
+    seams: DownloadSeams,
+    incoming: string,
+  ): Promise<void> {
+    const connection = this.connection;
+    const found = await seams.sweep(incoming);
+    const fromBefore = (guid: string) =>
+      (this.downloads.get(guid)?.connection ?? 0) < connection;
+    for (const guid of found.completed) {
+      if (!fromBefore(guid)) continue;
+      const begun = this.downloads.get(guid);
+      this.downloads.delete(guid);
+      const kept = await seams
+        .keep(join(incoming, guid), begun?.name || "download", true)
+        .catch((error) => {
+          this.seams.log(`a download could not be kept: ${String(error)}`);
+          return null;
+        });
+      if (kept !== null)
+        this.seams.log(
+          "kept a download that ended while the hub was not connected; nobody is offered it",
+        );
+    }
+    // From before and neither written nor completed in the folder: it was
+    // cancelled, or it went into another client's folder, whose path only
+    // its lost end would have named.
+    const running = new Set(found.running);
+    const completed = new Set(found.completed);
+    for (const [guid, begun] of [...this.downloads])
+      if (
+        begun.connection < connection &&
+        !running.has(guid) &&
+        !completed.has(guid)
+      )
+        this.downloads.delete(guid);
+    if (
+      found.running.some(fromBefore) &&
+      this.sweepTimer === null &&
+      !this.stopped
+    )
+      this.sweepTimer = setTimeout(() => {
+        this.sweepTimer = null;
+        void this.sweepDownloads();
+      }, this.downloadSweepMs);
   }
 
   /** A download began: Chrome names it on the tab's session (the tab) and

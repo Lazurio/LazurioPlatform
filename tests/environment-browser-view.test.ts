@@ -4619,6 +4619,11 @@ function fakeDownloads(
       incoming: async () => folder,
       keep: async (file: string, name: string, own: boolean) => {
         kept.push([file, name, own]);
+        // The hub's own file is moved out of its folder.
+        if (own)
+          files.completed = files.completed.filter(
+            (guid) => `${incoming}/${guid}` !== file,
+          );
         return answer(file, name, own);
       },
     },
@@ -4934,6 +4939,72 @@ test("a download that ends while the hub is away is kept at the reconnect and of
     "download",
     true,
   ]);
+});
+
+test("a reconnect during a sweep that is still keeping a file gets a sweep of its own", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = true;
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      if (gated) await gate;
+      return kept;
+    },
+  };
+  await serve(browser, { downloads: slow, downloadSweepMs: 20 });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01";
+  const second = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02";
+  download(browser, id(1), first, "prvni.pdf");
+  browser.drop();
+  folder.files.completed = [first];
+  await until(() => browser.connections > 1);
+  // The first sweep keeps the first file, slowly; meanwhile a second
+  // download begins, the hub is away again, and the download ends.
+  await until(() => folder.kept.length > 0);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  download(browser, id(1), second, "druhy.pdf");
+  browser.drop();
+  folder.files.completed = [second];
+  await until(() => browser.connections > 2);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 2);
+  gated = false;
+  release();
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${first}`, "prvni.pdf", true],
+    [`${incoming}/${second}`, "druhy.pdf", true],
+  ]);
+});
+
+// The limit F39's addendum names: Chrome says where a download into another
+// client's folder lies only in the event of its end; when the hub misses
+// that event, nothing can find the file.
+test("a download into another client's folder that ends while the hub is away is left where it is", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "2c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01", "jinde.pdf");
+  // It ends in the agent's folder while the hub is away; the hub's own
+  // folder holds nothing of it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  // The hub's folder is set again at the reconnect, as at every connection.
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  await settle(80);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
 });
 
 test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {

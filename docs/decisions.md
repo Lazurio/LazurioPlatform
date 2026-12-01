@@ -12796,7 +12796,8 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    (`uploadNames`, `keepDownload` in `src/files/documents.ts`), which never replace an
    entry. A file of the hub's own folder is moved. One that landed elsewhere (an
    agent-browser `download` into its own path, or Chrome's default after such a client
-   disconnected) is copied and left where it was; the hub then sets its folder again.
+   disconnected) is copied, when the hub hears its end, and left where it was; the hub then
+   sets its folder again.
 3. **Whoever views the tab when the download completes is offered the file.** The view
    gets `downloaded` with the name, the size and the link of the Files page
    (`<Launchpad origin>/files/Downloads/<name>`, the Launchpad's origin from the handover's
@@ -12806,7 +12807,11 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    that click, and no path to the files other than Files is opened. The offer goes to those
    who viewed the tab when the download ended and still view it once the file is kept; a
    viewer who comes later gets nothing, however long keeping a large file takes (Pablo's
-   review of #1367).
+   review of #1367). A download that ends without a file says "Soubor se nestáhl"
+   (`download-failed`). Several downloads are offered one after another, so every file
+   keeps its own button (`NoticeLine` in `people/bar.ts`). Without a Files page, or without
+   a usable Documents folder, nothing is offered, and without the latter the hub leaves
+   the browser's downloads as they were.
 4. **A download whose end the hub did not hear of.** Chrome tells a download's events only
    to the client connected when they happen and replays nothing to a new connection, while
    the file still goes from `<guid>.crdownload` to `<guid>` in the hub's folder (measured on
@@ -12814,17 +12819,18 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    alone is kept under the name the hub knew; after a restart of the view itself the name
    is gone and the file is kept as `download`. A `.crdownload` from before the connection
    is looked for again every 5 seconds until it ends. Such a file is offered to nobody:
-   who viewed the tab when it ended is not known. A download from before that is neither
-   there nor written any more was cancelled, and the hub forgets it; a restart of the
-   browser ends them all. No bound drops a download before its end. A download that ends without a file says "Soubor se nestáhl"
-   (`download-failed`). Several downloads are offered one after another, so every file
-   keeps its own button (`NoticeLine` in `people/bar.ts`). Without a Files page, or without
-   a usable Documents folder, nothing is offered, and without the latter the hub leaves
-   the browser's downloads as they were.
+   who viewed the tab when it ended is not known. A connection that comes while a sweep is
+   still keeping a file gets a sweep of its own after it. A download from before that is
+   neither there nor written any more was cancelled, or went into another client's folder,
+   and the hub forgets it: Chrome names a download's path only in the event of its end, so
+   a file that ended in another client's folder while the hub was away stays there and is
+   not copied. A restart of the browser ends them all. No bound drops a download before its
+   end.
 5. **Agents** read in the manual that downloads are in `~/Documents/Downloads`
    (`base-instructions-166`). An `agent-browser download` still saves to the path it is
    given.
-6. **What it does not do.** The kept files stay until someone removes them; there is no
+6. **What it does not do.** A download into another client's folder that ends while the hub
+   is away stays in that folder (point 4). The kept files stay until someone removes them; there is no
    retention or size limit. Should an agent-browser `download` be under way at the very
    moment the hub sets its folder again, its file lands in the common folder and the command
    reports that it found none. A client that keeps a folder for a long time (Playwright over
@@ -12838,7 +12844,7 @@ Documents folder that links to the home, the Files link, the notice's words),
 own and of another client's folder, the folder set again, an unviewed tab, a later viewer,
 a cancelled download, nothing to keep, no seam or folder, a slow keep with a viewer leaving
 and another coming, 70 downloads at once, downloads that end or go on while the hub is
-away) and
+away, a reconnect during a sweep, another client's folder during an outage) and
 `tests/environment-browser-view-client.test.ts` (the order of the notices). The events are
 those of Chrome for Testing 156, measured on a separate headless Chrome with its own
 profile (`scripts/proof-browser-downloads.ts`).
