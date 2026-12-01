@@ -200,6 +200,14 @@ test("Buddy's own instructions always say where the old Buddy's archive is and h
   expect(en).toContain("Only read the archive");
   expect(en).toContain("give the whole path `~/Buddy/archiv/`");
   expect(en).toContain("Lazurio's Files does not show it");
+  // Until people run a Chat with Lazurio/t3code#297, a folder link in Buddy's
+  // small window does nothing on a phone, so Buddy says how it opens.
+  expect(cs).toContain(
+    "na telefonu otevře po roztažení tvého okna na celou obrazovku",
+  );
+  expect(en).toContain(
+    "on a phone it opens once your window is stretched to full screen",
+  );
   // The AI Employee has no Buddy GEN3 conversation of his own.
   expect(renderBuddyAgents(source("cs"), "employee", persona)).not.toContain(
     "buddy-gen3-*",
