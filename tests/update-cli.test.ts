@@ -52,6 +52,20 @@ const context = (running = "1.0.0"): CliContext => ({
   executable: join(world.root, "downloaded-lazurio"),
   environment: world.environment(running),
 });
+// A hosted context also converges the Environment browser's units and Computer
+// Use where the live Machine handover routes the browser's view
+// (`entry.browser`), which `handoverBrowserEntry` reads from the machine the
+// suite runs on. Those parts are the subject of `environment-browser.test.ts`
+// and `computer-use.test.ts`, not of the tests below, and the handover is the
+// host's, not the fixture's: on an installed Remote Environment they added the
+// display, browser, view and computer units to the recorded `systemctl` calls
+// (#306, #1201). An absent part converges nothing (`UpdateEnvironment`), as on
+// a clean runner, where the handover is not there.
+const withoutBrowserParts = {
+  browserUnits: undefined,
+  computerUnits: undefined,
+} as const;
+
 const base = ["--base"];
 const run = (args: string[], running?: string) =>
   runUpdateCommand([...args, ...base, world.base], context(running));
@@ -414,7 +428,10 @@ test("lazurio update converges the Codex app-server unit on a supervised hosted 
       return { exitCode: 0, stdout: "" };
     },
     hostedFolder,
-    environment: world.environment(running, { service }),
+    environment: world.environment(running, {
+      service,
+      ...withoutBrowserParts,
+    }),
   });
   const update = async (running: string, hosted = true) =>
     JSON.parse(
@@ -526,7 +543,10 @@ test("lazurio update reports Executor's state on a supervised hosted base and ne
           : runProcess(command, timeoutMs, env),
       hostedFolder: async () => (hosted ? folder : undefined),
       executor: () => host,
-      environment: world.environment("1.1.0", { service }),
+      environment: world.environment("1.1.0", {
+        service,
+        ...withoutBrowserParts,
+      }),
     });
     const update = async (hosted: boolean, host?: ExecutorHost) =>
       JSON.parse(
