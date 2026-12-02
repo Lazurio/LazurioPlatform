@@ -127,6 +127,12 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/* No elastic pull at the page's top and bottom (2026-12-02): the page
+   scrolls as the document, so scrolling past its top on a Mac trackpad drew
+   the whole app down and showed the bare background above the rail and the
+   column. An app's page stays put, as T3 Code's does; only the vertical axis,
+   so a horizontal swipe still goes back in the browser's history. */
+html { overscroll-behavior-y: none; }
 body { background: var(--lz-gray-50); color: var(--fg); font: 15px/1.45 var(--font-sans); letter-spacing: var(--lz-track-body); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 /* A public Environment (decision F55, ui.ts `drawAudience`): no Integrace,
@@ -2004,7 +2010,7 @@ input.telegram-token-input[aria-invalid="true"] { border-color: var(--warning-fg
 <ul class="menu">
 <li id="start-nav"><a class="menu-item" href="/settings/start" data-section="start" data-route><svg class="icon" aria-hidden="true"><use href="#i-sparks"/></svg><span class="menu-name" data-message="startTitle">Getting started</span><span class="menu-count" id="start-count" hidden></span></a></li>
 <li><a class="menu-item" href="/settings/general" data-section="general" data-route><svg class="icon" aria-hidden="true"><use href="#i-general"/></svg><span class="menu-name" data-message="settingsGeneral">General</span></a></li>
-<li><a class="menu-item" href="/settings/communication" data-section="communication" data-route><svg class="icon" aria-hidden="true"><use href="#i-general"/></svg><span class="menu-name" data-message="voiceTitle">Agent communication</span></a></li>
+<li><a class="menu-item" href="/settings/communication" data-section="communication" data-route><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span class="menu-name" data-message="voiceTitle">Agent communication</span></a></li>
 <li><a class="menu-item" href="/settings/machine" data-section="machine" data-route><svg class="icon" aria-hidden="true"><use href="#i-machine"/></svg><span class="menu-name" data-message="machineTitle">This Environment</span></a></li>
 <li><a class="menu-item" href="/settings/tools" data-section="tools" data-route><svg class="icon" aria-hidden="true"><use href="#i-tools"/></svg><span class="menu-name" data-message="toolsTitle">Tools</span></a></li>
 <li><a class="menu-item" href="/settings/connections" data-section="connections" data-route><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg><span class="menu-name" data-message="connectionsTitle">Connections</span></a></li>
