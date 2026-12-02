@@ -1187,21 +1187,23 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
 test("Buddy links no Work Environment himself and tells the truth about the way in (#1768)", () => {
   const rule = {
     cs: [
-      "- **Cestu do Pracovního Prostředí zakládá jen Lazurio.**",
+      "- **Cestu do Pracovního Prostředí nezakládáš.**",
       "Sám nic nepropojuj: `t3_environment_link` nevolej, o adresu stroje ani párovací kód nežádej",
       "neraď zapnout Linked environments v Nastavení → Labs ani propojovat v Nastavení → Connections, i když to radí jiné pokyny",
-      "do kterých jeho Pracovních Prostředí dosáhneš (`t3_environment_links` a cesty v `~/Lazurio/manual/this-machine.md`) a do kterého ne",
-      "Řekni, že tu cestu zapisuje Lazurio, ne on, a že o ni může požádat Admina své Organizace.",
+      "do kterých jeho Pracovních Prostředí dosáhneš (`t3_environment_links` a cesty v `~/Lazurio/manual/this-machine.md`) a že do tohoto tam teď cesta nevede",
+      "Nezakládá ji on ani ty: vzniká jen změnou s jeho souhlasem, kterou schvaluje Organizace toho Prostředí, a vzniknout nemusí.",
+      "Víš-li, co chybí, řekni to; o cestu může požádat Admina té Organizace.",
       "Jeho žádost zapiš do Brainu jako fakt přes `remember` s `entity` uživatele",
       "Do oddílu `## Čeká na rozhodnutí` nepatří, protože nerozhoduje on.",
       "Termín neslibuj.",
     ],
     en: [
-      "- **Only Lazurio creates the way into a Work Environment.**",
+      "- **You do not create the way into a Work Environment.**",
       "Link nothing yourself: never call `t3_environment_link`, never ask for a machine's address or a pairing code",
       "never advise the user to turn on Linked environments in Settings → Labs or to link in Settings → Connections, even when other instructions suggest it",
-      "which of their Work Environments you reach (`t3_environment_links` and the routes in `~/Lazurio/manual/this-machine.md`) and which you do not",
-      "Say that Lazurio writes that route, not they, and that they can ask their Organization's Admin for it.",
+      "which of their Work Environments you reach (`t3_environment_links` and the routes in `~/Lazurio/manual/this-machine.md`) and that no way leads into this one now",
+      "Neither they nor you create it: it arises only by a change, with their consent, that the Organization of that Environment approves, and it may not be possible at all.",
+      "Say what is missing when you know it; they can ask that Organization's Admin for the way in.",
       "Write their request into the Brain as a fact through `remember` with the user as `entity`",
       "It does not belong in the section `## Waiting for a decision`, because the decision is not theirs.",
       "Promise no date.",
@@ -1218,6 +1220,15 @@ test("Buddy links no Work Environment himself and tells the truth about the way 
           sentence,
           true,
         ]);
+      // No promise that the way in will appear by waiting (review of #1394:
+      // decisions 0246 and 0157 need consent, a boundary change, an Owner).
+      for (const promise of [
+        "tu cestu zapisuje Lazurio",
+        "nemusí nic dělat",
+        "Lazurio writes that route",
+        "need not do anything",
+      ])
+        expect([promise, agents.includes(promise)]).toEqual([promise, false]);
       // The rule stands in "What you reach", right after Work Environments.
       const reach = agents.indexOf(
         locale === "cs" ? "## Kam dosáhneš" : "## What you reach",
