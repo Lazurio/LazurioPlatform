@@ -2763,6 +2763,36 @@ skill's own text went through such a review.
 Template revision `base-instructions-162`. Verified by `tests/folder-skills.test.ts` and the pinned
 digest. Not proven: that agents in every harness load it by its description and follow it.
 
+**Addendum 2026-12-02, decided: the opponent designs its own way first.** A review of the author's
+proposal stays inside the author's frame: the opponent judges the first idea, not the other ways
+to the goal, and nobody is asked what could be deleted. The Environment's owner decided on
+2026-12-02 at 17:52:59Z, in the Control Plane form: „Oponentura: oponent navrhne vlastní cestu,
+aniž vidí autorovu, autor obě porovná a seznam, co smazat, je povinný. Ano.“ (“The opposing
+review: the opponent designs its own way without seeing the author's, the author compares both,
+and the list of what to delete is required. Yes.”) The way was tried in full on 2026-11-30: two
+independent sketches by another vendor's model reached the same core the author's own sketch
+missed, which is the anchoring this addendum removes.
+
+- **The author writes down a sketch first** and the assumption it rests on, and keeps it unchanged
+  until the comparison. The opponent gets the person's request verbatim, today's state, the
+  documented constraints, the exact commit and the paths; **not** the author's sketch,
+  recommendation, defence, estimates or history. The other limits of 2026-11-29 stand.
+- **The opponent returns its own way**, the options "leave it or use what exists" and "only take
+  away", what each leaves in the code and after a failure halfway, and **a deletion list**: file
+  or section, why it exists and evidence that nothing uses it.
+- **The author compares both ways** by the same questions, checks in the source the objections
+  that change the choice and every deletion candidate, and changes the view only on evidence. A
+  second call is only for a named, checkable dispute with a large impact.
+- **The person gets a table, not a vote.** It always shows the opponent's whole way and the
+  author's sealed sketch, not only the winner, beside the variants with "do nothing" and the
+  simplest. The checked deletion list goes as an issue to the repository that owns the code; the
+  review deletes nothing.
+
+One call, as before, and a second only on a dispute. The skill's text is shorter than before.
+Template revision `base-instructions-168`. Verified by `tests/folder-skills.test.ts` and the pinned
+digest. Not proven: that agents follow the order in every harness, and that the decisions it
+leads to are better; one trial is not a measurement.
+
 ### F14: Buddy GEN3, kept as written until the old Buddy is removed
 
 The addenda below are about Buddy GEN3 (his layer in `.agents/buddy/`, Delegace, his chat and

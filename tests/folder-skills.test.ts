@@ -1001,7 +1001,7 @@ test("henry-review and module-standard render on every preset with the same sect
   }
 });
 
-test("every Environment renders the skill oponentura in its locale, the same bytes for Codex and Claude Code: another vendor's model, the material not the conclusion, nothing changed, a decision without reading the review (Matěj 2026-11-29)", () => {
+test("every Environment renders the skill oponentura in its locale, the same bytes for Codex and Claude Code: another vendor's model designs its own way without the author's, a deletion list, nothing changed, a decision without reading the review (Matěj 2026-11-29 and 2026-12-02)", () => {
   const oponenturaCodex = ".agents/skills/oponentura/SKILL.md" as const;
   const oponenturaClaude = ".claude/skills/oponentura/SKILL.md" as const;
   for (const journey of journeys)
@@ -1021,22 +1021,26 @@ test("every Environment renders the skill oponentura in its locale, the same byt
       expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
       for (const line of cs
         ? [
-            "Nepošli mu",
-            "nic neměň, nespouštěj nic kromě čtení souborů a gitu na daném commitu",
+            "Nejdřív si zapiš vlastní náčrt",
+            "**Nepošli** svůj náčrt",
+            "jen čti soubory a git na daném commitu",
             "git show <commit>:<cesta>",
+            "**seznam mazání**",
+            "celou cestu oponenta i svůj zapečetěný náčrt",
             "co po ní zůstane v kódu",
             "Musí jít rozhodnout bez čtení oponentury",
-            "Oponentura není ověření",
-            "Oponentura nic neschvaluje",
+            "Oponentura není ověření ani schválení",
           ]
         : [
-            "Do not send it",
-            "change nothing, run nothing but reading files and git at the given commit",
+            "First write down your own sketch",
+            "**Do not send** your sketch",
+            "read only files and git at the given commit",
             "git show <commit>:<path>",
+            "**a deletion list**",
+            "the opponent's whole way and your sealed sketch",
             "what it leaves in the code",
             "It must be possible to decide without reading the review",
-            "The review is no verification",
-            "The review approves nothing",
+            "The review is neither verification nor approval",
           ])
         expect([line, text.includes(line)]).toEqual([line, true]);
     }
