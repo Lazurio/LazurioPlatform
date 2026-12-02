@@ -1014,9 +1014,9 @@ export type ShellAccount = Readonly<{
   favourites: Readonly<Record<string, readonly AccountFavourite[]>>;
   preferences: Readonly<{ openApps: "tab" | "same" }>;
   /** Buddy's bubble for the requesting Environment (decision F60, additive in
-   * v1): the Dashboard names it only where Buddy may show there, his own
-   * Osobní Prostředí or an Environment of the same tailnet (root decision
-   * 0210 point 6), and leaves it out everywhere else. Its origin is that of
+   * v1): the Dashboard names it for everyone who has Buddy, whatever network
+   * the request comes from (root decision 0210, addendum of 2026-11-25); the
+   * page alone decides whether it can reach his window. Its origin is that of
    * an Environment of kind `personal` the document lists. */
   buddy?: ShellBuddy;
   /** The applications colleagues made available to the person (decision
