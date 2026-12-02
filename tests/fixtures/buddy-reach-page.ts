@@ -61,6 +61,8 @@ Object.assign(window, {
         actionDisplay:
           action === null ? null : getComputedStyle(action).display,
         actionHidden: action?.hidden ?? null,
+        actionHref: action?.getAttribute("href") ?? null,
+        actionTarget: action?.getAttribute("target") ?? null,
         frames: root()?.querySelectorAll("iframe").length ?? 0,
       };
     },

@@ -161,6 +161,8 @@ type State = {
   card: boolean;
   line: string | null;
   actionShown: boolean;
+  actionHref: string | null;
+  actionTarget: string | null;
   frames: number;
 };
 
@@ -180,7 +182,7 @@ async function until(
 }
 
 test.skipIf(chrome === null || !posix || uid === 0)(
-  "off the tailnet a click opens the card with no action and no frame; once Buddy answers again the next click opens his frame, and once he is lost again the card",
+  "unreached, a click opens the card with the link to his own page in a new tab and no frame; once Buddy answers again the next click opens his frame, and once he is lost again the card (#1382)",
   async () => {
     if (chrome === null) return;
     let reaches = false;
@@ -198,7 +200,8 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         (state) => state.layout !== null,
         15_000,
       );
-      // Buddy's origin does not answer: the card, with the line, no action.
+      // Buddy's origin does not answer: the card, with the line naming both
+      // causes and the link to his own page in a new tab (#1382).
       await browser.evaluate("buddyTest.click(), true");
       const off = await until(
         read,
@@ -206,7 +209,11 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         10_000,
       );
       expect(off.line).toContain("tailnet");
-      expect(off.actionShown).toBe(false);
+      expect(off.actionShown).toBe(true);
+      expect(off.actionHref).toMatch(
+        /^https:\/\/buddy\.[a-z0-9-]+\.lazurio\.io\/$/,
+      );
+      expect(off.actionTarget).toBe("_blank");
       expect(off.frames).toBe(0);
       // Closed, the tailnet turned on: the next click asks again and opens
       // his frame.
@@ -227,7 +234,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         (state) => state.card && state.layout === "panel",
         10_000,
       );
-      expect(lost.actionShown).toBe(false);
+      expect(lost.actionShown).toBe(true);
     } finally {
       await browser.close();
       server.stop(true);
