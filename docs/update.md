@@ -1039,7 +1039,11 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   is shown; it changes no state. `state-invalid` is shown with its path and offers no action. The page
   shows the pill only while an update is available or under way, after a failed
   update and with `state-invalid`; "up to date" and a running check show nothing
-  (Matěj 2026-09-28, as in T3 Code). A run in flight is "downloading" only while
+  (Matěj 2026-09-28, as in T3 Code). On Apps, an available verified version also
+  gets a notice once per version in this browser on this Environment's origin.
+  Update uses the pill's action. Later closes the notice, and the pill stays
+  available. When the browser blocks storage, the pill is the available surface.
+  A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line
   (`… update --version v<version> …`), or kept by the child that runs it. While

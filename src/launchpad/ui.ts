@@ -161,6 +161,7 @@ import {
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
+import { createUpdateNotice } from "./update-notice";
 import type { PillStatus } from "./update-pill";
 import { pillView, pillVisible } from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
@@ -1828,6 +1829,7 @@ const marketplace = createMarketplacePanel({
 // the sheet of a narrow viewport. It shows its first route while it is
 // created; `framed` says it exists.
 let framed = false;
+let drawUpdateNotice: ((route: PageRoute) => void) | undefined;
 const shell = createShell({
   copy: () => copy,
   displayName: (organization) => catalog.displayName(organization),
@@ -1848,6 +1850,7 @@ const shell = createShell({
   // closes the explanation and the page stays.
   guiding: () => guideAttention.playing() !== null,
   onRoute: (route) => {
+    drawUpdateNotice?.(route);
     // The switch marks Apps, the gear Settings (the Organization rail).
     columnHead?.setAttribute(
       "active",
@@ -2555,6 +2558,7 @@ async function readEntry() {
     drawBuddy();
     followBuddyReading();
   }
+  drawUpdateNotice?.(shell.route());
   // Trezor waited for the entry (plan DEV-6668 slice 6): drawn now, whether
   // the entry changed or not.
   drawVaultNav();
@@ -2614,6 +2618,13 @@ showWhenDrawn();
 // The update pill (docs/update.md "Surfaces"): the server derives the state;
 // the browser only shows it and sends the one click back with the version it
 // showed. Hidden where this Launchpad is not an installed one.
+const noticePanel = document.querySelector<HTMLElement>("#update-notice");
+const noticeAction = document.querySelector<HTMLButtonElement>(
+  "#update-notice-action",
+);
+const noticeLater = document.querySelector<HTMLButtonElement>(
+  "#update-notice-later",
+);
 const updateSection = document.querySelector<HTMLElement>("#update");
 const updateText = document.querySelector<HTMLSpanElement>("#update-text");
 const updateNotes = document.querySelector<HTMLAnchorElement>("#update-notes");
@@ -2627,6 +2638,9 @@ const updateStateInvalid = document.querySelector<HTMLParagraphElement>(
   "#update-state-invalid",
 );
 if (
+  !noticePanel ||
+  !noticeAction ||
+  !noticeLater ||
   !updateSection ||
   !updateText ||
   !updateNotes ||
@@ -2637,8 +2651,31 @@ if (
 )
   throw new Error("Missing update UI");
 let updateStatus: PillStatus | null = null;
+let updateNoticeAvailable = false;
 let updateNote: string | null = null;
+const updateNotice = createUpdateNotice({
+  panel: noticePanel,
+  update: noticeAction,
+  later: noticeLater,
+  storage: () => localStorage,
+  apply: (version) => {
+    void applyProductUpdate(version);
+  },
+});
+drawUpdateNotice = (route) => {
+  const actionable = updateStatus?.action === "update";
+  const show =
+    (route.view === "home" || route.view === "organization") &&
+    entryKnown &&
+    updateNoticeAvailable &&
+    !isPublicEnvironment(entry) &&
+    recoveryMode === null &&
+    !updateAction.disabled &&
+    (actionable || updateStatus?.state === "checking");
+  updateNotice.show(show ? (updateStatus?.latest ?? null) : null, actionable);
+};
 function renderUpdate() {
+  drawUpdateNotice?.(shell.route());
   if (!updateStatus || !updateSection) return;
   const view = pillView(updateStatus, copy, Date.now());
   // Only while an update is available (pillVisible). The Folder's refresh
@@ -2680,6 +2717,8 @@ async function refreshUpdate() {
     });
     denied(response);
     if (!response.ok) {
+      updateNoticeAvailable = false;
+      updateNotice.show(null, false);
       const mode = recoveryModeAnswer(
         response.status,
         await response.json().catch(() => null),
@@ -2688,14 +2727,21 @@ async function refreshUpdate() {
       return;
     }
     updateStatus = (await response.json()) as PillStatus;
+    updateNoticeAvailable = true;
     renderUpdate();
   } catch {
     // The next refresh tries again; the pill keeps what it showed.
   }
 }
-updateAction.addEventListener("click", async () => {
-  const version = updateAction.dataset.version;
-  if (!version || updateAction.disabled) return;
+async function applyProductUpdate(version: string) {
+  if (
+    updateAction === null ||
+    updateAction.disabled ||
+    version === "" ||
+    updateStatus?.latest !== version ||
+    (updateStatus.action !== "update" && updateStatus.action !== "retry")
+  )
+    return;
   updateAction.disabled = true;
   updateNote = copy.updateStarted;
   renderUpdate();
@@ -2710,6 +2756,9 @@ updateAction.addEventListener("click", async () => {
     updateAction.disabled = false;
     renderUpdate();
   }
+}
+updateAction.addEventListener("click", () => {
+  void applyProductUpdate(updateAction.dataset.version ?? "");
 });
 // The pill asks every ten seconds, only while the page is shown, and at once
 // when it is shown again.
