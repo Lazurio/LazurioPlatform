@@ -1,11 +1,11 @@
 import type { Text } from "./render";
 
 // `oponentura` (decision F14, proposed addendum of 2026-11-29): before a
-// person decides on a proposed mechanism, a model of another vendor reviews
-// it, looking for the simplest solution and for what can be taken away
-// instead of more machinery, at the request of the Environment's owner of
-// 2026-11-29. The skill's own text went through such a review. The review
-// approves nothing and verifies nothing.
+// person decides on a proposed mechanism, a model of another vendor designs its
+// own way without seeing the author's, the author compares both, and a list of
+// what to delete is a required output (the Environment's owner, 2026-12-02,
+// after a trial of the full council on 2026-11-30). The review approves
+// nothing and verifies nothing.
 
 const t = (cs: string, en: string): Text => ({ cs, en });
 const blank = t("", "");
@@ -17,111 +17,60 @@ export const oponenturaDescription = t(
 
 export const oponentura: readonly Text[] = [
   t(
-    "Autor návrhu svému řešení věří a vidí ho zevnitř. Oponent jiného dodavatele ho nezná a nemá důvod ho bránit, takže najde jednodušší cestu, zbytečnou pojistku i tvrzení bez opory. Tvoje práce je dát mu podklady, ne svůj závěr, a jeho námitky pak poctivě vypořádat.",
-    "The author of a proposal believes in it and sees it from the inside. An opponent of another vendor does not know it and has no reason to defend it, so it finds a simpler way, a needless safeguard and a claim without support. Your job is to give it the material, not your conclusion, and then to settle its objections honestly.",
+    "Autor vidí svůj návrh zevnitř a snadno se ukotví na prvním nápadu. Proto oponent jiného dodavatele navrhne vlastní cestu dřív, než uvidí tu tvou, a ty pak obě porovnáš.",
+    "The author sees a proposal from the inside and easily anchors on the first idea. So an opponent of another vendor designs its own way before it sees yours, and then you compare both.",
   ),
   blank,
   t("## Zadej oponenturu", "## Commission the review"),
   t(
-    "1. **Vyber model jiného dodavatele** a zadej mu práci jako nového agenta bez historie tvého vlákna: v T3 Code `delegate_task` s jiným providerem a rolí `review`, jinde podagentem tvého harnessu s modelem jiného dodavatele. Použij předplatné, které Prostředí má; placené API jen se souhlasem uživatele. Žádný nový nástroj ani registr nezakládej.",
-    "1. **Pick a model of another vendor** and give it the work as a new agent without your thread's history: in T3 Code `delegate_task` with another provider and the role `review`, elsewhere a subagent of your harness on another vendor's model. Use the subscription the Environment has; a paid API only with the user's consent. Create no new tool or registry.",
-  ),
-  t("2. **Pošli mu podklady:**", "2. **Send it the material:**"),
-  t(
-    "   - zadání člověka doslova, ne jeho výklad;",
-    "   - the person's request verbatim, not your reading of it;",
+    "1. **Nejdřív si zapiš vlastní náčrt** a předpoklad, na kterém stojí. Do porovnání ho neměň.",
+    "1. **First write down your own sketch** and the assumption it rests on. Do not change it until the comparison.",
   ),
   t(
-    "   - přesný commit, na kterém kód posuzuje (sám předem stáhni `origin/main` a uveď jeho hash), a cesty ke kódu a k podkladům, nepřevyprávěné; oponent je čte jen čtením (`git show <commit>:<cesta>`, `git grep <vzor> <commit>`);",
-    "   - the exact commit the code is reviewed at (fetch `origin/main` yourself beforehand and give its hash), and paths to the code and the documents, not retold; the opponent only reads them (`git show <commit>:<path>`, `git grep <pattern> <commit>`);",
+    "2. **Zadej práci modelu jiného dodavatele** jako novému agentovi bez historie vlákna: v T3 Code `delegate_task` s jiným providerem a rolí `review`, jinde podagentem harnessu. Použij předplatné Prostředí; placené API jen se souhlasem uživatele.",
+    "2. **Give the work to a model of another vendor** as a new agent without your thread's history: in T3 Code `delegate_task` with another provider and the role `review`, elsewhere a subagent of your harness. Use the Environment's subscription; a paid API only with the user's consent.",
   ),
   t(
-    "   - popis toho, jak návrh funguje.",
-    "   - a description of how the proposal works.",
+    "3. **Pošli mu** zadání člověka doslova, dnešní stav a doložená omezení, přesný commit (předem stáhni `origin/main`) a cesty ke kódu a podkladům. **Nepošli** svůj náčrt, doporučení, obhajobu, odhady ani historii vlákna.",
+    "3. **Send it** the person's request verbatim, today's state and the documented constraints, the exact commit (fetch `origin/main` beforehand) and paths to the code and the documents. **Do not send** your sketch, recommendation, defence, estimates or the thread's history.",
   ),
   t(
-    "3. **Nepošli mu** svoje doporučení, obhajobu, odhady cen ani historii vlákna. Oponent, který zná tvůj závěr, ho spíš potvrdí.",
-    "3. **Do not send it** your recommendation, its defence, your cost estimates or the thread's history. An opponent that knows your conclusion tends to confirm it.",
+    "4. **Vždy uveď:** jen čti soubory a git na daném commitu (`git show <commit>:<cesta>`, `git grep <vzor> <commit>`), nic neměň ani nespouštěj, nevstupuj do Prostředí, nic nezveřejňuj a jména zákazníků nepřebírej.",
+    "4. **Always state:** read only files and git at the given commit (`git show <commit>:<path>`, `git grep <pattern> <commit>`), change and run nothing, enter no Environment, publish nothing and carry no customers' names over.",
   ),
   t(
-    "4. **V zadání vždy výslovně uveď:** nic neměň, nespouštěj nic kromě čtení souborů a gitu na daném commitu, nevstupuj do Prostředí a nic nezveřejňuj; jména zákazníků z podkladů nepřebírej.",
-    "4. **Always state in the request:** change nothing, run nothing but reading files and git at the given commit, enter no Environment and publish nothing; do not carry customers' names over from the material.",
-  ),
-  t(
-    "5. **Ptej se pochybností,** ne otázkou na ano nebo ne:",
-    "5. **Ask with doubt,** not with a yes-or-no question:",
-  ),
-  t(
-    "   1. Jaké nejjednodušší řešení splní totéž?",
-    "   1. What is the simplest solution that achieves the same?",
-  ),
-  t(
-    "   2. Co se dá ubrat místo přidat?",
-    "   2. What can be taken away instead of added?",
-  ),
-  t(
-    "   3. Které pojistky jsou nutné a které navíc?",
-    "   3. Which safeguards are necessary and which are extra?",
-  ),
-  t(
-    "   4. Co zůstane po pádu v půlce a jak bezpečně pokračovat?",
-    "   4. What is left after a failure halfway, and how does it continue safely?",
-  ),
-  t(
-    "   5. Která tvrzení nemají oporu ve zdroji?",
-    "   5. Which claims have no support in the source?",
-  ),
-  t(
-    "6. **Chtěj odpověď v tomto tvaru:**",
-    "6. **Ask for the answer in this shape:**",
-  ),
-  t(
-    "   - doporučení ve 3–5 větách;",
-    "   - a recommendation in 3–5 sentences;",
-  ),
-  t(
-    "   - varianty, u každé co mění, cena, riziko a **co po ní zůstane v kódu**;",
-    "   - the variants, each with what it changes, its cost, its risk and **what it leaves in the code**;",
-  ),
-  t(
-    "   - u každého tvrzení, které jde zpochybnit, zdroj (soubor, řádky, commit), odděleně co ví a co odhaduje;",
-    "   - for every claim that can be questioned, its source (file, lines, commit), keeping what it knows apart from what it estimates;",
-  ),
-  t(
-    "   - „nevím“ je platná odpověď.",
-    "   - “I do not know” is a valid answer.",
+    "5. **Chtěj vlastní cestu** a k ní možnosti „nechat, jak je, nebo použít, co už je“ a „jen odebírat“; co po každé zůstane v kódu a po pádu v půlce; **seznam mazání**: soubor nebo oddíl, proč existuje a doklad, že ho nic nepoužívá. U sporných tvrzení soubor, řádky a commit, odhady a „nevím“ zvlášť.",
+    "5. **Ask for its own way**, and beside it the options “leave it as it is or use what exists” and “only take away”; what each leaves in the code and after a failure halfway; **a deletion list**: file or section, why it exists and evidence that nothing uses it. For disputable claims the file, lines and commit, with estimates and “I do not know” kept apart.",
   ),
   blank,
-  t("## Připrav návrh k rozhodnutí", "## Prepare the proposal for a decision"),
+  t("## Porovnej a předlož", "## Compare and put it forward"),
   t(
-    "- **Námitky oponenta ověř ve zdroji sám**, aspoň ty, které ovlivňují volbu. Potvrzenou chybu oprav, i ve starším podkladu.",
-    "- **Check the opponent's objections in the source yourself**, at least those that change the choice. Fix a confirmed error, in an older document too.",
+    "- **Polož oběma cestám stejné otázky:** nejjednodušší řešení, co ubrat místo přidat, které pojistky jsou nutné, co po pádu v půlce, co nemá oporu ve zdroji. Ukaž, kde se doplňují, kde si odporují a který doložený předpoklad mění volbu.",
+    "- **Ask both ways the same questions:** the simplest solution, what to take away instead of add, which safeguards are necessary, what is left after a failure halfway, what has no support in the source. Show where they complement each other, where they contradict and which documented assumption changes the choice.",
   ),
   t(
-    "- **Člověku předlož:** doporučení; varianty včetně nejjednodušší; u každé námitky, co jsi vzal a proč jsi zbytek odmítl; co z dnešního stavu odpadne; cenu (kola práce, migrace, nevratné kroky); co se neví a kdo to ví; odkaz na oponenturu. Musí jít rozhodnout bez čtení oponentury.",
-    "- **Put to the person:** the recommendation; the variants, the simplest among them; for each objection, what you took and why you refused the rest; what of today's state goes away; the cost (rounds of work, migrations, irreversible steps); what is not known and who knows it; a link to the review. It must be possible to decide without reading the review.",
+    "- **Ověř ve zdroji** námitky, které mění volbu, a každého kandidáta na smazání. Názor měň jen na doložený důkaz, ne podle počtu hlasů.",
+    "- **Check in the source** the objections that change the choice and every deletion candidate. Change your view only on documented evidence, never by the number of votes.",
   ),
   t(
-    "- **Oponentura není ověření.** Zkouška na zkušební osobě nebo živý doklad je samostatný krok.",
-    "- **The review is no verification.** A trial on a test persona or live evidence is a separate step.",
+    "- **Druhé volání** jen pro pojmenovaný, ověřitelný spor s velkým dopadem: oponent dostane sporný bod a dotčené části obou cest.",
+    "- **A second call** only for a named, checkable dispute with a large impact: the opponent gets the disputed point and the parts of both ways it touches.",
   ),
   t(
-    "- **Podklady se jmény zákazníků** nepatří do veřejného repozitáře.",
-    "- **Material with customers' names** does not belong in a public repository.",
-  ),
-  blank,
-  t("## Kdy hotovo", "## When it is done"),
-  t(
-    "- Návrh předlož až po oponentuře a po vypořádání každé námitky: zapracované, nebo věcně odmítnuté.",
-    "- Put the proposal forward only after the review and after every objection is settled: taken in, or refused with a reason.",
+    "- **Člověku předlož tabulku, ne hlasování.** Vždy v ní ukaž celou cestu oponenta i svůj zapečetěný náčrt, ne jen vítěze. K tomu varianty včetně „nedělat nic“ a nejjednodušší, u každé co přidá, co ubere, co po ní zůstane v kódu, cenu (kola práce, migrace, nevratné kroky) a co se neví; které námitky jsi vzal a proč ostatní ne; odkaz na oponenturu. Musí jít rozhodnout bez čtení oponentury.",
+    "- **Put a table to the person, not a vote.** Always show in it the opponent's whole way and your sealed sketch, not only the winner. Beside them the variants, “do nothing” and the simplest among them, each with what it adds, what it takes away, what it leaves in the code, its cost (rounds of work, migrations, irreversible steps) and what is not known; which objections you took and why not the rest; a link to the review. It must be possible to decide without reading the review.",
   ),
   t(
-    "- **Když model jiného dodavatele není dostupný**, řekni uživateli, co chybí, a nech návrh rozpracovaný.",
+    "- **Ověřený seznam mazání** zapiš jako issue do repozitáře, kterému kód patří; oponentura sama nic nemaže.",
+    "- **Write the checked deletion list** as an issue in the repository that owns the code; the review itself deletes nothing.",
+  ),
+  t(
+    "- **Když model jiného dodavatele chybí**, řekni uživateli, co chybí, a nech návrh rozpracovaný.",
     "- **When no model of another vendor is available**, tell the user what is missing and leave the proposal in progress.",
   ),
   blank,
   t(
-    "Oponentura nic neschvaluje. Posudek pull requestu, review kódu a pravidla Publikace platí dál.",
-    "The review approves nothing. The review of a pull request, code review and the Publication rules still apply.",
+    "Oponentura není ověření ani schválení: zkouška na zkušební osobě, posudek pull requestu a pravidla Publikace platí dál. Podklady se jmény zákazníků nepatří do veřejného repozitáře.",
+    "The review is neither verification nor approval: a trial on a test persona, the review of a pull request and the Publication rules still apply. Material with customers' names does not belong in a public repository.",
   ),
 ];
