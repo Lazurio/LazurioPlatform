@@ -1,4 +1,8 @@
-import { tourPlacement, tourWidth } from "../shell/guide-placement";
+import {
+  type TourBox,
+  tourPlacement,
+  tourWidth,
+} from "../shell/guide-placement";
 import {
   finishedTourProgress,
   firstProgress,
@@ -151,22 +155,44 @@ export function createTour(
     height: document.documentElement.clientHeight,
   });
 
-  // Where the ringed element is now, null when it is not on screen.
-  function rect(name: TourTarget): DOMRect | null {
+  // Where the page's own head ends above the element: the sticky head of
+  // the page (`.topbar`, "Nastavení / Začínáme") stays on top while the page
+  // scrolls under it, so whatever slides under it is out of sight there.
+  function headBottom(found: Element, box: DOMRect): number {
+    let bottom = 0;
+    for (const head of document.querySelectorAll<HTMLElement>(".topbar")) {
+      if (head.contains(found)) continue;
+      const at = head.getBoundingClientRect();
+      if (at.height === 0 || at.right <= box.left || at.left >= box.right)
+        continue;
+      bottom = Math.max(bottom, at.bottom);
+    }
+    return bottom;
+  }
+
+  // Where the ringed element is now, only its part that shows: below the
+  // page's head (2026-12-02: a card scrolled under "Nastavení / Začínáme"
+  // kept its ring and the bubble over the head). Null when none of it is
+  // on screen.
+  function rect(name: TourTarget): TourBox | null {
     const found = element(name);
     if (found === null) return null;
     const box = found.getBoundingClientRect();
     const area = visible();
+    // The ring stands 5 px off the element: a cut part starts that far
+    // under the head, so the ring's edge meets the head and never crosses it.
+    const head = headBottom(found, box);
+    const top = Math.max(box.top, head > 0 ? head + 5 : 0);
     if (
       box.width === 0 ||
       box.height === 0 ||
       box.right <= 0 ||
-      box.bottom <= 0 ||
+      box.bottom <= top ||
       box.left >= area.width ||
-      box.top >= area.height
+      top >= area.height
     )
       return null;
-    return box;
+    return { left: box.left, top, right: box.right, bottom: box.bottom };
   }
 
   // One rule for every stop (tour-placement.ts): beside the element when
@@ -188,8 +214,8 @@ export function createTour(
       Object.assign(ring.style, {
         left: `${box.left - 5}px`,
         top: `${box.top - 5}px`,
-        width: `${box.width + 10}px`,
-        height: `${box.height + 10}px`,
+        width: `${box.right - box.left + 10}px`,
+        height: `${box.bottom - box.top + 10}px`,
       });
     if (at.side === null) delete bubble.dataset.side;
     else bubble.dataset.side = at.side;
