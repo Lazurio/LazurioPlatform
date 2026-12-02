@@ -409,6 +409,19 @@ external origin and throws when a variable is missing, after which the App exits
 development servers. The start test that `lazurio module create` writes checks
 the exit code and the message (`src/modules/templates/_bun/app/v1/tests/start.test.ts.tmpl`).
 
+On an Application host an application built with `@lazurio/module-kit` 0.9.0 or
+later gets no host and port: `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` names the
+unix socket it listens on, which only its own account and root reach, and only
+the gateway connects to it (Standard for production Applications, decided by
+the Owner on 2026-12-01; HumanAndMachine-ai/Machines,
+`docs/production-applications.md`, "Sockets"). `endpoint("app")` returns the
+socket there and host and port elsewhere, and `serveOptions("app")` is what
+`Bun.serve` needs for either; `listener("app")` throws `listener-socket` where
+only a socket is named. A server of its own therefore listens through
+`serveOptions`, as the templates do from the stack profiles' release 2027.05;
+the App never removes a file at the socket's path, which the Application host
+manages.
+
 ### Health, stop and logs
 
 - **Health.** The listener's HTTP health path answers 200 once the App really
@@ -1173,7 +1186,7 @@ of [0171](decision-register.md#0171--lazurio-module-standard); plan LZD-0037).
 
 **Status.** The registry, both transports and the test helpers are in
 `@lazurio/module-kit/tools`, `/tools/testing` and `/webmcp` of module-kit
-v0.4.0 and later; the stack profiles pin v0.7.0 from release 2027.04. The Application host's gateway admits `/mcp` today (Machines
+v0.4.0 and later; the stack profiles pin v0.9.0 from release 2027.05. The Application host's gateway admits `/mcp` today (Machines
 v0.12.244 and later states the scope, below). Apps offers an Application's MCP server where the account says it has one
 and Apps' probe finds its host admitting MCP sign-in: its tile's menu
 "Připojit k agentům" opens Integrations → Custom filled in, and the person

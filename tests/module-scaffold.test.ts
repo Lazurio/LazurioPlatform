@@ -150,17 +150,23 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // 2027.04, and vite-react registers viteDevFramePlugin; before it they were
 // 232b011f… (vite-react), 23417bec… (astro), 07fa36e6… (astro-starlight),
 // 0db66850… (bun-service) and 446af188… (python-uv).
+// Since the stack profiles' release 2027.05 (module-kit v0.9.0, the unix
+// socket of an Application host) every stack with an app pins v0.9.0, every
+// Bun stack names 2027.05, and the servers of bun-service, vite-react --data
+// and python-uv listen through endpoint and serveOptions; before it they were
+// 23f90f7e… (vite-react), 4cc04fba… (astro), 31d558bf… (astro-starlight),
+// 31f3b466… (bun-service) and 69047960… (python-uv).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:23f90f7e16da4fdd63e9dde53916d8ca83d74db93afffe1253cffcd9e9dc6ef2",
+    "sha256:b40514671f0e891fe63cc3fd1ed9586cf090fd216dac322b3039ddaa03a211a7",
   astro:
-    "sha256:4cc04fbaaea4fc2e3d1201d0159477f6548aa21ddfc4219668c2fa4138b66d32",
+    "sha256:c29662adf223a71719e9750ea042c0d9f732647d2070de773a532e7d9627288f",
   "astro-starlight":
-    "sha256:31d558bfe1c465fe21496cb0340eca0787b1633005e5c5919487c8ae38101c40",
+    "sha256:c6181a88ae141e4b299834236086585deb0f2d4662bb335773f1dd01d06f4e1f",
   "bun-service":
-    "sha256:31f3b4667b97736ca523c2ca50ebe971b1c5c48374f1eb75331f082a8dfba02c",
+    "sha256:216e29197ca419f2986374cdec69b84124c2eea513dc352217a5b8284fe3e7fe",
   "python-uv":
-    "sha256:69047960ec4603d98e20ce95efb4528114f440b1fd4cb55c9c5ca49f899d658f",
+    "sha256:3e1ab75f487be2bf9662483d0f6aae65ee07c10fcb9a7520eed6042febc1b809",
   none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
 };
 
@@ -173,7 +179,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:3e4d1782a74a7c8ff5832f75580603185cea01b2b40603f8b5e91d593057fa57",
+      "sha256:f14a2eb040cfe8d4fc3f0dd0b27dc6170c0aed7da7ba9f423479a72afa6a7064",
     );
   });
 
