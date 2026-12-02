@@ -2210,6 +2210,33 @@ test("coming back while his window says he did not load asks again, and a yes op
   expect(asked).toHaveLength(3);
 });
 
+// Review of #1383: the person comes back and closes his window before the
+// fresh probe answers; the answer, yes or no, opens nothing.
+test("closing his window before the return's probe answers keeps it closed, whatever the answer", () => {
+  for (const answer of [true, false]) {
+    const asked: number[] = [];
+    const { bubble, last } = fakeBubble({
+      probe: (probe) => asked.push(probe),
+    });
+    bubble.update();
+    bubble.toggle();
+    bubble.reachability(false, asked.at(-1));
+    expect(last()?.meeting?.step).toBe("unreached");
+    bubble.returned();
+    expect(asked).toHaveLength(2);
+    bubble.toggle(); // closes before the answer
+    expect(last()?.layout).toBe("closed");
+    bubble.reachability(answer, asked.at(-1));
+    expect(last()?.layout).toBe("closed");
+    expect(last()?.frame ?? null).toBeNull();
+    // The next click asks afresh and opens as usual.
+    bubble.toggle();
+    expect(asked).toHaveLength(3);
+    bubble.reachability(true, asked.at(-1));
+    expect(last()?.frame).not.toBeNull();
+  }
+});
+
 test("the card's missing action is hidden by the stylesheet too", () => {
   expect(buddyBubbleCss).toContain(".meet-action[hidden] { display: none; }");
 });

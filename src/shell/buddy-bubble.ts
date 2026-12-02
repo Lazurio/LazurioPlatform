@@ -252,6 +252,10 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   // another origin's or the picture's own load.
   let probes = 0;
   let waiting = 0;
+  // The probe a return to the page asked for while his window said he did
+  // not load (0: none). Closing that window drops it, so its late answer
+  // opens nothing (review of #1383).
+  let returning = 0;
   const unreached = () => meeting === null && reachable === false;
   // The explanation the frame asked for while it plays, and the size its
   // window returns to.
@@ -404,6 +408,10 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   }
 
   function show(next: BuddyLayout, focus: "launcher" | "frame" | null): void {
+    if (next === "closed" && returning !== 0) {
+      if (waiting === returning) waiting = 0;
+      returning = 0;
+    }
     layout = next;
     draw();
     if (focus !== null) seams.focus(focus);
@@ -424,6 +432,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     origin = next;
     reachable = null;
     waiting = 0;
+    returning = 0;
     frame = null;
     layout = "closed";
     asked = null;
@@ -632,6 +641,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (waiting !== 0) {
         if (probe !== waiting) return;
         waiting = 0;
+        returning = 0;
         reachable = ok;
         openWindow();
         return;
@@ -651,6 +661,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (origin === null || !unreached() || layout === "closed") return;
       if (waiting !== 0) return;
       requestOpen();
+      returning = waiting;
     },
     /** What is drawn now. */
     model,
