@@ -116,20 +116,22 @@ const bubbleCss = `
 .launcher[data-spot]::after { position: absolute; inset: -8px; box-sizing: border-box; border: 2px solid var(--lz-blue-500); border-radius: 50%; content: ""; pointer-events: none; animation: buddy-ring 1.6s ease-out 0.3s infinite; }
 @keyframes buddy-ring { from { opacity: 0.9; transform: scale(0.9); } to { opacity: 0; transform: scale(1.3); } }
 @keyframes buddy-hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-5px); } }
-.window { position: fixed; inset: auto var(--buddy-x) calc(var(--buddy-y) + ${above}px) auto; z-index: ${buddyLayer}; box-sizing: border-box; width: min(${buddyPanelSize.width}px, calc(100vw - 2 * var(--buddy-x))); height: min(${buddyPanelSize.height}px, calc(100dvh - var(--buddy-y) - ${above + 16}px)); max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-md); background: var(--shell-raised); color: var(--shell-ink); box-shadow: var(--lz-shadow-float); }
+.window { position: fixed; inset: auto var(--buddy-x) calc(var(--buddy-y) + ${above}px) auto; z-index: ${buddyLayer}; box-sizing: border-box; width: min(${buddyPanelSize.width}px, calc(100vw - 2 * var(--buddy-x))); height: min(${buddyPanelSize.height}px, calc(100dvh - var(--buddy-y) - ${above + 16}px)); max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-lg); background: var(--shell-raised); color: var(--shell-ink); box-shadow: var(--lz-shadow-float); }
 .window:modal { inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .window iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .window[data-meeting="shown"] iframe { display: none; }
-.meet { display: flex; height: 100%; box-sizing: border-box; flex-direction: column; }
+.meet { display: flex; height: 100%; box-sizing: border-box; flex-direction: column; background: linear-gradient(to bottom, var(--shell-raised) 60%, color-mix(in srgb, var(--lz-accent) 9%, var(--shell-raised))); }
 .meet[hidden] { display: none; }
-.meet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--shell-line); font-size: 14px; }
+.meet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: 14px; }
 .meet-close { display: grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 0; border-radius: var(--lz-radius-sm); background: transparent; color: var(--shell-ink-muted); cursor: pointer; }
 .meet-close:hover { background: var(--shell-hover); color: var(--shell-ink); }
-.meet-talk { display: grid; justify-items: start; gap: 8px; padding: 18px 16px 12px; overflow: auto; }
+.meet-talk { display: grid; flex: 1; min-height: 0; align-content: safe center; justify-items: center; gap: 8px; padding: 18px 16px 12px; overflow: auto; overscroll-behavior: contain; text-align: center; }
 .meet-face { justify-self: center; width: 48px; height: 52px; margin-bottom: 6px; object-fit: contain; image-rendering: pixelated; }
-.meet-line { max-width: 85%; margin: 0; padding: 9px 12px; border: 1px solid var(--shell-line); border-radius: 12px 12px 12px 4px; background: var(--shell-raised); color: var(--shell-ink); font-size: 14px; line-height: 1.45; }
-.meet-action { display: flex; min-height: 36px; margin: auto 12px 12px; padding: 0 14px; align-items: center; justify-content: center; border-radius: var(--lz-radius-sm); background: var(--lz-accent-button); color: var(--lz-on-accent); font-size: 14px; font-weight: var(--lz-weight-akce); text-decoration: none; }
-.meet-action:hover { background: var(--lz-accent-button-hover); }
+.meet-line { max-width: 32ch; margin: 0; color: var(--shell-ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.meet-hello { font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: var(--lz-size-title); font-weight: var(--lz-weight-title); }
+.meet-action { display: flex; min-height: 36px; margin: 0 12px 12px; flex: none; padding: 0 14px; align-items: center; justify-content: center; border-radius: var(--lz-radius-pill); background: var(--lz-accent-button); color: var(--lz-on-accent); font-size: 14px; font-weight: var(--lz-weight-akce); text-decoration: none; touch-action: manipulation; }
+@media (hover: hover) and (pointer: fine) { .meet-action:hover { background: var(--lz-accent-button-hover); } }
+@media (pointer: coarse) { .meet-action { min-height: 44px; } }
 /* Off the tailnet his window has no action: the attribute hides it, which display flex above would not. */
 .meet-action[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .launcher::before, .figure, .launcher[data-drag] .figure { transition: none; } .launcher:hover .figure, .launcher[data-drag] .figure { transform: none; } .launcher img, .figure[data-landed], .launcher[data-calling] .figure, .figure[data-sway], .launcher[data-spot], .launcher[data-spot]::after { animation: none; } }
