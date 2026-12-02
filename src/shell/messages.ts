@@ -126,7 +126,11 @@ export type ShellCopy = Readonly<{
   buddySignIn: string;
   buddyMeet: string;
   buddyClose: string;
-  buddyOffTailnet: string;
+  /** Buddy did not load here: no session at his origin, or no tailnet;
+   * the page cannot tell which (#1382). */
+  buddyUnreached: string;
+  /** The one step from there: his own page, where his gateway signs in. */
+  buddyOpen: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -210,7 +214,9 @@ const en: ShellCopy = {
   buddySignIn: "Sign Buddy in",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
-  buddyOffTailnet: "Turn on your tailnet to reach Buddy.",
+  buddyUnreached:
+    "Buddy did not load here. You may not be signed in to Buddy, or your tailnet may be off.",
+  buddyOpen: "Open Buddy",
 };
 
 const cs: ShellCopy = {
@@ -284,7 +290,9 @@ const cs: ShellCopy = {
   buddySignIn: "Přihlásit Buddyho",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
-  buddyOffTailnet: "Zapněte si tailnet, abyste měli přístup k Buddymu.",
+  buddyUnreached:
+    "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
+  buddyOpen: "Otevřít Buddyho",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

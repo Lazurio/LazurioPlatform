@@ -1773,6 +1773,7 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
     line: "Abych vám mohl odpovídat, přihlaste mě k\u00a0ChatGPT.",
     action: "Přihlásit Buddyho",
     href: meetHref,
+    newTab: false,
     close: "Zavřít",
   });
   // His window: the panel, whatever size the tab remembers, and no frame.
@@ -2031,10 +2032,11 @@ test("the launcher's menu stands beside the launcher where it is, moved or not, 
 });
 
 // Root decision 0210, addendum of 2026-11-25: Buddy's figure stands on every
-// page of a person who has him; where the page does not reach his origin (his
-// picture failed or did not come within the bound), his window says to turn
-// on the tailnet, makes no frame and tells no frame it is shown.
-test("off the tailnet: the launcher stays, his window says so with no action and no frame; reached again, the frame opens", () => {
+// page of a person who has him. Where his picture failed or did not come
+// within the bound, the page cannot tell no session at his origin from no
+// tailnet (#1382): his window says both, makes no frame, tells no frame it is
+// shown, and offers his own page in a new tab, where his gateway signs in.
+test("not reached: the launcher stays, his window names both causes and offers his own page in a new tab; reached again, the frame opens", () => {
   const { bubble, last, page } = fakeBubble();
   page.shell = { ...page.shell, locale: "cs" };
   bubble.update();
@@ -2047,11 +2049,12 @@ test("off the tailnet: the launcher stays, his window says so with no action and
   expect(off?.layout).toBe("panel");
   expect(off?.frame).toBeNull();
   expect(off?.meeting).toEqual({
-    step: "off-tailnet",
+    step: "unreached",
     hello: expect.any(String),
-    line: "Zapněte si tailnet, abyste měli přístup k Buddymu.",
-    action: "",
-    href: "",
+    line: "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
+    action: "Otevřít Buddyho",
+    href: `${page.origin}/`,
+    newTab: true,
     close: "Zavřít",
   });
   // Reached: the open window closes, and the next click opens the frame.
@@ -2063,7 +2066,7 @@ test("off the tailnet: the launcher stays, his window says so with no action and
   expect(last()?.meeting).toBeNull();
 });
 
-test("not known yet is not off the tailnet, and another origin starts unknown again", () => {
+test("not known yet is not unreached, and another origin starts unknown again", () => {
   const { bubble, last, page } = fakeBubble();
   bubble.update();
   bubble.toggle();
@@ -2098,7 +2101,7 @@ test("a click before the answer opens nothing; its answer opens the frame or the
   reachedNot.bubble.toggle();
   reachedNot.bubble.reachability(false, asked.at(-1));
   expect(reachedNot.last()?.frame ?? null).toBeNull();
-  expect(reachedNot.last()?.meeting?.step).toBe("off-tailnet");
+  expect(reachedNot.last()?.meeting?.step).toBe("unreached");
   expect(reachedNot.last()?.layout).toBe("panel");
 });
 
@@ -2114,7 +2117,7 @@ test("every open asks afresh: a tailnet turned on or lost right after an answer 
   bubble.toggle();
   expect(asked).toHaveLength(2);
   bubble.reachability(false, asked.at(-1));
-  expect(last()?.meeting?.step).toBe("off-tailnet");
+  expect(last()?.meeting?.step).toBe("unreached");
   bubble.toggle(); // closes
   // Turned on again: the next open asks again and opens his frame.
   bubble.toggle();
@@ -2138,7 +2141,7 @@ test("only the answer to this open's probe opens the window: not the picture's l
   expect(last()?.frame ?? null).toBeNull();
   // The probe's no wins.
   bubble.reachability(false, first);
-  expect(last()?.meeting?.step).toBe("off-tailnet");
+  expect(last()?.meeting?.step).toBe("unreached");
   bubble.toggle(); // closes
   // A later open; the earlier probe's late yes changes nothing.
   bubble.toggle();
@@ -2147,7 +2150,7 @@ test("only the answer to this open's probe opens the window: not the picture's l
   bubble.reachability(true, first);
   expect(last()?.layout).toBe("closed");
   bubble.reachability(false, second);
-  expect(last()?.meeting?.step).toBe("off-tailnet");
+  expect(last()?.meeting?.step).toBe("unreached");
   bubble.toggle(); // closes
   // Another origin: the earlier origin's probe answers nothing.
   bubble.toggle();
@@ -2170,8 +2173,68 @@ test("the page's own open (a notice, the end of the meeting) passes the same gat
   expect(bubble.open()).toBe(true);
   expect(asked).toHaveLength(1);
   bubble.reachability(false, asked[0]);
-  expect(last()?.meeting?.step).toBe("off-tailnet");
+  expect(last()?.meeting?.step).toBe("unreached");
   expect(last()?.frame ?? null).toBeNull();
+});
+
+// #1382: the person comes back from Buddy's own page, where they signed in.
+// While his window says he did not load, coming back asks afresh, and a yes
+// opens his frame without a reload; a closed window or a shown frame asks
+// nothing.
+test("coming back while his window says he did not load asks again, and a yes opens his frame", () => {
+  const asked: number[] = [];
+  const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
+  bubble.update();
+  // Nothing open: coming back asks nothing.
+  bubble.returned();
+  expect(asked).toHaveLength(0);
+  bubble.toggle();
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.meeting?.step).toBe("unreached");
+  expect(asked).toHaveLength(1);
+  // Back from his page: a fresh probe; its no keeps the card.
+  bubble.returned();
+  expect(asked).toHaveLength(2);
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.meeting?.step).toBe("unreached");
+  expect(last()?.layout).toBe("panel");
+  // Signed in there: back again, the probe's yes opens the frame.
+  bubble.returned();
+  expect(asked).toHaveLength(3);
+  bubble.reachability(true, asked.at(-1));
+  expect(last()?.meeting).toBeNull();
+  expect(last()?.frame).not.toBeNull();
+  expect(last()?.layout).not.toBe("closed");
+  // His frame shows: coming back asks nothing more.
+  bubble.returned();
+  expect(asked).toHaveLength(3);
+});
+
+// Review of #1383: the person comes back and closes his window before the
+// fresh probe answers; the answer, yes or no, opens nothing.
+test("closing his window before the return's probe answers keeps it closed, whatever the answer", () => {
+  for (const answer of [true, false]) {
+    const asked: number[] = [];
+    const { bubble, last } = fakeBubble({
+      probe: (probe) => asked.push(probe),
+    });
+    bubble.update();
+    bubble.toggle();
+    bubble.reachability(false, asked.at(-1));
+    expect(last()?.meeting?.step).toBe("unreached");
+    bubble.returned();
+    expect(asked).toHaveLength(2);
+    bubble.toggle(); // closes before the answer
+    expect(last()?.layout).toBe("closed");
+    bubble.reachability(answer, asked.at(-1));
+    expect(last()?.layout).toBe("closed");
+    expect(last()?.frame ?? null).toBeNull();
+    // The next click asks afresh and opens as usual.
+    bubble.toggle();
+    expect(asked).toHaveLength(3);
+    bubble.reachability(true, asked.at(-1));
+    expect(last()?.frame).not.toBeNull();
+  }
 });
 
 test("the card's missing action is hidden by the stylesheet too", () => {

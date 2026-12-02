@@ -130,13 +130,17 @@ export function buddyMeeting(
  * action leading to `href`, and the window's close button, in the page's
  * language. */
 export type BuddyMeetingModel = Readonly<{
-  /** `off-tailnet`: the page does not reach Buddy's origin (root decision
-   * 0210, addendum of 2026-11-25); his window says so, with no action. */
-  step: BuddyMeeting["step"] | "off-tailnet";
+  /** `unreached`: his picture did not load here, for no session at his
+   * origin or no tailnet, which the page cannot tell apart (#1382); his
+   * window says both and offers his own page in a new tab, where his
+   * gateway shows him or its sign-in. */
+  step: BuddyMeeting["step"] | "unreached";
   hello: string;
   line: string;
   action: string;
   href: string;
+  /** Whether the action opens a new tab, so that this page stays. */
+  newTab: boolean;
   close: string;
 }>;
 
@@ -248,7 +252,11 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   // another origin's or the picture's own load.
   let probes = 0;
   let waiting = 0;
-  const offTailnet = () => meeting === null && reachable === false;
+  // The probe a return to the page asked for while his window said he did
+  // not load (0: none). Closing that window drops it, so its late answer
+  // opens nothing (review of #1383).
+  let returning = 0;
+  const unreached = () => meeting === null && reachable === false;
   // The explanation the frame asked for while it plays, and the size its
   // window returns to.
   let asked: Readonly<{ explainer: string; restore: BuddyLayout }> | null =
@@ -305,15 +313,16 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
         spot,
       }),
       frame,
-      meeting: offTailnet()
+      meeting: unreached()
         ? (() => {
             const words = shellMessages(pageLang());
             return Object.freeze({
-              step: "off-tailnet" as const,
+              step: "unreached" as const,
               hello: keepTogether(words.buddyHello),
-              line: keepTogether(words.buddyOffTailnet),
-              action: "",
-              href: "",
+              line: keepTogether(words.buddyUnreached),
+              action: words.buddyOpen,
+              href: buddyFrameSource(origin) ?? "",
+              newTab: true,
               close: words.buddyClose,
             });
           })()
@@ -330,6 +339,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
               action:
                 meeting.step === "sign-in" ? copy.buddySignIn : copy.buddyMeet,
               href: meeting.href,
+              newTab: false,
               close: copy.buddyClose,
             }),
       layout,
@@ -363,7 +373,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
    * a frame; after it the frame, made the first time, in the remembered
    * size. */
   function openWindow(): void {
-    if (meeting !== null || offTailnet()) {
+    if (meeting !== null || unreached()) {
       show("panel", "frame");
       return;
     }
@@ -398,6 +408,10 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   }
 
   function show(next: BuddyLayout, focus: "launcher" | "frame" | null): void {
+    if (next === "closed" && returning !== 0) {
+      if (waiting === returning) waiting = 0;
+      returning = 0;
+    }
     layout = next;
     draw();
     if (focus !== null) seams.focus(focus);
@@ -418,6 +432,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     origin = next;
     reachable = null;
     waiting = 0;
+    returning = 0;
     frame = null;
     layout = "closed";
     asked = null;
@@ -616,9 +631,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       draw();
     },
     /** Whether this page reaches Buddy's origin, as the view learned it
-     * from his picture. Where it does not, his window says to turn on the
-     * tailnet instead of loading the frame; a window open as it changes
-     * closes, as at the meeting. */
+     * from his picture. Where it does not, his window says why it may not
+     * and offers his own page instead of loading the frame (#1382); a window
+     * open as it changes closes, as at the meeting. */
     reachability(ok: boolean, probe?: number): void {
       if (origin === null) return;
       // An open waits for its own probe: any other answer (an earlier
@@ -626,16 +641,27 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (waiting !== 0) {
         if (probe !== waiting) return;
         waiting = 0;
+        returning = 0;
         reachable = ok;
         openWindow();
         return;
       }
       if (probe !== undefined) return;
       if (reachable === ok) return;
-      const was = offTailnet();
+      const was = unreached();
       reachable = ok;
-      if (was !== offTailnet() && layout !== "closed") layout = "closed";
+      if (was !== unreached() && layout !== "closed") layout = "closed";
       draw();
+    },
+    /** The person came back to this page (its tab shows or it has the focus
+     * again), perhaps from Buddy's own page where they signed in: while his
+     * window says he did not load, it asks afresh, and a yes opens his frame
+     * without a reload (#1382). */
+    returned(): void {
+      if (origin === null || !unreached() || layout === "closed") return;
+      if (waiting !== 0) return;
+      requestOpen();
+      returning = waiting;
     },
     /** What is drawn now. */
     model,
