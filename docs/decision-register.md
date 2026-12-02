@@ -1644,7 +1644,7 @@ Two-factor authentication is set up for people's sign-in as soon as Lazurio move
 
 ### 0260 — Reports of vulnerabilities go to the product owner, with a named deputy
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-01
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-01 · **Amended:** 2026-12-02
 - **Related:** 0257
 
-Reports of security vulnerabilities in Lazurio are received by Lazurio's product owner, with a named deputy who receives them as well. The names, the address and how a report is made are published where Lazurio's security policy is published, not in this register. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+Reports of security vulnerabilities in Lazurio are received by Lazurio's product owner, with a named deputy who receives them as well. Lazurio's security policy, not this register, publishes the roles that receive a report, the product owner and the deputy the product owner names, together with the channel and how a report is made; their names are not published (amended 2026-12-02). The product owner decided this on 2026-12-01 and the amendment on 2026-12-02; the literal wording of the decision of 2026-12-01 is recorded in the development Organization's Mission Control.
