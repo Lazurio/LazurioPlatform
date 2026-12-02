@@ -239,6 +239,12 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 .update #update-pill button { margin-left: auto; }
 .update p:not(#update-pill) { color: var(--muted-fg); }
 .update #update-error, .update #update-state-invalid { color: var(--destructive); }
+/* The first offer sits by the Apps heading, in the flow so tiles stay usable. */
+.update-notice { align-self: flex-end; width: min(100%, 22rem); padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); color: var(--fg); }
+.update-notice p { margin: 0 0 10px; font-size: 15px; font-weight: var(--lz-weight-akce); overflow-wrap: anywhere; }
+.update-notice-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.update-notice-actions button { touch-action: manipulation; }
+@media (pointer: coarse) { .update-notice-actions button { min-height: 44px; } }
 .update .stale { color: var(--warning-fg); }
 
 .page { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -2082,6 +2088,13 @@ input.telegram-token-input[aria-invalid="true"] { border-color: var(--warning-fg
      screen reader. -->
 <div class="vault-video" id="apps-video" hidden><div class="guide-video" id="apps-video-player"></div><p class="sr-only" id="apps-video-line"></p></div>
 <p id="catalog-status" class="row-status" role="status" aria-live="polite">Reading Organizations…</p>
+<aside class="update-notice" id="update-notice" aria-labelledby="update-notice-title" hidden>
+<p id="update-notice-title" role="status" data-message="updateNoticeTitle">A new version of Lazurio is available</p>
+<div class="update-notice-actions">
+<button type="button" class="ghost" id="update-notice-later" data-message="updateNoticeLater">Later</button>
+<button type="button" class="primary" id="update-notice-action" data-message="updateAction">Update</button>
+</div>
+</aside>
 <div id="catalog-body" class="stack"></div>
 </main>
 

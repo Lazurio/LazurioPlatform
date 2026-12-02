@@ -382,8 +382,15 @@ posixTest(
         'data-message="machineTitle">Toto Pracovní Prostředí<',
       );
       expect(html).toContain(
-        `aria-live="polite">${cs.catalogLoading}</p>\n<div id="catalog-body"`,
+        `<p id="catalog-status" class="row-status" role="status" aria-live="polite">${cs.catalogLoading}</p>`,
       );
+      expect(html).toContain(
+        '<aside class="update-notice" id="update-notice" aria-labelledby="update-notice-title" hidden>',
+      );
+      expect(html).toContain(
+        `data-message="updateNoticeTitle">${cs.updateNoticeTitle}<`,
+      );
+      expect(html).toContain('<div id="catalog-body" class="stack"></div>');
       expect(html).not.toContain(">Reading Organizations…<");
       // One boot document, at the end of the head; the hostile name is
       // escaped in it and reads back whole.

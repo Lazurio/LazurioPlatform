@@ -143,6 +143,8 @@ const en = {
   updateRestart:
     "Lazurio {active} is installed. Restart the Launchpad to finish the update.",
   updateAction: "Update",
+  updateNoticeTitle: "A new version of Lazurio is available",
+  updateNoticeLater: "Later",
   updateRetry: "Retry",
   updateChecked: "Last verified check: {age} ago.",
   updateNeverChecked: "No verified check yet.",
@@ -2692,6 +2694,8 @@ const cs: Record<MessageKey, string> = {
   updateRestart:
     "Lazurio {active} je nainstalované. Aktualizaci dokončí restart Lazuria.",
   updateAction: "Aktualizovat",
+  updateNoticeTitle: "Nová verze Lazuria je k dispozici",
+  updateNoticeLater: "Později",
   updateRetry: "Zkusit znovu",
   updateChecked: "Poslední ověřená kontrola: před {age}.",
   updateNeverChecked: "Zatím žádná ověřená kontrola.",
