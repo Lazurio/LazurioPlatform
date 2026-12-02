@@ -2667,6 +2667,7 @@ drawUpdateNotice = (route) => {
   const show =
     (route.view === "home" || route.view === "organization") &&
     entryKnown &&
+    (entry !== null || token !== null) &&
     updateNoticeAvailable &&
     !isPublicEnvironment(entry) &&
     recoveryMode === null &&
