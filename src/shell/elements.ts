@@ -1418,7 +1418,16 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     }, 0);
   };
 
+  // Coming back to this page, perhaps from Buddy's own page where the
+  // person signed in: his window that said he did not load asks again
+  // (#1382).
+  private readonly cameBack = () => {
+    if (document.visibilityState === "visible") this.bubble?.returned();
+  };
+
   connectedCallback() {
+    window.addEventListener("focus", this.cameBack);
+    document.addEventListener("visibilitychange", this.cameBack);
     const before = bubbleHost;
     bubbleHost = this;
     // One bubble a page: the element connected before lets go of it.
@@ -1433,6 +1442,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     this.drawFrame();
   }
   disconnectedCallback() {
+    window.removeEventListener("focus", this.cameBack);
+    document.removeEventListener("visibilitychange", this.cameBack);
     this.unfollow?.();
     this.unfollow = null;
     this.unframe?.();
@@ -1536,6 +1547,10 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       event.preventDefault();
       return;
     }
+    // Buddy's own page in a new tab: this window stays open, so that coming
+    // back asks again whether he loads here (#1382).
+    if ((event.currentTarget as HTMLAnchorElement | null)?.target === "_blank")
+      return;
     if (plainClick(event) && target.origin === location.origin) {
       const announced = this.dispatchEvent(
         new CustomEvent("lazurio-navigate", {

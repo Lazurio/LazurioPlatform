@@ -748,7 +748,14 @@ export function createBuddyBubbleView(
         meet.line.textContent = model.meeting.line;
         meet.action.textContent = model.meeting.action;
         meet.action.href = model.meeting.href;
-        // Off the tailnet there is nothing to click: only his words.
+        // His own page opens beside this one, which stays (#1382).
+        if (model.meeting.newTab) {
+          meet.action.target = "_blank";
+          meet.action.rel = "noopener";
+        } else {
+          meet.action.removeAttribute("target");
+          meet.action.removeAttribute("rel");
+        }
         meet.action.hidden = model.meeting.href === "";
         meet.close.setAttribute("aria-label", model.meeting.close);
         meet.close.title = model.meeting.close;
