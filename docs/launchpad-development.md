@@ -1168,7 +1168,10 @@ per page load (`src/shell/offline-guide.ts`): it registers the worker only with
 before, which then retires. The worker must stay updatable: keep its address,
 an answer there on every Launchpad (never a 404), `Cache-Control: no-cache`,
 `Service-Worker-Allowed: /` and the prelude's digest of the page; never add
-`importScripts`. Check it in Chromium with Playwright supplied externally:
+`importScripts`. Never use navigation preload either: in Firefox a failed
+preload fails the navigation, so the worker cannot answer with the guide, and
+the worker turns off a preload an earlier version enabled. Check it in
+Chromium with Playwright supplied externally:
 
 ```sh
 NODE_PATH=<directory with playwright> bun scripts/smoke-offline-guide.ts
