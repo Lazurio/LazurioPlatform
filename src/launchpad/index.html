@@ -127,6 +127,12 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/* No elastic pull at the page's top and bottom (2026-12-02): the page
+   scrolls as the document, so scrolling past its top on a Mac trackpad drew
+   the whole app down and showed the bare background above the rail and the
+   column. An app's page stays put, as T3 Code's does; only the vertical axis,
+   so a horizontal swipe still goes back in the browser's history. */
+html { overscroll-behavior-y: none; }
 body { background: var(--lz-gray-50); color: var(--fg); font: 15px/1.45 var(--font-sans); letter-spacing: var(--lz-track-body); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 /* A public Environment (decision F55, ui.ts `drawAudience`): no Integrace,
