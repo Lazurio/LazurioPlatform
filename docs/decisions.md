@@ -25442,6 +25442,26 @@ follows: `stackProfilesRelease` `2027.04` and
 `defaultScaffoldVersions.moduleKit` `0.7.0`. `2027.03` is taken, so this
 release is `2027.04`. The table of `2027.03` stays in
 [stack-profiles.md](stack-profiles.md#202703).
+
+
+**Addendum: release 2027.05 (2026-12-02; asked for by the coordinating agent APLIKACE ORGANIZACE for the trial of the Application host's separation of Apps on the reference Organization, HumanAndMachine-ai/Machines#1704; confirmed by the Operator on 2026-12-02 at about 15:35Z: „Potvrzuji vydání profilů 2027.05 (module-kit 0.9.0).“).**
+The common base pins `@lazurio/module-kit` v0.9.0 instead of v0.7.0. v0.9.0
+listens on the unix socket an Application host names
+(`LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET`; `endpoint`, `serveOptions`), which
+the host gives only to an application built on v0.9.0 or later (Standard for
+production Applications, decided by the Owner on 2026-12-01); in production a
+request on the server that did not come through the gateway gets no role, and
+a sibling Module calling through the gateway is `entry: "service"`. v0.8.0,
+inside this step, only adds. The templates with a server of their own
+(`bun-service` with or without data, `vite-react --data` and `python-uv`) listen
+through `endpoint` and `serveOptions`, because `listener` throws
+`listener-socket` where only a socket is named; the Module Standard ("Host
+and port" and the Application host's runtime contract) and the `AGENTS.md` a
+new Module gets name the socket beside host and port. Nothing else changes.
+`lazurio module create` follows: `stackProfilesRelease` `2027.05` and
+`defaultScaffoldVersions.moduleKit` `0.9.0`. `2027.04` is taken, so this
+release is `2027.05`. The table of `2027.04` stays in
+[stack-profiles.md](stack-profiles.md#202704).
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).

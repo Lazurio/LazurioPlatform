@@ -1,8 +1,9 @@
-"""HTTP server of the App: one process, listener from the Launchpad.
+"""HTTP server of the App: one process, listener from Lazurio.
 
-Host and port come only from LAZURIO_RUNTIME_LISTENER_<ID>_HOST/_PORT through
-lazurio-module-kit (Lazurio Module Standard 4.2); without them the App does
-not start (exit 2). A foreign Host is refused with 403 and SIGTERM ends the
+Where the App listens comes only from lazurio-module-kit (Lazurio Module
+Standard 4.2): the unix socket LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET on an
+Application host, else LAZURIO_RUNTIME_LISTENER_<ID>_HOST/_PORT; without them
+the App does not start (exit 2). A foreign Host is refused with 403 and SIGTERM ends the
 server with exit 0 (standard 4.4).
 """
 
@@ -11,13 +12,15 @@ from __future__ import annotations
 import asyncio
 import json
 import signal
+import socket
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import ThreadingUnixStreamServer
 from types import FrameType
 from urllib.parse import urlsplit
 
-from lazurio_module_kit import HealthResponse, ModuleKitError, health, listener
+from lazurio_module_kit import HealthResponse, ModuleKitError, endpoint, health
 
 LISTENER = "{{listener_id}}"
 HEALTH_PATH = "/healthz"
@@ -63,12 +66,33 @@ class AppServer(ThreadingHTTPServer):
         self.hosts = hosts
 
 
+class UnixAppServer(ThreadingUnixStreamServer):
+    """The same server on the unix socket an Application host names. It never
+    removes a file at that path: the Application host removes a socket left by
+    a crash before it starts the App."""
+
+    daemon_threads = True
+
+    def __init__(self, path: str, hosts: frozenset[str]) -> None:
+        super().__init__(path, Handler)
+        self.hosts = hosts
+
+    def get_request(self) -> tuple[socket.socket, tuple[str, int]]:
+        # A unix socket's peer has no address; the handler logs one.
+        connection, _ = self.socket.accept()
+        return connection, ("unix", 0)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self) -> None:
         app_server = self.server
-        hosts = app_server.hosts if isinstance(app_server, AppServer) else LOOPBACK_HOSTS
+        hosts = (
+            app_server.hosts
+            if isinstance(app_server, AppServer | UnixAppServer)
+            else LOOPBACK_HOSTS
+        )
         if not host_allowed(self.headers.get("Host"), hosts):
             self._send(403, b"Forbidden host", "text/plain; charset=utf-8")
             return
@@ -95,11 +119,17 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     try:
-        app = listener(LISTENER)
+        app = endpoint(LISTENER)
     except ModuleKitError as error:
         print(f"Start through Lazurio lifecycle: {error}", file=sys.stderr)
         sys.exit(2)
-    server = AppServer((app.host, app.port), allowed_hosts(app.external_origin))
+    hosts = allowed_hosts(app.external_origin)
+    server: AppServer | UnixAppServer
+    if app.socket is not None:
+        server = UnixAppServer(app.socket, hosts)
+    else:
+        assert app.host is not None and app.port is not None
+        server = AppServer((app.host, app.port), hosts)
 
     def stop(_signum: int, _frame: FrameType | None) -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()

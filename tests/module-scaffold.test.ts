@@ -150,18 +150,26 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // 2027.04, and vite-react registers viteDevFramePlugin; before it they were
 // 232b011f… (vite-react), 23417bec… (astro), 07fa36e6… (astro-starlight),
 // 0db66850… (bun-service) and 446af188… (python-uv).
+// Since the stack profiles' release 2027.05 (module-kit v0.9.0, the unix
+// socket of an Application host) every stack with an app pins v0.9.0, every
+// Bun stack names 2027.05, and the servers of bun-service, vite-react --data
+// and python-uv listen through endpoint and serveOptions; before it they were
+// 23f90f7e… (vite-react), 4cc04fba… (astro), 31d558bf… (astro-starlight),
+// 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
+// Application host's socket beside host and port, so `none` changes too;
+// before it `none` was 3b74e3ee…, the root's hash.
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:23f90f7e16da4fdd63e9dde53916d8ca83d74db93afffe1253cffcd9e9dc6ef2",
+    "sha256:4fef3745494099ba0a381dacfe26422bc06bdd4b255b0e109865113bf94c23f0",
   astro:
-    "sha256:4cc04fbaaea4fc2e3d1201d0159477f6548aa21ddfc4219668c2fa4138b66d32",
+    "sha256:a9424311988aba58796a2920da49e314e88e04da2d351565b1d50cb72df37c53",
   "astro-starlight":
-    "sha256:31d558bfe1c465fe21496cb0340eca0787b1633005e5c5919487c8ae38101c40",
+    "sha256:c6eda58665f6399c9035c2630224bb7228caf34f52fc9915f195f80ff7014519",
   "bun-service":
-    "sha256:31f3b4667b97736ca523c2ca50ebe971b1c5c48374f1eb75331f082a8dfba02c",
+    "sha256:d03a9f04ef657ff48b2c89190e12c5e57cf590735dde2d39a02e09ddf0981f50",
   "python-uv":
-    "sha256:69047960ec4603d98e20ce95efb4528114f440b1fd4cb55c9c5ca49f899d658f",
-  none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
+    "sha256:422fc0c419dfa009689ed8e488a4ce7d3d3b8b0c2cbc7d9cfdb39e0c50ad992f",
+  none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
 describe("planModuleScaffold, the Organization form", () => {
@@ -173,7 +181,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:3e4d1782a74a7c8ff5832f75580603185cea01b2b40603f8b5e91d593057fa57",
+      "sha256:6a505ee7251ee40425853e576ea2afb9c2604f6ba47b9482cb04ba6a4d7ae845",
     );
   });
 

@@ -18,8 +18,10 @@ Lazurio Module Standard. Tak ho drž.
 - `dev` spouští jeden proces serveru a nic jiného; build, data a migrace
   patří do přípravy (`prepare:app`), kontrola připravenosti do
   `check:prepared`.
-- Host a port čte App jen z `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` a `_PORT`
-  (přes `@lazurio/module-kit`); bez nich skončí kódem 2. Port patří jen do
+- Kde poslouchá, čte App jen přes `@lazurio/module-kit` (`serveOptions`):
+  v Prostředí host a port z `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` a `_PORT`,
+  na serveru aplikací unixový socket z `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET`
+  (bez hostu a portu). Bez nich skončí kódem 2. Port patří jen do
   `lazurio.module.json`, do zdrojů App se nepíše.
 - Žádné `.env*` soubory, tajemství v repozitáři ani importy mimo tento
   repozitář; sdílený kód jen jako verzovaná závislost.

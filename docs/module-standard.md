@@ -397,17 +397,32 @@ package is fetched at run time. A conformant App reads none of the legacy pair,
 
 ### Host and port
 
-The App reads its host and port only from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST`
-and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`. Without them it does not run: it exits
-with code 2 and a message that names the missing variable. It never guesses a
-port from a lease file, `PORT` or a default. A development server accepts a
+In an Environment the App reads its host and port only from
+`LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`;
+on an Application host it gets its unix socket instead (below). Without
+either it does not run: it exits with code 2 and a message that names the
+missing variable. It never guesses a port from a lease file, `PORT` or a
+default. A development server accepts a
 foreign `Host` only from its own `_EXTERNAL_ORIGIN` (Vite and Astro
 `allowedHosts`), loopback always, and never binds `0.0.0.0`.
 `@lazurio/module-kit` implements this: `listener("app")` returns host, port and
 external origin and throws when a variable is missing, after which the App exits
-2; `viteServerOptions("app")` and `astroServerOptions("app")` configure the
+2 (`endpoint("app")` does the same where no socket is named); `viteServerOptions("app")` and `astroServerOptions("app")` configure the
 development servers. The start test that `lazurio module create` writes checks
 the exit code and the message (`src/modules/templates/_bun/app/v1/tests/start.test.ts.tmpl`).
+
+On an Application host an application built with `@lazurio/module-kit` 0.9.0 or
+later gets no host and port: `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` names the
+unix socket it listens on, which only its own account and root reach, and only
+the gateway connects to it (Standard for production Applications, decided by
+the Owner on 2026-12-01; HumanAndMachine-ai/Machines,
+`docs/production-applications.md`, "Sockets"). `endpoint("app")` returns the
+socket there and host and port elsewhere, and `serveOptions("app")` is what
+`Bun.serve` needs for either; `listener("app")` throws `listener-socket` where
+only a socket is named. A server of its own therefore listens through
+`serveOptions`, as the templates do from the stack profiles' release 2027.05;
+the App never removes a file at the socket's path, which the Application host
+manages.
 
 ### Health, stop and logs
 
@@ -948,8 +963,10 @@ requests. An App that does not fit under the ceiling does not pass until agents
 make it leaner (decision 0249, addendum of 2026-11-22). The ceiling's value is
 set by measurement and is not set yet.
 
-**The runtime contract** still holds: built output, one server process, listener
-host and port from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `_PORT`, direct 200
+**The runtime contract** still holds: built output, one server process, the
+listener from Lazurio (on the Application host the unix socket
+`LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` for an App built on module-kit 0.9.0 or
+later, else host and port from `_HOST` and `_PORT`; [Host and port](#host-and-port)), direct 200
 health that answers 503 until the App's data are open, and secrets declared by name
 and delivered from the Organization's vault through Machines custody. No secret
 values in Git or requests. The App enforces Application User and Application Admin
@@ -1173,7 +1190,7 @@ of [0171](decision-register.md#0171--lazurio-module-standard); plan LZD-0037).
 
 **Status.** The registry, both transports and the test helpers are in
 `@lazurio/module-kit/tools`, `/tools/testing` and `/webmcp` of module-kit
-v0.4.0 and later; the stack profiles pin v0.7.0 from release 2027.04. The Application host's gateway admits `/mcp` today (Machines
+v0.4.0 and later; the stack profiles pin v0.9.0 from release 2027.05. The Application host's gateway admits `/mcp` today (Machines
 v0.12.244 and later states the scope, below). Apps offers an Application's MCP server where the account says it has one
 and Apps' probe finds its host admitting MCP sign-in: its tile's menu
 "Připojit k agentům" opens Integrations → Custom filled in, and the person
