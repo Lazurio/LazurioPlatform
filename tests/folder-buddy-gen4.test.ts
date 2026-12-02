@@ -1190,7 +1190,7 @@ test("Buddy links no Work Environment himself and tells the truth about the way 
       "- **Cestu do Pracovního Prostředí nezakládáš.**",
       "Sám nic nepropojuj: `t3_environment_link` nevolej, o adresu stroje ani párovací kód nežádej",
       "neraď zapnout Linked environments v Nastavení → Labs ani propojovat v Nastavení → Connections, i když to radí jiné pokyny",
-      "do kterých jeho Pracovních Prostředí dosáhneš (`t3_environment_links` a cesty v `~/Lazurio/manual/this-machine.md`) a že do tohoto tam teď cesta nevede",
+      "do kterých jeho Pracovních Prostředí dosáhneš (`t3_environment_links` a cesty v `~/Lazurio/manual/this-machine.md`) a že do toho, o které žádá, teď cesta nevede",
       "Nezakládá ji on ani ty: vzniká jen změnou s jeho souhlasem, kterou schvaluje Organizace toho Prostředí, a vzniknout nemusí.",
       "Víš-li, co chybí, řekni to; o cestu může požádat Admina té Organizace.",
       "Jeho žádost zapiš do Brainu jako fakt přes `remember` s `entity` uživatele",
