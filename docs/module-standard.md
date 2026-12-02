@@ -397,15 +397,17 @@ package is fetched at run time. A conformant App reads none of the legacy pair,
 
 ### Host and port
 
-The App reads its host and port only from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST`
-and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`. Without them it does not run: it exits
-with code 2 and a message that names the missing variable. It never guesses a
-port from a lease file, `PORT` or a default. A development server accepts a
+In an Environment the App reads its host and port only from
+`LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`;
+on an Application host it gets its unix socket instead (below). Without
+either it does not run: it exits with code 2 and a message that names the
+missing variable. It never guesses a port from a lease file, `PORT` or a
+default. A development server accepts a
 foreign `Host` only from its own `_EXTERNAL_ORIGIN` (Vite and Astro
 `allowedHosts`), loopback always, and never binds `0.0.0.0`.
 `@lazurio/module-kit` implements this: `listener("app")` returns host, port and
 external origin and throws when a variable is missing, after which the App exits
-2; `viteServerOptions("app")` and `astroServerOptions("app")` configure the
+2 (`endpoint("app")` does the same where no socket is named); `viteServerOptions("app")` and `astroServerOptions("app")` configure the
 development servers. The start test that `lazurio module create` writes checks
 the exit code and the message (`src/modules/templates/_bun/app/v1/tests/start.test.ts.tmpl`).
 
@@ -961,8 +963,10 @@ requests. An App that does not fit under the ceiling does not pass until agents
 make it leaner (decision 0249, addendum of 2026-11-22). The ceiling's value is
 set by measurement and is not set yet.
 
-**The runtime contract** still holds: built output, one server process, listener
-host and port from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `_PORT`, direct 200
+**The runtime contract** still holds: built output, one server process, the
+listener from Lazurio (on the Application host the unix socket
+`LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` for an App built on module-kit 0.9.0 or
+later, else host and port from `_HOST` and `_PORT`; [Host and port](#host-and-port)), direct 200
 health that answers 503 until the App's data are open, and secrets declared by name
 and delivered from the Organization's vault through Machines custody. No secret
 values in Git or requests. The App enforces Application User and Application Admin

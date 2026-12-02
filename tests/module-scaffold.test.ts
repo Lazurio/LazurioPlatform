@@ -155,19 +155,21 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // Bun stack names 2027.05, and the servers of bun-service, vite-react --data
 // and python-uv listen through endpoint and serveOptions; before it they were
 // 23f90f7e… (vite-react), 4cc04fba… (astro), 31d558bf… (astro-starlight),
-// 31f3b466… (bun-service) and 69047960… (python-uv).
+// 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
+// Application host's socket beside host and port, so `none` changes too;
+// before it `none` was 3b74e3ee…, the root's hash.
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:b40514671f0e891fe63cc3fd1ed9586cf090fd216dac322b3039ddaa03a211a7",
+    "sha256:4fef3745494099ba0a381dacfe26422bc06bdd4b255b0e109865113bf94c23f0",
   astro:
-    "sha256:c29662adf223a71719e9750ea042c0d9f732647d2070de773a532e7d9627288f",
+    "sha256:a9424311988aba58796a2920da49e314e88e04da2d351565b1d50cb72df37c53",
   "astro-starlight":
-    "sha256:c6181a88ae141e4b299834236086585deb0f2d4662bb335773f1dd01d06f4e1f",
+    "sha256:c6eda58665f6399c9035c2630224bb7228caf34f52fc9915f195f80ff7014519",
   "bun-service":
-    "sha256:216e29197ca419f2986374cdec69b84124c2eea513dc352217a5b8284fe3e7fe",
+    "sha256:d03a9f04ef657ff48b2c89190e12c5e57cf590735dde2d39a02e09ddf0981f50",
   "python-uv":
-    "sha256:3e1ab75f487be2bf9662483d0f6aae65ee07c10fcb9a7520eed6042febc1b809",
-  none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
+    "sha256:422fc0c419dfa009689ed8e488a4ce7d3d3b8b0c2cbc7d9cfdb39e0c50ad992f",
+  none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
 describe("planModuleScaffold, the Organization form", () => {
@@ -179,7 +181,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:f14a2eb040cfe8d4fc3f0dd0b27dc6170c0aed7da7ba9f423479a72afa6a7064",
+      "sha256:6a505ee7251ee40425853e576ea2afb9c2604f6ba47b9482cb04ba6a4d7ae845",
     );
   });
 
