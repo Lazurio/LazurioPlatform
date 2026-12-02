@@ -1415,8 +1415,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
         ),
         workingHere.includes(
           locale === "cs"
-            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu"
-            : "- In a Team Environment never merge, not even on “Publish” in the thread",
+            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu: předej pull request tomu, koho uživatel jmenuje, jako při každém předání níže; stálý mandát Organizace k předání Henrymu tu neplatí (decision 0222)."
+            : "- In a Team Environment never merge, not even on “Publish” in the thread: hand the pull request to whoever the user names, as in every handover below; an Organization's standing mandate to hand over to Henry does not apply here (decision 0222).",
         ),
       ]).toEqual([journey.preset, locale, !team, !team, team]);
       // AGENTS.md says it too, after the Publication block every preset
@@ -2500,8 +2500,11 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",
             "vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení",
             "patří do handoffu pod „Ověřeno“ (decision 0178)",
-            "Každý pull request má assignee, který ho dotáhne do `main`",
-            "Pull request bez assignee je nedotažený a nemerguje se; žádost o review je jen kontrola (decision 0222).",
+            "Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222).",
+            // The default assignee and the standing mandate (0222 amendment of 2026-12-01).
+            "Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení",
+            "nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`",
+            "Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola.",
             "jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu.",
             "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné",
             "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
@@ -2517,8 +2520,10 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself",
             "never create one of your own, otherwise ask the user for one sign-in",
             "goes under “Verified” in the handoff (decision 0178)",
-            "Every pull request has an assignee who takes it to `main`",
-            "A pull request without an assignee is unfinished and is not merged; a review request is only a check (decision 0222).",
+            "From Ready, every pull request has an assignee who takes it to `main` (decision 0222).",
+            "By default it is the user whose agent opened the pull request: that agent watches it until it is merged",
+            "or under a standing mandate the Organization recorded in its `AGENTS.md`",
+            "A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check.",
             "its `commit.oid` equals the head SHA and it was submitted after that commit.",
             "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
             "- **No terminal.** Never ask the user to open a terminal or paste commands into one",

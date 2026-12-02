@@ -1022,12 +1022,21 @@ An Organization may host a Module of another, home Organization as a shared Modu
 
 ### 0222 — Every pull request has an assignee who takes it to `main`
 
-- **Status:** in force; enforcement not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-11-18 by 0250 and 2026-11-29 and 2026-11-30 by 0218)
+- **Status:** in force; enforcement not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-11-18 by 0250, 2026-11-29 and 2026-11-30 by 0218, and 2026-12-01)
 - **Related:** 0103, 0171, 0218, 0250
 
 Every pull request in every Organization has an assignee, the one who takes it all the way to `main`: the author, the Organization's persona (its Henry, or the coordinator in Lazurio's own development) or another eligible Kolega. A pull request without an assignee is an unfinished assignment and is not merged until its author assigns it; personas merge only pull requests on which they are the assignee, and a review request without assignment is only a check. Where the GitHub plan allows it, a required check that fails without an assignee enforces the rule; elsewhere a process holds it, with a bot that labels such pull requests and asks the author, rolled out first on the reference Organization.
 
 **Amendment of 2026-11-29 — Lazurio's own development.** There the coordinator merges no pull request: an assignment hands it a pull request up to merge-ready (an independent approval on the current head, required checks green, no unresolved conversation), and the Owner's Buddy merges it after that approval and a merge mark from the author's thread. The reference Organization's lane pull requests are merged the same way (amended 2026-11-30), and a plan is merged by the thread that asked for its verification. Henrys of other Organizations keep the rule above (0218).
+
+**Amendment of 2026-12-01 — who holds a pull request from Ready** (Matěj, 2026-12-01: „… ať agenti dávají jako assinee Henryho když nemají kapacitu na to to PR nakonec publikovat po tom, co dostanou kladné review. … Pokud nemají nikoho přiřazeného, tak je to chyba agentů a …, kteří mají označovat v PR osobu co má mít za to zobdpovědnost. Dříve to tak nebylo, ale nově to tak chcemee aby právě nezůstávaly viset PR otevřené bez přiřazené osoby co to má dotáhnout do finále.“). Approved pull requests stayed open for weeks with nobody assigned, because the author's agent ended its turn with a question and nothing woke it.
+
+1. **The default assignee.** From Ready, a pull request has an assignee. By default it is the user whose agent opened it; that agent watches the pull request until it is merged and, after a positive review on the current head, takes it to `main` under the rules of Publication.
+2. **Handing it to Henry.** The completion goes to the Organization's Henry by assignment when the user says so, or under a standing mandate the Organization records in its `AGENTS.md`. Under such a mandate the agent that will not stay to publish assigns Henry after the positive review without waiting for another word. The mandate hands over the completion only; the agent's own merge still needs the user's word, and a pull request from a Team Environment still goes to the named user who publishes it.
+3. **No assignee is an error.** A pull request without an assignee is unfinished, and the error is that of whoever switched it to Ready.
+4. **Old assignments.** A recipient does not take an assignment older than the moment it switched on handover by assignment; whoever wants it finished assigns again.
+
+This entry is the norm. The Folder's `manual/working-here.md` restates it for agents; the skill `henry-review` refers to it, and the Folder's `AGENTS.md` keeps only its one line on Ready with an assignee. Lazurio's own development keeps the amendment of 2026-11-29.
 
 ### 0223 — Agents in one Environment do not block each other
 
