@@ -973,6 +973,44 @@ test.skipIf(!posix)(
   60_000,
 );
 
+// #1404: a session that cannot be had because bw itself failed (it did not
+// run, or answered nothing this core reads) is `vault-failed`, never a
+// locked vault: the person must not be told to unlock what is not locked.
+test.skipIf(!posix)(
+  "a bw that fails while the session is checked answers vault-failed, never locked",
+  async () => {
+    const w = await world();
+    await w.setUp();
+    const page = await launchpad(w);
+    try {
+      const id = await created(w);
+      const save = () =>
+        page.post(`/api/vault/requests/${id}/save`, {
+          values: { "Client ID": clientId, "Client secret": clientSecret },
+        });
+      await w.vault.failing("status", true);
+      expect(await save()).toEqual({
+        status: 409,
+        body: { kind: "blocked", reason: "vault-failed" },
+      });
+      expect(await w.vault.created()).toEqual([]);
+      await w.vault.failing("status", false);
+      expect((await save()).body).toMatchObject({ state: "saved" });
+      expect(
+        w.journal.filter((entry) => entry.operation === "request"),
+      ).toEqual([
+        { operation: "request", outcome: "created" },
+        { operation: "request", outcome: "refused", reason: "failed" },
+        { operation: "request", outcome: "saved" },
+      ]);
+    } finally {
+      await page.close();
+      await w.close();
+    }
+  },
+  60_000,
+);
+
 test.skipIf(!posix)(
   "a vault that refuses the item or does not answer leaves the request waiting for another try",
   async () => {
@@ -986,7 +1024,17 @@ test.skipIf(!posix)(
           values: { "Client ID": clientId, "Client secret": clientSecret },
         });
       await w.vault.createFails(true);
-      expect(await save()).toEqual({
+      const refusedFirst = await save();
+      // #1404: once on macOS CI this answered `locked`; the bw calls and the
+      // journal say which bw run gave it, should it come again.
+      if (refusedFirst.body?.reason !== "vault-failed")
+        console.error(
+          "vault-requests #1404:",
+          JSON.stringify(refusedFirst),
+          await w.vault.calls(),
+          JSON.stringify(w.journal),
+        );
+      expect(refusedFirst).toEqual({
         status: 409,
         body: { kind: "blocked", reason: "vault-failed" },
       });
