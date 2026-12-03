@@ -293,10 +293,14 @@ it is said.
   be connected (`connect-failed`). Where the server cannot be removed again
   either, the answer is `added-unconnected` and the page says the server is
   there without an account, to be removed in Vlastní and added again; where
-  it may be there (Executor's answer to the write was lost, timed out or was
-  not JSON, or Executor stopped answering after the write), the answer is
-  `added-uncertain`: nothing is removed by a guess at its slug, and the page
-  says to check the list once Executor answers. A change of a server that exists
+  the outcome is not known (an answer to the write, to the account's creation
+  or to the removal was lost, timed out or was not JSON, or Executor stopped
+  answering), the answer is `added-uncertain`: nothing is removed by a guess at
+  its slug, a server whose account may exist is never removed, and the page
+  says what to check in the list before removing anything (connected: done;
+  not connected: remove and add again; not listed: add again).
+  `added-unconnected` is only said where the failed step answered and the
+  removal was refused. A change of a server that exists
   (`custom/update`) that fails says the server stays and may be changed in part
   and not connected, never that it was not added; an Executor that stopped
   answering past the probe is `changed-executor-unavailable`. The journal's

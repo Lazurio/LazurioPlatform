@@ -173,9 +173,10 @@ export type ConnectRefusal =
    * could not be removed again: it stays, without an account, until the
    * person removes it (Lazurio/LazurioPlatform#1345). */
   | "added-unconnected"
-  /** A custom server that may have been written: Executor stopped answering
-   * after the write, or its answer to the write was lost. Never removed by a
-   * guess; the person checks the list once Executor answers (#1345). */
+  /** A custom server whose outcome is not known: an answer to its write,
+   * to its account's creation or to its removal was lost, or Executor
+   * stopped answering. It may be there, connected or not, or gone; the
+   * person checks the list once Executor answers (#1345). */
   | "added-uncertain"
   | "connect-failed";
 
@@ -322,7 +323,7 @@ function answerOf(result: ExecutorResult, ...ok: number[]): unknown {
       "connect-failed",
       result.kind === "answer"
         ? { status: result.status, tag: errorTagOf(result.body) }
-        : { tag: result.kind },
+        : { tag: result.reason, lost: true },
     );
   return result.body;
 }
@@ -341,7 +342,13 @@ function errorTagOf(body: unknown): string | null {
 
 /** What failed, for the journal: the answer's status and Executor's error
  * tag, never a value of the request or the answer. */
-type BlockedDetail = Readonly<{ status?: number; tag?: string | null }>;
+type BlockedDetail = Readonly<{
+  status?: number;
+  tag?: string | null;
+  /** The request went out and no answer came back: what it did is not
+   * known (#1345). */
+  lost?: boolean;
+}>;
 
 class ConnectBlocked extends Error {
   constructor(
@@ -1465,7 +1472,10 @@ export function createConnectSessions(host: () => ConnectHost) {
       const writtenSlug = (added: ExecutorResult): string => {
         if (added.kind === "failed") {
           uncertain = true;
-          throw new ConnectBlocked("connect-failed", { tag: added.reason });
+          throw new ConnectBlocked("connect-failed", {
+            tag: added.reason,
+            lost: true,
+          });
         }
         const slug = record(answerOf(added, 200)).slug;
         if (typeof slug !== "string") {
@@ -1566,19 +1576,31 @@ export function createConnectSessions(host: () => ConnectHost) {
       } catch (error) {
         const reason =
           error instanceof ConnectBlocked ? error.reason : "connect-failed";
-        let kept = uncertain ? "unknown" : "none";
-        if (written !== null) {
-          const removed = await executorCall(
-            executor,
-            "DELETE",
-            `/mcp/servers/${encodeURIComponent(written)}`,
-          ).catch(() => null);
-          kept =
-            removed?.kind === "answer" &&
-            removed.status === 200 &&
-            record(removed.body).removed === true
-              ? "removed"
-              : "kept";
+        // What the failed step did is known only from an answer: a lost one
+        // (or an exception) may have written the server or created its
+        // account, so nothing is removed after it (#1345).
+        const lost =
+          !(error instanceof ConnectBlocked) || error.detail.lost === true;
+        let server = uncertain ? "unknown" : "none";
+        if (written !== null && !uncertain) {
+          if (lost && step === "connection") server = "unknown";
+          else {
+            const removed = await executorCall(
+              executor,
+              "DELETE",
+              `/mcp/servers/${encodeURIComponent(written)}`,
+            ).catch(() => null);
+            // Removed, or not there: gone. A refusal: there. Anything else
+            // (no answer, no Executor): not known.
+            server =
+              removed?.kind === "answer"
+                ? (removed.status === 200 &&
+                    record(removed.body).removed === true) ||
+                  removed.status === 404
+                  ? "removed"
+                  : "kept"
+                : "unknown";
+          }
         }
         journal({
           event: "custom-add",
@@ -1586,22 +1608,23 @@ export function createConnectSessions(host: () => ConnectHost) {
           outcome: "blocked",
           reason,
           ...failedStep(step, error),
-          server: kept,
+          server,
         });
-        // A server that may be there is said for what it is: certainly
-        // there without an account (`added-unconnected`), or maybe there
-        // (`added-uncertain`: the write's answer was lost, or Executor
-        // stopped answering after it), never "not added".
+        // A server that may be there is said for what it is: certainly there
+        // without an account (`added-unconnected`: the failed step answered
+        // and the removal was refused), or not known (`added-uncertain`: an
+        // answer was lost, so the server may be there, connected or not);
+        // never "not added" unless it is gone.
         return {
           kind: "blocked",
           reason:
-            kept === "unknown"
+            server === "unknown"
               ? "added-uncertain"
-              : kept !== "kept"
-                ? reason
-                : reason === "executor-unavailable"
+              : server === "kept"
+                ? lost || reason === "executor-unavailable"
                   ? "added-uncertain"
-                  : "added-unconnected",
+                  : "added-unconnected"
+                : reason,
         };
       }
     },

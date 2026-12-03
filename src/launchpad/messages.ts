@@ -2386,7 +2386,7 @@ const en = {
   integrationsMcpUpdateFailed:
     "The change of the MCP server could not be finished. The server stays in the list of custom servers, but it may be changed in part and may not be connected: check it there. Lazurio's log says which step failed (custom-update).",
   integrationsMcpAddedUncertain:
-    "Executor did not confirm whether the MCP server was saved: it stopped answering, or its answer was lost. Once Executor answers, check the list of custom servers; if the server is there and not connected, remove it and add it again.",
+    "Executor did not confirm how saving the MCP server ended: an answer was lost, or Executor stopped answering. Before you remove anything, look at the list of custom servers once Executor answers: listed as connected, it is done; listed as not connected, remove it and add it again; not listed, add it again.",
   integrationsMcpChangedExecutorGone:
     "Executor stopped answering in the middle of the change. The server may be changed in part and may not be connected: once Executor answers again, check it in the list of custom servers.",
   integrationsMcpGone: "This MCP server is no longer in Executor.",
@@ -4798,7 +4798,7 @@ const cs: Record<MessageKey, string> = {
   integrationsMcpUpdateFailed:
     "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale mohl se zčásti změnit a nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
   integrationsMcpAddedUncertain:
-    "Executor nepotvrdil, jestli se MCP server uložil: přestal odpovídat, nebo se jeho odpověď ztratila. Až Executor odpovídá, zkontrolujte seznam vlastních serverů; když tam server je a není připojený, odeberte ho a přidejte znovu.",
+    "Executor nepotvrdil, jak uložení MCP serveru dopadlo: odpověď se ztratila, nebo Executor přestal odpovídat. Než cokoli odeberete, podívejte se, až Executor odpovídá, do seznamu vlastních serverů: je-li tam server připojený, je hotovo; je-li tam nepřipojený, odeberte ho a přidejte znovu; není-li tam, přidejte ho znovu.",
   integrationsMcpChangedExecutorGone:
     "Executor přestal odpovídat uprostřed změny. Server se mohl zčásti změnit a nemusí být připojený: až Executor zase odpovídá, zkontrolujte ho v seznamu vlastních serverů.",
   integrationsMcpGone: "Tento MCP server už v Executoru není.",

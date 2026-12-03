@@ -455,7 +455,7 @@ test("what the page says after a save, and answers it does not take", () => {
       "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale mohl se zčásti změnit a nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
     );
   expect(customRefusal("added-uncertain", cs)).toBe(
-    "Executor nepotvrdil, jestli se MCP server uložil: přestal odpovídat, nebo se jeho odpověď ztratila. Až Executor odpovídá, zkontrolujte seznam vlastních serverů; když tam server je a není připojený, odeberte ho a přidejte znovu.",
+    "Executor nepotvrdil, jak uložení MCP serveru dopadlo: odpověď se ztratila, nebo Executor přestal odpovídat. Než cokoli odeberete, podívejte se, až Executor odpovídá, do seznamu vlastních serverů: je-li tam server připojený, je hotovo; je-li tam nepřipojený, odeberte ho a přidejte znovu; není-li tam, přidejte ho znovu.",
   );
   expect(customRefusal("changed-executor-unavailable", en, "update")).toBe(
     "Executor stopped answering in the middle of the change. The server may be changed in part and may not be connected: once Executor answers again, check it in the list of custom servers.",

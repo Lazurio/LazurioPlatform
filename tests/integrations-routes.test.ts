@@ -2232,6 +2232,49 @@ test("Vlastní: a write whose answer is lost is said as uncertain and never remo
   }
 });
 
+test("Vlastní: a lost answer to the account's creation or to the removal is uncertain, and an account that may exist is never removed (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const add = (name: string, url: string) =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name,
+        url,
+        headers: [],
+      });
+    // The account is created, its answer lost: the server is not removed,
+    // and it is listed connected.
+    const created = "https://mcp.created.example.test/mcp";
+    world.executor.probes.set(created, { requiresOAuth: false });
+    world.executor.failures.connectionAnswerLost = true;
+    expect(await (await add("Created", created)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(bodiesOf(world, "DELETE", "/api/mcp/servers/created")).toEqual([]);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "created", state: "connected" }]);
+    expect(console.text()).toMatch(/server[^a-z]+unknown/);
+    // The account is refused, then the removal goes through but its answer
+    // is lost: uncertain, never "saved, remove it".
+    world.executor.failures.connectionAnswerLost = false;
+    world.executor.failures.connections = true;
+    world.executor.failures.removalAnswerLost = true;
+    const removed = "https://mcp.removed.example.test/mcp";
+    world.executor.probes.set(removed, { requiresOAuth: false });
+    expect(await (await add("Removed", removed)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "created",
+    ]);
+  } finally {
+    console.restore();
+  }
+});
+
 test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {
   const console = captureConsole();
   try {

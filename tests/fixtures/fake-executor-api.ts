@@ -80,6 +80,10 @@ export type FakeExecutor = Readonly<{
     serverRemoval: boolean;
     /** `POST /mcp/servers` writes the server and answers no JSON. */
     writeAnswerLost: boolean;
+    /** `POST /connections` creates the account and answers no JSON. */
+    connectionAnswerLost: boolean;
+    /** `DELETE /mcp/servers/<slug>` removes it and answers no JSON. */
+    removalAnswerLost: boolean;
     /** Called after Executor answered a request (method, path without
      * `/api`): a test makes the next call find no Executor here. */
     after: ((method: string, path: string) => void | Promise<void>) | null;
@@ -205,6 +209,8 @@ export async function startFakeExecutor(
     connections: false,
     serverRemoval: false,
     writeAnswerLost: false,
+    connectionAnswerLost: false,
+    removalAnswerLost: false,
     after: null,
   };
   const authorizationServer: FakeExecutor["authorizationServer"] = {
@@ -338,6 +344,10 @@ export async function startFakeExecutor(
             : {}),
         };
         connections.push(connection);
+        if (failures.connectionAnswerLost)
+          return new Response("<html>", {
+            headers: { "content-type": "text/html" },
+          });
         return json({ owner: connection.owner, name: connection.name });
       }
       const connection = /^\/connections\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(
@@ -537,6 +547,10 @@ export async function startFakeExecutor(
           for (let at = connections.length - 1; at >= 0; at -= 1)
             if (connections[at]?.integration === slug)
               connections.splice(at, 1);
+          if (failures.removalAnswerLost)
+            return new Response("<html>", {
+              headers: { "content-type": "text/html" },
+            });
           return json({ removed: true });
         }
         const item = integrations[index];
