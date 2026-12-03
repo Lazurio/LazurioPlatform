@@ -461,6 +461,9 @@ export function customRefusal(reason: unknown, copy: Copy): string {
   if (reason === "account-unknown") return copy.integrationsMcpGone;
   if (reason === "invalid-server") return copy.integrationsMcpInvalid;
   if (reason === "browser-unavailable") return copy.integrationsBrowserMissing;
+  if (reason === "registration-refused")
+    return copy.integrationsMcpRegistrationRefused;
+  if (reason === "connect-failed") return copy.integrationsMcpConnectFailed;
   return copy.integrationsMcpSaveFailed;
 }
 

@@ -195,7 +195,10 @@ export type CustomServer = Readonly<{
   kind: "remote" | "command";
   /** The address of a remote server; a command server's is not shown. */
   target: string | null;
-  state: AccountState | "ready";
+  /** `ready` while its connection is not checked yet; `unconnected` where
+   * it has none (a sign-in never finished): never shown as connected
+   * (Lazurio/LazurioPlatform#1345). */
+  state: AccountState | "ready" | "unconnected";
   tools: number | null;
   /** For a remote server that is an Organization's Application
    * (`https://<module>.<organization>.lazurio.app/mcp`): whether its
@@ -709,7 +712,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
 function serverState(
   connections: readonly ExecutorConnection[],
 ): CustomServer["state"] {
-  if (connections.length === 0) return "ready";
+  if (connections.length === 0) return "unconnected";
   if (connections.some((connection) => connection.state === "connected"))
     return "connected";
   return connections[0]?.state ?? "ready";

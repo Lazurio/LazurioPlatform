@@ -904,7 +904,7 @@ test("a source that cannot be read says so on the page; custom servers count the
   ).toEqual([]);
   const server = (
     tools: number | null,
-    state: "connected" | "failed" | "ready" = "connected",
+    state: "connected" | "failed" | "ready" | "unconnected" = "connected",
   ) => ({
     id: "x",
     name: "x",
@@ -919,6 +919,10 @@ test("a source that cannot be read says so on the page; custom servers count the
   expect(serverLine(server(7), cs)).toBe("Připojeno · 7 nástrojů");
   expect(serverLine(server(null, "ready"), en)).toBe("Added");
   expect(serverLine(server(2, "failed"), en)).toBe("Could not start");
+  // A server without a connection is never "Connected" (#1345): its
+  // sign-in never finished, so it has no tools to offer.
+  expect(serverLine(server(0, "unconnected"), en)).toBe("Not connected");
+  expect(serverLine(server(0, "unconnected"), cs)).toBe("Nepřipojeno");
   // An Application's sign-in (#1076): an expired one says so and connects
   // again, one that does not last connects again; another server never.
   const application = (

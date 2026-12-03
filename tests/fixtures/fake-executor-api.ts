@@ -93,6 +93,9 @@ export type FakeExecutor = Readonly<{
     registration: boolean;
     metadataDocument: boolean;
     loopbackOnly: boolean;
+    /** Refuses every dynamic registration, as an issuer's policy that does
+     * not know the requested scope does (Lazurio/LazurioPlatform#1345). */
+    refusesRegistration?: boolean;
     /** The scopes a finished sign-in is granted (`oauthScope`); none told
      * where absent. */
     grantedScope?: string;
@@ -650,10 +653,11 @@ export async function startFakeExecutor(
         // Executor 1.6.10 answers the server's refusal as its
         // OAuthRegisterDynamicError, 400.
         if (
-          authorizationServer.loopbackOnly &&
-          !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
-            String(input.redirectUri),
-          )
+          authorizationServer.refusesRegistration === true ||
+          (authorizationServer.loopbackOnly &&
+            !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
+              String(input.redirectUri),
+            ))
         )
           return json(
             {

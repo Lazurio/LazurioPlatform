@@ -2047,6 +2047,47 @@ test("Vlastní: a server at a URL with a Bearer token and two headers; the value
   }
 });
 
+test("Vlastní: a sign-in that cannot start removes the server again and says why (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://records.example-org.lazurio.app/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: true });
+    world.executor.authorizationServer.registration = true;
+    world.executor.authorizationServer.metadataDocument = false;
+    world.executor.authorizationServer.refusesRegistration = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Records",
+        url: endpoint,
+        headers: [],
+      });
+    const first = await add();
+    expect(await first.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The server was written, then removed: nothing half-saved stays, and
+    // the same save again is refused for the same reason, not its name.
+    expect(bodiesOf(world, "POST", "/api/mcp/servers")).toHaveLength(1);
+    expect(world.executor.integrations).toEqual([]);
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The journal says which step and that the server was removed.
+    const journal = console.text();
+    expect(journal).toContain("custom-add");
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/server[^a-z]+removed/);
+    const { value } = await overview(app);
+    expect(value.custom).toEqual([]);
+  } finally {
+    console.restore();
+  }
+});
+
 test("Vlastní: a server at a URL without keys that needs a sign-in starts it", async () => {
   const { world, app } = await setup({ composio: false });
   const endpoint = "https://mcp.signin.example.test/mcp";

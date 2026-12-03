@@ -145,7 +145,9 @@ function isServer(value: unknown): value is CustomServer {
     typeof server.name === "string" &&
     (server.kind === "remote" || server.kind === "command") &&
     (server.target === null || typeof server.target === "string") &&
-    (server.state === "ready" || states.has(server.state as string)) &&
+    (server.state === "ready" ||
+      server.state === "unconnected" ||
+      states.has(server.state as string)) &&
     (server.tools === null ||
       (typeof server.tools === "number" &&
         Number.isSafeInteger(server.tools))) &&
@@ -1111,6 +1113,7 @@ export function serverLine(server: CustomServer, copy: Copy): string {
   if (server.state === "failed" || server.state === "expired")
     return copy.integrationsMcpFailed;
   if (server.state === "pending") return copy.integrationsMcpPending;
+  if (server.state === "unconnected") return copy.integrationsMcpNotConnected;
   if (server.tools === null) return copy.integrationsMcpReady;
   return fill(copy.integrationsMcpTools, {
     tools: fill(

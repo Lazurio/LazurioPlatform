@@ -2376,6 +2376,11 @@ const en = {
   integrationsMcpAdded: "The MCP server “{name}” is added.",
   integrationsMcpSaved: "The changes to “{name}” are saved.",
   integrationsMcpSaveFailed: "The MCP server could not be saved.",
+  integrationsMcpConnectFailed:
+    "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says why (custom-add).",
+  integrationsMcpRegistrationRefused:
+    "The sign-in service of this MCP server did not allow Lazurio to sign in, so the server was not added. For an Application of your Organization, pass this on to the Organization Admin; for another server, to whoever runs it.",
+  integrationsMcpNotConnected: "Not connected",
   integrationsMcpGone: "This MCP server is no longer in Executor.",
   integrationsMcpInvalid: "Some of the fields are not right; check them.",
   integrationsMcpNameInvalid: "A name has at most 64 characters on one line.",
@@ -4775,6 +4780,11 @@ const cs: Record<MessageKey, string> = {
   integrationsMcpAdded: "MCP server „{name}“ je přidaný.",
   integrationsMcpSaved: "Změny serveru „{name}“ jsou uložené.",
   integrationsMcpSaveFailed: "MCP server se nepodařilo uložit.",
+  integrationsMcpConnectFailed:
+    "MCP server se nepodařilo připojit, a tak se nepřidal. Zkuste to znovu; když to selže znovu, důvod je v logu Lazuria (custom-add).",
+  integrationsMcpRegistrationRefused:
+    "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
+  integrationsMcpNotConnected: "Nepřipojeno",
   integrationsMcpGone: "Tento MCP server už v Executoru není.",
   integrationsMcpInvalid: "Některé údaje nesedí, zkontrolujte je.",
   integrationsMcpNameInvalid: "Název má nejvýš 64 znaků na jednom řádku.",

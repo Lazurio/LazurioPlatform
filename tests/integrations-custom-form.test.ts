@@ -434,7 +434,15 @@ test("what the page says after a save, and answers it does not take", () => {
   expect(customRefusal("account-unknown", en)).toBe(
     "This MCP server is no longer in Executor.",
   );
+  // Lazurio/LazurioPlatform#1345: a step after the save that failed is
+  // said for what it is, and the server was removed again.
   expect(customRefusal("connect-failed", en)).toBe(
+    "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says why (custom-add).",
+  );
+  expect(customRefusal("registration-refused", cs)).toBe(
+    "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
+  );
+  expect(customRefusal("something-else", en)).toBe(
     "The MCP server could not be saved.",
   );
   expect(customSaved(type(newCustomForm(), "name", " Files "), cs)).toBe(

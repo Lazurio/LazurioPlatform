@@ -165,6 +165,10 @@ export type ConnectRefusal =
   | "integration-conflict"
   /** A retried account that Executor still cannot use. */
   | "still-failing"
+  /** The server's authorization server refused to register Lazurio's
+   * client (Executor's OAuthRegisterDynamicError) for every address it was
+   * offered: nobody can sign in there until it allows the registration. */
+  | "registration-refused"
   | "connect-failed";
 
 export type ConnectProgress =
@@ -538,7 +542,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       }
       if (registration === null) throw new ConnectBlocked("path-unavailable");
       const registered = await register(registration, executorCallback);
-      if (registered === null) throw new ConnectBlocked("connect-failed");
+      if (registered === null) throw new ConnectBlocked("registration-refused");
       return registered;
     };
     const callback = host().oauthCallback ?? null;
@@ -1389,6 +1393,10 @@ export function createConnectSessions(host: () => ConnectHost) {
       const executor = host().executor;
       if (executor === null)
         return { kind: "blocked", reason: "executor-unavailable" };
+      // The server Executor holds once it is written: a step after it that
+      // fails removes it again, so a save that did not go through leaves no
+      // half-saved server (Lazurio/LazurioPlatform#1345).
+      let written: string | null = null;
       try {
         if (server.type === "stdio") {
           const env = envValues(server);
@@ -1451,6 +1459,7 @@ export function createConnectSessions(host: () => ConnectHost) {
         const slug = record(answerOf(added, 200)).slug;
         if (typeof slug !== "string")
           return { kind: "blocked", reason: "connect-failed" };
+        written = slug;
         if (oauth) {
           const { url, oauth } = await startOAuth(
             executor,
@@ -1476,11 +1485,30 @@ export function createConnectSessions(host: () => ConnectHost) {
         journal({ event: "custom-add", app: slug, outcome: "connected" });
         return { kind: "connected", app: slug };
       } catch (error) {
-        return {
-          kind: "blocked",
-          reason:
-            error instanceof ConnectBlocked ? error.reason : "connect-failed",
-        };
+        const reason =
+          error instanceof ConnectBlocked ? error.reason : "connect-failed";
+        let kept = "none";
+        if (written !== null) {
+          const removed = await executorCall(
+            executor,
+            "DELETE",
+            `/mcp/servers/${encodeURIComponent(written)}`,
+          ).catch(() => null);
+          kept =
+            removed?.kind === "answer" &&
+            removed.status === 200 &&
+            record(removed.body).removed === true
+              ? "removed"
+              : "kept";
+        }
+        journal({
+          event: "custom-add",
+          app: written ?? "(not written)",
+          outcome: "blocked",
+          reason,
+          server: kept,
+        });
+        return { kind: "blocked", reason };
       }
     },
 
