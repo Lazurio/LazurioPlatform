@@ -58,6 +58,8 @@ Skipped is never "broken". Ids and codes are never renamed or reused.
 | `launchpad-unit` | (R4's evidence) | `systemctl --user show` of `lazurio-launchpad.service`, only when that unit carries the installer's marker and a user manager exists (Linux, `XDG_RUNTIME_DIR`) | `unit-not-loaded`, `unit-failed`, `unit-restarting` (`auto-restart`), `unit-inactive` | `no-user-manager`, `not-supervised`, `user-manager-unreachable`, `unit-state-unknown` |
 | `launchpad-health` | (R4's evidence) | `GET /health` on the socket under the base | `launchpad-not-answering` (supervised only), `launchpad-version-mismatch`, `launchpad-recovery-mode` (the `503 {mode, check, reason}` answer of a Launchpad in Recovery mode; context `check` `start-refused` and `refusal`, why its start was refused) | `not-installed`, `not-supervised` |
 
+**A Folder change in flight is read again** (#1400). A profile or tools change writes its transaction and finishes it within a second. One reading that meets it sees `folder-state-pending`, or a self-check that failed on the Folder's state (`reason` `folder-state`, or `launchpad-refused` with a Folder refusal). This happens, for example, at the first start of a release that renders the Folder anew. So `folder-state` and `self-check-failed` are read again, up to three more times a second apart (`folderSettle`). A transaction left behind, or a state this version cannot read, is still there and is reported as before. A self-check failure of any other reason is reported at once.
+
 When several fail, the issue is about the first in this order, the one closest to the
 cause; all failed ids are listed. R1 `start-refused`, R3 `activation-unhealthy` and
 R4 `launchpad-not-running` are added by later slices as new ids with their codes, in

@@ -139,6 +139,7 @@ function context(
     run?: ProcessRunner;
     health?: NonNullable<RecoverContext["recovery"]>["health"];
     machineContext?: NonNullable<RecoverContext["recovery"]>["machineContext"];
+    sleep?: NonNullable<RecoverContext["recovery"]>["sleep"];
   }> = {},
 ): RecoverContext {
   const running = options.running ?? "1.0.0";
@@ -153,6 +154,8 @@ function context(
       machine: machineFacts(world),
       machineContext: options.machineContext ?? (async () => null),
       health: options.health ?? (async () => ({ kind: "none" })),
+      // A Folder read again (#1400) never waits in a test.
+      sleep: options.sleep ?? (async () => {}),
     },
   };
 }
@@ -375,6 +378,81 @@ test("the Folder's state as this version reads it", async () => {
       });
     await rm(world.root, { recursive: true, force: true });
   }
+});
+
+// A Folder change in flight meets one reading (#1400): the first start of a
+// release that renders the Folder anew wrote its transaction while the
+// self-check's probe read the state. Read again, the Folder is settled and the
+// Machine is healthy; a transaction left behind still reads as R1's cause.
+test("a Folder change in flight is read again; one left behind is still reported", async () => {
+  const world = await createWorld();
+  const transaction = join(world.folder, ".lazurio", "transaction");
+  const fake = fakeRunner(world);
+  let selfChecks = 0;
+  // The probe of the first self-check meets the transaction and refuses as
+  // the product does (`readStartState`); the change is done by the next.
+  const run: ProcessRunner = async (command, timeoutMs, env) => {
+    if (!command.includes("self-check"))
+      return fake.run(command, timeoutMs, env);
+    selfChecks += 1;
+    if (selfChecks === 1)
+      return {
+        exitCode: 1,
+        stdout: JSON.stringify({
+          launchpadRefused: "folder-transaction-pending",
+        }),
+      };
+    return fake.run(command, timeoutMs, env);
+  };
+  const pauses: number[] = [];
+  const sleep = async (ms: number) => {
+    pauses.push(ms);
+  };
+  const settled = await recover(world, ["--folder", world.folder, "--json"], {
+    run,
+    sleep,
+  });
+  expect([settled.code, settled.json?.verdict]).toEqual([0, "healthy"]);
+  expect(outcomes(settled.json)).toMatchObject({
+    "folder-state": "ok",
+    "self-check-failed": "ok",
+  });
+  expect([selfChecks, pauses]).toEqual([2, [1_000]]);
+
+  // Left behind: read on every attempt, then reported as before.
+  await mkdir(transaction);
+  selfChecks = 0;
+  pauses.length = 0;
+  const left = await recover(world, ["--folder", world.folder, "--json"], {
+    run: fake.run,
+    sleep,
+  });
+  expect([left.code, left.json?.checks[1].code]).toEqual([
+    exitBroken,
+    "folder-state-pending",
+  ]);
+  expect(pauses).toEqual([1_000, 1_000, 1_000]);
+});
+
+// A self-check that fails for its own reason is not read again: only the
+// Folder's state can be in flight.
+test("a self-check failure of its own is reported at once, without a pause", async () => {
+  const world = await createWorld();
+  const path = versionExecutable(world.base, "1.0.0");
+  await chmod(join(path, ".."), 0o700);
+  await chmod(path, 0o700);
+  await writeFile(path, executable("1.0.0", { healthy: false }));
+  const pauses: number[] = [];
+  const result = await recover(world, ["--folder", world.folder, "--json"], {
+    sleep: async (ms) => {
+      pauses.push(ms);
+    },
+  });
+  expect([result.code, outcomes(result.json)["self-check-failed"]]).toEqual([
+    exitBroken,
+    "failed self-check-failed",
+  ]);
+  expect(pauses).toEqual([]);
 });
 
 // A Folder rendered by a newer template, with an output this version does
