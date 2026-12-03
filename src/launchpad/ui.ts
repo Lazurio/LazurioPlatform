@@ -1501,7 +1501,8 @@ function resolveInChat(row?: ContentRef) {
     ),
   );
 }
-// The Files page (decision F35): the Documents folder of this Environment.
+// The Files page (decision F35): the Documents and Downloads folders of this
+// Environment.
 // Behind a gateway a download is a plain link the session cookie admits;
 // locally the token is in page memory only, so the page fetches with it.
 const files = createFilesPanel({

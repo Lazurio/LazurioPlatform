@@ -821,3 +821,92 @@ test("one byte range or the whole file: malformed, multiple and other-version ra
   expect(pick("bytes=1-2", 'W/"a-1"')).toEqual({ kind: "full" });
   expect(pick("bytes=1-2", '"b-2"')).toEqual({ kind: "full" });
 });
+
+// F35's addendum of 2026-12-03: the Downloads folder is served beside the
+// Documents, by the same rules and behind the same admission, under
+// `/downloads` and with `place=downloads`; the Documents' requests stay.
+test.skipIf(!posix)(
+  "hosted: a Downloads link downloads behind the session; the hidden incoming folder is never served",
+  async () => {
+    const { home, base, host, session } = await hosted();
+    const downloads = join(home, "Downloads");
+    await mkdir(join(downloads, ".incoming"), { recursive: true });
+    await writeFile(join(downloads, "Faktura 2026.pdf"), "%PDF-1.4 x");
+    await writeFile(
+      join(downloads, ".incoming", "409aa574-bed8-425a-9d07-82ddc49deadf"),
+      "partial",
+    );
+    const link = `${base}/downloads/Faktura%202026.pdf`;
+    const admitted = await fetch(link, { headers: session });
+    expect(admitted.status).toBe(200);
+    expect(await admitted.text()).toBe("%PDF-1.4 x");
+    expect((await fetch(link, { headers: { host } })).status).toBe(401);
+    // The folder itself is the page; the hidden one is the page with 404.
+    const page = await fetch(`${base}/downloads`, { headers: session });
+    expect([page.status, page.headers.get("content-type")]).toEqual([
+      200,
+      expect.stringContaining("text/html"),
+    ]);
+    const hidden = await fetch(
+      `${base}/downloads/.incoming/409aa574-bed8-425a-9d07-82ddc49deadf`,
+      { headers: session },
+    );
+    expect(hidden.status).toBe(404);
+    expect(await hidden.text()).not.toContain("partial");
+  },
+);
+
+test.skipIf(!posix)(
+  "local: the Files API serves the Downloads folder with place=downloads: list, download, ZIP and upload",
+  async () => {
+    const { home, documents, call } = await local();
+    await mkdir(documents, { mode: 0o700 });
+    await writeFile(join(documents, "dokument.txt"), "doc");
+    const downloads = join(home, "Downloads");
+    await mkdir(join(downloads, ".incoming"), { recursive: true });
+    await writeFile(join(downloads, "Faktura.pdf"), "pdf");
+    const listing = await call("/api/files/list?place=downloads");
+    expect(listing.status).toBe(200);
+    const listed = (await listing.json()) as {
+      path: string;
+      entries: { name: string }[];
+    };
+    expect(listed.entries.map((entry) => entry.name)).toEqual(["Faktura.pdf"]);
+    // The Documents without `place`, as before.
+    const own = (await (await call("/api/files/list")).json()) as {
+      entries: { name: string }[];
+    };
+    expect(own.entries.map((entry) => entry.name)).toEqual(["dokument.txt"]);
+    const download = await call(
+      `/api/files/download?path=${q("Faktura.pdf")}&place=downloads`,
+    );
+    expect([download.status, await download.text()]).toEqual([200, "pdf"]);
+    const zip = await call("/api/files/zip?place=downloads");
+    expect([zip.status, zip.headers.get("content-type")]).toEqual([
+      200,
+      "application/zip",
+    ]);
+    await zip.arrayBuffer();
+    const uploaded = await call(
+      `/api/files/upload?name=${q("Faktura.pdf")}&place=downloads`,
+      { method: "POST", body: "second" },
+    );
+    expect([uploaded.status, await uploaded.json()]).toEqual([
+      201,
+      { name: "Faktura (2).pdf", path: "Faktura (2).pdf", size: 6 },
+    ]);
+    expect((await readdir(downloads)).sort()).toEqual([
+      ".incoming",
+      "Faktura (2).pdf",
+      "Faktura.pdf",
+    ]);
+    // An unknown place, or one given twice, is refused.
+    for (const path of [
+      "/api/files/list?place=home",
+      "/api/files/list?place=downloads&place=documents",
+    ])
+      expect(await (await call(path)).json()).toEqual({
+        error: "query-invalid",
+      });
+  },
+);

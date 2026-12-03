@@ -15,20 +15,26 @@ import {
   archiveName,
   contentDisposition,
   contentType,
+  type FilesPlace,
+  filesPlaceOf,
   parseRelativePath,
   parseUrlPath,
+  placeOfPath,
   segmentRefusal,
 } from "../files/rules";
 import { type ZipInput, zipArchive } from "../files/zip";
 import { selectRange } from "./http-conditions";
 
 // The Files routes of the Launchpad (decision F35): the Operator's Documents
-// folder through the browser. Every route sits behind the Launchpad's own
+// folder, and since F35's addendum of 2026-12-03 its Downloads folder,
+// through the browser. Every route sits behind the Launchpad's own
 // admission (the gateway session on a Remote Environment, the session token
-// locally); nothing here admits anything.
+// locally); nothing here admits anything. Every API route takes `place`
+// (`documents`, the default, or `downloads`).
 //
-// - `GET|HEAD /files/<path>` behind a gateway: a regular file is its
-//   download; anything else is the page (served by the caller).
+// - `GET|HEAD /files/<path>` and `/downloads/<path>` behind a gateway: a
+//   regular file is its download; anything else is the page (served by the
+//   caller).
 // - `GET /api/files/list?path=<dir>`: the folder's visible entries.
 // - `GET|HEAD /api/files/download?path=<file>`: the download, also locally.
 // - `GET /api/files/zip?path=<dir>`: the folder as a streamed ZIP.
@@ -105,10 +111,11 @@ export function createFilesRoutes(
   async function locate(
     segments: readonly string[],
     create: boolean,
+    place: FilesPlace,
   ): Promise<
     Readonly<{ documents: Documents; entry: DocumentEntry }> | Refused
   > {
-    const documents = await openDocuments(host, { create });
+    const documents = await openDocuments(host, { create, place });
     if (isRefused(documents)) return documents;
     const entry = await resolveDocument(documents, segments);
     if (isRefused(entry)) return entry;
@@ -219,8 +226,9 @@ export function createFilesRoutes(
     server: RequestTimeout,
     url: URL,
   ): Promise<Response> {
-    const values = query(url, ["path", "name"]);
-    if (values === null || values.name === undefined)
+    const values = query(url, ["path", "name", "place"]);
+    const place = filesPlaceOf(values?.place);
+    if (values === null || values.name === undefined || place === null)
       return refusal("query-invalid");
     const parsed = parseRelativePath(values.path ?? "", host.platform);
     if ("refusal" in parsed) return refusal(parsed.refusal);
@@ -237,7 +245,7 @@ export function createFilesRoutes(
       !Number.isSafeInteger(length)
     )
       return refusal("length-required");
-    const found = await locate(parsed.segments, true);
+    const found = await locate(parsed.segments, true, place);
     if (isRefused(found)) return refusal(found.refusal);
     if (found.entry.kind !== "directory") return refusal("not-directory");
     server.timeout(request, transferIdleSeconds);
@@ -261,22 +269,21 @@ export function createFilesRoutes(
   }
 
   return Object.freeze({
-    /** `GET|HEAD /files/<path>` behind a gateway: the download of a regular
-     * file, or the status the page is served with: 200 for a folder (and for
-     * the Documents folder itself, which the page's listing creates), 404
-     * for anything that is not served. */
+    /** `GET|HEAD /files/<path>` and `/downloads/<path>` behind a gateway:
+     * the download of a regular file, or the status the page is served
+     * with: 200 for a folder (and for the place's folder itself, which the
+     * page's listing creates), 404 for anything that is not served. */
     async page(
       request: Request,
       server: RequestTimeout,
       url: URL,
     ): Promise<Response | Readonly<{ status: 200 | 404 }>> {
-      const parsed = parseUrlPath(
-        url.pathname.slice("/files".length),
-        host.platform,
-      );
+      const at = placeOfPath(url.pathname);
+      if (at === null) return { status: 404 };
+      const parsed = parseUrlPath(at.rest, host.platform);
       if ("refusal" in parsed) return { status: 404 };
       if (parsed.segments.length === 0) return { status: 200 };
-      const found = await locate(parsed.segments, false);
+      const found = await locate(parsed.segments, false, at.place);
       if (isRefused(found)) return { status: 404 };
       return found.entry.kind === "file"
         ? download(request, server, found.entry, parsed.segments)
@@ -309,13 +316,14 @@ export function createFilesRoutes(
         !(request.method === "HEAD" && route === "download")
       )
         return json({ error: "method-not-allowed" }, 405);
-      const values = query(url, ["path"]);
-      if (values === null) return refusal("query-invalid");
+      const values = query(url, ["path", "place"]);
+      const place = filesPlaceOf(values?.place);
+      if (values === null || place === null) return refusal("query-invalid");
       const parsed = parseRelativePath(values.path ?? "", host.platform);
       if ("refusal" in parsed) return refusal(parsed.refusal);
-      // Listing creates the Documents folder when it is missing; nothing
+      // Listing creates the place's folder when it is missing; nothing
       // else does.
-      const found = await locate(parsed.segments, route === "list");
+      const found = await locate(parsed.segments, route === "list", place);
       if (isRefused(found)) return refusal(found.refusal);
       const { documents, entry } = found;
       if (route === "download")

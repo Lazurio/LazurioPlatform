@@ -2834,10 +2834,16 @@ again after each upload into it; a finished upload is read out once in a screen-
 live region. A 401 behind a gateway re-enters through the sign-in.
 
 **CLI.** `lazurio files link <path> [--folder <absolute Folder>] [--json]` prints the
-link of a file or folder in `~/Documents` with the same rules and Documents adapter:
-`<Launchpad origin>/files/<path>` where the Folder records an entry, the absolute path
-otherwise; a path outside `~/Documents`, hidden or missing is refused with exit 2
-(`tests/files-link-cli.test.ts`). Agents hand that link over (F35 point 8).
+link of a file or folder in `~/Documents` or `~/Downloads` with the same rules and
+adapter: `<Launchpad origin>/files/<path>`, or `/downloads/<path>` for `~/Downloads`,
+where the Folder records an entry, the absolute path otherwise; a path outside both,
+hidden or missing is refused with exit 2 (`tests/files-link-cli.test.ts`). Agents hand
+that link over (F35 point 8).
+
+**The Downloads folder** (F35's addendum of 2026-12-03). "Dokumenty" and "Stažené" above
+the path switch between `~/Documents` (`/files`) and `~/Downloads` (`/downloads`); the
+page and its requests are the same, the API routes carry `place=downloads`, and an upload
+goes to the place it began in.
 
 Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a DOM
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders

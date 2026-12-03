@@ -7707,6 +7707,42 @@ host, a foreign origin), `lazurio files link` inside and outside `~/Documents` w
 without an entry and from the real command line, and the Folder render on every preset in
 both locales.
 
+**Addendum 2026-12-03: the Downloads folder beside the Documents.** Files serves two
+folders of the account instead of one. The second is `~/Downloads`, shown as "Stažené" /
+"Downloads". It was chosen on 2026-12-03 for the downloads of the Environment browser (F39's
+addendum of 2026-12-01, which moves to `~/Downloads`): asked for consent to that change, the
+answer was to keep downloads in `~/Downloads` and have Files show that folder, and of the
+options offered the choice was "~/Downloads, Soubory ho ukážou". `~/Downloads` is where
+browsers and tools download by default, so Files now also shows what agents downloaded
+outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands for each.
+
+1. **One adapter, two places.** `openDocuments` takes a place (`documents`, the default, or
+   `downloads`) and opens `<home>/Documents` or `<home>/Downloads` by the same rules: a link
+   followed to its target, a target that holds the home, overlaps the Folder or lies on a
+   hidden path serves nothing, and only the folder itself is created when the page lists or
+   uploads into it. Every path inside follows the same path rules; a hidden name (such as
+   the Environment browser's `.incoming`) is neither listed nor served.
+2. **Addresses.** The Documents keep `/files` and `/files/<path>`, so every link printed
+   before stays good. The Downloads folder is `/downloads` and `/downloads/<path>`: a
+   regular file is its download behind the same admission, anything else the page. Every
+   API route takes `place=downloads`; without it, or with `place=documents`, it is the
+   Documents as before. Another value, or `place` given twice, is `query-invalid`.
+3. **The page.** Above the path, "Dokumenty" and "Stažené" switch between the two places,
+   the shown one marked; the path starts with the place's name. Download, ZIP and upload
+   work in both; an upload goes to the place it began in.
+4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
+   `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
+5. **Agents** read in the manual that the Files page also shows `~/Downloads`
+   (`base-instructions-170`). Work products still go to `~/Documents/<task>/`.
+
+Tests: `tests/files-rules.test.ts` (the places' addresses and names),
+`tests/files-view.test.ts` (requests and crumbs of the Downloads folder),
+`tests/launchpad-routes.test.ts` (the routes of `/downloads`, a Documents folder named
+`Downloads`), `tests/launchpad-files.test.ts` (a Downloads link behind the session, the
+hidden `.incoming` refused, list, download, ZIP and upload with `place=downloads`, an
+unknown or doubled place) and `tests/files-link-cli.test.ts` (a link in `~/Downloads`, a
+hidden one refused).
+
 ## F36 — The Lazurio shell: one library in the Platform, served at `/.lazurio/shell.js` with `/.lazurio/shell.json`; the Launchpad is its first consumer
 
 **Decided by Matěj 2026-10-03 (plan DEV-6639, the Lazurio shell decisions, root
