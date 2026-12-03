@@ -165,6 +165,19 @@ export type ConnectRefusal =
   | "integration-conflict"
   /** A retried account that Executor still cannot use. */
   | "still-failing"
+  /** The server's authorization server refused to register Lazurio's
+   * client (Executor's OAuthRegisterDynamicError) for every address it was
+   * offered: nobody can sign in there until it allows the registration. */
+  | "registration-refused"
+  /** A custom server whose save failed after Executor wrote it, and that
+   * could not be removed again: it stays, without an account, until the
+   * person removes it (Lazurio/LazurioPlatform#1345). */
+  | "added-unconnected"
+  /** A custom server whose outcome is not known: an answer to its write,
+   * to its account's creation or to its removal was lost, or Executor
+   * stopped answering. It may be there, connected or not, or gone; the
+   * person checks the list once Executor answers (#1345). */
+  | "added-uncertain"
   | "connect-failed";
 
 export type ConnectProgress =
@@ -203,7 +216,12 @@ export function mfaRequired(
 /** Why a custom server cannot be read or saved as one. */
 export type CustomRefusal =
   /** No such server, or a catalog app's (edited only through its card). */
-  "account-unknown" | "executor-unavailable" | "connect-failed";
+  | "account-unknown"
+  | "executor-unavailable"
+  /** Executor stopped answering in the middle of a change: the server may
+   * be changed in part, or without its account (#1345). */
+  | "changed-executor-unavailable"
+  | "connect-failed";
 
 /** Equal as JSON, whatever the order of an object's keys. */
 function sameJson(a: unknown, b: unknown): boolean {
@@ -301,14 +319,58 @@ function answerOf(result: ExecutorResult, ...ok: number[]): unknown {
   if (result.kind === "unavailable")
     throw new ConnectBlocked("executor-unavailable");
   if (result.kind !== "answer" || !ok.includes(result.status))
-    throw new ConnectBlocked("connect-failed");
+    throw new ConnectBlocked(
+      "connect-failed",
+      result.kind === "answer"
+        ? { status: result.status, tag: errorTagOf(result.body) }
+        : { tag: result.reason, lost: true },
+    );
   return result.body;
 }
 
+/** Executor's tagged error's name (`OAuthProbeError`), safe to journal: a
+ * bare identifier, never its message, which may carry an address. */
+function errorTagOf(body: unknown): string | null {
+  const tag =
+    typeof body === "object" && body !== null
+      ? (body as Record<string, unknown>)._tag
+      : undefined;
+  return typeof tag === "string" && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(tag)
+    ? tag
+    : null;
+}
+
+/** What failed, for the journal: the answer's status and Executor's error
+ * tag, never a value of the request or the answer. */
+type BlockedDetail = Readonly<{
+  status?: number;
+  tag?: string | null;
+  /** The request went out and no answer came back: what it did is not
+   * known (#1345). */
+  lost?: boolean;
+}>;
+
 class ConnectBlocked extends Error {
-  constructor(readonly reason: ConnectRefusal) {
+  constructor(
+    readonly reason: ConnectRefusal,
+    readonly detail: BlockedDetail = {},
+  ) {
     super(reason);
   }
+}
+
+/** The journal's fields of a failed step: the step, and what the error
+ * says of it (#1345). */
+function failedStep(step: string, error: unknown): Record<string, string> {
+  const detail = error instanceof ConnectBlocked ? error.detail : {};
+  return {
+    step,
+    ...(detail.status === undefined ? {} : { status: String(detail.status) }),
+    ...(detail.tag === undefined || detail.tag === null
+      ? {}
+      : { error: detail.tag }),
+    ...(error instanceof ConnectBlocked ? {} : { error: "exception" }),
+  };
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -463,7 +525,9 @@ export function createConnectSessions(host: () => ConnectHost) {
     const authorizationUrl = probe.authorizationUrl;
     const tokenUrl = probe.tokenUrl;
     if (typeof authorizationUrl !== "string" || typeof tokenUrl !== "string")
-      throw new ConnectBlocked("connect-failed");
+      throw new ConnectBlocked("connect-failed", {
+        tag: "OAuthMetadataMissing",
+      });
     const resource =
       typeof probe.resource === "string" ? probe.resource : endpoint;
     const scopes =
@@ -512,7 +576,9 @@ export function createConnectSessions(host: () => ConnectHost) {
       if (answer.kind === "answer" && answer.status === 400) return null;
       const registered = record(answerOf(answer, 200));
       if (typeof registered.client !== "string")
-        throw new ConnectBlocked("connect-failed");
+        throw new ConnectBlocked("connect-failed", {
+          tag: "RegistrationAnswerInvalid",
+        });
       return registered.client;
     };
     /** Executor's client for its callback on localhost: from its client ID
@@ -538,7 +604,11 @@ export function createConnectSessions(host: () => ConnectHost) {
       }
       if (registration === null) throw new ConnectBlocked("path-unavailable");
       const registered = await register(registration, executorCallback);
-      if (registered === null) throw new ConnectBlocked("connect-failed");
+      if (registered === null)
+        throw new ConnectBlocked("registration-refused", {
+          status: 400,
+          tag: "OAuthRegisterDynamicError",
+        });
       return registered;
     };
     const callback = host().oauthCallback ?? null;
@@ -574,7 +644,9 @@ export function createConnectSessions(host: () => ConnectHost) {
       typeof state !== "string" ||
       !/^https:\/\//.test(url)
     )
-      throw new ConnectBlocked("connect-failed");
+      throw new ConnectBlocked("connect-failed", {
+        tag: "OAuthStartAnswerInvalid",
+      });
     return { url, oauth: { state, launchpad: own !== null } };
   }
 
@@ -1389,6 +1461,31 @@ export function createConnectSessions(host: () => ConnectHost) {
       const executor = host().executor;
       if (executor === null)
         return { kind: "blocked", reason: "executor-unavailable" };
+      // The server Executor holds once it is written: a step after it that
+      // fails removes it again, so a save that did not go through leaves no
+      // half-saved server (Lazurio/LazurioPlatform#1345).
+      let written: string | null = null;
+      let step = "write";
+      // A write whose answer was lost, or that named no server, may have
+      // written one: it is never removed by a guess at its slug.
+      let uncertain = false;
+      const writtenSlug = (added: ExecutorResult): string => {
+        if (added.kind === "failed") {
+          uncertain = true;
+          throw new ConnectBlocked("connect-failed", {
+            tag: added.reason,
+            lost: true,
+          });
+        }
+        const slug = record(answerOf(added, 200)).slug;
+        if (typeof slug !== "string") {
+          uncertain = true;
+          throw new ConnectBlocked("connect-failed", {
+            tag: "WriteAnswerInvalid",
+          });
+        }
+        return slug;
+      };
       try {
         if (server.type === "stdio") {
           const env = envValues(server);
@@ -1412,15 +1509,14 @@ export function createConnectSessions(host: () => ConnectHost) {
           );
           if (added.kind === "answer" && added.status === 409)
             return { kind: "blocked", reason: "name-taken" };
-          const slug = record(answerOf(added, 200)).slug;
-          if (typeof slug !== "string")
-            return { kind: "blocked", reason: "connect-failed" };
+          const slug = writtenSlug(added);
           journal({ event: "custom-add", app: slug, outcome: "connected" });
           return { kind: "connected", app: slug };
         }
         const keys = keysMethod(server);
         const endpoint = server.url.trim();
         const headers = keyHeaders(server) ?? {};
+        step = "probe";
         const probe = record(
           answerOf(
             await executorCall(
@@ -1437,6 +1533,7 @@ export function createConnectSessions(host: () => ConnectHost) {
           ),
         );
         const oauth = keys === null && probe.requiresOAuth === true;
+        step = "write";
         const added = await executorCall(executor, "POST", "/mcp/servers", {
           transport: "remote",
           name: server.name.trim(),
@@ -1448,10 +1545,10 @@ export function createConnectSessions(host: () => ConnectHost) {
         });
         if (added.kind === "answer" && added.status === 409)
           return { kind: "blocked", reason: "name-taken" };
-        const slug = record(answerOf(added, 200)).slug;
-        if (typeof slug !== "string")
-          return { kind: "blocked", reason: "connect-failed" };
+        const slug = writtenSlug(added);
+        written = slug;
         if (oauth) {
+          step = "sign-in";
           const { url, oauth } = await startOAuth(
             executor,
             slug,
@@ -1462,6 +1559,7 @@ export function createConnectSessions(host: () => ConnectHost) {
           awaitOAuth(executor, session, oauth.state);
           return authorize(session, url);
         }
+        step = "connection";
         answerOf(
           await executorCall(executor, "POST", "/connections", {
             owner: "org",
@@ -1476,10 +1574,57 @@ export function createConnectSessions(host: () => ConnectHost) {
         journal({ event: "custom-add", app: slug, outcome: "connected" });
         return { kind: "connected", app: slug };
       } catch (error) {
+        const reason =
+          error instanceof ConnectBlocked ? error.reason : "connect-failed";
+        // What the failed step did is known only from an answer: a lost one
+        // (or an exception) may have written the server or created its
+        // account, so nothing is removed after it (#1345).
+        const lost =
+          !(error instanceof ConnectBlocked) || error.detail.lost === true;
+        let server = uncertain ? "unknown" : "none";
+        if (written !== null && !uncertain) {
+          if (lost && step === "connection") server = "unknown";
+          else {
+            const removed = await executorCall(
+              executor,
+              "DELETE",
+              `/mcp/servers/${encodeURIComponent(written)}`,
+            ).catch(() => null);
+            // Removed, or not there: gone. A refusal: there. Anything else
+            // (no answer, no Executor): not known.
+            server =
+              removed?.kind === "answer"
+                ? (removed.status === 200 &&
+                    record(removed.body).removed === true) ||
+                  removed.status === 404
+                  ? "removed"
+                  : "kept"
+                : "unknown";
+          }
+        }
+        journal({
+          event: "custom-add",
+          app: written ?? "(not written)",
+          outcome: "blocked",
+          reason,
+          ...failedStep(step, error),
+          server,
+        });
+        // A server that may be there is said for what it is: certainly there
+        // without an account (`added-unconnected`: the failed step answered
+        // and the removal was refused), or not known (`added-uncertain`: an
+        // answer was lost, so the server may be there, connected or not);
+        // never "not added" unless it is gone.
         return {
           kind: "blocked",
           reason:
-            error instanceof ConnectBlocked ? error.reason : "connect-failed",
+            server === "unknown"
+              ? "added-uncertain"
+              : server === "kept"
+                ? lost || reason === "executor-unavailable"
+                  ? "added-uncertain"
+                  : "added-unconnected"
+                : reason,
         };
       }
     },
@@ -1596,6 +1741,7 @@ export function createConnectSessions(host: () => ConnectHost) {
         };
       const changed = keysChange(server, stored);
       const at = `/connections/org/${encodeURIComponent(id)}/default`;
+      let step = "probe";
       try {
         // A remote address is probed before anything changes: one that does
         // not answer keeps the server as it was. Its account is created anew
@@ -1676,6 +1822,7 @@ export function createConnectSessions(host: () => ConnectHost) {
             ...(method === null ? {} : { authenticationTemplate: [method] }),
           };
         }
+        step = "rename";
         if (server.name.trim() !== settings.name)
           answerOf(
             await executorCall(
@@ -1686,6 +1833,7 @@ export function createConnectSessions(host: () => ConnectHost) {
             ),
             200,
           );
+        step = "config";
         if (!sameJson(next, config))
           answerOf(
             await executorCall(
@@ -1697,6 +1845,7 @@ export function createConnectSessions(host: () => ConnectHost) {
             200,
           );
         if (account !== null) {
+          step = "account-remove";
           const removed = await executorCall(executor, "DELETE", at);
           if (
             removed.kind !== "answer" ||
@@ -1706,8 +1855,12 @@ export function createConnectSessions(host: () => ConnectHost) {
               removed.kind === "unavailable"
                 ? "executor-unavailable"
                 : "connect-failed",
+              removed.kind === "answer"
+                ? { status: removed.status, tag: errorTagOf(removed.body) }
+                : {},
             );
           if (account === "oauth2") {
+            step = "sign-in";
             const { url, oauth } = await startOAuth(
               executor,
               id,
@@ -1719,6 +1872,7 @@ export function createConnectSessions(host: () => ConnectHost) {
             journal({ event: "custom-update", app: id, outcome: "pending" });
             return authorize(session, url);
           }
+          step = "connection";
           answerOf(
             await executorCall(executor, "POST", "/connections", {
               owner: "org",
@@ -1740,10 +1894,18 @@ export function createConnectSessions(host: () => ConnectHost) {
           app: id,
           outcome: "blocked",
           reason,
+          ...failedStep(step, error),
         });
+        // Past the probe something may have changed already: an Executor
+        // that stopped answering then is said so, not as "nothing changed".
         return {
           kind: "blocked",
-          reason: reason === "executor-unavailable" ? reason : "connect-failed",
+          reason:
+            reason !== "executor-unavailable"
+              ? "connect-failed"
+              : step === "probe"
+                ? reason
+                : "changed-executor-unavailable",
         };
       }
     },

@@ -73,6 +73,21 @@ export type FakeExecutor = Readonly<{
   probes: Map<string, { requiresOAuth: boolean; authorization?: string }>;
   /** Every call: method, path and whether it carried the right token. */
   calls: { method: string; path: string; authorized: boolean; body: unknown }[];
+  /** Failures to answer on purpose (#1345): `POST /connections` with a 500
+   * of Executor's tagged error, and `DELETE /mcp/servers/<slug>` with a 500. */
+  failures: {
+    connections: boolean;
+    serverRemoval: boolean;
+    /** `POST /mcp/servers` writes the server and answers no JSON. */
+    writeAnswerLost: boolean;
+    /** `POST /connections` creates the account and answers no JSON. */
+    connectionAnswerLost: boolean;
+    /** `DELETE /mcp/servers/<slug>` removes it and answers no JSON. */
+    removalAnswerLost: boolean;
+    /** Called after Executor answered a request (method, path without
+     * `/api`): a test makes the next call find no Executor here. */
+    after: ((method: string, path: string) => void | Promise<void>) | null;
+  };
   /** The OAuth flows started and not finished: state → connection, and
    * the address the authorization server returns it to (null: Executor's
    * own callback). */
@@ -93,6 +108,9 @@ export type FakeExecutor = Readonly<{
     registration: boolean;
     metadataDocument: boolean;
     loopbackOnly: boolean;
+    /** Refuses every dynamic registration, as an issuer's policy that does
+     * not know the requested scope does (Lazurio/LazurioPlatform#1345). */
+    refusesRegistration?: boolean;
     /** The scopes a finished sign-in is granted (`oauthScope`); none told
      * where absent. */
     grantedScope?: string;
@@ -187,6 +205,14 @@ export async function startFakeExecutor(
   const calls: FakeExecutor["calls"] = [];
   const flows: FakeExecutor["flows"] = new Map();
   const results = new Map<string, unknown>();
+  const failures: FakeExecutor["failures"] = {
+    connections: false,
+    serverRemoval: false,
+    writeAnswerLost: false,
+    connectionAnswerLost: false,
+    removalAnswerLost: false,
+    after: null,
+  };
   const authorizationServer: FakeExecutor["authorizationServer"] = {
     registration: true,
     metadataDocument: false,
@@ -197,6 +223,16 @@ export async function startFakeExecutor(
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
+      const answer = await handle(request);
+      await failures.after?.(
+        request.method,
+        new URL(request.url).pathname.slice("/api".length),
+      );
+      return answer;
+    },
+  });
+  async function handle(request: Request): Promise<Response> {
+    {
       const url = new URL(request.url);
       const authorized =
         request.headers.get("authorization") === `Bearer ${token}`;
@@ -272,6 +308,7 @@ export async function startFakeExecutor(
       if (request.method === "GET" && path === "/connections")
         return json(connections.map(shapeOf));
       if (request.method === "POST" && path === "/connections") {
+        if (failures.connections) return tagged("ConnectionCreateError", 500);
         if (!integrations.some((item) => item.slug === input.integration))
           return tagged("IntegrationNotFoundError", 404);
         if (
@@ -307,6 +344,10 @@ export async function startFakeExecutor(
             : {}),
         };
         connections.push(connection);
+        if (failures.connectionAnswerLost)
+          return new Response("<html>", {
+            headers: { "content-type": "text/html" },
+          });
         return json({ owner: connection.owner, name: connection.name });
       }
       const connection = /^\/connections\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(
@@ -488,18 +529,28 @@ export async function startFakeExecutor(
               ? {}
               : { secret: Object.values(env).join(","), values: env }),
           });
+        // The server is written; its answer is lost on purpose (#1345).
+        if (failures.writeAnswerLost)
+          return new Response("<html>", {
+            headers: { "content-type": "text/html" },
+          });
         return json({ slug });
       }
       const server = /^\/mcp\/servers\/([^/]+)$/.exec(path);
       if (server !== null) {
         const index = integrations.findIndex((item) => item.slug === server[1]);
         if (request.method === "DELETE") {
+          if (failures.serverRemoval) return tagged("InternalError", 500);
           if (index < 0) return tagged("IntegrationNotFoundError", 404);
           const slug = integrations[index]?.slug;
           integrations.splice(index, 1);
           for (let at = connections.length - 1; at >= 0; at -= 1)
             if (connections[at]?.integration === slug)
               connections.splice(at, 1);
+          if (failures.removalAnswerLost)
+            return new Response("<html>", {
+              headers: { "content-type": "text/html" },
+            });
           return json({ removed: true });
         }
         const item = integrations[index];
@@ -650,10 +701,11 @@ export async function startFakeExecutor(
         // Executor 1.6.10 answers the server's refusal as its
         // OAuthRegisterDynamicError, 400.
         if (
-          authorizationServer.loopbackOnly &&
-          !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
-            String(input.redirectUri),
-          )
+          authorizationServer.refusesRegistration === true ||
+          (authorizationServer.loopbackOnly &&
+            !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
+              String(input.redirectUri),
+            ))
         )
           return json(
             {
@@ -791,8 +843,8 @@ export async function startFakeExecutor(
         return json(result);
       }
       return tagged("NotFound", 404);
-    },
-  });
+    }
+  }
   function finish(
     state: string,
     ok: boolean,
@@ -844,6 +896,7 @@ export async function startFakeExecutor(
     calls,
     flows,
     authorizationServer,
+    failures,
     finish,
     stop: async () => {
       await server.stop(true);

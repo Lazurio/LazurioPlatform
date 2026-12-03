@@ -453,14 +453,33 @@ export function customFormView(form: CustomForm, copy: Copy): CustomFormView {
   };
 }
 
-/** The line the page says after a save that did not go through. */
-export function customRefusal(reason: unknown, copy: Copy): string {
+/** The line the page says after a save that did not go through: of a new
+ * server (`add`), or of a change of one that exists (`update`), which stays
+ * whatever failed (#1345). */
+export function customRefusal(
+  reason: unknown,
+  copy: Copy,
+  save: "add" | "update" = "add",
+): string {
   if (reason === "name-taken") return copy.integrationsMcpNameTaken;
+  // Executor stopped answering after something was written (#1345).
+  if (reason === "added-uncertain") return copy.integrationsMcpAddedUncertain;
+  if (reason === "changed-executor-unavailable")
+    return copy.integrationsMcpChangedExecutorGone;
   if (reason === "executor-unavailable")
     return copy.integrationsExecutorUnavailable;
   if (reason === "account-unknown") return copy.integrationsMcpGone;
   if (reason === "invalid-server") return copy.integrationsMcpInvalid;
   if (reason === "browser-unavailable") return copy.integrationsBrowserMissing;
+  if (save === "update")
+    return reason === "connect-failed" || reason === "registration-refused"
+      ? copy.integrationsMcpUpdateFailed
+      : copy.integrationsMcpSaveFailed;
+  if (reason === "registration-refused")
+    return copy.integrationsMcpRegistrationRefused;
+  if (reason === "added-unconnected")
+    return copy.integrationsMcpAddedUnconnected;
+  if (reason === "connect-failed") return copy.integrationsMcpConnectFailed;
   return copy.integrationsMcpSaveFailed;
 }
 
