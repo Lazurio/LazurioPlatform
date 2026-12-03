@@ -22,8 +22,8 @@ Against `v0.1.34` it carries:
 
 **The order of this record:**
 1. The qualification of rc.3 passed (04:16:14Z).
-2. Then the candidate was rolled to every in-scope Machine through its pinning path. The last apply finished at 05:16:47Z.
-3. Then the canary stage ran, 05:17:16Z to 05:25:08Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
+2. Then the candidate was rolled to every in-scope Machine through its pinning path. The last Machine started running it at **05:13:30Z**, inside the apply that finished at 05:16:47Z.
+3. From that moment the canary stage ran, 05:13:30Z to 05:25:08Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
 
 The record is [`qualification/canary/v0.1.35-rc.3.json`](../../qualification/canary/v0.1.35-rc.3.json), added by the same pull request as this file. Machines are opaque ids under the key of the earlier records, kept only at the station, so every Machine keeps the id it had there.
 
@@ -58,16 +58,28 @@ Both lanes were planned only after the qualification passed, and each merge mark
     - an independent review on the exact head;
     - the Environment owner's consent with the Plan digest;
     - a fresh Plan-only.
-  - It was applied from the station 05:07:10–**05:16:47Z**, `success` and `conformant`. Only its two earlier checks of user acceptance stayed open. This was the last time a Machine in scope got the candidate.
+  - It was applied from the station 05:07:10–05:16:47Z, `success` and `conformant`. Only its two earlier checks of user acceptance stayed open. Its Launchpad unit started on the candidate at **05:13:30Z**, the last activation of a Machine in scope (below).
 - **Not in this record:**
   - the release owner's own Personal Environment;
   - the member test account's Personal Environment, which stays on an earlier release (its reading fails, as in the records of 0.1.30 to 0.1.34).
 
 ## The stage
 
-One thread ran the stage, read-only except for the smoke tests and the real work on a Machine. It held both personas from 05:17:16Z. In parallel, from 05:18:21Z to 05:19:07Z, the transfer test's owner read the Owner's Personal Environment over the operator path, read-only, without a persona or a browser.
+The stage starts at **05:13:30Z**, when the last Machine, `bce5a5489ecd7010`, started running the candidate (`docs/recovery-mode.md` G.3: the last Machine runs the candidate, proven by `update status` and a healthy Launchpad). One thread ran it, read-only except for the smoke tests and the real work on a Machine. It held both personas from 05:17:16Z. In parallel, from 05:18:21Z to 05:19:07Z, the transfer test's owner read the Owner's Personal Environment over the operator path, read-only, without a persona or a browser.
 
-1. **R1, the start edge, readings 05:17:16–05:18:24Z.** Every Machine was read through its own Launchpad, as the test accounts:
+0. **From the activation to the first readings, 05:13:30–05:17:16Z.** The thread read this interval on the Machines afterwards, over the operator path and read-only (05:34–05:35Z):
+   - **On `bce5a5489ecd7010`:**
+     - the apply switched the Launchpad unit at 05:13:30Z: `Stopped`, then `Started`, onto the candidate's executable;
+     - the unit is still that one start when read at 05:34:14Z: `ActiveEnterTimestamp` 05:13:30Z, the same invocation id, `NRestarts` 0, `active`/`running`;
+     - its journal from 05:13:30Z to 05:26:00Z holds only that start and five start-up events, with no stop, failure or restart, and no update or rollback unit ran;
+     - inside the apply, `lazurio update status --json` ran at 05:15:52Z, and the unit was read back at 05:15:53Z;
+     - the apply's final readback, observed at 05:16:46Z, is `conformant`, with every installation check passing, the Launchpad's among them.
+   - **On the four work Machines:**
+     - they ran the candidate from #525, which ended at 05:04:13Z. For example, the Owner's Work Environment's Launchpad started on it at 04:55:01Z and next restarted only for the deliberate restart of step 2;
+     - nothing else operated on Example in the interval: the station's apply lock was held by #524 until 05:16:52Z, and no rollout push run was in progress.
+   - **What this proves:** R1 below found every Machine with `NRestarts` 0, `recover` healthy and the candidate active and served. Because every Launchpad ran unbroken from before or at 05:13:30Z, R1 covers the interval: Recovery mode needs a refused or failed start (R1, R4), a failed activation (R3) or invalid update state (R2). The first two would have shown in the journal or in `NRestarts`, the third in the apply, the fourth in R1's reading.
+   - **What is not read directly:** `lazurio recover --json` itself first answered in R1, 3 min 46 s after the start. Before that, health rests on the unbroken unit and the apply's own readings above.
+1. **R1, readings 05:17:16–05:18:24Z.** Every Machine was read through its own Launchpad, as the test accounts:
    - `/api/recovery` (the use case of `lazurio recover --json`) and `/api/update/status`;
    - the `launchpad-health` check of `/api/recovery`, which carries the `version` that the Launchpad's own `GET /health` answered;
    - the Launchpad unit's `NRestarts`.
