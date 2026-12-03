@@ -30,7 +30,7 @@ The record is [`qualification/canary/v0.1.35-rc.2.json`](../../qualification/can
 - linux-x64: sha256 `303689aa…`, 103 273 952 B. `lazurio.sigstore.json`: sha256 `0490bd1d…`, 11 600 B.
   - All three binaries were checked on the downloaded files against `manifest.json`.
   - `gh attestation verify` with that bundle, bound to `.github/workflows/release.yml` at the tag, accepts the manifest, each binary, `install.sh` and the shell archive.
-- Qualification `qualify.yml` run 46984315037. In its first attempt 12 of 13 journeys passed; `J3 on macos-15` was cancelled by the hosted macOS queue before any step ran, so the evidence job failed. The cancelled jobs run again in attempt 2; the final tag waits for its green evidence.
+- Qualification `qualify.yml` run 46984315037: success, all 13 jobs (attempt 2, completed 01:40Z). In its first attempt `J3 on macos-15` was cancelled by the hosted macOS queue before any step ran, so the evidence job failed; the cancelled jobs ran again. Its update journeys started from the final `v0.1.34`.
 
 ## Scope and how each Machine got the candidate
 
