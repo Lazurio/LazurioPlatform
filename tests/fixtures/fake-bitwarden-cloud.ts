@@ -7,9 +7,12 @@ import {
   type BitwardenConnection,
   personalVaultContextOf,
   personalVaultName,
+  vaultContextOf,
 } from "../../src/vault/context";
 import { bitwardenRegions } from "../../src/vault/endpoints";
 import type { VaultHost, VaultJournalEntry } from "../../src/vault/flow";
+import { personalVaultContext } from "../../src/vault/host";
+import { pilotContextOf } from "../../src/vault/legacy-0197/context";
 import type { BitwardenPin } from "../../src/vault/pin";
 import {
   deriveMasterKey,
@@ -711,6 +714,56 @@ export async function personalContext(connection: string) {
   });
   if (context === null) throw new Error("Expected a personal Environment");
   return context;
+}
+
+/** The personal Environment `example` connected the 0197 way: its pilot's
+ * custody as F43 wrote it (invented values) under the host's directory, and
+ * the context the production composition reads for it (src/vault/host.ts
+ * `personalVaultContext`), with the connection read at `connection` (the
+ * host's by default). */
+export async function personalPilot(
+  host: Pick<VaultHost, "directory" | "connection">,
+) {
+  const handover = personalHandoverAt("example.lazurio.io", null);
+  const own = vaultContextOf({ handover, environment: "personal" });
+  const pilot = pilotContextOf({ handover, environment: "personal" });
+  if (own.kind !== "unsupported" || pilot === null)
+    throw new Error("Expected a pilot's handover");
+  const directory = host.directory(pilot.host, pilot.address);
+  const custody = async (name: string, value: unknown) => {
+    await mkdir(join(directory, "bw"), { recursive: true, mode: 0o700 });
+    await writeFile(join(directory, "bw", name), JSON.stringify(value), {
+      mode: 0o600,
+    });
+  };
+  await custody("lazurio-account.json", {
+    email: pilot.account,
+    server: pilot.vault,
+    deviceIdentifier: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    masterPassword: "a".repeat(43),
+    createdAt: "2026-10-01T00:00:00.000Z",
+    clientId: "user.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    clientSecret: "a1b2c3d4e5f6a1b2",
+  });
+  await custody("lazurio-vault.json", {
+    organizationId: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    fingerprint: "invented-fingerprint-phrase",
+  });
+  return {
+    directory,
+    contextAt:
+      (connection = host.connection): VaultHost["context"] =>
+      () =>
+        personalVaultContext({
+          handover,
+          owner: "example",
+          own,
+          pilot,
+          directory: host.directory,
+          connection,
+        }),
+  };
 }
 
 /** A vault host on a private home with the fake cloud and release, whose

@@ -23,7 +23,7 @@ import {
   readConnection,
   readConnectionRecord,
 } from "../src/vault/connection";
-import { personalVaultName, vaultContextOf } from "../src/vault/context";
+import { personalVaultName } from "../src/vault/context";
 import { bitwardenRegions } from "../src/vault/endpoints";
 import {
   setUpAtStart,
@@ -36,8 +36,6 @@ import {
   vaultSetup,
   vaultStatus,
 } from "../src/vault/flow";
-import { personalVaultContext } from "../src/vault/host";
-import { pilotContextOf } from "../src/vault/legacy-0197/context";
 import { vaultMembership } from "../src/vault/members";
 import { agentsCollection } from "../src/vault/organization";
 import {
@@ -61,6 +59,7 @@ import {
 import {
   cloudHost,
   type FakeBitwardenCloud,
+  personalPilot,
   startFakeBitwardenCloud,
 } from "./fixtures/fake-bitwarden-cloud";
 import {
@@ -69,7 +68,6 @@ import {
   fakePin,
   fakeRelease,
   ownContext,
-  personalHandoverAt,
   pilotContext,
   startFakeVault,
   stateDirectory,
@@ -1511,54 +1509,20 @@ test.skipIf(!posix)(
 // 2026-12-03) ---------------------------------------------------------------
 
 /** The personal Environment `example` connected the 0197 way, read as the
- * production composition reads it (host.ts `personalVaultContext`): its
- * pilot's custody as F43 wrote it (invented values), and its person's own
- * Bitwarden once connected. `contextAt` reads the connection of another
- * directory, for a host that writes elsewhere. */
+ * production composition reads it (`personalPilot`), with the files of its
+ * pilot's directory. */
 async function pilotWorld() {
   const w = await world();
-  const handover = personalHandoverAt("example.lazurio.io", null);
-  const own = vaultContextOf({ handover, environment: "personal" });
-  const pilot = pilotContextOf({ handover, environment: "personal" });
-  if (own.kind !== "unsupported" || pilot === null)
-    throw new Error("Expected a pilot's handover");
-  const pilotDirectory = w.host.directory(pilot.host, pilot.address);
-  const custody = async (path: string, value: unknown) => {
-    await mkdir(join(path, ".."), { recursive: true, mode: 0o700 });
-    await writeFile(path, JSON.stringify(value), { mode: 0o600 });
-  };
-  await custody(join(pilotDirectory, "bw", "lazurio-account.json"), {
-    email: pilot.account,
-    server: pilot.vault,
-    deviceIdentifier: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
-    masterPassword: "a".repeat(43),
-    createdAt: "2026-10-01T00:00:00.000Z",
-    clientId: "user.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
-    clientSecret: "a1b2c3d4e5f6a1b2",
-  });
-  await custody(join(pilotDirectory, "bw", "lazurio-vault.json"), {
-    organizationId: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
-    collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
-    fingerprint: "invented-fingerprint-phrase",
-  });
-  const contextAt = (connection: string) => () =>
-    personalVaultContext({
-      handover,
-      owner: "example",
-      own,
-      pilot,
-      directory: w.host.directory,
-      connection,
-    });
-  const host: VaultHost = { ...w.host, context: contextAt(w.host.connection) };
+  const pilot = await personalPilot(w.host);
+  const host: VaultHost = { ...w.host, context: pilot.contextAt() };
   /** Every file of the pilot's directory with its content. */
   const pilotFiles = async () => {
     const found: Record<string, string> = {};
-    for (const file of (await files(pilotDirectory)).sort())
+    for (const file of (await files(pilot.directory)).sort())
       found[file] = await readFile(file, "utf8");
     return found;
   };
-  return { ...w, host, contextAt, pilotFiles };
+  return { ...w, host, pilotFiles };
 }
 
 /** The connection file's keys, as written. */

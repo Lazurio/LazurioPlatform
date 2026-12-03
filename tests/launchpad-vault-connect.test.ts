@@ -25,6 +25,7 @@ import type { VaultJournalEntry, VaultStatus } from "../src/vault/flow";
 import { readAccount, readSession, vaultPaths } from "../src/vault/store";
 import {
   cloudHost,
+  personalPilot,
   startFakeBitwardenCloud,
 } from "./fixtures/fake-bitwarden-cloud";
 import {
@@ -57,8 +58,9 @@ const person = "person.example@example.com";
 const password = "Correct horse battery staple 7";
 
 /** A hosted personal Environment whose handover names no vault, behind a
- * fake gateway that admits the session `owner`. */
-async function personal() {
+ * fake gateway that admits the session `owner`; with `pilot`, connected the
+ * 0197 way (`personalPilot`). */
+async function personal(options: Readonly<{ pilot?: boolean }> = {}) {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-vault-connect-")),
   );
@@ -74,6 +76,10 @@ async function personal() {
     download: fakeRelease(pin, zip).fetch,
     journal,
   });
+  const context =
+    options.pilot === true
+      ? (await personalPilot(host)).contextAt()
+      : host.context;
   const port = freePort();
   const folder = join(parent, `Lazurio-${port}`);
   await mkdir(folder, { mode: 0o700 });
@@ -122,7 +128,7 @@ async function personal() {
     undefined,
     undefined,
     undefined,
-    { ...host, enableForAgents: async () => undefined },
+    { ...host, context, enableForAgents: async () => undefined },
   );
   const origin = entry.externalOrigin;
   const send = async (
@@ -513,6 +519,101 @@ test.skipIf(!posix)(
       });
     } finally {
       log.mockRestore();
+      await s.close();
+    }
+  },
+  120_000,
+);
+
+test.skipIf(!posix)(
+  "a personal Environment's 0197 pilot offers its person the connection on the page: refused without the confirmation, connected with it, and disconnected it waits for their Bitwarden, never the pilot",
+  async () => {
+    const s = await personal({ pilot: true });
+    const answers: string[] = [];
+    try {
+      const key = await s.cloud.account(agents, password, {
+        type: 1,
+        iterations: 2,
+        memory: 16,
+        parallelism: 1,
+      });
+      const form = {
+        clientId: key.clientId,
+        clientSecret: key.clientSecret,
+        masterPassword: password,
+      };
+      // The pilot as before, and the section that ends it, with the name
+      // the vault in the person's Bitwarden gets.
+      const pilot = parseVaultPage(await s.page());
+      expect(pilot).toMatchObject({
+        status: { origin: "pilot-0197" },
+        environment: "personal",
+        name: "Osobní example",
+        endsPilot: true,
+      });
+      const cs = messages("cs");
+      expect(vaultPageView(pilot, null, cs)).toMatchObject({
+        connect: { vault: "Osobní example", endsPilot: true },
+        disconnect: false,
+      });
+      const connect = async (body: unknown) => {
+        const answer = await s.send("POST", "/api/vault/connect", {
+          body: JSON.stringify(body),
+        });
+        answers.push(answer.text);
+        return answer;
+      };
+      // The confirmation is `true` or absent; absent, the pilot refuses.
+      for (const endPilot of [false, "true", 1, null])
+        expect([endPilot, (await connect({ ...form, endPilot })).body]).toEqual(
+          [endPilot, { error: "invalid-request" }],
+        );
+      const unconfirmed = await connect(form);
+      expect([unconfirmed.status, unconfirmed.body]).toEqual([
+        409,
+        { kind: "blocked", reason: "pilot-0197" },
+      ]);
+      expect(s.cloud.requests).toHaveLength(0);
+      // Confirmed: connected, and the setup creates the vault.
+      const connected = await connect({ ...form, endPilot: true });
+      expect([200, 202]).toContain(connected.status);
+      expect(await ended(s, connected.body)).toMatchObject({
+        state: "connected",
+        origin: "own",
+        region: "eu",
+        name: "Osobní example",
+      });
+      const page = parseVaultPage(await s.page());
+      expect(page?.status).toMatchObject({ state: "connected", region: "eu" });
+      expect(page).not.toHaveProperty("endsPilot");
+      // Disconnected: waiting for the person's Bitwarden, not the pilot.
+      const disconnected = await s.send("POST", "/api/vault/disconnect");
+      answers.push(disconnected.text);
+      expect([disconnected.status, disconnected.body]).toEqual([
+        200,
+        { kind: "vault-status", state: "needs-connection" },
+      ]);
+      expect(parseVaultPage(await s.page())).toEqual({
+        status: { kind: "vault-status", state: "needs-connection" },
+        setup: null,
+        environment: "personal",
+        name: "Osobní example",
+      });
+      // Connecting again needs no confirmation any more.
+      const again = await connect(form);
+      expect([200, 202]).toContain(again.status);
+      await ended(s, again.body);
+      // No value of the form in an answer or the journal.
+      for (const secret of [password, key.clientSecret]) {
+        expect(answers.join("\n")).not.toContain(secret);
+        expect(JSON.stringify(s.journal)).not.toContain(secret);
+      }
+      expect(s.journal).toContainEqual({
+        operation: "connect",
+        outcome: "connected",
+        reason: "pilot-0197-ended",
+      });
+    } finally {
       await s.close();
     }
   },

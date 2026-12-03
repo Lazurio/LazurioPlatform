@@ -6,6 +6,7 @@ import {
   disconnectPersonalBitwarden,
   inviteeFields,
   invitePersonalBitwarden,
+  pilotEndField,
 } from "../vault/connection";
 import { type VaultHost, type VaultPhase, vaultStatus } from "../vault/flow";
 import { BodyTooLarge, readJsonBody } from "./json-body";
@@ -18,7 +19,11 @@ import type { VaultAnswer } from "./vault-routes";
 // and same origin for a write):
 //
 //   POST /api/vault/connect     {clientId, clientSecret, masterPassword}:
-//                               exactly these keys, JSON of at most 16 KiB;
+//                               exactly these keys, and on a personal 0197
+//                               pilot `endPilot: true` beside them, the
+//                               person's confirmation that the pilot ends
+//                               (F53's proposed addendum of 2026-12-03),
+//                               JSON of at most 16 KiB;
 //                               the agents' account is checked in the region
 //                               that accepts its API key and kept
 //                               (src/vault/connection.ts), and the one setup
@@ -80,15 +85,22 @@ export function createVaultConnectionRoutes(
             : 409,
     );
 
-  /** A POST body with exactly these keys, as JSON from this page. */
+  /** A POST body with exactly these keys, and of the optional ones those it
+   * has, as JSON from this page. */
   async function body(
     request: Request,
     keys: readonly string[],
+    optional: readonly string[] = [],
   ): Promise<Record<string, unknown> | Response> {
     if (request.headers.get("content-type") !== "application/json")
       return response({ error: "invalid-content-type" }, 415);
     try {
-      return stateFields(await readJsonBody(request), keys);
+      const value: unknown = await readJsonBody(request);
+      const present =
+        typeof value === "object" && value !== null && !Array.isArray(value)
+          ? optional.filter((key) => Object.hasOwn(value, key))
+          : [];
+      return stateFields(value, [...keys, ...present]);
     } catch (error) {
       if (error instanceof BodyTooLarge)
         return response({ error: "body-too-large" }, 413);
@@ -107,13 +119,20 @@ export function createVaultConnectionRoutes(
       if ([...url.searchParams.keys()].length > 0)
         return response({ error: "invalid-query" }, 400);
       if (url.pathname === vaultConnectionPaths.connect) {
-        const values = await body(request, connectionFields);
+        const values = await body(request, connectionFields, [pilotEndField]);
         if (values instanceof Response) return values;
-        const connected = await connectPersonalBitwarden(input.host(), {
-          clientId: values.clientId,
-          clientSecret: values.clientSecret,
-          masterPassword: values.masterPassword,
-        });
+        // The confirmation is `true` or absent, nothing else.
+        if (pilotEndField in values && values[pilotEndField] !== true)
+          return response({ error: "invalid-request" }, 400);
+        const connected = await connectPersonalBitwarden(
+          input.host(),
+          {
+            clientId: values.clientId,
+            clientSecret: values.clientSecret,
+            masterPassword: values.masterPassword,
+          },
+          { endPilot: values[pilotEndField] },
+        );
         if (connected.kind !== "vault-connected")
           return blocked(connected.reason);
         // The Environment creates its vault now, in the one setup the Tools

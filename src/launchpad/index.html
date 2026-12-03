@@ -904,6 +904,10 @@ button.dialog-x .icon { width: 18px; height: 18px; }
 .vault-connect-field label { color: var(--fg); font-size: 13.5px; font-weight: var(--lz-weight-akce); }
 .vault-connect-field input { width: min(26rem, 100%); font-family: var(--font-mono); font-size: 13px; }
 .vault-connect-submit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* A personal 0197 pilot's confirmation: one checkbox and its sentence, the
+   target the whole line (the base input rule sizes text fields). */
+.vault-connect-confirm { display: flex; align-items: flex-start; gap: 10px; max-width: 34rem; color: var(--fg); font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.vault-connect-confirm input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; padding: 0; accent-color: var(--primary); cursor: pointer; }
 .vault-invite[hidden] { display: none; }
 .vault-invite-field { display: grid; gap: 6px; }
 .vault-invite-field .vault-request-value { margin-top: 4px; }
@@ -2236,6 +2240,10 @@ input.telegram-token-input[aria-invalid="true"] { border-color: var(--warning-fg
 <div class="group-head"><h2 id="vault-connect-heading" data-message="vaultConnectTitle">Your agents' passwords in your Bitwarden</h2></div>
 <svg class="vault-connect-picture" id="vault-connect-picture" data-guide="vault-row" viewBox="0 0 340 108" width="340" height="108" role="img" aria-labelledby="vault-connect-picture-label"><title id="vault-connect-picture-label"></title><line class="vault-connect-link" x1="79" y1="30" x2="146" y2="30"/><line class="vault-connect-link" x1="194" y1="30" x2="261" y2="30"/><rect class="vault-connect-node" x="31.5" y="6.5" width="47" height="47" rx="10"/><rect class="vault-connect-node" x="261.5" y="6.5" width="47" height="47" rx="10"/><use class="vault-connect-side" href="#i-user" x="43" y="18" width="24" height="24"/><rect class="vault-connect-vault" x="146" y="6" width="48" height="48" rx="10"/><use class="vault-connect-lock" href="#i-lock" x="156" y="16" width="28" height="28"/><use class="vault-connect-side" href="#i-bot" x="273" y="18" width="24" height="24"/><text x="55" y="78" data-message="vaultConnectYours">Your Bitwarden</text><text x="170" y="78" id="vault-connect-picture-vault"></text><text x="285" y="78" data-message="vaultConnectAgents">Agents</text><text class="vault-connect-where" x="285" y="96" data-message="vaultConnectAgentsWhere">in this Environment</text></svg>
 <p class="intro" data-message="vaultConnectLead">Your agents get their own account and can't see into yours.</p>
+<!-- A personal Environment's 0197 pilot (F53's proposed addendum of
+     2026-12-03): what ends and what stays; shown with the confirmation
+     below, drawn by vault-page-panel.ts. -->
+<p class="intro" id="vault-connect-pilot-lead" data-message="vaultConnectPilotLead" hidden>Agents in this Environment still use the network's old vault. Once you connect your Bitwarden, they use only the new one. The items stay in the old vault and the agents don't move them: copy what they should keep using into the new vault yourself.</p>
 <!-- The guide's video (guide-video.ts, as #vault-bitwarden-video): the
      panel mounts createGuideVideo here with the name
      `vault-personal-bitwarden` once its files exist in src/launchpad/videos/
@@ -2249,6 +2257,7 @@ input.telegram-token-input[aria-invalid="true"] { border-color: var(--warning-fg
 <div class="vault-connect-field"><label for="vault-connect-client-id" data-message="vaultConnectClientId">client_id</label><input id="vault-connect-client-id" name="clientId" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" placeholder="user.…"></div>
 <div class="vault-connect-field"><label for="vault-connect-client-secret" data-message="vaultConnectClientSecret">client_secret</label><span class="vault-request-value"><input id="vault-connect-client-secret" name="clientSecret" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="200"><button type="button" class="ghost" data-reveal="vault-connect-client-secret" aria-controls="vault-connect-client-secret" aria-pressed="false">Show</button></span></div>
 <div class="vault-connect-field"><label for="vault-connect-password" data-message="vaultConnectPassword">Master password of the agents' account</label><span class="vault-request-value"><input id="vault-connect-password" name="masterPassword" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="1024"><button type="button" class="ghost" data-reveal="vault-connect-password" aria-controls="vault-connect-password" aria-pressed="false">Show</button></span></div>
+<label class="vault-connect-confirm" id="vault-connect-pilot" hidden><input type="checkbox" id="vault-connect-pilot-confirm"><span data-message="vaultConnectPilotConfirm">I confirm the switch: the agents will use my Bitwarden, and I'll copy what I need from the old vault myself.</span></label>
 <div class="vault-connect-submit"><button type="submit" class="primary" id="vault-connect-submit" disabled>Connect</button><p class="group-note" data-message="vaultConnectKept">These details stay only in this Environment.</p></div>
 <p class="vault-request-error" id="vault-connect-error" role="alert"></p>
 </div></li>
