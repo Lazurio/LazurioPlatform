@@ -12,12 +12,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
+import { updateProfile } from "../src/folder/update-profile";
 import type { RecoveryCheck } from "../src/recover/checks";
 import {
   exitBroken,
   type RecoverContext,
   runRecoverCommand,
 } from "../src/recover/cli";
+import { selfCheckCommand } from "../src/update/cli";
 import { performInstall, renderLaunchpadUnit } from "../src/update/install";
 import { layout, versionExecutable } from "../src/update/layout";
 import { type ProcessRunner, runProcess } from "../src/update/self-check";
@@ -432,6 +434,111 @@ test("a Folder change in flight is read again; one left behind is still reported
     "folder-state-pending",
   ]);
   expect(pauses).toEqual([1_000, 1_000, 1_000]);
+});
+
+// The real overlap (#1400): a profile change of the Folder is held after it
+// prepared its transaction, as at the first start of a release that renders
+// the Folder anew. Recover's self-check is the product's own command, whose
+// Launchpad probe reads that Folder. It refuses while the change is in flight;
+// recover's pause lets the change finish, and the reading after it is healthy.
+test.skipIf(process.platform === "win32")(
+  "the real overlap: a Folder change in flight, the real self-check and probe; healthy once it settles",
+  async () => {
+    const world = await createWorld();
+    const fake = fakeRunner(world);
+    const answers: string[] = [];
+    const run: ProcessRunner = async (command, timeoutMs, env) => {
+      if (!command.includes("self-check"))
+        return fake.run(command, timeoutMs, env);
+      const answer = await selfCheckCommand(command.slice(2), {
+        identity: { version: "1.0.0", commit: commitOf("1.0.0"), target },
+        platform: process.platform,
+        env: { HOME: world.home },
+        executable: command[0] as string,
+      });
+      answers.push(answer.stdout ?? "");
+      return { exitCode: answer.code, stdout: answer.stdout ?? "" };
+    };
+    const { revision } = JSON.parse(
+      await readFile(
+        join(world.folder, ".lazurio", "preferences.json"),
+        "utf8",
+      ),
+    );
+    let held: () => void = () => {};
+    const prepared = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const change = updateProfile(
+      world.folder,
+      revision,
+      { profile: { ...localProfile, locale: "cs" } },
+      async (step) => {
+        if (step !== "prepared") return;
+        held();
+        await released;
+      },
+    );
+    await prepared;
+    const pauses: number[] = [];
+    const result = await recover(world, ["--folder", world.folder, "--json"], {
+      run,
+      sleep: async (ms) => {
+        pauses.push(ms);
+        release();
+        await change;
+      },
+    });
+    expect(answers[0]).toBe(
+      JSON.stringify({ launchpadRefused: "folder-transaction-pending" }),
+    );
+    expect(JSON.parse(answers[1] ?? "null")).toMatchObject({
+      launchpad: { probe: "ok" },
+    });
+    expect([result.code, result.json?.verdict, pauses]).toEqual([
+      0,
+      "healthy",
+      [1_000],
+    ]);
+    expect(await change).toMatchObject({ kind: "updated" });
+  },
+);
+
+// Both at once (#1402 review): the Folder is mid-change AND the self-check
+// fails for its own reason. The self-check's failure is the finding: it is
+// reported at once, and a Folder that settles afterwards does not hide it.
+test("a self-check failure of its own during a Folder change is not read again", async () => {
+  const world = await createWorld();
+  const transaction = join(world.folder, ".lazurio", "transaction");
+  const fake = fakeRunner(world);
+  await mkdir(transaction);
+  let selfChecks = 0;
+  const run: ProcessRunner = async (command, timeoutMs, env) => {
+    if (!command.includes("self-check"))
+      return fake.run(command, timeoutMs, env);
+    selfChecks += 1;
+    // The change finishes as this self-check exits for its own reason.
+    await rm(transaction, { recursive: true, force: true });
+    return { exitCode: 42, stdout: "" };
+  };
+  const pauses: number[] = [];
+  const result = await recover(world, ["--folder", world.folder, "--json"], {
+    run,
+    sleep: async (ms) => {
+      pauses.push(ms);
+    },
+  });
+  expect([result.code, result.json?.verdict]).toEqual([exitBroken, "broken"]);
+  expect(result.json?.checks[2]).toMatchObject({
+    id: "self-check-failed",
+    outcome: "failed",
+    context: { reason: "exit", exitCode: 42 },
+  });
+  expect([selfChecks, pauses]).toEqual([1, []]);
 });
 
 // A self-check that fails for its own reason is not read again: only the

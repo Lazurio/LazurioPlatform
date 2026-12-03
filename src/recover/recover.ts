@@ -177,22 +177,27 @@ const folderRefusals: readonly unknown[] = [
 ];
 
 /** Whether one reading may have met a Folder change in flight: the Folder's
- * own check or the self-check failed on the Folder's state. */
+ * own check or the self-check failed on the Folder's state, and the
+ * self-check failed for no reason of its own. A self-check that failed for
+ * its own reason (an exit, a timeout, another identity) is the finding,
+ * whatever the Folder showed: it is reported at once, never read again. */
 export function folderInFlux(
   folder: RecoveryCheck,
   selfCheck: RecoveryCheck,
 ): boolean {
-  if (
-    folder.outcome === "failed" &&
-    (folder.code === "folder-state-pending" ||
-      folder.code === "folder-state-unreadable")
-  )
-    return true;
-  if (selfCheck.outcome !== "failed") return false;
-  const { reason, refusal } = selfCheck.context;
+  let selfCheckOnFolder = false;
+  if (selfCheck.outcome === "failed") {
+    const { reason, refusal } = selfCheck.context;
+    selfCheckOnFolder =
+      reason === "folder-state" ||
+      (reason === "launchpad-refused" && folderRefusals.includes(refusal));
+    if (!selfCheckOnFolder) return false;
+  }
   return (
-    reason === "folder-state" ||
-    (reason === "launchpad-refused" && folderRefusals.includes(refusal))
+    selfCheckOnFolder ||
+    (folder.outcome === "failed" &&
+      (folder.code === "folder-state-pending" ||
+        folder.code === "folder-state-unreadable"))
   );
 }
 
