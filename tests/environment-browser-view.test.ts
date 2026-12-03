@@ -4583,13 +4583,13 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
 // ---- Downloads to the person's computer (F39's addendum of 2026-12-01) -------
 
 // The hub has Chrome save every download into its own folder and keeps each
-// completed file in ~/Documents/Downloads (downloads.ts, against a real
+// completed file in ~/Downloads (downloads.ts, against a real
 // folder in environment-browser-downloads.test.ts); here the folder is a
 // fake that records what the hub asked of it. The events are Chrome 156's
 // (scripts/proof-browser-downloads.ts).
-const incoming = "/home/x/Documents/Downloads/.incoming";
+const incoming = "/home/x/Downloads/.incoming";
 const filesLink = (name: string) =>
-  `https://launchpad.example.lazurio.io/files/Downloads/${encodeURIComponent(name)}`;
+  `https://launchpad.example.lazurio.io/downloads/${encodeURIComponent(name)}`;
 
 function fakeDownloads(
   answer: (

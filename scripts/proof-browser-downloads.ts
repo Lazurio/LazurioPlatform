@@ -11,7 +11,7 @@ import {
   type CdpConnection,
   connectCdp,
 } from "../src/browser/people/cdp";
-import { documentsDownloads } from "../src/browser/people/downloads";
+import { accountDownloads } from "../src/browser/people/downloads";
 import type { ServerMessage } from "../src/browser/people/protocol";
 import {
   loopbackBrowser,
@@ -22,19 +22,20 @@ import {
 // Testing: `bun run scripts/proof-browser-downloads.ts` (`CHROME=<path>` picks
 // the binary, else the newest one agent-browser installed). Nothing leaves
 // loopback, and the Environment browser on port 9222 is never touched: a
-// headless Chrome of its own (own profile, port and HOME) stands for it, the
-// real view service and hub drive it, the downloads are kept in a temporary
-// home's ~/Documents/Downloads, and a WebSocket stands for a person's view. It
-// shows, against a real Chrome:
+// headless Chrome of its own (own profile and port) stands for it, with the
+// same temporary home as the real view service and hub that drive it, so its
+// own default folder is that home's ~/Downloads, where the downloads are kept;
+// a WebSocket stands for a person's view. It shows, against a real Chrome:
 // 1. the hub's folder: a download a viewed tab begins is moved into
-//    ~/Documents/Downloads under its page's name and offered with its size and
-//    its Files link; the hidden folder is left empty;
+//    ~/Downloads under its page's name and offered with its size and its Files
+//    link (`/downloads/<name>`); the hidden folder is left empty;
 // 2. the same name again gets ` (2)`, and nothing is overwritten;
 // 3. a client that sets a folder of its own (as agent-browser `download`
 //    does): the file is copied from there, left there, offered, and the next
 //    download lands in the hub's folder again;
 // 4. a client that set a folder and disconnected, after which Chrome saves
-//    into its own ~/Downloads: the same;
+//    into its own ~/Downloads, the common folder: the file is offered where
+//    it is, not copied, and the next download goes through the hub's folder;
 // 5. a download the server breaks off is told as such;
 // 6. a tab nobody views: the file is kept, and the viewer of another tab gets
 //    nothing.
@@ -63,11 +64,10 @@ function check(name: string, ok: boolean, detail = "") {
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "proof-downloads-")));
 const home = join(root, "home");
-const chromeHome = join(root, "chrome-home");
 const agentFolder = join(root, "agent");
-for (const folder of [join(home, "Documents"), chromeHome, agentFolder])
+for (const folder of [home, agentFolder])
   await mkdir(folder, { recursive: true });
-const downloads = join(home, "Documents", "Downloads");
+const downloads = join(home, "Downloads");
 const origin = "https://browser.proof.example.lazurio.io";
 const filesOrigin = "https://launchpad.proof.example.lazurio.io";
 
@@ -108,23 +108,29 @@ const browser = spawn(
     "--no-first-run",
     "about:blank",
   ],
-  { stdio: "ignore", env: { ...process.env, HOME: chromeHome } },
+  { stdio: "ignore", env: { ...process.env, HOME: home } },
 );
 
+/** What the hub logged, to read which downloads landed outside its folder. */
+const hubLog: string[] = [];
+const logHub = (line: string) => {
+  hubLog.push(line);
+  console.log(`  hub: ${line}`);
+};
 const service = startViewService({
   origin,
   port: 0,
-  log: (line) => console.log(`  hub: ${line}`),
+  log: logHub,
   hub: {
     connect: loopbackBrowser(cdpPort),
     holds: async () => noHolds,
-    downloads: documentsDownloads(
+    downloads: accountDownloads(
       { home, platform: process.platform },
       async () => filesOrigin,
     ),
     uploadDirectory: join(root, "uploads"),
     screen: { width: 1280, height: 800 },
-    log: (line) => console.log(`  hub: ${line}`),
+    log: logHub,
   },
 });
 
@@ -202,11 +208,11 @@ try {
     first?.name === "faktura 03_2026 – č.1.pdf" &&
       first.size === 15 &&
       first.url ===
-        `${filesOrigin}/files/Downloads/${encodeURIComponent("faktura 03_2026 – č.1.pdf")}`,
+        `${filesOrigin}/downloads/${encodeURIComponent("faktura 03_2026 – č.1.pdf")}`,
     JSON.stringify(first),
   );
   check(
-    "1 kept in ~/Documents/Downloads, hidden folder empty",
+    "1 kept in ~/Downloads, hidden folder empty",
     (await kept()).includes("faktura 03_2026 – č.1.pdf") &&
       (await readdir(join(downloads, ".incoming"))).length === 0,
     (await kept()).join(", "),
@@ -262,20 +268,21 @@ try {
   await viewed.fetch("/file?name=vychozi.pdf");
   const fifth = await person.next(5);
   check(
-    "4 after it disconnected: copied from Chrome's ~/Downloads and offered",
+    "4 after it disconnected: saved by Chrome into ~/Downloads, offered where it is, not copied",
     fifth?.name === "vychozi.pdf" &&
-      (
-        await readdir(join(chromeHome, "Downloads")).catch(() => [] as string[])
-      ).includes("vychozi.pdf"),
-    fifth?.name,
+      (await kept()).includes("vychozi.pdf") &&
+      !(await kept()).includes("vychozi (2).pdf"),
+    `${fifth?.name}; ${(await kept()).join(", ")}`,
   );
+  const outside = hubLog.filter((line) => line.includes("landed outside"));
   await sleep(300);
   await viewed.fetch("/file?name=znovu.pdf");
   await person.next(6);
   check(
-    "4 the next download lands in the hub's folder again",
-    !(await readdir(join(chromeHome, "Downloads"))).includes("znovu.pdf") &&
-      (await kept()).includes("znovu.pdf"),
+    "4 the next download goes through the hub's folder again",
+    (await kept()).includes("znovu.pdf") &&
+      hubLog.filter((line) => line.includes("landed outside")).length ===
+        outside.length,
   );
 
   // 5. A download the server breaks off.
@@ -299,7 +306,7 @@ try {
     "6 a tab nobody views: kept, offered to nobody",
     (await kept()).includes("agent.pdf") && person.offers().length === before,
   );
-  console.log(`\n~/Documents/Downloads: ${(await kept()).join(" | ")}`);
+  console.log(`\n~/Downloads: ${(await kept()).join(" | ")}`);
   person.socket.close();
 } finally {
   for (const connection of connections) connection.close();

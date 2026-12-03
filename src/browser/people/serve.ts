@@ -24,7 +24,7 @@ import {
 } from "../contract/node";
 import { browserCdpPort, browserScreenSize } from "../units";
 import { sweepCookies } from "./cookies";
-import { documentsDownloads } from "./downloads";
+import { accountDownloads } from "./downloads";
 import { pressureSource } from "./pressure";
 import { rememberedPath } from "./remembered";
 import { loopbackBrowser, startViewService } from "./service";
@@ -145,10 +145,11 @@ export async function runViewService(
   // state, not runtime, because the links that name the tabs outlast a
   // reboot.
   const rememberedFile = rememberedPath(env);
-  // The browser's downloads are kept in ~/Documents/Downloads and offered
-  // through this Environment's Files page (F39's addendum of 2026-12-01):
+  // The browser's downloads are kept in ~/Downloads and offered through
+  // this Environment's Files page (F39's addendum of 2026-12-01, F35's of
+  // 2026-12-03):
   // the handover's Launchpad serves it; without one nothing is offered.
-  const downloads = documentsDownloads(
+  const downloads = accountDownloads(
     processDocumentsHost(
       await hostedOperatorFolder().catch(() => undefined),
       env,

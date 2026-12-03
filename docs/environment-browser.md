@@ -53,11 +53,12 @@ held by review and by the release process.
   through the gateway's loopback entry, which Machines runs (F39's addendum of
   2026-10-18).
 - **Downloads reach the person's computer** (F39's addendum of 2026-12-01). The view's
-  hub has Chrome save every download into a hidden folder of `~/Documents/Downloads` and
+  hub has Chrome save every download into a hidden folder of `~/Downloads` and
   keeps each completed file it learns of there under the name its page gave, never over
   another file (`src/browser/people/downloads.ts`). Whoever views the tab when it completes
   is offered the file with "Stáhnout do počítače", which opens the Files page's link in
-  their own browser. Agents find the files there; `agent-browser download` still saves to
+  their own browser; the Files page shows `~/Downloads` as "Stažené" (F35's addendum of
+  2026-12-03). Agents find the files there; `agent-browser download` still saves to
   the path it is given. A download whose end the hub misses while it is disconnected from
   the browser is kept at the reconnect without an offer (as `download` when the view
   itself restarted), or, in another client's folder, not at all (the addendum's point 4).

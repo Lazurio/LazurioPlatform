@@ -12777,17 +12777,20 @@ Matěj on 2026-12-01 with a screenshot of a Download button in the view; the cho
 with a button and a plan first, were made under Matěj's standing mandate for reversible
 decisions; plan LZD-0025 step B12 with its amendment after the lab). A file that a page downloaded in the
 Environment browser landed in the Environment's `~/Downloads`, and the person watching the
-tab never learned of it. This addendum adds a point to F39; the rest stands.
+tab never learned of it. The files stay in `~/Downloads`, which the Files page shows as
+"Stažené" since F35's addendum of 2026-12-03; that was chosen on 2026-12-03 over
+`~/Documents/Downloads`, which this addendum first proposed. This addendum adds a point to
+F39; the rest stands.
 
 1. **The view's hub owns the browser's downloads.** It is the one client that stays
    connected to the browser. At each connection it sets `Browser.setDownloadBehavior` to
-   `allowAndName` into a hidden folder, `~/Documents/Downloads/.incoming`, with events, so
+   `allowAndName` into a hidden folder, `~/Downloads/.incoming`, with events, so
    that Chrome saves each download under its GUID there. Chrome cannot be left to name the
    files. With `allow`, which agent-browser sets when its `downloadPath` is configured, it
    writes over a file of the same name. And the folder a client sets lasts only while that
    client is connected; Chrome then falls back to its own `~/Downloads` (both measured on
    Chrome for Testing 156). So agent-browser's `downloadPath` stays unset.
-2. **Every completed file the hub learns of is kept in `~/Documents/Downloads`**, whoever
+2. **Every completed file the hub learns of is kept in `~/Downloads`**, whoever
    began it and whether anyone views its tab; point 4 says which ones it cannot learn of. A
    completed `Browser.downloadProgress` names the file (`filePath`);
    `Page.downloadWillBegin` on the tab's session names the tab. The file keeps the name its
@@ -12796,13 +12799,14 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    extension kept. A name that is taken
    gets ` (2)`, ` (3)` and so on: the names and the publish of an upload to Files
    (`uploadNames`, `keepDownload` in `src/files/documents.ts`), which never replace an
-   entry. A file of the hub's own folder is moved. One that landed elsewhere (an
-   agent-browser `download` into its own path, or Chrome's default after such a client
-   disconnected) is copied, when the hub hears its end, and left where it was; the hub then
-   sets its folder again.
+   entry. A file of the hub's own folder is moved. One that Chrome saved into its own
+   default `~/Downloads` (after a client that set another folder disconnected) is already
+   in the common folder and is offered where it is. One that landed in another client's
+   folder (an agent-browser `download` into its own path) is copied, when the hub hears its
+   end, and left where it was. Either way the hub then sets its folder again.
 3. **Whoever views the tab when the download completes is offered the file.** The view
    gets `downloaded` with the name, the size and the link of the Files page
-   (`<Launchpad origin>/files/Downloads/<name>`, the Launchpad's origin from the handover's
+   (`<Launchpad origin>/downloads/<name>`, the Launchpad's origin from the handover's
    `entry.launchpad`). Its notice says "Staženo do Prostředí: <name> (<size>)". The button
    "Stáhnout do počítače" opens that link in a new tab of the person's own browser, where
    they are signed in, and the Files page downloads the file. Nothing downloads without
@@ -12830,7 +12834,7 @@ tab never learned of it. This addendum adds a point to F39; the rest stands.
    at the reconnect: the sweep cannot see it, and the new connection never hears its end.
    A restart of the browser ends them all. No bound drops a download before its
    end.
-5. **Agents** read in the manual that downloads are in `~/Documents/Downloads`
+5. **Agents** read in the manual that downloads are in `~/Downloads`
    (`base-instructions-166`). An `agent-browser download` still saves to the path it is
    given.
 6. **What it does not do.** A download into another client's folder whose end the hub misses

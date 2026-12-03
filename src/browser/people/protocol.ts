@@ -182,7 +182,7 @@ export type ServerMessage =
    * account (F39's addendum of 2026-10-18, #504): offer to open it in the
    * person's own browser, never inside. */
   | Readonly<{ t: "hand-off"; url: string }>
-  /** The tab downloaded a file, now kept in `~/Documents/Downloads` (F39's
+  /** The tab downloaded a file, now kept in `~/Downloads` (F39's
    * addendum of 2026-12-01): offer it to the person's own computer through
    * the Files page's `url`, which their own browser opens. Sent only to
    * those who view the tab when the download completes. */

@@ -3488,10 +3488,11 @@ function environmentBrowser(
       "- **Google Pay and Chrome's windows.** The browser declines a payment through the browser (Google Pay and Chrome's other payment windows): the window would open outside the page, where the user cannot see it, and block the page. The page may then offer another way to pay, such as a card (previous point), but the browser cannot promise that. When it offers none, do not promise the payment will go through: tell the user it cannot be completed in the Environment browser and they pay in their own browser. The browser declines the print preview, screen sharing, device choosers and digital wallets the same way; never try to get around it. Save a page as a PDF with `agent-browser --cdp 9222 --session <session> pdf <file>`.",
     ),
     // F39's addendum of 2026-12-01: the view's hub keeps every download in
-    // ~/Documents/Downloads and offers it to the tab's viewers.
+    // ~/Downloads, which the Files page shows as Stažené, and offers it to
+    // the tab's viewers.
     t(
-      "- **Stažené soubory.** Co stránka v prohlížeči Prostředí stáhne, najdeš v `~/Documents/Downloads` pod jménem, které souboru dala stránka; obsazené jméno dostane ` (2)`, ` (3)` a tak dál. Kdo se na záložku ve chvíli stažení dívá, dostane v pohledu nabídku stáhnout soubor do svého počítače. Odkaz pro uživatele vypíše `lazurio files link <cesta>`. `agent-browser download` ukládá dál na cestu, kterou mu dáš.",
-      "- **Downloaded files.** What a page downloads in the Environment browser is in `~/Documents/Downloads`, under the name the page gave the file; a name that is taken gets ` (2)`, ` (3)` and so on. Whoever views the tab when it downloads is offered the file in the view, to download to their own computer. `lazurio files link <path>` prints the link for the user. `agent-browser download` still saves to the path you give it.",
+      "- **Stažené soubory.** Co stránka v prohlížeči Prostředí stáhne, najdeš v `~/Downloads` (na stránce Soubory složka Stažené) pod jménem, které souboru dala stránka; obsazené jméno dostane ` (2)`, ` (3)` a tak dál. Kdo se na záložku ve chvíli stažení dívá, dostane v pohledu nabídku stáhnout soubor do svého počítače. Odkaz pro uživatele vypíše `lazurio files link <cesta>`. `agent-browser download` ukládá dál na cestu, kterou mu dáš.",
+      "- **Downloaded files.** What a page downloads in the Environment browser is in `~/Downloads` (the folder Stažené on the Files page), under the name the page gave the file; a name that is taken gets ` (2)`, ` (3)` and so on. Whoever views the tab when it downloads is offered the file in the view, to download to their own computer. `lazurio files link <path>` prints the link for the user. `agent-browser download` still saves to the path you give it.",
     ),
     // LazurioPlatform#504 (F39's addendum of 2026-10-18): a Lazurio session
     // never lives in the Environment browser.

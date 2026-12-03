@@ -2778,7 +2778,7 @@ export class BrowserHub {
     }
     if (!own) {
       this.seams.log(
-        "a download landed outside the hub's folder (another client set one): copied, and the browser saves into the hub's folder again",
+        "a download landed outside the hub's folder (another client set one, or Chrome's own default): kept, and the browser saves into the hub's folder again",
       );
       const cdp = this.cdp;
       if (cdp !== null) await this.saveDownloads(cdp);

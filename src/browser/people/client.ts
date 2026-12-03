@@ -525,7 +525,7 @@ class Viewer {
         return;
       }
       case "downloaded": {
-        // A file the tab downloaded, kept in ~/Documents/Downloads (F39's
+        // A file the tab downloaded, kept in ~/Downloads (F39's
         // addendum of 2026-12-01): the person's own browser downloads it
         // from the Files page.
         const found = downloadNotice(message, say, language);

@@ -16,8 +16,7 @@ import {
   downloadNotice,
 } from "../src/browser/people/bar";
 import {
-  documentsDownloads,
-  downloadsFolder,
+  accountDownloads,
   incomingFolder,
 } from "../src/browser/people/downloads";
 import { words } from "../src/browser/people/words";
@@ -30,7 +29,7 @@ import {
 } from "../src/files/rules";
 
 // The files the Environment browser downloads (F39's addendum of 2026-12-01):
-// the name each is kept under, how it gets into ~/Documents/Downloads without
+// the name each is kept under, how it gets into ~/Downloads without
 // ever replacing a file, the link the view offers, and the notice's words.
 // Against a temporary home; nothing of this computer's own home is touched.
 
@@ -43,13 +42,13 @@ afterEach(async () => {
 async function account() {
   root = await realpath(await mkdtemp(join(tmpdir(), "browser-downloads-")));
   const home = join(root, "home");
-  await mkdir(join(home, "Documents"), { recursive: true, mode: 0o700 });
+  await mkdir(join(home, "Downloads"), { recursive: true, mode: 0o700 });
   const host: DocumentsHost = {
     home,
     platform: process.platform,
     folder: join(home, "Lazurio"),
   };
-  return { root, home, host, downloads: join(home, "Documents", "Downloads") };
+  return { root, home, host, downloads: join(home, "Downloads") };
 }
 
 const origin = "https://launchpad.example-env.example-org.lazurio.io";
@@ -165,7 +164,7 @@ test("a file that is gone, or is no regular file, is not kept", async () => {
 
 test("the Downloads folder: made with its hidden incoming folder, and the Files link of each kept file", async () => {
   const { host, downloads } = await account();
-  const seams = documentsDownloads(host, async () => origin);
+  const seams = accountDownloads(host, async () => origin);
   const incoming = await seams.incoming();
   expect(incoming).toBe(join(await realpath(downloads), incomingFolder));
   await writeFile(join(incoming as string, "g1"), "%PDF-1.4 lab\n");
@@ -179,14 +178,14 @@ test("the Downloads folder: made with its hidden incoming folder, and the Files 
     name: "2026 – č.1 (návrh)!.pdf",
     size: 13,
     // Every name percent-encoded, as `lazurio files link` writes it.
-    url: `${origin}/files/${downloadsFolder}/2026%20%E2%80%93%20%C4%8D.1%20%28n%C3%A1vrh%29%21.pdf`,
+    url: `${origin}/downloads/2026%20%E2%80%93%20%C4%8D.1%20%28n%C3%A1vrh%29%21.pdf`,
   });
 });
 
-test("without a Files page or a usable Documents folder nothing is offered", async () => {
+test("without a Files page or a usable Downloads folder nothing is offered", async () => {
   const { home, host } = await account();
   // No Launchpad in the handover: kept, but no link.
-  const noFiles = documentsDownloads(host, async () => null);
+  const noFiles = accountDownloads(host, async () => null);
   const incoming = (await noFiles.incoming()) as string;
   await writeFile(join(incoming, "g"), "x");
   expect(await noFiles.keep(join(incoming, "g"), "a.txt", true)).toEqual({
@@ -195,21 +194,21 @@ test("without a Files page or a usable Documents folder nothing is offered", asy
     url: null,
   });
   // A handover that cannot be read is the same.
-  const failing = documentsDownloads(host, async () => {
+  const failing = accountDownloads(host, async () => {
     throw new Error("unreadable");
   });
   await writeFile(join(incoming, "h"), "y");
   expect((await failing.keep(join(incoming, "h"), "b.txt", true))?.url).toBe(
     null,
   );
-  // A Documents folder that is a link to the home serves nothing.
-  await rm(join(home, "Documents"), { recursive: true });
-  await symlink(home, join(home, "Documents"));
-  const linked = documentsDownloads(host, async () => origin);
+  // A Downloads folder that is a link to the home serves nothing.
+  await rm(join(home, "Downloads"), { recursive: true });
+  await symlink(home, join(home, "Downloads"));
+  const linked = accountDownloads(host, async () => origin);
   expect(await linked.incoming()).toBeNull();
   expect(await linked.keep(join(home, "x"), "x", false)).toBeNull();
   // No home at all.
-  const homeless = documentsDownloads(
+  const homeless = accountDownloads(
     { ...host, home: undefined },
     async () => origin,
   );
@@ -246,7 +245,7 @@ test("the notice names the file and its size in the person's language and opens 
 
 test("the sweep reads the hub's folder as Chrome names the files", async () => {
   const { host } = await account();
-  const seams = documentsDownloads(host, async () => origin);
+  const seams = accountDownloads(host, async () => origin);
   const incoming = (await seams.incoming()) as string;
   await writeFile(join(incoming, "409aa574-bed8-425a-9d07-82ddc49deadf"), "x");
   await writeFile(
@@ -263,4 +262,30 @@ test("the sweep reads the hub's folder as Chrome names the files", async () => {
     completed: [],
     running: [],
   });
+});
+
+// F35's addendum of 2026-12-03: ~/Downloads is the common folder, so a file
+// Chrome saved there by its own default (after a client that set another
+// folder went away) is offered where it is, under its own name.
+test("a file already in ~/Downloads is offered where it is, not copied", async () => {
+  const { host, downloads } = await account();
+  const seams = accountDownloads(host, async () => origin);
+  await seams.incoming();
+  await writeFile(join(downloads, "faktura.pdf"), "pdf");
+  expect(
+    await seams.keep(join(downloads, "faktura.pdf"), "faktura.pdf", false),
+  ).toEqual({
+    name: "faktura.pdf",
+    size: 3,
+    url: `${origin}/downloads/faktura.pdf`,
+  });
+  // Nothing was copied beside it.
+  expect((await readdir(downloads)).sort()).toEqual([
+    ".incoming",
+    "faktura.pdf",
+  ]);
+  // Gone meanwhile: nothing to offer.
+  expect(
+    await seams.keep(join(downloads, "gone.pdf"), "gone.pdf", false),
+  ).toBeNull();
 });
