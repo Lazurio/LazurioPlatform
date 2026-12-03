@@ -15,7 +15,7 @@ Against `v0.1.34` it carries:
   - #1375 (stack profiles 2027.05);
   - decision texts #1369, #1380 and #1385.
 
-The canary stage ran on 2026-12-03 from 00:48:50Z (the finish of the last apply) to 01:33:41Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
+The recorded canary stage ran on 2026-12-03 from 03:28:13Z to 03:36:10Z, after the candidate's qualification passed (01:40Z), including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green. An earlier stage (01:25:49–01:33:41Z) ran before the qualification passed; on review it was replaced by this one, and it is described at the end only for completeness.
 
 The record is [`qualification/canary/v0.1.35-rc.2.json`](../../qualification/canary/v0.1.35-rc.2.json), added by the same pull request as this file. Machines are opaque ids under the key of the earlier records, kept only at the station, so every Machine keeps the id it had there.
 
@@ -42,43 +42,59 @@ The record is [`qualification/canary/v0.1.35-rc.2.json`](../../qualification/can
     - an independent review on the exact head;
     - the Environment owner's consent with the Plan digest;
     - a fresh Plan-only. The Plan was computed again because the Environment's Chat had moved to a preview at 23:14Z.
-  - Applied from the station 00:38:13–**00:48:50Z**, `success` and `conformant`. Only its two earlier checks of user acceptance stayed open. This apply's finish was the last time a Machine in scope got the candidate, and it is the start of the stage.
-- **After the start**, the pilot Organization's tailnet host took Machines v0.12.287 (LazurioExampleOrganization/infra#518, 00:50:32–01:23:48Z, `success`, 134 of 134). That apply converges the same four guests; it did not change their Platform, and R1 read them after it.
+  - Applied from the station 00:38:13–**00:48:50Z**, `success` and `conformant`. Only its two earlier checks of user acceptance stayed open. This apply's finish was the last time a Machine in scope got the candidate.
+- **After that**, the pilot Organization's tailnet host took Machines v0.12.287 (LazurioExampleOrganization/infra#518, 00:50:32–01:23:48Z, `success`, 134 of 134). That apply converges the same four guests; it did not change their Platform, and R1 read them after it.
 - **Not in this record:**
   - the release owner's own Personal Environment;
   - the member test account's Personal Environment, which stays on an earlier release (its reading fails, as in the records of 0.1.30 to 0.1.34).
 
+**Order against the qualification.** The candidate was rolled to these Machines before its qualification passed: the first attempt of `qualify.yml` (22:22Z) lost one macOS journey to the hosted queue, and the rerun passed at 01:40Z, after both applies. The Machines were not rolled again: they already ran the exact qualified bytes (the same tag, manifest and digests). The recorded stage starts after the qualification passed, at 03:28:13Z, with every in-scope Machine read on the candidate and healthy (R1). The release owner decided this order on review (HumanAndMachine-ai/Machines#1768, 2026-12-03 03:26Z): no exception from the gate, a new stage over the qualified candidate.
+
 ## The stage
 
-One thread ran the stage, read-only except for the smoke tests and the real work on a Machine. It started by hand after #518's apply.
+One thread ran the stage, read-only except for the smoke tests and the real work on a Machine. It held both personas from 03:28:13Z; no other work ran on the in-scope Machines during it.
 
-**Other work in scope between the start and R1.** The Brain transfer test ran on the Owner test account's Personal Environment from about 00:50Z to 01:20Z, and its thread restored Buddy's settings until about 01:33Z. It changed no software or configuration of the Machine. The stage started at 01:25:49Z, while that thread was still restoring, because the stage thread missed its occupancy line; the readings and the smoke tests ran in their own browser profiles and wrote nothing to Buddy's thread.
-
-1. **R1, the start edge, readings 01:25:49–01:26:52Z.** Every Machine was read through its own Launchpad, as the test accounts:
+1. **R1, the start edge, readings 03:28:13–03:29:21Z.** Every Machine was read through its own Launchpad, as the test accounts:
    - `/api/recovery` (the use case of `lazurio recover --json`) and `/api/update/status`;
    - the `launchpad-health` check of `/api/recovery`, which carries the `version` that the Launchpad's own `GET /health` answered;
    - the Launchpad unit's `NRestarts`.
 
    A step passes only when `recover` is healthy, `running` and `active` are the candidate, and that `/health` version is the candidate. No Launchpad was in recovery mode. 12 of 12 required steps passed.
-2. **Real work on the Owner's Work Environment, 01:26:52–01:27:02Z.** This is a Machine #511 updated. The work went over its operator SSH entry (`docs/recovery-mode.md` G.3):
+2. **Real work on the Owner's Work Environment, 03:29:22–03:29:32Z.** This is a Machine #511 updated. The work went over its operator SSH entry (`docs/recovery-mode.md` G.3):
    - `lazurio --version`: `0.1.35-rc.2`, commit `e9c85278`;
    - `lazurio doctor`: verdict `broken`, because one required tool is missing on this test account (`tool`: `fail`), as for `0.1.24` to `0.1.34`. The other findings are `warn`;
-   - `lazurio machine folder-refresh` at 01:26:53Z: `{"kind":"unchanged"}`, with the machine context digest `3fa972ef…`;
-   - a restart of the Launchpad unit at 01:26:53Z: `ActiveState=active`, `SubState=running`, `NRestarts` 0;
-   - `lazurio recover --json` at 01:27:01Z: `healthy`, all five checks `ok`;
+   - `lazurio machine folder-refresh` at 03:29:23Z: `{"kind":"unchanged"}`, with the machine context digest `0e228421…`;
+   - a deliberate restart of the Launchpad unit at 03:29:23Z: `ActiveState=active`, `SubState=running`, `NRestarts` 0;
+   - `lazurio recover --json` at 03:29:31Z: `healthy`, all five checks `ok`;
    - `lazurio doctor` after it: `broken` on the same findings;
    - no failed unit, and T3 Code stayed active.
 3. **The smoke tests.** Each persona ran in a fresh headless profile of its own:
-   - **`suite both`, 01:27:02–01:28:04Z:** 17 of 17 required steps passed. 8 optional steps passed and 1 was INCONCLUSIVE (a denied check whose network path failed), as before.
-   - **The main path as the Owner and the member, 01:28:04–01:29:59Z:** 19 of 19 required steps passed.
+   - **`suite both`, 03:29:32–03:30:34Z:** 17 of 17 required steps passed. 8 optional steps passed and 1 was INCONCLUSIVE (a denied check whose network path failed), as before.
+   - **The main path as the Owner and the member, 03:30:34–03:32:27Z:** 19 of 19 required steps passed.
+     - Modules started and opened from their tiles (below, per Machine), and each Work Environment's chat answered.
      - Two optional steps failed: `marketplace` for each account. The station's script expects the registry of 2026-11-24, while the Marketplace answered HTTP 200 with 8 templates in newer versions, as in the records of 0.1.30 to 0.1.34.
-     - The Marketplace's Mission Control detail answered.
-   - **The tiles on every Environment each account lists, 01:29:59–01:31:38Z:** 12 of 12 required and 10 of 10 optional steps passed.
-   - **The frame as the Owner test account, 01:31:38–01:32:39Z:** 12 of 12 required steps passed.
+   - **The tiles on every Environment each account lists, 03:32:27–03:34:07Z:** 12 of 12 required and 10 of 10 optional steps passed.
+   - **The frame as the Owner test account, 03:34:07–03:35:10Z:** 12 of 12 required steps passed.
      - Its own Work and Personal Environments and Buddy's page showed no frame at any moment.
-     - The Prostředí služeb showed a blue frame from 342 ms on, never a red one.
-4. **R2, the end edge, readings 01:32:39–01:33:40Z.** These were the same readings. 12 of 12 required steps passed.
-5. **Recovery issues:** none open with the label `recovery` (01:33Z).
-6. **End:** `2026-12-03T01:33:41Z`, the green light.
+     - The Prostředí služeb showed a blue frame from 309 ms on, never a red one.
+4. **R2, the end edge, readings 03:35:10–03:36:09Z.** These were the same readings. 12 of 12 required steps passed.
+5. **Recovery issues:** none open with the label `recovery` (03:36Z).
+6. **End:** `2026-12-03T03:36:10Z`, the green light.
+
+### Per Machine
+
+The opaque ids are those of the record. `recover` is `/api/recovery` (all five checks), `update` is `/api/update/status` (`running` / `active`), `/health` is the Launchpad's own version; `NRestarts` is the Launchpad unit's, read at each edge. The only restart in the stage was the deliberate one in step 2, and `NRestarts` counts failures, not deliberate restarts, so it stayed 0.
+
+| Machine | Kind | R1 (03:28–03:29Z) | R2 (03:35–03:36Z) | Module starts observed |
+| --- | --- | --- | --- | --- |
+| `4cb47f16810a7edb` | work (the Owner's) | `recover` healthy, `update` 0.1.35-rc.2 / 0.1.35-rc.2, `/health` 0.1.35-rc.2, `NRestarts` 0 | the same | Knowledgebase (03:30:55Z) and Design system (03:31:03Z) started and opened from their tiles, HTTP 200; 13 tiles; the chat answered |
+| `c04fe553256c9e52` | work (the member's) | the same as above | the same | Knowledgebase (03:31:56Z) started and opened from its tile, HTTP 200; 12 tiles; the chat answered |
+| `7d3f2189170e39ea` | work (Prostředí služeb) | the same as above | the same | 1 tile listed; no module a test account works with is started there |
+| `9289bc065828421b` | work (Team Environment) | the same as above | the same | 0 tiles: no module to start |
+| `bce5a5489ecd7010` | personal (the Owner's) | the same as above | the same | 0 tiles on its Apps: no module to start; Buddy's page opened (frame step) |
+
+## The earlier stage, replaced
+
+A first stage ran from 01:25:49Z to 01:33:41Z with the same steps and the same results (R1 and R2 12 of 12, `suite` 17 of 17, the main path 19 of 19, the tiles and the frame 12 of 12, the real work `unchanged` and `healthy`). It started before the qualification passed and overlapped the end of the transfer test's thread on the Owner's Personal Environment, so it is not the recorded stage.
 
 **Browser acceptance of the changes**, as the Owner test account on its Work Environment after #511's END (00:26Z), 9 of 9 steps: #1383's state B (both causes named, "Open Buddy" in a new tab) and state C (after signing in to Buddy and coming back, the window opens without a reload) at 1280 and 390 px; #1390's root `overscroll-behavior` (`y: none`, `x: auto`) and the Komunikace agentů icon; the Marketplace's "Šablony aplikací" card. A layout finding outside these changes is #1397.
