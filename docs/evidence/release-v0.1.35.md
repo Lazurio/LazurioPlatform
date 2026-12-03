@@ -1,133 +1,151 @@
-# Ring 0 and the smoke test of v0.1.35-rc.3, 2026-12-03
+# Ring 0 and the canary stages of v0.1.35, 2026-12-03
 
-`v0.1.35-rc.3` (`e9c85278`) is the candidate for the final `v0.1.35`. It is `main` at `e9c85278`, where every check of `check.yml` passed on Linux and macOS and completed on GitHub before the tag (2026-12-02 21:53:16Z).
+**No candidate of 0.1.35 has a passing canary record yet.** This file records the stages run so far, so that the next candidate starts from what they showed. It contains no record under `qualification/canary/`.
 
-It has the same source as `v0.1.35-rc.2`:
-- **rc.2 was rolled before its qualification passed.** Its Ring 0 applies ran 23:50–00:48Z, its qualification only at 01:40Z. A canary stage over rc.2 therefore did not show the order G.3 requires.
-- **Rolling the same pins again would only have verified most Machines.** The lane's first Plan for that reconciled only one guest, which the reviewer does not accept as a rollout (#1398, review 6163355373, answer 2).
-- **So the release owner chose a new candidate from the same source** (HumanAndMachine-ai/Machines#1768, 2026-12-03 03:57Z). `v0.1.35-rc.1` (`fa0a980e`) ran only on the Owner test account's Personal Environment. The final is cut from rc.3.
+The last stage ran over `v0.1.35-rc.4` and is **not green**:
+- A required step of the main path failed: a module opened from its tile showed the browser's error page (#1401).
+- One reading of `/api/recovery`, 8 seconds after the last activation, answered `broken` (#1400).
+
+The release owner decided that no final is cut from rc.4 and that no further candidate is cut from the same source (HumanAndMachine-ai/Machines#1768, 2026-12-03 07:56Z). The next candidate comes from `main` with fixes for #1400 and #1401.
+
+**Regression.** Neither finding comes from a change since `v0.1.34`:
+- `src/recover/` and `src/update/`, the self-check included, are unchanged between `v0.1.34` and `e9c85278`.
+- The Platform's module start (`src/modules/systemd-user-runner.ts`) is unchanged.
+- Whether the entry in front of the module changed with the Machines release of the lane (v0.12.281 at 0.1.34's rollout, v0.12.287 now) is not established.
+
+## The candidates
+
+All three Ring 0 candidates have the same source, `e9c85278`. It is `main` where every check of `check.yml` passed on Linux and macOS (2026-12-02 21:53:16Z).
 
 Against `v0.1.34` it carries:
-
-- **#1383:** when Buddy's window does not load, the Launchpad says both likely causes (not signed in to Buddy, or the tailnet off) and offers Buddy's own page in a new tab; back on the page, the window opens without a reload. Instructions `base-instructions-166`.
-- **#1389:** the Folder skill `oponentura`: the opponent designs its own way before it sees the author's, the author compares both, and a list of what to delete is required (F14, addendum of 2026-12-02). Instructions `base-instructions-168`.
-- **#1390:** three fixes of the Launchpad's page: no vertical overscroll on the root, the tour's ring stays under the page head, Komunikace agentů has its own icon.
+- **#1383:** when Buddy's window does not load, the Launchpad says both likely causes and offers Buddy's own page in a new tab; back on the page, the window opens without a reload. Instructions `base-instructions-166`.
+- **#1389:** the Folder skill `oponentura`, instructions `base-instructions-168`.
+- **#1390:** no vertical overscroll on the root, the tour's ring under the page head, Komunikace agentů's own icon.
 - **#1273:** the Marketplace app templates.
-- **Other changes:**
-  - #1378 (the shell contract keeps Buddy's origin whatever the network);
-  - #1376 (the offline guide's worker in Firefox);
-  - #1363 (Buddy GEN4's sign);
-  - #1375 (stack profiles 2027.05);
-  - decision texts #1369, #1380 and #1385.
+- **Other changes:** #1378, #1376, #1363, #1375, and the decision texts #1369, #1380 and #1385.
 
-**The order of this record:**
-1. The qualification of rc.3 passed (04:16:14Z).
-2. Then the candidate was rolled to every in-scope Machine through its pinning path. The last Machine started running it at **05:13:30Z**, inside the apply that finished at 05:16:47Z.
-3. From that moment the canary stage ran, 05:13:30Z to 05:25:08Z, including the real work on a Machine (`docs/recovery-mode.md` G.3). It is green.
+| Candidate | Why it was cut | Its stage |
+| --- | --- | --- |
+| `v0.1.35-rc.2` | the first candidate from `e9c85278` | rolled (#511, #515) before its qualification passed (01:40Z); two stages ran, neither counts |
+| `v0.1.35-rc.3` | to roll the qualified candidate after its qualification | qualification 04:16:14Z; rolled through #525 and #524; its stage read `recover` only after the last activation (below) |
+| `v0.1.35-rc.4` | to read every Machine at the stage's start edge | below; not green |
 
-The record is [`qualification/canary/v0.1.35-rc.3.json`](../../qualification/canary/v0.1.35-rc.3.json), added by the same pull request as this file. Machines are opaque ids under the key of the earlier records, kept only at the station, so every Machine keeps the id it had there.
+## The rc.4 stage
 
-**This record is not a release.** `main` moved past the candidate before this record (among others #1372, #1387, #1396), so the final `v0.1.35` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `e9c85278`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
+### The candidate
 
-**The Brain transfer test.** 0.1.35 changes the rendered Folder (#1383, #1389), so the final waits for the transfer test. In the words of its owner:
+- **Tag and release:** tag 05:53:35Z, release run 47045910310, published 06:26Z.
+  - Its source check passed on the second attempt. The first failed in `tests/computers-broker.test.ts:333`, where the broker writes the audit's `connected` line after it accepts agents (#1240).
+  - The release owner allowed one rerun and no second.
+- **Files:** linux-x64 sha256 `86c607ff…`, 103 273 952 B, and `lazurio.sigstore.json` sha256 `e3b2fbff…`, 11 788 B.
+  - All three binaries match `manifest.json`.
+  - `gh attestation verify` with that bundle, bound to `release.yml` at the tag, accepts the manifest, each binary, `install.sh` and the shell archive.
+- **Qualification:** `qualify.yml` run 47049975812, all 14 jobs, **06:27:56Z**. It ran before either lane was planned.
 
-> Zkouška přenosu do Brainu prošla 3. 12. 00:50–01:20Z na `0.1.35-rc.2` (#1768 issuecomment-7364473996). Pro `0.1.35-rc.3` ze stejného zdroje `e9c85278` se neopakovala. Čtením v 05:18Z se doložilo, že commit, revize pokynů `base-instructions-168`, tón, gbrain `0.60.733.0-lazurio.4` i běžící Chat jsou stejné.
+### The rollout
 
-Zkouška i čtení běžely na Bobovi se zkušebním Chatem `0.1.10-preview.20261202.2`, ne s pinem lany `0.1.10-lazurio.4`. Whether the test would pass the same with the stable Chat that people run is not established (the release owner's decision that this does not block 0.1.35, HumanAndMachine-ai/Machines#1768, 2026-12-03 05:25Z).
+- **The four Environments of the pilot Organization** (LazurioExampleOrganization/infra#526):
+  - Its CI Plan has 34 actions, `update` and `verify` only, and reconciles every guest.
+  - It was merged at 06:45:00Z after an independent review on the exact head.
+  - Push run 47052428260 applied it 06:45:42–07:24:19Z: `success`, `complete`, `conformant`, 135 of 135 checks.
+- **The Owner test account's Personal Environment** (#527):
+  - Before its merge at 07:26:59Z it had an independent review, the owner's consent with the Plan digest and a fresh Plan-only.
+  - The station applied it 07:29:11–07:39:52Z: `success` and `conformant`. Only its two user-acceptance checks stayed open.
 
-## The candidate
+### Observation from before the last activation
 
-- Tag `v0.1.35-rc.3`, release run 47031644073 (success), prerelease published 2026-12-03T04:08:49Z.
-- linux-x64: sha256 `466d11d9…`, 103 273 952 B. `lazurio.sigstore.json`: sha256 `5c10ad86…`, 11 745 B.
-  - All three binaries were checked on the downloaded files against `manifest.json`.
-  - `gh attestation verify` with that bundle, bound to `.github/workflows/release.yml` at the tag, accepts the manifest, each binary, `install.sh` and the shell archive.
-- **Qualification:** `qualify.yml` run 47033037429 succeeded with all 14 jobs at **04:16:14Z**, before any lane PR of rc.3 was planned.
+Observation started before the apply of #527, on three paths:
 
-## Scope and how each Machine got the candidate
+| Path | What | How often | Ran |
+| --- | --- | --- | --- |
+| Operator SSH on the last Machine (`bce5a5489ecd7010`) | `lazurio update status --json`, `lazurio recover --json` (every check and the `/health` version), the Launchpad unit's state, `NRestarts`, `ActiveEnterTimestamp`, invocation id | about every 3 s | 07:28:14–07:53:33Z, without a gap |
+| Operator SSH on the Owner's Work Environment (`4cb47f16810a7edb`) | the same | about every 3 s | 07:28:09–07:42:31Z and 07:42:50–07:50:45Z |
+| Every Machine through its own Launchpad, as the test accounts | `/api/recovery` and `/api/update/status` | every 10 s | 07:28:46–07:42:32Z |
 
-Both lanes were planned only after the qualification passed, and each merge mark linked its green run.
+### The start edge
 
-- **The four Environments of the pilot Organization** on its tailnet host got it from LazurioExampleOrganization/infra#525: the Owner's and the member's Work Environments, the Team Environment and the Prostředí služeb.
-  - Its CI Plan reconciles every guest (`reconcile-vm-105`, `-106`, `-107`, `-152` and the apps host).
-    - The lane's `converge` list is whole again: it had been narrowed for an earlier test, and #525 restored it, taking over the lane's follow-up #523.
-    - The Plan has 34 actions, `update` and `verify` only.
-  - The PR was merged at 04:31:36Z after an independent review on the exact head.
-  - Its push run (47035910261) applied it 04:32:11–05:04:13Z with `success`, `complete` and `conformant`, 135 of 135 checks passing.
-- **One personal VM**, the Owner test account's Personal Environment, got it from its own lane (LazurioExampleOrganization/infra#524).
-  - It was merged at 05:06:41Z after:
-    - an independent review on the exact head;
-    - the Environment owner's consent with the Plan digest;
-    - a fresh Plan-only.
-  - It was applied from the station 05:07:10–05:16:47Z, `success` and `conformant`. Only its two earlier checks of user acceptance stayed open. Its Launchpad unit started on the candidate at **05:13:30Z**, the last activation of a Machine in scope (below).
-- **Not in this record:**
-  - the release owner's own Personal Environment;
-  - the member test account's Personal Environment, which stays on an earlier release (its reading fails, as in the records of 0.1.30 to 0.1.34).
+- **07:36:18Z:** the Launchpad unit of `bce5a5489ecd7010` stopped and started on the candidate. It was the only start of that unit in the stage.
+- **07:36:20Z:** the first operator reading after it showed:
+  - `running` and `active` 0.1.35-rc.4;
+  - `recover` healthy with all five checks `ok`;
+  - `/health` 0.1.35-rc.4, `NRestarts` 0.
 
-## The stage
+  This is the stage's start by `docs/recovery-mode.md` G.3: the last Machine runs the candidate, proven by `update status` and a healthy Launchpad.
+- **At the same edge, the four work Machines:** their readings at 07:36:16Z and 07:36:26Z had `recover` healthy, the candidate active and served, and `NRestarts` 0. They stayed so in every reading after.
+- **07:36:26Z: the finding of #1400.** `/api/recovery` of `bce5a5489ecd7010` answered `broken`, with `self-check-failed: failed` and every other check `ok`:
+  - `/health` was 0.1.35-rc.4 and the unit `active/running` with `NRestarts` 0;
+  - the CLI on the same Machine answered healthy at 07:36:24Z and 07:36:28Z;
+  - from 07:36:36Z every reading of `/api/recovery` was healthy.
 
-The stage starts at **05:13:30Z**, when the last Machine, `bce5a5489ecd7010`, started running the candidate (`docs/recovery-mode.md` G.3: the last Machine runs the candidate, proven by `update status` and a healthy Launchpad). One thread ran it, read-only except for the smoke tests and the real work on a Machine. It held both personas from 05:17:16Z. In parallel, from 05:18:21Z to 05:19:07Z, the transfer test's owner read the Owner's Personal Environment over the operator path, read-only, without a persona or a browser.
+  No Recovery mode and no restart followed. The check's context was not recorded, so its cause is not established.
+- **From the start to 07:53:33Z:** the operator path read `bce5a5489ecd7010` in 124 readings to 07:42:51Z and in 202 more after. Every one was healthy on the candidate, from the same invocation, with `NRestarts` 0.
 
-0. **From the activation to the first readings, 05:13:30–05:17:16Z.** The thread read this interval on the Machines afterwards, over the operator path and read-only (05:34–05:35Z):
-   - **On `bce5a5489ecd7010`:**
-     - the apply switched the Launchpad unit at 05:13:30Z: `Stopped`, then `Started`, onto the candidate's executable;
-     - the unit is still that one start when read at 05:34:14Z: `ActiveEnterTimestamp` 05:13:30Z, the same invocation id, `NRestarts` 0, `active`/`running`;
-     - its journal from 05:13:30Z to 05:26:00Z holds only that start and five start-up events, with no stop, failure or restart, and no update or rollback unit ran;
-     - inside the apply, `lazurio update status --json` ran at 05:15:52Z, and the unit was read back at 05:15:53Z;
-     - the apply's final readback, observed at 05:16:46Z, is `conformant`, with every installation check passing, the Launchpad's among them.
-   - **On the four work Machines:**
-     - they ran the candidate from #525, which ended at 05:04:13Z. For example, the Owner's Work Environment's Launchpad started on it at 04:55:01Z and next restarted only for the deliberate restart of step 2;
-     - nothing else operated on Example in the interval: the station's apply lock was held by #524 until 05:16:52Z, and no rollout push run was in progress.
-   - **What this proves:** R1 below found every Machine with `NRestarts` 0, `recover` healthy and the candidate active and served. Because every Launchpad ran unbroken from before or at 05:13:30Z, R1 covers the interval: Recovery mode needs a refused or failed start (R1, R4), a failed activation (R3) or invalid update state (R2). The first two would have shown in the journal or in `NRestarts`, the third in the apply, the fourth in R1's reading.
-   - **What is not read directly:** `lazurio recover --json` itself first answered in R1, 3 min 46 s after the start. Before that, health rests on the unbroken unit and the apply's own readings above.
-1. **R1, readings 05:17:16–05:18:24Z.** Every Machine was read through its own Launchpad, as the test accounts:
-   - `/api/recovery` (the use case of `lazurio recover --json`) and `/api/update/status`;
-   - the `launchpad-health` check of `/api/recovery`, which carries the `version` that the Launchpad's own `GET /health` answered;
-   - the Launchpad unit's `NRestarts`.
+### The gap in observation
 
-   A step passes only when `recover` is healthy, `running` and `active` are the candidate, and that `/health` version is the candidate. No Launchpad was in recovery mode. 12 of 12 required steps passed.
-2. **Real work on the Owner's Work Environment, 05:18:25–05:18:35Z.** This is a Machine #525 updated. The work went over its operator SSH entry (`docs/recovery-mode.md` G.3):
-   - `lazurio --version`: `0.1.35-rc.3`, commit `e9c85278`;
-   - `lazurio doctor`: verdict `broken`, because one required tool is missing on this test account (`tool`: `fail`), as for `0.1.24` to `0.1.34`. The other findings are `warn`;
-   - `lazurio machine folder-refresh` at 05:18:25Z: `{"kind":"unchanged"}`, with the machine context digest `e81f7353…`;
-   - a deliberate restart of the Launchpad unit at 05:18:26Z: `ActiveState=active`, `SubState=running`, `NRestarts` 0;
-   - `lazurio recover --json` at 05:18:34Z: `healthy`, all five checks `ok`;
-   - `lazurio doctor` after it: `broken` on the same findings;
-   - no failed unit, and T3 Code stayed active.
-3. **The smoke tests.** Each persona ran in a fresh headless profile of its own:
-   - **`suite both`, 05:18:35–05:19:36Z:** 17 of 17 required steps passed. 8 optional steps passed and 1 was INCONCLUSIVE (a denied check whose network path failed), as before.
-   - **The main path as the Owner and the member, 05:19:36–05:21:31Z:** 19 of 19 required steps passed.
-     - Modules started and opened from their tiles (below, per Machine), and each Work Environment's chat answered.
-     - Two optional steps failed: `marketplace` for each account. The station's script expects the registry of 2026-11-24, while the Marketplace answered HTTP 200 with 8 templates in newer versions, as in the records of 0.1.30 to 0.1.34.
-   - **The tiles on every Environment each account lists, 05:21:31–05:23:08Z:** 12 of 12 required and 10 of 10 optional steps passed.
-   - **The frame as the Owner test account, 05:23:08–05:24:08Z:** 12 of 12 required steps passed.
-     - Its own Work and Personal Environments and Buddy's page showed no frame at any moment.
-     - The Prostředí služeb showed a blue frame from 283 ms on, never a red one.
-4. **R2, the end edge, readings 05:24:08–05:25:08Z.** These were the same readings. 12 of 12 required steps passed.
-5. **Recovery issues:** none open with the label `recovery` (05:25Z).
-6. **End:** `2026-12-03T05:25:08Z`, the green light.
+The stage script read the apply's exit code 2 (success, user acceptance pending) as a failure. It stopped the observation through the Launchpads at 07:42:32Z and the Work Environment's operator watch at 07:42:31Z.
 
-### Per Machine
+The thread started both again at once. Observation therefore has these gaps:
+- through the Launchpads, 07:42:32Z to the next readings at 07:43:05Z;
+- on the Work Environment's operator path, 07:42:31Z to 07:42:50Z.
 
-The opaque ids are those of the record. `recover` is `/api/recovery` (all five checks), `update` is `/api/update/status` (`running` / `active`), `/health` is the Launchpad's own version; `NRestarts` is the Launchpad unit's, read at each edge. The only restart in the stage was the deliberate one in step 2, and `NRestarts` counts failures, not deliberate restarts, so it stayed 0.
+The last Machine's operator watch has no gap.
 
-| Machine | Kind | R1 (05:17–05:18Z) | R2 (05:24–05:25Z) | Module starts observed |
-| --- | --- | --- | --- | --- |
-| `4cb47f16810a7edb` | work (the Owner's) | `recover` healthy, `update` 0.1.35-rc.3 / 0.1.35-rc.3, `/health` 0.1.35-rc.3, `NRestarts` 0 | the same | Knowledgebase (05:19:58Z) and Design system (05:20:05Z) started and opened from their tiles, HTTP 200; 13 tiles; the chat answered |
-| `c04fe553256c9e52` | work (the member's) | the same as above | the same | Knowledgebase (05:20:58Z) started and opened from its tile, HTTP 200; 12 tiles; the chat answered |
-| `7d3f2189170e39ea` | work (Prostředí služeb) | the same as above | the same | 1 tile listed; no module a test account works with is started there |
-| `9289bc065828421b` | work (Team Environment) | the same as above | the same | 0 tiles: no module to start |
-| `bce5a5489ecd7010` | personal (the Owner's) | the same as above | the same | 0 tiles on its Apps: no module to start; Buddy's page opened (frame step) |
+### The steps after the activation
 
-## Browser acceptance of the changes
+1. **Readings, 07:43:05–07:43:47Z:** every in-scope Machine had `recover` healthy, the candidate running, active and served, and `NRestarts` 0. 12 of 12 required steps passed.
+2. **Real work on the Owner's Work Environment, 07:43:54–07:44:04Z**, over its operator SSH entry:
+   - `lazurio --version`: 0.1.35-rc.4, commit `e9c85278`;
+   - `lazurio machine folder-refresh`: `unchanged`;
+   - a deliberate restart of the Launchpad unit at 07:43:55Z, then `active/running` with `NRestarts` 0;
+   - `lazurio recover --json` at 07:44:03Z: healthy, all five checks `ok`;
+   - `lazurio doctor` before and after: `broken` on the test account's missing tool, as for 0.1.24 to 0.1.34;
+   - no failed unit.
+3. **`suite both`:** 17 of 17 required steps passed.
+4. **The main path, 07:45:20–07:47:00Z: 18 of 19 required steps passed. Failed: `module:Design system` for the Owner test account (#1401).**
+   - The tile was clicked at 07:45:28Z while the module was not running, and its unit started at 07:45:29Z.
+   - At 07:45:36Z the new tab showed the browser's error page: host `chromewebdata`, HTTP 0, no title.
+   - The Knowledgebase, opened the same way 9 s earlier, worked.
+   - The Machine's user journal has no error at that time.
+   - The optional `marketplace` step failed for each account, as in the records of 0.1.30 to 0.1.34.
+5. **The tiles on every Environment each account lists:** 12 of 12 required and 10 of 10 optional steps passed.
+6. **The frame as the Owner test account:** 12 of 12 required steps passed.
+7. **End readings, 07:49:59–07:50:39Z:** the same as step 1, 12 of 12 required steps passed.
+8. **Recovery issues:** none open with the label `recovery`. The stage ended at 07:50:46Z.
 
-As the Owner test account on its Work Environment, after the rollout of rc.3 (05:25–05:27Z), 9 of 9 steps:
-- #1383's state B: both causes named, "Open Buddy" in a new tab.
-- #1383's state C: after signing in to Buddy and coming back, the window opens without a reload, at 1280 and 390 px.
-- #1390's root `overscroll-behavior` (`y: none`, `x: auto`) and the Komunikace agentů icon.
-- The Marketplace's "Šablony aplikací" card.
+**Diagnosis after the stage.** It was not a rerun. At 07:51:54Z the Work Environment's Launchpad was restarted, and at 07:52:06Z the module's unit was stopped. The same account then opened the same tile. The module opened in 2.2 s with HTTP 200. The failure did not repeat; its cause is not established.
 
-The same pass gave the same result on rc.2 at 00:26Z. A layout finding outside these changes is #1397.
+### Per Machine at the start edge
 
-## Earlier stages, replaced
+`recover` is `/api/recovery` with all five checks, or `lazurio recover --json` on the operator path. `update` is `running` / `active`, and `/health` is the Launchpad's own version.
 
-Two stages ran over rc.2 with the same steps and the same results, at 01:25:49–01:33:41Z and at 03:28:13–03:36:10Z. Both followed a rollout that preceded rc.2's qualification, so neither is the recorded stage.
+| Machine | Kind | At the edge (07:36:16–07:36:26Z) | In the end readings |
+| --- | --- | --- | --- |
+| `bce5a5489ecd7010` | personal (the Owner's) | operator path 07:36:20Z: `recover` healthy, `update` 0.1.35-rc.4 / 0.1.35-rc.4, `/health` 0.1.35-rc.4, `NRestarts` 0. Launchpad 07:36:26Z: `broken` (`self-check-failed`); healthy from 07:36:36Z | healthy on 0.1.35-rc.4, `NRestarts` 0 |
+| `4cb47f16810a7edb` | work (the Owner's) | healthy on 0.1.35-rc.4, `NRestarts` 0 | the same; the module failure of step 4 |
+| `c04fe553256c9e52` | work (the member's) | the same | the same |
+| `7d3f2189170e39ea` | work (Prostředí služeb) | the same | the same |
+| `9289bc065828421b` | work (Team Environment) | the same | the same |
+
+**Not in scope:**
+- the release owner's own Personal Environment;
+- the member test account's Personal Environment, on 0.1.24, whose reading fails as in the records of 0.1.30 to 0.1.34.
+
+## The rc.3 stage
+
+`v0.1.35-rc.3` was rolled after its qualification (04:16:14Z) through #525 (04:32:11–05:04:13Z) and #524 (05:07:10–05:16:47Z). The last activation was at **05:13:30Z**, on `bce5a5489ecd7010`.
+
+Its stage ran 05:17:16–05:25:08Z with the same steps, and every required step passed. It read `recover` first at 05:17:16Z, 3 min 46 s after the last activation. The unit's single start and the apply's own readings cannot replace a reading at that edge (#1398, reviews 6164275681 and 6164364469), so this stage is not a record either.
+
+## The rc.2 stages
+
+Two stages ran over rc.2, at 01:25:49–01:33:41Z and at 03:28:13–03:36:10Z. Both followed a rollout that preceded rc.2's qualification, so neither counts.
+
+## The Brain transfer test
+
+0.1.35 changes the rendered Folder (#1383, #1389), so its final waits for the transfer test.
+- It passed on `0.1.35-rc.2` on 2026-12-03 between 00:50 and 01:20Z.
+- For rc.3 and rc.4, read-only checks established the same commit, instructions revision, tone, gbrain pin and running Chat.
+
+Zkouška i čtení běžely na Bobovi se zkušebním Chatem `0.1.10-preview.20261202.2`, ne s pinem lany `0.1.10-lazurio.4`.
+
+Whether the test would pass the same with the stable Chat people run is not established. A candidate from a new source repeats the test (HumanAndMachine-ai/Machines#1768, 07:56Z).
