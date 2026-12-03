@@ -238,8 +238,12 @@ export function contentDisposition(name: string): string {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeName(name)}`;
 }
 
-/** The archive of a folder is named after it; the Documents folder's own
- * archive is `Documents.zip`. Its entries sit under the same name. */
-export function archiveName(segments: readonly string[]): string {
-  return segments.at(-1) ?? "Documents";
+/** The archive of a folder is named after it; a place's own archive after
+ * its folder, `Documents.zip` or `Downloads.zip`. Its entries sit under the
+ * same name. */
+export function archiveName(
+  segments: readonly string[],
+  place: FilesPlace = "documents",
+): string {
+  return segments.at(-1) ?? placeFolder[place];
 }

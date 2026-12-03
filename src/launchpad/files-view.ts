@@ -87,7 +87,10 @@ export const filesHref = (
   place: FilesPlace = "documents",
 ) => filesUrlPath(path, place);
 /** The name a folder's archive is saved under. */
-export const zipName = (path: readonly string[]) => `${archiveName(path)}.zip`;
+export const zipName = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `${archiveName(path, place)}.zip`;
 
 const numberLocale = (locale: Locale) => (locale === "cs" ? "cs-CZ" : "en-US");
 const units = ["B", "kB", "MB", "GB", "TB"] as const;

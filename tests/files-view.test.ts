@@ -185,6 +185,8 @@ test("the requests and crumbs of the Downloads folder", () => {
     "/api/files/upload?path=&place=downloads&name=x%20y.txt",
   );
   expect(filesHref(["f.pdf"], "downloads")).toBe("/downloads/f.pdf");
+  expect(zipName([], "downloads")).toBe("Downloads.zip");
+  expect(zipName([])).toBe("Documents.zip");
   expect(filesCrumbs(["Q3"], messages("cs"), "downloads")).toEqual([
     { label: "Stažené", href: "/downloads", current: false },
     { label: "Q3", href: "/downloads/Q3", current: true },

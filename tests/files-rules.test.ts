@@ -203,6 +203,10 @@ test("the places of Files: their addresses, their names in a query", () => {
   });
   for (const other of ["/downloadsx", "/filesx", "/", "/api/files/list"])
     expect(placeOfPath(other)).toBeNull();
+  // A place's own archive is named after its folder (Pablo's review of #1410).
+  expect(archiveName([], "downloads")).toBe("Downloads");
+  expect(archiveName([])).toBe("Documents");
+  expect(archiveName(["Q3"], "downloads")).toBe("Q3");
   expect(filesPlaceOf(undefined)).toBe("documents");
   expect(filesPlaceOf("documents")).toBe("documents");
   expect(filesPlaceOf("downloads")).toBe("downloads");

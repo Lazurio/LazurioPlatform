@@ -886,6 +886,10 @@ test.skipIf(!posix)(
       200,
       "application/zip",
     ]);
+    // Named after its folder, not the Documents (Pablo's review of #1410).
+    expect(zip.headers.get("content-disposition")).toContain(
+      'filename="Downloads.zip"',
+    );
     await zip.arrayBuffer();
     const uploaded = await call(
       `/api/files/upload?name=${q("Faktura.pdf")}&place=downloads`,

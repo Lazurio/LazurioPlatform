@@ -582,7 +582,7 @@ export function createFilesPanel(
     )
       return;
     event.preventDefault();
-    void saveFetched(zipPath(path, place), zipName(path));
+    void saveFetched(zipPath(path, place), zipName(path, place));
   });
   refreshButton.addEventListener("click", () => void load());
 

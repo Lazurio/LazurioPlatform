@@ -7729,7 +7729,8 @@ outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands 
    Documents as before. Another value, or `place` given twice, is `query-invalid`.
 3. **The page.** Above the path, "Dokumenty" and "Stažené" switch between the two places,
    the shown one marked; the path starts with the place's name. Download, ZIP and upload
-   work in both; an upload goes to the place it began in.
+   work in both; an upload goes to the place it began in, and a place's own archive is named
+   after its folder (`Documents.zip`, `Downloads.zip`).
 4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
    `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
 5. **Agents** read in the manual that the Files page also shows `~/Downloads`

@@ -195,8 +195,9 @@ export function createFilesRoutes(
     documents: Documents,
     entry: Extract<DocumentEntry, { kind: "directory" }>,
     requested: readonly string[],
+    place: FilesPlace,
   ): Response {
-    const name = archiveName(requested);
+    const name = archiveName(requested, place);
     async function* inputs(): AsyncGenerator<ZipInput> {
       for await (const item of documentTree(documents, entry)) {
         const path = [name, ...item.path].join("/");
@@ -332,7 +333,14 @@ export function createFilesRoutes(
           : refusal("not-file");
       if (entry.kind !== "directory") return refusal("not-directory");
       if (route === "zip")
-        return archive(request, server, documents, entry, parsed.segments);
+        return archive(
+          request,
+          server,
+          documents,
+          entry,
+          parsed.segments,
+          place,
+        );
       return json({
         path: parsed.segments.join("/"),
         entries: await listDocuments(documents, entry),
