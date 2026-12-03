@@ -890,7 +890,16 @@ it is the second wave (`unsupported`, `workstation`).
   of 0197. It is never set up, connected, confirmed or disconnected; its directory is
   left untouched once the handover names the own vault, for DEV-6631 task 649 to move
   its items. Its README names the condition of its deletion. A personal Environment
-  whose pilot was never connected (`pilotConnected`) connects its own Bitwarden.
+  whose pilot was never connected (`pilotConnected`) connects its own Bitwarden. A
+  personal Environment's connected pilot (proposed, [F53's addendum of
+  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-proposed-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden))
+  is offered the same connection in Apps → Vault (`endsPilot` in `GET /api/vault`)
+  and switches only with `endPilot: true` beside the form's keys, which the page sends
+  from its confirmation checkbox; without it the answer stays `pilot-0197`. Its items
+  stay in the old vault and its directory untouched; `connection.json` records
+  `pilot0197: "ended"` from then on, with the connection and alone after a disconnect,
+  so the Environment waits for its user's Bitwarden and never reads the pilot again.
+  Team, work and Automated pilots are unchanged.
 - **A personal Environment's own Bitwarden** (root decision 0203 point 7, F53's
   amendment of 2026-10-16 and its amendment (2), `src/vault/connection.ts`,
   `src/vault/invitee.ts`): the
@@ -920,7 +929,8 @@ it is the second wave (`unsupported`, `workstation`).
   (`<state>/lazurio/vault/vault.bitwarden.eu/<agents' address>/bw/lazurio-account.json`,
   0600) and the connection (`<state>/lazurio/vault/personal/connection.json`, 0600:
   the region, the agents' account and the user's address, null until they ask to
-  be invited) and start the setup: the pinned
+  be invited; on an ended personal pilot also `pilot0197: "ended"`, which is the whole
+  record after a disconnect) and start the setup: the pinned
   `bw` signed in with `bw config server <web vault>` and `bw login --apikey`, the
   organization "Osobní <login>" with Agenti created on the cloud's API
   (`useSecretsManager: false`; a second Free organization is
