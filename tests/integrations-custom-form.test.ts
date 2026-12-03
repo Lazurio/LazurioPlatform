@@ -452,8 +452,14 @@ test("what the page says after a save, and answers it does not take", () => {
   // stays, whatever failed.
   for (const reason of ["connect-failed", "registration-refused"])
     expect(customRefusal(reason, cs, "update")).toBe(
-      "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
+      "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale mohl se zčásti změnit a nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
     );
+  expect(customRefusal("added-executor-unavailable", cs)).toBe(
+    "Executor tohoto Prostředí přestal odpovídat uprostřed ukládání. MCP server se mohl uložit bez připojení: až Executor zase odpovídá, zkontrolujte seznam vlastních serverů a server, pokud tam je, odeberte a přidejte znovu.",
+  );
+  expect(customRefusal("changed-executor-unavailable", en, "update")).toBe(
+    "This Environment's Executor stopped answering in the middle of the change. The server may be changed in part and may not be connected: once Executor answers again, check it in the list of custom servers.",
+  );
   expect(customRefusal("name-taken", en, "update")).toBe(
     "An integration of this name exists already.",
   );

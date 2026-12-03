@@ -173,6 +173,9 @@ export type ConnectRefusal =
    * could not be removed again: it stays, without an account, until the
    * person removes it (Lazurio/LazurioPlatform#1345). */
   | "added-unconnected"
+  /** Executor stopped answering after it wrote a custom server: the server
+   * may be there, without an account; checked once Executor answers. */
+  | "added-executor-unavailable"
   | "connect-failed";
 
 export type ConnectProgress =
@@ -211,7 +214,12 @@ export function mfaRequired(
 /** Why a custom server cannot be read or saved as one. */
 export type CustomRefusal =
   /** No such server, or a catalog app's (edited only through its card). */
-  "account-unknown" | "executor-unavailable" | "connect-failed";
+  | "account-unknown"
+  | "executor-unavailable"
+  /** Executor stopped answering in the middle of a change: the server may
+   * be changed in part, or without its account (#1345). */
+  | "changed-executor-unavailable"
+  | "connect-failed";
 
 /** Equal as JSON, whatever the order of an object's keys. */
 function sameJson(a: unknown, b: unknown): boolean {
@@ -1571,9 +1579,11 @@ export function createConnectSessions(host: () => ConnectHost) {
         return {
           kind: "blocked",
           reason:
-            kept === "kept" && reason !== "executor-unavailable"
-              ? "added-unconnected"
-              : reason,
+            kept !== "kept"
+              ? reason
+              : reason === "executor-unavailable"
+                ? "added-executor-unavailable"
+                : "added-unconnected",
         };
       }
     },
@@ -1845,9 +1855,16 @@ export function createConnectSessions(host: () => ConnectHost) {
           reason,
           ...failedStep(step, error),
         });
+        // Past the probe something may have changed already: an Executor
+        // that stopped answering then is said so, not as "nothing changed".
         return {
           kind: "blocked",
-          reason: reason === "executor-unavailable" ? reason : "connect-failed",
+          reason:
+            reason !== "executor-unavailable"
+              ? "connect-failed"
+              : step === "probe"
+                ? reason
+                : "changed-executor-unavailable",
         };
       }
     },

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runIntegrationsCommand } from "../src/integrations/cli";
@@ -2128,6 +2128,74 @@ test("Vlastní: an account that cannot be created removes the server again; one 
   } finally {
     console.restore();
   }
+});
+
+test("Vlastní: an Executor that stops answering after the write is said with the server it may leave, on add and on change (#1345)", async () => {
+  const { world, app } = await setup({ composio: false });
+  const tokenFile = join(
+    world.home,
+    ".executor",
+    "server-control",
+    "auth.json",
+  );
+  const token = await readFile(tokenFile, "utf8");
+  // From the named call on, this Environment has no Executor to ask.
+  const goneAfter = (method: string, path: string) => {
+    world.executor.failures.after = async (m, p) => {
+      if (m === method && p === path) await rm(tokenFile, { force: true });
+    };
+  };
+  const back = async () => {
+    world.executor.failures.after = null;
+    await writeFile(tokenFile, token, { mode: 0o600 });
+  };
+  const first = "https://mcp.away.example.test/mcp";
+  const second = "https://mcp.away-two.example.test/mcp";
+  world.executor.probes.set(first, { requiresOAuth: false });
+  world.executor.probes.set(second, { requiresOAuth: false });
+  goneAfter("POST", "/mcp/servers");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "added-executor-unavailable" });
+  await back();
+  // Once Executor answers again, the server is there without an account.
+  const { value } = await overview(app);
+  expect(value.custom).toMatchObject([{ id: "away", state: "unconnected" }]);
+  // A change that loses Executor after its config was written.
+  await app.post("/api/integrations/custom/remove", {
+    id: "away",
+    confirm: true,
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "away" });
+  goneAfter("POST", "/mcp/servers/away/config");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/update", {
+        id: "away",
+        type: "http",
+        name: "Away",
+        url: second,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "changed-executor-unavailable" });
+  await back();
 });
 
 test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {

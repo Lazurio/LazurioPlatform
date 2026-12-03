@@ -2384,7 +2384,11 @@ const en = {
   integrationsMcpAddedUnconnected:
     "The MCP server was saved, but it could not be connected, nor removed again. Remove it in the list of custom servers and add it again; Lazurio's log says which step failed (custom-add).",
   integrationsMcpUpdateFailed:
-    "The change of the MCP server could not be finished. The server stays in the list of custom servers, but it may not be connected: check it there. Lazurio's log says which step failed (custom-update).",
+    "The change of the MCP server could not be finished. The server stays in the list of custom servers, but it may be changed in part and may not be connected: check it there. Lazurio's log says which step failed (custom-update).",
+  integrationsMcpAddedExecutorGone:
+    "This Environment's Executor stopped answering while the MCP server was being saved. The server may be saved without an account: once Executor answers again, check the list of custom servers, and remove it and add it again if it is there.",
+  integrationsMcpChangedExecutorGone:
+    "This Environment's Executor stopped answering in the middle of the change. The server may be changed in part and may not be connected: once Executor answers again, check it in the list of custom servers.",
   integrationsMcpGone: "This MCP server is no longer in Executor.",
   integrationsMcpInvalid: "Some of the fields are not right; check them.",
   integrationsMcpNameInvalid: "A name has at most 64 characters on one line.",
@@ -4792,7 +4796,11 @@ const cs: Record<MessageKey, string> = {
   integrationsMcpAddedUnconnected:
     "MCP server se uložil, ale nepodařilo se ho připojit ani znovu odebrat. Odeberte ho v seznamu vlastních serverů a přidejte znovu; který krok selhal, je v logu Lazuria (custom-add).",
   integrationsMcpUpdateFailed:
-    "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
+    "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale mohl se zčásti změnit a nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
+  integrationsMcpAddedExecutorGone:
+    "Executor tohoto Prostředí přestal odpovídat uprostřed ukládání. MCP server se mohl uložit bez připojení: až Executor zase odpovídá, zkontrolujte seznam vlastních serverů a server, pokud tam je, odeberte a přidejte znovu.",
+  integrationsMcpChangedExecutorGone:
+    "Executor tohoto Prostředí přestal odpovídat uprostřed změny. Server se mohl zčásti změnit a nemusí být připojený: až Executor zase odpovídá, zkontrolujte ho v seznamu vlastních serverů.",
   integrationsMcpGone: "Tento MCP server už v Executoru není.",
   integrationsMcpInvalid: "Některé údaje nesedí, zkontrolujte je.",
   integrationsMcpNameInvalid: "Název má nejvýš 64 znaků na jednom řádku.",

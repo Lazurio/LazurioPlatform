@@ -292,9 +292,13 @@ it is said.
   refused to register Lazurio (`registration-refused`), or the server could not
   be connected (`connect-failed`). Where the server cannot be removed again
   either, the answer is `added-unconnected` and the page says the server is
-  there without an account, to be removed in Vlastní and added again. A change
-  of a server that exists (`custom/update`) that fails says the server stays
-  and may not be connected, never that it was not added. The journal's
+  there without an account, to be removed in Vlastní and added again; where
+  Executor stopped answering after it wrote the server, the answer is
+  `added-executor-unavailable` and the page says the server may be there, to
+  be checked once Executor answers. A change of a server that exists
+  (`custom/update`) that fails says the server stays and may be changed in part
+  and not connected, never that it was not added; an Executor that stopped
+  answering past the probe is `changed-executor-unavailable`. The journal's
   `custom-add` and `custom-update` lines of a failure name the `step` (`probe`,
   `write`, `sign-in`, `connection`; for a change also `rename`, `config`,
   `account-remove`), the answer's `status` and Executor's error tag (`error`),

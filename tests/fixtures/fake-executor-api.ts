@@ -75,7 +75,13 @@ export type FakeExecutor = Readonly<{
   calls: { method: string; path: string; authorized: boolean; body: unknown }[];
   /** Failures to answer on purpose (#1345): `POST /connections` with a 500
    * of Executor's tagged error, and `DELETE /mcp/servers/<slug>` with a 500. */
-  failures: { connections: boolean; serverRemoval: boolean };
+  failures: {
+    connections: boolean;
+    serverRemoval: boolean;
+    /** Called after Executor answered a request (method, path without
+     * `/api`): a test makes the next call find no Executor here. */
+    after: ((method: string, path: string) => void | Promise<void>) | null;
+  };
   /** The OAuth flows started and not finished: state → connection, and
    * the address the authorization server returns it to (null: Executor's
    * own callback). */
@@ -196,6 +202,7 @@ export async function startFakeExecutor(
   const failures: FakeExecutor["failures"] = {
     connections: false,
     serverRemoval: false,
+    after: null,
   };
   const authorizationServer: FakeExecutor["authorizationServer"] = {
     registration: true,
@@ -207,6 +214,16 @@ export async function startFakeExecutor(
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
+      const answer = await handle(request);
+      await failures.after?.(
+        request.method,
+        new URL(request.url).pathname.slice("/api".length),
+      );
+      return answer;
+    },
+  });
+  async function handle(request: Request): Promise<Response> {
+    {
       const url = new URL(request.url);
       const authorized =
         request.headers.get("authorization") === `Bearer ${token}`;
@@ -804,8 +821,8 @@ export async function startFakeExecutor(
         return json(result);
       }
       return tagged("NotFound", 404);
-    },
-  });
+    }
+  }
   function finish(
     state: string,
     ok: boolean,
