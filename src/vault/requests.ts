@@ -523,12 +523,19 @@ function noteOf(
   };
 }
 
+// A session that could not be had: `locked` only when bw answered so, or
+// refused the unlock; a bw that did not run or answered nothing this core
+// reads is `vault-failed`, never reported as a locked vault (#1404).
 const sessionRefusal = (reason: BwFailure): SecretRequestRefusal =>
   reason === "unauthenticated"
     ? "not-connected"
     : reason === "unreachable" || reason === "timeout"
       ? "unreachable"
-      : "locked";
+      : reason === "spawn-failed" ||
+          reason === "unreadable" ||
+          reason === "failed"
+        ? "vault-failed"
+        : "locked";
 
 const createRefusal = (reason: BwFailure): SecretRequestRefusal =>
   reason === "locked"
