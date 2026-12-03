@@ -1959,7 +1959,11 @@ export function createIntegrationsPanel(
       custom = {
         ...(custom as CustomPage),
         saving: false,
-        status: customRefusal(value.reason ?? value.error, copy),
+        status: customRefusal(
+          value.reason ?? value.error,
+          copy,
+          form.id === null ? "add" : "update",
+        ),
       };
     } catch {
       reserved?.close();

@@ -290,9 +290,17 @@ it is said.
   step fails, the Launchpad removes the server again, so the same save can be
   tried again. The page says why where it can: the server's sign-in service
   refused to register Lazurio (`registration-refused`), or the server could not
-  be connected (`connect-failed`, the reason in the journal's `custom-add` line).
-  A server listed without any account (a sign-in that was never finished) reads
-  "Nepřipojeno", never "Připojeno · N nástrojů".
+  be connected (`connect-failed`). Where the server cannot be removed again
+  either, the answer is `added-unconnected` and the page says the server is
+  there without an account, to be removed in Vlastní and added again. A change
+  of a server that exists (`custom/update`) that fails says the server stays
+  and may not be connected, never that it was not added. The journal's
+  `custom-add` and `custom-update` lines of a failure name the `step` (`probe`,
+  `write`, `sign-in`, `connection`; for a change also `rename`, `config`,
+  `account-remove`), the answer's `status` and Executor's error tag (`error`),
+  never a value or a message; `custom-add` also `server: removed`, `kept` or
+  `none`. A remote server listed without any account (a sign-in that was never
+  finished) reads "Nepřipojeno", never "Připojeno · N nástrojů".
 - **Keys.** Every value of an environment variable, the Bearer token and every header
   value is a key: it goes only to this Environment's Executor, as the values of the
   server's one account (`org/default`), the Bearer token as `Authorization: Bearer
@@ -1025,7 +1033,7 @@ switch focused (`tools.reveal`, Matěj 2026-10-28), and a connect is refused as
 | `POST /api/integrations/cancel` | `{session}` | `{kind: "cancelled"}`; an OAuth flow is cancelled in Executor too |
 | `GET /api/integrations/oauth/callback?state=…&code=…` | | an authorization server's return in the user's own browser (a Remote Environment): `state`, `code`, `error`, `error_description`, `domain` and `site`, each once and at most 8 KiB, are handed to Executor's callback once, only for a sign-in started here for this address that still waits (anything else stays here); a page saying how it went, without a script, a link or anything of the return (200), or that the sign-in is no longer valid (400 where no sign-in here has the state) |
 | `POST /api/integrations/disconnect` | `{app, path, account, confirm: true}` | `{kind: "disconnected"}`, `400 confirm-required` without `confirm: true`, or blocked `account-unknown`, `disconnect-unsupported`, `executor-unavailable`, `disconnect-failed`, `composio-organization` |
-| `POST /api/integrations/custom/add` | STDIO `{type: "stdio", name, command, args: [string], env: [{name, value}], cwd?}`; Streamable HTTP `{type: "http", name, url, bearer?, headers: [{name, value}]}` | like connect; a remote server without keys that needs OAuth starts its sign-in; `400 {error: "invalid-server", problems}` for what the form refuses; when a step after Executor wrote the server fails (its sign-in cannot start: `registration-refused` where the authorization server refuses Lazurio's client for every address, else `connect-failed`; or its connection), the server is removed again and the journal's `custom-add` line names the reason and `server: removed` or `kept` (#1345) |
+| `POST /api/integrations/custom/add` | STDIO `{type: "stdio", name, command, args: [string], env: [{name, value}], cwd?}`; Streamable HTTP `{type: "http", name, url, bearer?, headers: [{name, value}]}` | like connect; a remote server without keys that needs OAuth starts its sign-in; `400 {error: "invalid-server", problems}` for what the form refuses; when a step after Executor wrote the server fails (its sign-in cannot start: `registration-refused` where the authorization server refuses Lazurio's client for every address, else `connect-failed`; or its connection), the server is removed again (`added-unconnected` where it cannot be) and the journal's `custom-add` line names the reason, the failed step, the answer's status and Executor's error tag, and `server: removed` or `kept` (#1345) |
 | `GET /api/integrations/custom/server?id=<slug>` | | its edit form: `{kind: "custom-server", id, type, name, …}` with the command, the arguments and the working directory, or the address without userinfo or query, and its keys by name (`env`, `bearer`, `headers`), never a value; `409 account-unknown` for a catalog app's integration |
 | `POST /api/integrations/custom/update` | `{id, …}` as the add, a stored key's `value` (and `bearer`) `null` to keep it | `{kind: "saved", app}`, or `authorize` when the server now signs in; `409` `type-fixed`, `account-unknown`, `executor-unavailable`, `connect-failed`; `400 keys-required` when a kept key must come again (another key changed, or the address did), refused before any probe; `400 invalid-server` for what the form refuses |
 | `POST /api/integrations/custom/remove` | `{id, confirm: true}` | `{kind: "removed"}`; a catalog app's integration is never removed as custom |

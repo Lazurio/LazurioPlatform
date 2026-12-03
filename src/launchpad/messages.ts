@@ -2377,10 +2377,14 @@ const en = {
   integrationsMcpSaved: "The changes to “{name}” are saved.",
   integrationsMcpSaveFailed: "The MCP server could not be saved.",
   integrationsMcpConnectFailed:
-    "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says why (custom-add).",
+    "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says which step failed (custom-add).",
   integrationsMcpRegistrationRefused:
     "The sign-in service of this MCP server did not allow Lazurio to sign in, so the server was not added. For an Application of your Organization, pass this on to the Organization Admin; for another server, to whoever runs it.",
   integrationsMcpNotConnected: "Not connected",
+  integrationsMcpAddedUnconnected:
+    "The MCP server was saved, but it could not be connected, nor removed again. Remove it in the list of custom servers and add it again; Lazurio's log says which step failed (custom-add).",
+  integrationsMcpUpdateFailed:
+    "The change of the MCP server could not be finished. The server stays in the list of custom servers, but it may not be connected: check it there. Lazurio's log says which step failed (custom-update).",
   integrationsMcpGone: "This MCP server is no longer in Executor.",
   integrationsMcpInvalid: "Some of the fields are not right; check them.",
   integrationsMcpNameInvalid: "A name has at most 64 characters on one line.",
@@ -4781,10 +4785,14 @@ const cs: Record<MessageKey, string> = {
   integrationsMcpSaved: "Změny serveru „{name}“ jsou uložené.",
   integrationsMcpSaveFailed: "MCP server se nepodařilo uložit.",
   integrationsMcpConnectFailed:
-    "MCP server se nepodařilo připojit, a tak se nepřidal. Zkuste to znovu; když to selže znovu, důvod je v logu Lazuria (custom-add).",
+    "MCP server se nepodařilo připojit, a tak se nepřidal. Zkuste to znovu; když to selže znovu, který krok selhal, je v logu Lazuria (custom-add).",
   integrationsMcpRegistrationRefused:
     "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
   integrationsMcpNotConnected: "Nepřipojeno",
+  integrationsMcpAddedUnconnected:
+    "MCP server se uložil, ale nepodařilo se ho připojit ani znovu odebrat. Odeberte ho v seznamu vlastních serverů a přidejte znovu; který krok selhal, je v logu Lazuria (custom-add).",
+  integrationsMcpUpdateFailed:
+    "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
   integrationsMcpGone: "Tento MCP server už v Executoru není.",
   integrationsMcpInvalid: "Některé údaje nesedí, zkontrolujte je.",
   integrationsMcpNameInvalid: "Název má nejvýš 64 znaků na jednom řádku.",

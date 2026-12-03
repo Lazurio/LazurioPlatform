@@ -2080,9 +2080,90 @@ test("Vlastní: a sign-in that cannot start removes the server again and says wh
     const journal = console.text();
     expect(journal).toContain("custom-add");
     expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/step[^a-z]+sign-in/);
+    expect(journal).toMatch(/error[^A-Za-z]+OAuthRegisterDynamicError/);
     expect(journal).toMatch(/server[^a-z]+removed/);
     const { value } = await overview(app);
     expect(value.custom).toEqual([]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: an account that cannot be created removes the server again; one that cannot be removed is said so (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.open.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.connections = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Open",
+        url: endpoint,
+        headers: [],
+      });
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "connect-failed",
+    });
+    expect(world.executor.integrations).toEqual([]);
+    // The journal names the step and Executor's error, never a value.
+    let journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/status[^0-9]+500/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
+    // When the server cannot be removed again either, the answer says so
+    // and the server is listed as not connected, never "Connected".
+    world.executor.failures.serverRemoval = true;
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "added-unconnected",
+    });
+    journal = console.text();
+    expect(journal).toMatch(/server[^a-z]+kept/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "open", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const first = "https://mcp.first.example.test/mcp";
+    const second = "https://mcp.second.example.test/mcp";
+    world.executor.probes.set(first, { requiresOAuth: false });
+    world.executor.probes.set(second, { requiresOAuth: false });
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Moving",
+          url: first,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "connected", app: "moving" });
+    world.executor.failures.connections = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/update", {
+          id: "moving",
+          type: "http",
+          name: "Moving",
+          url: second,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "connect-failed" });
+    const journal = console.text();
+    expect(journal).toContain("custom-update");
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
   } finally {
     console.restore();
   }

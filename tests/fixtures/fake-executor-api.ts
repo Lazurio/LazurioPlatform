@@ -73,6 +73,9 @@ export type FakeExecutor = Readonly<{
   probes: Map<string, { requiresOAuth: boolean; authorization?: string }>;
   /** Every call: method, path and whether it carried the right token. */
   calls: { method: string; path: string; authorized: boolean; body: unknown }[];
+  /** Failures to answer on purpose (#1345): `POST /connections` with a 500
+   * of Executor's tagged error, and `DELETE /mcp/servers/<slug>` with a 500. */
+  failures: { connections: boolean; serverRemoval: boolean };
   /** The OAuth flows started and not finished: state → connection, and
    * the address the authorization server returns it to (null: Executor's
    * own callback). */
@@ -190,6 +193,10 @@ export async function startFakeExecutor(
   const calls: FakeExecutor["calls"] = [];
   const flows: FakeExecutor["flows"] = new Map();
   const results = new Map<string, unknown>();
+  const failures: FakeExecutor["failures"] = {
+    connections: false,
+    serverRemoval: false,
+  };
   const authorizationServer: FakeExecutor["authorizationServer"] = {
     registration: true,
     metadataDocument: false,
@@ -275,6 +282,7 @@ export async function startFakeExecutor(
       if (request.method === "GET" && path === "/connections")
         return json(connections.map(shapeOf));
       if (request.method === "POST" && path === "/connections") {
+        if (failures.connections) return tagged("ConnectionCreateError", 500);
         if (!integrations.some((item) => item.slug === input.integration))
           return tagged("IntegrationNotFoundError", 404);
         if (
@@ -497,6 +505,7 @@ export async function startFakeExecutor(
       if (server !== null) {
         const index = integrations.findIndex((item) => item.slug === server[1]);
         if (request.method === "DELETE") {
+          if (failures.serverRemoval) return tagged("InternalError", 500);
           if (index < 0) return tagged("IntegrationNotFoundError", 404);
           const slug = integrations[index]?.slug;
           integrations.splice(index, 1);
@@ -848,6 +857,7 @@ export async function startFakeExecutor(
     calls,
     flows,
     authorizationServer,
+    failures,
     finish,
     stop: async () => {
       await server.stop(true);
