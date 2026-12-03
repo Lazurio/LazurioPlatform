@@ -12834,8 +12834,9 @@ F39; the rest stands.
    at the reconnect: the sweep cannot see it, and the new connection never hears its end.
    A restart of the browser ends them all. No bound drops a download before its
    end.
-5. **Agents** read in the manual that downloads are in `~/Downloads`
-   (`base-instructions-166`). An `agent-browser download` still saves to the path it is
+5. **Agents** read in the manual that downloads are usually in `~/Downloads`, with the
+   limits of point 4, and to check that a file is there before they promise it or an offer
+   (`base-instructions-171`). An `agent-browser download` still saves to the path it is
    given.
 6. **What it does not do.** A download into another client's folder whose end the hub misses
    (it ends while the hub is away, or is still written at the reconnect) stays in that
