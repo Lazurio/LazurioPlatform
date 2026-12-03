@@ -146,6 +146,12 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
   };
   return {
     evaluate,
+    viewport: (width: number) =>
+      cdp.send(
+        "Emulation.setDeviceMetricsOverride",
+        { width, height: 844, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      ),
     navigate: (url: string) => cdp.send("Page.navigate", { url }, sessionId),
     async close() {
       cdp.close();
@@ -215,6 +221,27 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       );
       expect(off.actionTarget).toBe("_blank");
       expect(off.frames).toBe(0);
+      for (const width of [390, 1280]) {
+        await browser.viewport(width);
+        expect(
+          await browser.evaluate(`(() => {
+          const root = document.querySelector("lazurio-buddy").shadowRoot;
+          const panel = root.querySelector(".window");
+          const bounds = panel.getBoundingClientRect();
+          return {
+            panelFits: bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth,
+            radius: getComputedStyle(panel).borderRadius,
+            gradient: getComputedStyle(root.querySelector(".meet")).backgroundImage.includes("linear-gradient"),
+            heading: root.querySelector(".meet-hello").tagName,
+          };
+        })()`),
+        ).toEqual({
+          panelFits: true,
+          radius: "16px",
+          gradient: true,
+          heading: "H2",
+        });
+      }
       // Closed, the tailnet turned on: the next click asks again and opens
       // his frame.
       await browser.evaluate("buddyTest.click(), true");

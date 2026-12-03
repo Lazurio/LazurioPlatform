@@ -580,8 +580,8 @@ export function createBuddyBubbleView(
     face.addEventListener("error", () => {
       if (face.src !== logoUrl) face.src = logoUrl;
     });
-    const hello = document.createElement("p");
-    hello.className = "meet-line";
+    const hello = document.createElement("h2");
+    hello.className = "meet-line meet-hello";
     const line = document.createElement("p");
     line.className = "meet-line";
     talk.append(face, hello, line);
