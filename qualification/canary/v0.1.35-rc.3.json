@@ -1,37 +1,37 @@
 {
   "schema": "lazurio.canary.v2",
-  "candidate": "v0.1.35-rc.2",
-  "start": "2026-12-03T03:28:13Z",
-  "end": "2026-12-03T03:36:10Z",
+  "candidate": "v0.1.35-rc.3",
+  "start": "2026-12-03T05:17:16Z",
+  "end": "2026-12-03T05:25:08Z",
   "machines": [
     {
       "machine": "4cb47f16810a7edb",
       "kind": "work",
-      "active": "0.1.35-rc.2",
+      "active": "0.1.35-rc.3",
       "health": "healthy"
     },
     {
       "machine": "7d3f2189170e39ea",
       "kind": "work",
-      "active": "0.1.35-rc.2",
+      "active": "0.1.35-rc.3",
       "health": "healthy"
     },
     {
       "machine": "9289bc065828421b",
       "kind": "work",
-      "active": "0.1.35-rc.2",
+      "active": "0.1.35-rc.3",
       "health": "healthy"
     },
     {
       "machine": "c04fe553256c9e52",
       "kind": "work",
-      "active": "0.1.35-rc.2",
+      "active": "0.1.35-rc.3",
       "health": "healthy"
     },
     {
       "machine": "bce5a5489ecd7010",
       "kind": "personal",
-      "active": "0.1.35-rc.2",
+      "active": "0.1.35-rc.3",
       "health": "healthy"
     }
   ],
