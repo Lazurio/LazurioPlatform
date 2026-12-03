@@ -78,6 +78,8 @@ export type FakeExecutor = Readonly<{
   failures: {
     connections: boolean;
     serverRemoval: boolean;
+    /** `POST /mcp/servers` writes the server and answers no JSON. */
+    writeAnswerLost: boolean;
     /** Called after Executor answered a request (method, path without
      * `/api`): a test makes the next call find no Executor here. */
     after: ((method: string, path: string) => void | Promise<void>) | null;
@@ -202,6 +204,7 @@ export async function startFakeExecutor(
   const failures: FakeExecutor["failures"] = {
     connections: false,
     serverRemoval: false,
+    writeAnswerLost: false,
     after: null,
   };
   const authorizationServer: FakeExecutor["authorizationServer"] = {
@@ -515,6 +518,11 @@ export async function startFakeExecutor(
             ...(env === undefined
               ? {}
               : { secret: Object.values(env).join(","), values: env }),
+          });
+        // The server is written; its answer is lost on purpose (#1345).
+        if (failures.writeAnswerLost)
+          return new Response("<html>", {
+            headers: { "content-type": "text/html" },
           });
         return json({ slug });
       }

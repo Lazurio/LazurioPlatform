@@ -463,8 +463,7 @@ export function customRefusal(
 ): string {
   if (reason === "name-taken") return copy.integrationsMcpNameTaken;
   // Executor stopped answering after something was written (#1345).
-  if (reason === "added-executor-unavailable")
-    return copy.integrationsMcpAddedExecutorGone;
+  if (reason === "added-uncertain") return copy.integrationsMcpAddedUncertain;
   if (reason === "changed-executor-unavailable")
     return copy.integrationsMcpChangedExecutorGone;
   if (reason === "executor-unavailable")

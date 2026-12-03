@@ -2163,7 +2163,7 @@ test("Vlastní: an Executor that stops answering after the write is said with th
         headers: [],
       })
     ).json(),
-  ).toEqual({ kind: "blocked", reason: "added-executor-unavailable" });
+  ).toEqual({ kind: "blocked", reason: "added-uncertain" });
   await back();
   // Once Executor answers again, the server is there without an account.
   const { value } = await overview(app);
@@ -2196,6 +2196,40 @@ test("Vlastní: an Executor that stops answering after the write is said with th
     ).json(),
   ).toEqual({ kind: "blocked", reason: "changed-executor-unavailable" });
   await back();
+});
+
+test("Vlastní: a write whose answer is lost is said as uncertain and never removed by a guess (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.lost.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.writeAnswerLost = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Lost",
+          url: endpoint,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "added-uncertain" });
+    // Nothing was removed: the server Executor wrote is still there, and
+    // the journal says the outcome is not known.
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "lost",
+    ]);
+    expect(bodiesOf(world, "POST", "/api/connections")).toEqual([]);
+    const journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+write/);
+    expect(journal).toMatch(/error[^a-z]+not-json/);
+    expect(journal).toMatch(/server[^a-z]+unknown/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "lost", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
 });
 
 test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {

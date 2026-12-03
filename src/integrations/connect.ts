@@ -173,9 +173,10 @@ export type ConnectRefusal =
    * could not be removed again: it stays, without an account, until the
    * person removes it (Lazurio/LazurioPlatform#1345). */
   | "added-unconnected"
-  /** Executor stopped answering after it wrote a custom server: the server
-   * may be there, without an account; checked once Executor answers. */
-  | "added-executor-unavailable"
+  /** A custom server that may have been written: Executor stopped answering
+   * after the write, or its answer to the write was lost. Never removed by a
+   * guess; the person checks the list once Executor answers (#1345). */
+  | "added-uncertain"
   | "connect-failed";
 
 export type ConnectProgress =
@@ -1458,6 +1459,23 @@ export function createConnectSessions(host: () => ConnectHost) {
       // half-saved server (Lazurio/LazurioPlatform#1345).
       let written: string | null = null;
       let step = "write";
+      // A write whose answer was lost, or that named no server, may have
+      // written one: it is never removed by a guess at its slug.
+      let uncertain = false;
+      const writtenSlug = (added: ExecutorResult): string => {
+        if (added.kind === "failed") {
+          uncertain = true;
+          throw new ConnectBlocked("connect-failed", { tag: added.reason });
+        }
+        const slug = record(answerOf(added, 200)).slug;
+        if (typeof slug !== "string") {
+          uncertain = true;
+          throw new ConnectBlocked("connect-failed", {
+            tag: "WriteAnswerInvalid",
+          });
+        }
+        return slug;
+      };
       try {
         if (server.type === "stdio") {
           const env = envValues(server);
@@ -1481,9 +1499,7 @@ export function createConnectSessions(host: () => ConnectHost) {
           );
           if (added.kind === "answer" && added.status === 409)
             return { kind: "blocked", reason: "name-taken" };
-          const slug = record(answerOf(added, 200)).slug;
-          if (typeof slug !== "string")
-            return { kind: "blocked", reason: "connect-failed" };
+          const slug = writtenSlug(added);
           journal({ event: "custom-add", app: slug, outcome: "connected" });
           return { kind: "connected", app: slug };
         }
@@ -1519,9 +1535,7 @@ export function createConnectSessions(host: () => ConnectHost) {
         });
         if (added.kind === "answer" && added.status === 409)
           return { kind: "blocked", reason: "name-taken" };
-        const slug = record(answerOf(added, 200)).slug;
-        if (typeof slug !== "string")
-          return { kind: "blocked", reason: "connect-failed" };
+        const slug = writtenSlug(added);
         written = slug;
         if (oauth) {
           step = "sign-in";
@@ -1552,7 +1566,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       } catch (error) {
         const reason =
           error instanceof ConnectBlocked ? error.reason : "connect-failed";
-        let kept = "none";
+        let kept = uncertain ? "unknown" : "none";
         if (written !== null) {
           const removed = await executorCall(
             executor,
@@ -1574,16 +1588,20 @@ export function createConnectSessions(host: () => ConnectHost) {
           ...failedStep(step, error),
           server: kept,
         });
-        // A server that could not be removed again is said for what it is:
-        // there, without an account, until the person removes it.
+        // A server that may be there is said for what it is: certainly
+        // there without an account (`added-unconnected`), or maybe there
+        // (`added-uncertain`: the write's answer was lost, or Executor
+        // stopped answering after it), never "not added".
         return {
           kind: "blocked",
           reason:
-            kept !== "kept"
-              ? reason
-              : reason === "executor-unavailable"
-                ? "added-executor-unavailable"
-                : "added-unconnected",
+            kept === "unknown"
+              ? "added-uncertain"
+              : kept !== "kept"
+                ? reason
+                : reason === "executor-unavailable"
+                  ? "added-uncertain"
+                  : "added-unconnected",
         };
       }
     },
