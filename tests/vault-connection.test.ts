@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
   lstat,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
   realpath,
   rm,
+  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,8 +21,9 @@ import {
   inviteeValue,
   invitePersonalBitwarden,
   readConnection,
+  readConnectionRecord,
 } from "../src/vault/connection";
-import { personalVaultName } from "../src/vault/context";
+import { personalVaultName, vaultContextOf } from "../src/vault/context";
 import { bitwardenRegions } from "../src/vault/endpoints";
 import {
   setUpAtStart,
@@ -33,6 +36,8 @@ import {
   vaultSetup,
   vaultStatus,
 } from "../src/vault/flow";
+import { personalVaultContext } from "../src/vault/host";
+import { pilotContextOf } from "../src/vault/legacy-0197/context";
 import { vaultMembership } from "../src/vault/members";
 import { agentsCollection } from "../src/vault/organization";
 import {
@@ -64,6 +69,7 @@ import {
   fakePin,
   fakeRelease,
   ownContext,
+  personalHandoverAt,
   pilotContext,
   startFakeVault,
   stateDirectory,
@@ -1499,4 +1505,339 @@ test.skipIf(!posix)(
     }
   },
   120_000,
+);
+
+// --- A personal Environment's 0197 pilot ends (F53's proposed addendum of
+// 2026-12-03) ---------------------------------------------------------------
+
+/** The personal Environment `example` connected the 0197 way, read as the
+ * production composition reads it (host.ts `personalVaultContext`): its
+ * pilot's custody as F43 wrote it (invented values), and its person's own
+ * Bitwarden once connected. `contextAt` reads the connection of another
+ * directory, for a host that writes elsewhere. */
+async function pilotWorld() {
+  const w = await world();
+  const handover = personalHandoverAt("example.lazurio.io", null);
+  const own = vaultContextOf({ handover, environment: "personal" });
+  const pilot = pilotContextOf({ handover, environment: "personal" });
+  if (own.kind !== "unsupported" || pilot === null)
+    throw new Error("Expected a pilot's handover");
+  const pilotDirectory = w.host.directory(pilot.host, pilot.address);
+  const custody = async (path: string, value: unknown) => {
+    await mkdir(join(path, ".."), { recursive: true, mode: 0o700 });
+    await writeFile(path, JSON.stringify(value), { mode: 0o600 });
+  };
+  await custody(join(pilotDirectory, "bw", "lazurio-account.json"), {
+    email: pilot.account,
+    server: pilot.vault,
+    deviceIdentifier: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    masterPassword: "a".repeat(43),
+    createdAt: "2026-10-01T00:00:00.000Z",
+    clientId: "user.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    clientSecret: "a1b2c3d4e5f6a1b2",
+  });
+  await custody(join(pilotDirectory, "bw", "lazurio-vault.json"), {
+    organizationId: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    fingerprint: "invented-fingerprint-phrase",
+  });
+  const contextAt = (connection: string) => () =>
+    personalVaultContext({
+      handover,
+      owner: "example",
+      own,
+      pilot,
+      directory: w.host.directory,
+      connection,
+    });
+  const host: VaultHost = { ...w.host, context: contextAt(w.host.connection) };
+  /** Every file of the pilot's directory with its content. */
+  const pilotFiles = async () => {
+    const found: Record<string, string> = {};
+    for (const file of (await files(pilotDirectory)).sort())
+      found[file] = await readFile(file, "utf8");
+    return found;
+  };
+  return { ...w, host, contextAt, pilotFiles };
+}
+
+/** The connection file's keys, as written. */
+const connectionKeys = async (directory: string) =>
+  Object.keys(
+    JSON.parse(await readFile(join(directory, "connection.json"), "utf8")),
+  ).sort();
+
+test.skipIf(!posix)(
+  "a personal Environment's 0197 pilot connects its person's own Bitwarden only on their confirmation; the pilot then ends for good and its directory stays untouched",
+  async () => {
+    const p = await pilotWorld();
+    try {
+      const before = await p.pilotFiles();
+      expect(Object.keys(before)).toHaveLength(2);
+      expect(await p.host.context()).toMatchObject({
+        kind: "pilot",
+        environment: "personal",
+        personalVault: "Osobní example",
+      });
+      const values = await form(p.cloud);
+      // Without the confirmation, or with anything but `true`: the pilot as
+      // before, and the cloud is not asked.
+      for (const options of [
+        undefined,
+        {},
+        { endPilot: false },
+        { endPilot: "true" },
+        { endPilot: 1 },
+      ])
+        expect([
+          options,
+          await connectPersonalBitwarden(p.host, values, options),
+        ]).toEqual([
+          options,
+          { kind: "vault-connection-refused", reason: "pilot-0197" },
+        ]);
+      expect(p.cloud.requests).toHaveLength(0);
+      expect(await readConnectionRecord(p.host.connection)).toBeNull();
+      // Confirmed: the connection and the pilot's end in one record.
+      expect(
+        await connectPersonalBitwarden(p.host, values, { endPilot: true }),
+      ).toEqual({ kind: "vault-connected" });
+      expect(await readConnectionRecord(p.host.connection)).toEqual({
+        connection: { region: "eu", account: agents, invitee: null },
+        pilotEnded: true,
+      });
+      expect(await connectionKeys(p.host.connection)).toEqual([
+        "account",
+        "invitee",
+        "pilot0197",
+        "region",
+      ]);
+      expect(p.journal).toContainEqual({
+        operation: "connect",
+        outcome: "connected",
+        reason: "pilot-0197-ended",
+      });
+      // The person's own Bitwarden now; the setup creates its vault.
+      expect(await p.host.context()).toMatchObject({
+        kind: "own",
+        account: agents,
+        name: "Osobní example",
+        bitwarden: { region: "eu", invitee: null },
+      });
+      expect(await vaultSetup(p.host)).toMatchObject({
+        state: "connected",
+        origin: "own",
+        region: "eu",
+      });
+      // Asking to be invited keeps the pilot ended.
+      expect(await invitePersonalBitwarden(p.host, invitation)).toMatchObject({
+        kind: "vault-member",
+      });
+      expect(await readConnectionRecord(p.host.connection)).toEqual({
+        connection: { region: "eu", account: agents, invitee: person },
+        pilotEnded: true,
+      });
+      // Disconnected: waiting for the person's Bitwarden, never the pilot,
+      // though its files are still there.
+      expect(await disconnectPersonalBitwarden(p.host)).toEqual({
+        kind: "vault-disconnected",
+      });
+      expect(await readConnectionRecord(p.host.connection)).toEqual({
+        connection: null,
+        pilotEnded: true,
+      });
+      expect(await connectionKeys(p.host.connection)).toEqual(["pilot0197"]);
+      expect(await p.host.context()).toEqual({
+        kind: "needs-connection",
+        name: "Osobní example",
+      });
+      expect(await vaultStatus(p.host)).toEqual({
+        kind: "vault-status",
+        state: "needs-connection",
+      });
+      expect(await disconnectPersonalBitwarden(p.host)).toEqual({
+        kind: "vault-connection-refused",
+        reason: "not-connected",
+      });
+      // Connected again: no confirmation needed, and the pilot stays ended.
+      expect(await connectPersonalBitwarden(p.host, values)).toEqual({
+        kind: "vault-connected",
+      });
+      expect(await readConnectionRecord(p.host.connection)).toEqual({
+        connection: { region: "eu", account: agents, invitee: null },
+        pilotEnded: true,
+      });
+      // The pilot's directory was never written, and nothing of the form
+      // reached the journal.
+      expect(await p.pilotFiles()).toEqual(before);
+      const journal = JSON.stringify(p.journal);
+      for (const value of [password, values.clientSecret as string])
+        expect(journal.includes(value)).toBe(false);
+    } finally {
+      await p.close();
+    }
+  },
+  120_000,
+);
+
+test.skipIf(!posix)(
+  "an interruption between keeping the agents' account and writing the connection leaves the pilot, and the confirmation again connects the same account",
+  async () => {
+    const p = await pilotWorld();
+    try {
+      const values = await form(p.cloud);
+      // The account is kept, and the connection's write goes elsewhere, as
+      // if the process stopped before it.
+      const elsewhere = join(p.parent, "elsewhere");
+      expect(
+        await connectPersonalBitwarden(
+          { ...p.host, connection: elsewhere },
+          values,
+          { endPilot: true },
+        ),
+      ).toEqual({ kind: "vault-connected" });
+      const kept = await readAccount(p.paths());
+      expect(kept).toMatchObject({ email: agents });
+      expect(await readConnectionRecord(p.host.connection)).toBeNull();
+      expect(await p.host.context()).toMatchObject({
+        kind: "pilot",
+        personalVault: "Osobní example",
+      });
+      // Without the confirmation still the pilot; with it, connected.
+      expect(await connectPersonalBitwarden(p.host, values)).toEqual({
+        kind: "vault-connection-refused",
+        reason: "pilot-0197",
+      });
+      expect(
+        await connectPersonalBitwarden(p.host, values, { endPilot: true }),
+      ).toEqual({ kind: "vault-connected" });
+      expect(await p.host.context()).toMatchObject({
+        kind: "own",
+        account: agents,
+      });
+      expect(await readAccount(p.paths())).toMatchObject({ email: agents });
+    } finally {
+      await p.close();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!posix)(
+  "a damaged record never brings the pilot back: disconnecting it leaves the pilot ended",
+  async () => {
+    const p = await pilotWorld();
+    try {
+      await mkdir(p.host.connection, { recursive: true, mode: 0o700 });
+      const file = join(p.host.connection, "connection.json");
+      await writeFile(file, "{", { mode: 0o600 });
+      expect(await p.host.context()).toEqual({
+        kind: "unsupported",
+        reason: "connection-unreadable",
+      });
+      // Nothing connects over it.
+      expect(
+        await connectPersonalBitwarden(p.host, await form(p.cloud), {
+          endPilot: true,
+        }),
+      ).toEqual({ kind: "vault-connection-refused", reason: "connected" });
+      expect(await disconnectPersonalBitwarden(p.host)).toEqual({
+        kind: "vault-disconnected",
+      });
+      expect(await readConnectionRecord(p.host.connection)).toEqual({
+        connection: null,
+        pilotEnded: true,
+      });
+      expect(await p.host.context()).toEqual({
+        kind: "needs-connection",
+        name: "Osobní example",
+      });
+    } finally {
+      await p.close();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!posix)(
+  "the record written before reads and behaves as before: no pilot's end added, removed whole on disconnecting",
+  async () => {
+    const w = await world();
+    try {
+      await mkdir(w.host.connection, { recursive: true, mode: 0o700 });
+      const file = join(w.host.connection, "connection.json");
+      const earlier = {
+        region: "eu" as const,
+        account: agents,
+        invitee: person,
+      };
+      await writeFile(file, JSON.stringify(earlier), { mode: 0o600 });
+      expect(await readConnectionRecord(w.host.connection)).toEqual({
+        connection: earlier,
+        pilotEnded: false,
+      });
+      expect(await readConnection(w.host.connection)).toEqual(earlier);
+      expect(await disconnectPersonalBitwarden(w.host)).toEqual({
+        kind: "vault-disconnected",
+      });
+      expect(await lstat(file).catch(() => null)).toBeNull();
+      // A new connection of an Environment that was never a pilot is
+      // written in that form, exactly.
+      expect(
+        await connectPersonalBitwarden(w.host, await form(w.cloud)),
+      ).toEqual({ kind: "vault-connected" });
+      expect(await connectionKeys(w.host.connection)).toEqual([
+        "account",
+        "invitee",
+        "region",
+      ]);
+      expect(w.journal).toContainEqual({
+        operation: "connect",
+        outcome: "connected",
+      });
+    } finally {
+      await w.close();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!posix)(
+  "a Team's or a work Environment's pilot, and a pilot the host did not offer, never connect, confirmed or not",
+  async () => {
+    const w = await world();
+    const vault = await startFakeVault(join(w.parent, "vault-home"));
+    try {
+      const values = await form(w.cloud);
+      const zip = zipOf("bw", fakeBw);
+      const pin = fakePin(zip);
+      for (const context of [
+        pilotContext(undefined, "team"),
+        pilotContext(undefined, "work"),
+        pilotContext(undefined, "automated"),
+        pilotContext(),
+      ]) {
+        const other = fakeHost({
+          home: join(w.parent, "vault-home"),
+          vault,
+          pin,
+          download: fakeRelease(pin, zip).fetch,
+          context: async () => context,
+        });
+        for (const options of [{}, { endPilot: true }])
+          expect(
+            await connectPersonalBitwarden(other, values, options),
+          ).toEqual({
+            kind: "vault-connection-refused",
+            reason: "pilot-0197",
+          });
+        expect(await readConnectionRecord(other.connection)).toBeNull();
+      }
+      expect(w.cloud.requests).toHaveLength(0);
+    } finally {
+      vault.stop();
+      await w.close();
+    }
+  },
+  60_000,
 );

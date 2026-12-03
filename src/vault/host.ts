@@ -7,6 +7,7 @@ import { readFolderState } from "../folder/read-state";
 import { presetKinds } from "../launchpad/shell-document";
 import {
   bindMachineOperator,
+  type MachineContext,
   MachineContextError,
   productionMachineContextSource,
   readMachineContext,
@@ -18,7 +19,7 @@ import {
 import { vaultToolName } from "../tools/catalog";
 import type { ToolRunner } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
-import { readConnection } from "./connection";
+import { type ConnectionRecord, readConnectionRecord } from "./connection";
 import {
   connectionDirectory,
   personalOwnerName,
@@ -32,7 +33,7 @@ import {
   vaultContextOf,
   vaultStateDirectory,
 } from "./context";
-import type { VaultHost, VaultJournalEntry } from "./flow";
+import type { HostPilotContext, VaultHost, VaultJournalEntry } from "./flow";
 import { type PilotContext, pilotContextOf } from "./legacy-0197/context";
 import { pilotConnected } from "./legacy-0197/pilot";
 
@@ -45,7 +46,10 @@ import { pilotConnected } from "./legacy-0197/pilot";
 // names no vault yet may still be a 0197 pilot's (legacy-0197/). A personal
 // Environment whose handover names no vault and that is no connected pilot
 // keeps its vault in its person's own Bitwarden (root decision 0203 point
-// 7): connected as its connection records it, or waiting for its person.
+// 7): connected as its connection records it, or waiting for its person. A
+// personal Environment's connected pilot is offered that connection too, on
+// its person's confirmation, which ends the pilot for good (F53's proposed
+// addendum of 2026-12-03).
 
 const unsupported = (reason: VaultUnsupportedReason): VaultUnsupported =>
   Object.freeze({ kind: "unsupported", reason });
@@ -67,7 +71,7 @@ export async function readVaultContext(
     connection: string;
   }>,
 ): Promise<
-  VaultContext | PilotContext | VaultUnsupported | VaultNeedsConnection
+  VaultContext | HostPilotContext | VaultUnsupported | VaultNeedsConnection
 > {
   if (input.platform !== "linux" || input.folder === undefined)
     return unsupported("workstation");
@@ -131,18 +135,56 @@ export async function readVaultContext(
   const pilot = pilotContextOf({ handover, environment });
   const owner = personalOwnerName(handover.owner);
   if (environment !== "personal" || owner === null) return pilot ?? own;
-  // A personal Environment: its person's own Bitwarden, as connected, a
-  // connected pilot as before, or waiting for its person.
-  let connection: Awaited<ReturnType<typeof readConnection>>;
+  return personalVaultContext({
+    handover,
+    owner,
+    own,
+    pilot,
+    directory: input.directory,
+    connection: input.connection,
+  });
+}
+
+/**
+ * A personal Environment whose handover names no vault (root decision 0203
+ * point 7): its person's own Bitwarden, as its connection records it; its
+ * connected 0197 pilot as before, offering its person the connection that
+ * ends it (`personalVault`), until a record says that the pilot ended (F53's
+ * proposed addendum of 2026-12-03); or waiting for its person. A record
+ * that does not read is `connection-unreadable`, never the pilot.
+ */
+export async function personalVaultContext(
+  input: Readonly<{
+    handover: MachineContext;
+    /** The handover owner's name (`personalOwnerName`). */
+    owner: string;
+    /** What the handover itself answers: no vault. */
+    own: VaultUnsupported;
+    /** Where a 0197 pilot's account would be, or null. */
+    pilot: PilotContext | null;
+    directory: VaultHost["directory"];
+    connection: string;
+  }>,
+): Promise<
+  VaultContext | HostPilotContext | VaultUnsupported | VaultNeedsConnection
+> {
+  const { handover, owner, own, pilot } = input;
+  let record: ConnectionRecord | null;
   try {
-    connection = await readConnection(input.connection);
+    record = await readConnectionRecord(input.connection);
   } catch {
     return unsupported("connection-unreadable");
   }
-  if (connection !== null)
-    return personalVaultContextOf({ handover, connection }) ?? own;
-  if (pilot !== null && (await pilotConnected(input.directory, pilot)))
-    return pilot;
+  if (record !== null && record.connection !== null)
+    return (
+      personalVaultContextOf({ handover, connection: record.connection }) ?? own
+    );
+  if (
+    record?.pilotEnded !== true &&
+    pilot !== null &&
+    (await pilotConnected(input.directory, pilot))
+  )
+    return Object.freeze({ ...pilot, personalVault: personalVaultName(owner) });
   return Object.freeze({
     kind: "needs-connection",
     name: personalVaultName(owner),
