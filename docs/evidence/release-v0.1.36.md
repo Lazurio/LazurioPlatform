@@ -1,0 +1,49 @@
+# Ring 0 and the canary stage of v0.1.36, 2026-12-04
+
+**The record of 0.1.36 is `v0.1.36-rc.2` (`87d35a32`):** [`qualification/canary/v0.1.36-rc.2.json`](../../qualification/canary/v0.1.36-rc.2.json), added by the same pull request as this file. Its canary stage ran 2026-12-04 STAGE_START–STAGE_END and is STAGE_RESULT.
+
+**This record is not a release.** `main` moved past the candidate before this record (#1418, a test only), so the final `v0.1.36` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `87d35a32`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
+
+**`v0.1.36-rc.1` (`cf1466fa`) gets no final.** It passed qualification J1–J6 and a green canary stage, and still carried a defect a person would meet on the first command: every remote line of the device kit for the agent on the user's computer ended with exit 69 in a real Work Environment. The finding and what changed because of it are below.
+
+## The finding of rc.1: the device kit and a non-interactive SSH session
+
+- **What happened.** The agent on a person's computer runs the kit's lines as `ssh -n ALIAS "<line>"`. SSH runs such a command without a login shell, and a hosted Environment puts `~/.local/bin` (where `lazurio` lives) on PATH only in `~/.profile`. Every kit line therefore failed its first test, `lazurio device version`, and ended with the kit's own exit 69 ("Lazurio here cannot be run").
+- **How it was found.** The thread that owns the kit reproduced it on a real Work Environment after the rc.1 stage. The stage's own run on the Owner test account's Work and Personal Environments then showed exit 69 on every line.
+- **Why qualification and the stage missed it.** J1–J6 run `lazurio` by its full path or in the runner's own shell. The station that runs the canary stage has its own shell setup, which hid the missing PATH.
+- **What changed.**
+  - #1414: every remote kit line starts with `. ~/.profile >/dev/null 2>&1;`, a script runs in `bash -lse`, and the kit's text says why (kit revision 3, `base-instructions-171`).
+  - #1416 (closes #1415): the qualification journey **J7** on linux-x64. It creates a fresh account from the distribution's stock skeleton, writes the repository's synthetic handover, starts an `sshd` of the job on the loopback, installs the candidate by `install.sh` at the tag, adopts the Folder by `lazurio machine folder-init`, and runs every kit command that calls `lazurio` word for word over `ssh -n -o BatchMode=yes`. Each must end 0 with its answer; a bare `lazurio` without `~/.profile` must end 127, so the account is one that would hide the defect.
+  - The canary stage runs the same kit lines on the Owner test account's Work and Personal Environments and requires exit 0 on every line.
+
+## The candidate
+
+- Tag `v0.1.36-rc.2` on `main` `87d35a32`. Against `v0.1.36-rc.1` it carries exactly #1416, #1417 (a test clock independent of the wall clock) and #1414.
+- `check.yml` on `87d35a32` passed on Linux and macOS (run 47268590622). `macOS tests (2/2)` passed on its second attempt; the first failed in `tests/update-compiled.test.ts:154` with `attestation-invalid` for a fixture release (the flaky class of #248). The release owner allowed one rerun.
+- Release run 47274174553: success, prerelease published 2026-12-04 05:57Z after the release owner's approval. Its source check passed on the second attempt; the first failed in `tests/launchpad-executor.test.ts:533` (#553, a race in the test, fixed on `main` by #1418). The release owner allowed one rerun.
+- linux-x64: sha256 `a0bf674b3acea54d7a3acdd0462030bbfba1ee691ff5779c4933d10bf30cbf7f`, 103 331 296 B. `lazurio.sigstore.json`: sha256 `88c49a342b6965aaf1e30d66df1a0af169815e7741ab79f43910bf92bae65d60`, 11 941 B. Both match `manifest.json`; `gh attestation verify` bound to `release.yml` at the tag accepts the manifest, the binary and `install.sh`.
+- Qualification `qualify.yml` run 47277670842: success, 05:57:42–05:59:49Z. `v0.1.36-rc.2 is qualified: J1 J2 J3 J4 J5 J6 J7 ok on linux-x64, J1 J2 J3 J4 J5 J6 ok on darwin-arm64.` It was J7's first run on a GitHub runner: the job's `sshd` listened only on `127.0.0.1:2222`, the counter-proof ended 127, and `device context`, both `read` lines, `integrations list --json` and `resume` ended 0.
+
+## The rollout
+
+- **The four tailnet guests** (LazurioExampleOrganization/infra#547): merged 07:32:17Z, push run 47290010084 applied 07:32:53–08:07:10Z, `success`, `complete`, `healthy`, `conformant`, 135 checks `pass` and 0 `fail`. The side projection `broker_key_projection` reported `projection-lanes-unreadable`, as it did for rc.1; it does not touch the apply or its conformity.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#548): merged 07:55:28Z; the operator lane's apply PERSONAL_APPLY.
+
+## The stage
+
+STAGE_SECTION
+
+## SSH host keys
+
+People pin an Environment's SSH host key on their computers, so a release must not change it.
+
+- **Work Environment (VM 107):** ED25519 `SHA256:fKlmmVkDzD5IomBmSl/0G5KHFd+JlavaZKbGpUztmuQ`, ECDSA `SHA256:ysBTdTfm7DXJeDJnC0cB/ayMT2+mXEp2RXTf2FFPnuA`, RSA `SHA256:2WW3RQshcAyqIOssEKfOZ3ADbkOdLcfL0iBnmQdlHIo`, read from `/etc/ssh/ssh_host_*_key.pub` before #547's apply (07:27:20Z) and after it (08:07:59Z): the same. The apply evidence of the six earlier applies of that lane records the same ED25519 key.
+- **Personal Environment:** HOSTKEY_PERSONAL
+
+## The kit on the Work Environment after the rollout
+
+After #547's END, at 08:08:03–08:08:05Z, every kit line of the tag that calls `lazurio` ran over `ssh -n` as the Owner test account on its Work Environment: `device context` (with `[lazurio device context]`), `read 1 150`, `read 151 300`, `resume` and the Integrations command `integrations list --json` (valid JSON). All ended 0.
+
+## The Brain transfer test
+
+TRANSFER_SECTION
