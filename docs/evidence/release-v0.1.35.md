@@ -126,7 +126,7 @@ Observation started before #537's apply, on three paths. **No reading on any pat
 
 | Machine | Kind | At the start (23:45:19–23:45:29Z) | In the end readings |
 | --- | --- | --- | --- |
-| `bce5a5489ecd7010` | personal (the Owner's) | operator path 23:45:21Z: `recover` healthy, `update` 0.1.35-rc.6 / 0.1.35-rc.6, `/health` 0.1.35-rc.6, `NRestarts` 0; Launchpad 23:45:29Z the same | the same |
+| `bce5a5489ecd7010` | personal (the Owner's) | operator path 23:45:21Z: `recover` healthy, `update` 0.1.35-rc.6 / 0.1.35-rc.6, `/health` 0.1.35-rc.6, `NRestarts` 0; Launchpad 23:45:29Z the same | the same; Chat `0.1.10-lazurio.6` (the lane pins `0.1.10-lazurio.4` as a minimum) |
 | `4cb47f16810a7edb` | work (the Owner's) | healthy on 0.1.35-rc.6, `NRestarts` 0 | the same |
 | `c04fe553256c9e52` | work (the member's) | the same | the same |
 | `7d3f2189170e39ea` | work (Prostředí služeb) | the same | the same |
@@ -256,4 +256,10 @@ Zkouška i čtení běžely na Bobovi se zkušebním Chatem `0.1.10-preview.2026
 
 Whether the test would pass the same with the stable Chat people run is not established. A candidate from a new source repeats the test (HumanAndMachine-ai/Machines#1768, 07:56Z).
 
-**For rc.6** the test is repeated on the Chat of the lane's pin (`0.1.10-lazurio.4`), after the canary stage. Its result is added here before the final is tagged.
+**For rc.6** the test is repeated after the canary stage, on the Chat that runs on the Owner test account's Personal Environment.
+- **The running Chat:** `0.1.10-lazurio.6`, a published stable release. The stage read it from the Environment's own `/.well-known/t3/environment` at 23:51:26Z and 23:58:25Z.
+- **The lane's pin:** `t3` `0.1.10-lazurio.4`. The Chat moved past the pin outside the lane on 2026-12-03 around 19:23Z.
+- **Why the apply still ended `conformant`:** Machines keeps the pinned T3 as a minimum and keeps a newer one. The lane's readback reports `personal-t3: pass` without the running version (HumanAndMachine-ai/Machines#1800).
+- **The coordinator of the release named `0.1.10-lazurio.6` for the test in advance** (HumanAndMachine-ai/Machines#1786, 2026-12-04 00:04Z).
+
+Its result is added here before the final is tagged.
