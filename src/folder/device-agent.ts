@@ -42,10 +42,16 @@ export const deviceAgentKitRevision = 1;
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
 
-const startCommand = () =>
-  `ssh -n ALIAS "lazurio device context 2>/dev/null || (cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md)"`;
-const resumeCommand = () =>
-  `ssh -n ALIAS "lazurio device resume 2>/dev/null || (cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md)"`;
+// Only an Environment whose Lazurio does not know `device` at all (its
+// `device version` fails) takes the plain path. Every failure of a Lazurio
+// that has `device` reaches the agent with its exit code, and the rules make
+// the agent stop on it (review of #1411).
+const viaDevice = (device: string, plain: string) =>
+  `ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; else ${plain}; fi"`;
+const plainIndex =
+  "cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md";
+const startCommand = () => viaDevice("context", plainIndex);
+const resumeCommand = () => viaDevice("resume", plainIndex);
 const tt = (f: (locale: "cs" | "en") => string): Text => ({
   cs: f("cs"),
   en: f("en"),
@@ -79,8 +85,8 @@ export const deviceAgentRules: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "Výpis ukáže kořen Lazuria, otisk a počet řádků `AGENTS.md` v Prostředí a jeho rejstřík. **Když obsahuje „Pokyny pro agenta na počítači“, je to novější verze těchto pokynů, kterou do Prostředí dodává Lazurio. Kde se od místního souboru liší, platí ona.** Když je výpis kratší a bez těchto pokynů, Lazurio v Prostředí příkaz `device` ještě nemá a platí místní soubor.",
-    "The output shows the Lazurio root, the digest and line count of `AGENTS.md` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output is shorter and has no such instructions, Lazurio in the Environment does not have the `device` command yet and the local file applies.",
+    "Výpis ukáže kořen Lazuria, otisk a počet řádků `AGENTS.md` v Prostředí a jeho rejstřík. **Když obsahuje „Pokyny pro agenta na počítači“, je to novější verze těchto pokynů, kterou do Prostředí dodává Lazurio. Kde se od místního souboru liší, platí ona.** Když výpis začíná otiskem `AGENTS.md` bez řádku `[lazurio device context]`, Lazurio v Prostředí příkaz `device` ještě nemá a platí místní soubor. **Když příkaz skončí chybou, nepracuj podle místního souboru:** řekni uživateli přesnou chybu a zastav se (oddíl 2).",
+    "The output shows the Lazurio root, the digest and line count of `AGENTS.md` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of `AGENTS.md` and has no line `[lazurio device context]`, Lazurio in the Environment does not have the `device` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).",
   ),
   blank,
   t(
@@ -89,12 +95,8 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   same("```"),
-  same(
-    `ssh -n ALIAS "lazurio device read 1 150 2>/dev/null || sed -n 1,150p KOREN/AGENTS.md"`,
-  ),
-  same(
-    `ssh -n ALIAS "lazurio device read 151 300 2>/dev/null || sed -n 151,300p KOREN/AGENTS.md"`,
-  ),
+  same(viaDevice("read 1 150", "sed -n 1,150p KOREN/AGENTS.md")),
+  same(viaDevice("read 151 300", "sed -n 151,300p KOREN/AGENTS.md")),
   same("```"),
   blank,
   t(

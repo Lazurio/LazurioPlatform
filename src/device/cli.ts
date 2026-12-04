@@ -84,13 +84,14 @@ async function readDeviceFolder(context: CliContext): Promise<DeviceFolder> {
   } catch {
     // Without readable preferences the answer stays in English.
   }
+  // Both files are generated into every Folder. When either cannot be read
+  // the command fails, so the agent on the computer stops instead of taking
+  // a missing section for "no newer instructions" (review of #1411).
   const agents = await readFile(join(root, "AGENTS.md"), "utf8");
-  let machine = "";
-  try {
-    machine = await readFile(join(root, "manual", "this-machine.md"), "utf8");
-  } catch {
-    machine = "";
-  }
+  const machine = await readFile(
+    join(root, "manual", "this-machine.md"),
+    "utf8",
+  );
   return { root, locale, agents, machine };
 }
 
@@ -200,7 +201,7 @@ export async function runDeviceCommand(
     return {
       code: exitFailure,
       stderr:
-        "lazurio device: this Environment's Lazurio Folder with its AGENTS.md cannot be read.\n",
+        "lazurio device: this Environment's Lazurio Folder (AGENTS.md or manual/this-machine.md) cannot be read. Stop dependent work and report this error.\n",
     };
   }
   if (sub === "context") return { code: exitOk, stdout: renderContext(folder) };

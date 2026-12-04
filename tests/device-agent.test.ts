@@ -91,9 +91,14 @@ test("every command the kit runs over SSH works without the device command and n
   for (const command of commands) expect(command.split('"').length - 1).toBe(2);
   const device = commands.filter((c) => c.includes("lazurio device "));
   expect(device.length).toBeGreaterThanOrEqual(4);
-  // Without `device` (an Environment on an older release) every one of
-  // them still reads the live rules.
-  for (const command of device) expect(command).toMatch(/2>\/dev\/null \|\| /);
+  // Only a Lazurio without `device` takes the plain path; any failure of a
+  // Lazurio that has it reaches the agent unhidden (review of #1411).
+  for (const command of device) {
+    expect(command).toMatch(
+      /^ssh -n ALIAS "if lazurio device version >\/dev\/null 2>&1; then lazurio device [a-z0-9 ]+; else [^"]+; fi"$/,
+    );
+    expect(command).not.toContain("||");
+  }
 });
 
 const folder = (machine: string): DeviceFolder => ({
@@ -164,13 +169,19 @@ test("lazurio device refuses what it does not know and says when the Folder cann
     ["write"],
   ])
     expect((await runDeviceCommand(args, context(f))).code).toBe(exitUsage);
-  const broken = await runDeviceCommand(["context"], {
-    ...context(f),
-    folder: async () => {
-      throw new Error("missing");
-    },
-  });
-  expect(broken.code).toBe(exitFailure);
+  // A Folder whose AGENTS.md or manual cannot be read fails every reading
+  // subcommand, so the agent stops instead of using its old local copy.
+  for (const sub of [["context"], ["resume"], ["read", "1", "3"], ["kit"]]) {
+    const broken = await runDeviceCommand(sub, {
+      ...context(f),
+      folder: async () => {
+        throw new Error("missing");
+      },
+    });
+    expect(broken.code).toBe(exitFailure);
+    expect(broken.stdout).toBeUndefined();
+    expect(broken.stderr).toContain("Stop dependent work");
+  }
   expect((await runDeviceCommand(["version"], context(f))).stdout).toBe(
     `Lazurio 0.1.36-test; device kit revision ${deviceAgentKitRevision}\n`,
   );
@@ -180,4 +191,32 @@ test("the index lists every heading with its line", () => {
   expect(headingIndex("# A\ntext\n## B\n#nope\n### C\n")).toBe(
     "1:# A\n3:## B\n5:### C",
   );
+});
+
+test("the real Folder reader fails when manual/this-machine.md is missing, and reads a Folder that has both files", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = await mkdtemp(join(tmpdir(), "lazurio-device-"));
+  try {
+    await writeFile(join(root, "AGENTS.md"), "# Lazurio\n");
+    const ctx = {
+      identity: { version: "0.1.36-test" },
+      platform: "linux",
+      env: {},
+      executable: "lazurio",
+      hostedFolder: async () => root,
+    } as unknown as CliContext;
+    for (const sub of ["context", "resume"]) {
+      const missing = await runDeviceCommand([sub], ctx);
+      expect(missing.code).toBe(exitFailure);
+    }
+    await mkdir(join(root, "manual"));
+    await writeFile(join(root, "manual", "this-machine.md"), "# Toto\n");
+    const ok = await runDeviceCommand(["resume"], ctx);
+    expect(ok.code).toBe(exitOk);
+    expect(ok.stdout).toContain("AGENTS.md: SHA-256 ");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
