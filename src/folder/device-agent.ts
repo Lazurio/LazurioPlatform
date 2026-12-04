@@ -124,8 +124,8 @@ export const deviceAgentRules: readonly Text[] = [
     "- “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in `known_hosts`.",
   ),
   t(
-    "- Když chat nemá dovolené spouštět `ssh`, požádej uživatele o schválení běžnou cestou ChatGPT Desktopu a zopakuj stejný příkaz.",
-    "- When the chat is not allowed to run `ssh`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command.",
+    "- Když chat nemá dovolené spouštět `ssh`, požádej uživatele o schválení běžnou cestou ChatGPT Desktopu a zopakuj stejný příkaz. Stačí schválit příkazy `ssh` a `scp`. O plný přístup k počítači nežádej a nastavení oprávnění aplikace neměň: schvalování příkazů je hranice, která chrání počítač uživatele.",
+    "- When the chat is not allowed to run `ssh`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the `ssh` and `scp` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.",
   ),
   blank,
   t("### 3. Práce v Linuxu", "### 3. Working in Linux"),
@@ -206,8 +206,8 @@ export const deviceAgentRules: readonly Text[] = [
   t("### 6. Desktopový Office", "### 6. Desktop Office"),
   blank,
   t(
-    "PowerPoint a Outlook na tomto počítači ovládej místním Computer Use, když o ně uživatel žádá, i když má Prostředí Integraci Microsoft 365.",
-    "Operate PowerPoint and Outlook on this computer with local Computer Use when the user asks for them, even if the Environment has a Microsoft 365 Integration.",
+    "PowerPoint a Outlook na tomto počítači ovládej ovládáním obrazovky, které ti nabízí ChatGPT Desktop, když o ně uživatel žádá, i když má Prostředí Integraci Microsoft 365.",
+    "Operate PowerPoint and Outlook on this computer with the screen control ChatGPT Desktop gives you when the user asks for them, even if the Environment has a Microsoft 365 Integration.",
   ),
   blank,
   t(
