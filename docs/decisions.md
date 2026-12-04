@@ -12835,7 +12835,8 @@ F39; the rest stands.
    A restart of the browser ends them all. No bound drops a download before its
    end.
 5. **Agents** read in the manual that downloads are usually in `~/Downloads`, with the
-   limits of point 4, and to check that a file is there before they promise it or an offer
+   limits of point 4; that they never promise the view's offer, which they cannot see; and
+   that a user who needs a file gets the link of one they found there
    (`base-instructions-171`). An `agent-browser download` still saves to the path it is
    given.
 6. **What it does not do.** A download into another client's folder whose end the hub misses
