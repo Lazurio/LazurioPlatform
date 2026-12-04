@@ -7734,7 +7734,7 @@ outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands 
 4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
    `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
 5. **Agents** read in the manual that the Files page also shows `~/Downloads`
-   (`base-instructions-171`). Work products still go to `~/Documents/<task>/`.
+   (`base-instructions-172`). Work products still go to `~/Documents/<task>/`.
 
 Tests: `tests/files-rules.test.ts` (the places' addresses and names),
 `tests/files-view.test.ts` (requests and crumbs of the Downloads folder),
