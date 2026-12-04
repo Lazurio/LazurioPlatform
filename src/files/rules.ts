@@ -119,12 +119,58 @@ const encodeName = (name: string) =>
       `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
   );
 
+/** The folders the Files page serves (decision F35 and its addendum of
+ * 2026-12-03): the account's Documents and its Downloads, where browsers
+ * and tools save what they download. */
+export const filesPlaces = ["documents", "downloads"] as const;
+export type FilesPlace = (typeof filesPlaces)[number];
+
+/** Each place's folder in the account's home. */
+export const placeFolder: Readonly<Record<FilesPlace, string>> = Object.freeze({
+  documents: "Documents",
+  downloads: "Downloads",
+});
+
+/** Each place's address on the Launchpad, its page and its links. The
+ * Documents keep `/files`, so every link printed before stays good. */
+export const placePrefix: Readonly<Record<FilesPlace, string>> = Object.freeze({
+  documents: "/files",
+  downloads: "/downloads",
+});
+
+/** A place by its name in a query; null for any other text. */
+export const filesPlaceOf = (value: string | undefined): FilesPlace | null =>
+  value === undefined || value === "documents"
+    ? "documents"
+    : value === "downloads"
+      ? "downloads"
+      : null;
+
+/** The place an address of the Launchpad belongs to and the rest of its
+ * path after the place's prefix (still encoded); null for any other
+ * address. */
+export function placeOfPath(
+  pathname: string,
+): Readonly<{ place: FilesPlace; rest: string }> | null {
+  for (const place of filesPlaces) {
+    const prefix = placePrefix[place];
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`))
+      return { place, rest: pathname.slice(prefix.length) };
+  }
+  return null;
+}
+
 /** The path part of a Files URL: `/files` for the Documents folder itself,
- * `/files/<name>/<name>` below it, every name percent-encoded. */
-export function filesUrlPath(segments: readonly string[]): string {
+ * `/files/<name>/<name>` below it, every name percent-encoded; the same
+ * under `/downloads` for the Downloads folder. */
+export function filesUrlPath(
+  segments: readonly string[],
+  place: FilesPlace = "documents",
+): string {
+  const prefix = placePrefix[place];
   return segments.length === 0
-    ? "/files"
-    : `/files/${segments.map(encodeName).join("/")}`;
+    ? prefix
+    : `${prefix}/${segments.map(encodeName).join("/")}`;
 }
 
 /** The names an upload may end under, in order: the name itself, then
@@ -192,8 +238,12 @@ export function contentDisposition(name: string): string {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeName(name)}`;
 }
 
-/** The archive of a folder is named after it; the Documents folder's own
- * archive is `Documents.zip`. Its entries sit under the same name. */
-export function archiveName(segments: readonly string[]): string {
-  return segments.at(-1) ?? "Documents";
+/** The archive of a folder is named after it; a place's own archive after
+ * its folder, `Documents.zip` or `Downloads.zip`. Its entries sit under the
+ * same name. */
+export function archiveName(
+  segments: readonly string[],
+  place: FilesPlace = "documents",
+): string {
+  return segments.at(-1) ?? placeFolder[place];
 }

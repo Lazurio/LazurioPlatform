@@ -332,7 +332,8 @@ a link opened from a chat signs in and then downloads. The link carries no token
 is no public, anonymous or time-limited link, and it opens only for someone who may sign
 in to the Environment. An upload (`POST /api/files/upload`) is a state-changing request
 under the same-origin rule above. The routes read and write only the Documents folder of
-the account the Launchpad runs as; a Launchpad without an entry serves the same page
+the account the Launchpad runs as, and its Downloads folder under `/downloads/<path>`
+(F35's addendum of 2026-12-03); a Launchpad without an entry serves the same page
 locally, and its downloads ride the session token instead.
 
 ### The adapter

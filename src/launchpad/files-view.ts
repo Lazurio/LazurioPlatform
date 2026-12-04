@@ -1,4 +1,4 @@
-import { archiveName, filesUrlPath } from "../files/rules";
+import { archiveName, type FilesPlace, filesUrlPath } from "../files/rules";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 
@@ -60,21 +60,37 @@ export function filesError(value: unknown): string | null {
   return typeof error === "string" ? error : null;
 }
 
-const query = (path: readonly string[]) =>
-  `path=${encodeURIComponent(path.join("/"))}`;
-export const listPath = (path: readonly string[]) =>
-  `/api/files/list?${query(path)}`;
-export const downloadPath = (path: readonly string[]) =>
-  `/api/files/download?${query(path)}`;
-export const zipPath = (path: readonly string[]) =>
-  `/api/files/zip?${query(path)}`;
-export const uploadPath = (path: readonly string[], name: string) =>
-  `/api/files/upload?${query(path)}&name=${encodeURIComponent(name)}`;
+// The Documents need no `place`: their requests stay as they always were.
+const query = (path: readonly string[], place: FilesPlace) =>
+  `path=${encodeURIComponent(path.join("/"))}${place === "documents" ? "" : `&place=${place}`}`;
+export const listPath = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `/api/files/list?${query(path, place)}`;
+export const downloadPath = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `/api/files/download?${query(path, place)}`;
+export const zipPath = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `/api/files/zip?${query(path, place)}`;
+export const uploadPath = (
+  path: readonly string[],
+  name: string,
+  place: FilesPlace = "documents",
+) => `/api/files/upload?${query(path, place)}&name=${encodeURIComponent(name)}`;
 /** The page of a folder, and the download of a file behind a gateway: the
  * same link `lazurio files link` prints. */
-export const filesHref = (path: readonly string[]) => filesUrlPath(path);
+export const filesHref = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => filesUrlPath(path, place);
 /** The name a folder's archive is saved under. */
-export const zipName = (path: readonly string[]) => `${archiveName(path)}.zip`;
+export const zipName = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `${archiveName(path, place)}.zip`;
 
 const numberLocale = (locale: Locale) => (locale === "cs" ? "cs-CZ" : "en-US");
 const units = ["B", "kB", "MB", "GB", "TB"] as const;
@@ -119,13 +135,18 @@ export type FilesCrumb = Readonly<{
 export function filesCrumbs(
   path: readonly string[],
   copy: Copy,
+  place: FilesPlace = "documents",
 ): readonly FilesCrumb[] {
-  return [copy.filesRoot, ...path].map((label, index) => ({
+  return [placeLabel(place, copy), ...path].map((label, index) => ({
     label,
-    href: filesHref(path.slice(0, index)),
+    href: filesHref(path.slice(0, index), place),
     current: index === path.length,
   }));
 }
+
+/** A place's name on the page: Dokumenty, Stažené. */
+export const placeLabel = (place: FilesPlace, copy: Copy) =>
+  place === "downloads" ? copy.filesDownloads : copy.filesRoot;
 
 export type FilesState =
   | Readonly<{ kind: "loaded"; listing: FilesListing }>

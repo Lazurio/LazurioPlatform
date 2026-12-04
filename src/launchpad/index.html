@@ -13,7 +13,7 @@
   var trimmed = path.length > 1 ? path.replace(/\/+$/, "") : path;
   var frame = "catalog";
   var section = "";
-  if (path === "/files" || path.indexOf("/files/") === 0) frame = "files";
+  if (path === "/files" || path.indexOf("/files/") === 0 || path === "/downloads" || path.indexOf("/downloads/") === 0) frame = "files";
   else if (trimmed === "/integrations" || trimmed.indexOf("/integrations/") === 0) frame = "integrations";
   else if (trimmed === "/marketplace" || trimmed.indexOf("/marketplace/") === 0) frame = "marketplace";
   else if (trimmed === "/vault" || trimmed.indexOf("/vault/") === 0 || trimmed === "/settings/vault" || trimmed === "/settings/vault/requests" || trimmed.indexOf("/settings/vault/requests/") === 0) frame = "vault";
@@ -948,6 +948,10 @@ button.dialog-x .icon { width: 18px; height: 18px; }
 .files-path a:hover { color: var(--fg); text-decoration: underline; }
 .files-path [aria-current] { color: var(--fg); font-weight: var(--lz-weight-akce); }
 .files-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.files-places { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.75rem; font-size: 14px; }
+.files-place { padding: 0.375rem 0.75rem; border-radius: var(--radius-control); color: var(--muted-fg); text-decoration: none; }
+.files-place:hover { color: inherit; background: var(--hover); }
+.files-place[aria-current="page"] { color: inherit; background: var(--hover); font-weight: 600; }
 .files-list { margin: 0; padding: 0; list-style: none; container-type: inline-size; }
 .files-row { container-type: normal; padding: 10px 16px; }
 .files-row-main { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; grid-template-areas: "icon name action" "icon meta action"; align-items: center; gap: 0.1rem 0.75rem; }
@@ -2128,9 +2132,12 @@ input.telegram-token-input[aria-invalid="true"] { border-color: var(--warning-fg
 </main>
 
 <!-- Files (decision F35): the Documents folder of this Environment, `/files`
-     and `/files/<path>`; drawn by files-panel.ts. No sentence explains it:
-     the "?" beside its heading does (decision F56). -->
+     and `/files/<path>`, and its Downloads folder, `/downloads` and
+     `/downloads/<path>` (F35's addendum of 2026-12-03); drawn by
+     files-panel.ts. No sentence explains it: the "?" beside its heading does
+     (decision F56). -->
 <main id="view-files" class="container" data-view="files">
+<nav class="files-places" id="files-places" aria-label="Folders"></nav>
 <nav class="files-path" aria-labelledby="files-path-label"><span class="sr-only" id="files-path-label" data-message="filesPath">Folder path</span><ol id="files-crumbs"></ol></nav>
 <div class="files-toolbar" id="files-toolbar" hidden>
 <button type="button" class="primary" id="files-upload"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span data-message="filesUpload">Upload files</span></button>
