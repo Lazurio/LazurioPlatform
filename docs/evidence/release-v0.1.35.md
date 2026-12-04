@@ -122,15 +122,29 @@ Observation started before #537's apply, on three paths. **No reading on any pat
 - The smoke-test skill marks a step inconclusive only when the page it judges failed on a change of the station's network (#1401). No step needed it.
 - No Docker build ran on the station during the stage.
 
-### Per Machine
+### Per Machine, at both edges
 
-| Machine | Kind | At the start (23:45:19–23:45:29Z) | In the end readings |
+Each cell is one timestamped reading of `lazurio recover --json`. The paths:
+- **(CLI):** the command on the Machine over its operator SSH entry.
+- **(API):** `GET /api/recovery` of the Machine's own Launchpad, as the test account.
+
+The API is the same result by the product's contract: `src/recover/cli.ts` `recoverySource` ("What a Launchpad serves as `GET /api/recovery`: exactly `lazurio recover --json --folder <its Folder>`") and `docs/recovery.md` "`GET /api/recovery` returns exactly the object `lazurio recover --json --folder …`".
+
+Every reading below is `healthy` with all five checks `ok` (`update-state-invalid`, `folder-state`, `self-check-failed`, `launchpad-unit`, `launchpad-health`), `running` and `active` 0.1.35-rc.6, `/health` 0.1.35-rc.6 and `NRestarts` 0.
+
+| Machine | Kind | Start edge (from 23:45:21Z) | End edge (to 23:59:13Z) |
 | --- | --- | --- | --- |
-| `bce5a5489ecd7010` | personal (the Owner's) | operator path 23:45:21Z: `recover` healthy, `update` 0.1.35-rc.6 / 0.1.35-rc.6, `/health` 0.1.35-rc.6, `NRestarts` 0; Launchpad 23:45:29Z the same | the same; Chat `0.1.10-lazurio.6` (the lane pins `0.1.10-lazurio.4` as a minimum) |
-| `4cb47f16810a7edb` | work (the Owner's) | healthy on 0.1.35-rc.6, `NRestarts` 0 | the same |
-| `c04fe553256c9e52` | work (the member's) | the same | the same |
-| `7d3f2189170e39ea` | work (Prostředí služeb) | the same | the same |
-| `9289bc065828421b` | work (Team Environment) | the same | the same |
+| `bce5a5489ecd7010` | personal (the Owner's), the last Machine | 23:45:21Z (CLI), 23:45:29Z (API) | 23:58:25Z (API), 23:59:09Z (CLI) |
+| `4cb47f16810a7edb` | work (the Owner's) | 23:45:22Z (CLI), 23:45:29Z (API) | 23:58:30Z (API), 23:59:10Z (CLI) |
+| `7d3f2189170e39ea` | work (Prostředí služeb) | 23:45:29Z (API) | 23:58:34Z (API) |
+| `9289bc065828421b` | work (Team Environment) | 23:45:29Z (API) | 23:59:00Z (API) |
+| `c04fe553256c9e52` | work (the member's) | 23:45:29Z (API) | 23:59:05Z (API) |
+
+**Between the edges:**
+- every API reading of each Machine, every 10 s to 23:51:12Z, was the same, and so were the step readings at 23:51:26–23:52:06Z;
+- every CLI reading of the two Machines read over SSH, about every 3 s, was the same.
+
+**On the Chat:** the personal Machine runs Chat `0.1.10-lazurio.6`, and its lane pins `0.1.10-lazurio.4` as a minimum.
 
 **Not in scope:**
 - the release owner's own Personal Environment;
