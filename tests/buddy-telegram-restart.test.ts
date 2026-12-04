@@ -64,6 +64,10 @@ type World = {
 
 type Timer = { at: number; callback: () => void; done: boolean };
 
+/** Where every fixture's clock starts, on a whole second (the change record
+ * keeps seconds). */
+const epoch = Date.UTC(2026, 10, 1, 12, 0, 0);
+
 /** Waits until the condition is true. If the condition is not true after
  * 10 seconds, the function stops with an error. Do not use a fixed number of
  * waits, because a slow runner can need more time (#725). */
@@ -91,6 +95,8 @@ async function within(
     /** Runs every timer due by now + `ms`, in order. */
     advance: (ms: number) => Promise<void>;
     restarts: () => number;
+    /** The test's clock: a fixed epoch plus everything `advance` moved. */
+    now: () => number;
   }) => Promise<void>,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "tg-restart-")));
@@ -98,7 +104,7 @@ async function within(
   const world: World = {
     systemd: true,
     unit: "running",
-    startedAt: Date.now() - 3_600_000,
+    startedAt: epoch - 3_600_000,
     needsReload: false,
     reload: true,
     restartWorks: true,
@@ -109,7 +115,9 @@ async function within(
     followed: [],
     restartTakes: 0,
   };
-  const now = () => Date.now() + world.offset;
+  // Never the wall clock: a restart and the next change in the same
+  // millisecond of a fast runner made the spacing 1 ms short (#1416).
+  const now = () => epoch + world.offset;
   const run: ToolRunner = async (command) => {
     world.calls.push([...command]);
     if (!world.systemd) throw new Error("spawn systemctl ENOENT");
@@ -197,6 +205,7 @@ async function within(
       advance,
       restarts: () =>
         world.calls.filter((call) => call[2] === "restart").length,
+      now,
     });
   } finally {
     restart.close();
@@ -271,7 +280,7 @@ posix(
 posix(
   "never twice within two minutes: a change soon after any start waits for the spacing, then restarts once",
   () =>
-    within(async ({ world, restart, restarts, advance }) => {
+    within(async ({ world, restart, restarts, advance, now }) => {
       expect(await change(restart)).toEqual({ state: "done" });
       expect(restarts()).toBe(1);
       // Connected, then Odpojit at once: the gateway started a moment ago.
@@ -291,7 +300,7 @@ posix(
       expect(restarts()).toBe(2);
       expect(restart.owed()).toBe(false);
       // A start by anyone counts: systemd after a crash a moment ago.
-      world.startedAt = Date.now() + world.offset;
+      world.startedAt = now();
       await advance(1_000);
       expect(await change(restart)).toEqual({
         state: "pending",
@@ -303,10 +312,10 @@ posix(
 posix(
   "a start by anyone after the change settles it; a stopped gateway reads the files when it starts; a gateway with no unit owes nothing",
   () =>
-    within(async ({ home, world, restart, restarts }) => {
-      await markTelegramChanged(home);
+    within(async ({ home, world, restart, restarts, now }) => {
+      await markTelegramChanged(home, () => new Date(now()));
       // F64's apply, the installer or systemd restarted it since.
-      world.startedAt = Date.now() + 5_000;
+      world.startedAt = now() + 5_000;
       await restart.start();
       expect(restarts()).toBe(0);
       expect(restart.owed()).toBe(false);
@@ -322,7 +331,7 @@ posix(
 posix(
   "systemd not answering keeps the restart owed, asked again later and later and at most every 15 minutes; once it answers, the idle and spacing rules still hold",
   () =>
-    within(async ({ world, restart, restarts, advance, journal }) => {
+    within(async ({ world, restart, restarts, advance, journal, now }) => {
       const shows = () =>
         world.calls.filter((call) => call[2] === "show").length;
       world.systemd = false;
@@ -365,7 +374,7 @@ posix(
       // A gateway started a moment ago, then a change while systemd does not
       // answer: once it does, the restart still waits for the spacing.
       await advance(telegramRestartSpacingMs);
-      world.startedAt = Date.now() + world.offset - 10_000;
+      world.startedAt = now() - 10_000;
       world.systemd = false;
       await advance(1);
       expect(await change(restart)).toEqual({ state: "unanswered" });
@@ -384,9 +393,9 @@ posix(
 );
 
 posix("the Launchpad's start takes up a change it did not see restarted", () =>
-  within(async ({ home, restart, restarts }) => {
+  within(async ({ home, restart, restarts, now }) => {
     // Recorded by the Launchpad before it restarted (an update).
-    await markTelegramChanged(home);
+    await markTelegramChanged(home, () => new Date(now()));
     await restart.start();
     expect(restarts()).toBe(1);
   }),
@@ -418,8 +427,10 @@ posix(
       expect(verbs.indexOf("daemon-reload")).toBeLessThan(
         verbs.indexOf("restart"),
       );
-      // A reload systemd refuses: no restart, retried later.
-      await advance(telegramRestartSpacingMs);
+      // A reload systemd refuses: no restart, retried later. The restart's
+      // main process started 1 ms after it was asked, so its spacing ends
+      // 1 ms later; on the wall clock that millisecond hid in the run (#1416).
+      await advance(telegramRestartSpacingMs + 1);
       world.needsReload = true;
       world.reload = false;
       expect(await change(restart)).toEqual({ state: "failed" });
@@ -589,7 +600,7 @@ posix(
 posix(
   "repeated: each write in doubt raises the barrier again and each lift asks once; a gateway someone else started after the write's record lifts it with no restart of ours",
   () =>
-    within(async ({ world, restart, restarts, advance }) => {
+    within(async ({ world, restart, restarts, advance, now }) => {
       await restart.uncertain();
       expect(await restart.settled()).toEqual({ state: "done" });
       expect(await restart.blocked()).toBe(false);
@@ -604,7 +615,7 @@ posix(
       expect(await restart.blocked()).toBe(true);
       // F64's apply restarts the gateway meanwhile, after the record.
       await advance(1_000);
-      world.startedAt = Date.now() + world.offset;
+      world.startedAt = now();
       await advance(telegramRestartRetryMs);
       expect(restarts()).toBe(1);
       expect(await restart.blocked()).toBe(false);
