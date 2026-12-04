@@ -9,6 +9,7 @@ import {
   deviceAgentHeading,
   deviceAgentKit,
   deviceAgentKitRevision,
+  lastReleaseWithoutDevice,
 } from "../src/folder/device-agent";
 import { renderManual } from "../src/folder/manual";
 import { presetProfile } from "../src/folder/presets";
@@ -95,7 +96,7 @@ test("every command the kit runs over SSH works without the device command and n
   // Lazurio that has it reaches the agent unhidden (review of #1411).
   for (const command of device) {
     expect(command).toMatch(
-      /^ssh -n ALIAS "if lazurio device version >\/dev\/null 2>&1; then lazurio device [a-z0-9 ]+; else [^"]+; fi"$/,
+      /^ssh -n ALIAS "if lazurio device version >\/dev\/null 2>&1; then lazurio device [a-z0-9 ]+; elif lazurio --version 2>\/dev\/null \| grep -qE '[^']+'; then [^"]+; else echo '[^']+' >&2; exit 69; fi"$/,
     );
     expect(command).not.toContain("||");
   }
@@ -219,4 +220,85 @@ test("the real Folder reader fails when manual/this-machine.md is missing, and r
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+// The kit's commands run in the Environment's shell. Each case puts a fake
+// `lazurio` first on PATH and runs the exact line the computer sends.
+const cliCases = {
+  // A release with `device`: its answer, whatever the Folder says.
+  current: `case "$*" in "device version") echo ok;; "device "*) echo "[lazurio device $2]";; *) echo "lazurio 0.1.36 (commit x)";; esac`,
+  // A verified older release: no `device`, `--version` names 0.1.34.
+  older: `case "$*" in "--version") echo "lazurio 0.1.34 (commit c085840)";; *) echo "Folder operation failed." >&2; exit 1;; esac`,
+  olderCandidate: `case "$*" in "--version") echo "lazurio 0.1.35-rc.6 (commit 48218c1)";; *) echo "Folder operation failed." >&2; exit 1;; esac`,
+  // A newer release whose `device` fails: never the old local copy.
+  newerFailing: `case "$*" in "--version") echo "lazurio 0.1.36 (commit x)";; *) echo "boom" >&2; exit 1;; esac`,
+  // A CLI that does not start at all.
+  broken: "exit 126",
+} as const;
+
+async function runKitLine(
+  line: string,
+  cli: keyof typeof cliCases | "missing",
+): Promise<Readonly<{ code: number; stdout: string; stderr: string }>> {
+  const { mkdtemp, writeFile, chmod, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "lazurio-kit-"));
+  try {
+    await writeFile(join(dir, "AGENTS.md"), "# Lazurio\n## Tón\n");
+    const bin = join(dir, "bin");
+    await (await import("node:fs/promises")).mkdir(bin);
+    // macOS before 14 has only shasum; the Environment itself is Linux.
+    if (Bun.which("sha256sum") === null) {
+      await writeFile(
+        join(bin, "sha256sum"),
+        '#!/bin/bash\nexec shasum -a 256 "$@"\n',
+      );
+      await chmod(join(bin, "sha256sum"), 0o755);
+    }
+    if (cli !== "missing") {
+      await writeFile(join(bin, "lazurio"), `#!/bin/bash\n${cliCases[cli]}\n`);
+      await chmod(join(bin, "lazurio"), 0o755);
+    }
+    const inner = line
+      .replace(/^ssh -n ALIAS "/, "")
+      .replace(/"$/, "")
+      .replaceAll("KOREN", dir);
+    const run = Bun.spawnSync(["/bin/bash", "-c", inner], {
+      env: { PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
+    });
+    return {
+      code: run.exitCode,
+      stdout: run.stdout.toString(),
+      stderr: run.stderr.toString(),
+    };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("the kit takes the plain path only on a verified older release and stops on any other failure, at the start, on resume and when reading", async () => {
+  const lines = deviceAgentKit("cs")
+    ["AGENTS.md"].split("\n")
+    .filter((line) => line.startsWith('ssh -n ALIAS "if lazurio device'));
+  const start = lines.find((l) => l.includes("device context")) as string;
+  const resume = lines.find((l) => l.includes("device resume")) as string;
+  const read = lines.find((l) => l.includes("device read 1 150")) as string;
+  for (const line of [start, resume, read]) {
+    const current = await runKitLine(line, "current");
+    expect(current.code).toBe(0);
+    expect(current.stdout).toStartWith("[lazurio device ");
+    for (const older of ["older", "olderCandidate"] as const) {
+      const plain = await runKitLine(line, older);
+      expect(plain.code).toBe(0);
+      expect(plain.stdout).toContain("# Lazurio");
+    }
+    for (const failing of ["newerFailing", "broken", "missing"] as const) {
+      const stopped = await runKitLine(line, failing);
+      expect(stopped.code).toBe(69);
+      expect(stopped.stdout).toBe("");
+      expect(stopped.stderr).toContain("stop and report this error");
+    }
+  }
+  expect(lastReleaseWithoutDevice).toBe("0.1.35");
 });

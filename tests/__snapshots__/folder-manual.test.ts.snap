@@ -86,7 +86,7 @@ ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from t
 The first working command is always reading the live rules from the Environment:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of \`AGENTS.md\` and has no line \`[lazurio device context]\`, Lazurio in the Environment does not have the \`device\` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).
@@ -94,8 +94,8 @@ The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in
 Then read the whole \`AGENTS.md\` in parts so the output is not cut, 150 lines at a time, until you reach the end:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, \`localhost\` and the commands in them therefore mean Linux in the Environment. You run them through \`ssh ALIAS\`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.
@@ -172,7 +172,7 @@ When the application or the permission to control the screen is missing, say exa
 **After every context compaction, resume or handover of the chat, the first working command is:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 When the digests match the ones you kept, read from the index only the parts needed for the next step (\`lazurio device read FROM TO\`, or \`sed -n FROM,TOp KOREN/AGENTS.md\`). When one differs or you do not know it, read the rules again in full following part 1. Then verify the state of the task in progress in the Environment in a separate call, and only then continue writing.
@@ -311,7 +311,7 @@ ALIAS a KOREN jsou SSH alias a kořen Lazuria v Prostředí z oddílu Toto spoje
 První pracovní příkaz je vždy čtení živých pravidel z Prostředí:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 Výpis ukáže kořen Lazuria, otisk a počet řádků \`AGENTS.md\` v Prostředí a jeho rejstřík. **Když obsahuje „Pokyny pro agenta na počítači“, je to novější verze těchto pokynů, kterou do Prostředí dodává Lazurio. Kde se od místního souboru liší, platí ona.** Když výpis začíná otiskem \`AGENTS.md\` bez řádku \`[lazurio device context]\`, Lazurio v Prostředí příkaz \`device\` ještě nemá a platí místní soubor. **Když příkaz skončí chybou, nepracuj podle místního souboru:** řekni uživateli přesnou chybu a zastav se (oddíl 2).
@@ -319,8 +319,8 @@ Výpis ukáže kořen Lazuria, otisk a počet řádků \`AGENTS.md\` v Prostřed
 Pak přečti celý \`AGENTS.md\` po částech, aby se výpis nezkrátil, po 150 řádcích, dokud nedojdeš na konec:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 Vzdálená pravidla jsou psaná pro agenta, který běží přímo v Prostředí. „Tady“, domovská složka, cesty, \`localhost\` a příkazy z nich proto znamenají Linux v Prostředí. Spouštíš je přes \`ssh ALIAS\`. Prohlížeč Prostředí v nich odpovídá pravému panelu ChatGPT Desktopu (viz oddíl 5). Pro konkrétní práci dočti pravidla Organizace, modulu a odkazované manuály stejným způsobem.
@@ -397,7 +397,7 @@ Když aplikace nebo oprávnění k ovládání obrazovky chybí, řekni přesně
 **Po každém zhuštění kontextu, obnovení nebo převzetí chatu je první pracovní příkaz:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 Když se otisky shodují s uloženými, dočti podle rejstříku jen části potřebné pro další krok (\`lazurio device read OD DO\`, náhradou \`sed -n OD,DOp KOREN/AGENTS.md\`). Když se některý liší nebo ho neznáš, přečti pravidla znovu celá podle oddílu 1. Pak samostatným voláním ověř stav rozpracovaného úkolu v Prostředí a teprve potom pokračuj v zápisu.
@@ -578,7 +578,7 @@ ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from t
 The first working command is always reading the live rules from the Environment:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of \`AGENTS.md\` and has no line \`[lazurio device context]\`, Lazurio in the Environment does not have the \`device\` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).
@@ -586,8 +586,8 @@ The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in
 Then read the whole \`AGENTS.md\` in parts so the output is not cut, 150 lines at a time, until you reach the end:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, \`localhost\` and the commands in them therefore mean Linux in the Environment. You run them through \`ssh ALIAS\`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.
@@ -664,7 +664,7 @@ When the application or the permission to control the screen is missing, say exa
 **After every context compaction, resume or handover of the chat, the first working command is:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 When the digests match the ones you kept, read from the index only the parts needed for the next step (\`lazurio device read FROM TO\`, or \`sed -n FROM,TOp KOREN/AGENTS.md\`). When one differs or you do not know it, read the rules again in full following part 1. Then verify the state of the task in progress in the Environment in a separate call, and only then continue writing.
@@ -796,7 +796,7 @@ ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from t
 The first working command is always reading the live rules from the Environment:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of \`AGENTS.md\` and has no line \`[lazurio device context]\`, Lazurio in the Environment does not have the \`device\` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).
@@ -804,8 +804,8 @@ The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in
 Then read the whole \`AGENTS.md\` in parts so the output is not cut, 150 lines at a time, until you reach the end:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, \`localhost\` and the commands in them therefore mean Linux in the Environment. You run them through \`ssh ALIAS\`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.
@@ -882,7 +882,7 @@ When the application or the permission to control the screen is missing, say exa
 **After every context compaction, resume or handover of the chat, the first working command is:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 When the digests match the ones you kept, read from the index only the parts needed for the next step (\`lazurio device read FROM TO\`, or \`sed -n FROM,TOp KOREN/AGENTS.md\`). When one differs or you do not know it, read the rules again in full following part 1. Then verify the state of the task in progress in the Environment in a separate call, and only then continue writing.
@@ -3544,7 +3544,7 @@ ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from t
 The first working command is always reading the live rules from the Environment:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of \`AGENTS.md\` and has no line \`[lazurio device context]\`, Lazurio in the Environment does not have the \`device\` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).
@@ -3552,8 +3552,8 @@ The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in
 Then read the whole \`AGENTS.md\` in parts so the output is not cut, 150 lines at a time, until you reach the end:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, \`localhost\` and the commands in them therefore mean Linux in the Environment. You run them through \`ssh ALIAS\`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.
@@ -3630,7 +3630,7 @@ When the application or the permission to control the screen is missing, say exa
 **After every context compaction, resume or handover of the chat, the first working command is:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 When the digests match the ones you kept, read from the index only the parts needed for the next step (\`lazurio device read FROM TO\`, or \`sed -n FROM,TOp KOREN/AGENTS.md\`). When one differs or you do not know it, read the rules again in full following part 1. Then verify the state of the task in progress in the Environment in a separate call, and only then continue writing.
@@ -3755,7 +3755,7 @@ ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from t
 The first working command is always reading the live rules from the Environment:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device context; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of \`AGENTS.md\` and has no line \`[lazurio device context]\`, Lazurio in the Environment does not have the \`device\` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).
@@ -3763,8 +3763,8 @@ The output shows the Lazurio root, the digest and line count of \`AGENTS.md\` in
 Then read the whole \`AGENTS.md\` in parts so the output is not cut, 150 lines at a time, until you reach the end:
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; else sed -n 1,150p KOREN/AGENTS.md; fi"
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; else sed -n 151,300p KOREN/AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 1 150; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 1,150p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device read 151 300; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then sed -n 151,300p KOREN/AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, \`localhost\` and the commands in them therefore mean Linux in the Environment. You run them through \`ssh ALIAS\`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.
@@ -3841,7 +3841,7 @@ When the application or the permission to control the screen is missing, say exa
 **After every context compaction, resume or handover of the chat, the first working command is:**
 
 \`\`\`
-ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; else cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; fi"
+ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device resume; elif lazurio --version 2>/dev/null | grep -qE '^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'; then cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"
 \`\`\`
 
 When the digests match the ones you kept, read from the index only the parts needed for the next step (\`lazurio device read FROM TO\`, or \`sed -n FROM,TOp KOREN/AGENTS.md\`). When one differs or you do not know it, read the rules again in full following part 1. Then verify the state of the task in progress in the Environment in a separate call, and only then continue writing.

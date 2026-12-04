@@ -42,12 +42,15 @@ export const deviceAgentKitRevision = 1;
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
 
-// Only an Environment whose Lazurio does not know `device` at all (its
-// `device version` fails) takes the plain path. Every failure of a Lazurio
-// that has `device` reaches the agent with its exit code, and the rules make
-// the agent stop on it (review of #1411).
+// The plain path is taken only on a verified older release: `device version`
+// fails and `lazurio --version` names 0.1.0 to 0.1.35, the releases without
+// `device`. A CLI that is missing, does not start, or is newer but fails
+// stops the agent with an error and exit code 69, and every failure of
+// `device` itself reaches the agent unhidden (reviews of #1411).
+export const lastReleaseWithoutDevice = "0.1.35";
+const olderRelease = "'^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'";
 const viaDevice = (device: string, plain: string) =>
-  `ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; else ${plain}; fi"`;
+  `ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; elif lazurio --version 2>/dev/null | grep -qE ${olderRelease}; then ${plain}; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"`;
 const plainIndex =
   "cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md";
 const startCommand = () => viaDevice("context", plainIndex);

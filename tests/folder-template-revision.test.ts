@@ -29,7 +29,7 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // compositions too.
 const pinned = {
   revision: "base-instructions-170",
-  digest: "fc32c7980bfddcb599cc83e1809eef9d1d2f9e48064f31f687fa6ced922c36bd",
+  digest: "9887887a6a48233f19a34e0eaef14cba20a250b3646705b7bde337e5a222f925",
 } as const;
 
 function renderedDigest(): string {
