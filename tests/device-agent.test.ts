@@ -190,6 +190,17 @@ test("lazurio device refuses what it does not know and says when the Folder cann
   );
 });
 
+test("the kit's revision is above 1, so a repeated setup replaces the kit of 0.1.36-rc.1, whose first line stopped on a hosted Environment", () => {
+  // Revision 1 (0.1.36-rc.1) ran lazurio without ~/.profile; setup replaces a
+  // local AGENTS.md only when the kit's revision is higher (review of #1414).
+  expect(deviceAgentKitRevision).toBeGreaterThanOrEqual(2);
+  const setup = deviceAgentKit("cs")["ZACNETE.md"];
+  expect(setup).toContain(
+    "jen když má sada vyšší číslo v řádku `lazurio-pripojeni revize`",
+  );
+  expect(setup).toContain("Nech v ní všechno, co tam je.");
+});
+
 test("the index lists every heading with its line", () => {
   expect(headingIndex("# A\ntext\n## B\n#nope\n### C\n")).toBe(
     "1:# A\n3:## B\n5:### C",
