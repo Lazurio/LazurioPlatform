@@ -1595,8 +1595,8 @@ const glossary: readonly Text[] = [
     "| Conglomerate Host | The control server of one Conglomerate: it runs its tailnet (Headscale) and the Lazurio Vaultwarden of each of its Organizations. No Environment runs on it. Only its holder administers it, never the Admin role (decisions 0144, 0245). In Czech for users „řídicí server“, never „server Organizace“. |",
   ),
   t(
-    "| Proxmox Host Organizace (server Organizace) | Fyzický server jedné Organizace, na kterém běží jen Prostředí té Organizace, její Služby serveru a Hostitel aplikací. Prostředí více lidí z různých Organizací na jednom serveru nese jen server Osobních Prostředí (decision 0209). |",
-    "| Organization Proxmox Host (Organization server) | The physical server of one Organization, which runs only that Organization's Environments, its Server services and its application host. Only a server of Personal Environments carries the Environments of several people on one server (decision 0209). |",
+    "| Proxmox Host Organizace (server Organizace) | Fyzický server jedné Organizace, na kterém běží jen Prostředí té Organizace, její Služby serveru a Hostitel aplikací. Může nést Prostředí více lidí té Organizace; Prostředí lidí z různých Organizací na jednom serveru nese jen server Osobních Prostředí (decision 0209). |",
+    "| Organization Proxmox Host (Organization server) | The physical server of one Organization, which runs only that Organization's Environments, its Server services and its application host. It may carry the Environments of several people of that Organization; only a server of Personal Environments carries the Environments of people from different Organizations on one server (decision 0209). |",
   ),
   t(
     "| Personal Conglomerate Host | Host osobního tailnetu Lazuria: funguje jako Conglomerate Host (Headscale, gateway, certifikáty DNS-01), jen pro Osobní Prostředí mimo jakýkoli Conglomerate, bez Admina (decision 0246). |",
