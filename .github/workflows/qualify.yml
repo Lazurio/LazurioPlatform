@@ -169,8 +169,10 @@ jobs:
       # A hosted account the way a person's Work Environment has it: an OS
       # user from the distribution's stock skeleton (its ~/.profile alone puts
       # ~/.local/bin on PATH), the repository's synthetic handover naming it
-      # the operator in /etc/lazurio, and sshd on the loopback, reached with a
-      # key of this job. journeys.ts installs and adopts everything inside it.
+      # the operator in /etc/lazurio, and an sshd of this job only, on
+      # 127.0.0.1:2222 with its own host key, reached with a key of this job;
+      # the system's ssh service is never started. journeys.ts installs and
+      # adopts everything inside the account.
       - name: A hosted account reached over SSH, for J7 (exception)
         if: runner.os == 'Linux' && matrix.journey == 'J7'
         run: |
@@ -186,8 +188,25 @@ jobs:
             '.operator = {os_user: $u, home: "/home/\($u)", lazurio_root: "/home/\($u)/Lazurio"}' \
             tests/fixtures/machine-context.json | sudo tee /etc/lazurio/lazurio.machine.json >/dev/null
           sudo chmod 644 /etc/lazurio/lazurio.machine.json
-          command -v sshd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q openssh-server; }
-          sudo systemctl start ssh
+          if [[ ! -x /usr/sbin/sshd ]]; then
+            # Installed, never started: masked first, so the package's own
+            # service cannot listen anywhere.
+            sudo systemctl mask ssh.service ssh.socket
+            sudo apt-get update -q && sudo apt-get install -y -q openssh-server
+            touch "$RUNNER_TEMP/kit-sshd-installed"
+          fi
+          sshd_dir=$RUNNER_TEMP/kit-sshd
+          sudo install -d -m 700 "$sshd_dir"
+          sudo ssh-keygen -q -t ed25519 -N '' -f "$sshd_dir/host_key"
+          printf '%s\n' \
+            'ListenAddress 127.0.0.1' 'Port 2222' "HostKey $sshd_dir/host_key" \
+            "PidFile $sshd_dir/sshd.pid" "AllowUsers $account" 'AuthenticationMethods publickey' \
+            'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'UsePAM yes' |
+            sudo tee "$sshd_dir/sshd_config" >/dev/null
+          sudo install -d -m 755 /run/sshd
+          sudo /usr/sbin/sshd -f "$sshd_dir/sshd_config"
+          for _ in $(seq 1 40); do sudo test -s "$sshd_dir/sshd.pid" && break; sleep 0.25; done
+          sudo ss -Hltn 'sport = :2222'
           {
             echo "LAZURIO_QUALIFY_KIT_ACCOUNT=$account"
             echo "LAZURIO_QUALIFY_KIT_KEY=$key"
@@ -225,8 +244,15 @@ jobs:
           sudo rm -f "/etc/systemd/system/user@$uid.service.d/lazurio-qualification.conf"
           sudo systemctl daemon-reload || true
           if [[ "$JOURNEY" == J7 ]]; then
+            pid=$RUNNER_TEMP/kit-sshd/sshd.pid
+            if sudo test -s "$pid"; then sudo kill "$(sudo cat "$pid")" || true; fi
+            sudo rm -rf "$RUNNER_TEMP/kit-sshd"
+            if [[ -e "$RUNNER_TEMP/kit-sshd-installed" ]]; then
+              sudo apt-get purge -y -q openssh-server || true
+              sudo systemctl unmask ssh.service ssh.socket || true
+            fi
             sudo rm -f /etc/lazurio/lazurio.machine.json
-            sudo userdel --remove lazurio-kit || true
+            sudo userdel --force --remove lazurio-kit || true
           fi
 
   evidence:

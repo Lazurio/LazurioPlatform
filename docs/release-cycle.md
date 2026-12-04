@@ -187,7 +187,7 @@ never a fixture origin:
 | J4 | A Folder the candidate cannot read (R1): Recovery mode instead of an exit, `lazurio recover` exits 3 with the repair prompt and a prepared issue naming nothing of the Machine; the repaired Folder starts normally | the unit stays active, health `503`, no automatic restarts | `launchpad` prints `recovery-mode`, the page answers `503` | executable |
 | J5 | A layout with rollback (`v0.1.6` updated offline to `v0.1.7`: `previous`, and with the service the rollback unit and `OnFailure=`) updated to the candidate by the last updater with rollback; the candidate's first command removes all of it | unit rewritten, rollback unit gone | `previous` gone | executable |
 | J6 | A kill after every activation step converges forward (`tests/update-kill.test.ts`) | yes | yes | source |
-| J7 | The device kit's remote lines run in a hosted account exactly as the agent on a person's computer runs them: each `ssh -n ALIAS "…"` line of `deviceAgentKit()` that calls `lazurio`, word for word, over a non-interactive SSH session (`-o BatchMode=yes`, no TTY, no login shell), ends 0 with its answer (`[lazurio device context]`, the position marker of `read`). The candidate is installed by the same one command as J1 and the Folder adopted by `lazurio machine folder-init`, as the Machines role does; the counter-proof `ssh -n … "lazurio device version"` without `~/.profile` must end 127, so the account is one that would hide nothing | yes | not run: a hosted Environment is Linux | executable |
+| J7 | The device kit's remote lines run in a hosted account exactly as the agent on a person's computer runs them: each `ssh -n ALIAS "…"` command of `deviceAgentKit()` that calls `lazurio`, on a line of its own or inside a sentence (the `device` lines and the Integrations command), word for word, over a non-interactive SSH session (`-o BatchMode=yes`, no TTY, no login shell), ends 0 with its answer (`[lazurio device context]`, the position marker of `read`, JSON from `integrations list --json`). The candidate is installed by the same one command as J1 and the Folder adopted by `lazurio machine folder-init`, as the Machines role does; the counter-proof `ssh -n … "lazurio device version"` without `~/.profile` must end 127, so the account is one that would hide nothing | yes | not run: a hosted Environment is Linux | executable |
 
 J7 exists because `0.1.36-rc.1` passed J1–J6 and the canary while every kit line
 ended 69 in a real Work Environment: SSH runs a command without a login shell, and a
@@ -228,10 +228,13 @@ manager's own runtime state stays under `/run/user/<uid>`.
 J7 adds a second exception on Ubuntu, for that journey only: an OS account
 `lazurio-kit` created from the stock `/etc/skel`, an authorized key of the job, the
 repository's synthetic handover (`tests/fixtures/machine-context.json`) naming that
-account the operator in `/etc/lazurio/lazurio.machine.json`, and `sshd` on the
-loopback. The account's installation and Folder live in its own home; the runner's
-isolated `HOME` holds only the SSH client's config and known hosts. The same last step
-removes the handover and the account.
+account the operator in `/etc/lazurio/lazurio.machine.json`, and an `sshd` of the job
+only, listening on `127.0.0.1:2222` with its own host key and configuration under
+`$RUNNER_TEMP`. The system's ssh service is never started; where the runner lacks
+`openssh-server`, its units are masked before the package is installed. The account's
+installation and Folder live in its own home; the runner's isolated `HOME` holds only
+the SSH client's config and known hosts. The same always-run last step stops that
+`sshd` and removes its files, a package it installed, the handover and the account.
 
 Every journey writes one line of `lazurio.qualification.v1`
 (`scripts/qualify/evidence.ts`): `tag`, `commit` (the candidate's source), `target`,

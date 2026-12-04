@@ -874,6 +874,7 @@ async function kitOverSsh(candidate: Candidate) {
     [
       "Host lazurio-kit",
       "  HostName 127.0.0.1",
+      "  Port 2222",
       `  User ${account}`,
       `  IdentityFile ${key}`,
       "  IdentitiesOnly yes",
@@ -928,28 +929,54 @@ async function kitOverSsh(candidate: Candidate) {
     127,
   );
 
-  const lines = [
+  // Every `ssh -n ALIAS "…"` command of the kit that calls lazurio, wherever
+  // it stands: on a line of its own or inside a sentence (the Integrations
+  // command of the rules, review of #1416).
+  const commands = [
     ...new Set(
       (["cs", "en"] as const).flatMap((locale) =>
-        deviceAgentKit(locale)["AGENTS.md"].split("\n"),
+        [
+          ...deviceAgentKit(locale)["AGENTS.md"].matchAll(
+            /ssh -n ALIAS "([^"]*)"/g,
+          ),
+        ].map((found) => found[0]),
       ),
     ),
-  ].filter((line) => /^ssh -n ALIAS ".*\blazurio device /.test(line));
+  ].filter((command) => /\blazurio /.test(command));
+  const name = (command: string) =>
+    command.match(
+      /lazurio (device (context|resume|read \d+ \d+)|integrations list --json)/,
+    )?.[0] ?? command;
+  same(
+    "the kit's commands that call lazurio",
+    [...new Set(commands.map((command) => name(command).split(" ")[1]))],
+    ["device", "integrations"],
+  );
   same(
     "the kit starts with reading the live context",
-    lines.some((line) => line.includes("lazurio device context")),
+    commands.some((command) => command.includes("lazurio device context")),
     true,
   );
-  for (const line of lines) {
+  for (const line of commands) {
     const command = line
       .replace(/^ssh -n ALIAS /, `${ssh} `)
       .replaceAll("KOREN", root);
-    const what = line.match(
-      /lazurio device (context|resume|read \d+ \d+)/,
-    )?.[0];
+    const what = name(line);
     const result = await exec(["sh", "-c", command], { lines: 6 });
     same(`${what}: exit status`, result.code, 0);
     same(`${what}: an answer`, result.stdout.trim() !== "", true);
+    if (what === "lazurio integrations list --json")
+      same(
+        `${what}: a JSON answer`,
+        (() => {
+          try {
+            return typeof JSON.parse(result.stdout) === "object";
+          } catch {
+            return false;
+          }
+        })(),
+        true,
+      );
     if (what === "lazurio device context")
       same(
         `${what}: its marker`,
