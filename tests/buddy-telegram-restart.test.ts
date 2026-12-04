@@ -49,7 +49,7 @@ type World = {
   restartWorks: boolean;
   work: ActiveWork;
   calls: string[][];
-  /** The clock's offset from the real one. */
+  /** How far the test's clock has moved from `epoch` (ms). */
   offset: number;
   /** Runs once the gateway has restarted, within the attempt: a write in
    * the middle of it. */
@@ -528,8 +528,8 @@ posix(
       // answer runs as microtasks. Wait one macrotask to let it run.
       await Bun.sleep(0);
       expect(world.followed).toHaveLength(1);
-      // After 15 s, then 30 s after that; done then. (The fixture's clock
-      // moves with real time too: each step keeps a margin.)
+      // After 15 s, then 30 s after that; done then. (The clock moves only by
+      // `advance`; each step still keeps a margin around the due times.)
       await advance(telegramRestartRetryMs / 2);
       expect(world.followed).toHaveLength(1);
       await advance(telegramRestartRetryMs);
