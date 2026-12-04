@@ -169,3 +169,29 @@ test("an upload says where it landed, or why not, in words", () => {
     "Nahrání se nezdařilo. Zkuste to znovu.",
   );
 });
+
+// F35's addendum of 2026-12-03: the Downloads folder's requests carry
+// `place`; the Documents' stay as they were.
+test("the requests and crumbs of the Downloads folder", () => {
+  expect(listPath(["a"], "downloads")).toBe(
+    "/api/files/list?path=a&place=downloads",
+  );
+  expect(listPath(["a"])).toBe("/api/files/list?path=a");
+  expect(downloadPath(["f.pdf"], "downloads")).toBe(
+    "/api/files/download?path=f.pdf&place=downloads",
+  );
+  expect(zipPath([], "downloads")).toBe("/api/files/zip?path=&place=downloads");
+  expect(uploadPath([], "x y.txt", "downloads")).toBe(
+    "/api/files/upload?path=&place=downloads&name=x%20y.txt",
+  );
+  expect(filesHref(["f.pdf"], "downloads")).toBe("/downloads/f.pdf");
+  expect(zipName([], "downloads")).toBe("Downloads.zip");
+  expect(zipName([])).toBe("Documents.zip");
+  expect(filesCrumbs(["Q3"], messages("cs"), "downloads")).toEqual([
+    { label: "Stažené", href: "/downloads", current: false },
+    { label: "Q3", href: "/downloads/Q3", current: true },
+  ]);
+  expect(filesCrumbs([], messages("en"), "downloads")).toEqual([
+    { label: "Downloads", href: "/downloads", current: true },
+  ]);
+});

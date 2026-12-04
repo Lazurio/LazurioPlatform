@@ -75,6 +75,7 @@ import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
+import { placeOfPath } from "../files/rules";
 import { type AgentsSwitch, enableToolForAgents } from "../folder/enable-tool";
 import { ownInstructionsOf } from "../folder/inspect-own-instructions";
 import { inspectProfileChange } from "../folder/inspect-profile-change";
@@ -2175,7 +2176,7 @@ export async function startLaunchpad(
         }
         if (
           (request.method === "GET" || request.method === "HEAD") &&
-          (url.pathname === "/files" || url.pathname.startsWith("/files/"))
+          placeOfPath(url.pathname) !== null
         ) {
           // A Files link: a regular file is its download, through the same
           // admission as the page; a folder, or anything not served, is

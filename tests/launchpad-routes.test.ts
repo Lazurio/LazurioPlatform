@@ -66,6 +66,8 @@ test("a path names the view and the settings section; the canonical path is one"
     "/service/:id",
     "/files",
     "/files/*",
+    "/downloads",
+    "/downloads/*",
     "/integrations",
     "/integrations/*",
     // Trezor, a page of the Apps column (F53's addendum of 2026-10-18).
@@ -340,29 +342,87 @@ test("a catalog title names the Organization by its display name once known", ()
 // Decision F35: the Files page is a route of the same page, a folder of the
 // Documents folder per path, read by the same rules as the server's.
 test("the Files routes: the Documents folder and the folders below it, one canonical path", () => {
-  expect(pageRoute("/files")).toEqual({ view: "files", path: [] });
-  expect(pageRoute("/files/")).toEqual({ view: "files", path: [] });
+  expect(pageRoute("/files")).toEqual({
+    view: "files",
+    place: "documents",
+    path: [],
+  });
+  expect(pageRoute("/files/")).toEqual({
+    view: "files",
+    place: "documents",
+    path: [],
+  });
   expect(pageRoute("/files/%C3%9Akol/podklady/")).toEqual({
     view: "files",
+    place: "documents",
     path: ["Úkol", "podklady"],
   });
-  expect(routePath({ view: "files", path: ["Úkol", "Q3 (final)"] })).toBe(
-    "/files/%C3%9Akol/Q3%20%28final%29",
-  );
+  expect(
+    routePath({
+      view: "files",
+      place: "documents",
+      path: ["Úkol", "Q3 (final)"],
+    }),
+  ).toBe("/files/%C3%9Akol/Q3%20%28final%29");
   expect(routePath(pageRoute("/files/%C3%9Akol"))).toBe("/files/%C3%9Akol");
   // A path the rules refuse opens the Documents folder itself.
   for (const path of ["/files/.ssh", "/files/a%2Fb", "/files/%E0%A4%A"])
-    expect(pageRoute(path)).toEqual({ view: "files", path: [] });
+    expect(pageRoute(path)).toEqual({
+      view: "files",
+      place: "documents",
+      path: [],
+    });
   expect(pageRoute("/filesx")).toEqual({ view: "home" });
-  expect(routeFrame({ view: "files", path: [] })).toBe("files");
-  expect(routeTitle({ view: "files", path: [] }, messages("en"))).toEqual({
+  expect(routeFrame({ view: "files", place: "documents", path: [] })).toBe(
+    "files",
+  );
+  expect(
+    routeTitle({ view: "files", place: "documents", path: [] }, messages("en")),
+  ).toEqual({
     heading: "Files",
     document: "Files — Lazurio Launchpad",
   });
-  expect(routeTitle({ view: "files", path: ["Úkol"] }, messages("cs"))).toEqual(
-    {
-      heading: "Soubory",
-      document: "Úkol · Soubory — Lazurio",
-    },
+  expect(
+    routeTitle(
+      { view: "files", place: "documents", path: ["Úkol"] },
+      messages("cs"),
+    ),
+  ).toEqual({
+    heading: "Soubory",
+    document: "Úkol · Soubory — Lazurio",
+  });
+});
+
+// F35's addendum of 2026-12-03: the Downloads folder is a place of the same
+// page, under `/downloads`, read by the same rules; the Documents' paths stay.
+test("the Files routes of the Downloads folder: its own address, the same rules", () => {
+  expect(pageRoute("/downloads")).toEqual({
+    view: "files",
+    place: "downloads",
+    path: [],
+  });
+  expect(pageRoute("/downloads/Faktura%202026.pdf")).toEqual({
+    view: "files",
+    place: "downloads",
+    path: ["Faktura 2026.pdf"],
+  });
+  // The hub's hidden folder is never a route of its own.
+  expect(pageRoute("/downloads/.incoming")).toEqual({
+    view: "files",
+    place: "downloads",
+    path: [],
+  });
+  expect(
+    routePath({ view: "files", place: "downloads", path: ["a b", "c"] }),
+  ).toBe("/downloads/a%20b/c");
+  // A folder named Downloads inside the Documents stays a Documents path.
+  expect(pageRoute("/files/Downloads")).toEqual({
+    view: "files",
+    place: "documents",
+    path: ["Downloads"],
+  });
+  expect(pageRoute("/downloadsx")).toEqual({ view: "home" });
+  expect(routeFrame({ view: "files", place: "downloads", path: [] })).toBe(
+    "files",
   );
 });

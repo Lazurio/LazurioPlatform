@@ -15,8 +15,10 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join, relative, sep, win32 } from "node:path";
 import {
+  type FilesPlace,
   maxNameBytes,
   type PathRefusal,
+  placeFolder,
   segmentRefusal,
   uploadNames,
   utf8Bytes,
@@ -151,7 +153,8 @@ function contains(parent: string, child: string): boolean {
   );
 }
 
-/** The Documents folder of `host.home`, by its realpath. `create` makes the
+/** The Documents folder of `host.home`, or its Downloads folder (`place`),
+ * by its realpath. `create` makes the
  * folder itself, and nothing else, when it is missing: listing and uploading
  * do, a download or a link does not. The folder must be a directory that
  * neither holds the home folder nor overlaps the Lazurio Folder, and inside
@@ -159,12 +162,14 @@ function contains(parent: string, child: string): boolean {
  * `~/.ssh` serves nothing. */
 export async function openDocuments(
   host: DocumentsHost,
-  options: Readonly<{ create: boolean }>,
+  options: Readonly<{ create: boolean; place?: FilesPlace }>,
 ): Promise<Documents | Refused> {
   const { home } = host;
   if (home === undefined || !isAbsolute(home))
     return refused("documents-unavailable");
-  const path = join(home, "Documents");
+  // The Downloads folder is opened by the same rules as the Documents
+  // (F35's addendum of 2026-12-03).
+  const path = join(home, placeFolder[options.place ?? "documents"]);
   const resolve = async () => {
     try {
       return await realpath(path);

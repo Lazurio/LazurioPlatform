@@ -1,3 +1,4 @@
+import type { FilesPlace } from "../files/rules";
 import {
   downloadPath,
   type FilesEntry,
@@ -8,6 +9,7 @@ import {
   formatModified,
   formatSize,
   listPath,
+  placeLabel,
   uploadOutcome,
   uploadPath,
   zipName,
@@ -21,6 +23,7 @@ type Copy = Readonly<Record<MessageKey, string>>;
 
 type Upload = {
   readonly file: File;
+  readonly place: FilesPlace;
   readonly folder: readonly string[];
   state: "queued" | "uploading" | "done" | "failed" | "cancelled";
   percent: number;
@@ -29,7 +32,8 @@ type Upload = {
   readonly row: HTMLLIElement;
 };
 
-// The Files page (decision F35): the Documents folder of this Environment.
+// The Files page (decision F35): the Documents folder of this Environment,
+// and its Downloads folder (F35's addendum of 2026-12-03), one at a time.
 // Folders are routes of the page; files download. Behind a gateway a
 // download is a plain link, which the session cookie admits and the browser
 // saves itself (resumable, at any size); locally the session token cannot
@@ -59,6 +63,7 @@ export function createFilesPanel(
   };
   const navLink = find<HTMLAnchorElement>("#files-open");
   const crumbs = find<HTMLOListElement>("#files-crumbs");
+  const places = find<HTMLElement>("#files-places");
   const toolbar = find<HTMLDivElement>("#files-toolbar");
   const uploadButton = find<HTMLButtonElement>("#files-upload");
   const input = find<HTMLInputElement>("#files-input");
@@ -77,6 +82,7 @@ export function createFilesPanel(
   // the folder it is for, whether a read is under way, and a counter that
   // drops the answer of a read the operator already moved away from.
   let route: PageRoute = { view: "home" };
+  let place: FilesPlace = "documents";
   let path: readonly string[] | null = null;
   let answer: Readonly<{ folder: string; state: FilesState }> | null = null;
   let loading = false;
@@ -107,7 +113,8 @@ export function createFilesPanel(
     return svg;
   };
   const active = () => route.view === "files";
-  const folderKey = (folder: readonly string[]) => folder.join("/");
+  const folderKey = (folder: readonly string[]) =>
+    `${place}:${folder.join("/")}`;
   // The answer for the folder shown; null until its first read is in. A
   // later read of the same folder (after an upload, Refresh) keeps showing
   // it, so nothing flickers.
@@ -134,7 +141,7 @@ export function createFilesPanel(
     return link;
   };
   const folderLink = (target: readonly string[], content: string) =>
-    routeLink(filesHref(target), "files-name", content);
+    routeLink(filesHref(target, place), "files-name", content);
 
   // Saves a download fetched with the session token (locally only).
   async function saveFetched(request: string, name: string) {
@@ -170,7 +177,7 @@ export function createFilesPanel(
     content: string,
   ) => {
     const link = element("a", className, content);
-    link.href = filesHref(target);
+    link.href = filesHref(target, place);
     link.addEventListener("click", (event) => {
       if (
         options.linkDownloads() ||
@@ -198,7 +205,7 @@ export function createFilesPanel(
         ? folderLink(target, entry.name)
         : downloadLink(
             target,
-            downloadPath(target),
+            downloadPath(target, place),
             entry.name,
             "files-name",
             entry.name,
@@ -222,7 +229,7 @@ export function createFilesPanel(
     if (entry.kind === "file") {
       const button = downloadLink(
         target,
-        downloadPath(target),
+        downloadPath(target, place),
         entry.name,
         "button",
         copy.filesDownload,
@@ -283,8 +290,21 @@ export function createFilesPanel(
     refreshButton.disabled = loading;
     if (path === null) return;
     const folder = path;
+    // The two folders the page serves, the one shown marked.
+    places.setAttribute("aria-label", copy.filesPlaces);
+    places.replaceChildren(
+      ...(["documents", "downloads"] as const).map((each) => {
+        const link = routeLink(
+          filesHref([], each),
+          "files-place",
+          placeLabel(each, copy),
+        );
+        if (each === place) link.setAttribute("aria-current", "page");
+        return link;
+      }),
+    );
     crumbs.replaceChildren(
-      ...filesCrumbs(folder, copy).map((crumb) => {
+      ...filesCrumbs(folder, copy, place).map((crumb) => {
         const item = element("li");
         if (crumb.current) {
           const here = element("span", "", crumb.label);
@@ -296,7 +316,9 @@ export function createFilesPanel(
     );
     const state = shown();
     toolbar.hidden = state?.kind !== "loaded";
-    zip.href = options.linkDownloads() ? zipPath(folder) : filesHref(folder);
+    zip.href = options.linkDownloads()
+      ? zipPath(folder, place)
+      : filesHref(folder, place);
     status.textContent = state === null && loading ? copy.filesLoading : note;
     if (state === null) {
       body.replaceChildren();
@@ -308,7 +330,7 @@ export function createFilesPanel(
       const callout = element("div", "callout files-callout");
       const download = downloadLink(
         folder,
-        downloadPath(folder),
+        downloadPath(folder, place),
         state.name,
         "button",
         copy.filesDownload,
@@ -317,14 +339,18 @@ export function createFilesPanel(
       callout.append(
         element("p", "", fill(copy.filesIsFile, { name: state.name })),
         download,
-        routeLink(filesHref(folder.slice(0, -1)), "", copy.filesOpenFolder),
+        routeLink(
+          filesHref(folder.slice(0, -1), place),
+          "",
+          copy.filesOpenFolder,
+        ),
       );
       body.replaceChildren(callout);
     } else if (state.kind === "missing") {
       const callout = element("div", "callout files-callout");
       callout.append(
         element("p", "", copy.filesNotFound),
-        routeLink(filesHref([]), "", copy.filesOpenRoot),
+        routeLink(filesHref([], place), "", copy.filesOpenRoot),
       );
       body.replaceChildren(callout);
     } else
@@ -348,7 +374,7 @@ export function createFilesPanel(
     render();
     let next: FilesState;
     try {
-      const { value, ok } = await options.get(listPath(folder));
+      const { value, ok } = await options.get(listPath(folder, place));
       next = filesState(folder, ok, value);
     } catch {
       next = { kind: "failed" };
@@ -371,8 +397,10 @@ export function createFilesPanel(
     const target = next.path;
     const changed =
       path === null ||
+      place !== next.place ||
       path.length !== target.length ||
       path.some((name, index) => name !== target[index]);
+    place = next.place;
     path = target;
     if (changed) {
       note = "";
@@ -419,7 +447,10 @@ export function createFilesPanel(
       upload.request = request;
       upload.state = "uploading";
       renderUpload(upload);
-      request.open("POST", uploadPath(upload.folder, upload.file.name));
+      request.open(
+        "POST",
+        uploadPath(upload.folder, upload.file.name, upload.place),
+      );
       for (const [name, value] of Object.entries(options.credential()))
         request.setRequestHeader(name, value);
       request.setRequestHeader("Content-Type", "application/octet-stream");
@@ -461,6 +492,7 @@ export function createFilesPanel(
           outcome.ok &&
           active() &&
           shown !== null &&
+          place === upload.place &&
           shown.join("/") === upload.folder.join("/")
         )
           void load();
@@ -510,6 +542,7 @@ export function createFilesPanel(
       );
       const upload: Upload = {
         file,
+        place,
         folder,
         state: "queued",
         percent: 0,
@@ -549,7 +582,7 @@ export function createFilesPanel(
     )
       return;
     event.preventDefault();
-    void saveFetched(zipPath(path), zipName(path));
+    void saveFetched(zipPath(path, place), zipName(path, place));
   });
   refreshButton.addEventListener("click", () => void load());
 
@@ -562,7 +595,7 @@ export function createFilesPanel(
     if (!droppable() || !carriesFiles(event)) return;
     dragging += 1;
     dropText.textContent = fill(options.copy().filesDrop, {
-      folder: path?.at(-1) ?? options.copy().filesRoot,
+      folder: path?.at(-1) ?? placeLabel(place, options.copy()),
     });
     drop.hidden = false;
   });
