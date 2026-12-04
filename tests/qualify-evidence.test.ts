@@ -17,8 +17,14 @@ import { runChild } from "./fixtures/run-child";
 
 // Acceptance matrix from docs/release-cycle.md. Keep this independent of the
 // gate implementation: dropping a required journey or target must break a test.
-const requiredJourneys = ["J1", "J2", "J3", "J4", "J5", "J6"] as const;
+// J7, the device kit over a non-interactive SSH session of a hosted account,
+// is required on Linux only (#1415).
 const requiredTargets = ["linux-x64", "darwin-arm64"] as const;
+const requiredJourneys = {
+  "linux-x64": ["J1", "J2", "J3", "J4", "J5", "J6", "J7"],
+  "darwin-arm64": ["J1", "J2", "J3", "J4", "J5", "J6"],
+} as const;
+type RequiredJourney = (typeof requiredJourneys)["linux-x64"][number];
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
 const bytes = {
@@ -40,7 +46,7 @@ const manifestBytes = renderManifest({
 const manifest = parseManifest(manifestBytes);
 const line = (
   target: keyof typeof bytes,
-  journey: (typeof requiredJourneys)[number],
+  journey: RequiredJourney,
   change: Partial<Record<keyof QualificationLine, unknown>> = {},
 ) => ({
   schema: "lazurio.qualification.v1",
@@ -57,7 +63,7 @@ const line = (
 });
 const everyLine = () =>
   requiredTargets.flatMap((target) =>
-    requiredJourneys.map((journey) => line(target, journey)),
+    requiredJourneys[target].map((journey) => line(target, journey)),
   );
 const jsonl = (lines: readonly object[]) =>
   `${lines.map((entry) => JSON.stringify(entry)).join("\n")}\n`;
@@ -77,7 +83,7 @@ test("every journey ok once on every target, for the manifest's bytes and commit
 });
 
 for (const target of requiredTargets) {
-  for (const journey of requiredJourneys) {
+  for (const journey of requiredJourneys[target]) {
     test(`${target} ${journey} is individually required, successful and unique`, () => {
       const others = everyLine().filter(
         (entry) => entry.target !== target || entry.journey !== journey,
@@ -103,11 +109,23 @@ for (const target of requiredTargets) {
   }
 }
 
+test("J7 is not required on macOS, and a macOS line of it changes nothing", () => {
+  expect(
+    qualificationFindings(manifest, parseEvidence(jsonl(everyLine()))),
+  ).toEqual([]);
+  expect(
+    qualificationFindings(
+      manifest,
+      parseEvidence(jsonl([...everyLine(), line("darwin-arm64", "J7")])),
+    ),
+  ).toEqual([]);
+});
+
 test("evidence of another candidate, commit or executable refuses", () => {
   const lines = everyLine();
   lines[0] = line("linux-x64", "J1", { tag: "v1.2.0-rc.2" });
   lines[1] = line("linux-x64", "J2", { commit: "f".repeat(40) });
-  lines[7] = line("darwin-arm64", "J2", { sha256: "0".repeat(64) });
+  lines[8] = line("darwin-arm64", "J2", { sha256: "0".repeat(64) });
   expect(qualificationFindings(manifest, parseEvidence(jsonl(lines)))).toEqual([
     "linux-x64 J1: evidence of v1.2.0-rc.2",
     "linux-x64 J2: ran at another commit",
@@ -121,7 +139,7 @@ test("a line is exactly the schema", () => {
   for (const invalid of [
     { ...valid, schema: "lazurio.qualification.v2" },
     { ...valid, extra: true },
-    { ...valid, journey: "J7" },
+    { ...valid, journey: "J8" },
     { ...valid, outcome: "skipped" },
     { ...valid, durationMs: -1 },
     { ...valid, durationMs: 1.5 },
@@ -236,6 +254,6 @@ test("the CLI: run records the command's outcome and exits with it; check reads 
   ]);
   expect([passed.exitCode, passed.stdout.trim()]).toEqual([
     0,
-    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J5 J6 ok on linux-x64 and darwin-arm64.",
+    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J5 J6 J7 ok on linux-x64, J1 J2 J3 J4 J5 J6 ok on darwin-arm64.",
   ]);
 });
