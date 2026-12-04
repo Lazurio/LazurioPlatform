@@ -1,5 +1,6 @@
 import type { ChatgptAppsPolicy } from "../integrations/policy";
 import type { ToolNotes } from "../tools/catalog";
+import { deviceAgentSection } from "./device-agent";
 import {
   assignedEnvironments,
   isServerServices,
@@ -3686,6 +3687,12 @@ function thisMachine(source: InstructionSource): string {
             ),
           ]),
       ...(machine === null ? [] : deviceSsh(machine)),
+      ...(machine !== null &&
+      operatorConnectsOverSsh(machine) !== false &&
+      (preset === "hosted-personal" ||
+        preset === "hosted-organization-personal")
+        ? deviceAgentSection()
+        : []),
       ...(machine !== null &&
       (preset === "hosted-personal" ||
         preset === "hosted-organization-personal")
