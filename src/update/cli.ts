@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { handoverBrowserEntry } from "../browser/entry";
 import {
+  type BrowserLocale,
   convergeEnvironmentBrowser,
   type EnvironmentBrowser,
 } from "../browser/units";
@@ -38,7 +39,10 @@ import {
   parseFolderStateRefusal,
 } from "../folder/state-error";
 import { FolderStateUnreadable } from "../folder/state-fields";
-import { LaunchpadStartRefused } from "../launchpad/start-check";
+import {
+  LaunchpadStartRefused,
+  readStartState,
+} from "../launchpad/start-check";
 import { hostedOperatorFolder } from "../machine/operator";
 import {
   createModuleOperations,
@@ -340,6 +344,19 @@ const hostedOperator = (context: CliContext) => async () =>
   context.hostedFolder !== undefined &&
   (await context.hostedFolder().catch(() => undefined)) !== undefined;
 
+/** The hosted operator Folder's language, which the Environment browser
+ * speaks (F39's addendum of 2026-12-04); null without such a Folder or when
+ * it cannot be read, and the browser then speaks English. */
+const hostedFolderLocale =
+  (context: CliContext) => async (): Promise<BrowserLocale | null> => {
+    const folder = await context.hostedFolder?.().catch(() => undefined);
+    if (folder === undefined) return null;
+    const state = await readStartState(folder, { locked: false }).catch(
+      () => null,
+    );
+    return state?.preferences.profile.locale ?? null;
+  };
+
 /** What install and update report of Executor for this base (decision F44,
  * addendum of 2026-10-11): its state, read where the context names where
  * Executor is set up, never a setup. */
@@ -480,6 +497,7 @@ export async function updateEnvironment(
         run: context.run ?? runProcess,
         hosted: hostedOperator(context),
         entry: () => handoverBrowserEntry(),
+        locale: hostedFolderLocale(context),
       }),
     computerUnits: () =>
       convergeComputerUse({
@@ -910,6 +928,7 @@ export async function runInstallCommand(
         values.folder === undefined ? undefined : { folder: values.folder },
       hosted: hostedOperator(context),
       browserEntry: () => handoverBrowserEntry(),
+      browserLocale: hostedFolderLocale(context),
       executor: executorReport(context, base),
       release:
         directory === undefined

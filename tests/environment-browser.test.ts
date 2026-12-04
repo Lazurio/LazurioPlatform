@@ -36,6 +36,8 @@ import {
 } from "../src/browser/people/extension";
 import {
   browserCdpPort,
+  browserLocaleFile,
+  browserLocaleText,
   browserPolicyPath,
   browserProfileDirectory,
   browserResolverRule,
@@ -145,8 +147,9 @@ const browserLines = [
   "Type=simple",
   "Environment=DISPLAY=:1",
   `Environment=LAZURIO_BROWSER_EXTENSION=${browserExtensionDigest}`,
+  "EnvironmentFile=-%h/.local/share/lazurio-browser/locale.env",
   "ExecStartPre=-/bin/rm -rf %h/.local/share/lazurio-browser/profile/Default/Sessions",
-  'ExecStart=/bin/sh -c \'b=$$(ls -d %h/.agent-browser/browsers/chrome-*/chrome %h/.agent-browser/browsers/chrome-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -n 1); [ -x "$$b" ] || exit 78; exec "$$b" --user-data-dir=%h/.local/share/lazurio-browser/profile --remote-debugging-port=9222 --no-first-run --no-default-browser-check --password-store=basic --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --hide-crash-restore-bubble --window-size=1280,900 --deny-permission-prompts --load-extension=%h/.local/share/lazurio-browser/extension --disable-features=DisableLoadExtensionCommandLineSwitch --enable-features=WebMCPTesting,DevToolsWebMCPSupport about:blank\'',
+  'ExecStart=/bin/sh -c \'b=$$(ls -d %h/.agent-browser/browsers/chrome-*/chrome %h/.agent-browser/browsers/chrome-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -n 1); [ -x "$$b" ] || exit 78; exec "$$b" --user-data-dir=%h/.local/share/lazurio-browser/profile --remote-debugging-port=9222 --no-first-run --no-default-browser-check --password-store=basic --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --hide-crash-restore-bubble --window-size=1280,900 --deny-permission-prompts --load-extension=%h/.local/share/lazurio-browser/extension --disable-features=DisableLoadExtensionCommandLineSwitch --enable-features=WebMCPTesting,DevToolsWebMCPSupport --lang="$${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}" about:blank\'',
   "Restart=always",
   "RestartSec=3",
   "RestartPreventExitStatus=78",
@@ -530,6 +533,60 @@ test("installed only for a hosted operator whose handover routes the view; the b
       ["stop", "restart", "kill"].includes(command[2] ?? ""),
     ),
   ).toBe(false);
+});
+
+// F39's addendum of 2026-12-04: the browser speaks the Folder's language,
+// with the time zone of that language, from an environment file the unit
+// reads; the unit's text never depends on the language.
+test("the browser's environment file: the Folder's language and its zone, English without one", () => {
+  expect(browserLocaleText("cs")).toBe(
+    "LAZURIO_BROWSER_LANG=cs-CZ\nLAZURIO_BROWSER_ACCEPT_LANG=cs-CZ,cs,en-US,en\nLANGUAGE=cs\nTZ=Europe/Prague\n",
+  );
+  expect(browserLocaleText("en")).toBe(
+    "LAZURIO_BROWSER_LANG=en-US\nLAZURIO_BROWSER_ACCEPT_LANG=en-US,en\nLANGUAGE=en\nTZ=UTC\n",
+  );
+  expect(browserLocaleText(null)).toBe(browserLocaleText("en"));
+  // The unit reads the file and has no word of either language in it.
+  const unit = renderBrowserUnit();
+  expect(unit).toContain(`EnvironmentFile=-%h/${browserLocaleFile}`);
+  expect(unit).not.toContain("cs-CZ");
+  expect(unit).not.toContain("Europe/Prague");
+});
+
+test("a changed Folder language rewrites only the environment file and restarts no browser", async () => {
+  const directory = join(await temporary("browser-units-"), "units");
+  await mkdir(directory, { recursive: true });
+  const { commands, run } = recorder();
+  const env = { HOME: root, XDG_RUNTIME_DIR: "/run/user/1000" };
+  const install = (locale: "cs" | "en" | null) =>
+    installEnvironmentBrowser({
+      directory,
+      hosted: true,
+      entry,
+      selector,
+      run,
+      env,
+      locale,
+    });
+  expect(await install("cs")).toEqual({ state: "enabled" });
+  const file = join(env.HOME as string, browserLocaleFile);
+  expect(await readFile(file, "utf8")).toBe(browserLocaleText("cs"));
+  const unit = await readFile(join(directory, browserUnit), "utf8");
+  // Now English: the file changes, no unit does, nothing restarts.
+  commands.length = 0;
+  expect(await install("en")).toEqual({ state: "enabled" });
+  expect(await readFile(file, "utf8")).toBe(browserLocaleText("en"));
+  expect(await readFile(join(directory, browserUnit), "utf8")).toBe(unit);
+  expect(
+    commands.some((command) =>
+      ["try-restart", "restart", "stop", "daemon-reload"].includes(
+        command[2] ?? "",
+      ),
+    ),
+  ).toBe(false);
+  // A Folder whose language cannot be read: English.
+  expect(await install(null)).toEqual({ state: "enabled" });
+  expect(await readFile(file, "utf8")).toBe(browserLocaleText("en"));
 });
 
 test("a unit someone else wrote is left alone, and a refusing manager is a finding, never a throw", async () => {

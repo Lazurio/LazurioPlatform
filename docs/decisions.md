@@ -12861,6 +12861,41 @@ written) and
 those of Chrome for Testing 156, measured on a separate headless Chrome with its own
 profile (`scripts/proof-browser-downloads.ts`).
 
+**Addendum 2026-12-04: the browser speaks the Folder's language** (asked on 2026-12-01 in
+LazurioPlatform#1366: the browser reported `en-US` and `UTC`, so a site that found no
+preferred language chose one by the server's country; the variant, the time zone by the
+Folder's language, was chosen on 2026-12-01 under Matěj's standing mandate for reversible
+decisions). This addendum adds a point to F39; the rest stands.
+
+1. **The Folder's language.** The browser unit's command passes `--lang` and
+   `--accept-lang` from its environment, and the unit reads that environment from a file of
+   the browser's own folder, `~/.local/share/lazurio-browser/locale.env`
+   (`browserLocaleFile`). Convergence (`lazurio install`, `lazurio update`) writes the file
+   from the hosted operator Folder's language (`browserLocaleText`): Czech is `cs-CZ`,
+   `cs-CZ,cs,en-US,en`, `LANGUAGE=cs`; English, unknown or unreadable is `en-US`,
+   `en-US,en`, `LANGUAGE=en`.
+2. **The time zone by that language.** While the Folder records no zone, Czech is
+   `TZ=Europe/Prague` and English `TZ=UTC`. Only the browser's process gets it: the machine,
+   its logs and the agents' times stay in UTC. A person of a Czech Folder outside that zone
+   sees Prague's time; a Folder field for the zone is the next step should someone need it.
+   Neither language nor zone follows whoever views a tab: a shared browser has one of each.
+3. **No restart outside a release.** The unit's text never depends on the language, so a
+   changed Folder language rewrites only the file and restarts no browser; it applies at the
+   browser's next start (a release, a restart of the Environment, a crash or the person
+   closing it). Introducing the file and the two flags changes the unit once, with the
+   release that carries this addendum (point 10 of F39: its windows close, sign-ins stay).
+4. **What language cannot change.** Sites still see the server's address, so a notice such
+   as "new sign-in from <country>" names the server's country. The agents' manual says so
+   (`base-instructions-176`). A site that saved a language choice of its own keeps it.
+
+Tests: `tests/environment-browser.test.ts` (the file for each language and none, the unit
+with the file and without either language, a changed language that rewrites only the file
+and restarts nothing) and `tests/environment-browser-loopback-entry.test.ts`.
+`scripts/proof-browser-locale.ts` runs the unit's own command with each file on a separate
+headless Chrome for Testing 156: Czech gives `navigator.language` `cs-CZ`, `Europe/Prague`,
+Czech dates and `Accept-Language: cs-CZ,cs;q=0.9`; English gives `en-US`, `UTC` and
+`en-US,en;q=0.9`.
+
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
 Accepted direction, 2026-10-06, root decision 0192. The complete public
