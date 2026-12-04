@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { deviceAgentKit } from "../../src/folder/device-agent";
 import { resolveInstallBase } from "../../src/update/base";
 import { nativeTarget, versionOfTag } from "../../src/update/identity";
 import { layout, readHighWater, readSelector } from "../../src/update/layout";
@@ -26,15 +27,16 @@ import type { FailureDetail } from "./evidence";
 import { launchpadOnce } from "./launchpad-once";
 import { logLines, redact } from "./redact";
 
-/** The journeys J1–J5 of the release qualification (docs/release-cycle.md
+/** The journeys J1–J5 and J7 of the release qualification (docs/release-cycle.md
  * "Qualification and the canary") against the REAL release candidate: the
  * executable, manifest, Sigstore bundle and install.sh that `release.yml`
  * published for a `vX.Y.Z-rc.N` tag, through the real GitHub Release and
  * Sigstore path. `.github/workflows/qualify.yml` runs one journey per
  * disposable runner; J6 is the behavioural suite `tests/update-kill.test.ts`
- * at the candidate's commit.
+ * at the candidate's commit. J7 (Linux only) also needs the hosted account
+ * that qualify.yml creates for it; see `kitOverSsh`.
  *
- *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/journeys.ts <verify|J1|J2|J3|J4|J5> <candidate directory>
+ *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/journeys.ts <verify|J1|J2|J3|J4|J5|J7> <candidate directory>
  *
  * `verify` holds the downloaded candidate against its manifest, its
  * attestation and the checked-out commit; run it first. HOME must be a
@@ -843,12 +845,134 @@ async function migration(candidate: Candidate) {
   await healthy();
 }
 
+// ---- J7 ----------------------------------------------------------------------
+
+/** J7 (#1415, Linux only): the device kit's remote lines, word for word, over
+ * a non-interactive SSH session of a hosted account, the way the agent on a
+ * person's computer runs them (`ssh -n ALIAS "<line>"`: no TTY, no login
+ * shell). qualify.yml creates the account from the distribution's stock
+ * skeleton, whose `~/.profile` alone puts `~/.local/bin` on PATH, as in a
+ * hosted Environment; writes the synthetic handover that names it the
+ * operator; starts sshd; and passes the account and a key in
+ * LAZURIO_QUALIFY_KIT_ACCOUNT and LAZURIO_QUALIFY_KIT_KEY. The journey installs
+ * the candidate into that account by install.sh at the exact tag, adopts its
+ * Folder as the Machines role does, proves the account is the one that hid the
+ * defect of 0.1.36-rc.1 (a bare `lazurio` is not found there), and then runs
+ * every kit line that calls Lazurio: each must end 0 with its answer. */
+async function kitOverSsh(candidate: Candidate) {
+  const account = process.env.LAZURIO_QUALIFY_KIT_ACCOUNT ?? "";
+  const key = process.env.LAZURIO_QUALIFY_KIT_KEY ?? "";
+  if (!supervised || !/^[a-z][a-z0-9-]{0,31}$/.test(account) || !key)
+    throw new JourneyFailure(
+      "no-kit-account",
+      "J7 needs Linux and the hosted account of qualify.yml",
+    );
+  const directory = await mkdtemp(join(home, "qualify-kit-"));
+  const config = join(directory, "ssh_config");
+  await writeFile(
+    config,
+    [
+      "Host lazurio-kit",
+      "  HostName 127.0.0.1",
+      `  User ${account}`,
+      `  IdentityFile ${key}`,
+      "  IdentitiesOnly yes",
+      "  StrictHostKeyChecking accept-new",
+      `  UserKnownHostsFile ${join(directory, "known_hosts")}`,
+      "",
+    ].join("\n"),
+  );
+  // What the kit's `ssh -n ALIAS` becomes once setup has filled in the alias.
+  const ssh = `ssh -F '${config}' -n -o BatchMode=yes lazurio-kit`;
+  const remote = (command: string) =>
+    exec(["sh", "-c", `${ssh} "${command}"`], { lines: 12 });
+  const root = `/home/${account}/Lazurio`;
+
+  const url = `https://github.com/${repository}/releases/download/${candidate.tag}/install.sh`;
+  const installed = await remote(
+    `curl --proto '=https' --tlsv1.2 -fsSL '${url}' | LAZURIO_VERSION='${candidate.tag}' sh`,
+  );
+  same("install.sh in the hosted account", installed.code, 0);
+  same(
+    "install.sh says what it installed",
+    installed.stdout.includes(`Lazurio ${candidate.version} is installed.`),
+    true,
+  );
+  // workspace_baseline's directories, then the resident role's one command.
+  same(
+    "the Folder's directories",
+    (await remote(`install -d -m 0755 ${root} ${root}/organizations`)).code,
+    0,
+  );
+  const adopted = await remote(
+    "~/.local/bin/lazurio machine folder-init --preset hosted-organization-personal",
+  );
+  same("machine folder-init", adopted.code, 0);
+  same(
+    "the Folder is adopted",
+    JSON.parse(adopted.stdout.trim().split("\n").at(-1) ?? "{}").kind,
+    "initialized",
+  );
+  same(
+    "the installed candidate answers by its full path",
+    (await remote("~/.local/bin/lazurio device version")).stdout.startsWith(
+      `Lazurio ${candidate.version}; device kit revision `,
+    ),
+    true,
+  );
+  // The counter-proof: without ~/.profile the session has no ~/.local/bin, so
+  // this account is the one where a line without it fails (command not found).
+  same(
+    "a bare lazurio without ~/.profile is not found",
+    (await remote("lazurio device version")).code,
+    127,
+  );
+
+  const lines = [
+    ...new Set(
+      (["cs", "en"] as const).flatMap((locale) =>
+        deviceAgentKit(locale)["AGENTS.md"].split("\n"),
+      ),
+    ),
+  ].filter((line) => /^ssh -n ALIAS ".*\blazurio device /.test(line));
+  same(
+    "the kit starts with reading the live context",
+    lines.some((line) => line.includes("lazurio device context")),
+    true,
+  );
+  for (const line of lines) {
+    const command = line
+      .replace(/^ssh -n ALIAS /, `${ssh} `)
+      .replaceAll("KOREN", root);
+    const what = line.match(
+      /lazurio device (context|resume|read \d+ \d+)/,
+    )?.[0];
+    const result = await exec(["sh", "-c", command], { lines: 6 });
+    same(`${what}: exit status`, result.code, 0);
+    same(`${what}: an answer`, result.stdout.trim() !== "", true);
+    if (what === "lazurio device context")
+      same(
+        `${what}: its marker`,
+        result.stdout.includes("[lazurio device context]"),
+        true,
+      );
+    if (what?.startsWith("lazurio device read"))
+      same(
+        `${what}: its position marker`,
+        /\[(\d+\/\d+|END OF AGENTS\.md|KONEC AGENTS\.md)\]/.test(result.stdout),
+        true,
+      );
+  }
+  await rm(directory, { recursive: true, force: true });
+}
+
 const journeys = {
   J1: firstInstall,
   J2: updateFromPrevious,
   J3: probeRefusal,
   J4: recoveryMode,
   J5: migration,
+  J7: kitOverSsh,
 } as const;
 
 if (import.meta.main) {
@@ -859,7 +983,7 @@ if (import.meta.main) {
     !(name === "verify" || (name ?? "") in journeys)
   ) {
     console.error(
-      "Usage: journeys.ts <verify|J1|J2|J3|J4|J5> <candidate directory>",
+      "Usage: journeys.ts <verify|J1|J2|J3|J4|J5|J7> <candidate directory>",
     );
     process.exit(2);
   }

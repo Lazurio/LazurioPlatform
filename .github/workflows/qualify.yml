@@ -5,7 +5,8 @@ name: Qualify
 #
 #   Release publishes vX.Y.Z-rc.N -> for every qualified target, a disposable
 #   runner per journey downloads THAT tag's published assets, verifies them
-#   and runs one of J1-J6 -> one evidence line each (lazurio.qualification.v1)
+#   and runs one of J1-J7 (J7 on Linux only) -> one evidence line each
+#   (lazurio.qualification.v1)
 #   -> the artifact qualification-<tag>, which the release job of the final
 #   tag vX.Y.Z requires.
 #
@@ -88,7 +89,14 @@ jobs:
             target: linux-x64
           - runner: macos-15
             target: darwin-arm64
-        journey: [J1, J2, J3, J4, J5, J6]
+        journey: [J1, J2, J3, J4, J5, J6, J7]
+        # J7 checks the device kit against a hosted Environment, which is
+        # Linux (#1415); evidence.ts requires it on linux-x64 only.
+        exclude:
+          - platform:
+              runner: macos-15
+              target: darwin-arm64
+            journey: J7
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 20
     env:
@@ -157,6 +165,33 @@ jobs:
             echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus"
           } >> "$GITHUB_ENV"
           XDG_RUNTIME_DIR=$runtime systemctl --user is-system-running --wait || true
+      # THE SECOND SYSTEM-LEVEL EXCEPTION, J7 only, undone by the last step.
+      # A hosted account the way a person's Work Environment has it: an OS
+      # user from the distribution's stock skeleton (its ~/.profile alone puts
+      # ~/.local/bin on PATH), the repository's synthetic handover naming it
+      # the operator in /etc/lazurio, and sshd on the loopback, reached with a
+      # key of this job. journeys.ts installs and adopts everything inside it.
+      - name: A hosted account reached over SSH, for J7 (exception)
+        if: runner.os == 'Linux' && matrix.journey == 'J7'
+        run: |
+          account=lazurio-kit
+          sudo useradd --create-home --shell /bin/bash "$account"
+          sudo usermod -p '*' "$account"
+          key=$RUNNER_TEMP/kit-key
+          ssh-keygen -q -t ed25519 -N '' -C qualify-j7 -f "$key"
+          sudo install -d -m 700 -o "$account" -g "$account" "/home/$account/.ssh"
+          sudo install -m 600 -o "$account" -g "$account" "$key.pub" "/home/$account/.ssh/authorized_keys"
+          sudo install -d -m 755 /etc/lazurio
+          jq --arg u "$account" \
+            '.operator = {os_user: $u, home: "/home/\($u)", lazurio_root: "/home/\($u)/Lazurio"}' \
+            tests/fixtures/machine-context.json | sudo tee /etc/lazurio/lazurio.machine.json >/dev/null
+          sudo chmod 644 /etc/lazurio/lazurio.machine.json
+          command -v sshd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q openssh-server; }
+          sudo systemctl start ssh
+          {
+            echo "LAZURIO_QUALIFY_KIT_ACCOUNT=$account"
+            echo "LAZURIO_QUALIFY_KIT_KEY=$key"
+          } >> "$GITHUB_ENV"
       - name: Journey ${{ matrix.journey }}
         env:
           LAZURIO_QUALIFY_DISPOSABLE: "1"
@@ -189,6 +224,10 @@ jobs:
           sudo loginctl disable-linger "$(id -un)" || true
           sudo rm -f "/etc/systemd/system/user@$uid.service.d/lazurio-qualification.conf"
           sudo systemctl daemon-reload || true
+          if [[ "$JOURNEY" == J7 ]]; then
+            sudo rm -f /etc/lazurio/lazurio.machine.json
+            sudo userdel --remove lazurio-kit || true
+          fi
 
   evidence:
     name: Qualification evidence

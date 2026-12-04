@@ -18,7 +18,7 @@ their separate contract versions; they are not independently drifting binaries.
 ```text
 reviewed PR + CI → main → tag vX.Y.Z-rc.N → release workflow builds and attests every target
                       → release candidate (prerelease, reached only by exact tag)
-                      → qualify.yml: journeys J1–J6 on disposable runners
+                      → qualify.yml: journeys J1–J7 on disposable runners
                       → canary: every hosted Machine of the pilot Organization on the candidate,
                         then the recorded smoke test's green light (no minimum window)
                       → tag vX.Y.Z at the candidate's source → final release (latest)
@@ -187,6 +187,13 @@ never a fixture origin:
 | J4 | A Folder the candidate cannot read (R1): Recovery mode instead of an exit, `lazurio recover` exits 3 with the repair prompt and a prepared issue naming nothing of the Machine; the repaired Folder starts normally | the unit stays active, health `503`, no automatic restarts | `launchpad` prints `recovery-mode`, the page answers `503` | executable |
 | J5 | A layout with rollback (`v0.1.6` updated offline to `v0.1.7`: `previous`, and with the service the rollback unit and `OnFailure=`) updated to the candidate by the last updater with rollback; the candidate's first command removes all of it | unit rewritten, rollback unit gone | `previous` gone | executable |
 | J6 | A kill after every activation step converges forward (`tests/update-kill.test.ts`) | yes | yes | source |
+| J7 | The device kit's remote lines run in a hosted account exactly as the agent on a person's computer runs them: each `ssh -n ALIAS "…"` line of `deviceAgentKit()` that calls `lazurio`, word for word, over a non-interactive SSH session (`-o BatchMode=yes`, no TTY, no login shell), ends 0 with its answer (`[lazurio device context]`, the position marker of `read`). The candidate is installed by the same one command as J1 and the Folder adopted by `lazurio machine folder-init`, as the Machines role does; the counter-proof `ssh -n … "lazurio device version"` without `~/.profile` must end 127, so the account is one that would hide nothing | yes | not run: a hosted Environment is Linux | executable |
+
+J7 exists because `0.1.36-rc.1` passed J1–J6 and the canary while every kit line
+ended 69 in a real Work Environment: SSH runs a command without a login shell, and a
+hosted Environment puts `~/.local/bin` on PATH only in `~/.profile` (#1415). The
+station that ran the canary masked it with its own shell setup, so the journey uses a
+fresh account from the distribution's stock skeleton instead.
 
 In J3 on Ubuntu the previous release's supervised Launchpad must be up before the
 Folder transaction is induced: a release without Recovery mode (`v0.1.7`) exits at
@@ -218,13 +225,21 @@ could not be tested before the first run, and a manager without linger may stop
 between steps. An always-run last step disables linger and removes the drop-in. The
 manager's own runtime state stays under `/run/user/<uid>`.
 
+J7 adds a second exception on Ubuntu, for that journey only: an OS account
+`lazurio-kit` created from the stock `/etc/skel`, an authorized key of the job, the
+repository's synthetic handover (`tests/fixtures/machine-context.json`) naming that
+account the operator in `/etc/lazurio/lazurio.machine.json`, and `sshd` on the
+loopback. The account's installation and Folder live in its own home; the runner's
+isolated `HOME` holds only the SSH client's config and known hosts. The same last step
+removes the handover and the account.
+
 Every journey writes one line of `lazurio.qualification.v1`
 (`scripts/qualify/evidence.ts`): `tag`, `commit` (the candidate's source), `target`,
 `runner`, `journey`, `proof` (`executable` or `source`), `outcome` (`ok` or `failed`),
 `durationMs` and `sha256` of the executable that ran; a failed line also carries
 `detail`, one enumerated id of why (`assertion`, `command-failed`, `no-json`,
 `launchpad-not-up`, `not-healthy`, `wait-timeout`, `no-user-manager`,
-`installation-present`, `candidate-unverified`, `internal`, or `exit` when the
+`installation-present`, `no-kit-account`, `candidate-unverified`, `internal`, or `exit` when the
 journey named none). On a failure the job log also carries the diagnostics: the
 unit's status, its last 80 journal lines, `ActiveState`, `SubState`, `Result`,
 `NRestarts` and `ExecMainStatus`, the unit files, the install base and `lazurio
@@ -237,7 +252,8 @@ child process writes to the log directly: the unsupervised Launchpad's stderr is
 captured and printed redacted, also when it exits early, and the evidence wrapper
 streams a journey's stdout and stderr line by line through the same redaction. The `evidence` job joins the
 lines into the artifact `qualification-<tag>` (kept 90 days, also when a journey
-failed) and fails unless every journey is `ok` exactly once on every target, for
+failed) and fails unless every journey of a target (J7 on `linux-x64` only) is `ok`
+exactly once on every target, for
 exactly the bytes and the commit of the candidate's published manifest.
 
 **2. Canary.** The pilot Organization is LazurioExampleOrganization (GitHub id
