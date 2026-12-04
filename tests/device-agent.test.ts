@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   type DeviceFolder,
   deviceSectionOf,
@@ -236,45 +237,73 @@ const cliCases = {
   broken: "exit 126",
 } as const;
 
-async function runKitLine(
-  line: string,
-  cli: keyof typeof cliCases | "missing",
-): Promise<Readonly<{ code: number; stdout: string; stderr: string }>> {
-  const { mkdtemp, writeFile, chmod, rm } = await import("node:fs/promises");
+type CliCase = keyof typeof cliCases | "missing";
+
+// One directory for the whole test: AGENTS.md, the tools the lines name
+// (symbolic links to the runner's own programs, wherever it keeps them;
+// macOS has sha256sum in /sbin, or only shasum) and one directory with a
+// fake `lazurio` per case. macOS checks every new executable on its first
+// run, so the test makes few and reuses them for every line.
+async function kitWorld(): Promise<
+  Readonly<{
+    run: (
+      line: string,
+      cli: CliCase,
+    ) => Readonly<{ code: number; stdout: string; stderr: string }>;
+    close: () => Promise<void>;
+  }>
+> {
+  const { mkdtemp, mkdir, writeFile, chmod, rm, symlink } = await import(
+    "node:fs/promises"
+  );
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "lazurio-kit-"));
-  try {
-    await writeFile(join(dir, "AGENTS.md"), "# Lazurio\n## Tón\n");
-    const bin = join(dir, "bin");
-    await (await import("node:fs/promises")).mkdir(bin);
-    // macOS before 14 has only shasum; the Environment itself is Linux.
-    if (Bun.which("sha256sum") === null) {
+  await writeFile(join(dir, "AGENTS.md"), "# Lazurio\n## Tón\n");
+  const tools = join(dir, "tools");
+  await mkdir(tools);
+  for (const tool of ["sha256sum", "wc", "grep", "sed", "cat"]) {
+    const found = [
+      Bun.which(tool),
+      ...["/usr/bin", "/bin", "/usr/sbin", "/sbin"].map((d) => `${d}/${tool}`),
+    ].find((path): path is string => path !== null && existsSync(path));
+    const shasum = Bun.which("shasum") ?? "/usr/bin/shasum";
+    if (found !== undefined) await symlink(found, join(tools, tool));
+    else if (tool === "sha256sum" && existsSync(shasum)) {
       await writeFile(
-        join(bin, "sha256sum"),
-        '#!/bin/bash\nexec shasum -a 256 "$@"\n',
+        join(tools, tool),
+        `#!/bin/bash\nexec ${shasum} -a 256 "$@"\n`,
       );
-      await chmod(join(bin, "sha256sum"), 0o755);
-    }
+      await chmod(join(tools, tool), 0o755);
+    } else throw new Error(`the test needs ${tool} on this runner`);
+  }
+  const clis = new Map<CliCase, string>();
+  for (const cli of [...Object.keys(cliCases), "missing"] as CliCase[]) {
+    const bin = join(dir, `cli-${cli}`);
+    await mkdir(bin);
     if (cli !== "missing") {
       await writeFile(join(bin, "lazurio"), `#!/bin/bash\n${cliCases[cli]}\n`);
       await chmod(join(bin, "lazurio"), 0o755);
     }
-    const inner = line
-      .replace(/^ssh -n ALIAS "/, "")
-      .replace(/"$/, "")
-      .replaceAll("KOREN", dir);
-    const run = Bun.spawnSync(["/bin/bash", "-c", inner], {
-      env: { PATH: `${bin}:/usr/bin:/bin`, LC_ALL: "C" },
-    });
-    return {
-      code: run.exitCode,
-      stdout: run.stdout.toString(),
-      stderr: run.stderr.toString(),
-    };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    clis.set(cli, bin);
   }
+  return {
+    run: (line, cli) => {
+      const inner = line
+        .replace(/^ssh -n ALIAS "/, "")
+        .replace(/"$/, "")
+        .replaceAll("KOREN", dir);
+      const result = Bun.spawnSync(["/bin/bash", "-c", inner], {
+        env: { PATH: `${clis.get(cli)}:${tools}`, LC_ALL: "C" },
+      });
+      return {
+        code: result.exitCode,
+        stdout: result.stdout.toString(),
+        stderr: result.stderr.toString(),
+      };
+    },
+    close: () => rm(dir, { recursive: true, force: true }),
+  };
 }
 
 test("the kit takes the plain path only on a verified older release and stops on any other failure, at the start, on resume and when reading", async () => {
@@ -284,21 +313,27 @@ test("the kit takes the plain path only on a verified older release and stops on
   const start = lines.find((l) => l.includes("device context")) as string;
   const resume = lines.find((l) => l.includes("device resume")) as string;
   const read = lines.find((l) => l.includes("device read 1 150")) as string;
-  for (const line of [start, resume, read]) {
-    const current = await runKitLine(line, "current");
-    expect(current.code).toBe(0);
-    expect(current.stdout).toStartWith("[lazurio device ");
-    for (const older of ["older", "olderCandidate"] as const) {
-      const plain = await runKitLine(line, older);
-      expect(plain.code).toBe(0);
-      expect(plain.stdout).toContain("# Lazurio");
+  const world = await kitWorld();
+  try {
+    for (const line of [start, resume, read]) {
+      const current = world.run(line, "current");
+      // The stderr is in the comparison so that a failure says why.
+      expect([current.code, current.stderr]).toEqual([0, ""]);
+      expect(current.stdout).toStartWith("[lazurio device ");
+      for (const older of ["older", "olderCandidate"] as const) {
+        const plain = world.run(line, older);
+        expect([plain.code, plain.stderr]).toEqual([0, ""]);
+        expect(plain.stdout).toContain("# Lazurio");
+      }
+      for (const failing of ["newerFailing", "broken", "missing"] as const) {
+        const stopped = world.run(line, failing);
+        expect(stopped.code).toBe(69);
+        expect(stopped.stdout).toBe("");
+        expect(stopped.stderr).toContain("stop and report this error");
+      }
     }
-    for (const failing of ["newerFailing", "broken", "missing"] as const) {
-      const stopped = await runKitLine(line, failing);
-      expect(stopped.code).toBe(69);
-      expect(stopped.stdout).toBe("");
-      expect(stopped.stderr).toContain("stop and report this error");
-    }
+  } finally {
+    await world.close();
   }
   expect(lastReleaseWithoutDevice).toBe("0.1.35");
 });
