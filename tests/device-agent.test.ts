@@ -11,6 +11,7 @@ import {
   deviceAgentKit,
   deviceAgentKitRevision,
   lastReleaseWithoutDevice,
+  loginPath,
 } from "../src/folder/device-agent";
 import { renderManual } from "../src/folder/manual";
 import { presetProfile } from "../src/folder/presets";
@@ -97,7 +98,7 @@ test("every command the kit runs over SSH works without the device command and n
   // Lazurio that has it reaches the agent unhidden (review of #1411).
   for (const command of device) {
     expect(command).toMatch(
-      /^ssh -n ALIAS "if lazurio device version >\/dev\/null 2>&1; then lazurio device [a-z0-9 ]+; elif lazurio --version 2>\/dev\/null \| grep -qE '[^']+'; then [^"]+; else echo '[^']+' >&2; exit 69; fi"$/,
+      /^ssh -n ALIAS "\. ~\/\.profile >\/dev\/null 2>&1; if lazurio device version >\/dev\/null 2>&1; then lazurio device [a-z0-9 ]+; elif lazurio --version 2>\/dev\/null \| grep -qE '[^']+'; then [^"]+; else echo '[^']+' >&2; exit 69; fi"$/,
     );
     expect(command).not.toContain("||");
   }
@@ -187,6 +188,17 @@ test("lazurio device refuses what it does not know and says when the Folder cann
   expect((await runDeviceCommand(["version"], context(f))).stdout).toBe(
     `Lazurio 0.1.36-test; device kit revision ${deviceAgentKitRevision}\n`,
   );
+});
+
+test("the kit's revision is above 1, so a repeated setup replaces the kit of 0.1.36-rc.1, whose first line stopped on a hosted Environment", () => {
+  // Revision 1 (0.1.36-rc.1) ran lazurio without ~/.profile; setup replaces a
+  // local AGENTS.md only when the kit's revision is higher (review of #1414).
+  expect(deviceAgentKitRevision).toBeGreaterThanOrEqual(2);
+  const setup = deviceAgentKit("cs")["ZACNETE.md"];
+  expect(setup).toContain(
+    "jen když má sada vyšší číslo v řádku `lazurio-pripojeni revize`",
+  );
+  expect(setup).toContain("Nech v ní všechno, co tam je.");
 });
 
 test("the index lists every heading with its line", () => {
@@ -285,6 +297,8 @@ async function kitWorld(): Promise<
       await writeFile(join(bin, "lazurio"), `#!/bin/bash\n${cliCases[cli]}\n`);
       await chmod(join(bin, "lazurio"), 0o755);
     }
+    // As in a hosted Environment, lazurio is on PATH only after ~/.profile.
+    await writeFile(join(bin, ".profile"), `PATH="${bin}:$PATH"\n`);
     clis.set(cli, bin);
   }
   return {
@@ -294,7 +308,7 @@ async function kitWorld(): Promise<
         .replace(/"$/, "")
         .replaceAll("KOREN", dir);
       const result = Bun.spawnSync(["/bin/bash", "-c", inner], {
-        env: { PATH: `${clis.get(cli)}:${tools}`, LC_ALL: "C" },
+        env: { PATH: tools, HOME: clis.get(cli) as string, LC_ALL: "C" },
       });
       return {
         code: result.exitCode,
@@ -309,7 +323,7 @@ async function kitWorld(): Promise<
 test("the kit takes the plain path only on a verified older release and stops on any other failure, at the start, on resume and when reading", async () => {
   const lines = deviceAgentKit("cs")
     ["AGENTS.md"].split("\n")
-    .filter((line) => line.startsWith('ssh -n ALIAS "if lazurio device'));
+    .filter((line) => line.includes("if lazurio device version"));
   const start = lines.find((l) => l.includes("device context")) as string;
   const resume = lines.find((l) => l.includes("device resume")) as string;
   const read = lines.find((l) => l.includes("device read 1 150")) as string;
@@ -336,4 +350,24 @@ test("the kit takes the plain path only on a verified older release and stops on
     await world.close();
   }
   expect(lastReleaseWithoutDevice).toBe("0.1.35");
+});
+
+test("every remote line of the kit reads ~/.profile first, since SSH runs no login shell and a hosted Environment puts ~/.local/bin on PATH only there", () => {
+  const agents = deviceAgentKit("cs")["AGENTS.md"];
+  const oneLine = agents
+    .split("\n")
+    .filter(
+      (line) =>
+        line.startsWith("ssh -n ALIAS ") &&
+        /lazurio|git |KOREN && /.test(line) &&
+        !line.includes("mkdir -p") &&
+        !line.includes("sha256sum '"),
+    );
+  expect(oneLine.length).toBeGreaterThanOrEqual(5);
+  for (const line of oneLine)
+    expect(line).toStartWith(`ssh -n ALIAS "${loginPath} `);
+  expect(agents).toContain("ssh ALIAS 'bash -lse' <<'EOF'");
+  expect(agents).toContain(`| ssh ALIAS "tr -d '\\r' | bash -lse"`);
+  expect(agents).not.toMatch(/bash -se/);
+  expect(loginPath).not.toContain("$");
 });
