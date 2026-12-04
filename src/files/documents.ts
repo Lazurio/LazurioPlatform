@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
+  copyFile,
   link,
   lstat,
   mkdir,
@@ -638,5 +639,49 @@ export async function uploadDocument(
     return refused("name-unavailable");
   } finally {
     await rm(temporary, { force: true });
+  }
+}
+
+/** Keeps a file the Environment browser downloaded in `directory` (a real
+ * path inside the Documents folder) under the first free name of
+ * `uploadNames`, never over an existing entry, as an upload is published
+ * (F39's addendum of 2026-12-01). `move`: the file is the browser's own, in a
+ * hidden folder of `directory` on the same filesystem, and is published from
+ * where it lies. Otherwise someone else chose its place (an agent's folder,
+ * Chrome's default `~/Downloads`): it is copied into a hidden temporary file
+ * first and left where it was. Null when the file is gone (its owner moved
+ * it meanwhile) or no free name is left. */
+export async function keepDownload(
+  host: DocumentsHost,
+  directory: string,
+  source: string,
+  name: string,
+  move: boolean,
+): Promise<Readonly<{ name: string; size: number }> | null> {
+  const from = move
+    ? source
+    : join(directory, `.lazurio-upload-${randomBytes(8).toString("hex")}.part`);
+  try {
+    let info: Stats;
+    try {
+      // Only a regular file, never what a link points to.
+      if (!(await lstat(source)).isFile()) return null;
+      if (!move) await copyFile(source, from, constants.COPYFILE_EXCL);
+      info = await lstat(from);
+    } catch (error) {
+      if (missing(error)) return null;
+      throw error;
+    }
+    if (!info.isFile()) return null;
+    for (const candidate of uploadNames(name)) {
+      if (utf8Bytes(candidate) > maxNameBytes) break;
+      if (!(await publish(host, from, join(directory, candidate)))) continue;
+      await unlink(from).catch(() => undefined);
+      await syncDirectory(directory, host.platform).catch(() => undefined);
+      return Object.freeze({ name: candidate, size: info.size });
+    }
+    return null;
+  } finally {
+    if (!move) await rm(from, { force: true });
   }
 }

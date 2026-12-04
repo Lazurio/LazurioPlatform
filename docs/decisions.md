@@ -12772,6 +12772,95 @@ hand off the Launchpad's Integrations card, the Dashboard given with credentials
 without them) and the bare host, take the tab back to its page each time, and leave an
 unknown name alone.
 
+**Addendum 2026-12-01: a file a page downloads reaches the person's computer** (asked by
+Matěj on 2026-12-01 with a screenshot of a Download button in the view; the choices, a notice
+with a button and a plan first, were made under Matěj's standing mandate for reversible
+decisions; plan LZD-0025 step B12 with its amendment after the lab). A file that a page downloaded in the
+Environment browser landed in the Environment's `~/Downloads`, and the person watching the
+tab never learned of it. The files stay in `~/Downloads`, which the Files page shows as
+"Stažené" since F35's addendum of 2026-12-03; that was chosen on 2026-12-03 over
+`~/Documents/Downloads`, which this addendum first proposed. This addendum adds a point to
+F39; the rest stands.
+
+1. **The view's hub owns the browser's downloads.** It is the one client that stays
+   connected to the browser. At each connection it sets `Browser.setDownloadBehavior` to
+   `allowAndName` into a hidden folder, `~/Downloads/.incoming`, with events, so
+   that Chrome saves each download under its GUID there. Chrome cannot be left to name the
+   files. With `allow`, which agent-browser sets when its `downloadPath` is configured, it
+   writes over a file of the same name. And the folder a client sets lasts only while that
+   client is connected; Chrome then falls back to its own `~/Downloads` (both measured on
+   Chrome for Testing 156). So agent-browser's `downloadPath` stays unset.
+2. **Every completed file the hub learns of is kept in `~/Downloads`**, whoever
+   began it and whether anyone views its tab; point 4 says which ones it cannot learn of. A
+   completed `Browser.downloadProgress` names the file (`filePath`);
+   `Page.downloadWillBegin` on the tab's session names the tab. The file keeps the name its
+   page gave wherever the hub knows it (point 4), made servable by `downloadName`: its last
+   name, no control character, no leading dot, an over-long stem shortened with the
+   extension kept. A name that is taken
+   gets ` (2)`, ` (3)` and so on: the names and the publish of an upload to Files
+   (`uploadNames`, `keepDownload` in `src/files/documents.ts`), which never replace an
+   entry. A file of the hub's own folder is moved. One that Chrome saved into its own
+   default `~/Downloads` (after a client that set another folder disconnected) is already
+   in the common folder and is offered where it is. One that landed in another client's
+   folder (an agent-browser `download` into its own path) is copied, when the hub hears its
+   end, and left where it was. Either way the hub then sets its folder again.
+3. **Whoever views the tab when the download completes is offered the file.** The view
+   gets `downloaded` with the name, the size and the link of the Files page
+   (`<Launchpad origin>/downloads/<name>`, the Launchpad's origin from the handover's
+   `entry.launchpad`). Its notice says "Staženo do Prostředí: <name> (<size>)". The button
+   "Stáhnout do počítače" opens that link in a new tab of the person's own browser, where
+   they are signed in, and the Files page downloads the file. Nothing downloads without
+   that click, and no path to the files other than Files is opened. The offer goes to those
+   who viewed the tab when the download ended and still view it once the file is kept; a
+   viewer who comes later gets nothing, however long keeping a large file takes (Pablo's
+   review of #1367). A download that ends without a file says "Soubor se nestáhl"
+   (`download-failed`). Several downloads are offered one after another, so every file
+   keeps its own button (`NoticeLine` in `people/bar.ts`). Without a Files page, or without
+   a usable Documents folder, nothing is offered, and without the latter the hub leaves
+   the browser's downloads as they were.
+4. **A download whose end the hub did not hear of.** Chrome tells a download's events only
+   to the client connected when they happen and replays nothing to a new connection, while
+   the file still goes from `<guid>.crdownload` to `<guid>` in the hub's folder (measured on
+   Chrome 156). So at each connection the hub looks into its folder. A file named by a GUID
+   alone is kept under the name the hub knew; after a restart of the view itself the name
+   is gone and the file is kept as `download`. A `.crdownload` from before the connection
+   is looked for again every 5 seconds until it ends. Such a file is offered to nobody:
+   who viewed the tab when it ended is not known. A connection that comes while a sweep is
+   still keeping a file gets a sweep of its own after it. A download from before that is
+   neither there nor written any more was cancelled, or went into another client's folder,
+   and the hub forgets it: Chrome names a download's path only in the event of its end, so
+   a file that ended in another client's folder while the hub was away stays there and is
+   not copied. The same holds for one into another client's folder that is still written
+   at the reconnect: the sweep cannot see it, and the new connection never hears its end.
+   A restart of the browser ends them all. No bound drops a download before its
+   end.
+5. **Agents** read in the manual that downloads are usually in `~/Downloads`, with the
+   limits of point 4; that they never promise the view's offer, which they cannot see; and
+   that a user who needs a file gets the link of one they found there
+   (`base-instructions-175`). An `agent-browser download` still saves to the path it is
+   given.
+6. **What it does not do.** A download into another client's folder whose end the hub misses
+   (it ends while the hub is away, or is still written at the reconnect) stays in that
+   folder (point 4). The kept files stay until someone removes them; there is no
+   retention or size limit. Should an agent-browser `download` be under way at the very
+   moment the hub sets its folder again, its file lands in the common folder and the command
+   reports that it found none. A client that keeps a folder for a long time (Playwright over
+   DevTools) loses it after such a download. ChatGPT Desktop's right panel may not open the
+   new tab and was not checked.
+
+Tests: `tests/environment-browser-downloads.test.ts` (the name, the move and the copy
+against a real temporary home, taken names, a source that vanished or is no regular file, a
+Documents folder that links to the home, the Files link, the notice's words),
+`tests/environment-browser-view.test.ts` (the hub's folder at each connection, a file of its
+own and of another client's folder, the folder set again, an unviewed tab, a later viewer,
+a cancelled download, nothing to keep, no seam or folder, a slow keep with a viewer leaving
+and another coming, 70 downloads at once, downloads that end or go on while the hub is
+away, a reconnect during a sweep, another client's folder during an outage, ended or still
+written) and
+`tests/environment-browser-view-client.test.ts` (the order of the notices). The events are
+those of Chrome for Testing 156, measured on a separate headless Chrome with its own
+profile (`scripts/proof-browser-downloads.ts`).
+
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
 Accepted direction, 2026-10-06, root decision 0192. The complete public

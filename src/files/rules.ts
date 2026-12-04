@@ -184,6 +184,46 @@ export function* uploadNames(name: string, limit = 1000): Generator<string> {
     yield `${stem} (${count})${extension}`;
 }
 
+/** The longest extension a shortened download name keeps. */
+const maxKeptExtension = 32;
+
+/** The name a file the Environment browser downloaded is kept under in the
+ * Documents folder (F39's addendum of 2026-12-01): Chrome's suggested name as
+ * a person reads it, made servable. Only its last name counts; a character
+ * no name may hold becomes `_`; leading dots and spaces go, since a hidden
+ * name is never served; an over-long name loses the end of its stem but
+ * keeps its extension, with room left for ` (1000)` of `uploadNames`.
+ * Nothing usable left: `download`. */
+export function downloadName(suggested: string, platform: string): string {
+  const last = suggested.normalize("NFC").split(/[/\\]/).pop() ?? "";
+  let name = "";
+  for (const character of last) {
+    const code = character.codePointAt(0) ?? 0;
+    name +=
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      (code >= 0xd800 && code <= 0xdfff)
+        ? "_"
+        : character;
+  }
+  name = name.replace(/^[.\s]+/u, "").trimEnd();
+  const room = maxNameBytes - utf8Bytes(" (1000)");
+  if (utf8Bytes(name) > room) {
+    const dot = name.lastIndexOf(".");
+    const extension =
+      dot > 0 && utf8Bytes(name.slice(dot)) <= maxKeptExtension
+        ? name.slice(dot)
+        : "";
+    const stem = [...(extension === "" ? name : name.slice(0, dot))];
+    while (stem.length > 0 && utf8Bytes(stem.join("") + extension) > room)
+      stem.pop();
+    name = stem.join("").trimEnd() + extension;
+  }
+  return name !== "" && segmentRefusal(name, platform) === null
+    ? name
+    : "download";
+}
+
 // Content types by extension for what an office team downloads. Active
 // content (HTML, SVG, XML, scripts) is deliberately absent: it is served as
 // `application/octet-stream` and only ever as an attachment.
