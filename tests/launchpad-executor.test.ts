@@ -530,9 +530,7 @@ test.skipIf(!posix)(
         phase: "install",
       });
       expect(asked).toBe(1);
-      // The job reports its install phase from its start, before it reaches
-      // the download: wait for the held request rather than assume it (#553).
-      await until(async () => held.requested() > 0);
+      expect(held.requested()).toBeGreaterThan(0);
       // Install joins it.
       expect(await s.json("/api/tools/executor/setup")).toEqual({
         status: 202,
