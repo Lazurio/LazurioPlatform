@@ -49,8 +49,13 @@ const headingText = (locale: "cs" | "en") =>
 // `device` itself reaches the agent unhidden (reviews of #1411).
 export const lastReleaseWithoutDevice = "0.1.35";
 const olderRelease = "'^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'";
+// SSH runs a command without a login shell, and a hosted Environment puts
+// ~/.local/bin (lazurio, gh, executor) on PATH only in ~/.profile. Every
+// remote line therefore reads it first; the prefix has no `$`, so Windows
+// PowerShell passes it unchanged (found on a real Work Environment, 0.1.36-rc.1).
+export const loginPath = ". ~/.profile >/dev/null 2>&1;";
 const viaDevice = (device: string, plain: string) =>
-  `ssh -n ALIAS "if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; elif lazurio --version 2>/dev/null | grep -qE ${olderRelease}; then ${plain}; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"`;
+  `ssh -n ALIAS "${loginPath} if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; elif lazurio --version 2>/dev/null | grep -qE ${olderRelease}; then ${plain}; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"`;
 const plainIndex =
   "cd KOREN && sha256sum AGENTS.md && wc -l AGENTS.md && grep -n ^# AGENTS.md";
 const startCommand = () => viaDevice("context", plainIndex);
@@ -138,7 +143,7 @@ export const deviceAgentRules: readonly Text[] = [
   t("Jeden příkaz:", "One command:"),
   blank,
   same("```"),
-  same(`ssh -n ALIAS "cd KOREN && git status --short"`),
+  same(`ssh -n ALIAS "${loginPath} cd KOREN && git status --short"`),
   same("```"),
   blank,
   t(
@@ -147,7 +152,7 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   same("```"),
-  same("ssh ALIAS 'bash -se' <<'EOF'"),
+  same("ssh ALIAS 'bash -lse' <<'EOF'"),
   same("cd KOREN"),
   same("pwd -P"),
   same("EOF"),
@@ -160,12 +165,12 @@ export const deviceAgentRules: readonly Text[] = [
   same("@'"),
   same("cd KOREN"),
   same("pwd -P"),
-  same(`'@ | ssh ALIAS "tr -d '\\r' | bash -se"`),
+  same(`'@ | ssh ALIAS "tr -d '\\r' | bash -lse"`),
   same("```"),
   blank,
   t(
-    "Uvnitř skriptu jsou znaky `$`, uvozovky i diakritika v bezpečí. Do jednořádkového příkazu v PowerShellu dvojité uvozovky uvnitř nedávej. Příkaz bez vstupu spouštěj vždy s `ssh -n`, jinak může čekat na vstup, který nepřijde. Každé volání začíná v domovské složce Prostředí. Adresář proto nastav uvnitř příkazu. Než sestavíš zápis, dokonči čtení pravidel a stavu v samostatném volání a počkej na jeho výstup.",
-    "Inside the script, `$`, quotes and diacritics are safe. Do not put double quotes inside a one-line command in PowerShell. Always run a command without input with `ssh -n`, otherwise it may wait for input that never comes. Every call starts in the Environment's home folder, so set the directory inside the command. Before you compose a write, finish reading the rules and the state in a separate call and wait for its output.",
+    "Nástroje Prostředí (`lazurio`, `gh`, `executor` a další v `~/.local/bin`) najde shell jen po načtení `~/.profile`. Proto každý jednořádkový příkaz začíná `. ~/.profile >/dev/null 2>&1;` a skript běží v `bash -lse`. Když příkaz v Prostředí hlásí „command not found“, chybí nejspíš tento začátek. Uvnitř skriptu jsou znaky `$`, uvozovky i diakritika v bezpečí. Do jednořádkového příkazu v PowerShellu dvojité uvozovky uvnitř nedávej. Příkaz bez vstupu spouštěj vždy s `ssh -n`, jinak může čekat na vstup, který nepřijde. Každé volání začíná v domovské složce Prostředí. Adresář proto nastav uvnitř příkazu. Než sestavíš zápis, dokonči čtení pravidel a stavu v samostatném volání a počkej na jeho výstup.",
+    "The shell finds the Environment's tools (`lazurio`, `gh`, `executor` and the rest in `~/.local/bin`) only after reading `~/.profile`. So every one-line command starts with `. ~/.profile >/dev/null 2>&1;` and a script runs in `bash -lse`. When a command in the Environment reports “command not found”, this start is most likely missing. Inside the script, `$`, quotes and diacritics are safe. Do not put double quotes inside a one-line command in PowerShell. Always run a command without input with `ssh -n`, otherwise it may wait for input that never comes. Every call starts in the Environment's home folder, so set the directory inside the command. Before you compose a write, finish reading the rules and the state in a separate call and wait for its output.",
   ),
   blank,
   t(
@@ -200,8 +205,8 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   t(
-    '- „Napojte nebo propojte službu“ znamená Integrace Prostředí: `ssh -n ALIAS "lazurio integrations list --json"` a v panelu karta dané Integrace. Aplikace a konektory účtu ChatGPT na to nepoužívej.',
-    "- “Connect a service” means the Environment's Integrations: `ssh -n ALIAS \"lazurio integrations list --json\"` and that Integration's card in the panel. Do not use the ChatGPT account's apps and connectors for it.",
+    '- „Napojte nebo propojte službu“ znamená Integrace Prostředí: `ssh -n ALIAS ". ~/.profile >/dev/null 2>&1; lazurio integrations list --json"` a v panelu karta dané Integrace. Aplikace a konektory účtu ChatGPT na to nepoužívej.',
+    "- “Connect a service” means the Environment's Integrations: `ssh -n ALIAS \". ~/.profile >/dev/null 2>&1; lazurio integrations list --json\"` and that Integration's card in the panel. Do not use the ChatGPT account's apps and connectors for it.",
   ),
   t(
     "- „Každé pondělí“, „zautomatizujte“ nebo „po přijetí webhooku“ znamená automatizaci v Lazuriu podle živých pravidel Prostředí, ne místní plánovač, cron ani ChatGPT Automations.",
