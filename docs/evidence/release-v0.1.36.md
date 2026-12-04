@@ -79,4 +79,12 @@ After #547's END, at 08:08:03–08:08:05Z, every kit line of the tag that calls 
 
 ## The Brain transfer test
 
-TRANSFER_SECTION
+0.1.36 changes no Buddy instruction and no Brain path, only the device kit in `manual/this-machine.md` and the template revision, so the release owner's coordinator kept the shortened form of the test used for rc.1: a proof of sameness against `0.1.35-rc.6`, where the full test passed. Its owner ran it on the Owner test account's Personal Environment after #548's apply, reading 10:15:22–10:16:06Z and the live question 10:34:46–10:39:56Z. The result, in the owner's words, unchanged:
+
+> Zkouška přenosu do Brainu: doklad shody na `0.1.36-rc.2` (`87d35a32`, `base-instructions-171`, gbrain `0.60.733.0-lazurio.4`, Chat `0.1.10-lazurio.6`) proti `0.1.35-rc.6`, kde zkouška prošla. Pět bodů sedí. Z 28 vygenerovaných souborů se 27 liší jen revizí v hlavičce a obsahem se změnil jen `manual/this-machine.md` (oddíl o práci z počítače uživatele). Živý dotaz Buddymu po applyi odpověděl z Brainu. Čteno 4. 12. 10:15–10:40Z.
+
+In short: the five points match; of the 28 generated files, 27 differ only by the revision in their header and only `manual/this-machine.md` changed in content; the live question to Buddy after the apply was answered from the Brain.
+
+## Sign-in after the round
+
+After the stage, the Owner test account signed in from zero (GitHub and the login server), opened its Personal Environment, its Work Environment and the server's Services Environment with HTTP 200, and signed out: 7/7 required and 4/4 optional steps, 10:33:22–10:33:57Z.
