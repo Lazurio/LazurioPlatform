@@ -12837,7 +12837,7 @@ F39; the rest stands.
 5. **Agents** read in the manual that downloads are usually in `~/Downloads`, with the
    limits of point 4; that they never promise the view's offer, which they cannot see; and
    that a user who needs a file gets the link of one they found there
-   (`base-instructions-171`). An `agent-browser download` still saves to the path it is
+   (`base-instructions-172`). An `agent-browser download` still saves to the path it is
    given.
 6. **What it does not do.** A download into another client's folder whose end the hub misses
    (it ends while the hub is away, or is still written at the reconnect) stays in that
