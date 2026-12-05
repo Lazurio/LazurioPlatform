@@ -410,6 +410,87 @@ test("the vault's state: the items in Czech plural, the creation, no answer, and
   expect(gone.actions).toEqual([]);
 });
 
+test("a personal Environment's 0197 pilot shows its collection and the section that ends it; a Team's or a work Environment's pilot does not", () => {
+  const pilotStatus = {
+    ...connected(4),
+    name: null,
+    origin: "pilot-0197",
+    organization: "Example Organization",
+  } as const;
+  // The page's answer carries it only as `true`.
+  const page = {
+    kind: "vault-page",
+    status: pilotStatus,
+    setup: null,
+    environment: "personal",
+    name: "Osobní example",
+  };
+  expect(parseVaultPage({ ...page, endsPilot: true })).toEqual({
+    status: pilotStatus,
+    setup: null,
+    environment: "personal",
+    name: "Osobní example",
+    endsPilot: true,
+  });
+  expect(parseVaultPage({ ...page, endsPilot: false })).not.toHaveProperty(
+    "endsPilot",
+  );
+  expect(parseVaultPage({ ...page, endsPilot: "yes" })).toBeNull();
+  const ending = model(pilotStatus, {
+    name: "Osobní example",
+    endsPilot: true,
+  });
+  const view = vaultPageView(
+    ending,
+    { kind: "unknown", reason: "no-vault" },
+    cs,
+  );
+  expect(view.row).toMatchObject({ title: "Example Organization" });
+  expect(labels(view).map(([control]) => control)).toEqual(["open"]);
+  expect(view.connect).toEqual({ vault: "Osobní example", endsPilot: true });
+  expect(view.disconnect).toBe(false);
+  // A pilot that no longer syncs ends the same way, before the person's
+  // answer is there.
+  for (const state of [
+    {
+      ...facts,
+      origin: "pilot-0197",
+      name: null,
+      state: "failed",
+      stage: "sync",
+      reason: "sso-required",
+      fallback: "agent",
+    },
+    { ...facts, origin: "pilot-0197", name: null, state: "revoked" },
+  ] as const)
+    expect(
+      vaultPageView(
+        model(
+          { kind: "vault-status", ...state },
+          { name: "Osobní example", endsPilot: true },
+        ),
+        null,
+        cs,
+      ).connect,
+    ).toEqual({ vault: "Osobní example", endsPilot: true });
+  // A Team's, a work Environment's or an unmarked pilot: as before.
+  for (const environment of ["team", "work", "personal"] as const)
+    expect(
+      vaultPageView(model(pilotStatus, { environment }), null, cs).connect,
+    ).toBeNull();
+  // An Environment that is no pilot never shows "ends the pilot".
+  expect(
+    vaultPageView(model(connected(), { endsPilot: true }), member, cs).connect,
+  ).toBeNull();
+  // The refusal of a connection not confirmed says what to do.
+  expect(connectionRefusalText("pilot-0197", cs)).toBe(
+    "Nejdřív potvrďte přechod na váš Bitwarden.",
+  );
+  expect(connectionRefusalText("pilot-0197", en)).toBe(
+    "First confirm the switch to your Bitwarden.",
+  );
+});
+
 test("this computer says so in one line; a 0197 pilot opens its collection; a Team or Automated Environment only its agents use", () => {
   expect(
     vaultPageView(

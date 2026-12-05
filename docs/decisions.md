@@ -18102,6 +18102,11 @@ a personal module no database is decided.
 > person's own Bitwarden, which the person connects in Settings → Vault; until then
 > it is `needs-connection`, not `unsupported`, `no-vault`. Work, Team and Automated
 > Environments keep the vault their handover names, as below.
+>
+> **Decided on 2026-12-05 ([F53 addendum of
+> 2026-12-03](#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden)):**
+> a personal Environment's 0197 pilot switches to its person's own Bitwarden on their
+> confirmation; its items stay in the old vault, and task 649 no longer applies to it.
 
 **Decided by the Admin on 2026-10-12 and 2026-10-13 (root decision 0198 points 1, 2,
 4, 6 and 7, with 0197 points 3 and 7–9; plan DEV-6631 task 638 part A, contract C3;
@@ -19504,6 +19509,73 @@ the extension's step. That step adds "dřív Codex Desktop" once, for people who
 know the app by its old name. Identifiers keep their names: the `codex://` scheme,
 `~/.codex`, the row's id `codex`. Earlier entries in this log keep "Codex Desktop" as
 history; the guide video is unchanged.
+
+### F53 addendum of 2026-12-03: a personal Environment's 0197 pilot switches to its person's own Bitwarden
+
+**Proposed on 2026-12-03 and decided by the product owner on 2026-12-05, verbatim: „Osobní
+Prostředí: trezor na mém vlastním Bitwardenu. Pilotní Osobní Prostředí smí přejít potvrzením
+na stránce Trezor, položky zůstanou ve starém trezoru a potřebné si přenesu sám; Platform a
+pravidlo upravit: ano.“ Root decision 0203 point 7. Amends point 6 and the deletion condition of
+`src/vault/legacy-0197/README.md` for personal Environments, and point 1 of the
+[amendment of 2026-10-16](#f53-amendment-of-2026-10-16-a-personal-environments-own-bitwarden),
+which let only a personal Environment whose pilot was never connected connect its own
+Bitwarden.** Personal Environments keep their vault in their person's own Bitwarden
+(0203 point 7), and Machines' handover v2 never names a `vault` for a personal VM. A
+personal Environment connected the 0197 way therefore could never leave its pilot: the
+host preferred the pilot to the connection, the connect endpoint refused it
+(`pilot-0197`), and a disconnect removed `connection.json`, which brought the pilot back.
+Once the network's vault admits people only through the Lazurio sign-in, such a pilot no
+longer syncs, and its agents have no working vault.
+
+1. **Which Environments.** Only a personal Environment (a person's, no Organization's)
+   whose handover names no `vault` and whose 0197 pilot is connected. The host marks
+   such a pilot with the name its vault in the person's Bitwarden gets
+   (`personalVault`). Work, Team and Automated Environments with a pilot keep point 6
+   exactly as before.
+2. **The person confirms the switch.** Apps → Trezor keeps the pilot's row and "Otevřít
+   trezor" and shows the existing connection section, whatever state the pilot is in.
+   One paragraph says what ends and what stays: the agents then use only the new vault,
+   the items stay in the old vault, and the agents do not move them. A checkbox above
+   "Připojit" confirms the switch; the button waits for it. `POST /api/vault/connect`
+   takes `endPilot: true` beside the form's three keys, and only `true` (400
+   otherwise); without it the answer stays `pilot-0197`.
+3. **One atomic write.** After the agents' account is verified as for any personal
+   Environment, under the existing connection lock, `connection.json` is written once
+   with the connection and `pilot0197: "ended"`. An interruption before that write
+   leaves the pilot as it was; the same confirmation connects the same account again.
+4. **The end is permanent.** A disconnect after the switch keeps `{"pilot0197":
+   "ended"}`, so the Environment waits for its person's Bitwarden (`needs-connection`)
+   and never reads the pilot again; connecting again needs no confirmation and keeps
+   the marker. A record that does not read stays `connection-unreadable`, and its
+   disconnect leaves the marker too, so a damaged record never brings the pilot back.
+   The record written before (`region`, `account`, `invitee`) reads and is written byte
+   for byte as before.
+5. **Items stay; DEV-6631 task 649 does not apply to personal Environments.** The pilot's
+   directory and its items in the old vault are left untouched. The person checks that
+   they can still open the old items with their own sign-in, and copies into the new
+   vault what the agents need; agents never copy, export or print an item, a password,
+   an API key or a session for the switch. Task 649 (agents moving pilot items) remains
+   only for work, Team and Automated pilots. Nothing at connection time proves that the
+   account entered is a separate agents' account rather than the person's main one, so
+   the form's steps keep saying to create one for the agents.
+6. **Deletion condition.** The pilot code goes once every work, Team and Automated
+   Environment's handover carries `vault` and task 649 has moved those pilots' items,
+   and no personal Environment reads its pilot any more (each has ended it or is gone);
+   `src/vault/legacy-0197/README.md` names the parts.
+7. **The agents' text.** The tool `bitwarden`'s usage in the manual adds one sentence: a
+   personal Environment whose status says `origin` `pilot-0197` switches only when its
+   user confirms it in Apps → Trezor, and agents never copy, export or print the old
+   vault's items. Template revision `base-instructions-177`.
+
+Verified by `tests/vault-connection.test.ts` (refused without the confirmation and
+with anything but `true`, the cloud not asked; connected with it, the record holding
+the connection and the marker, the setup and the invitation keeping it; disconnected
+to `needs-connection`; the pilot's files unchanged; an interrupted connection leaves
+the pilot; a damaged record's disconnect leaves the marker; the earlier record
+unchanged; Team, work, Automated and unmarked pilots refused), `tests/vault-host.test.ts`
+(on real files: the marked personal pilot, the ended record with and without a
+connection, damaged records never the pilot, a Team's pilot unchanged),
+`tests/launchpad-vault-connect.test.ts` over HTTP and `tests/vault-page-view.test.ts`.
 
 ## F54 — An agent's secret request: a person fills it in the Launchpad, the Environment saves it into its own vault
 

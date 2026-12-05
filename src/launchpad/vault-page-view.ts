@@ -115,9 +115,13 @@ export type VaultPageModel = Readonly<{
   setup: VaultPhase | null;
   environment: VaultEnvironmentKind | null;
   /** The name a personal Environment's own Bitwarden vault gets once its
-   * person connects it (`Osobní <login>`), while it waits for them; null
-   * otherwise. */
+   * person connects it (`Osobní <login>`), while it waits for them or reads
+   * its 0197 pilot (`endsPilot`); null otherwise. */
   name: string | null;
+  /** A personal Environment's 0197 pilot, whose person may end it by
+   * connecting their own Bitwarden (F53's proposed addendum of
+   * 2026-12-03); absent otherwise. */
+  endsPilot?: true;
 }>;
 
 /** A vault's name as Bitwarden takes one: 1 to 50 characters on one
@@ -141,11 +145,14 @@ export function parseVaultPage(input: unknown): VaultPageModel | null {
     return null;
   const name = input.name ?? null;
   if (name !== null && !isVaultName(name)) return null;
+  const endsPilot = input.endsPilot ?? false;
+  if (typeof endsPilot !== "boolean") return null;
   return {
     status,
     setup: input.setup as VaultPhase | null,
     environment: input.environment as VaultEnvironmentKind | null,
     name,
+    ...(endsPilot ? { endsPilot: true as const } : {}),
   };
 }
 
@@ -301,8 +308,11 @@ export type VaultPageView = Readonly<{
   hint: string | null;
   /** The section that connects a personal Environment's own Bitwarden,
    * while its person has not connected it (root decision 0203 point 7):
-   * `vault` is the name its vault gets, which its picture shows. */
-  connect: Readonly<{ vault: string }> | null;
+   * `vault` is the name its vault gets, which its picture shows. On a
+   * personal Environment's 0197 pilot `endsPilot`: the section says that
+   * the pilot ends and its items stay in the old vault, and connects only
+   * once the person confirms it (F53's addendum of 2026-12-03). */
+  connect: Readonly<{ vault: string; endsPilot?: true }> | null;
   /** "Chcete hesla agentů vidět i ve svém Bitwardenu?": the invitation the
    * person of a connected personal Environment's own Bitwarden may ask for,
    * while they have not (F53's amendment of 2026-10-16, (2)). */
@@ -384,7 +394,9 @@ function rowLine(
  *   where their answer carries it; not known, "Otevřít trezor", and when the
  *   sign-in did not carry the person's Lazurio username, a line that says
  *   so and asks them to sign in again. A 0197 pilot has "Otevřít trezor" to
- *   its collection. A Team or Automated Environment, or a network whose
+ *   its collection; a personal Environment's pilot also the section that
+ *   connects the person's own Bitwarden, which ends the pilot once they
+ *   confirm it (`endsPilot`). A Team or Automated Environment, or a network whose
  *   vault does not require the Lazurio sign-in of people yet, adds nobody: a
  *   line says so, and the row has no action.
  */
@@ -455,14 +467,27 @@ export function vaultPageView(
       row,
       view,
     });
-  if (setup !== null || links.open === null) return view({ row });
+  // A personal Environment's 0197 pilot: its collection as before, and the
+  // section that ends it by connecting the person's own Bitwarden, whatever
+  // state the pilot is in (one that no longer syncs too).
+  const ending: Partial<VaultPageView> =
+    model.endsPilot === true && status.origin === "pilot-0197"
+      ? {
+          connect: {
+            vault: model.name ?? copy.vaultPageTitle,
+            endsPilot: true,
+          },
+        }
+      : {};
+  if (setup !== null || links.open === null) return view({ row, ...ending });
   const open: VaultPageAction = {
     control: "open",
     label: copy.vaultPageOpen,
     href: links.open,
     primary: true,
   };
-  if (status.origin === "pilot-0197") return view({ row, actions: [open] });
+  if (status.origin === "pilot-0197")
+    return view({ row, actions: [open], ...ending });
   if (person === null) return view({ row });
   // Nobody is added here yet (a Team or Automated Environment, or a network
   // whose vault does not require the Lazurio sign-in of people yet): only
@@ -868,8 +893,11 @@ export function connectionRefusalText(
       return copy.vaultConnectBusy;
     case "connected":
       return copy.vaultConnectConnected;
-    case "not-offered":
+    // Only a personal Environment's pilot shows the form: the person has not
+    // confirmed that it ends.
     case "pilot-0197":
+      return copy.vaultConnectPilotUnconfirmed;
+    case "not-offered":
     case "not-connected":
       return copy.vaultConnectNotOffered;
     case "failed":

@@ -71,7 +71,12 @@
 // and master password to connect with on Apps → Trezor (the account is
 // in the cloud's EU region, or in the US with `bitwarden-us` anywhere after
 // the mode), and `accept`, a file whose creation makes the person accept the
-// invitation the page asked for, as Bitwarden's e-mail would. With `public`
+// invitation the page asked for, as Bitwarden's e-mail would. With
+// `pilot-0197` anywhere after the mode, the personal preview was connected
+// the 0197 way (the tests' `personalPilot`, a pilot the fake bw cannot sign
+// in, as one that no longer syncs): Apps → Trezor shows the pilot and the
+// section that switches it to the person's own Bitwarden on their
+// confirmation (F53's proposed addendum of 2026-12-03). With `public`
 // anywhere after the mode, a hosted preview's work Environment is a public
 // Environment (root decision 0204, decision F55): its entry carries
 // `audience: "public"`, so the Launchpad runs the demo onboarding, the
@@ -207,6 +212,7 @@ import {
 import { fakeAiClis } from "../tests/fixtures/fake-ai-clis";
 import {
   cloudHost,
+  personalPilot,
   startFakeBitwardenCloud,
 } from "../tests/fixtures/fake-bitwarden-cloud";
 import { executorWorld } from "../tests/fixtures/fake-executor";
@@ -270,6 +276,7 @@ const composioOrgMissing = process.argv
   .includes("composio-org-missing");
 const composioSignedOut = process.argv.slice(3).includes("composio-signed-out");
 const bitwardenUs = process.argv.slice(3).includes("bitwarden-us");
+const pilot0197 = process.argv.slice(3).includes("pilot-0197");
 const vaultMemberPerson = process.argv.slice(3).includes("vault-member");
 // gh as the curated sign-in's own fake (#515, #516), signed out or signed
 // in without an SSH key; null: the stand-in that answers signed in.
@@ -1190,7 +1197,12 @@ async function previewBitwarden() {
     masterPassword,
     accept,
   };
-  return { ...host, enableForAgents: async () => undefined };
+  const context = pilot0197 ? (await personalPilot(host)).contextAt() : null;
+  return {
+    ...host,
+    ...(context === null ? {} : { context }),
+    enableForAgents: async () => undefined,
+  };
 }
 async function previewVault() {
   const vault = await startFakeVault(home);

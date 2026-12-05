@@ -1958,6 +1958,13 @@ const en = {
   vaultConnectConnected: "Your Bitwarden is connected already.",
   vaultConnectNotOffered: "{This} does not connect its own Bitwarden.",
   vaultConnectFailed: "Connecting did not work; try again.",
+  // A personal Environment's 0197 pilot (F53's proposed addendum of
+  // 2026-12-03): what ends, what stays, and the person's confirmation.
+  vaultConnectPilotLead:
+    "Agents {in this} still use the network's old vault. Once you connect your Bitwarden, they use only the new one. The items stay in the old vault and the agents don't move them: copy what they should keep using into the new vault yourself.",
+  vaultConnectPilotConfirm:
+    "I confirm the switch: the agents will use my Bitwarden, and I'll copy what I need from the old vault myself.",
+  vaultConnectPilotUnconfirmed: "First confirm the switch to your Bitwarden.",
   vaultConnectAction: "Connect",
   vaultPageConnected: "Your Bitwarden is connected.",
   vaultInviteTitle:
@@ -4396,6 +4403,11 @@ const cs: Record<MessageKey, string> = {
   vaultConnectConnected: "Váš Bitwarden už je připojený.",
   vaultConnectNotOffered: "{Toto} si vlastní Bitwarden nepřipojuje.",
   vaultConnectFailed: "Připojení se nepodařilo, zkuste to znovu.",
+  vaultConnectPilotLead:
+    "Agenti {v tomto} zatím používají starý trezor sítě. Po připojení vašeho Bitwardenu budou používat jen ten nový. Položky ve starém trezoru zůstanou a agenti je nepřenesou: co mají dál používat, si do nového trezoru přeneste sami.",
+  vaultConnectPilotConfirm:
+    "Potvrzuji přechod: agenti budou používat můj Bitwarden a potřebné položky ze starého trezoru si přenesu.",
+  vaultConnectPilotUnconfirmed: "Nejdřív potvrďte přechod na váš Bitwarden.",
   vaultConnectAction: "Připojit",
   vaultPageConnected: "Váš Bitwarden je připojený.",
   vaultInviteTitle: "Chcete hesla agentů vidět i ve svém Bitwardenu?",

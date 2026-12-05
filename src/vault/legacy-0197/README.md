@@ -25,18 +25,38 @@ untouched for the move of its items (DEV-6631 task 649).
 
 A personal Environment whose pilot was never connected (`pilotConnected` is false)
 connects its user's own Bitwarden instead (root decision 0203 point 7,
-`../connection.ts`); a connected pilot keeps working as above and offers no such
-connection.
+`../connection.ts`). A personal Environment's connected pilot keeps working as above
+until its user switches it to their own Bitwarden in Apps → Vault, on an explicit
+confirmation (F53's addendum of 2026-12-03, decided 2026-12-05): from then on its
+`connection.json` records `pilot0197: "ended"` and the host never reads this pilot
+again. Nothing here changes for that: the switch is `../connection.ts` and
+`../host.ts`, the pilot's items stay in the old vault and its directory is left
+untouched. A Team's, a work or an Automated Environment's pilot has no such switch.
 
 ## Deletion condition
 
-Delete this folder when both hold:
+A personal Environment's handover never carries `vault`: Machines' handover v2
+leaves the member out for personal VMs, whose vault is their user's own Bitwarden
+(root decision 0203 point 7). So the condition differs by kind (F53's addendum of
+2026-12-03, decided 2026-12-05). Delete this folder
+when both hold:
 
-1. every Environment's handover carries `vault`, and
-2. DEV-6631 task 649 has moved every pilot's items into its Environment's own vault.
+1. every work, Team and Automated Environment's handover carries `vault`, and
+   DEV-6631 task 649 has moved those pilots' items into each Environment's own
+   vault; and
+2. no personal Environment reads its pilot any more: each has ended it (its
+   `connection.json` records `pilot0197: "ended"`) or is gone. Task 649 does not
+   apply to personal Environments: their items stay in the old vault, and the user
+   copies what the agents need themselves.
 
 Deleting it means removing this folder, the `pilotContextOf` and `pilotConnected`
-fallbacks in `../host.ts`, the `context.kind === "pilot"` branches and the
-`PilotContext` member of `VaultHost.context` in `../flow.ts` together with the pilot's
-branch of `vaultAnswer` there (which `vaultStatus` and the Apps column's Trezor read),
-and the pilot tests (`tests/vault-pilot.test.ts`). Nothing else depends on it.
+fallbacks in `../host.ts` (with `personalVault` and the `HostPilotContext` type),
+the `context.kind === "pilot"` branches, the `endPilot` confirmation in
+`../connection.ts` and its route, and the `PilotContext` member of
+`VaultHost.context` in `../flow.ts` together with the pilot's branch of
+`vaultAnswer` there (which `vaultStatus` and the Apps column's Trezor read), the
+page's `endsPilot` section, and the pilot tests (`tests/vault-pilot.test.ts` and
+the pilot cases of `tests/vault-connection.test.ts`, `tests/vault-host.test.ts`,
+`tests/launchpad-vault-connect.test.ts` and `tests/vault-page-view.test.ts`).
+`connection.json` keeps reading `pilot0197: "ended"`, which then only means
+"waiting for the user's Bitwarden". Nothing else depends on it.

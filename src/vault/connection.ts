@@ -74,7 +74,9 @@ import {
 //                                                  region that accepted the
 //                                                  key, the agents' account,
 //                                                  the person's account to
-//                                                  invite once they ask
+//                                                  invite once they ask, and
+//                                                  whether the Environment's
+//                                                  0197 pilot ended
 //   <state>/lazurio/vault/<web host>/<account>/    the account's custody
 //
 // Disconnecting removes the account's credentials, its session and bw's
@@ -82,6 +84,15 @@ import {
 // record of its ID stays here, so the same account connected again finds
 // its vault. No value is ever returned, logged or journaled, and none
 // reaches a process's arguments.
+//
+// A personal Environment connected the 0197 way (legacy-0197/) ends its
+// pilot the same way, once its person confirms it (F53's proposed addendum
+// of 2026-12-03): connecting writes the connection and "pilot ended" in one
+// atomic write of connection.json, and disconnecting then keeps "pilot
+// ended" alone, so the Environment waits for its person's Bitwarden and
+// never reads the pilot again. The pilot's items stay in the old vault and
+// its directory stays untouched: nothing here reads, copies or moves an
+// item.
 
 /** The fields of the connection form, exactly: the agents' account's API
  * key as Bitwarden's "API key" dialog names it, and its master password.
@@ -96,6 +107,11 @@ export const connectionFields = [
 export type ConnectionInput = Readonly<
   Record<(typeof connectionFields)[number], unknown>
 >;
+
+/** The one optional field of the connection form: on a personal 0197
+ * pilot, exactly `true` confirms that the pilot ends and its items stay in
+ * the old vault. Nowhere else is it taken. */
+export const pilotEndField = "endPilot" as const;
 
 /** The field of the invitation, exactly: the address of the person's own
  * Bitwarden account. */
@@ -121,7 +137,9 @@ export type ConnectionRefusal =
    * vault connects its person's own Bitwarden; every other keeps the vault
    * its handover names, or has none here. */
   | "not-offered"
-  /** A 0197 pilot's vault is read as before; nothing connects over it. */
+  /** A 0197 pilot's vault is read as before; nothing connects over it, but
+   * a personal Environment's pilot whose person confirms that it ends
+   * (`pilotEndField`). */
   | "pilot-0197"
   /** Connected already: disconnect first. */
   | "connected"
@@ -224,19 +242,38 @@ export function inviteeValue(input: InviteeInput): string | null {
 const connectionFile = (directory: string) =>
   join(directory, "connection.json");
 
-/** The connection a personal Environment's person made, or null when there
- * is none. Its `invitee` is null until the person asks to be invited. A
- * file that is there but is not one throws: nothing is guessed
- * (`connection-unreadable`). */
-export async function readConnection(
+/** What a personal Environment's connection.json records: the Bitwarden
+ * its person connected, or none, and whether its 0197 pilot ended (F53's
+ * addendum of 2026-12-03). A record without "pilot ended" is the
+ * one written before it, exactly; "pilot ended" stays once written, also
+ * with no Bitwarden connected. */
+export type ConnectionRecord = Readonly<{
+  connection: BitwardenConnection | null;
+  pilotEnded: boolean;
+}>;
+
+/** The marker of an ended pilot, the only value of its key. */
+const pilotEnded = "ended";
+
+/** The record of a personal Environment's connection, or null when there is
+ * none. Three forms read: `{region, account, invitee}`, the form before;
+ * the same with `pilot0197: "ended"`; and `{pilot0197: "ended"}` alone. A
+ * file that is there but is none of them throws: nothing is guessed
+ * (`connection-unreadable`), and never the pilot. */
+export async function readConnectionRecord(
   directory: string,
-): Promise<BitwardenConnection | null> {
+): Promise<ConnectionRecord | null> {
   const text = await readOwned(connectionFile(directory));
   if (text === null) return null;
   const value = plainObject(parseUniqueJson(text));
+  const keys = value === null ? "" : Object.keys(value).sort().join();
+  if (value !== null && keys === "pilot0197" && value.pilot0197 === pilotEnded)
+    return Object.freeze({ connection: null, pilotEnded: true });
+  const ended = keys === "account,invitee,pilot0197,region";
   if (
     value === null ||
-    Object.keys(value).sort().join() !== "account,invitee,region" ||
+    (keys !== "account,invitee,region" && !ended) ||
+    (ended && value.pilot0197 !== pilotEnded) ||
     !isBitwardenRegion(value.region) ||
     !isEnteredEmail(value.account) ||
     !(value.invitee === null || isEnteredEmail(value.invitee)) ||
@@ -244,21 +281,40 @@ export async function readConnection(
   )
     throw new Error("Invalid vault connection");
   return Object.freeze({
-    region: value.region,
-    account: value.account,
-    invitee: value.invitee,
+    connection: Object.freeze({
+      region: value.region,
+      account: value.account,
+      invitee: value.invitee,
+    }),
+    pilotEnded: ended,
   });
 }
 
-/** The connection written whole, durably. */
-const writeConnection = (directory: string, connection: BitwardenConnection) =>
+/** The connection a personal Environment's person made, or null when there
+ * is none (also where only an ended pilot is recorded). Its `invitee` is
+ * null until the person asks to be invited. A file that is there but is not
+ * one throws: nothing is guessed (`connection-unreadable`). */
+export async function readConnection(
+  directory: string,
+): Promise<BitwardenConnection | null> {
+  return (await readConnectionRecord(directory))?.connection ?? null;
+}
+
+/** The record written whole, durably, in one atomic replacement: without
+ * an ended pilot exactly as before. */
+const writeConnection = (directory: string, record: ConnectionRecord) =>
   writeDurableFile(
     directory,
     "connection.json",
     serialize({
-      region: connection.region,
-      account: connection.account,
-      invitee: connection.invitee,
+      ...(record.connection === null
+        ? {}
+        : {
+            region: record.connection.region,
+            account: record.connection.account,
+            invitee: record.connection.invitee,
+          }),
+      ...(record.pilotEnded ? { pilot0197: pilotEnded } : {}),
     }),
   );
 
@@ -485,7 +541,9 @@ async function verifiedAccount(
 /**
  * Connects a personal Environment's own Bitwarden from the form's values
  * (root decision 0203 point 7): only a personal Environment whose handover
- * names no vault, that is not a 0197 pilot and is not connected yet. The
+ * names no vault and that is not connected yet; a 0197 pilot only where it
+ * is a personal Environment's and its person confirmed that the pilot ends
+ * (`endPilot`, F53's addendum of 2026-12-03). The
  * agents' account is checked first (`verifiedAccount`), in the region that
  * accepts its API key; then, under the connection's lock, its credentials
  * are written whole into its custody and the connection beside it, with
@@ -500,6 +558,7 @@ async function verifiedAccount(
 export async function connectPersonalBitwarden(
   host: VaultHost,
   input: ConnectionInput,
+  options: Readonly<{ endPilot?: unknown }> = {},
 ): Promise<ConnectionAnswer> {
   const journal = (outcome: string, reason?: string) =>
     host.journal?.({
@@ -510,7 +569,14 @@ export async function connectPersonalBitwarden(
   const checked = connectionValues(input);
   if (!checked.ok) return refused(checked.reason);
   const context = await host.context();
-  if (context.kind === "pilot") return refused("pilot-0197");
+  // A personal Environment's pilot ends only on its person's confirmation;
+  // a Team's or an Organization's pilot never here.
+  const endsPilot = context.kind === "pilot";
+  if (
+    context.kind === "pilot" &&
+    (context.personalVault === undefined || options.endPilot !== true)
+  )
+    return refused("pilot-0197");
   if (context.kind === "own")
     return refused(
       context.bitwarden === undefined ? "not-offered" : "connected",
@@ -529,12 +595,14 @@ export async function connectPersonalBitwarden(
     host,
     () => refused("busy"),
     async () => {
-      // Connected meanwhile by another request: nothing is written.
-      if (
-        (await readConnection(host.connection).catch(() => "unreadable")) !==
-        null
-      )
+      // Connected meanwhile by another request: nothing is written. A
+      // record of an ended pilot alone is kept: it stays ended.
+      const record = await readConnectionRecord(host.connection).catch(
+        () => "unreadable" as const,
+      );
+      if (record === "unreadable" || (record?.connection ?? null) !== null)
         return refused("connected");
+      const ended = endsPilot || record?.pilotEnded === true;
       const paths = vaultPaths(
         host.directory(new URL(account.server).hostname, account.email),
       );
@@ -559,12 +627,13 @@ export async function connectPersonalBitwarden(
         },
       );
       if (!written) return refused("busy");
+      // The connection and, for a pilot, its end in one atomic write: an
+      // interruption before it leaves the pilot as it was.
       await writeConnection(host.connection, {
-        region,
-        account: account.email,
-        invitee: null,
+        connection: { region, account: account.email, invitee: null },
+        pilotEnded: ended,
       });
-      journal("connected");
+      journal("connected", endsPilot ? "pilot-0197-ended" : undefined);
       return Object.freeze({ kind: "vault-connected" as const });
     },
   );
@@ -620,10 +689,12 @@ export async function invitePersonalBitwarden(
       async () => {
         // Read again under the lock: disconnected, connected anew or
         // invited meanwhile by another request.
-        const connection = await readConnection(host.connection).catch(
+        const record = await readConnectionRecord(host.connection).catch(
           () => null,
         );
+        const connection = record?.connection ?? null;
         if (
+          record === null ||
           connection === null ||
           connection.account !== context.account ||
           connection.region !== bitwarden.region
@@ -634,8 +705,8 @@ export async function invitePersonalBitwarden(
             ? ("set" as const)
             : ("invited" as const);
         await writeConnection(host.connection, {
-          ...connection,
-          invitee: email,
+          connection: { ...connection, invitee: email },
+          pilotEnded: record.pilotEnded,
         });
         host.journal?.({ operation: "members", outcome: "invitee-set" });
         return "set" as const;
@@ -659,7 +730,10 @@ export type DisconnectAnswer =
  * organization stays in Bitwarden and its record here, so connecting the
  * same account again finds its vault; nothing is deleted in Bitwarden. A
  * connection that cannot be read is removed as well, without touching any
- * account.
+ * account. Where the connection ended a 0197 pilot, or cannot be read,
+ * "pilot ended" stays in its place (F53's addendum of 2026-12-03):
+ * the Environment then waits for its person's Bitwarden and never goes
+ * back to the pilot, also when a damaged record is what was removed.
  */
 export async function disconnectPersonalBitwarden(
   host: VaultHost,
@@ -677,8 +751,11 @@ export async function disconnectPersonalBitwarden(
   const busy = (): DisconnectAnswer =>
     Object.freeze({ kind: "vault-connection-refused", reason: "busy" });
   return underConnectionLock(host, busy, async () => {
-    const connection = await readConnection(host.connection).catch(() => null);
-    if (connection !== null) {
+    const record = await readConnectionRecord(host.connection).catch(
+      () => "unreadable" as const,
+    );
+    const connection = record === "unreadable" ? null : record?.connection;
+    if (connection !== null && connection !== undefined) {
       const web = bitwardenRegions[connection.region].web;
       const paths = vaultPaths(
         host.directory(new URL(web).hostname, connection.account),
@@ -698,8 +775,15 @@ export async function disconnectPersonalBitwarden(
       );
       if (!forgotten) return busy();
     }
-    await rm(connectionFile(host.connection), { force: true });
-    await syncDirectory(host.connection).catch(() => undefined);
+    if (record === "unreadable" || record?.pilotEnded === true)
+      await writeConnection(host.connection, {
+        connection: null,
+        pilotEnded: true,
+      });
+    else {
+      await rm(connectionFile(host.connection), { force: true });
+      await syncDirectory(host.connection).catch(() => undefined);
+    }
     host.journal?.({ operation: "disconnect", outcome: "disconnected" });
     return Object.freeze({ kind: "vault-disconnected" });
   });
