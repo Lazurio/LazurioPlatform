@@ -1073,10 +1073,10 @@ app's API path only from Executor's own curated specs.
 Since 2026-12-05 (decision 0162's amendment, F42's addendum of that day) a curated
 entry may set how its server signs in where the probe cannot tell (`auth` in
 `scripts/integrations-apps.ts`, checked by hand and dated in a comment):
-`harness` for Figma and Dropbox, whose providers admit only the MCP clients of
-their own catalog (Executor's registration gets 403; Claude Code's and Codex's
-succeed), and `needs-app` for WordPress.com, which refuses every dynamic
-registration. A `harness` app has no direct path: its card offers Composio where
+`harness` for Figma, whose provider admits only the MCP clients of its own
+catalog (Executor's registration gets 403; Claude Code's and Codex's succeed),
+and `needs-app` for Dropbox (403 `registration_not_supported`; Composio reads and
+writes its files) and WordPress.com, which refuses every dynamic registration. A `harness` app has no direct path: its card offers Composio where
 it is allowed and says that the person's agent connects writing in Claude Code or
 Codex, and where Composio is not allowed it says that the agent connects the app,
 beside the step that asks for Composio; `lazurio integrations list --json` gives it a `harness` field with the

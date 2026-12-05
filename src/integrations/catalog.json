@@ -561,7 +561,7 @@
         "integration": "dropbox",
         "kind": "mcp",
         "endpoint": "https://mcp.dropbox.com/chatgpt_app_mcp",
-        "auth": "harness",
+        "auth": "needs-app",
         "verified": "2026-12-05"
       },
       "icon": {

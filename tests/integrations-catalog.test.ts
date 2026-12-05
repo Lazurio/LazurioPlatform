@@ -221,7 +221,7 @@ test("the build merges both catalogs, the probe decides the direct paths, and th
   expect(changed.apps.filter((app) => app.direct?.kind === "mcp")).toEqual([]);
 });
 
-test("a sign-in checked by hand replaces the probe's answer where the endpoint answers, and Figma, Dropbox and WordPress.com ship so (#1092)", async () => {
+test("a sign-in checked by hand replaces the probe's answer where the endpoint answers, and Figma ships as `harness`, Dropbox and WordPress.com as `needs-app` (#1092)", async () => {
   const notion = curated.find((app) => app.id === "notion");
   if (notion === undefined) throw new Error("fixture");
   const build = (probe: "dcr" | "unreachable") => {
@@ -252,9 +252,15 @@ test("a sign-in checked by hand replaces the probe's answer where the endpoint a
     integrationsCatalog.apps.find((app) => app.id === id)?.direct?.auth;
   expect([auth("figma"), auth("dropbox"), auth("wordpress_com")]).toEqual([
     "harness",
-    "harness",
+    "needs-app",
     "needs-app",
   ]);
+  // Figma is the only app only a harness connects.
+  expect(
+    integrationsCatalog.apps
+      .filter((app) => app.direct?.auth === "harness")
+      .map((app) => app.id),
+  ).toEqual(["figma"]);
 });
 
 test("an entry the catalogs no longer back fails the build instead of shipping", async () => {

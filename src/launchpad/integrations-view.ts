@@ -434,7 +434,11 @@ function knownCardView(
     options.composioOff === true
   )
     return {
-      line: copy.integrationsComposioOff,
+      // An app only a harness connects says that first: Composio would
+      // only read it (F42's addendum of 2026-12-05).
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsComposioOff,
       connected: false,
       pathLabel: null,
       action: {

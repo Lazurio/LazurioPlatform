@@ -1539,7 +1539,7 @@ test("the card of an app only an agent's harness connects says that the agent co
       options(cs),
     ),
   ).toEqual({
-    line: "Tady čtení. Zápis připojí váš agent v Claude Code či Codexu.",
+    line: "Zápis připojí agent v Claude Code či Codexu, tady to neuvidíte.",
     connected: false,
     pathLabel: null,
     action: { kind: "connect", label: "Připojit", path: "composio" },
@@ -1551,7 +1551,7 @@ test("the card of an app only an agent's harness connects says that the agent co
       figma,
       options(en),
     ).line,
-  ).toBe("Your agent connects it in Claude Code or Codex.");
+  ).toBe("Your agent connects it in Claude Code or Codex; not shown here.");
   // Composio not allowed: the card still says that the agent connects it,
   // and its action still asks for Composio (#1443).
   for (const [admin, kind] of [
@@ -1572,9 +1572,21 @@ test("the card of an app only an agent's harness connects says that the agent co
         options(cs, admin),
       ),
     ).toMatchObject({
-      line: "Připojí ji váš agent v Claude Code nebo Codexu.",
+      line: "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
       action: { kind },
     });
+  // Composio signed in but off for agents: the agent's way first, the
+  // action still opens Composio's switch (#1443).
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: true }, harness }),
+      figma,
+      { ...options(cs), composioOff: true },
+    ),
+  ).toMatchObject({
+    line: "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
+    action: { kind: "open-tools", tool: "composio" },
+  });
   // Without the field the card says its sentence, as before.
   expect(
     cardView(

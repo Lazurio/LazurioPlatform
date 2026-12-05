@@ -28,7 +28,7 @@ export type CuratedApp = Readonly<{
   companyApp?: "google" | "microsoft";
   /** How the MCP server signs in where the probe cannot tell, checked by
    * hand and dated in the comment at the entry: `harness` where the provider
-   * admits only the MCP clients of its own catalog (it refuses Executor's
+   * admits only the MCP clients of its own catalog (Figma) (it refuses Executor's
    * registration, and an agent's harness connects it), `needs-app` where it
    * registers no client dynamically although it advertises it. It replaces
    * the probe's answer (decision 0162's amendment of 2026-12-05). */
@@ -309,8 +309,8 @@ export const curatedApps: readonly CuratedApp[] = [
     },
     category: "docs",
     executor: mcp("dropbox"),
-    // Dropbox answers 403 registration_not_supported ("Only pre-registered MCP trusted partners") to Executor; Claude Code and Codex register (2026-12-05).
-    auth: "harness",
+    // Dropbox answers 403 registration_not_supported ("Only pre-registered MCP trusted partners") to Executor (2026-12-05). Its MCP server is made for ChatGPT, and Composio reads and writes its files, so no harness exception: it needs a registered app.
+    auth: "needs-app",
     icon: "dropbox",
   },
   {

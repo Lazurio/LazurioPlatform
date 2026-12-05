@@ -21,7 +21,7 @@ export type AppTool = (typeof appTools)[number];
  * three need an app registered by the company first: Google's or
  * Microsoft's company app, which an Admin sets up in the Dashboard, or the
  * app's own (`needs-app`, e.g. Slack). `harness`: the provider admits only
- * the MCP clients of its own catalog (Figma, Dropbox), so Executor cannot
+ * the MCP clients of its own catalog (Figma), so Executor cannot
  * connect it at all; an agent connects it in its own harness (Claude Code,
  * Codex) on the person's request, and Lazurio offers no direct path for it
  * (decision 0162's amendment of 2026-12-05, F42's addendum of that day). */
@@ -42,8 +42,7 @@ export type Path = "direct" | "composio";
 /** What the path rule reads of a catalog app. */
 export type PathApp = Readonly<{
   id: string;
-  /** `endpoint`: the official MCP server's, where the catalog has one. */
-  direct?: Readonly<{ auth: DirectAuth; endpoint?: string }>;
+  direct?: Readonly<{ auth: DirectAuth }>;
   /** Composio has the app (its toolkit). */
   composio: boolean;
   tool?: AppTool;

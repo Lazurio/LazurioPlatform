@@ -322,7 +322,7 @@ test("without Executor in the Environment nothing is direct, and an app goes the
 test("an app only an agent's harness connects has no direct path: Composio where allowed, else nothing here (#1092)", () => {
   const figma: PathApp = {
     id: "figma",
-    direct: { auth: "harness", endpoint: "https://mcp.figma.example/mcp" },
+    direct: { auth: "harness" },
     composio: true,
   };
   const only: PathApp = { ...figma, composio: false };
@@ -353,13 +353,15 @@ test("an app only an agent's harness connects has no direct path: Composio where
   }
 });
 
-test("the shipped Figma and Dropbox, Composio not allowed: what Composio needs, never a direct path (#1443)", () => {
-  for (const id of ["figma", "dropbox"]) {
+test("the shipped Figma, Composio not allowed: what Composio needs, never a direct path (#1443)", () => {
+  for (const id of ["figma"]) {
     const entry = integrationsCatalog.apps.find((app) => app.id === id);
     if (entry === undefined) throw new Error(id);
     const app: PathApp = {
       id,
-      ...(entry.direct === undefined ? {} : { direct: entry.direct }),
+      ...(entry.direct === undefined
+        ? {}
+        : { direct: { auth: entry.direct.auth } }),
       composio: entry.composio !== undefined,
     };
     expect(isHarnessOnly(app)).toBe(true);
