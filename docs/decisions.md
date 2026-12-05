@@ -14520,8 +14520,9 @@ in force once the Owner agrees in the pull request.
    client's name and adds nothing else this way: every other custom MCP server still goes to Executor
    only. The sign-in holds for that harness and profile on that Environment, new threads see it and
    running ones do not, and bots outside Claude Code and Codex do not have it, which is the price of
-   the exception against "every agent and bot gets all of them". Removing the entry, ending the
-   sign-in and revoking the access at the provider are three steps. Writing stays no consent to
+   the exception against "every agent and bot gets all of them". Removal is three steps in this
+   order: ending the sign-in while the entry exists (without it the harness cannot), removing the
+   entry, and revoking the access at the provider, which the person does. Writing stays no consent to
    Publication.
 5. **Not decided here.** Projecting MCP servers into every harness (one list, one adapter per
    provider) is not taken: the provider signs each client in separately, so it saves no sign-in and
