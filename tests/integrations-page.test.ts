@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { integrationsCatalog } from "../src/integrations/catalog";
+import { providerRefusalOf } from "../src/integrations/connect";
 import { microsoft365Card } from "../src/integrations/microsoft365-card";
 import type {
   IntegrationAccount,
@@ -22,6 +23,7 @@ import {
   normalize,
   noticeIcon,
   parseIntegrations,
+  providerAnswer,
   type Removals,
   refusalNote,
   removalKey,
@@ -1524,4 +1526,50 @@ test("Czech notices about an app hold for any app's name: no adjective that take
   // An account's row says its state once; its button says what to do.
   expect(cs.integrationsAccountExpired).toBe("Přihlášení vypršelo");
   expect(en.integrationsAccountFailed).toBe("The connection failed");
+});
+
+test("a provider's refusal to register Lazurio's client names the app, says retrying will not help and gives the provider's answer (#1092)", () => {
+  // Executor 1.6.11's words, as it answered for Figma, Dropbox and a
+  // provider that refused with invalid_request (2026-12-05).
+  expect(
+    providerRefusalOf({
+      _tag: "OAuthRegisterDynamicError",
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+    }),
+  ).toEqual({ status: 403 });
+  expect(
+    providerRefusalOf({
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.",
+    }),
+  ).toEqual({ error: "registration_not_supported" });
+  expect(
+    providerRefusalOf({
+      message:
+        "Automatic OAuth setup failed: this server only approves loopback redirect URLs",
+    }),
+  ).toEqual({});
+  expect(providerRefusalOf(null)).toEqual({});
+
+  expect(providerAnswer({ status: 403 })).toBe("HTTP 403");
+  expect(providerAnswer({ status: 400, error: "invalid_request" })).toBe(
+    "HTTP 400, invalid_request",
+  );
+  // Nothing that is not a status or an OAuth error code is ever shown.
+  expect(providerAnswer({ status: 42, error: "<b>x</b>" })).toBeNull();
+  expect(providerAnswer("403")).toBeNull();
+
+  const figma = refusalNote("registration-refused", null, cs, false, {
+    app: "figma",
+    provider: { status: 403 },
+  });
+  expect(figma.tone).toBe("danger");
+  expect(figma.text).toBe(
+    "Přihlašovací služba aplikace figma odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace figma připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu. Služba odpověděla: HTTP 403.",
+  );
+  expect(figma.text).not.toContain(cs.integrationsConnectFailed);
+  expect(refusalNote("registration-refused", null, en).text).toBe(
+    en.integrationsRegistrationRefusedApp,
+  );
 });

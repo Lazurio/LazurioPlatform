@@ -442,6 +442,14 @@ test("what the page says after a save, and answers it does not take", () => {
   expect(customRefusal("registration-refused", cs)).toBe(
     "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
   );
+  // The provider's answer follows, where Executor said it (#1092).
+  expect(
+    customRefusal("registration-refused", en, "add", {
+      error: "registration_not_supported",
+    }),
+  ).toBe(
+    `${en.integrationsMcpRegistrationRefused} The service answered: registration_not_supported.`,
+  );
   expect(customRefusal("something-else", en)).toBe(
     "The MCP server could not be saved.",
   );

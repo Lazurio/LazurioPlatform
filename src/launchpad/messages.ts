@@ -2267,6 +2267,11 @@ const en = {
   integrationsReturnUnknown:
     "This sign-in is no longer valid. Start connecting again in Lazurio.",
   integrationsConnectFailed: "The connection could not be started.",
+  integrationsRegistrationRefused:
+    "The sign-in service of {app} refused to register Lazurio as a client, so {app} cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsRegistrationRefusedApp:
+    "The sign-in service of this app refused to register Lazurio as a client, so it cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsProviderAnswer: "The service answered: {answer}.",
   integrationsIntegrationConflict:
     "Executor holds another server under this app's name. You find it in Custom: remove it there and connect the app again.",
   integrationsStillFailing:
@@ -4687,6 +4692,11 @@ const cs: Record<MessageKey, string> = {
   integrationsReturnUnknown:
     "Toto přihlášení už neplatí. Spusťte připojení znovu v Lazuriu.",
   integrationsConnectFailed: "Připojení se nepodařilo spustit.",
+  integrationsRegistrationRefused:
+    "Přihlašovací služba aplikace {app} odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace {app} připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsRegistrationRefusedApp:
+    "Přihlašovací služba této aplikace odmítla zaregistrovat Lazurio jako klienta. Přímo se proto připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsProviderAnswer: "Služba odpověděla: {answer}.",
   integrationsIntegrationConflict:
     "V Executoru je pod jménem této aplikace jiný server. Najdete ho ve Vlastní: odeberte ho tam a aplikaci připojte znovu.",
   integrationsStillFailing:
