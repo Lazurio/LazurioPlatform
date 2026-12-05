@@ -35,7 +35,17 @@ export async function runProcessGuard() {
     // This process is still alive and is the group leader: its own PID cannot
     // be recycled underneath this signal. Never signal a stored foreign group.
     process.kill(-process.pid, "SIGTERM");
+    const killAt = performance.now() + graceMs;
     setTimeout(() => process.kill(-process.pid, "SIGKILL"), graceMs);
+    // The guard catches its own SIGTERM, so it would otherwise wait the whole
+    // grace even when everything it guards has already ended. A group with no
+    // member but the guard has nothing left to kill: the guard ends at once.
+    void (async () => {
+      while (performance.now() < killAt) {
+        await Bun.sleep(25);
+        if ((await othersInGroup()) === false) process.exit(0);
+      }
+    })();
   }
   process.on("SIGTERM", () => stop());
   process.on("SIGINT", () => stop());
@@ -98,5 +108,35 @@ export async function runProcessGuard() {
   } finally {
     // Owner death closes the pipe. A guard never silently outlives that owner.
     stop();
+  }
+}
+
+// Whether a process other than the guard (and this read's own `ps`) is in the
+// guard's process group. Unknown is `null`: the guard then waits the grace.
+async function othersInGroup(): Promise<boolean | null> {
+  try {
+    const ps = Bun.spawn(["/bin/ps", "-A", "-o", "pid=,pgid="], {
+      env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const timer = setTimeout(() => ps.kill("SIGKILL"), 1000);
+    const [listing, code] = await Promise.all([
+      new Response(ps.stdout).text(),
+      ps.exited,
+    ]);
+    clearTimeout(timer);
+    if (code !== 0) return null;
+    for (const line of listing.split("\n")) {
+      const fields = line.trim().split(/\s+/);
+      if (fields.length !== 2) continue;
+      const [pid, pgid] = fields.map(Number);
+      if (pgid === process.pid && pid !== process.pid && pid !== ps.pid)
+        return true;
+    }
+    return false;
+  } catch {
+    return null;
   }
 }
