@@ -345,6 +345,32 @@ test.skipIf(!posix)(
         status: 400,
         error: "invalid_grant",
       });
+      // The cloud's refusal of a client without a version (bitwarden/server
+      // `ClientVersionValidator`): Lazurio's, said as its own reason.
+      s.cloud.flags.tokenRefusal = {
+        status: 400,
+        body: {
+          error: "version_header_missing",
+          error_description: refusalWords,
+          ErrorModel: { Message: refusalWords },
+        },
+      };
+      const outdated = await connect(form);
+      s.cloud.flags.tokenRefusal = null;
+      expect([outdated.status, outdated.body]).toEqual([
+        409,
+        {
+          kind: "blocked",
+          reason: "client-version",
+          cause: {
+            stage: "token",
+            region: "eu",
+            status: 400,
+            error: "other",
+            sign: "client-version",
+          },
+        },
+      ]);
 
       // Connected: the setup creates the vault.
       const connected = await connect(form);

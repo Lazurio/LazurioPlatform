@@ -976,7 +976,7 @@ describe("the Bitwarden cloud", () => {
   // request carries no client version (bitwarden/server
   // `ClientVersionValidator`, `version_header_missing`); every request says
   // the version of the bw this Platform pins.
-  test("every request to a vault says the pinned bw's version as its client version", async () => {
+  test("every request to a vault carries the official CLI's client headers with the pinned bw's version", async () => {
     const seen: Record<string, string>[] = [];
     const fetch = async (_url: string, init: RequestInit) => {
       seen.push({ ...(init.headers as Record<string, string>) });
@@ -998,10 +998,20 @@ describe("the Bitwarden cloud", () => {
         token: "token",
       },
     );
-    expect(seen.map((headers) => headers["Bitwarden-Client-Version"])).toEqual([
-      bitwardenPin.version,
-      bitwardenPin.version,
-    ]);
+    // As the official CLI sends them (bitwarden/clients cli-v2026.7.0,
+    // `ApiService.fetch` and `postIdentityToken`), with the pinned bw's
+    // version and the device type the token request's form names.
+    for (const headers of seen)
+      expect({
+        name: headers["Bitwarden-Client-Name"],
+        version: headers["Bitwarden-Client-Version"],
+        device: headers["Device-Type"],
+      }).toEqual({
+        name: "cli",
+        version: bitwardenPin.version,
+        device: String(vr.DEVICE_TYPE_SDK),
+      });
+    expect(seen).toHaveLength(2);
     expect(bitwardenPin.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 

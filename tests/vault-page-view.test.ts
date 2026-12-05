@@ -1127,16 +1127,24 @@ test("an organization's key and the cloud's refusal by its answer say what to do
       "Bitwarden přihlášení tohoto účtu odmítl (HTTP 400). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
       "Bitwarden refused to sign this account in (HTTP 400). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
     ],
-    [
-      { error: "other", sign: "client-version" },
-      "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje (HTTP 400). Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
-      "Bitwarden accepted the API key but not the version Lazurio connects with (HTTP 400). Your account is not the problem; please report it as a Lazurio bug.",
-    ],
   ] as const)
     expect([
       connectionRefusalText("account-refused", cs, cause(fields)),
       connectionRefusalText("account-refused", en, cause(fields)),
     ]).toEqual([czech, english]);
+  // The cloud's refusal of Lazurio's client version: a reason of its own,
+  // Lazurio's bug, never the account's.
+  for (const withCause of [
+    null,
+    cause({ error: "other", sign: "client-version" }),
+  ])
+    expect([
+      connectionRefusalText("client-version", cs, withCause),
+      connectionRefusalText("client-version", en, withCause),
+    ]).toEqual([
+      "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
+      "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem; please report it as a Lazurio bug.",
+    ]);
   // A cause that is not one: the words without an answer, nothing of it.
   for (const broken of [
     null,

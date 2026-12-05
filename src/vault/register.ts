@@ -575,12 +575,21 @@ export async function vaultRequest(
   if (url === null) throw new VaultwardenError("unexpected");
   const headers: Record<string, string> = {
     Accept: "application/json",
-    // The Bitwarden cloud's Identity refuses a token request without a
-    // client version once the API key is accepted (`version_header_missing`,
-    // bitwarden/server's `ClientVersionValidator` since 2026-02): the
-    // version of the bw this Platform pins, whose requests the core's own
-    // stand beside. Vaultwarden ignores it.
+    // The client headers the official Bitwarden CLI sends with every request,
+    // the token request included (bitwarden/clients cli-v2026.7.0,
+    // 82186c3d92c0da14aa86c848b781d949a8a6202a,
+    // `libs/common/src/services/api.service.ts`: `applyPlatformHeaders` in
+    // `fetch`, and `Device-Type` in `postIdentityToken` and the API's
+    // requests). The Bitwarden cloud's Identity refuses a token request
+    // without a client version once the API key is accepted
+    // (`version_header_missing`, bitwarden/server's `ClientVersionValidator`
+    // since 2026-02). The name and the version are those of the bw this
+    // Platform pins, whose requests the core's own stand beside; the device
+    // type is the one the token request's form names (`DEVICE_TYPE_SDK`).
+    // Vaultwarden ignores them.
+    "Bitwarden-Client-Name": "cli",
     "Bitwarden-Client-Version": bitwardenPin.version,
+    "Device-Type": String(DEVICE_TYPE_SDK),
   };
   let body: string | undefined;
   if (options.json !== undefined) {

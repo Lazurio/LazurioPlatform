@@ -924,11 +924,13 @@ it is the second wave (`unsupported`, `workstation`).
   limit `rate-limited`, no answer or a 5xx `unreachable`, and the other region is never
   tried in its place), and records the region that accepted it (never the
   password grant: API-key sign-ins are exempt from new-device verification). Every
-  request says the pinned bw's version as `Bitwarden-Client-Version`, without which
-  the cloud refuses an accepted key (`version_header_missing`). An organization's API
+  request carries the official CLI's client headers (`Bitwarden-Client-Name: cli`,
+  `Bitwarden-Client-Version` the pinned bw's version, `Device-Type` 21); without a
+  version the cloud refuses an accepted key (`version_header_missing`, reason
+  `client-version`, Lazurio's bug, never the account's). An organization's API
   key (`organization.<id>`) is refused before any request (`client-id-organization`).
   A refusal of the cloud, or no answer, carries `cause` ([F53's addendum of
-  2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-says-its-client-version),
+  2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-sends-the-clis-client-headers),
   #959): `stage` (`token`, `profile`, `unlock`), `region`, the HTTP `status` and, of the
   sign-in, `error` from an allow-list of OAuth errors (otherwise `other`) and `sign`
   `client-version`, never the answer's words; the page says what to do by it. It reads

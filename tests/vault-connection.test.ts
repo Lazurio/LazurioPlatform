@@ -963,10 +963,10 @@ test.skipIf(!posix)(
       ]);
       // A sign-in without a client version: the cloud accepts the key and
       // refuses the client (bitwarden/server `ClientVersionValidator`), a
-      // sign apart from the account's own refusals. This Platform sends the
+      // reason of its own, never `account-refused`. This Platform sends the
       // version of the bw it pins, so the same key connects.
       expect(await answer(via({}, true))).toEqual([
-        refusal("account-refused", {
+        refusal("client-version", {
           region: "eu",
           status: 400,
           error: "other",
@@ -979,7 +979,7 @@ test.skipIf(!posix)(
       expect(w.journal.at(-1)).toEqual({
         operation: "connect",
         outcome: "refused",
-        reason: "account-refused",
+        reason: "client-version",
         stage: "token",
         region: "eu",
         status: 400,

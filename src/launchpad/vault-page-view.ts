@@ -897,10 +897,10 @@ export function connectionAnswerText(cause: unknown): Readonly<{
  * says what to do, and for a wrong master password a second one that names
  * both values to paste again, since the form empties the secret ones as
  * they are sent. An organization's key and a refusal whose answer is known
- * (`cause`, #959) say what Bitwarden answered and what to do by it: a
- * client version it refuses is Lazurio's, never the account's; any other
- * refusal names the status and the error and sends the person to the
- * agents' account in Bitwarden. Null for none. */
+ * (`cause`, #959) say what Bitwarden answered and what to do by it: any
+ * refusal of the account names the status and the error and sends the
+ * person to the agents' account in Bitwarden; a client version it refuses
+ * (`client-version`) is Lazurio's, never the account's. Null for none. */
 export function connectionRefusalText(
   reason: unknown,
   copy: Copy,
@@ -919,14 +919,12 @@ export function connectionRefusalText(
       return copy.vaultConnectInvalidCredentials;
     case "account-refused": {
       const known = connectionAnswerText(cause);
-      if (known === null) return copy.vaultConnectAccountRefused;
-      return fill(
-        known.sign === "client-version"
-          ? copy.vaultConnectClientVersion
-          : copy.vaultConnectAccountRefusedAnswer,
-        { answer: known.answer },
-      );
+      return known === null
+        ? copy.vaultConnectAccountRefused
+        : fill(copy.vaultConnectAccountRefusedAnswer, { answer: known.answer });
     }
+    case "client-version":
+      return copy.vaultConnectClientVersion;
     case "wrong-password":
       return copy.vaultConnectWrongPassword;
     case "owns-organization":

@@ -19577,7 +19577,7 @@ unchanged; Team, work, Automated and unmarked pilots refused), `tests/vault-host
 connection, damaged records never the pilot, a Team's pilot unchanged),
 `tests/launchpad-vault-connect.test.ts` over HTTP and `tests/vault-page-view.test.ts`.
 
-### F53 addendum of 2026-12-05: a refused Bitwarden sign-in says why, and the core says its client version
+### F53 addendum of 2026-12-05: a refused Bitwarden sign-in says why, and the core sends the CLI's client headers
 
 **A repair of Lazurio/LazurioPlatform#959; amends point 2 of the [amendment of
 2026-10-16 (2)](#f53-amendment-of-2026-10-16-2-a-personal-environments-own-bitwarden-shown-not-explained)
@@ -19594,10 +19594,18 @@ answer, so the cause could not be told.
    with HTTP 400 `version_header_missing`, and only after the API key and its secret are
    accepted (`CustomTokenRequestValidator` → `BaseRequestValidator`; Duende answers
    `invalid_client` before it), so a placeholder key never shows it. The core sent only
-   `Accept`. Every request to a vault (`vaultRequest`, `src/vault/register.ts`) now says
-   the version of the bw this Platform pins (`src/vault/pin.ts`); Vaultwarden ignores
-   it. This is the likely cause of #959, read from the source and reproduced against the
-   fake cloud, not yet confirmed against the real cloud with a real account.
+   `Accept`. Every request to a vault (`vaultRequest`, `src/vault/register.ts`) now
+   carries the client headers the official Bitwarden CLI sends with every request, the
+   token request included (bitwarden/clients `cli-v2026.7.0`,
+   `82186c3d92c0da14aa86c848b781d949a8a6202a`, `libs/common/src/services/api.service.ts`:
+   `applyPlatformHeaders` in `fetch`, `Device-Type` in `postIdentityToken`):
+   `Bitwarden-Client-Name: cli`, `Bitwarden-Client-Version` the version of the bw this
+   Platform pins (`src/vault/pin.ts`), and `Device-Type` the SDK type the token
+   request's form already names (21), not the CLI's own (23 to 25), so the account's
+   device stays the one it was. Vaultwarden ignores them. This is the likely cause of
+   #959, documented in the server's source and reproduced against the fake cloud, not
+   yet confirmed by a real connection; the person who reported it confirms it once
+   released.
 2. **The cause, sanitized.** A connection the cloud refuses, or where it does not
    answer, carries `cause` in the answer of `POST /api/vault/connect` and the same
    fields in the journal line: `stage` (`token`, `profile` or `unlock`), `region`, the
@@ -19605,7 +19613,8 @@ answer, so the cause could not be told.
    reduced to an allow-list (`invalid_client`, `invalid_grant`, `invalid_request`,
    `invalid_scope`, `unauthorized_client`, `access_denied`, otherwise `other`), and
    `sign` `client-version` for the cloud's `version_header_missing` and
-   `invalid_client_version` (`src/vault/token-answer.ts`). Never the request, a value,
+   `invalid_client_version` (`src/vault/token-answer.ts`). Such a refusal of the client
+   is its own reason, `client-version`, never `account-refused`. Never the request, a value,
    a token, the answer's text or `error_description`, an address or an account's ID.
    Refusals this Environment concludes from an answer it read (`owns-organization`,
    `wrong-password`, `unsupported-keys`, `unsupported-kdf`, a profile that does not name
@@ -19615,12 +19624,12 @@ answer, so the cause could not be told.
    account: it is refused before the cloud is asked, `client-id-organization`, „Toto je
    klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení →
    Zabezpečení → Klíče → Zobrazit klíč API." `account-refused` with a known answer says
-   it: a refused client version „Bitwarden klíč API přijal, ale nepřijal verzi, se kterou
-   se Lazurio připojuje (HTTP 400). Chyba není ve vašem účtu, nahlaste ji prosím jako
-   chybu Lazuria."; any other „Bitwarden přihlášení tohoto účtu odmítl (HTTP 403,
+   it: „Bitwarden přihlášení tohoto účtu odmítl (HTTP 403,
    access_denied). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte,
    že se otevře bez dalších požadavků, a připojte ho znovu." Without a readable cause the
-   words stay those of point 2 above.
+   words stay those of point 2 above. `client-version` says „Bitwarden klíč API přijal,
+   ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu,
+   nahlaste ji prosím jako chybu Lazuria."
 
 **Honest limits.** No other advice is given, because the source documents no other
 cause for an API-key sign-in: bitwarden/server exempts it from two-step login, SSO and
@@ -19629,10 +19638,10 @@ connection through the form is still to be verified once released; until then th
 journal's `status`, `error` and `sign` say what the cloud answered.
 
 Verified by `tests/vault-register.test.ts` (the allow-list, `other`, the sign, nothing
-kept of other requests, the client version on every request),
+kept of other requests, the CLI's client headers on every request),
 `tests/vault-connection.test.ts` (400 `invalid_grant` and `invalid_scope`, 401, 403 with
 and without an OAuth error, 429, 5xx, a US refusal after the EU's `invalid_client`, a
-sign-in without a client version, the organization key before any request; neither the
+sign-in without a client version as `client-version`, the organization key before any request; neither the
 answers nor the journal carry a value or the cloud's words), over HTTP
 `tests/launchpad-vault-connect.test.ts` and `tests/vault-page-view.test.ts` (the words
 in both languages, a malformed cause showing nothing of itself).
