@@ -73,3 +73,7 @@ After #556's END, at 18:45Z, every kit line of the tag that calls `lazurio` ran 
 ## The Brain transfer test
 
 TRANSFER_SECTION
+
+## Sign-in after the round
+
+After the stage, the Owner test account signed in from zero (GitHub and the login server), opened its Personal Environment, its Work Environment and the server's Services Environment with HTTP 200, and signed out: 7/7 required and 4/4 optional steps, 19:41:40–19:42:10Z.
