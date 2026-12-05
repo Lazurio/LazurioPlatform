@@ -932,6 +932,10 @@ const en = {
     "The app was not started: its data ({file}) could not be downloaded, because GitHub did not answer or another download is running. Start it again in a moment.",
   moduleReasonDataMountCloneFailed:
     "The app was not started: its data ({file}) could not be downloaded. The data repository may be empty or lack its branch; Lazurio does not create it. Ask an Organization Admin to check the data repository.",
+  // A personal module's data come only from the holder's own private
+  // repository (root decisions 0091 and 0261).
+  moduleReasonDataMountForeign:
+    "The app was not started: its data ({file}) are declared in a repository that is not your own private one, so Lazurio did not download them. Ask an agent in Chat to point the module at your own private data repository.",
   moduleReasonRuntimeSecretUnavailable:
     "The app was not started: it needs secrets that {this}'s vault did not give it. {secrets}. Values are never shown; add or fix the item named exactly like the secret in {this}'s vault and start again.",
   moduleSecretsNotProvided:
@@ -3477,6 +3481,8 @@ const cs: Record<MessageKey, string> = {
     "Aplikace nebyla spuštěna: její data ({file}) se nepodařilo stáhnout, protože GitHub neodpověděl nebo právě běží jiné stahování. Spusťte ji za chvíli znovu.",
   moduleReasonDataMountCloneFailed:
     "Aplikace nebyla spuštěna: její data ({file}) se nepodařilo stáhnout. Repozitář dat je možná prázdný nebo nemá svou větev; Lazurio ho nezakládá. Požádejte Admina Organizace, ať repozitář dat zkontroluje.",
+  moduleReasonDataMountForeign:
+    "Aplikace nebyla spuštěna: její data ({file}) jsou uvedená v repozitáři, který není váš vlastní soukromý, proto je Lazurio nestáhlo. Požádejte agenta v Chatu, ať modul nasměruje na váš vlastní soukromý repozitář dat.",
   moduleReasonRuntimeSecretUnavailable:
     "Aplikace nebyla spuštěna: potřebuje tajné údaje, které jí trezor {tohoto} nedal. {secrets}. Hodnoty se nikdy nezobrazují; v trezoru {tohoto} přidejte nebo opravte položku pojmenovanou přesně jako ten údaj a spusťte ji znovu.",
   moduleSecretsNotProvided:

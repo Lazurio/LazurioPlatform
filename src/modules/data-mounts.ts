@@ -25,6 +25,15 @@ import { RequiredSlotRefused } from "./sibling-origins";
 // stays untouched (`data-mount-occupied`), GitHub or the lock not answering
 // now, retried at the next start (`data-mount-unavailable`), or a clone that
 // failed (`data-mount-clone-failed`).
+//
+// A Personalspace module provides its data by the same rule (root decision
+// 0261: one module concept, a fix reaches both). Its manifest is the
+// Personalspace's `modules.manifest.json`, and a Personalspace without one
+// declares no data mount, as before it had any. What only the Personalspace
+// adds is custody (root decision 0091): a data repository it clones must be
+// the holder's own, private one; any other is refused before anything is
+// cloned (`data-mount-foreign`). A checkout already there is used as it is,
+// as in an Organization.
 
 const present = (path: string) =>
   lstat(path).then(
@@ -40,17 +49,26 @@ export type DataMountHost = Readonly<{
   lockDirectory: string;
 }>;
 
-/** The data mounts the Organization manifest declares directly below a
- * module, as `dataMountOf` reads them: what its app reads beside its own
- * checkout (also the inputs of a static app's build, decision F58). */
+/** The data mounts the manifest of the module's space declares directly
+ * below a module, as `dataMountOf` reads them: what its app reads beside its
+ * own checkout (also the inputs of a static app's build, decision F58). The
+ * space is an Organization root, or a Personalspace (`personalspace`), whose
+ * missing manifest declares none. */
 export async function moduleDataMounts(
   organizationDirectory: string,
   moduleDirectory: string,
+  personalspace = false,
 ) {
   const module = relative(organizationDirectory, moduleDirectory)
     .split(sep)
     .join("/");
   const documents = await readOrganizationDocuments(organizationDirectory);
+  if (
+    personalspace &&
+    documents.kind === "documents-observed" &&
+    documents.modules.kind === "missing"
+  )
+    return [];
   if (
     documents.kind !== "documents-observed" ||
     documents.modules.kind !== "present"
@@ -71,10 +89,14 @@ export async function provideDataMounts(input: {
   /** Whether this is a public Environment, where GitHub is not asked and a
    * clone is anonymous; read only when a data mount is to be cloned. */
   anonymous: () => Promise<boolean>;
+  /** For a Personalspace module: the GitHub login of the Personalspace's
+   * holder, whose own private repository each cloned data mount must be. */
+  owner?: string;
 }): Promise<void> {
   const mounts = await moduleDataMounts(
     input.organizationDirectory,
     input.moduleDirectory,
+    input.owner !== undefined,
   );
   // Asked only when a mount is to be cloned.
   let anonymous: boolean | undefined;
@@ -97,6 +119,14 @@ export async function provideDataMounts(input: {
       throw new RequiredSlotRefused("data-mount-clone-failed", mount.path);
     }
     anonymous ??= await input.anonymous();
+    if (input.owner !== undefined)
+      await ownPrivateRepository(
+        input.host.github,
+        mount.repository,
+        mount.path,
+        input.owner,
+        anonymous,
+      );
     const outcome = await provideRepository({
       root: input.organizationDirectory,
       path: mount.path,
@@ -122,4 +152,28 @@ export async function provideDataMounts(input: {
         throw new RequiredSlotRefused("data-mount-clone-failed", mount.path);
     }
   }
+}
+
+/** A Personalspace's data repository is cloned only when GitHub says it is
+ * the holder's own and private (root decision 0091); never anonymously. A
+ * repository this identity cannot read, or GitHub not answering, is left to
+ * the clone's own refusal, as in an Organization. */
+async function ownPrivateRepository(
+  github: ContentGitHub,
+  repository: string,
+  slot: string,
+  owner: string,
+  anonymous: boolean,
+): Promise<void> {
+  if (anonymous) throw new RequiredSlotRefused("data-mount-foreign", slot);
+  const [login, name] = repository.split("/") as [string, string];
+  if (login.toLowerCase() !== owner.toLowerCase())
+    throw new RequiredSlotRefused("data-mount-foreign", slot);
+  const answer = await github.repository(login, name);
+  if (answer.kind !== "observed" || !answer.repository.readable) return;
+  if (
+    answer.repository.owner.login.toLowerCase() !== owner.toLowerCase() ||
+    !answer.repository.private
+  )
+    throw new RequiredSlotRefused("data-mount-foreign", slot);
 }
