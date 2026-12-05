@@ -9,7 +9,8 @@ import {
   keysChange,
   storedOf,
 } from "../integrations/custom-server";
-import { lastingRefusal, withProviderAnswer } from "./integrations-view";
+import { lastingRefusal } from "../integrations/provider-refusal";
+import { withProviderAnswer } from "./integrations-view";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 

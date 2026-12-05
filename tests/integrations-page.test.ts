@@ -7,6 +7,7 @@ import type {
   IntegrationApp,
   IntegrationsOverview,
 } from "../src/integrations/model";
+import { refusalOfAll } from "../src/integrations/provider-refusal";
 import {
   accountView,
   attentionCount,
@@ -1616,4 +1617,19 @@ test("a provider's refusal to register Lazurio's client names the app, says retr
         provider,
       }).text,
     ).toContain("opakování nepomůže");
+});
+
+test("a refusal is lasting only where every address tried was refused for good (#1092)", () => {
+  expect(
+    refusalOfAll([{ status: 503 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ error: "invalid_redirect_uri" }, { status: 503 }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ status: 403 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ error: "invalid_redirect_uri" });
+  // An answer Executor did not word is not known to be lasting.
+  expect(refusalOfAll([{ status: 403 }, {}])).toEqual({});
+  expect(refusalOfAll([])).toEqual({});
 });

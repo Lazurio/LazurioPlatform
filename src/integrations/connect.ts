@@ -53,6 +53,7 @@ import {
   composioToolkitOf,
   shownEndpoint,
 } from "./model";
+import { type ProviderRefusal, refusalOfAll } from "./provider-refusal";
 
 // Connecting and disconnecting an Integrace from the Launchpad (decision
 // F42): the server drives the Environment's Executor or the person's
@@ -346,13 +347,6 @@ function errorTagOf(body: unknown): string | null {
     : null;
 }
 
-/** What the provider's authorization server answered when it refused to
- * register Lazurio's client: its HTTP status, or the OAuth error code of its
- * answer (RFC 7591), whichever Executor's message carries. Never the rest of
- * the message, which may carry the provider's own text or an address
- * (#1092). */
-export type ProviderRefusal = Readonly<{ status?: number; error?: string }>;
-
 /** The provider's refusal in Executor's OAuthRegisterDynamicError (1.6.11):
  * "… endpoint returned status 403 — Forbidden" where the provider answered
  * no OAuth error, "… failed: registration_not_supported — …" where it did.
@@ -597,8 +591,9 @@ export function createConnectSessions(host: () => ConnectHost) {
       typeof probe.registrationEndpoint === "string"
         ? probe.registrationEndpoint
         : null;
-    /** What the provider answered to the last refused registration. */
-    let refusal: ProviderRefusal = {};
+    /** What the provider answered to each refused registration, in the
+     * order of the addresses tried. */
+    const refusals: ProviderRefusal[] = [];
     /** A client registered dynamically for `redirectUri`: its slug, or
      * null where the authorization server refused the registration. */
     const register = async (
@@ -633,7 +628,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       // Executor's OAuthRegisterDynamicError: the server said no, often
       // to an address that is not loopback (RFC 8252).
       if (answer.kind === "answer" && answer.status === 400) {
-        refusal = providerRefusalOf(answer.body);
+        refusals.push(providerRefusalOf(answer.body));
         return null;
       }
       const registered = record(answerOf(answer, 200));
@@ -670,7 +665,7 @@ export function createConnectSessions(host: () => ConnectHost) {
         throw new ConnectBlocked("registration-refused", {
           status: 400,
           tag: "OAuthRegisterDynamicError",
-          provider: refusal,
+          provider: refusalOfAll(refusals),
         });
       return registered;
     };

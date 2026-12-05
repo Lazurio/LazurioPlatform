@@ -923,6 +923,37 @@ test("a provider that refuses to register Lazurio's client says so with its answ
     });
     expect(console.text()).not.toContain("trusted partners");
 
+    // Every address tried counts: the Launchpad's address failing for now
+    // (503) and the loopback one refused for good (`invalid_redirect_uri`)
+    // is no lasting refusal, since the first may work again.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+    // Two lasting refusals report the last one.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "invalid_redirect_uri" },
+    });
+
     // A provider that fails for now (503) is passed on as it is: the card,
     // not the route, decides that it may clear.
     world.executor.authorizationServer.refusalMessage =

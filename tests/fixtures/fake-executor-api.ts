@@ -115,6 +115,9 @@ export type FakeExecutor = Readonly<{
      * registration, as Executor 1.6.11 words the provider's answer
      * (#1092); the loopback one where absent. */
     refusalMessage?: string;
+    /** One message per refused registration, in order, before
+     * `refusalMessage`: the answers for each address tried (#1092). */
+    refusalMessages?: string[];
     /** The scopes a finished sign-in is granted (`oauthScope`); none told
      * where absent. */
     grantedScope?: string;
@@ -715,6 +718,7 @@ export async function startFakeExecutor(
             {
               _tag: "OAuthRegisterDynamicError",
               message:
+                authorizationServer.refusalMessages?.shift() ??
                 authorizationServer.refusalMessage ??
                 "Automatic OAuth setup failed: this server only approves loopback redirect URLs",
             },

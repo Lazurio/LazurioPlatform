@@ -15,6 +15,7 @@ import {
   integrationIdPattern,
   type PathChoice,
 } from "../integrations/path";
+import { lastingRefusal } from "../integrations/provider-refusal";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import type { IntegrationsTab } from "./routes";
@@ -1088,30 +1089,6 @@ export function providerAnswer(provider: unknown): string | null {
       : null,
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : parts.join(", ");
-}
-
-/** Whether a provider's answer is an established, lasting refusal of
- * Lazurio's client: a 4xx status other than a timeout or a rate limit, or
- * an OAuth error code other than a temporary one (Executor reads the code
- * only from a 4xx answer). A 5xx, a timeout, a rate limit or no answer at all
- * may clear on retry, so it is never said to be final (#1092). */
-export function lastingRefusal(provider: unknown): boolean {
-  if (typeof provider !== "object" || provider === null) return false;
-  const { status, error } = provider as Record<string, unknown>;
-  if (typeof status === "number")
-    return (
-      status >= 400 &&
-      status <= 499 &&
-      status !== 408 &&
-      status !== 425 &&
-      status !== 429
-    );
-  return (
-    typeof error === "string" &&
-    /^[a-z][a-z0-9_]{0,63}$/.test(error) &&
-    error !== "temporarily_unavailable" &&
-    error !== "server_error"
-  );
 }
 
 /** A refusal's line with the provider's answer after it, where known. */
