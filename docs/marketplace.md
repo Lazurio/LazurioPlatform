@@ -94,8 +94,10 @@ does today; the rest of this document stays future direction.
   the template and its button is "Požádat Admina Organizace" ([F36's addendum of
   2026-11-05](decisions.md#f36-addendum-of-2026-11-05-a-new-module-explains-itself-a-member-asks-the-organization-admin-access-is-checked-at-once)).
   In a Personal Environment, or a Folder with a personal space and no Organization to
-  choose, it says only that templates go into an Organization for now; adding one to the
-  personal space is not built.
+  choose, it says only that templates go into an Organization for now. Root decision 0261
+  decided the personal space as a target, through the same adoption
+  ([F36's addendum of 2026-12-05](decisions.md#f36-addendum-of-2026-12-05-the-personal-space-becomes-a-target-of-the-marketplace-root-decision-0261));
+  it is not built yet.
 - **Hand-over, not installation.** "Pokračovat v Chatu" hands the brief to Chat
   exactly as "+ Nový modul" does: by link where Chat takes a prepared prompt, else
   through the clipboard, at once within the click (Chat's tab and the clipboard need

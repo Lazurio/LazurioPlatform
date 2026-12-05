@@ -38,7 +38,7 @@ on, and only the operational details stay internal.
 
 ## Recording a decision
 
-A new decision takes the next free number, **0261**, by a pull request to this
+A new decision takes the next free number, **0262**, by a pull request to this
 file. Check `main` again before the merge, because a parallel pull request may
 take the same number, and fix a collision by renumbering before the merge. An
 amendment is folded into the entry with its date. An internal decision gets a
@@ -1648,3 +1648,28 @@ Two-factor authentication is set up for people's sign-in as soon as Lazurio move
 - **Related:** 0257
 
 Reports of security vulnerabilities in Lazurio are received by Lazurio's product owner, with a named deputy who receives them as well. Lazurio's security policy, not this register, publishes the roles that receive a report, the product owner and the deputy the product owner names, together with the channel and how a report is made; their names are not published (amended 2026-12-02). The product owner decided this on 2026-12-01 and the amendment on 2026-12-02; the literal wording of the decision of 2026-12-01 is recorded in the development Organization's Mission Control.
+
+### 0261 — A personal module is the same module as an Organization's: one person, no production, and a planned move into an Organization
+
+- **Status:** decided, implementation in progress · **Applies to:** GEN4 · **Decided:** 2026-12-05
+- **Related:** 0051, 0091, 0153, 0171, 0207, 0239, 0245, 0247, 0249, F36, F52
+
+A Personal Environment works for its person as an Organization of one would, with the person as the administrator of that one Environment, but it is not an Organization. Its Personalspace stays the person's private repository on their own account (0051, 0091). No GitHub Organization, Organization Admin, Team or second root is created for it, and it always serves exactly one person. Working together is what Organizations are for.
+
+Modules are one concept in both. A personal module and an Organization's module share the module standard and its lifecycle, the adoption of a template release, the data layer, the restoration of a module and its data, and the arrangement of modules into groups. A mechanism of modules is built once and serves both, so that a fix made for an Organization's module also reaches a personal one. What follows from ownership stays apart, and only that:
+
+- who owns the repositories and may create them (the person's own account or the Organization);
+- the privacy of the Personalspace, which no role, sharing or service entry reaches (0091, 0247);
+- production.
+
+A personal module has no production. It runs only as the development version in its Environment (STAGING, 0249) and never becomes an Application on an application host (0239); an Organization is where an Application runs. Publishing a draft into a module's own data repository stays the person's Publication, as everywhere.
+
+The Marketplace offers a template release for the personal space as it does for an Organization, through the same adoption with `lazurio module create personalspace/<module>` (F36's addendum of 2026-12-05). Groups of personal modules arrange them for people and agents; they are not a boundary of access.
+
+A person may move selected personal modules and their data into an Organization; the target is February 2027. Until that move is built and qualified, nothing moves from a Personal Environment into an Organization (0245), and agents promise no move; 0245 is amended together with it. Modules built before then stay movable:
+
+- a module does not hard-code its owner, address or port;
+- its data live only in its own data repository;
+- dependencies between modules are declared.
+
+The product owner decided this on 2026-12-05; the literal wording is in this decision's pull request.
