@@ -1549,6 +1549,29 @@ test("the card of an app only an agent's harness connects says that the agent co
       options(en),
     ).line,
   ).toBe("Your agent connects it in Claude Code or Codex.");
+  // Composio not allowed: the card still says that the agent connects it,
+  // and its action still asks for Composio (#1443).
+  for (const [admin, kind] of [
+    [false, "ask-admin"],
+    [true, "allow"],
+  ] as const)
+    expect(
+      cardView(
+        app("figma", {
+          path: {
+            path: null,
+            missing: "composio",
+            action: admin ? "allow" : "ask-admin",
+          },
+          harness,
+        }),
+        figma,
+        options(cs, admin),
+      ),
+    ).toMatchObject({
+      line: "Připojí ji váš agent v Claude Code nebo Codexu.",
+      action: { kind },
+    });
   // Without the field the card says its sentence, as before.
   expect(
     cardView(

@@ -1077,7 +1077,8 @@ their own catalog (Executor's registration gets 403; Claude Code's and Codex's
 succeed), and `needs-app` for WordPress.com, which refuses every dynamic
 registration. A `harness` app has no direct path: its card offers Composio where
 it is allowed and says that the person's agent connects writing in Claude Code or
-Codex; `lazurio integrations list --json` gives it a `harness` field with the
+Codex, and where Composio is not allowed it says that the agent connects the app,
+beside the step that asks for Composio; `lazurio integrations list --json` gives it a `harness` field with the
 official MCP endpoint, and the Folder's manual tells agents how to add it on the
 person's request. Catalog version 2.
 

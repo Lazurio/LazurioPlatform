@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { integrationsCatalog } from "../src/integrations/catalog";
 import {
   choosePath,
   companyAppOf,
@@ -349,5 +350,26 @@ test("an app only an agent's harness connects has no direct path: Composio where
       path: null,
       missing: "path",
     });
+  }
+});
+
+test("the shipped Figma and Dropbox, Composio not allowed: what Composio needs, never a direct path (#1443)", () => {
+  for (const id of ["figma", "dropbox"]) {
+    const entry = integrationsCatalog.apps.find((app) => app.id === id);
+    if (entry === undefined) throw new Error(id);
+    const app: PathApp = {
+      id,
+      ...(entry.direct === undefined ? {} : { direct: entry.direct }),
+      composio: entry.composio !== undefined,
+    };
+    expect(isHarnessOnly(app)).toBe(true);
+    expect(
+      choosePath({
+        app,
+        rules: { ...ORG, composio: false },
+        signedIn: false,
+        admin: false,
+      }),
+    ).toEqual({ path: null, missing: "composio", action: "ask-admin" });
   }
 });

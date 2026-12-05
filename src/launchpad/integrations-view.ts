@@ -497,8 +497,12 @@ function knownCardView(
       },
       composio: false,
     };
-  const line =
-    choice.missing === "company-app"
+  // An app only an agent's harness connects says so here too: Composio,
+  // which the action asks for, would only read it (F42's addendum of
+  // 2026-12-05).
+  const line = harness
+    ? copy.integrationsHarnessOnly
+    : choice.missing === "company-app"
       ? fill(copy.integrationsMissingCompanyApp, {
           provider: providerNames[choice.provider] ?? app.name,
         })
