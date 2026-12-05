@@ -563,12 +563,13 @@ export function createMarketplacePanel(
     if (chosen?.organization != null) askRole(chosen.organization);
     const asking =
       chosen?.organization != null && roles.get(chosen.key) === "member";
+    // The words follow the target chosen now: the personal space's, or an
+    // Organization's; the choice is "Kam" wherever the personal space is
+    // one of them, "Organizace" where only Organizations are.
     const personal = chosen !== null && chosen.organization === null;
-    const mixed =
-      choices.some((entry) => entry.organization === null) &&
-      choices.some((entry) => entry.organization !== null);
+    const withPersonal = choices.some((entry) => entry.organization === null);
     dialogTitle.textContent = fill(
-      personal && !mixed ? copy.marketAddTitlePersonal : copy.marketAddTitle,
+      personal ? copy.marketAddTitlePersonal : copy.marketAddTitle,
       { title: offer.title[options.locale()] },
     );
     dialogClose.setAttribute("aria-label", copy.marketClose);
@@ -594,7 +595,7 @@ export function createMarketplacePanel(
       const label = element(
         "label",
         undefined,
-        mixed ? copy.marketTargetWhere : copy.marketTarget,
+        withPersonal ? copy.marketTargetWhere : copy.marketTarget,
       );
       label.htmlFor = "market-target";
       const select = element("select");

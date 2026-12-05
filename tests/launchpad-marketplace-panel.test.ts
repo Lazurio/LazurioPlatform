@@ -171,6 +171,15 @@ function page(
       button.click();
     },
     cancel: () => node("#market-dialog-cancel").click(),
+    /** Chooses a target in the dialog's list by its value, the login. */
+    choose(login: string) {
+      const select = [...node("#market-dialog-body").walk()].find(
+        (child) => (child as unknown as { id?: string }).id === "market-target",
+      );
+      if (select === undefined) throw new Error("No target list");
+      select.value = login;
+      select.dispatch("change");
+    },
     /** Ends a hand-over the page is waiting for. */
     async end(index: number, outcome: NewModuleOutcome) {
       handOvers[index]?.end(outcome);
@@ -477,6 +486,9 @@ test("an offer qualified for the personal space goes there: its own words, the a
       offer(first, "presentations").title.en,
     ),
   );
+  // The choice is where, never "Organization", with the personal space alone.
+  expect(view.says()).toContain(en.marketTargetWhere);
+  expect(view.says()).not.toContain(en.marketTarget);
   expect(view.ok.disabled).toBe(false);
   view.ok.click();
   const handed = view.handOvers[0]?.prompt;
@@ -516,9 +528,24 @@ test("with a personal space and an Organization, the dialog asks where: the pers
   view.add();
   const said = view.says();
   expect(said).toContain(en.marketTargetWhere);
+  expect(said).not.toContain(en.marketTarget);
   expect(said.indexOf(en.marketTargetPersonalSpace)).toBeLessThan(
     said.indexOf("Example Company"),
   );
+  // The personal space chosen first: its own title and words.
+  const name = offer(first, "presentations").title.en;
+  expect(view.title()).toBe(en.marketAddTitlePersonal.replace("{title}", name));
+  // The Organization chosen: the title and words follow it.
+  view.choose("Example-Org");
+  expect(view.title()).toBe(en.marketAddTitle.replace("{title}", name));
+  expect(view.says()).toContain(en.marketTargetWhere);
+  view.ok.click();
+  expect(view.handOvers[0]?.prompt.organization).toBe("Example-Org");
+  expect(view.handOvers[0]?.prompt.text).toContain("--teams");
+  await view.end(0, "handed-over");
+  // And back to the personal space.
+  view.choose("privatelogin");
+  expect(view.title()).toBe(en.marketAddTitlePersonal.replace("{title}", name));
   view.cancel();
   view.leave();
 });
