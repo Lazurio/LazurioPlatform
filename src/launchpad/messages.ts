@@ -2344,6 +2344,10 @@ const en = {
   integrationsComposioUpdated: "Composio is updated.",
   integrationsComposioUpdateFailed: "The update did not finish. Try again.",
   integrationsOpenComposio: "Open Composio",
+  integrationsHarnessWrite:
+    "Writing: your agent connects it in Claude Code or Codex; not shown here.",
+  integrationsHarnessOnly:
+    "Your agent connects it in Claude Code or Codex; not shown here.",
   integrationsMissingPath: "It cannot be connected here.",
   integrationsMissingTool: "The tool {tool} connects it.",
   integrationsOpenTools: "Open Tools",
@@ -4793,6 +4797,10 @@ const cs: Record<MessageKey, string> = {
   integrationsComposioUpdated: "Composio je aktualizované.",
   integrationsComposioUpdateFailed: "Aktualizace nedoběhla. Zkuste to znovu.",
   integrationsOpenComposio: "Otevřít Composio",
+  integrationsHarnessWrite:
+    "Zápis připojí agent v Claude Code či Codexu, tady to neuvidíte.",
+  integrationsHarnessOnly:
+    "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
   integrationsMissingPath: "Tady se připojit nedá.",
   integrationsMissingTool: "Připojuje se nástrojem {tool}.",
   integrationsOpenTools: "Otevřít Nástroje",
