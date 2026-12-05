@@ -1069,6 +1069,18 @@ date it was built. Executor's catalog is partly AI-generated, so a direct path i
 written only where the probe of the official endpoint verified it; a company
 app's API path only from Executor's own curated specs.
 
+Since 2026-12-05 (decision 0162's amendment, F42's addendum of that day) a curated
+entry may set how its server signs in where the probe cannot tell (`auth` in
+`scripts/integrations-apps.ts`, checked by hand and dated in a comment):
+`harness` for Figma and Dropbox, whose providers admit only the MCP clients of
+their own catalog (Executor's registration gets 403; Claude Code's and Codex's
+succeed), and `needs-app` for WordPress.com, which refuses every dynamic
+registration. A `harness` app has no direct path: its card offers Composio where
+it is allowed and says that the person's agent connects writing in Claude Code or
+Codex; `lazurio integrations list --json` gives it a `harness` field with the
+official MCP endpoint, and the Folder's manual tells agents how to add it on the
+person's request. Catalog version 2.
+
 ### Refreshing it (maintainers)
 
 1. Take the two public catalogs as they are cached on any Environment with both

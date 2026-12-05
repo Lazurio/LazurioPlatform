@@ -186,6 +186,11 @@ export type IntegrationApp = Readonly<{
   /** The app's card in the Launchpad (`<origin>/integrations/app/<id>`), the
    * link an agent sends; null where no browser reaches the Launchpad. */
   link: string | null;
+  /** The provider's official MCP server, for an app whose provider admits
+   * only the MCP clients of its own catalog (`harness`): an agent adds it to
+   * its own harness on the person's request (decision 0162's amendment of
+   * 2026-12-05). Absent for every other app. */
+  harness?: string;
 }>;
 
 export type CustomServer = Readonly<{
@@ -338,7 +343,16 @@ export function countedTools(
 
 const pathAppOf = (app: CatalogApp): PathApp => ({
   id: app.id,
-  ...(app.direct === undefined ? {} : { direct: { auth: app.direct.auth } }),
+  ...(app.direct === undefined
+    ? {}
+    : {
+        direct: {
+          auth: app.direct.auth,
+          ...(app.direct.endpoint === undefined
+            ? {}
+            : { endpoint: app.direct.endpoint }),
+        },
+      }),
   composio: app.composio !== undefined,
   ...(app.tool === undefined ? {} : { tool: app.tool }),
 });
@@ -624,6 +638,9 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
         input.origin === null
           ? null
           : `${input.origin}/integrations/app/${encodeURIComponent(app.id)}`,
+      ...(app.direct?.auth === "harness" && app.direct.endpoint !== undefined
+        ? { harness: app.direct.endpoint }
+        : {}),
     });
   };
   const known = new Set<string>();

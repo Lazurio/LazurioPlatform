@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   choosePath,
   companyAppOf,
+  isHarnessOnly,
   isOneClick,
   type PathApp,
   type Rules,
@@ -315,4 +316,38 @@ test("without Executor in the Environment nothing is direct, and an app goes the
   expect(
     choosePath({ app: notion, rules: ORG, signedIn: true, admin: false }),
   ).toEqual({ path: "direct" });
+});
+
+test("an app only an agent's harness connects has no direct path: Composio where allowed, else nothing here (#1092)", () => {
+  const figma: PathApp = {
+    id: "figma",
+    direct: { auth: "harness", endpoint: "https://mcp.figma.example/mcp" },
+    composio: true,
+  };
+  const only: PathApp = { ...figma, composio: false };
+  expect(isHarnessOnly(figma)).toBe(true);
+  expect(isHarnessOnly(notion)).toBe(false);
+  expect(isOneClick(figma)).toBe(false);
+  expect(companyAppOf(figma)).toBeNull();
+  for (const rules of [ORG, PERSONAL]) {
+    expect(
+      choosePath({ app: figma, rules, signedIn: true, admin: false }),
+    ).toEqual({ path: "composio", signIn: false });
+    // Even an account Executor somehow holds does not make it direct.
+    expect(
+      choosePath({
+        app: figma,
+        rules,
+        signedIn: true,
+        admin: false,
+        connected: ["direct"],
+      }),
+    ).toEqual({ path: "composio", signIn: false });
+    expect(
+      choosePath({ app: only, rules, signedIn: true, admin: true }),
+    ).toEqual({
+      path: null,
+      missing: "path",
+    });
+  }
 });

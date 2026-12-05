@@ -26,6 +26,13 @@ export type CuratedApp = Readonly<{
   /** A direct path through the Organization's company app (Google
    * Workspace or Microsoft 365, set up by an Admin in the Dashboard). */
   companyApp?: "google" | "microsoft";
+  /** How the MCP server signs in where the probe cannot tell, checked by
+   * hand and dated in the comment at the entry: `harness` where the provider
+   * admits only the MCP clients of its own catalog (it refuses Executor's
+   * registration, and an agent's harness connects it), `needs-app` where it
+   * registers no client dynamically although it advertises it. It replaces
+   * the probe's answer (decision 0162's amendment of 2026-12-05). */
+  auth?: "harness" | "needs-app";
   tool?: AppTool;
   /** simple-icons slug, where it has the brand. */
   icon?: string;
@@ -302,6 +309,8 @@ export const curatedApps: readonly CuratedApp[] = [
     },
     category: "docs",
     executor: mcp("dropbox"),
+    // Dropbox answers 403 registration_not_supported ("Only pre-registered MCP trusted partners") to Executor; Claude Code and Codex register (2026-12-05).
+    auth: "harness",
     icon: "dropbox",
   },
   {
@@ -342,6 +351,8 @@ export const curatedApps: readonly CuratedApp[] = [
     },
     category: "other",
     executor: mcp("figma-com-mcp"),
+    // Figma admits only the clients of its MCP catalog: 403 to Executor; Claude Code and Codex register, and a write through Claude Code was verified (2026-12-05).
+    auth: "harness",
     icon: "figma",
   },
   {
@@ -531,6 +542,8 @@ export const curatedApps: readonly CuratedApp[] = [
     },
     category: "marketing",
     executor: mcp("wordpress-com"),
+    // WordPress.com refuses every dynamic registration, Executor's, Claude Code's and Codex's alike (400 invalid_request, 2026-12-05).
+    auth: "needs-app",
     icon: "wordpress",
   },
   {

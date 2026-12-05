@@ -1525,3 +1525,36 @@ test("Czech notices about an app hold for any app's name: no adjective that take
   expect(cs.integrationsAccountExpired).toBe("Přihlášení vypršelo");
   expect(en.integrationsAccountFailed).toBe("The connection failed");
 });
+
+test("the card of an app only an agent's harness connects says that the agent connects writing, or the app (#1092)", () => {
+  const figma = integrationsCatalog.apps.find((item) => item.id === "figma");
+  const harness = "https://mcp.figma.com/mcp";
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: false }, harness }),
+      figma,
+      options(cs),
+    ),
+  ).toEqual({
+    line: "Tady čtení. Zápis připojí váš agent v Claude Code či Codexu.",
+    connected: false,
+    pathLabel: null,
+    action: { kind: "connect", label: "Připojit", path: "composio" },
+    composio: true,
+  });
+  expect(
+    cardView(
+      app("figma", { path: { path: null, missing: "path" }, harness }),
+      figma,
+      options(en),
+    ).line,
+  ).toBe("Your agent connects it in Claude Code or Codex.");
+  // Without the field the card says its sentence, as before.
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: false } }),
+      figma,
+      options(cs),
+    ).line,
+  ).toBe("Návrhy rozhraní a společné prototypy.");
+});

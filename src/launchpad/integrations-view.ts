@@ -419,6 +419,10 @@ function knownCardView(
     own.length > 0 &&
     own.every((account) => account.state === "pending");
   const label = pathLabel(choice, copy);
+  // An app only an agent's harness connects (decision 0162's amendment of
+  // 2026-12-05): its card says so in place of its sentence, where it would
+  // otherwise show that sentence or say that nothing connects it.
+  const harness = app.harness !== undefined;
   // Composio signed in, but its "Používají agenti" off: the card says so in
   // the switch's words and opens Settings → Tools at Composio's switch,
   // instead of asking for a sign-in that is there (decision F42, note of
@@ -449,7 +453,11 @@ function knownCardView(
     };
   if (choice.path === "direct" || choice.path === "composio")
     return {
-      line: waiting ? copy.integrationsFinishInBrowser : about,
+      line: waiting
+        ? copy.integrationsFinishInBrowser
+        : harness
+          ? copy.integrationsHarnessWrite
+          : about,
       connected: app.connected === true,
       pathLabel: app.connected === true ? label : null,
       action: {
@@ -466,7 +474,9 @@ function knownCardView(
     };
   if (choice.missing === "path")
     return {
-      line: copy.integrationsMissingPath,
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsMissingPath,
       connected: false,
       pathLabel: null,
       action: { kind: "none" },

@@ -14490,6 +14490,43 @@ before an Organization writes it (0194 point 6), the Dashboard its editor.
 | The instructions alone | Nothing changes in Codex; but the evidence was agents using the tools they had; rejected |
 | Allowed by default, like Composio | Nothing changes for anyone; but the evidence; rejected by the Owner |
 
+### F42: an app only an agent's harness connects (addendum of 2026-12-05)
+
+Decided by the Owner's Buddy for the Owner on 2026-12-05 (a reversible, ordinary
+choice), after Lazurio/LazurioPlatform#1092 and a check of every catalog app that
+registers dynamically ([integrations](integrations.md#the-catalog)).
+
+1. **Why.** Figma's remote MCP server, the only way to write to FigJam and Figma
+   Design, admits only the MCP clients of Figma's own catalog and answers Executor's
+   registration (`client_name: "Lazurio"`) with 403; Dropbox answers 403
+   `registration_not_supported` ("Only pre-registered MCP trusted partners"). Claude
+   Code and Codex register with both, and a write to FigJam through Claude Code,
+   signed in in the Environment browser, was verified on a real account. Presenting
+   Executor under a listed client's name is ruled out: it would circumvent the
+   provider's rule.
+2. **The catalog.** Such an app's direct auth is `harness`, set by hand in the
+   curated input where the probe cannot tell (it sees a registration endpoint). Lazurio
+   offers no direct path for it: its card offers Composio where that is allowed and
+   says that the person's agent connects writing in Claude Code or Codex, or, without
+   Composio, that the agent connects it. `lazurio integrations list --json` gives the
+   app a `harness` field with the official endpoint. The same curated `auth` sets
+   WordPress.com, which refuses every dynamic registration, Claude Code's and Codex's
+   included, to `needs-app`.
+3. **The exception to decision 0162.** Only for an app marked `harness`, and only
+   when the person asks for it, an agent adds the official server to its own harness
+   (`claude mcp add --scope user`, `codex mcp add`) and starts that harness's sign-in;
+   the person signs in themselves in the Environment browser. The agent never asks for
+   a password or code, never registers under another client's name and adds nothing
+   else this way: every other custom MCP server still goes to Executor only. The
+   sign-in holds for that harness on that Environment, new threads see it and
+   running ones do not, and bots outside Claude Code and Codex do not have it, which
+   is the price of the exception against "every agent and bot gets all of them".
+   Writing stays no consent to Publication.
+4. **Not decided here.** A button that connects these apps for the agents from the
+   card (3–5 rounds) waits for the first real uses; Lazurio's request to Figma's
+   catalog is the Owner's step. If a provider admits Lazurio, its `harness` mark goes
+   and the app connects through Executor again.
+
 ## F43 — The Environment vault: one Vaultwarden account per Environment, its Bitwarden CLI pinned, one session for its agents
 
 > **Superseded in part by [F53](#f53--every-environment-owns-its-vault-its-own-organization-in-the-networks-vaultwarden-created-by-its-technical-account)

@@ -1366,8 +1366,8 @@ export function integrationsSection(
           },
     ),
     pick({
-      cs: "- Vlastní MCP server přidej jen na výslovný pokyn uživatele, a vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), nikdy jen do svého harnessu; klíč nebo token k němu zadá uživatel sám v Launchpadu.",
-      en: "- Add a custom MCP server only on the user's explicit instruction, and always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness; the user enters its key or token in the Launchpad themselves.",
+      cs: "- Vlastní MCP server přidej jen na výslovný pokyn uživatele, a vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), nikdy jen do svého harnessu; klíč nebo token k němu zadá uživatel sám v Launchpadu. Výjimkou je aplikace s polem `harness` v `lazurio integrations list --json`: na žádost uživatele ji přidáš do svého harnessu podle `manual/working-here.md`.",
+      en: "- Add a custom MCP server only on the user's explicit instruction, and always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness; the user enters its key or token in the Launchpad themselves. The exception is an app with a `harness` field in `lazurio integrations list --json`: on the user's request you add it to your harness as `manual/working-here.md` says.",
     }),
   ];
 }
