@@ -42,6 +42,7 @@ import {
   writeEnteredAccount,
   writeRecord,
 } from "./store";
+import type { TokenError, TokenSign } from "./token-answer";
 
 // A personal Environment's own Bitwarden (root decision 0203 point 7, plan
 // DEV-6631 task 775). A personal Environment no longer uses a Lazurio
@@ -124,6 +125,10 @@ export type InviteeInput = Readonly<
 /** Why a value of the form is not one. */
 export type ConnectionInvalid =
   | "client-id-invalid"
+  /** An organization's API key (`organization.<id>`), which signs in as
+   * the organization, never as the agents' account: the account's personal
+   * API key is needed. Told before the cloud is asked. */
+  | "client-id-organization"
   | "client-secret-invalid"
   | "password-invalid";
 
@@ -151,8 +156,9 @@ export type ConnectionRefusal =
   | "invalid-credentials"
   /** A region's identity server refused the API key otherwise than as
    * unknown (`invalid_request`, `invalid_grant`, an `access_denied`, another
-   * 4xx): the account cannot sign in there now, and the person checks it in
-   * Bitwarden. The other region is never asked in its place. */
+   * 4xx): the account cannot sign in there now. The refusal's `cause` says
+   * what the server answered, and the page what to do by it. The other
+   * region is never asked in its place. */
   | "account-refused"
   /** The master password does not open the agents' account. */
   | "wrong-password"
@@ -180,17 +186,46 @@ export type ConnectionRefusal =
   /** Any other answer of the cloud. */
   | "failed";
 
-export type ConnectionAnswer =
-  | Readonly<{ kind: "vault-connected" }>
-  | Readonly<{ kind: "vault-connection-refused"; reason: ConnectionRefusal }>;
+/** Where checking the agents' account stopped: the API key's sign-in at
+ * the identity host (`token`), the account's profile and organizations on
+ * the cloud's API (`profile`), or its KDF and keys opened by the master
+ * password (`unlock`). */
+export type ConnectionStage = "token" | "profile" | "unlock";
+
+/** What the cloud answered where it refused a connection or did not
+ * answer (#959): the stage, the region asked, the HTTP status (null without
+ * an answer) and, for the sign-in, the OAuth error from the allow-list and
+ * a recognized sign (register.ts `tokenAnswerOf`). Nothing else: never a
+ * request, a value, the answer's text, an address or an account's ID. A
+ * refusal this Environment concludes itself from an answer it read
+ * (`owns-organization`, `wrong-password`, `unsupported-keys`, a profile that
+ * does not name the account) has its own reason and no cause. */
+export type ConnectionCause = Readonly<{
+  stage: ConnectionStage;
+  region: BitwardenRegion;
+  status: number | null;
+  error: TokenError | null;
+  sign: TokenSign | null;
+}>;
+
+export type ConnectionAnswer = Readonly<{ kind: "vault-connected" }> | Refused;
 
 type Refused = Readonly<{
   kind: "vault-connection-refused";
   reason: ConnectionRefusal;
+  /** Only where the cloud refused or did not answer: what it answered. */
+  cause?: ConnectionCause;
 }>;
 
-const refused = (reason: ConnectionRefusal): Refused =>
-  Object.freeze({ kind: "vault-connection-refused", reason });
+const refused = (
+  reason: ConnectionRefusal,
+  cause: ConnectionCause | null = null,
+): Refused =>
+  Object.freeze({
+    kind: "vault-connection-refused",
+    reason,
+    ...(cause === null ? {} : { cause }),
+  });
 
 type Values = Readonly<{
   clientId: string;
@@ -212,6 +247,10 @@ export function connectionValues(
   const trimmed = (value: unknown) =>
     typeof value === "string" ? value.trim() : null;
   const clientId = trimmed(input.clientId)?.toLowerCase() ?? null;
+  // An organization's key: Bitwarden's organization API key has the form
+  // `organization.<id>` (bitwarden/server `OrganizationClientProvider`).
+  if (clientId !== null && /^organization\.[0-9a-f-]{36}$/.test(clientId))
+    return fail("client-id-organization");
   if (clientId === null || !/^user\.[0-9a-f-]{36}$/.test(clientId))
     return fail("client-id-invalid");
   const clientSecret = trimmed(input.clientSecret);
@@ -431,12 +470,16 @@ const regionOrder: readonly BitwardenRegion[] = ["eu", "us"];
  * (`invalid_request`, `invalid_grant`, an `access_denied`, another 4xx) as
  * `account-refused`, a rate limit as `rate-limited`, and a host that does not
  * answer or answers 5xx as `unreachable`; the other region is never tried in
- * its place, so a region is never guessed. */
+ * its place, so a region is never guessed. A failure names the region whose
+ * answer it is. */
 async function regionLogin(
   client: VaultClient,
   values: Values,
   device: Device,
-): Promise<Readonly<{ region: BitwardenRegion; login: ApiKeyLogin }>> {
+): Promise<
+  | Readonly<{ ok: true; region: BitwardenRegion; login: ApiKeyLogin }>
+  | Readonly<{ ok: false; region: BitwardenRegion; error: unknown }>
+> {
   for (const [index, region] of regionOrder.entries()) {
     try {
       const login = await apiKeyLogin(client, {
@@ -445,7 +488,7 @@ async function regionLogin(
         clientSecret: values.clientSecret,
         device,
       });
-      return { region, login };
+      return { ok: true, region, login };
     } catch (error) {
       if (
         index === regionOrder.length - 1 ||
@@ -453,11 +496,33 @@ async function regionLogin(
         error.reason !== "invalid-credentials" ||
         !error.unknownClient
       )
-        throw error;
+        return { ok: false, region, error };
     }
   }
-  throw new VaultwardenError("invalid-credentials", 400, true);
+  throw new Error("No region of the Bitwarden cloud to sign in at");
 }
+
+/** What a failure says of the cloud's answer at a stage and a region: its
+ * HTTP status and, of the sign-in, the allow-listed OAuth error and sign;
+ * null where the failure is not the cloud's answer or its absence. */
+const causeOf = (
+  stage: ConnectionStage,
+  region: BitwardenRegion,
+  error: unknown,
+): ConnectionCause | null => {
+  if (
+    !(error instanceof VaultwardenError) ||
+    (error.status === undefined && error.reason !== "unreachable")
+  )
+    return null;
+  return Object.freeze({
+    stage,
+    region,
+    status: error.status ?? null,
+    error: error.token?.error ?? null,
+    sign: error.token?.sign ?? null,
+  });
+};
 
 /** The agents' account the values name, checked as a client unlocks it:
  * signed in with its API key at the identity host of the region that
@@ -478,17 +543,31 @@ async function verifiedAccount(
       account: ReadyAccount;
       gone: string | null;
     }>
-  | Readonly<{ ok: false; reason: ConnectionRefusal }>
+  | Readonly<{
+      ok: false;
+      reason: ConnectionRefusal;
+      cause: ConnectionCause | null;
+    }>
 > {
   const client = { fetch: host.fetch };
   // The Environment's one device in this account's logins from now on.
   const deviceIdentifier = randomUUID();
+  const signedIn = await regionLogin(
+    client,
+    values,
+    deviceOf({ deviceIdentifier }),
+  );
+  if (!signedIn.ok)
+    return {
+      ok: false,
+      reason: refusalOf(signedIn.error),
+      cause: causeOf("token", signedIn.region, signedIn.error),
+    };
+  const { region, login } = signedIn;
+  let stage: ConnectionStage = "profile";
+  const refusal = (reason: ConnectionRefusal, error: unknown = null) =>
+    ({ ok: false, reason, cause: causeOf(stage, region, error) }) as const;
   try {
-    const { region, login } = await regionLogin(
-      client,
-      values,
-      deviceOf({ deviceIdentifier }),
-    );
     const server = bitwardenRegions[region].web;
     // The cloud's API as the agents' account, with the token it signed in to.
     const ask = (path: string) =>
@@ -501,7 +580,7 @@ async function verifiedAccount(
       profile.id !== login.userId ||
       !isEnteredEmail(email)
     )
-      return { ok: false, reason: "failed" };
+      return refusal("failed");
     // This account's vault from an earlier connection is its own, and so is
     // the one organization that carries its unresolved creation's receipt;
     // anything else it owns or administers is not.
@@ -509,9 +588,9 @@ async function verifiedAccount(
       vaultPaths(host.directory(new URL(server).hostname, email)),
     ).catch(() => emptyRecord);
     const organizations = await organizationsOf(profile, record, ask);
-    if (organizations === null) return { ok: false, reason: "failed" };
-    if (organizations.ownsOther)
-      return { ok: false, reason: "owns-organization" };
+    if (organizations === null) return refusal("failed");
+    if (organizations.ownsOther) return refusal("owns-organization");
+    stage = "unlock";
     await unlockPrivateKey({
       email,
       password: values.masterPassword,
@@ -534,9 +613,19 @@ async function verifiedAccount(
       gone: organizations.recordedGone ? record.organizationId : null,
     };
   } catch (error) {
-    return { ok: false, reason: refusalOf(error) };
+    return refusal(refusalOf(error), error);
   }
 }
+
+/** A cause as the journal keeps it: the stage and the region, and the
+ * status, the error and the sign where there are any. */
+const journalCause = (cause: ConnectionCause) => ({
+  stage: cause.stage,
+  region: cause.region,
+  ...(cause.status === null ? {} : { status: cause.status }),
+  ...(cause.error === null ? {} : { error: cause.error }),
+  ...(cause.sign === null ? {} : { sign: cause.sign }),
+});
 
 /**
  * Connects a personal Environment's own Bitwarden from the form's values
@@ -553,18 +642,25 @@ async function verifiedAccount(
  * one: the person's connecting again is the decision, never a setup on its
  * own. The vault itself is created by the setup that follows
  * (`vaultSetup`), which the caller starts. Values go nowhere but the
- * custody; the journal gets the outcome and a fixed reason.
+ * custody; the journal gets the outcome and a fixed reason, and a refusal
+ * of the cloud, or its not answering, also its cause (`ConnectionCause`,
+ * #959).
  */
 export async function connectPersonalBitwarden(
   host: VaultHost,
   input: ConnectionInput,
   options: Readonly<{ endPilot?: unknown }> = {},
 ): Promise<ConnectionAnswer> {
-  const journal = (outcome: string, reason?: string) =>
+  const journal = (
+    outcome: string,
+    reason?: string,
+    cause: ConnectionCause | null = null,
+  ) =>
     host.journal?.({
       operation: "connect",
       outcome,
       ...(reason === undefined ? {} : { reason }),
+      ...(cause === null ? {} : journalCause(cause)),
     });
   const checked = connectionValues(input);
   if (!checked.ok) return refused(checked.reason);
@@ -587,8 +683,8 @@ export async function connectPersonalBitwarden(
     );
   const verified = await verifiedAccount(host, checked.values);
   if (!verified.ok) {
-    journal("refused", verified.reason);
-    return refused(verified.reason);
+    journal("refused", verified.reason, verified.cause);
+    return refused(verified.reason, verified.cause);
   }
   const { region, account, gone } = verified;
   return underConnectionLock(
@@ -721,7 +817,7 @@ export async function invitePersonalBitwarden(
 
 export type DisconnectAnswer =
   | Readonly<{ kind: "vault-disconnected" }>
-  | Readonly<{ kind: "vault-connection-refused"; reason: ConnectionRefusal }>;
+  | Refused;
 
 /**
  * Disconnects a personal Environment's own Bitwarden (root decision 0203

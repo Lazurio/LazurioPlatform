@@ -1,5 +1,6 @@
 import { stateFields } from "../folder/state-fields";
 import {
+  type ConnectionCause,
   type ConnectionRefusal,
   connectionFields,
   connectPersonalBitwarden,
@@ -42,6 +43,9 @@ import type { VaultAnswer } from "./vault-routes";
 // journal line or error holds one. Refusals are `{kind: "blocked",
 // reason}`: 400 for values that are not the form's, 409 what the person or
 // the cloud must change, 503 the cloud or the vault busy or not answering.
+// A connection the cloud refused, or where it did not answer, also carries
+// `cause` (`ConnectionCause`, #959): the stage, the region, the HTTP status
+// and the sign-in's allow-listed OAuth error and sign.
 
 export const vaultConnectionPaths = Object.freeze({
   connect: "/api/vault/connect",
@@ -51,6 +55,7 @@ export const vaultConnectionPaths = Object.freeze({
 
 const inputRefusals: ReadonlySet<ConnectionRefusal> = new Set([
   "client-id-invalid",
+  "client-id-organization",
   "client-secret-invalid",
   "password-invalid",
   "email-invalid",
@@ -73,9 +78,12 @@ export function createVaultConnectionRoutes(
 ) {
   const response = (body: unknown, status = 200) =>
     Response.json(body, { status, headers: input.headers });
-  const blocked = (reason: ConnectionRefusal | "setting-up") =>
+  const blocked = (
+    reason: ConnectionRefusal | "setting-up",
+    cause?: ConnectionCause,
+  ) =>
     response(
-      { kind: "blocked", reason },
+      { kind: "blocked", reason, ...(cause === undefined ? {} : { cause }) },
       reason === "setting-up"
         ? 409
         : inputRefusals.has(reason as ConnectionRefusal)
@@ -134,7 +142,7 @@ export function createVaultConnectionRoutes(
           { endPilot: values[pilotEndField] },
         );
         if (connected.kind !== "vault-connected")
-          return blocked(connected.reason);
+          return blocked(connected.reason, connected.cause);
         // The Environment creates its vault now, in the one setup the Tools
         // row and the start share.
         const started = await input.setup();

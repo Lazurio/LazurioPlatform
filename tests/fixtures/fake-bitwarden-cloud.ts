@@ -96,6 +96,8 @@ export async function startFakeBitwardenCloud(home: string) {
     /** The token answer leaves the KDF out: the prelogin says it. */
     kdfInToken: true,
     rateLimit: false,
+    /** Every API-key sign-in is refused with this answer instead (#959). */
+    tokenRefusal: null as Readonly<{ status: number; body: unknown }> | null,
   };
   const membersFile = (organization: string) =>
     join(world, `members-${organization}`);
@@ -288,6 +290,8 @@ export async function startFakeBitwardenCloud(home: string) {
         });
       }
       if (url.pathname === "/connect/token") {
+        if (flags.tokenRefusal !== null)
+          return json(flags.tokenRefusal.body, flags.tokenRefusal.status);
         // A person's password grant meets new-device verification: never
         // what this Platform sends.
         if (value.grant_type !== "client_credentials")

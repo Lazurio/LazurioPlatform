@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { bitwardenRegionOf, bitwardenRegions } from "../src/vault/endpoints";
 import { bitwardenPin } from "../src/vault/pin";
 import * as vr from "../src/vault/register";
+import { tokenAnswerOf } from "../src/vault/token-answer";
 
 // The registration of an Environment vault account (decision F43): the
 // crypto against Bitwarden's own vectors and round trips, and the requests
@@ -885,6 +886,90 @@ describe("the Bitwarden cloud", () => {
       false,
     );
     expect(vr.unknownClientAnswer(400, null)).toBe(false);
+  });
+
+  // #959: a refused token request keeps its OAuth error from the
+  // allow-list, `other` for any other, and the cloud's refusal of a client
+  // without a version as a sign; never the answer's words.
+  test("a token request's refusal keeps only its allow-listed OAuth error and a recognized sign", async () => {
+    const said = "words of the identity server that are never kept";
+    const token = async (
+      status: number,
+      body: unknown,
+      path = "/identity/connect/token",
+    ) =>
+      vr
+        .vaultRequest(
+          {
+            fetch: async () =>
+              typeof body === "string"
+                ? new Response(body, { status })
+                : Response.json(body, { status }),
+          },
+          "https://vault.bitwarden.eu",
+          path,
+          { form: { grant_type: "client_credentials" } },
+        )
+        .then(
+          () => "resolved",
+          (error) => {
+            const failure = error as vr.VaultwardenError;
+            return [failure.reason, failure.status, failure.token] as unknown[];
+          },
+        );
+    for (const error of [
+      "invalid_client",
+      "invalid_grant",
+      "invalid_request",
+      "invalid_scope",
+      "unauthorized_client",
+      "access_denied",
+    ])
+      expect(
+        await token(400, {
+          error,
+          error_description: said,
+          ErrorModel: { Message: said },
+        }),
+      ).toEqual(["invalid-credentials", 400, { error, sign: null }]);
+    for (const [status, body, answer] of [
+      [400, { error: said }, { error: "other", sign: null }],
+      [400, { error: "INVALID_GRANT" }, { error: "other", sign: null }],
+      [
+        400,
+        { error: "version_header_missing", error_description: said },
+        { error: "other", sign: "client-version" },
+      ],
+      [
+        400,
+        { error: "invalid_client_version" },
+        { error: "other", sign: "client-version" },
+      ],
+      [403, { error_description: said }, { error: null, sign: null }],
+      [403, ["invalid_grant"], { error: null, sign: null }],
+      [403, `<html>${said}</html>`, { error: null, sign: null }],
+      [401, { error: 7 }, { error: null, sign: null }],
+    ] as const)
+      expect(await token(status, body)).toEqual([
+        "invalid-credentials",
+        status,
+        answer,
+      ]);
+    // Not a token request: nothing of its answer kept.
+    expect(
+      await token(400, { error: "invalid_grant" }, "/api/accounts/profile"),
+    ).toEqual(["invalid-credentials", 400, null]);
+    expect(await token(429, { error: "invalid_grant" })).toEqual([
+      "rate-limited",
+      429,
+      null,
+    ]);
+    expect(await token(502, { error: "invalid_grant" })).toEqual([
+      "unreachable",
+      502,
+      null,
+    ]);
+    expect(JSON.stringify(tokenAnswerOf({ error: said }))).not.toContain(said);
   });
 
   // #959: the Bitwarden cloud's Identity refuses an accepted API key whose

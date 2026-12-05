@@ -569,11 +569,13 @@ export function createVaultPagePanel(
       else outcome = endedOf(parseVaultStatus(answer.value));
     } else {
       const copy = options.copy();
+      const refusal = answer?.value as {
+        reason?: unknown;
+        cause?: unknown;
+      } | null;
       problem =
-        connectionRefusalText(
-          (answer?.value as { reason?: unknown } | null)?.reason,
-          copy,
-        ) ?? copy.vaultConnectFailed;
+        connectionRefusalText(refusal?.reason, copy, refusal?.cause) ??
+        copy.vaultConnectFailed;
     }
     // Read again either way: a refusal may come from a vault connected
     // meanwhile, which then shows instead of the form.

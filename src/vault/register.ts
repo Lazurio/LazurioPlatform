@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { argon2, createHash, webcrypto } from "node:crypto";
 import { vaultEndpoint } from "./endpoints";
 import { bitwardenPin } from "./pin";
+import { type TokenAnswer, tokenAnswerOf } from "./token-answer";
 
 // The technical account of an Environment in its network's vault (decisions
 // F43 and F53): created here and signed in by its API key, so the stock
@@ -508,6 +509,9 @@ export class VaultwardenError extends Error {
      * (`invalid_request`, `invalid_grant`, an `access_denied`, another 4xx)
      * is not that, and nothing is concluded from it but the refusal. */
     readonly unknownClient = false,
+    /** For a refused token request: its OAuth error and sign as far as they
+     * may be told (`tokenAnswerOf`); null for any other failure. */
+    readonly token: TokenAnswer | null = null,
   ) {
     super(reason);
     this.name = "VaultwardenError";
@@ -632,15 +636,16 @@ export async function vaultRequest(
       throw new VaultwardenError("sso-required", response.status);
     if (/only be an admin of one free organization/i.test(message))
       throw new VaultwardenError("free-organization-limit", response.status);
+    const tokenRequest = path === "/identity/connect/token";
     if (
-      path === "/identity/connect/token" ||
+      tokenRequest ||
       /username or password is incorrect|invalid_grant/i.test(message)
     )
       throw new VaultwardenError(
         "invalid-credentials",
         response.status,
-        path === "/identity/connect/token" &&
-          unknownClientAnswer(response.status, data),
+        tokenRequest && unknownClientAnswer(response.status, data),
+        tokenRequest ? tokenAnswerOf(data) : null,
       );
     throw new VaultwardenError("unexpected", response.status);
   }
