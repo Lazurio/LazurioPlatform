@@ -311,6 +311,8 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
   let holderSince = 0;
 
   let ended: (reason: string) => void = () => undefined;
+  // The update's mark, written while the computer goes away to restart.
+  let marking: Promise<unknown> = Promise.resolve();
   const end = new Promise<string>((resolve) => {
     ended = resolve;
   });
@@ -520,7 +522,7 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
       // The application updates itself and restarts: the computer will be
       // away for about a minute, which is expected, not a failure.
       if (tool === appUpdateTool) {
-        void updating?.mark().catch(() => undefined);
+        marking = updating?.mark().catch(() => undefined) ?? marking;
         void audit({ event: "updating", agent: label(client) });
       }
     }
@@ -605,7 +607,9 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
   for (const client of clients) client.socket.destroy();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await rm(path, { force: true }).catch(() => undefined);
-  // Leaving to update is expected: the history says so, not a failure.
+  // Leaving to update is expected: the history says so, not a failure. The
+  // mark may still be on its way when the session ends (#1240).
+  await marking;
   const leftToUpdate =
     reason === "session-closed" || reason === "computer-silent"
       ? await (updating?.active() ?? Promise.resolve(false)).catch(() => false)
