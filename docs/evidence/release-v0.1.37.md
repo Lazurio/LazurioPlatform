@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.37, 2026-12-05
 
-**The record of 0.1.37 is `v0.1.37-rc.1` (`e8385e70`):** [`qualification/canary/v0.1.37-rc.1.json`](../../qualification/canary/v0.1.37-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-05 STAGE_START–STAGE_END and is STAGE_RESULT.
+**The record of 0.1.37 is `v0.1.37-rc.1` (`e8385e70`):** [`qualification/canary/v0.1.37-rc.1.json`](../../qualification/canary/v0.1.37-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-05 19:25:18Z–19:39:36Z and is green.
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.37` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `e8385e70`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -24,16 +24,47 @@
 ## The rollout
 
 - **The four tailnet guests** (LazurioExampleOrganization/infra#556): the login server's step of the day held the lane until 18:08:38Z. #555 on the same lane was merged before it, so its Plan was computed again after a merge of `main` and once more against the live state at 18:11:51Z. Merged 18:16:58Z; push run 47552767810 applied 18:17:27–18:44:22Z, `success`, `complete`, `healthy`, `conformant`, 135 checks `pass` and 0 `fail`. The side projection `broker_key_projection` reported `projection-lanes-unreadable`, as for every candidate of 0.1.36; it does not touch the apply or its conformity.
-- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#557): PERSONAL_APPLY.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#557): merged 18:51:26Z, a minute after #558 on the lane of its home Conglomerate Host (18:50:18Z). This lane reads that host's overlay; #558 changed only its private DNS request there, nothing rendered for this Machine's nodes. The operator lane's apply ran from the station under its lock 19:18:31–19:28:47Z and the engine took the committed Plan: `outcome success`, `conformant`, `finished_at` 19:28:42Z. Its exit 2 is success with user acceptance pending: the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps, as on every earlier round of this lane.
 
 ## The stage
 
-STAGE_SECTION
+The stage observed every Machine from before the last activation, at 19:17:26Z, until its end. It read the CLI `lazurio recover --json` on all five Machines continuously: the three hosted work Machines through the host's guest agent, as each Machine's own user, and the Owner test account's Work and Personal Environments over their operator paths.
+
+- **The start edge, 19:25:18Z:** the first reading in which the last Machine, the Personal Environment, has `0.1.37-rc.1` running and active, its Launchpad unit active since 19:25:17Z, `recover` healthy with every check `ok` and the Launchpad's health on rc.1. Never a `Started` line alone.
+- **The end edge, 19:39:36Z.**
+- **Per Machine, CLI `recover` at both edges:**
+
+  | Machine | Kind | At the start edge | At the end edge | Readings between | Not ok |
+  | --- | --- | --- | --- | --- | --- |
+  | `4cb47f16810a7edb` | work | 19:25:19Z healthy | 19:39:34Z healthy | 338 | 0 |
+  | `7d3f2189170e39ea` | work | 19:25:22Z healthy | 19:39:32Z healthy | 144 | 0 |
+  | `9289bc065828421b` | work | 19:25:18Z healthy | 19:39:35Z healthy | 145 | 0 |
+  | `c04fe553256c9e52` | work | 19:25:20Z healthy | 19:39:30Z healthy | 144 | 0 |
+  | `bce5a5489ecd7010` | personal | 19:25:18Z healthy | 19:39:36Z healthy | 280 | 0 |
+
+  The Personal Environment's unit did not restart after the edge (`NRestarts` 0).
+- **The steps**, as the Owner test account and a member, each in a clean browser signed in from zero. Every required step passed:
+
+  | Step | Required | Optional not passed |
+  | --- | --- | --- |
+  | The persona watch, across the activation | 12/12 | none |
+  | R1, after the activation | 12/12 | the member's reading of a personal Environment outside Ring 0 (on 0.1.34) |
+  | Real work on the Work Environment | passed | none |
+  | The kit over a non-interactive SSH session | 8/8 lines exit 0 | none |
+  | The account suite | 17/17 | none (one optional step inconclusive: the network failed on the way) |
+  | The main path | 19/19 | the marketplace step, for both accounts |
+  | Tiles | 12/12 | none |
+  | Buddy's window | 12/12 | none |
+  | R2, at the end | 12/12 | as in R1 |
+
+  - **Real work:** `lazurio machine folder-refresh` answered `unchanged`. The Launchpad was restarted on purpose; `recover` stayed `healthy` with every check `ok`, and no user unit failed.
+  - **The kit:** every kit line of the tag that calls `lazurio` on both of the Owner test account's Environments.
+  - **The optional failures** are the same as in 0.1.36's stage. No `recovery` issue was open at the end.
 
 ## SSH host keys
 
 - **Work Environment (VM 107):** ED25519 `SHA256:fKlmmVkDzD5IomBmSl/0G5KHFd+JlavaZKbGpUztmuQ`, ECDSA `SHA256:ysBTdTfm7DXJeDJnC0cB/ayMT2+mXEp2RXTf2FFPnuA`, RSA `SHA256:2WW3RQshcAyqIOssEKfOZ3ADbkOdLcfL0iBnmQdlHIo`, read before #556's apply (18:08:58Z) and after it (18:44:56Z): the same, and the same as for 0.1.36.
-- **Personal Environment:** HOSTKEY_PERSONAL
+- **Personal Environment:** ED25519 `SHA256:Ffn631M6m0XMDFxhgTvv0jPDpZTZvdz+wRpDVsWEWcg`, ECDSA `SHA256:+BVNZcnhhfIbX0vdj8/LknPYbVGZS7fFfhYuTgCnt1o`, RSA `SHA256:c9vmmMgiT2cmHYnKxsZ9Bw5wcbE8ibb8SLfCes9sO5M`, read before #557's apply (19:18:28Z) and after the stage (19:32:43Z): the same, and the same as for 0.1.36.
 
 ## The kit on the Work Environment after the rollout
 
