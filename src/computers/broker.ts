@@ -539,7 +539,15 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
     send({ ...(message as JsonRpcMessage), id: own });
   };
 
+  // Agents wait until the session's `connected` line is in the history, so
+  // no `lease` is ever written before it (#1428).
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
   const server = createServer((socket) => {
+    socket.pause();
+    void opened.then(() => socket.resume());
     const client: Client = {
       socket,
       agent: "unknown",
@@ -590,6 +598,7 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
     agent: auditLabel(server_info?.name),
     ...appOf(initResult),
   });
+  open();
 
   // Removal, every `checkMs`; the transport keeps the session alive.
   const timer = setInterval(() => {

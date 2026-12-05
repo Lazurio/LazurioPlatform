@@ -308,6 +308,29 @@ async function withBroker(
 }
 
 test.skipIf(!posix)(
+  "an agent that connects at once is held until the session's connected line is in the history",
+  async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await withBroker({ connected: () => gate }, async ({ path, audit }) => {
+      // The agent connects and calls as soon as the socket exists (#1428).
+      const called = agent(path, "codex-mcp-client").then((first) =>
+        first.call("tools/call", { name: "desktop_snapshot", arguments: {} }),
+      );
+      // Turns of the event loop, not time: enough for a socket to be read.
+      for (let turn = 0; turn < 50; turn++)
+        await new Promise((resolve) => setImmediate(resolve));
+      release();
+      await called;
+      expect(audit[0]?.event).toBe("connected");
+      expect(audit.map((entry) => entry.event)).toContain("lease");
+    });
+  },
+);
+
+test.skipIf(!posix)(
   "forwards one agent's calls and writes a history without content",
   () =>
     withBroker({}, async ({ home, path, audit, computer }) => {
