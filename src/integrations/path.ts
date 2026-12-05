@@ -20,7 +20,11 @@ export type AppTool = (typeof appTools)[number];
  * (client ID metadata document) and `none` connect in one click; the other
  * three need an app registered by the company first: Google's or
  * Microsoft's company app, which an Admin sets up in the Dashboard, or the
- * app's own (`needs-app`, e.g. Slack). */
+ * app's own (`needs-app`, e.g. Slack). `harness`: the provider admits only
+ * the MCP clients of its own catalog (Figma), so Executor cannot
+ * connect it at all; an agent connects it in its own harness (Claude Code,
+ * Codex) on the person's request, and Lazurio offers no direct path for it
+ * (decision 0162's amendment of 2026-12-05, F42's addendum of that day). */
 export const directAuths = [
   "dcr",
   "cimd",
@@ -28,6 +32,7 @@ export const directAuths = [
   "company-app:google",
   "company-app:microsoft",
   "needs-app",
+  "harness",
 ] as const;
 export type DirectAuth = (typeof directAuths)[number];
 
@@ -92,10 +97,15 @@ export function companyAppOf(app: PathApp): string | null {
   return null;
 }
 
+/** Whether an app connects only in an agent's own harness: its provider
+ * admits only the MCP clients of its own catalog (`harness`). */
+export const isHarnessOnly = (app: PathApp): boolean =>
+  app.direct?.auth === "harness";
+
 /** Whether the direct path connects in one click: an official MCP server
  * that registers itself, or one without sign-in. */
 export const isOneClick = (app: PathApp): boolean =>
-  app.direct !== undefined && companyAppOf(app) === null;
+  app.direct !== undefined && companyAppOf(app) === null && !isHarnessOnly(app);
 
 /**
  * The rule, in the agents' order (Matěj 2026-10-09). A connected tool made
@@ -128,9 +138,11 @@ export function choosePath(
   if (app.tool !== undefined && tools.includes(app.tool))
     return { path: "tool", tool: app.tool };
   const company = companyAppOf(app);
+  // An app only an agent's harness connects has no direct path here.
   const directHere =
     rules.direct !== false &&
     app.direct !== undefined &&
+    !isHarnessOnly(app) &&
     (company === null || rules.companyApps.includes(company));
   const composioHere = app.composio && rules.composio;
   if (connected.includes("direct") && directHere) return { path: "direct" };
