@@ -33,14 +33,15 @@ import {
  *
  *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/jump.ts <from tag> <to tag>
  *
- * Like journeys.ts it runs only on a disposable runner with an isolated HOME
- * (`.github/workflows/jump.yml` prepares it, the handover included) and uses
- * the real systemd user manager. It prints one line `JUMP-RESULT <json>` with
- * what passed and what the jump changed in the Folder and the update state. */
+ * It runs only on a disposable runner, as an OS account of its own whose home
+ * is `/home/<account>`, as a hosted operator's is (the handover requires it):
+ * `.github/workflows/jump.yml` creates the account, its systemd user manager
+ * and the handover naming it. Nothing of the runner's own account is used.
+ * It prints one line `JUMP-RESULT <json>` with what passed and what the jump
+ * changed in the Folder and the update state. */
 
 const repository = "Lazurio/LazurioPlatform";
 const unit = "lazurio-launchpad.service";
-const handover = "/etc/lazurio/lazurio.machine.json";
 const home = process.env.HOME ?? "";
 const target = nativeTarget(process.platform, process.arch);
 const base =
@@ -200,36 +201,6 @@ async function adopt(executable: string): Promise<{ kind?: string; preset: strin
   return { preset: "refused" };
 }
 
-/** The handover as Machines writes it, with the runner's operator: the
- * fixture of `ref` (the newer release's tree by default). An old release
- * that cannot read today's handover adopts from the one of its own tag, and
- * Machines writes today's before the newer release runs. */
-async function writeHandover(ref?: string) {
-  const env = process.env as Record<string, string>;
-  const text = ref
-    ? (
-        await exec(
-          ["gh", "api", "-H", "Accept: application/vnd.github.raw",
-            `repos/${repository}/contents/tests/fixtures/machine-context.json?ref=${ref}`],
-          env,
-        )
-      ).stdout
-    : await readFile(join(import.meta.dir, "../../tests/fixtures/machine-context.json"), "utf8");
-  const context = JSON.parse(text);
-  context.operator = {
-    os_user: (await exec(["id", "-un"], env)).stdout.trim(),
-    home,
-    lazurio_root: folder,
-  };
-  const staged = join(home, "handover.json");
-  await writeFile(staged, `${JSON.stringify(context, null, 2)}\n`);
-  const written = await exec(
-    ["sudo", "install", "-D", "-m", "0644", "-o", "root", "-g", "root", staged, handover],
-    env,
-  );
-  if (written.code !== 0) throw new Error("the handover could not be written");
-}
-
 async function main() {
   const [from, to] = process.argv.slice(2);
   if (process.env.LAZURIO_QUALIFY_DISPOSABLE !== "1" || !from || !to || !home)
@@ -244,16 +215,8 @@ async function main() {
   await mkdir(join(folder, "organizations"), { recursive: true, mode: 0o755 });
   await chmod(folder, 0o755);
 
-  await writeHandover();
-  let adoptedOld = await adopt(old);
-  let handoverOfOld = false;
-  if (adoptedOld.preset === "refused") {
-    await writeHandover(from);
-    adoptedOld = await adopt(old);
-    handoverOfOld = true;
-  }
-  record(`${from}: machine folder-init`, adoptedOld.preset !== "refused",
-    { ...adoptedOld, handover: handoverOfOld ? `fixture of ${from}` : "today's" });
+  const adoptedOld = await adopt(old);
+  record(`${from}: machine folder-init`, adoptedOld.preset !== "refused", adoptedOld);
   const installed = await exec([old, "install", "--base", base, "--service",
     "systemd-user", "--folder", folder, "--json"]);
   record(`${from}: install with its supervised Launchpad`,
@@ -264,7 +227,6 @@ async function main() {
   const oldRecover = lastJson((await exec([selector, "recover", "--json", "--folder", folder])).stdout);
   console.log(`old recover verdict: ${oldRecover?.verdict}`);
 
-  if (handoverOfOld) await writeHandover();
   // The jump: Machines' own command, with no --service.
   const started = performance.now();
   const jumped = await exec([neu, "install", "--base", base, "--json"]);
@@ -305,7 +267,6 @@ async function main() {
     from: fromVersion, to: toVersion, ok: true,
     revision: { before: revisionBefore, after: await revision() },
     oldRecover: oldRecover?.verdict,
-    handover: handoverOfOld ? `fixture of ${from}, then today's` : "today's",
     folder: { changed: changed.length, added, removed },
     steps,
   };

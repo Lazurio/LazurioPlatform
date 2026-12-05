@@ -45,42 +45,39 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - name: An isolated HOME
+      # The operator account of a hosted Environment: an OS user of its own
+      # with home /home/<account> (the handover requires it), its systemd user
+      # manager kept alive by linger, the handover naming it in /etc/lazurio,
+      # and a readable copy of this checkout and of bun. The runner's own
+      # account runs nothing of the product. The last step undoes it.
+      - name: A hosted operator account (exception)
         run: |
-          mkdir -m 700 "$RUNNER_TEMP/home"
-          home=$(cd "$RUNNER_TEMP/home" && pwd -P)
+          account=lazurio-jump
+          sudo useradd --create-home --shell /bin/bash "$account"
+          sudo usermod -p '*' "$account"
+          uid=$(id -u "$account")
+          sudo loginctl enable-linger "$account"
+          for _ in $(seq 1 60); do sudo test -S "/run/user/$uid/bus" && break; sleep 0.5; done
+          sudo install -d -m 755 /etc/lazurio
+          jq --arg u "$account" \
+            '.operator = {os_user: $u, home: "/home/\($u)", lazurio_root: "/home/\($u)/Lazurio"}' \
+            tests/fixtures/machine-context.json | sudo tee /etc/lazurio/lazurio.machine.json >/dev/null
+          sudo chmod 644 /etc/lazurio/lazurio.machine.json
+          sudo cp -a "$GITHUB_WORKSPACE" /opt/jump-src
+          sudo chmod -R a+rX /opt/jump-src
+          sudo install -m 755 "$(command -v bun)" /usr/local/bin/bun
           {
-            echo "HOME=$home"
-            echo "XDG_CONFIG_HOME=$home/.config"
-            echo "XDG_DATA_HOME=$home/.local/share"
-            echo "XDG_CACHE_HOME=$home/.cache"
-            echo "XDG_STATE_HOME=$home/.local/state"
+            echo "ACCOUNT=$account"
+            echo "ACCOUNT_UID=$uid"
           } >> "$GITHUB_ENV"
-      # As in qualify.yml: the account's real systemd user manager reading
-      # units from the isolated XDG_CONFIG_HOME, kept alive by linger.
-      - name: A systemd user manager for the isolated HOME (exception)
-        run: |
-          uid=$(id -u)
-          dropin=/etc/systemd/system/user@$uid.service.d
-          sudo mkdir -p "$dropin"
-          printf '[Service]\nEnvironment=XDG_CONFIG_HOME=%s\n' "$XDG_CONFIG_HOME" |
-            sudo tee "$dropin/lazurio-qualification.conf" >/dev/null
-          sudo systemctl daemon-reload
-          if systemctl is-active --quiet "user@$uid.service"; then
-            sudo systemctl restart "user@$uid.service"
-          fi
-          sudo loginctl enable-linger "$(id -un)"
-          runtime=/run/user/$uid
-          for _ in $(seq 1 60); do [[ -S "$runtime/bus" ]] && break; sleep 0.5; done
-          {
-            echo "XDG_RUNTIME_DIR=$runtime"
-            echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus"
-          } >> "$GITHUB_ENV"
-          XDG_RUNTIME_DIR=$runtime systemctl --user is-system-running --wait || true
       - name: Jump
-        env:
-          LAZURIO_QUALIFY_DISPOSABLE: "1"
-        run: bun run scripts/qualify/jump.ts "$FROM" "$TO" 2>&1 | tee "$RUNNER_TEMP/jump-$FROM.log"
+        run: |
+          sudo -u "$ACCOUNT" env -i HOME="/home/$ACCOUNT" USER="$ACCOUNT" LOGNAME="$ACCOUNT" \
+            PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$ACCOUNT_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$ACCOUNT_UID/bus" \
+            GH_TOKEN="$GH_TOKEN" LAZURIO_QUALIFY_DISPOSABLE=1 \
+            bash -c 'cd /opt/jump-src && bun run scripts/qualify/jump.ts "$0" "$1"' "$FROM" "$TO" 2>&1 |
+            tee "$RUNNER_TEMP/jump-$FROM.log"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -91,7 +88,6 @@ jobs:
       - name: Undo the system-level exceptions
         if: always()
         run: |
-          uid=$(id -u)
-          sudo loginctl disable-linger "$(id -un)" || true
-          sudo rm -f "/etc/systemd/system/user@$uid.service.d/lazurio-qualification.conf" /etc/lazurio/lazurio.machine.json
-          sudo systemctl daemon-reload || true
+          sudo loginctl disable-linger lazurio-jump || true
+          sudo rm -rf /etc/lazurio/lazurio.machine.json /opt/jump-src
+          sudo userdel --force --remove lazurio-jump || true
