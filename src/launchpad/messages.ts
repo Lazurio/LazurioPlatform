@@ -2295,6 +2295,15 @@ const en = {
   integrationsReturnUnknown:
     "This sign-in is no longer valid. Start connecting again in Lazurio.",
   integrationsConnectFailed: "The connection could not be started.",
+  integrationsRegistrationRefused:
+    "The sign-in service of {app} refused to register Lazurio as a client, so {app} cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsRegistrationRefusedApp:
+    "The sign-in service of this app refused to register Lazurio as a client, so it cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsRegistrationFailed:
+    "The sign-in service of {app} did not register Lazurio as a client this time, so the connection did not start. Try again in a while; when it fails again, tell your agent.",
+  integrationsRegistrationFailedApp:
+    "The sign-in service of this app did not register Lazurio as a client this time, so the connection did not start. Try again in a while; when it fails again, tell your agent.",
+  integrationsProviderAnswer: "The service answered: {answer}.",
   integrationsIntegrationConflict:
     "Executor holds another server under this app's name. You find it in Custom: remove it there and connect the app again.",
   integrationsStillFailing:
@@ -2417,6 +2426,8 @@ const en = {
     "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says which step failed (custom-add).",
   integrationsMcpRegistrationRefused:
     "The sign-in service of this MCP server did not allow Lazurio to sign in, so the server was not added. For an Application of your Organization, pass this on to the Organization Admin; for another server, to whoever runs it.",
+  integrationsMcpRegistrationFailed:
+    "The sign-in service of this MCP server did not register Lazurio this time, so the server was not added. Try again in a while; when it fails again, Lazurio's log says which step failed (custom-add).",
   integrationsMcpNotConnected: "Not connected",
   integrationsMcpAddedUnconnected:
     "The MCP server was saved, but it could not be connected, nor removed again. Remove it in the list of custom servers and add it again; Lazurio's log says which step failed (custom-add).",
@@ -4733,6 +4744,15 @@ const cs: Record<MessageKey, string> = {
   integrationsReturnUnknown:
     "Toto přihlášení už neplatí. Spusťte připojení znovu v Lazuriu.",
   integrationsConnectFailed: "Připojení se nepodařilo spustit.",
+  integrationsRegistrationRefused:
+    "Přihlašovací služba aplikace {app} odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace {app} připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsRegistrationRefusedApp:
+    "Přihlašovací služba této aplikace odmítla zaregistrovat Lazurio jako klienta. Přímo se proto připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsRegistrationFailed:
+    "Přihlašovací služba aplikace {app} tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+  integrationsRegistrationFailedApp:
+    "Přihlašovací služba této aplikace tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+  integrationsProviderAnswer: "Služba odpověděla: {answer}.",
   integrationsIntegrationConflict:
     "V Executoru je pod jménem této aplikace jiný server. Najdete ho ve Vlastní: odeberte ho tam a aplikaci připojte znovu.",
   integrationsStillFailing:
@@ -4854,6 +4874,8 @@ const cs: Record<MessageKey, string> = {
     "MCP server se nepodařilo připojit, a tak se nepřidal. Zkuste to znovu; když to selže znovu, který krok selhal, je v logu Lazuria (custom-add).",
   integrationsMcpRegistrationRefused:
     "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
+  integrationsMcpRegistrationFailed:
+    "Přihlašovací služba tohoto MCP serveru tentokrát Lazurio nezaregistrovala, a tak se server nepřidal. Zkuste to za chvíli znovu; když to selže znovu, který krok selhal, je v logu Lazuria (custom-add).",
   integrationsMcpNotConnected: "Nepřipojeno",
   integrationsMcpAddedUnconnected:
     "MCP server se uložil, ale nepodařilo se ho připojit ani znovu odebrat. Odeberte ho v seznamu vlastních serverů a přidejte znovu; který krok selhal, je v logu Lazuria (custom-add).",

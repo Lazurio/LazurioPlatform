@@ -9,6 +9,8 @@ import {
   keysChange,
   storedOf,
 } from "../integrations/custom-server";
+import { lastingRefusal } from "../integrations/provider-refusal";
+import { withProviderAnswer } from "./integrations-view";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 
@@ -460,6 +462,8 @@ export function customRefusal(
   reason: unknown,
   copy: Copy,
   save: "add" | "update" = "add",
+  /** A refused registration's provider answer (#1092). */
+  provider?: unknown,
 ): string {
   if (reason === "name-taken") return copy.integrationsMcpNameTaken;
   // Executor stopped answering after something was written (#1345).
@@ -476,7 +480,13 @@ export function customRefusal(
       ? copy.integrationsMcpUpdateFailed
       : copy.integrationsMcpSaveFailed;
   if (reason === "registration-refused")
-    return copy.integrationsMcpRegistrationRefused;
+    return withProviderAnswer(
+      lastingRefusal(provider)
+        ? copy.integrationsMcpRegistrationRefused
+        : copy.integrationsMcpRegistrationFailed,
+      provider,
+      copy,
+    );
   if (reason === "added-unconnected")
     return copy.integrationsMcpAddedUnconnected;
   if (reason === "connect-failed") return copy.integrationsMcpConnectFailed;
