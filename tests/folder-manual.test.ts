@@ -862,13 +862,13 @@ test("with a hosted entry agents hand over the Files link; without one the full 
             "nikdy cestu `/home/…`",
             `stránce Soubory Launchpadu (\`${origin}/files\`)`,
             "Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit.",
-            "Soubor mimo `~/Documents` nebo se jménem začínajícím tečkou odkaz nemá",
+            "Soubor mimo `~/Documents` a `~/Downloads` nebo se jménem začínajícím tečkou odkaz nemá",
           ]
         : [
             "never a `/home/…` path",
             `Files page (\`${origin}/files\`)`,
             "The link is not public: only someone who may sign in to this Environment opens it.",
-            "A file outside `~/Documents`, or with a name that starts with a dot, has no link",
+            "A file outside `~/Documents` and `~/Downloads`, or with a name that starts with a dot, has no link",
           ])
         expect(manual).toContain(sentence);
       expect(

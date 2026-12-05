@@ -150,7 +150,7 @@ export async function readVaultContext(
  * point 7): its person's own Bitwarden, as its connection records it; its
  * connected 0197 pilot as before, offering its person the connection that
  * ends it (`personalVault`), until a record says that the pilot ended (F53's
- * proposed addendum of 2026-12-03); or waiting for its person. A record
+ * addendum of 2026-12-03); or waiting for its person. A record
  * that does not read is `connection-unreadable`, never the pilot.
  */
 export async function personalVaultContext(

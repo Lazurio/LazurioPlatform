@@ -22,7 +22,7 @@ import type { VaultAnswer } from "./vault-routes";
 //                               exactly these keys, and on a personal 0197
 //                               pilot `endPilot: true` beside them, the
 //                               person's confirmation that the pilot ends
-//                               (F53's proposed addendum of 2026-12-03),
+//                               (F53's addendum of 2026-12-03),
 //                               JSON of at most 16 KiB;
 //                               the agents' account is checked in the region
 //                               that accepts its API key and kept

@@ -27,7 +27,7 @@ A personal Environment whose pilot was never connected (`pilotConnected` is fals
 connects its user's own Bitwarden instead (root decision 0203 point 7,
 `../connection.ts`). A personal Environment's connected pilot keeps working as above
 until its user switches it to their own Bitwarden in Apps → Vault, on an explicit
-confirmation (proposed, F53's addendum of 2026-12-03): from then on its
+confirmation (F53's addendum of 2026-12-03, decided 2026-12-05): from then on its
 `connection.json` records `pilot0197: "ended"` and the host never reads this pilot
 again. Nothing here changes for that: the switch is `../connection.ts` and
 `../host.ts`, the pilot's items stay in the old vault and its directory is left
@@ -37,8 +37,8 @@ untouched. A Team's, a work or an Automated Environment's pilot has no such swit
 
 A personal Environment's handover never carries `vault`: Machines' handover v2
 leaves the member out for personal VMs, whose vault is their user's own Bitwarden
-(root decision 0203 point 7). So the condition differs by kind (proposed with F53's
-addendum of 2026-12-03, pending the product owner's decision). Delete this folder
+(root decision 0203 point 7). So the condition differs by kind (F53's addendum of
+2026-12-03, decided 2026-12-05). Delete this folder
 when both hold:
 
 1. every work, Team and Automated Environment's handover carries `vault`, and

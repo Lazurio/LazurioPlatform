@@ -21,6 +21,7 @@ import {
   isContentCommand,
   runContentCommand,
 } from "./content/cli";
+import { deviceHelp, runDeviceCommand } from "./device/cli";
 import { doctorHelp, runDoctorCommand } from "./doctor/cli";
 import { executorHelp, runExecutorCommand } from "./executor/cli";
 import { filesHelp, runFilesCommand } from "./files/cli";
@@ -375,6 +376,7 @@ export async function runCli(args: string[]): Promise<number> {
   // service and the default browser (root decision 0201 point 5).
   if (
     args[0] !== "launchpad" &&
+    args[0] !== "device" &&
     !(args[0] === "browser" && browserCommandWithoutNotice(args.slice(1)))
   ) {
     const notice = await noticeAfterCommand();
@@ -432,6 +434,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
         progress: (line) => console.error(line),
       }),
     );
+  // The agent on the user's own computer (LZD-0067): read-only context over
+  // SSH, the tool that every release updates.
+  if (args[0] === "device")
+    return emit(await runDeviceCommand(args.slice(1), processContext()));
   // People's computers for agents (decision F75): the list and removal.
   if (args[0] === "computer")
     return emit(await runComputerCommand(args.slice(1), processContext()));
@@ -827,6 +833,7 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     console.log(executorHelp);
     console.log(brainHelp);
     console.log(computerHelp);
+    console.log(deviceHelp);
     console.log(githubHelp);
     console.log(machineHelp);
     return 0;

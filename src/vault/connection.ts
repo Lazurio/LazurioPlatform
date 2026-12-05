@@ -244,7 +244,7 @@ const connectionFile = (directory: string) =>
 
 /** What a personal Environment's connection.json records: the Bitwarden
  * its person connected, or none, and whether its 0197 pilot ended (F53's
- * proposed addendum of 2026-12-03). A record without "pilot ended" is the
+ * addendum of 2026-12-03). A record without "pilot ended" is the
  * one written before it, exactly; "pilot ended" stays once written, also
  * with no Bitwarden connected. */
 export type ConnectionRecord = Readonly<{
@@ -543,7 +543,7 @@ async function verifiedAccount(
  * (root decision 0203 point 7): only a personal Environment whose handover
  * names no vault and that is not connected yet; a 0197 pilot only where it
  * is a personal Environment's and its person confirmed that the pilot ends
- * (`endPilot`, F53's proposed addendum of 2026-12-03). The
+ * (`endPilot`, F53's addendum of 2026-12-03). The
  * agents' account is checked first (`verifiedAccount`), in the region that
  * accepts its API key; then, under the connection's lock, its credentials
  * are written whole into its custody and the connection beside it, with
@@ -731,7 +731,7 @@ export type DisconnectAnswer =
  * same account again finds its vault; nothing is deleted in Bitwarden. A
  * connection that cannot be read is removed as well, without touching any
  * account. Where the connection ended a 0197 pilot, or cannot be read,
- * "pilot ended" stays in its place (F53's proposed addendum of 2026-12-03):
+ * "pilot ended" stays in its place (F53's addendum of 2026-12-03):
  * the Environment then waits for its person's Bitwarden and never goes
  * back to the pilot, also when a damaged record is what was removed.
  */

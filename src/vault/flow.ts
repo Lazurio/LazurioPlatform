@@ -112,7 +112,7 @@ export type {
  * Environment's pilot, its person's and no Organization's, carries
  * `personalVault`, the name its vault in the person's own Bitwarden gets
  * (`personalVaultName`): its person may end the pilot by connecting that
- * Bitwarden (connection.ts; F53's proposed addendum of 2026-12-03). A Team's
+ * Bitwarden (connection.ts; F53's addendum of 2026-12-03). A Team's
  * or an Organization's pilot never carries it. */
 export type HostPilotContext = PilotContext &
   Readonly<{ personalVault?: string }>;

@@ -9,6 +9,7 @@ import {
   aloneAddress,
   handOffNotice,
   menuStep,
+  NoticeLine,
   ownTabView,
   pictureKey,
   pictureOf,
@@ -1142,5 +1143,46 @@ describe("the hand-off to the person's own browser", () => {
       42,
     ])
       expect(handOffNotice(url, cs), String(url)).toBeNull();
+  });
+});
+
+// F39's addendum of 2026-12-01: the notices above the page come one at a
+// time, and a downloaded file's offer never gets lost behind another notice,
+// so every file keeps its own button.
+describe("the notices for downloaded files", () => {
+  const note = (text: string, open: string | null = null) => ({
+    text,
+    open,
+    button: "b",
+    title: text,
+  });
+
+  test("offers wait their turn, and the one another notice replaced comes back first", () => {
+    const shown: string[] = [];
+    const line = new NoticeLine((found) => shown.push(found.text));
+    line.offer(note("a.pdf", "https://x/a"));
+    line.offer(note("b.pdf", "https://x/b"));
+    expect(shown).toEqual(["a.pdf"]);
+    // A hand-off takes a.pdf's place; a.pdf waits first in line again.
+    line.notice(note("hand-off", "https://dashboard.lazurio.ai/"));
+    expect(shown).toEqual(["a.pdf", "hand-off"]);
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(false);
+    expect(shown).toEqual(["a.pdf", "hand-off", "a.pdf", "b.pdf"]);
+    // Nothing shown: the next offer shows at once.
+    line.offer(note("c.pdf", "https://x/c"));
+    expect(shown.at(-1)).toBe("c.pdf");
+  });
+
+  test("a notice that only says something is not put back", () => {
+    const shown: string[] = [];
+    const line = new NoticeLine((found) => shown.push(found.text));
+    line.notice(note("new tab"));
+    line.offer(note("a.pdf", "https://x/a"));
+    line.notice(note("start failed"));
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(false);
+    expect(shown).toEqual(["new tab", "start failed", "a.pdf"]);
   });
 });

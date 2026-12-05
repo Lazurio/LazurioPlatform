@@ -311,7 +311,7 @@ export type VaultPageView = Readonly<{
    * `vault` is the name its vault gets, which its picture shows. On a
    * personal Environment's 0197 pilot `endsPilot`: the section says that
    * the pilot ends and its items stay in the old vault, and connects only
-   * once the person confirms it (F53's proposed addendum of 2026-12-03). */
+   * once the person confirms it (F53's addendum of 2026-12-03). */
   connect: Readonly<{ vault: string; endsPilot?: true }> | null;
   /** "Chcete hesla agentů vidět i ve svém Bitwardenu?": the invitation the
    * person of a connected personal Environment's own Bitwarden may ask for,

@@ -892,7 +892,7 @@ it is the second wave (`unsupported`, `workstation`).
   its items. Its README names the condition of its deletion. A personal Environment
   whose pilot was never connected (`pilotConnected`) connects its own Bitwarden. A
   personal Environment's connected pilot (proposed, [F53's addendum of
-  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-proposed-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden))
+  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden))
   is offered the same connection in Apps → Vault (`endsPilot` in `GET /api/vault`)
   and switches only with `endPilot: true` beside the form's keys, which the page sends
   from its confirmation checkbox; without it the answer stays `pilot-0197`. Its items

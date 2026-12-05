@@ -52,6 +52,22 @@ held by review and by the release process.
   next sweep. The Environment's own apps and Modules open in it without a sign-in,
   through the gateway's loopback entry, which Machines runs (F39's addendum of
   2026-10-18).
+- **Downloads reach the person's computer** (F39's addendum of 2026-12-01). The view's
+  hub has Chrome save every download into a hidden folder of `~/Downloads` and
+  keeps each completed file it learns of there under the name its page gave, never over
+  another file (`src/browser/people/downloads.ts`). Whoever views the tab when it completes
+  is offered the file with "Stáhnout do počítače", which opens the Files page's link in
+  their own browser; the Files page shows `~/Downloads` as "Stažené" (F35's addendum of
+  2026-12-03). Agents find the files there; `agent-browser download` still saves to
+  the path it is given. A download whose end the hub misses while it is disconnected from
+  the browser is kept at the reconnect without an offer (as `download` when the view
+  itself restarted), or, in another client's folder, not at all (the addendum's point 4).
+- **The Folder's language and its time zone** (F39's addendum of 2026-12-04). The browser
+  speaks the hosted Folder's language (`--lang`, `--accept-lang`, `LANGUAGE`) and keeps
+  that language's time zone (Czech `Europe/Prague`, English `UTC`), read from
+  `~/.local/share/lazurio-browser/locale.env`, which `lazurio update` writes. A changed
+  language applies at the browser's next start and restarts nothing by itself. Sites still
+  see the server's address and its country.
 - **Test personas run elsewhere.** A check as a test persona runs in a separate
   browser with its own temporary profile, never in the Environment browser (decisions
   0178 and 0223).

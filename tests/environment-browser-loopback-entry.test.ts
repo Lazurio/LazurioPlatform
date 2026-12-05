@@ -86,10 +86,16 @@ test("with the loopback entry, Chrome resolves this Environment's names, the bar
   const withEntry = renderBrowserUnit(local);
   const exec = (unit: string) =>
     unit.split("\n").find((line) => line.startsWith("ExecStart=")) ?? "";
+  // The rule comes with the other flags, before the language the unit reads
+  // from its environment file (F39's addendum of 2026-12-04).
+  const language =
+    ' --lang="$${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}"';
   expect(exec(withEntry)).toBe(
+    // A function, since `$$` in a replacement string means one `$`.
     exec(without).replace(
-      " about:blank'",
-      ` "--host-resolver-rules=MAP *.${host} 127.0.0.1:4443,MAP ${host} 127.0.0.1:4443" about:blank'`,
+      `${language} about:blank'`,
+      () =>
+        ` "--host-resolver-rules=MAP *.${host} 127.0.0.1:4443,MAP ${host} 127.0.0.1:4443"${language} about:blank'`,
     ),
   );
   expect(

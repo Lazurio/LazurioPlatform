@@ -69,7 +69,7 @@ export type VaultPage = Readonly<{
   name: string | null;
   /** A personal Environment's 0197 pilot: the page offers the connection
    * of the person's own Bitwarden, which ends the pilot on their
-   * confirmation (F53's proposed addendum of 2026-12-03). */
+   * confirmation (F53's addendum of 2026-12-03). */
   endsPilot: boolean;
 }>;
 

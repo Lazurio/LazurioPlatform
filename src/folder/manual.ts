@@ -1,5 +1,6 @@
 import type { ChatgptAppsPolicy } from "../integrations/policy";
 import type { ToolNotes } from "../tools/catalog";
+import { deviceAgentSection } from "./device-agent";
 import {
   assignedEnvironments,
   isServerServices,
@@ -1586,20 +1587,24 @@ const glossary: readonly Text[] = [
     "| Brain (GBrain) | The Brain of the user of a Personal Environment, which Lazurio installs, updates and watches; agents reach it through Executor. Its database is in `~/.gbrain`, its vault in the Personalspace (decision 0046). It is not called memory; a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing. |",
   ),
   t(
-    "| Conglomerate | Pohled na všechny Environmenty jednoho uživatele napříč jeho Organizacemi; orientace, ne autorita (decision 0144). |",
-    "| Conglomerate | The view of all Environments of one user across their Organizations; orientation, not authority (decision 0144). |",
+    "| Conglomerate (konglomerát) | Jeden tailnet spřátelených Organizací pod jedním Conglomerate Hostem; může mít jednu i více Organizací a nová firma pod konglomerátem vzniká jako nová Organizace v jeho tailnetu. Každá Organizace drží své hranice ve vlastním Deployment Repu a Lazurio Machines z nich skládá síť konglomerátu. Mapa Environmentů jednoho člověka napříč Organizacemi je jen pohled bez autority (decisions 0144, 0224, 0246). |",
+    "| Conglomerate | One tailnet of befriended Organizations under one Conglomerate Host; it may hold one or several Organizations, and a new company under a Conglomerate becomes a new Organization in its tailnet. Each Organization keeps its boundaries in its own Deployment Repo and Lazurio Machines composes the Conglomerate's network from them. The map of one person's Environments across Organizations is only a view without authority (decisions 0144, 0224, 0246). |",
   ),
   t(
-    "| Conglomerate Host | Host, na kterém pro jeden Conglomerate běží Headscale a Vaultwarden (decision 0144). |",
-    "| Conglomerate Host | The host running Headscale and Vaultwarden for one Conglomerate (decision 0144). |",
+    "| Conglomerate Host | Řídicí server jednoho konglomerátu: běží na něm jeho tailnet (Headscale) a Lazurio Vaultwarden každé jeho Organizace. Prostředí na něm neběží. Spravuje ho jen jeho držitel, nikdy role Admina (decisions 0144, 0245). Uživatelům česky „řídicí server“, nikdy „server Organizace“. |",
+    "| Conglomerate Host | The control server of one Conglomerate: it runs its tailnet (Headscale) and the Lazurio Vaultwarden of each of its Organizations. No Environment runs on it. Only its holder administers it, never the Admin role (decisions 0144, 0245). In Czech for users „řídicí server“, never „server Organizace“. |",
+  ),
+  t(
+    "| Proxmox Host Organizace (server Organizace) | Fyzický server jedné Organizace, na kterém běží jen Prostředí té Organizace, její Služby serveru a Hostitel aplikací. Může nést Prostředí více lidí té Organizace; Prostředí lidí z různých Organizací na jednom serveru nese jen server Osobních Prostředí (decision 0209). |",
+    "| Organization Proxmox Host (Organization server) | The physical server of one Organization, which runs only that Organization's Environments, its Server services and its application host. It may carry the Environments of several people of that Organization; only a server of Personal Environments carries the Environments of people from different Organizations on one server (decision 0209). |",
   ),
   t(
     "| Personal Conglomerate Host | Host osobního tailnetu Lazuria: funguje jako Conglomerate Host (Headscale, gateway, certifikáty DNS-01), jen pro Osobní Prostředí mimo jakýkoli Conglomerate, bez Admina (decision 0246). |",
     "| Personal Conglomerate Host | The host of Lazurio's personal tailnet: it works like a Conglomerate Host (Headscale, gateway, DNS-01 certificates), only for Personal Environments outside any Conglomerate, with no Admin (decision 0246). |",
   ),
   t(
-    "| Tailnet | Headscale síť jednoho Conglomerate, nebo osobní tailnet Lazuria na Personal Conglomerate Hostu; cesta do Environmentů, cílově jediná (decision 0246). Adresy `100.64.0.x` se opakují v každém tailnetu. |",
-    "| Tailnet | The Headscale network of one Conglomerate, or Lazurio's personal tailnet on the Personal Conglomerate Host; the way into Environments, as the target the only one (decision 0246). Addresses `100.64.0.x` repeat in every tailnet. |",
+    "| Tailnet | Headscale síť jednoho Conglomerate, nebo osobní tailnet Lazuria na Personal Conglomerate Hostu; cesta do Environmentů, cílově jediná (decision 0246). Každý Environment, i Osobní, patří právě do jednoho tailnetu. Adresy `100.64.0.x` se opakují v každém tailnetu. |",
+    "| Tailnet | The Headscale network of one Conglomerate, or Lazurio's personal tailnet on the Personal Conglomerate Host; the way into Environments, as the target the only one (decision 0246). Every Environment, a Personal one too, belongs to exactly one tailnet. Addresses `100.64.0.x` repeat in every tailnet. |",
   ),
   t(
     "| Osobní Remote Environment | Jediný osobní Remote Environment uživatele (decision 0153); preset `hosted-personal`, druh `personal-vm`. |",
@@ -3300,8 +3305,8 @@ function operatorClient(
   const filesOut =
     origin !== undefined
       ? t(
-          `- **Soubory pro uživatele.** Hotové soubory ukládej do \`~/Documents/<úkol>/\` a uživateli předej odkaz, který vypíše \`lazurio files link <cesta>\`, nikdy cestu \`/home/…\`: otevře se mu ve vlastním prohlížeči za přihlášením tohohle Environmentu a soubor stáhne, i velký; odkaz složky ji otevře na stránce Soubory. Na \`${origin}/files\` uživatel vidí celou složku Dokumenty tohohle Environmentu, stahuje soubory i celou složku jako ZIP a nahrává soubory ze svého počítače přetažením.${team ? " Na týmovém Environmentu je ta složka společná celému Teamu." : ""} Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit. Soubor mimo \`~/Documents\` nebo se jménem začínajícím tečkou odkaz nemá: nejdřív ho zkopíruj do \`~/Documents/<úkol>/\`. Obrázek můžeš ukázat i v chatu.`,
-          `- **Files for the user.** Save finished files in \`~/Documents/<task>/\` and hand the user the link \`lazurio files link <path>\` prints, never a \`/home/…\` path: it opens in their own browser, behind this Environment's sign-in, and downloads the file, also a large one; the link of a folder opens it on the Files page. On \`${origin}/files\` the user sees the whole Documents folder of this Environment, downloads files or a whole folder as a ZIP and uploads files from their computer by drag and drop.${team ? " On a Team Environment that folder is shared by the whole Team." : ""} The link is not public: only someone who may sign in to this Environment opens it. A file outside \`~/Documents\`, or with a name that starts with a dot, has no link: copy it into \`~/Documents/<task>/\` first. An image can also be shown in the chat.`,
+          `- **Soubory pro uživatele.** Hotové soubory ukládej do \`~/Documents/<úkol>/\` a uživateli předej odkaz, který vypíše \`lazurio files link <cesta>\`, nikdy cestu \`/home/…\`: otevře se mu ve vlastním prohlížeči za přihlášením tohohle Environmentu a soubor stáhne, i velký; odkaz složky ji otevře na stránce Soubory. Na \`${origin}/files\` uživatel vidí celou složku Dokumenty tohohle Environmentu a vedle ní složku Stažené (\`~/Downloads\`, kam stahují prohlížeče a nástroje), stahuje soubory i celou složku jako ZIP a nahrává soubory ze svého počítače přetažením.${team ? " Na týmovém Environmentu je ta složka společná celému Teamu." : ""} Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit. Soubor mimo \`~/Documents\` a \`~/Downloads\` nebo se jménem začínajícím tečkou odkaz nemá: nejdřív ho zkopíruj do \`~/Documents/<úkol>/\`. Obrázek můžeš ukázat i v chatu.`,
+          `- **Files for the user.** Save finished files in \`~/Documents/<task>/\` and hand the user the link \`lazurio files link <path>\` prints, never a \`/home/…\` path: it opens in their own browser, behind this Environment's sign-in, and downloads the file, also a large one; the link of a folder opens it on the Files page. On \`${origin}/files\` the user sees the whole Documents folder of this Environment and beside it the Downloads folder (\`~/Downloads\`, where browsers and tools download), downloads files or a whole folder as a ZIP and uploads files from their computer by drag and drop.${team ? " On a Team Environment that folder is shared by the whole Team." : ""} The link is not public: only someone who may sign in to this Environment opens it. A file outside \`~/Documents\` and \`~/Downloads\`, or with a name that starts with a dot, has no link: copy it into \`~/Documents/<task>/\` first. An image can also be shown in the chat.`,
         )
       : ssh === false
         ? t(
@@ -3481,6 +3486,19 @@ function environmentBrowser(
     t(
       "- **Google Pay a okna Chromu.** Platbu přes prohlížeč (Google Pay a jiné platební okno Chromu) prohlížeč odmítá: okno by se otevřelo mimo stránku, kde ho uživatel nevidí, a stránku by zablokovalo. Stránka pak může nabídnout jiný způsob platby, třeba kartu (předchozí bod); to ale prohlížeč nezaručí. Když jiný způsob nenabídne, neslibuj, že platba projde: řekni uživateli, že v prohlížeči Prostředí ji dokončit nejde a zaplatí ve vlastním prohlížeči. Stejně prohlížeč odmítá náhled tisku, sdílení obrazovky, výběr zařízení a digitální peněženku; obejít to nezkoušej. Stránku jako PDF ulož příkazem `agent-browser --cdp 9222 --session <sezení> pdf <soubor>`.",
       "- **Google Pay and Chrome's windows.** The browser declines a payment through the browser (Google Pay and Chrome's other payment windows): the window would open outside the page, where the user cannot see it, and block the page. The page may then offer another way to pay, such as a card (previous point), but the browser cannot promise that. When it offers none, do not promise the payment will go through: tell the user it cannot be completed in the Environment browser and they pay in their own browser. The browser declines the print preview, screen sharing, device choosers and digital wallets the same way; never try to get around it. Save a page as a PDF with `agent-browser --cdp 9222 --session <session> pdf <file>`.",
+    ),
+    // F39's addendum of 2026-12-01: the view's hub keeps every download in
+    // ~/Downloads, which the Files page shows as Stažené, and offers it to
+    // the tab's viewers.
+    t(
+      "- **Stažené soubory.** Co stránka v prohlížeči Prostředí stáhne, bývá v `~/Downloads` (na stránce Soubory složka Stažené) pod jménem, které souboru dala stránka; obsazené jméno dostane ` (2)`, ` (3)` a tak dál. Kdo se na záložku ve chvíli dokončení dívá, obvykle dostane v pohledu nabídku stáhnout soubor do svého počítače; ty ale nevidíš, jestli ji dostal, a proto mu ji nikdy neslibuj. Výjimky: skončí-li stahování, zatímco je pohled od prohlížeče odpojený, soubor se uloží až po jeho návratu a nikdo nabídku nedostane (po restartu pohledu se soubor jmenuje `download`); soubor ve složce jiného klienta (`agent-browser download` s vlastní cestou), jehož stahování skončilo nebo ještě běželo, když byl pohled odpojený, zůstane tam a do `~/Downloads` se nedostane. Potřebuje-li uživatel soubor, ověř, že v `~/Downloads` opravdu je, a předej mu odkaz, který vypíše `lazurio files link <cesta>`. `agent-browser download` ukládá dál na cestu, kterou mu dáš.",
+      "- **Downloaded files.** What a page downloads in the Environment browser is usually in `~/Downloads` (the folder Stažené on the Files page), under the name the page gave the file; a name that is taken gets ` (2)`, ` (3)` and so on. Whoever views the tab when the download ends is usually offered the file in the view, to download to their own computer; you cannot see whether they were, so never promise them that offer. Exceptions: when a download ends while the view is disconnected from the browser, the file is kept only after it is back and nobody is offered it (after a restart of the view the file is named `download`); a file in another client's folder (`agent-browser download` with its own path) whose download ended, or was still running, while the view was disconnected stays there and never reaches `~/Downloads`. When the user needs a file, check that it really is in `~/Downloads` and hand them the link `lazurio files link <path>` prints. `agent-browser download` still saves to the path you give it.",
+    ),
+    // F39's addendum of 2026-12-04: the browser speaks the Folder's language,
+    // with the time zone of that language; sites still see the server.
+    t(
+      "- **Jazyk a pásmo prohlížeče.** Prohlížeč Prostředí mluví jazykem Folderu: s češtinou posílá webům `cs-CZ` a ukazuje časy v pásmu `Europe/Prague`, s angličtinou `en-US` a `UTC`. Změna jazyka Folderu platí od dalšího startu prohlížeče. Weby ale vidí adresu serveru, na kterém Prostředí běží, takže upozornění typu „nové přihlášení z <země>“ jmenuje zemi serveru, ne uživatelovu. Je to v pořádku; když se uživatel zeptá, vysvětli mu to.",
+      "- **The browser's language and time zone.** The Environment browser speaks the Folder's language: with Czech it sends sites `cs-CZ` and shows times in `Europe/Prague`, with English `en-US` and `UTC`. A change of the Folder's language applies at the browser's next start. Sites still see the address of the server the Environment runs on, so a notice such as \"new sign-in from <country>\" names the server's country, not the user's. That is expected; explain it when the user asks.",
     ),
     // LazurioPlatform#504 (F39's addendum of 2026-10-18): a Lazurio session
     // never lives in the Environment browser.
@@ -3686,6 +3704,12 @@ function thisMachine(source: InstructionSource): string {
             ),
           ]),
       ...(machine === null ? [] : deviceSsh(machine)),
+      ...(machine !== null &&
+      operatorConnectsOverSsh(machine) !== false &&
+      (preset === "hosted-personal" ||
+        preset === "hosted-organization-personal")
+        ? deviceAgentSection()
+        : []),
       ...(machine !== null &&
       (preset === "hosted-personal" ||
         preset === "hosted-organization-personal")
