@@ -19581,7 +19581,9 @@ connection, damaged records never the pilot, a Team's pilot unchanged),
 
 **A repair of Lazurio/LazurioPlatform#959; amends point 2 of the [amendment of
 2026-10-16 (2)](#f53-amendment-of-2026-10-16-2-a-personal-environments-own-bitwarden-shown-not-explained)
-in what a refusal tells, not in its codes or the order of the regions.** A personal
+in what a refusal tells: it adds the refusal codes `client-id-organization` and
+`client-version` and a refusal's `cause`, and maps the cloud's `invalid_client_version` to
+`unsupported-keys`; the other codes and the order of the regions stay.** A personal
 Environment's person connected a real agents' account and got only `account-refused`
 ("Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu."), repeatedly, with two
 accounts; the journal kept `operation`, `outcome` and `reason` and nothing of the
@@ -19612,9 +19614,13 @@ answer, so the cause could not be told.
    HTTP `status` (none without an answer) and, of the sign-in, `error`, the OAuth error
    reduced to an allow-list (`invalid_client`, `invalid_grant`, `invalid_request`,
    `invalid_scope`, `unauthorized_client`, `access_denied`, otherwise `other`), and
-   `sign` `client-version` for the cloud's `version_header_missing` and
-   `invalid_client_version` (`src/vault/token-answer.ts`). Such a refusal of the client
-   is its own reason, `client-version`, never `account-refused`. Never the request, a value,
+   `sign` for the cloud's own refusals of the client (`src/vault/token-answer.ts`):
+   `client-version` for `version_header_missing`, its own reason `client-version`, never
+   `account-refused`; and `v2-encryption` for `invalid_client_version`, which
+   `ClientVersionValidator` answers only to an account with v2 encryption and a client
+   below `MinimumClientVersionForV2Encryption` (2026.10.1 on bitwarden/server `main` as
+   of 2026-12-05, above the pinned 2026.7.0). Such an account is `unsupported-keys`, as
+   before, but refused at the sign-in, before the cloud hands out its keys. Never the request, a value,
    a token, the answer's text or `error_description`, an address or an account's ID.
    Refusals this Environment concludes from an answer it read (`owns-organization`,
    `wrong-password`, `unsupported-keys`, `unsupported-kdf`, a profile that does not name

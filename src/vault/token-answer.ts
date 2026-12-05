@@ -20,11 +20,15 @@ export type TokenError = (typeof tokenErrors)[number] | "other";
 
 /** What the Bitwarden cloud's Identity says of a refused token request
  * beyond the OAuth error, recognized by its own fixed error identifiers,
- * never by its text: `client-version`, the request carried no client
- * version, or one too old for the account (`version_header_missing` and
- * `invalid_client_version` of bitwarden/server's `ClientVersionValidator`,
- * which runs once the API key is accepted). */
-export type TokenSign = "client-version";
+ * never by its text. Both come from bitwarden/server's
+ * `ClientVersionValidator`, which runs once the API key is accepted:
+ * `client-version`, the request carried no client version
+ * (`version_header_missing`), which is this Platform's to fix; and
+ * `v2-encryption`, the client version is below the minimum for an account
+ * with v2 encryption (`invalid_client_version`, the only case the
+ * validator answers so: 2026.10.1 on bitwarden/server `main` as of
+ * 2026-12-05), an account whose keys this Platform does not open anyway. */
+export type TokenSign = "client-version" | "v2-encryption";
 
 /** A refused token request as far as it is ever told: the OAuth error from
  * the allow-list (`other` for another one, null where the answer carries
@@ -48,9 +52,11 @@ export function tokenAnswerOf(data: unknown): TokenAnswer {
       ? (error as TokenError)
       : "other",
     sign:
-      error === "version_header_missing" || error === "invalid_client_version"
+      error === "version_header_missing"
         ? "client-version"
-        : null,
+        : error === "invalid_client_version"
+          ? "v2-encryption"
+          : null,
   });
 }
 
@@ -58,4 +64,4 @@ export const isTokenError = (value: unknown): value is TokenError =>
   value === "other" || (tokenErrors as readonly unknown[]).includes(value);
 
 export const isTokenSign = (value: unknown): value is TokenSign =>
-  value === "client-version";
+  value === "client-version" || value === "v2-encryption";

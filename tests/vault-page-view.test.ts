@@ -1158,6 +1158,15 @@ test("an organization's key and the cloud's refusal by its answer say what to do
     expect(connectionRefusalText("account-refused", cs, broken)).toBe(
       "Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu.",
     );
+  // A v2 account refused at the sign-in keeps the words of keys of another
+  // form: the account cannot be connected.
+  expect(
+    connectionRefusalText(
+      "unsupported-keys",
+      cs,
+      cause({ error: "other", sign: "v2-encryption" }),
+    ),
+  ).toBe("Tento účet nejde připojit, založte pro agenty nový.");
   expect(connectionAnswerText(cause({ error: "invalid_scope" }))).toEqual({
     answer: "HTTP 400, invalid_scope",
     sign: null,

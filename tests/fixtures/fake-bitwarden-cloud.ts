@@ -330,6 +330,28 @@ export async function startFakeBitwardenCloud(home: string) {
             },
             400,
           );
+        // An account with v2 encryption and a client below the minimum for
+        // it (bitwarden/server `main`, `MinimumClientVersionForV2Encryption`
+        // 2026.10.1 as of 2026-12-05): refused before its keys are given.
+        const version = (request.headers.get("bitwarden-client-version") ?? "")
+          .split(".")
+          .map(Number);
+        const [year = 0, month = 0, patch = 0] = version;
+        if (
+          account.protectedUserKey.startsWith("7.") &&
+          year * 10_000 + month * 100 + patch < 2026_10_01
+        )
+          return json(
+            {
+              error: "invalid_client_version",
+              error_description:
+                "Please update your app to continue using Bitwarden",
+              ErrorModel: {
+                Message: "Please update your app to continue using Bitwarden",
+              },
+            },
+            400,
+          );
         return json({
           access_token: `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub: account.id })).toString("base64url")}.signature`,
           expires_in: 3600,

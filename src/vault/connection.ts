@@ -160,10 +160,9 @@ export type ConnectionRefusal =
    * what the server answered, and the page what to do by it. The other
    * region is never asked in its place. */
   | "account-refused"
-  /** The identity server accepted the API key but refused the client: no
-   * client version, or one too old for the account (the sign
-   * `client-version`, register.ts `tokenAnswerOf`). Lazurio's to fix,
-   * never the account's. */
+  /** The identity server accepted the API key but refused the client: it
+   * sent no client version (the sign `client-version`, token-answer.ts).
+   * Lazurio's to fix, never the account's. */
   | "client-version"
   /** The master password does not open the agents' account. */
   | "wrong-password"
@@ -404,6 +403,9 @@ const refusalOf = (error: unknown): ConnectionRefusal => {
     // Unknown to the region asked last, or refused there for another reason.
     case "invalid-credentials":
       if (error.token?.sign === "client-version") return "client-version";
+      // A client version below the minimum for v2 encryption: keys this
+      // Platform does not open, said before the cloud hands them out.
+      if (error.token?.sign === "v2-encryption") return "unsupported-keys";
       return error.unknownClient ? "invalid-credentials" : "account-refused";
     case "wrong-password":
     case "unsupported-kdf":

@@ -927,13 +927,15 @@ it is the second wave (`unsupported`, `workstation`).
   request carries the official CLI's client headers (`Bitwarden-Client-Name: cli`,
   `Bitwarden-Client-Version` the pinned bw's version, `Device-Type` 21); without a
   version the cloud refuses an accepted key (`version_header_missing`, reason
-  `client-version`, Lazurio's bug, never the account's). An organization's API
+  `client-version`, Lazurio's bug, never the account's), and a v2-encryption account
+  below its minimum client version (`invalid_client_version`) is `unsupported-keys`
+  at the sign-in. An organization's API
   key (`organization.<id>`) is refused before any request (`client-id-organization`).
   A refusal of the cloud, or no answer, carries `cause` ([F53's addendum of
   2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-sends-the-clis-client-headers),
   #959): `stage` (`token`, `profile`, `unlock`), `region`, the HTTP `status` and, of the
   sign-in, `error` from an allow-list of OAuth errors (otherwise `other`) and `sign`
-  `client-version`, never the answer's words; the page says what to do by it. It reads
+  `client-version` or `v2-encryption`, never the answer's words; the page says what to do by it. It reads
   the agents' address from the profile, refuses an account that owns or administers
   another organization (`owns-organization`; while an earlier connection's creation receipt
   is unresolved, only the one organization whose public key the API shows as that

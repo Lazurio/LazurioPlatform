@@ -943,7 +943,7 @@ describe("the Bitwarden cloud", () => {
       [
         400,
         { error: "invalid_client_version" },
-        { error: "other", sign: "client-version" },
+        { error: "other", sign: "v2-encryption" },
       ],
       [403, { error_description: said }, { error: null, sign: null }],
       [403, ["invalid_grant"], { error: null, sign: null }],

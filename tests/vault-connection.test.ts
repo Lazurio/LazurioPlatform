@@ -614,7 +614,15 @@ test.skipIf(!posix)(
           error: "invalid_client",
         }),
         refusedWith("wrong-password"),
-        refusedWith("unsupported-keys"),
+        // Refused at the sign-in: the cloud gives a v2 account's keys only
+        // to a client of 2026.10.1 or later.
+        refusedWith("unsupported-keys", {
+          stage: "token",
+          region: "eu",
+          status: 400,
+          error: "other",
+          sign: "v2-encryption",
+        }),
         refusedWith("rate-limited", {
           stage: "token",
           region: "eu",
