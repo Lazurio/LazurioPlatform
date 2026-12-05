@@ -215,11 +215,16 @@ async function main() {
   await mkdir(join(folder, "organizations"), { recursive: true, mode: 0o755 });
   await chmod(folder, 0o755);
 
-  const adoptedOld = await adopt(old);
+  // Machines' order: install the staged release, adopt the Folder through
+  // the installed selector (from 0.1.21 only the installed product may,
+  // decision F68), then switch to its supervised Launchpad.
+  const staged = await exec([old, "install", "--base", base, "--json"]);
+  record(`${from}: install --base`, staged.code === 0, lastJson(staged.stdout)?.kind);
+  const adoptedOld = await adopt(selector);
   record(`${from}: machine folder-init`, adoptedOld.preset !== "refused", adoptedOld);
   const installed = await exec([old, "install", "--base", base, "--service",
     "systemd-user", "--folder", folder, "--json"]);
-  record(`${from}: install with its supervised Launchpad`,
+  record(`${from}: its supervised Launchpad`,
     installed.code === 0, lastJson(installed.stdout)?.kind);
   record(`${from}: Launchpad up`, await waitFor(90, launchpadOn(fromVersion)));
   const before = await snapshot();
