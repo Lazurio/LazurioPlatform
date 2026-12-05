@@ -1,0 +1,97 @@
+name: Jump
+
+# One proof before the lanes of Environments on old releases take the pin of
+# v0.1.37: a disposable runner per starting release installs that release as a
+# hosted Environment has it (its supervised Launchpad, its Folder adopted from
+# a handover in /etc/lazurio) and jumps it straight to v0.1.37 with the
+# command Machines runs, `<staged>/lazurio install --base <base> --json`, then
+# `machine folder-init`, `folder-refresh`, `inspect` and `recover`
+# (scripts/qualify/jump.ts). It runs on pushes of its own branch only and
+# publishes nothing; every job prints one `JUMP-RESULT` line.
+on:
+  push:
+    branches: [lazurio/jump-0.1.37]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUN_VERSION: 1.4.2
+  TO: v0.1.37
+
+jobs:
+  jump:
+    name: ${{ matrix.from }} to v0.1.37
+    if: github.repository == 'Lazurio/LazurioPlatform'
+    strategy:
+      fail-fast: false
+      matrix:
+        # The releases the Environments of the baseline round start from.
+        from: [v0.1.12, v0.1.15, v0.1.19, v0.1.21, v0.1.22, v0.1.23, v0.1.24, v0.1.26, v0.1.30, v0.1.31]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ matrix.from }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: An isolated HOME
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/home"
+          home=$(cd "$RUNNER_TEMP/home" && pwd -P)
+          {
+            echo "HOME=$home"
+            echo "XDG_CONFIG_HOME=$home/.config"
+            echo "XDG_DATA_HOME=$home/.local/share"
+            echo "XDG_CACHE_HOME=$home/.cache"
+            echo "XDG_STATE_HOME=$home/.local/state"
+          } >> "$GITHUB_ENV"
+      # As in qualify.yml: the account's real systemd user manager reading
+      # units from the isolated XDG_CONFIG_HOME, kept alive by linger.
+      - name: A systemd user manager for the isolated HOME (exception)
+        run: |
+          uid=$(id -u)
+          dropin=/etc/systemd/system/user@$uid.service.d
+          sudo mkdir -p "$dropin"
+          printf '[Service]\nEnvironment=XDG_CONFIG_HOME=%s\n' "$XDG_CONFIG_HOME" |
+            sudo tee "$dropin/lazurio-qualification.conf" >/dev/null
+          sudo systemctl daemon-reload
+          if systemctl is-active --quiet "user@$uid.service"; then
+            sudo systemctl restart "user@$uid.service"
+          fi
+          sudo loginctl enable-linger "$(id -un)"
+          runtime=/run/user/$uid
+          for _ in $(seq 1 60); do [[ -S "$runtime/bus" ]] && break; sleep 0.5; done
+          {
+            echo "XDG_RUNTIME_DIR=$runtime"
+            echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus"
+          } >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR=$runtime systemctl --user is-system-running --wait || true
+      - name: Jump
+        env:
+          LAZURIO_QUALIFY_DISPOSABLE: "1"
+        run: bun run scripts/qualify/jump.ts "$FROM" "$TO" 2>&1 | tee "$RUNNER_TEMP/jump-$FROM.log"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: jump-${{ matrix.from }}
+          path: ${{ runner.temp }}/jump-${{ matrix.from }}.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Undo the system-level exceptions
+        if: always()
+        run: |
+          uid=$(id -u)
+          sudo loginctl disable-linger "$(id -un)" || true
+          sudo rm -f "/etc/systemd/system/user@$uid.service.d/lazurio-qualification.conf" /etc/lazurio/lazurio.machine.json
+          sudo systemctl daemon-reload || true
