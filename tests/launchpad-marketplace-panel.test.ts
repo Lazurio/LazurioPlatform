@@ -86,7 +86,13 @@ const settled = () => Bun.sleep(1);
  * by the test. */
 type Role = "admin" | "member" | null;
 
-function page(role: Role | (() => Promise<Role>) = null) {
+function page(
+  role: Role | (() => Promise<Role>) = null,
+  personal: Readonly<{
+    holder?: string;
+    adoption?: Readonly<Record<string, string>>;
+  }> = {},
+) {
   const byId = new Map<string, FakeNode>();
   const node = (selector: string) => {
     let found = byId.get(selector);
@@ -120,6 +126,10 @@ function page(role: Role | (() => Promise<Role>) = null) {
     changed: () => undefined,
     catalog: () => catalogRead,
     personalSpace: () => catalogRead.personalspace !== undefined,
+    holder: () => personal.holder ?? null,
+    ...(personal.adoption === undefined
+      ? {}
+      : { personalAdoption: personal.adoption }),
     role: typeof role === "function" ? role : async () => role,
     handOver: (prompt) =>
       new Promise((resolve) => handOvers.push({ prompt, end: resolve })),
@@ -430,8 +440,87 @@ test("a personal space without an Organization says that templates go into one",
     view.leave();
   }
   expect(messages("cs").marketTargetPersonal).toBe(
-    "Šablony zatím přidáte jen do Organizace.",
+    "Tuto šablonu zatím přidáte jen do Organizace.",
   );
+});
+
+// Root decision 0261: an offer whose release adopts into the personal space
+// goes there through the same dialog, brief and prompt id as into an
+// Organization; the prompt route is asked with the holder's login.
+test("an offer qualified for the personal space goes there: its own words, the adoption's prompt id, the holder's login and the personal command", async () => {
+  const personalOnly = {
+    kind: "catalog",
+    organizations: [],
+    personalspace: { directory: "personalspace", modules: [] },
+  } as unknown as Catalog;
+  const qualified = { presentations: "0.0.1" };
+  // Not qualified: as before, an Organization only.
+  const before = page(null, { holder: "privatelogin" });
+  before.folder(personalOnly);
+  before.detail("presentations");
+  await before.answer(first);
+  expect(before.body()).toContain(en.marketAdd);
+  before.add();
+  expect(before.says()).toContain(en.marketTargetPersonal);
+  expect(before.ok.disabled).toBe(true);
+  before.leave();
+  // Qualified, with a holder: the personal space is the target.
+  const view = page(null, { holder: "privatelogin", adoption: qualified });
+  view.folder(personalOnly);
+  view.detail("presentations");
+  await view.answer(first);
+  expect(view.body()).toContain(en.marketAddPersonal);
+  view.add();
+  expect(view.title()).toBe(
+    en.marketAddTitlePersonal.replace(
+      "{title}",
+      offer(first, "presentations").title.en,
+    ),
+  );
+  expect(view.ok.disabled).toBe(false);
+  view.ok.click();
+  const handed = view.handOvers[0]?.prompt;
+  expect(handed?.id).toBe(
+    adoptionPromptId(first, offer(first, "presentations"), "empty"),
+  );
+  expect(handed?.organization).toBe("privatelogin");
+  expect(handed?.text).toContain(
+    "`lazurio module create personalspace/presentations ",
+  );
+  expect(handed?.text).not.toContain("--teams");
+  await view.end(0, "handed-over");
+  view.leave();
+  // Without a verified holder there is no personal target.
+  const unknown = page(null, { adoption: qualified });
+  unknown.folder(personalOnly);
+  unknown.detail("presentations");
+  await unknown.answer(first);
+  unknown.add();
+  expect(unknown.says()).toContain(en.marketTargetPersonal);
+  unknown.leave();
+});
+
+test("with a personal space and an Organization, the dialog asks where: the personal space first, the Organization's brief as before", async () => {
+  const both = {
+    ...folder,
+    personalspace: { directory: "personalspace", modules: [] },
+  } as unknown as Catalog;
+  const view = page(null, {
+    holder: "privatelogin",
+    adoption: { presentations: "0.0.1" },
+  });
+  view.folder(both);
+  view.detail("presentations");
+  await view.answer(first);
+  expect(view.body()).toContain(en.marketAdd);
+  view.add();
+  const said = view.says();
+  expect(said).toContain(en.marketTargetWhere);
+  expect(said.indexOf(en.marketTargetPersonalSpace)).toBeLessThan(
+    said.indexOf("Example Company"),
+  );
+  view.cancel();
+  view.leave();
 });
 
 test("a read that changes the offer while Chat is awaited keeps its warning, and the next hand-over is the offer shown", async () => {
