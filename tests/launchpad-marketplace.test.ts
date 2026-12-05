@@ -4,16 +4,19 @@ import {
   adoptionOf,
   adoptionPrompt,
   adoptionPromptId,
+  adoptsPersonally,
   builtInMarketplace,
   catalogKey,
   catalogKeyLength,
   createCommand,
+  createPersonalCommand,
   isAdoptionPromptId,
   type MarketplaceCatalog,
   type MarketplaceOffer,
   offerById,
   offerIdLength,
   parseMarketplaceIndex,
+  personalAdoptionSince,
   releaseUrl,
   screenshotsFor,
   screenshotUrl,
@@ -24,6 +27,7 @@ import { type MessageKey, messages } from "../src/launchpad/messages";
 import {
   adoptionDocument,
   type BoundOrganization,
+  personalAdoptionDocument,
 } from "../src/launchpad/prompts";
 import {
   pageFrame,
@@ -590,6 +594,106 @@ test("the brief's command is the one lazurio module create runs: with the Teams 
       ).replace(" --teams <team,team>", ""),
     ),
   ).rejects.toBeInstanceOf(ModuleCreateUsageError);
+});
+
+// Root decision 0261: the personal space as a target, through the same
+// adoption, for offers qualified there.
+test("the personal space: only a qualified release adopts there, by the holder's own login, with the personal command lazurio module create runs", async () => {
+  // None is qualified yet.
+  expect(personalAdoptionSince).toEqual({});
+  expect(adoptsPersonally(released)).toBe(false);
+  const version = released.release.version;
+  expect(adoptsPersonally(released, { presentations: version })).toBe(true);
+  expect(adoptsPersonally(released, { presentations: "999.0.0" })).toBe(false);
+  expect(adoptsPersonally(released, { other: "0.0.0" })).toBe(false);
+  // A prerelease of the qualified version is not qualified.
+  const pre = {
+    ...released,
+    release: { ...released.release, version: `${version}-rc.1` },
+  };
+  expect(adoptsPersonally(pre, { presentations: version })).toBe(false);
+  // The command: no Teams, the personal space, the dry run; the CLI's parser
+  // takes it and its confirmation (past it, the run asks for its host).
+  const command = createPersonalCommand(released.release, released.module);
+  expect(command).toStartWith(
+    `lazurio module create personalspace/${released.module} --stack `,
+  );
+  expect(command).not.toContain("--teams");
+  for (const line of [
+    command,
+    command.replace("--dry-run", `--confirm sha256:${"a".repeat(64)}`),
+  ]) {
+    const args = line.split(" ").slice(1);
+    const said: string[] = [];
+    expect(
+      await runModuleCreateCommand(
+        [...args, "--folder", "/nonexistent-lazurio-folder"],
+        { cwd: "/" } as never,
+        (text) => void said.push(text),
+        () => {
+          throw new Error("no host in this test");
+        },
+      ),
+    ).toBe(1);
+    expect(said).toEqual(["No per-user install base on this platform."]);
+  }
+  // The document: only for the holder's own login, only qualified.
+  const catalog = catalogOf(released);
+  const id = adoptionPromptId(catalog, released, "empty");
+  const held = {
+    kind: "held",
+    login: "PrivateLogin",
+    directory: "/x",
+  } as const;
+  const qualified = { presentations: version };
+  const document = personalAdoptionDocument(
+    [catalog],
+    id,
+    "/home/x/Lazurio",
+    held,
+    "privatelogin",
+    cs,
+    "cs",
+    qualified,
+  );
+  expect(document?.id).toBe(id);
+  expect(document?.cwd).toBe("/home/x/Lazurio");
+  expect(document?.text).toContain(
+    `\`lazurio module create personalspace/${released.module} `,
+  );
+  expect(document?.text).toContain("osobního prostoru (GitHub PrivateLogin)");
+  for (const refused of [
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      held,
+      "someoneelse",
+      cs,
+      "cs",
+      qualified,
+    ),
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      held,
+      "privatelogin",
+      cs,
+      "cs",
+    ),
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      { kind: "absent" },
+      "privatelogin",
+      cs,
+      "cs",
+      qualified,
+    ),
+  ])
+    expect(refused).toBeNull();
 });
 
 test("the brief is the same whether the name is free or the Organization already has the module: the agent checks it live and never creates a second one (#906)", () => {

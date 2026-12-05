@@ -878,6 +878,100 @@ test("a server that registers only loopback addresses keeps the sign-in in the E
   });
 });
 
+test("a provider that refuses to register Lazurio's client says so with its answer, not as a connection that could not start (#1092)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await remote();
+    world.executor.authorizationServer.refusesRegistration = true;
+    // Executor 1.6.11's words for Figma's plain 403 (2026-12-05).
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden";
+    const refused = await app.post("/api/integrations/connect", {
+      app: "linear",
+    });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 403 },
+    });
+    // Both addresses were offered, and nothing was started.
+    expect(registeredFor(world)).toEqual([
+      returnAddress,
+      "http://localhost:4789/api/oauth/callback",
+    ]);
+    expect(
+      world.executor.calls.some((call) => call.path === "/api/oauth/start"),
+    ).toBe(false);
+    const journal = console.text();
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/providerStatus[^0-9]+403/);
+    // The provider's own words stay out of the journal.
+    expect(journal).not.toContain("Forbidden");
+
+    // An answer with an OAuth error says its code.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "registration_not_supported" },
+    });
+    expect(console.text()).not.toContain("trusted partners");
+
+    // Every address tried counts: the Launchpad's address failing for now
+    // (503) and the loopback one refused for good (`invalid_redirect_uri`)
+    // is no lasting refusal, since the first may work again.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+    // Two lasting refusals report the last one.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "invalid_redirect_uri" },
+    });
+
+    // A provider that fails for now (503) is passed on as it is: the card,
+    // not the route, decides that it may clear.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+  } finally {
+    console.restore();
+  }
+});
+
 test("the person's own browser is preferred to a client ID metadata document, which keeps the Environment browser alone", async () => {
   const both = await remote();
   both.world.executor.authorizationServer.metadataDocument = true;

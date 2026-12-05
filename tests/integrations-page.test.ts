@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { integrationsCatalog } from "../src/integrations/catalog";
+import { providerRefusalOf } from "../src/integrations/connect";
 import { microsoft365Card } from "../src/integrations/microsoft365-card";
 import type {
   IntegrationAccount,
   IntegrationApp,
   IntegrationsOverview,
 } from "../src/integrations/model";
+import { refusalOfAll } from "../src/integrations/provider-refusal";
 import {
   accountView,
   attentionCount,
@@ -22,6 +24,7 @@ import {
   normalize,
   noticeIcon,
   parseIntegrations,
+  providerAnswer,
   type Removals,
   refusalNote,
   removalKey,
@@ -1580,4 +1583,109 @@ test("the card of an app only an agent's harness connects says that the agent co
       options(cs),
     ).line,
   ).toBe("Návrhy rozhraní a společné prototypy.");
+});
+
+test("a provider's refusal to register Lazurio's client names the app, says retrying will not help and gives the provider's answer (#1092)", () => {
+  // Executor 1.6.11's words, as it answered for Figma, Dropbox and a
+  // provider that refused with invalid_request (2026-12-05).
+  expect(
+    providerRefusalOf({
+      _tag: "OAuthRegisterDynamicError",
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+    }),
+  ).toEqual({ status: 403 });
+  expect(
+    providerRefusalOf({
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.",
+    }),
+  ).toEqual({ error: "registration_not_supported" });
+  expect(
+    providerRefusalOf({
+      message:
+        "Automatic OAuth setup failed: this server only approves loopback redirect URLs",
+    }),
+  ).toEqual({});
+  expect(providerRefusalOf(null)).toEqual({});
+
+  expect(providerAnswer({ status: 403 })).toBe("HTTP 403");
+  expect(providerAnswer({ status: 400, error: "invalid_request" })).toBe(
+    "HTTP 400, invalid_request",
+  );
+  // Nothing that is not a status or an OAuth error code is ever shown.
+  expect(providerAnswer({ status: 42, error: "<b>x</b>" })).toBeNull();
+  expect(providerAnswer("403")).toBeNull();
+
+  const figma = refusalNote("registration-refused", null, cs, false, {
+    app: "figma",
+    provider: { status: 403 },
+  });
+  expect(figma.tone).toBe("danger");
+  expect(figma.text).toBe(
+    "Přihlašovací služba aplikace figma odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace figma připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu. Služba odpověděla: HTTP 403.",
+  );
+  expect(figma.text).not.toContain(cs.integrationsConnectFailed);
+  expect(
+    refusalNote("registration-refused", null, en, false, {
+      provider: { error: "registration_not_supported" },
+    }).text,
+  ).toBe(
+    `${en.integrationsRegistrationRefusedApp} The service answered: registration_not_supported.`,
+  );
+
+  // Only an established refusal is final: a 5xx, a timeout, a rate limit,
+  // a temporary OAuth error or no known answer may clear on retry, and the
+  // card says to try again, never that retrying will not help.
+  for (const provider of [
+    { status: 503 },
+    { status: 500 },
+    { status: 408 },
+    { status: 429 },
+    { error: "temporarily_unavailable" },
+    {},
+    undefined,
+  ]) {
+    const note = refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider,
+    });
+    expect(note.tone).toBe("danger");
+    expect(note.text).toStartWith(
+      "Přihlašovací služba aplikace figma tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+    );
+    expect(note.text).not.toContain("opakování nepomůže");
+  }
+  expect(
+    refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider: { status: 503 },
+    }).text,
+  ).toEndWith("Služba odpověděla: HTTP 503.");
+  for (const provider of [
+    { status: 400 },
+    { status: 403 },
+    { error: "invalid_client_metadata" },
+  ])
+    expect(
+      refusalNote("registration-refused", null, cs, false, {
+        app: "figma",
+        provider,
+      }).text,
+    ).toContain("opakování nepomůže");
+});
+
+test("a refusal is lasting only where every address tried was refused for good (#1092)", () => {
+  expect(
+    refusalOfAll([{ status: 503 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ error: "invalid_redirect_uri" }, { status: 503 }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ status: 403 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ error: "invalid_redirect_uri" });
+  // An answer Executor did not word is not known to be lasting.
+  expect(refusalOfAll([{ status: 403 }, {}])).toEqual({});
+  expect(refusalOfAll([])).toEqual({});
 });

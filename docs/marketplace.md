@@ -93,11 +93,24 @@ does today; the rest of this document stays future direction.
   is a member of the chosen Organization and no Organization Admin, the dialog says that the Organization Admin adds
   the template and its button is "Požádat Admina Organizace" ([F36's addendum of
   2026-11-05](decisions.md#f36-addendum-of-2026-11-05-a-new-module-explains-itself-a-member-asks-the-organization-admin-access-is-checked-at-once)).
-  In a Personal Environment, or a Folder with a personal space and no Organization to
-  choose, it says only that templates go into an Organization for now. Root decision 0261
-  decided the personal space as a target, through the same adoption
-  ([F36's addendum of 2026-12-05](decisions.md#f36-addendum-of-2026-12-05-the-personal-space-becomes-a-target-of-the-marketplace-root-decision-0261));
-  it is not built yet.
+  **The personal space** is a target too (root decision 0261,
+  [F36's addendum of 2026-12-05](decisions.md#f36-addendum-of-2026-12-05-the-personal-space-becomes-a-target-of-the-marketplace-root-decision-0261)),
+  through the same dialog, brief and prompt id, for an offer whose release adopts there:
+  `personalAdoptionSince` in `src/launchpad/marketplace.ts` names, by offer id, the first
+  version of each template whose own `docs/adoption.md` has the personal adoption and was
+  qualified with a trial adoption. The registry gets no field for it, so an older Lazurio
+  never meets one. The list is empty until the first template qualifies. Where the
+  personal space's verified holder (#186) is known and the offer is listed, the personal
+  space is the first target ("Přidat do osobního prostoru" when it is the only one, "Kam"
+  beside Organizations). Its brief creates the module with
+  `lazurio module create personalspace/<module> --stack <stack> [--data] --dry-run`,
+  without Teams, as a private repository of the holder's account, under the name the
+  guide gives where the offer's is reserved (#1436). The prompt route
+  `GET /.lazurio/prompts/marketplace-<offer>-<seed>-<catalog>?org=<login>` serves it when
+  no Organization of the Folder is bound to that login and the login is the holder's, as
+  it serves `new-personal-module`; a member's `request-…` never goes there. Otherwise, in
+  a Personal Environment or a Folder with a personal space and no Organization to choose,
+  the dialog says that this template goes into an Organization only for now.
 - **Hand-over, not installation.** "Pokračovat v Chatu" hands the brief to Chat
   exactly as "+ Nový modul" does: by link where Chat takes a prepared prompt, else
   through the clipboard, at once within the click (Chat's tab and the clipboard need
