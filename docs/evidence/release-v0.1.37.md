@@ -72,7 +72,13 @@ After #556's END, at 18:45Z, every kit line of the tag that calls `lazurio` ran 
 
 ## The Brain transfer test
 
-TRANSFER_SECTION
+0.1.37 changes no Buddy instruction and no Brain path (`src/folder/buddy-gen4.ts` is the same between `v0.1.36` and `v0.1.37-rc.1`); of the generated files it changes only the manual (`src/folder/manual.ts`) and the template revision, so the test's owner kept the shortened form used for 0.1.36: a proof of sameness against `0.1.36-rc.2`. It ran on the Owner test account's Personal Environment after #557's apply, reading 19:43:03–19:43:07Z and the live question 19:43:15–19:47:54Z. The result, in the owner's words, unchanged:
+
+> Zkouška přenosu do Brainu: doklad shody na `0.1.37-rc.1` (`e8385e70`, `base-instructions-177`, gbrain `0.60.733.0-lazurio.4`, Chat `0.1.10-lazurio.6`) proti `0.1.36-rc.2` prošel 5. 12. 19:43–19:48Z: všech pět bodů sedí, 26 z 28 vygenerovaných souborů včetně všech souborů Buddyho se liší jen revizí v hlavičce, obsahem se podle zdroje změnily jen `manual/glossary.md` a `manual/this-machine.md` a živý dotaz Buddymu po applyi odpověděl z Brainu.
+
+In short: the five points match; of the 28 generated files, 26, every file of Buddy among them, differ only by the revision in their header, and only `manual/glossary.md` and `manual/this-machine.md` changed in content, as their source did between the tags; the live question to Buddy after the apply was answered from the Brain.
+
+**On the Chat:** the Personal Environment runs Chat `0.1.10-lazurio.6`, and its lane pins `0.1.10-lazurio.4` as a minimum.
 
 ## Sign-in after the round
 
