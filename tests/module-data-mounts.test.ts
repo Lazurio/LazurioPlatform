@@ -616,6 +616,81 @@ posixTest(
 );
 
 posixTest(
+  "a Personalspace module's custody that cannot be verified refuses the start, and its clone rests on the one answer that was verified, never on a second one (#1442 review)",
+  async () => {
+    const context = await setup([
+      dataSlot("orders", "v3", "privatelogin/orders-data"),
+    ]);
+    await remoteRepository(
+      context.world,
+      "privatelogin/orders-data",
+      (directory) => writeFile(join(directory, "README.md"), "my orders"),
+      "v3",
+    );
+    const personal = { owner: "privatelogin" };
+    const orders = join(context.organization, "workspace", "orders", "db");
+    // GitHub answers each question in turn from `answers`, the last one for
+    // every question after it.
+    const sequence = (
+      answers: readonly (Record<string, unknown> | "unavailable" | "missing")[],
+    ) => {
+      const asked: string[] = [];
+      const github: ContentGitHub = {
+        ...stubGitHub(context.world, {
+          repositories: { "privatelogin/orders-data": {} },
+        }).github,
+        async repository(owner, name) {
+          const answer =
+            answers[Math.min(asked.length, answers.length - 1)] ?? "missing";
+          asked.push(`${owner}/${name}`);
+          if (answer === "unavailable") return { kind: "unavailable" };
+          if (answer === "missing") return { kind: "missing" };
+          return {
+            kind: "observed",
+            repository: {
+              fullName: `${owner}/${name}`,
+              owner: { login: owner, databaseId: 1, kind: "User" },
+              private: true,
+              archived: false,
+              readable: true,
+              permission: "admin",
+              ...answer,
+            },
+          };
+        },
+      };
+      return { github, asked };
+    };
+    const provideWith = (github: ContentGitHub) =>
+      refusal(
+        provide(context, github, "orders", context.world.gitEnv, personal),
+      );
+    // GitHub not answering, then a public repository: refused, not cloned.
+    const flaky = sequence(["unavailable", { private: false }]);
+    expect(await provideWith(flaky.github)).toEqual({
+      reason: "data-mount-unavailable",
+      slot: "workspace/orders/db",
+    });
+    // Not found, or not readable, then a public repository: refused.
+    for (const first of ["missing", { readable: false }] as const) {
+      const hidden = sequence([first, { private: false }]);
+      expect(await provideWith(hidden.github)).toEqual({
+        reason: "data-mount-denied",
+        slot: "workspace/orders/db",
+      });
+    }
+    expect(await exists(orders)).toBe(false);
+    // Private when checked, public when asked again: the clone never asks
+    // again, so the one verified answer decides.
+    const changing = sequence([{}, { private: false }]);
+    expect(await provideWith(changing.github)).toBeNull();
+    expect(changing.asked).toEqual(["privatelogin/orders-data"]);
+    expect(await readFile(join(orders, "README.md"), "utf8")).toBe("my orders");
+  },
+  60_000,
+);
+
+posixTest(
   "a Personalspace without modules.manifest.json declares no data mount: its module starts as before, and GitHub is not asked",
   async () => {
     const context = await setup();

@@ -119,14 +119,20 @@ export async function provideDataMounts(input: {
       throw new RequiredSlotRefused("data-mount-clone-failed", mount.path);
     }
     anonymous ??= await input.anonymous();
-    if (input.owner !== undefined)
-      await ownPrivateRepository(
-        input.host.github,
-        mount.repository,
-        mount.path,
-        input.owner,
-        anonymous,
-      );
+    // A Personalspace's clone uses the one answer of GitHub its custody was
+    // checked on, never a second one.
+    const github =
+      input.owner === undefined
+        ? anonymous
+          ? "anonymous"
+          : input.host.github
+        : await ownPrivateRepository(
+            input.host.github,
+            mount.repository,
+            mount.path,
+            input.owner,
+            anonymous,
+          );
     const outcome = await provideRepository({
       root: input.organizationDirectory,
       path: mount.path,
@@ -135,7 +141,7 @@ export async function provideDataMounts(input: {
       fillEmptyDirectory: true,
       anyCheckoutPresent: true,
       git: input.host.git,
-      github: anonymous ? "anonymous" : input.host.github,
+      github,
       lock: () => tryContentLock(input.host.lockDirectory, input.folder),
     });
     switch (outcome.result) {
@@ -155,25 +161,37 @@ export async function provideDataMounts(input: {
 }
 
 /** A Personalspace's data repository is cloned only when GitHub says it is
- * the holder's own and private (root decision 0091); never anonymously. A
- * repository this identity cannot read, or GitHub not answering, is left to
- * the clone's own refusal, as in an Organization. */
+ * the holder's own and private (root decision 0091); never anonymously.
+ * Custody that cannot be verified refuses the start: a repository this
+ * identity cannot read (`data-mount-denied`), GitHub not answering
+ * (`data-mount-unavailable`), anything else `data-mount-foreign`. Answers
+ * the GitHub the clone asks: the verified observation, so that the clone
+ * never rests on another answer than the one checked here. */
 async function ownPrivateRepository(
   github: ContentGitHub,
   repository: string,
   slot: string,
   owner: string,
   anonymous: boolean,
-): Promise<void> {
+): Promise<ContentGitHub> {
   if (anonymous) throw new RequiredSlotRefused("data-mount-foreign", slot);
   const [login, name] = repository.split("/") as [string, string];
-  if (login.toLowerCase() !== owner.toLowerCase())
-    throw new RequiredSlotRefused("data-mount-foreign", slot);
+  const own = (value: string) => value.toLowerCase() === owner.toLowerCase();
+  if (!own(login)) throw new RequiredSlotRefused("data-mount-foreign", slot);
   const answer = await github.repository(login, name);
-  if (answer.kind !== "observed" || !answer.repository.readable) return;
-  if (
-    answer.repository.owner.login.toLowerCase() !== owner.toLowerCase() ||
-    !answer.repository.private
-  )
+  if (answer.kind === "unavailable")
+    throw new RequiredSlotRefused("data-mount-unavailable", slot);
+  if (answer.kind === "missing" || !answer.repository.readable)
+    throw new RequiredSlotRefused("data-mount-denied", slot);
+  if (!own(answer.repository.owner.login) || !answer.repository.private)
     throw new RequiredSlotRefused("data-mount-foreign", slot);
+  const verified = `${login}/${name}`.toLowerCase();
+  return Object.freeze({
+    ...github,
+    repository: async (asked: string, named: string) => {
+      if (`${asked}/${named}`.toLowerCase() !== verified)
+        throw new Error("Data repository changed after its custody check");
+      return answer;
+    },
+  });
 }
