@@ -1569,7 +1569,51 @@ test("a provider's refusal to register Lazurio's client names the app, says retr
     "Přihlašovací služba aplikace figma odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace figma připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu. Služba odpověděla: HTTP 403.",
   );
   expect(figma.text).not.toContain(cs.integrationsConnectFailed);
-  expect(refusalNote("registration-refused", null, en).text).toBe(
-    en.integrationsRegistrationRefusedApp,
+  expect(
+    refusalNote("registration-refused", null, en, false, {
+      provider: { error: "registration_not_supported" },
+    }).text,
+  ).toBe(
+    `${en.integrationsRegistrationRefusedApp} The service answered: registration_not_supported.`,
   );
+
+  // Only an established refusal is final: a 5xx, a timeout, a rate limit,
+  // a temporary OAuth error or no known answer may clear on retry, and the
+  // card says to try again, never that retrying will not help.
+  for (const provider of [
+    { status: 503 },
+    { status: 500 },
+    { status: 408 },
+    { status: 429 },
+    { error: "temporarily_unavailable" },
+    {},
+    undefined,
+  ]) {
+    const note = refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider,
+    });
+    expect(note.tone).toBe("danger");
+    expect(note.text).toStartWith(
+      "Přihlašovací služba aplikace figma tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+    );
+    expect(note.text).not.toContain("opakování nepomůže");
+  }
+  expect(
+    refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider: { status: 503 },
+    }).text,
+  ).toEndWith("Služba odpověděla: HTTP 503.");
+  for (const provider of [
+    { status: 400 },
+    { status: 403 },
+    { error: "invalid_client_metadata" },
+  ])
+    expect(
+      refusalNote("registration-refused", null, cs, false, {
+        app: "figma",
+        provider,
+      }).text,
+    ).toContain("opakování nepomůže");
 });

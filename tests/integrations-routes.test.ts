@@ -922,6 +922,20 @@ test("a provider that refuses to register Lazurio's client says so with its answ
       provider: { error: "registration_not_supported" },
     });
     expect(console.text()).not.toContain("trusted partners");
+
+    // A provider that fails for now (503) is passed on as it is: the card,
+    // not the route, decides that it may clear.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
   } finally {
     console.restore();
   }

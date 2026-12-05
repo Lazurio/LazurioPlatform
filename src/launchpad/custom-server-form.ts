@@ -9,7 +9,7 @@ import {
   keysChange,
   storedOf,
 } from "../integrations/custom-server";
-import { withProviderAnswer } from "./integrations-view";
+import { lastingRefusal, withProviderAnswer } from "./integrations-view";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 
@@ -480,7 +480,9 @@ export function customRefusal(
       : copy.integrationsMcpSaveFailed;
   if (reason === "registration-refused")
     return withProviderAnswer(
-      copy.integrationsMcpRegistrationRefused,
+      lastingRefusal(provider)
+        ? copy.integrationsMcpRegistrationRefused
+        : copy.integrationsMcpRegistrationFailed,
       provider,
       copy,
     );
