@@ -1941,6 +1941,8 @@ const en = {
   vaultConnectSubmitting: "Connecting…",
   vaultConnectKept: "These details stay only {in this}.",
   vaultConnectClientIdInvalid: "Copy the whole client_id.",
+  vaultConnectClientIdOrganization:
+    "This is an organization's API key. Copy the personal API key of the agents' account from Settings → Security → Keys → View API key.",
   vaultConnectClientSecretInvalid: "Copy the whole client_secret.",
   vaultConnectPasswordInvalid:
     "Enter the master password of the agents' account.",
@@ -1948,6 +1950,12 @@ const en = {
     "Bitwarden did not accept this API key; copy it again.",
   vaultConnectAccountRefused:
     "Bitwarden did not accept this account; check it in Bitwarden.",
+  // A refusal whose answer is known (#959): what Bitwarden answered, then
+  // what to do by it.
+  vaultConnectAccountRefusedAnswer:
+    "Bitwarden refused to sign this account in ({answer}). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+  vaultConnectClientVersion:
+    "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem; please report it as a Lazurio bug.",
   vaultConnectWrongPassword:
     "That is not the agents' account master password. Paste the client_secret and the password again.",
   vaultConnectOwnsOrganization:
@@ -4387,12 +4395,18 @@ const cs: Record<MessageKey, string> = {
   vaultConnectSubmitting: "Připojuje se…",
   vaultConnectKept: "Údaje zůstanou jen {v tomto}.",
   vaultConnectClientIdInvalid: "Zkopírujte celé client_id.",
+  vaultConnectClientIdOrganization:
+    "Toto je klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení → Zabezpečení → Klíče → Zobrazit klíč API.",
   vaultConnectClientSecretInvalid: "Zkopírujte celé client_secret.",
   vaultConnectPasswordInvalid: "Zadejte hlavní heslo účtu pro agenty.",
   vaultConnectInvalidCredentials:
     "Bitwarden tento klíč API nepřijal, zkopírujte ho znovu.",
   vaultConnectAccountRefused:
     "Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu.",
+  vaultConnectAccountRefusedAnswer:
+    "Bitwarden přihlášení tohoto účtu odmítl ({answer}). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+  vaultConnectClientVersion:
+    "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
   vaultConnectWrongPassword:
     "Toto není hlavní heslo účtu pro agenty. Vložte znovu client_secret a heslo.",
   vaultConnectOwnsOrganization:

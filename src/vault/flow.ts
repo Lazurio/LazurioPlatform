@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { InstallFetch } from "../tools/install";
 import type { ToolRunner } from "../tools/status";
 import type { BwCli, BwFailure } from "./bw";
+import type { ConnectionCause } from "./connection";
 import type {
   VaultContext,
   VaultNeedsConnection,
@@ -170,6 +171,14 @@ export type VaultJournalEntry = Readonly<{
     | "disconnect";
   outcome: string;
   reason?: string;
+  /** A connection the cloud refused or did not answer (connection.ts
+   * `ConnectionCause`, #959): where it stopped, the region asked, the HTTP
+   * status and the sign-in's allow-listed OAuth error and sign. */
+  stage?: ConnectionCause["stage"];
+  region?: ConnectionCause["region"];
+  status?: number;
+  error?: NonNullable<ConnectionCause["error"]>;
+  sign?: NonNullable<ConnectionCause["sign"]>;
   /** The Launchpad's own setup after its start. */
   trigger?: "start";
 }>;

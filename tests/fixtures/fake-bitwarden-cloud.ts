@@ -96,6 +96,8 @@ export async function startFakeBitwardenCloud(home: string) {
     /** The token answer leaves the KDF out: the prelogin says it. */
     kdfInToken: true,
     rateLimit: false,
+    /** Every API-key sign-in is refused with this answer instead (#959). */
+    tokenRefusal: null as Readonly<{ status: number; body: unknown }> | null,
   };
   const membersFile = (organization: string) =>
     join(world, `members-${organization}`);
@@ -288,6 +290,8 @@ export async function startFakeBitwardenCloud(home: string) {
         });
       }
       if (url.pathname === "/connect/token") {
+        if (flags.tokenRefusal !== null)
+          return json(flags.tokenRefusal.body, flags.tokenRefusal.status);
         // A person's password grant meets new-device verification: never
         // what this Platform sends.
         if (value.grant_type !== "client_credentials")
@@ -311,6 +315,43 @@ export async function startFakeBitwardenCloud(home: string) {
           value.deviceType !== "21"
         )
           return json({ error: "invalid_client" }, 400);
+        // An accepted key without a client version: the cloud's Identity
+        // refuses it (bitwarden/server `ClientVersionValidator`).
+        if (
+          !/^\d+\.\d+\.\d+$/.test(
+            request.headers.get("bitwarden-client-version") ?? "",
+          )
+        )
+          return json(
+            {
+              error: "version_header_missing",
+              error_description: "No client version header found",
+              ErrorModel: { Message: "No client version header found" },
+            },
+            400,
+          );
+        // An account with v2 encryption and a client below the minimum for
+        // it (bitwarden/server `main`, `MinimumClientVersionForV2Encryption`
+        // 2026.10.1 as of 2026-12-05): refused before its keys are given.
+        const version = (request.headers.get("bitwarden-client-version") ?? "")
+          .split(".")
+          .map(Number);
+        const [year = 0, month = 0, patch = 0] = version;
+        if (
+          account.protectedUserKey.startsWith("7.") &&
+          year * 10_000 + month * 100 + patch < 2026_10_01
+        )
+          return json(
+            {
+              error: "invalid_client_version",
+              error_description:
+                "Please update your app to continue using Bitwarden",
+              ErrorModel: {
+                Message: "Please update your app to continue using Bitwarden",
+              },
+            },
+            400,
+          );
         return json({
           access_token: `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub: account.id })).toString("base64url")}.signature`,
           expires_in: 3600,

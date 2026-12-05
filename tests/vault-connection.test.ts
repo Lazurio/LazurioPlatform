@@ -198,9 +198,16 @@ test("the form's values and the invitation's address are taken only in their exa
     },
   });
   const refusals: [string, unknown, string][] = [
+    // An organization's API key, said apart from a broken one (#959).
     [
       "clientId",
-      "organization.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+      " Organization.6A5F4E3D-2C1B-4A9F-8E7D-6C5B4A3F2E1D ",
+      "client-id-organization",
+    ],
+    ["clientId", "organization.", "client-id-invalid"],
+    [
+      "clientId",
+      "installation.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
       "client-id-invalid",
     ],
     ["clientId", "user.", "client-id-invalid"],
@@ -573,6 +580,13 @@ test.skipIf(!posix)(
       expect(await connectPersonalBitwarden(unreachable, values)).toEqual({
         kind: "vault-connection-refused",
         reason: "unreachable",
+        cause: {
+          stage: "token",
+          region: "eu",
+          status: null,
+          error: null,
+          sign: null,
+        },
       });
       // Nothing written, nothing journaled but the refusals' fixed reasons.
       expect(await readConnection(w.host.connection)).toBeNull();
@@ -581,19 +595,41 @@ test.skipIf(!posix)(
         kind: "vault-status",
         state: "needs-connection",
       });
-      expect(w.journal).toEqual(
-        [
-          "invalid-credentials",
-          "wrong-password",
-          "unsupported-keys",
-          "rate-limited",
-          "unreachable",
-        ].map((reason) => ({
-          operation: "connect",
-          outcome: "refused",
-          reason,
-        })),
-      );
+      // The cloud's refusals also say where, by whom and how (#959); the
+      // master password and the keys are this Environment's own conclusion.
+      const refusedWith = (
+        reason: ConnectionRefusal,
+        cause: Partial<VaultJournalEntry> = {},
+      ): VaultJournalEntry => ({
+        operation: "connect",
+        outcome: "refused",
+        reason,
+        ...cause,
+      });
+      expect(w.journal).toEqual([
+        refusedWith("invalid-credentials", {
+          stage: "token",
+          region: "us",
+          status: 400,
+          error: "invalid_client",
+        }),
+        refusedWith("wrong-password"),
+        // Refused at the sign-in: the cloud gives a v2 account's keys only
+        // to a client of 2026.10.1 or later.
+        refusedWith("unsupported-keys", {
+          stage: "token",
+          region: "eu",
+          status: 400,
+          error: "other",
+          sign: "v2-encryption",
+        }),
+        refusedWith("rate-limited", {
+          stage: "token",
+          region: "eu",
+          status: 429,
+        }),
+        refusedWith("unreachable", { stage: "token", region: "eu" }),
+      ]);
     } finally {
       await w.close();
     }
@@ -793,6 +829,237 @@ test.skipIf(!posix)(
         ["eu", "us"],
       ]);
       expect((await readConnection(w.host.connection))?.region).toBe("us");
+    } finally {
+      await w.close();
+    }
+  },
+  60_000,
+);
+
+// #959: a refusal of the sign-in other than both regions' invalid_client
+// keeps what the identity server answered, as far as it may be told: the
+// stage, the region asked, the HTTP status and the OAuth error from the
+// allow-list, with the cloud's own refusal of a client without a version as
+// a sign. Never the request, a value, the answer's text, its
+// error_description, an address or an account's ID: neither in the answer
+// nor in the journal.
+test.skipIf(!posix)(
+  "a sign-in refused otherwise than as an unknown key keeps its stage, region, HTTP status and allow-listed error, in the answer and the journal, and nothing else",
+  async () => {
+    const w = await world();
+    try {
+      const values = await form(w.cloud);
+      const account = w.cloud.accounts.get(agents);
+      if (account === undefined) throw new Error("No such account");
+      const clientId = (values.clientId as string).trim();
+      // Words a refusal may carry that must never be kept.
+      const description = "Secret-looking words of the identity server 4f2a";
+      let identity: string[] = [];
+      const via = (
+        answers: Partial<Record<"eu" | "us", () => Promise<Response>>>,
+        strip = false,
+      ): VaultHost => ({
+        ...w.host,
+        fetch: async (url, init) => {
+          const region = (["eu", "us"] as const).find(
+            (name) =>
+              new URL(url).host ===
+              new URL(bitwardenRegions[name].identity).host,
+          );
+          if (region !== undefined) {
+            identity.push(region);
+            const answer = answers[region];
+            if (answer !== undefined) return answer();
+          }
+          if (!strip) return w.cloud.fetch(url, init);
+          // A client that sends no version, as this Platform did before.
+          const headers = { ...(init.headers as Record<string, string>) };
+          delete headers["Bitwarden-Client-Version"];
+          return w.cloud.fetch(url, { ...init, headers });
+        },
+      });
+      const json = (status: number, body: unknown) => async () =>
+        Response.json(body, { status });
+      const answers: unknown[] = [];
+      const answer = async (host: VaultHost, input = values) => {
+        identity = [];
+        const connected = await connectPersonalBitwarden(host, input);
+        answers.push(connected);
+        return [connected, identity] as unknown[];
+      };
+      const refusal = (
+        reason: ConnectionRefusal,
+        cause: Record<string, unknown>,
+      ) => ({
+        kind: "vault-connection-refused" as const,
+        reason,
+        cause: { stage: "token", error: null, sign: null, ...cause },
+      });
+      for (const [eu, reason, cause] of [
+        [
+          json(400, { error: "invalid_grant", error_description: description }),
+          "account-refused",
+          { region: "eu", status: 400, error: "invalid_grant" },
+        ],
+        [
+          json(400, { error: "invalid_scope", error_description: description }),
+          "account-refused",
+          { region: "eu", status: 400, error: "invalid_scope" },
+        ],
+        [
+          json(401, { error: "invalid_client" }),
+          "account-refused",
+          { region: "eu", status: 401, error: "invalid_client" },
+        ],
+        [
+          json(403, {
+            error: "access_denied",
+            ErrorModel: { Message: description },
+          }),
+          "account-refused",
+          { region: "eu", status: 403, error: "access_denied" },
+        ],
+        [
+          async () =>
+            new Response(`<html>${description}</html>`, { status: 403 }),
+          "account-refused",
+          { region: "eu", status: 403 },
+        ],
+        [
+          json(400, { error: description }),
+          "account-refused",
+          { region: "eu", status: 400, error: "other" },
+        ],
+        [
+          json(429, { message: description }),
+          "rate-limited",
+          { region: "eu", status: 429 },
+        ],
+        [
+          json(500, { error: "invalid_grant", error_description: description }),
+          "unreachable",
+          { region: "eu", status: 500 },
+        ],
+        [json(503, {}), "unreachable", { region: "eu", status: 503 }],
+      ] as const)
+        expect(await answer(via({ eu }))).toEqual([
+          refusal(reason, cause),
+          ["eu"],
+        ]);
+      // The US's refusal after the EU's invalid_client is the US's.
+      const us = await form(w.cloud, {
+        email: "agents.us@example.com",
+        region: "us",
+      });
+      expect(
+        await answer(
+          via({
+            us: json(400, {
+              error: "unauthorized_client",
+              error_description: description,
+            }),
+          }),
+          us,
+        ),
+      ).toEqual([
+        refusal("account-refused", {
+          region: "us",
+          status: 400,
+          error: "unauthorized_client",
+        }),
+        ["eu", "us"],
+      ]);
+      // A sign-in without a client version: the cloud accepts the key and
+      // refuses the client (bitwarden/server `ClientVersionValidator`), a
+      // reason of its own, never `account-refused`. This Platform sends the
+      // version of the bw it pins, so the same key connects.
+      expect(await answer(via({}, true))).toEqual([
+        refusal("client-version", {
+          region: "eu",
+          status: 400,
+          error: "other",
+          sign: "client-version",
+        }),
+        ["eu"],
+      ]);
+      expect(await readConnection(w.host.connection)).toBeNull();
+      expect(await files(join(w.home, ".local"))).toEqual([]);
+      expect(w.journal.at(-1)).toEqual({
+        operation: "connect",
+        outcome: "refused",
+        reason: "client-version",
+        stage: "token",
+        region: "eu",
+        status: 400,
+        error: "other",
+        sign: "client-version",
+      });
+      // Every journal line holds exactly these keys, of these kinds.
+      for (const entry of w.journal) {
+        expect(
+          Object.keys(entry).every((key) =>
+            [
+              "operation",
+              "outcome",
+              "reason",
+              "stage",
+              "region",
+              "status",
+              "error",
+              "sign",
+            ].includes(key),
+          ),
+        ).toBe(true);
+        expect(entry.operation).toBe("connect");
+      }
+      // No value, no text of an answer and no account in any of them.
+      const told = JSON.stringify([w.journal, answers]);
+      for (const value of [
+        description,
+        "Secret-looking",
+        clientId,
+        clientId.slice("user.".length),
+        values.clientSecret as string,
+        password,
+        agents,
+        account.id,
+        "<html>",
+        "version_header_missing",
+        "No client version header found",
+        "error_description",
+      ])
+        expect([value, told.includes(value)]).toEqual([value, false]);
+      expect(await answer(via({}))).toEqual([
+        { kind: "vault-connected" },
+        ["eu"],
+      ]);
+    } finally {
+      await w.close();
+    }
+  },
+  60_000,
+);
+
+// #959: an organization's API key never signs in as the agents' account,
+// so it is refused before the cloud is asked, with its own reason.
+test.skipIf(!posix)(
+  "an organization's API key is refused as one before the cloud is asked",
+  async () => {
+    const w = await world();
+    try {
+      const values = await form(w.cloud);
+      const organizationKey = `organization.${(values.clientId as string).trim().slice("user.".length)}`;
+      expect(
+        await connectPersonalBitwarden(w.host, {
+          ...values,
+          clientId: organizationKey,
+        }),
+      ).toEqual({
+        kind: "vault-connection-refused",
+        reason: "client-id-organization",
+      });
+      expect(w.cloud.requests).toEqual([]);
+      expect(w.journal).toEqual([]);
     } finally {
       await w.close();
     }
@@ -1442,6 +1709,18 @@ test.skipIf(!posix)(
         expect(await connectPersonalBitwarden(host, values)).toEqual({
           kind: "vault-connection-refused",
           reason,
+          // The cloud's API not answering is the cloud's (#959).
+          ...(reason === "unreachable"
+            ? {
+                cause: {
+                  stage: "profile",
+                  region: "eu",
+                  status: 503,
+                  error: null,
+                  sign: null,
+                },
+              }
+            : {}),
         });
         expect(await readAccount(w.paths(account))).toBeNull();
         expect(await readConnection(w.host.connection)).toBeNull();

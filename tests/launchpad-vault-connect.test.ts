@@ -56,6 +56,8 @@ const cookieName = "__Secure-lazurio-workspace";
 const agents = "agents.example+lazurio@example.com";
 const person = "person.example@example.com";
 const password = "Correct horse battery staple 7";
+/** An identity server's words of a refusal, never kept (#959). */
+const refusalWords = "Words of the identity server, never kept 7c1e";
 
 /** A hosted personal Environment whose handover names no vault, behind a
  * fake gateway that admits the session `owner`; with `pilot`, connected the
@@ -301,6 +303,74 @@ test.skipIf(!posix)(
         { kind: "blocked", reason: "wrong-password" },
       ]);
       expect(await readAccount(s.paths)).toBeNull();
+      // An organization's API key: refused as one, before the cloud is
+      // asked (#959).
+      const organizationKey = `organization.${key.clientId.slice("user.".length)}`;
+      const organizationAnswer = await connect({
+        ...form,
+        clientId: organizationKey,
+      });
+      expect([organizationAnswer.status, organizationAnswer.body]).toEqual([
+        400,
+        { kind: "blocked", reason: "client-id-organization" },
+      ]);
+      // The identity server's refusal: its stage, region, status and
+      // allow-listed error, never its words (#959).
+      s.cloud.flags.tokenRefusal = {
+        status: 400,
+        body: { error: "invalid_grant", error_description: refusalWords },
+      };
+      const refusedByCloud = await connect(form);
+      s.cloud.flags.tokenRefusal = null;
+      expect([refusedByCloud.status, refusedByCloud.body]).toEqual([
+        409,
+        {
+          kind: "blocked",
+          reason: "account-refused",
+          cause: {
+            stage: "token",
+            region: "eu",
+            status: 400,
+            error: "invalid_grant",
+            sign: null,
+          },
+        },
+      ]);
+      expect(s.journal).toContainEqual({
+        operation: "connect",
+        outcome: "refused",
+        reason: "account-refused",
+        stage: "token",
+        region: "eu",
+        status: 400,
+        error: "invalid_grant",
+      });
+      // The cloud's refusal of a client without a version (bitwarden/server
+      // `ClientVersionValidator`): Lazurio's, said as its own reason.
+      s.cloud.flags.tokenRefusal = {
+        status: 400,
+        body: {
+          error: "version_header_missing",
+          error_description: refusalWords,
+          ErrorModel: { Message: refusalWords },
+        },
+      };
+      const outdated = await connect(form);
+      s.cloud.flags.tokenRefusal = null;
+      expect([outdated.status, outdated.body]).toEqual([
+        409,
+        {
+          kind: "blocked",
+          reason: "client-version",
+          cause: {
+            stage: "token",
+            region: "eu",
+            status: 400,
+            error: "other",
+            sign: "client-version",
+          },
+        },
+      ]);
 
       // Connected: the setup creates the vault.
       const connected = await connect(form);
@@ -492,10 +562,12 @@ test.skipIf(!posix)(
         password,
         `${password}!`,
         key.clientId,
+        key.clientId.slice("user.".length),
         key.clientSecret,
         recorded?.clientSecret ?? "?",
         session,
         person,
+        refusalWords,
       ]) {
         expect(answers.join("\n")).not.toContain(secret);
         expect(JSON.stringify(s.journal)).not.toContain(secret);

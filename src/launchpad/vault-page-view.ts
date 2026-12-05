@@ -5,6 +5,11 @@ import type {
 import type { BitwardenRegion } from "../vault/endpoints";
 import type { VaultPhase, VaultStatus, vaultAnswer } from "../vault/flow";
 import type { VaultMemberState, VaultMemberUnknown } from "../vault/members";
+import {
+  isTokenError,
+  isTokenSign,
+  type TokenSign,
+} from "../vault/token-answer";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
@@ -860,25 +865,66 @@ export function disconnectedLine(
   return disconnected && view.connect !== null ? copy.vaultDisconnected : null;
 }
 
+/** What Bitwarden answered a refused connection, as the page shows it:
+ * "HTTP <status>", and the OAuth error where it is one of the allow-list's
+ * (`tokenErrors`); null for a cause that is not one (connection.ts
+ * `ConnectionCause`), read from the answer, so nothing else ever shows. */
+export function connectionAnswerText(cause: unknown): Readonly<{
+  answer: string;
+  sign: TokenSign | null;
+}> | null {
+  if (typeof cause !== "object" || cause === null) return null;
+  const { status, error, sign } = cause as Record<string, unknown>;
+  if (
+    typeof status !== "number" ||
+    !Number.isInteger(status) ||
+    status < 100 ||
+    status > 599 ||
+    !(error === null || isTokenError(error)) ||
+    !(sign === null || isTokenSign(sign))
+  )
+    return null;
+  return {
+    answer:
+      error === null || error === "other"
+        ? `HTTP ${status}`
+        : `HTTP ${status}, ${error}`,
+    sign,
+  };
+}
+
 /** Why a connection was refused, in the page's words: one sentence that
  * says what to do, and for a wrong master password a second one that names
  * both values to paste again, since the form empties the secret ones as
- * they are sent; null for none. */
+ * they are sent. An organization's key and a refusal whose answer is known
+ * (`cause`, #959) say what Bitwarden answered and what to do by it: any
+ * refusal of the account names the status and the error and sends the
+ * person to the agents' account in Bitwarden; a client version it refuses
+ * (`client-version`) is Lazurio's, never the account's. Null for none. */
 export function connectionRefusalText(
   reason: unknown,
   copy: Copy,
+  cause: unknown = null,
 ): string | null {
   switch (reason) {
     case "client-id-invalid":
       return copy.vaultConnectClientIdInvalid;
+    case "client-id-organization":
+      return copy.vaultConnectClientIdOrganization;
     case "client-secret-invalid":
       return copy.vaultConnectClientSecretInvalid;
     case "password-invalid":
       return copy.vaultConnectPasswordInvalid;
     case "invalid-credentials":
       return copy.vaultConnectInvalidCredentials;
-    case "account-refused":
-      return copy.vaultConnectAccountRefused;
+    case "account-refused": {
+      const known = connectionAnswerText(cause);
+      return known === null
+        ? copy.vaultConnectAccountRefused
+        : fill(copy.vaultConnectAccountRefusedAnswer, { answer: known.answer });
+    }
+    case "client-version":
+      return copy.vaultConnectClientVersion;
     case "wrong-password":
       return copy.vaultConnectWrongPassword;
     case "owns-organization":

@@ -5,6 +5,7 @@ import {
   bitwardenGuide,
   bitwardenReveal,
   bitwardenTarget,
+  connectionAnswerText,
   connectionFilled,
   connectionPictures,
   connectionRefusalText,
@@ -1084,6 +1085,92 @@ test("the connection's and the invitation's refusals say what to do next in one 
   expect(
     connectionFilled({ ...filled, masterPassword: "p", clientId: "" }),
   ).toBe(false);
+});
+
+// #959: an organization's API key and a refusal whose answer is known say
+// what Bitwarden answered and what to do by it; a cause that is not one
+// shows nothing of itself.
+test("an organization's key and the cloud's refusal by its answer say what to do, in both languages, and show nothing but the status and an allow-listed error", () => {
+  const cause = (fields: Record<string, unknown>) => ({
+    stage: "token",
+    region: "eu",
+    status: 400,
+    error: null,
+    sign: null,
+    ...fields,
+  });
+  expect([
+    connectionRefusalText("client-id-organization", cs),
+    connectionRefusalText("client-id-organization", en),
+  ]).toEqual([
+    "Toto je klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení → Zabezpečení → Klíče → Zobrazit klíč API.",
+    "This is an organization's API key. Copy the personal API key of the agents' account from Settings → Security → Keys → View API key.",
+  ]);
+  for (const [fields, czech, english] of [
+    [
+      { error: "invalid_grant" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 400, invalid_grant). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 400, invalid_grant). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { status: 403, error: "access_denied" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 403, access_denied). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 403, access_denied). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { status: 403 },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 403). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 403). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { error: "other" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 400). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 400). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+  ] as const)
+    expect([
+      connectionRefusalText("account-refused", cs, cause(fields)),
+      connectionRefusalText("account-refused", en, cause(fields)),
+    ]).toEqual([czech, english]);
+  // The cloud's refusal of Lazurio's client version: a reason of its own,
+  // Lazurio's bug, never the account's.
+  for (const withCause of [
+    null,
+    cause({ error: "other", sign: "client-version" }),
+  ])
+    expect([
+      connectionRefusalText("client-version", cs, withCause),
+      connectionRefusalText("client-version", en, withCause),
+    ]).toEqual([
+      "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
+      "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem; please report it as a Lazurio bug.",
+    ]);
+  // A cause that is not one: the words without an answer, nothing of it.
+  for (const broken of [
+    null,
+    "HTTP 400",
+    cause({ status: "400" }),
+    cause({ status: 42 }),
+    cause({ status: 400.5 }),
+    cause({ error: "Secret words of a server" }),
+    cause({ sign: "captcha" }),
+  ])
+    expect(connectionRefusalText("account-refused", cs, broken)).toBe(
+      "Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu.",
+    );
+  // A v2 account refused at the sign-in keeps the words of keys of another
+  // form: the account cannot be connected.
+  expect(
+    connectionRefusalText(
+      "unsupported-keys",
+      cs,
+      cause({ error: "other", sign: "v2-encryption" }),
+    ),
+  ).toBe("Tento účet nejde připojit, založte pro agenty nový.");
+  expect(connectionAnswerText(cause({ error: "invalid_scope" }))).toEqual({
+    answer: "HTTP 400, invalid_scope",
+    sign: null,
+  });
 });
 
 test("every text of the Správce hesel page's markup is a message of both languages", () => {
