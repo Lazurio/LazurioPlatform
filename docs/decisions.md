@@ -19565,7 +19565,7 @@ longer syncs, and its agents have no working vault.
 7. **The agents' text.** The tool `bitwarden`'s usage in the manual adds one sentence: a
    personal Environment whose status says `origin` `pilot-0197` switches only when its
    user confirms it in Apps → Trezor, and agents never copy, export or print the old
-   vault's items. Template revision `base-instructions-170`.
+   vault's items. Template revision `base-instructions-177`.
 
 Verified by `tests/vault-connection.test.ts` (refused without the confirmation and
 with anything but `true`, the cloud not asked; connected with it, the record holding

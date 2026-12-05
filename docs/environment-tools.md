@@ -887,19 +887,23 @@ it is the second wave (`unsupported`, `workstation`).
 - **0197 pilots** (`src/vault/legacy-0197/`, frozen): an Environment connected the
   F43 way whose handover names no vault yet keeps working read only: its status, the
   shared session for agents and F46 from the collection it recorded, with F46's rule
-  of 0197. It is never set up, connected, confirmed or disconnected; its directory is
-  left untouched once the handover names the own vault, for DEV-6631 task 649 to move
-  its items. Its README names the condition of its deletion. A personal Environment
-  whose pilot was never connected (`pilotConnected`) connects its own Bitwarden. A
-  personal Environment's connected pilot (proposed, [F53's addendum of
-  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden))
-  is offered the same connection in Apps → Vault (`endsPilot` in `GET /api/vault`)
-  and switches only with `endPilot: true` beside the form's keys, which the page sends
-  from its confirmation checkbox; without it the answer stays `pilot-0197`. Its items
-  stay in the old vault and its directory untouched; `connection.json` records
-  `pilot0197: "ended"` from then on, with the connection and alone after a disconnect,
-  so the Environment waits for its user's Bitwarden and never reads the pilot again.
-  Team, work and Automated pilots are unchanged.
+  of 0197. The pilot itself is never set up, connected, confirmed or disconnected,
+  and its directory is never changed. Team, work and Automated pilots stay exactly so:
+  once the handover names the own vault, the pilot's directory is left for DEV-6631
+  task 649 to move its items. Its README names the condition of its deletion.
+- **A personal Environment's pilot switches to its user's own Bitwarden** (decided
+  2026-12-05, [F53's addendum of
+  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden)):
+  a personal Environment whose pilot was never connected (`pilotConnected` false)
+  connects its own Bitwarden as below. One whose pilot is connected is offered the same
+  connection in Apps → Vault (`endsPilot` in `GET /api/vault`) and switches only with
+  `endPilot: true` beside the form's keys, which the page sends from its confirmation
+  checkbox; without it the answer stays `pilot-0197`. What the user confirms is the
+  switch, not the pilot: its items stay in the old vault and its directory untouched,
+  and task 649 does not apply to it; the user moves what agents need. `connection.json`
+  records `pilot0197: "ended"` from then on, with the connection and alone after a
+  disconnect, so the Environment waits for its user's Bitwarden and never reads the
+  pilot again.
 - **A personal Environment's own Bitwarden** (root decision 0203 point 7, F53's
   amendment of 2026-10-16 and its amendment (2), `src/vault/connection.ts`,
   `src/vault/invitee.ts`): the
