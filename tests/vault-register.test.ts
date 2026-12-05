@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { bitwardenRegionOf, bitwardenRegions } from "../src/vault/endpoints";
+import { bitwardenPin } from "../src/vault/pin";
 import * as vr from "../src/vault/register";
 
 // The registration of an Environment vault account (decision F43): the
@@ -884,6 +885,39 @@ describe("the Bitwarden cloud", () => {
       false,
     );
     expect(vr.unknownClientAnswer(400, null)).toBe(false);
+  });
+
+  // #959: the Bitwarden cloud's Identity refuses an accepted API key whose
+  // request carries no client version (bitwarden/server
+  // `ClientVersionValidator`, `version_header_missing`); every request says
+  // the version of the bw this Platform pins.
+  test("every request to a vault says the pinned bw's version as its client version", async () => {
+    const seen: Record<string, string>[] = [];
+    const fetch = async (_url: string, init: RequestInit) => {
+      seen.push({ ...(init.headers as Record<string, string>) });
+      return Response.json({});
+    };
+    await vr.vaultRequest(
+      { fetch },
+      "https://vault.bitwarden.eu",
+      "/identity/connect/token",
+      {
+        form: { grant_type: "client_credentials" },
+      },
+    );
+    await vr.vaultRequest(
+      { fetch },
+      "https://vault.example.com",
+      "/api/accounts/profile",
+      {
+        token: "token",
+      },
+    );
+    expect(seen.map((headers) => headers["Bitwarden-Client-Version"])).toEqual([
+      bitwardenPin.version,
+      bitwardenPin.version,
+    ]);
+    expect(bitwardenPin.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   test("a second Free organization of an account that owns one is a fixed reason", async () => {

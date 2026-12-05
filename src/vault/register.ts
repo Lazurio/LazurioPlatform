@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { argon2, createHash, webcrypto } from "node:crypto";
 import { vaultEndpoint } from "./endpoints";
+import { bitwardenPin } from "./pin";
 
 // The technical account of an Environment in its network's vault (decisions
 // F43 and F53): created here and signed in by its API key, so the stock
@@ -568,7 +569,15 @@ export async function vaultRequest(
     throw new VaultwardenError("unreachable");
   const url = vaultEndpoint(serverUrl, path);
   if (url === null) throw new VaultwardenError("unexpected");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    // The Bitwarden cloud's Identity refuses a token request without a
+    // client version once the API key is accepted (`version_header_missing`,
+    // bitwarden/server's `ClientVersionValidator` since 2026-02): the
+    // version of the bw this Platform pins, whose requests the core's own
+    // stand beside. Vaultwarden ignores it.
+    "Bitwarden-Client-Version": bitwardenPin.version,
+  };
   let body: string | undefined;
   if (options.json !== undefined) {
     headers["Content-Type"] = "application/json";

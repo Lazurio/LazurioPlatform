@@ -311,6 +311,21 @@ export async function startFakeBitwardenCloud(home: string) {
           value.deviceType !== "21"
         )
           return json({ error: "invalid_client" }, 400);
+        // An accepted key without a client version: the cloud's Identity
+        // refuses it (bitwarden/server `ClientVersionValidator`).
+        if (
+          !/^\d+\.\d+\.\d+$/.test(
+            request.headers.get("bitwarden-client-version") ?? "",
+          )
+        )
+          return json(
+            {
+              error: "version_header_missing",
+              error_description: "No client version header found",
+              ErrorModel: { Message: "No client version header found" },
+            },
+            400,
+          );
         return json({
           access_token: `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub: account.id })).toString("base64url")}.signature`,
           expires_in: 3600,
