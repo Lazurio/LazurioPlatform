@@ -252,12 +252,17 @@ repository has no code for it yet, and today's Platform does not accept its name
   the Public Suffix List, and how the operator administers the servers follow the plan
   of the personal tailnet.
 
-## Session refresh at every gateway (decision 0247)
+## Session refresh at every gateway (decision 0247) and T3 Code revocation (decision 0252)
 
-Every gateway refreshes the session at least every two minutes, so a removed member
+Every gateway refreshes the session at least every two minutes (including plain Team Environment gateways, decision 0252 amendment of 2026-12-05), so a removed member
 is refused any new request or connection within two minutes (decision 0247). It ends
 every upgraded or long-open connection five minutes after it opened, so the member
-loses everything within seven minutes (decision 0247).
+loses everything within seven minutes (decision 0247). For native T3 Code clients and
+Lazurio App (decisions 0157, 0241 and 0252, amended 2026-12-05; decided, not yet deployed),
+T3 Code's own DPoP and `PreviewTunnel` protocol stays unmodified and five-minute revocation
+is enforced by per-Environment Headscale ACL leases (at most five minutes, dropping open
+WebSocket and `PreviewTunnel` flows) together with Auth-gated pairing (`GET /.lazurio/chat/pairing`,
+recording the Lazurio subject externally) and active `t3 auth session revoke` by subject on removal.
 
 ## Module data: the Environment's ceiling (decision 0196)
 
@@ -419,9 +424,9 @@ by default.
 
 | Access | From → to | Derived from | How |
 | --- | --- | --- | --- |
-| Work access | A Personal Environment → the Work Environments assigned to its owner in every Organization of its Conglomerate | The assignment and live membership | Automatically, SSH, this direction only |
-| Team Environments through a Work Environment | A person's Work Environment → the Team Environments of that person's Teams in the same Organization | Team membership | Automatically. Today SSH with the Work Environment's own key; in GEN4 a short-lived certificate from Lazurio Auth in its place (decision 0247). In GEN4, from the Personal Environment in two `ssh` steps through the person's own Work Environment, never directly and without forwarding a key |
-| Administration (decision 0247) | An Organization Admin's Work Environment, the administrative station → every other Environment of the Organization: Organization Members' Work and Team Environments, other Organization Admins' Work Environments, Henry and the server services; never a Personal Environment, another Organization, the Conglomerate Host or the servers under the Environments | The Organization Admin role. Until the service entry is deployed, also a named exception that declares the station as a boundary of trust, and in that time no key or edge is derived from the role alone; in GEN4 the service entry follows from the role | Today SSH with the station's one key, from the Organization Admin's Personal Environment in two steps through that Work Environment. In GEN4 a service entry: opened with a reason and for a bounded time, through the recording entry point of the host's holder, with a short-lived credential from Lazurio Auth; observing without root by default, a repair from Lazurio's catalog, or full access with the Organization Owner's confirmation |
+| Work access | A Personal Environment → the Work Environments assigned to its owner in every Organization of its Conglomerate | The assignment and live membership | Automatically, SSH and one-way T3 Code link (0157, 0246), this direction only; Personal Environments accept no inbound links |
+| Team Environments through a Work Environment | A person's Work Environment → the Team Environments of that person's Teams in the same Organization | Team membership | Automatically, this direction only. Today SSH with the Work Environment's own key; in GEN4 a short-lived certificate from Lazurio Auth in its place (decision 0247), plus a one-way T3 Code link along the same edge (0157, 0246, amended 2026-12-05; Team Environments refuse all outbound T3 links). In GEN4, from the Personal Environment in two `ssh` steps through the person's own Work Environment, never directly and without forwarding a key |
+| Administration (decision 0247) | An Organization Admin's Work Environment, the administrative station → every other Environment of the Organization: Organization Members' Work and Team Environments, other Organization Admins' Work Environments, Henry and the server services; never a Personal Environment, a Sensitive Environment (2026-12-01), another Organization, the Conglomerate Host or the servers under the Environments | The Organization Admin role. Until the service entry is deployed, also a named exception that declares the station as a boundary of trust, and in that time no key or edge is derived from the role alone; in GEN4 the service entry follows from the role | Today SSH with the station's one key, from the Organization Admin's Personal Environment in two steps through that Work Environment. In GEN4 a service entry: opened with a reason and for a bounded time, through the recording entry point of the host's holder, with a short-lived credential from Lazurio Auth; observing without root by default, a repair from Lazurio's catalog, or full access with the Organization Owner's confirmation. Colleagues' Environments never appear in the Admin's chat sidebar; on-demand agent collaboration uses only an explicit, time-limited, Admin-confirmed, scoped temporary `PeerLink` (`linkOrigin` + `T3-Mode-Limit`) recorded in the external audit log out of the Admin's reach (0247, amended 2026-12-05) |
 | From a device | A person's approved device → that person's Environments | The Organization Admin's approval of the device (0245) | Automatically after the approval: 443 and 22, a phone 443 |
 | To a device | An Environment → one specific computer (decision 0240) | The consent of the device's owner: a person for their own computer, the Organization Admin for the Organization's computer, choosing which Environments may reach it | Optional, per device, revocable. A Device of the Organization: SSH from the Environment. A personal Device: never SSH into it; only over the channel the Device itself opened into the Environment, while its owner has it switched on, ending at once when switched off |
 | Exceptions | Anything else | A reviewed pull request with its reason and owner to the Organization's own Deployment Repo, today to the host owner's deployment repository; in GEN4 Machines applies it only with proof of its approval (0245) | Exceptionally |
