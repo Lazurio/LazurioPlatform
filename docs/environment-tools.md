@@ -923,7 +923,15 @@ it is the second wave (`unsupported`, `workstation`).
   answering so is `invalid-credentials`; any other refusal is `account-refused`, a rate
   limit `rate-limited`, no answer or a 5xx `unreachable`, and the other region is never
   tried in its place), and records the region that accepted it (never the
-  password grant: API-key sign-ins are exempt from new-device verification); it reads
+  password grant: API-key sign-ins are exempt from new-device verification). Every
+  request says the pinned bw's version as `Bitwarden-Client-Version`, without which
+  the cloud refuses an accepted key (`version_header_missing`). An organization's API
+  key (`organization.<id>`) is refused before any request (`client-id-organization`).
+  A refusal of the cloud, or no answer, carries `cause` ([F53's addendum of
+  2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-says-its-client-version),
+  #959): `stage` (`token`, `profile`, `unlock`), `region`, the HTTP `status` and, of the
+  sign-in, `error` from an allow-list of OAuth errors (otherwise `other`) and `sign`
+  `client-version`, never the answer's words; the page says what to do by it. It reads
   the agents' address from the profile, refuses an account that owns or administers
   another organization (`owns-organization`; while an earlier connection's creation receipt
   is unresolved, only the one organization whose public key the API shows as that
@@ -952,7 +960,8 @@ it is the second wave (`unsupported`, `workstation`).
   connected again finds its vault, or, when the user deleted it in Bitwarden, the
   record is forgotten on that connection and the setup creates a new one. The journal
   says `operation: "connect"`, `"members"` (`invitee-set`, `invited`, `confirmed`) or
-  `"disconnect"` with a fixed outcome and reason, never a value or an address.
+  `"disconnect"` with a fixed outcome and reason, and a refused connection's `cause`
+  fields, never a value or an address.
 
 The agents' texts are the catalog entry's (`purpose` in `AGENTS.md`, `usage` in
 `manual/this-machine.md`) and the manual's Secrets (`manual/working-here.md`),
