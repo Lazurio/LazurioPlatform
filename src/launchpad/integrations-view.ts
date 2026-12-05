@@ -15,7 +15,6 @@ import {
   integrationIdPattern,
   type PathChoice,
 } from "../integrations/path";
-import { lastingRefusal } from "../integrations/provider-refusal";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import type { IntegrationsTab } from "./routes";
@@ -1071,38 +1070,6 @@ export function liveText(current: string, said: string): string | null {
   return current === said ? null : said;
 }
 
-/** What a provider answered when it refused to register Lazurio's client,
- * from a route's `provider`: "HTTP 403", "registration_not_supported", or
- * both; null where the answer says neither (#1092). */
-export function providerAnswer(provider: unknown): string | null {
-  if (typeof provider !== "object" || provider === null) return null;
-  const { status, error } = provider as Record<string, unknown>;
-  const parts = [
-    typeof status === "number" &&
-    Number.isInteger(status) &&
-    status >= 100 &&
-    status <= 599
-      ? `HTTP ${status}`
-      : null,
-    typeof error === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(error)
-      ? error
-      : null,
-  ].filter((part): part is string => part !== null);
-  return parts.length === 0 ? null : parts.join(", ");
-}
-
-/** A refusal's line with the provider's answer after it, where known. */
-export function withProviderAnswer(
-  text: string,
-  provider: unknown,
-  copy: Copy,
-): string {
-  const answer = providerAnswer(provider);
-  return answer === null
-    ? text
-    : `${text} ${fill(copy.integrationsProviderAnswer, { answer })}`;
-}
-
 /** Why a connect did not start, from the route's `reason`: the line it
  * says, in its tone. `composio-signed-out` also opens Composio's sign-in
  * (the panel's part). `team` as `composioOrganizationLine`'s. */
@@ -1111,37 +1078,8 @@ export function refusalNote(
   overview: IntegrationsOverview | null,
   copy: Copy,
   team = false,
-  /** The app the connect was for, and the route's `provider` (#1092). */
-  refused: Readonly<{ app?: string; provider?: unknown }> = {},
 ): Note {
   const danger = (text: string): Note => ({ text, tone: "danger" });
-  if (reason === "registration-refused") {
-    const app =
-      refused.app === undefined
-        ? undefined
-        : (overview?.apps.find((item) => item.id === refused.app)?.name ??
-          overview?.custom.find((server) => server.id === refused.app)?.name ??
-          refused.app);
-    // Only an established refusal says that retrying will not help; any
-    // other answer may clear, so the person is told to try again.
-    const lasting = lastingRefusal(refused.provider);
-    return danger(
-      withProviderAnswer(
-        app === undefined
-          ? lasting
-            ? copy.integrationsRegistrationRefusedApp
-            : copy.integrationsRegistrationFailedApp
-          : fill(
-              lasting
-                ? copy.integrationsRegistrationRefused
-                : copy.integrationsRegistrationFailed,
-              { app },
-            ),
-        refused.provider,
-        copy,
-      ),
-    );
-  }
   if (reason === "name-required")
     return { text: copy.integrationsAccountNameHint, tone: "info" };
   if (reason === "composio-signed-out")

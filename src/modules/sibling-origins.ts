@@ -16,9 +16,7 @@ import { readModuleApplication } from "./read-application";
 // (`data-mount-occupied`),
 // GitHub or the Folder's content lock does not answer now
 // (`data-mount-unavailable`), or the clone failed: an empty repository, a
-// missing branch, the network (`data-mount-clone-failed`); or, for a
-// Personalspace module, a data repository that is not the holder's own,
-// private one (`data-mount-foreign`, root decision 0091).
+// missing branch, the network (`data-mount-clone-failed`).
 export const requiredSlotReasons = [
   "required-slot-undeclared",
   "required-slot-planned",
@@ -27,7 +25,6 @@ export const requiredSlotReasons = [
   "data-mount-occupied",
   "data-mount-unavailable",
   "data-mount-clone-failed",
-  "data-mount-foreign",
 ] as const;
 export type RequiredSlotReason = (typeof requiredSlotReasons)[number];
 

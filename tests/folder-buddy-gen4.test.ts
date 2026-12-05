@@ -1087,36 +1087,6 @@ test("the threads skill answers a pending question elsewhere directly, by link o
   }
 });
 
-test("Buddy knows he reaches every tool of his Environment, its command lines too, and that reach is not consent", () => {
-  // A Buddy did not know he may use `openmausbot`; he has every tool of his
-  // Environment, among them the command lines `t3`, `openmausbot` and
-  // `lazurio`, while Publication still waits for the user.
-  for (const profile of ["buddy", "employee"] as const) {
-    const cs = renderBuddyFolder(source("cs"), profile, persona)["AGENTS.md"];
-    const en = renderBuddyFolder(source("en"), profile, persona)["AGENTS.md"];
-    for (const command of ["`t3`", "`openmausbot`", "`lazurio`", "`--help`"]) {
-      expect(cs).toContain(command);
-      expect(en).toContain(command);
-    }
-    expect(cs).toContain(
-      "Dosah není souhlas: Publikace dál čeká na pokyn uživatele.",
-    );
-    expect(en).toContain(
-      "Reach is not consent: Publication still waits for the user's instruction.",
-    );
-    expect(cs).toContain(
-      "Automatizace, které se spouštějí samy, patří MausBotu; práci za tebe boti nedělají.",
-    );
-  }
-  for (const locale of locales) {
-    const skill = renderBuddyFolder(source(locale), "buddy", persona)[
-      ".agents/skills/buddy-vlakna/SKILL.md"
-    ];
-    expect(skill).toContain("`t3 thread --help`");
-    expect(skill).toContain("`t3 request --help`");
-  }
-});
-
 test("Buddy reads a Lazurio mechanism in the manual before he says how it works", () => {
   // Matěj 2026-11-21 (plan LZD-0033 task-2026-11-21-830): twice Buddy guessed
   // a mechanism wrong; he reads it in ~/Lazurio/manual/ instead of guessing.

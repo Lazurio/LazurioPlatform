@@ -1802,7 +1802,6 @@ const marketplace = createMarketplacePanel({
   personalSpace: () =>
     kindOf(shellDocument) === "personal" ||
     catalog.current()?.personalspace !== undefined,
-  holder: () => personalHolder,
   role: async (organization) => {
     const current = catalog.current();
     const key =

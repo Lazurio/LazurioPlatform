@@ -591,10 +591,7 @@ export function createIntegrationsPanel(
       return;
     }
     const reason = value.reason;
-    note = refusalNote(reason, overview, copy, options.team(), {
-      app,
-      provider: value.provider,
-    });
+    note = refusalNote(reason, overview, copy, options.team());
     if (reason === "name-required") {
       formNeedsName = true;
       forming = app;
@@ -1966,7 +1963,6 @@ export function createIntegrationsPanel(
           value.reason ?? value.error,
           copy,
           form.id === null ? "add" : "update",
-          value.provider,
         ),
       };
     } catch {

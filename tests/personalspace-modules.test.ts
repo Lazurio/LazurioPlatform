@@ -49,7 +49,6 @@ import {
   contentHost,
   createWorld,
   presetFolder,
-  remoteRepository,
   stubGitHub,
   type World,
 } from "./fixtures/content-world";
@@ -63,10 +62,7 @@ import {
   linuxHost,
   runnableModule,
 } from "./fixtures/module-host";
-import {
-  mkdirOwnedFixture as mkdir,
-  writeOwnedFixture as writeFile,
-} from "./fixtures/owned-files";
+import { mkdirOwnedFixture as mkdir } from "./fixtures/owned-files";
 import {
   addTaskWorktree,
   writePersonalspaceCheckout,
@@ -1168,107 +1164,6 @@ posixTest(
       } finally {
         expect(await app.close()).toEqual({ kind: "closed" });
       }
-    });
-  },
-  60_000,
-);
-
-posixTest(
-  "Linux: a personal module's data are provided at its start as an Organization module's are, only from the holder's own private repository (root decision 0261)",
-  async () => {
-    await folderFixture(async (folder) => {
-      const current = world as World;
-      const home = join(folder, "..", "home");
-      await mkdir(home);
-      const notes = await personalspace(folder);
-      const port = await runnableModule(notes, join(folder, ".."));
-      const manager = createFakeServiceManager({
-        runtimeDirectory: join(folder, "..", "runtime"),
-      });
-      await mkdir(manager.runtimeDirectory);
-      const manifest = (repository: string) =>
-        writeFile(
-          join(folder, "personalspace", owner, "modules.manifest.json"),
-          `${JSON.stringify({
-            module_slots: [
-              {
-                path: "workspace/notes/db",
-                slug: "notes-data",
-                status: "active",
-                materialization: "repository_db_mount",
-                git: { url: `git@github.com:${repository}.git`, branch: "v3" },
-              },
-            ],
-          })}\n`,
-        );
-      await remoteRepository(
-        current,
-        `${login}/notes-data`,
-        (directory) => writeFile(join(directory, "README.md"), "my notes"),
-        "v3",
-      );
-      await remoteRepository(
-        current,
-        "someoneelse/notes-data",
-        (directory) => writeFile(join(directory, "README.md"), "not mine"),
-        "v3",
-      );
-      const gh = github();
-      const host: ModuleHost = {
-        ...linuxHost(manager, home, port, binary),
-        dataMounts: {
-          github: stubGitHub(current, {
-            repositories: {
-              [`${login}/notes-data`]: {
-                owner: { login, databaseId: loginId, kind: "User" },
-              },
-              "someoneelse/notes-data": {},
-            },
-          }).github,
-          git: processContentGit({
-            path: Bun.env.PATH,
-            home: current.home,
-            platform: process.platform,
-            run: runTool,
-            env: current.gitEnv,
-          }),
-          lockDirectory: current.lockDirectory,
-        },
-      };
-      const cli = async (...args: string[]) =>
-        (
-          await runModuleCommand(
-            ["module", ...args, "--folder", folder, "--json"],
-            cliContext(home),
-            host,
-            gh.holder,
-          )
-        ).result;
-      const db = join(notes, "db");
-      // Another account's repository: refused, nothing cloned or started.
-      await manifest("someoneelse/notes-data");
-      const units = manager.commands("systemd-run").length;
-      expect(await cli("start", "personalspace/notes")).toMatchObject({
-        kind: "blocked",
-        reason: "data-mount-foreign",
-        organization: "personalspace",
-        module: "notes",
-        file: "workspace/notes/db",
-      });
-      expect(manager.commands("systemd-run")).toHaveLength(units);
-      expect(await Bun.file(join(db, "README.md")).exists()).toBe(false);
-      // The holder's own private repository: cloned on `v3`, then started.
-      await manifest(`${login}/notes-data`);
-      expect(await cli("start", "personalspace/notes")).toMatchObject({
-        outcome: "started",
-      });
-      expect(await Bun.file(join(db, "README.md")).text()).toBe("my notes");
-      expect(await Bun.file(join(db, ".git", "HEAD")).text()).toBe(
-        "ref: refs/heads/v3\n",
-      );
-      expect(await cli("stop", "personalspace/notes")).toMatchObject({
-        outcome: "group-stopped",
-      });
     });
   },
   60_000,

@@ -53,7 +53,6 @@ import {
   composioToolkitOf,
   shownEndpoint,
 } from "./model";
-import { type ProviderRefusal, refusalOfAll } from "./provider-refusal";
 
 // Connecting and disconnecting an Integrace from the Launchpad (decision
 // F42): the server drives the Environment's Executor or the person's
@@ -146,13 +145,7 @@ export type ConnectStart =
   /** The person signs in in the Environment browser, shown at `view`. */
   | Readonly<{ kind: "authorize"; session: string; view: string }>
   | Readonly<{ kind: "connected"; app: string }>
-  | Readonly<{
-      kind: "blocked";
-      reason: ConnectRefusal;
-      /** `registration-refused`: what the provider answered, where Executor
-       * said it (#1092). */
-      provider?: ProviderRefusal;
-    }>;
+  | Readonly<{ kind: "blocked"; reason: ConnectRefusal }>;
 
 export type ConnectRefusal =
   | "app-unknown"
@@ -347,24 +340,6 @@ function errorTagOf(body: unknown): string | null {
     : null;
 }
 
-/** The provider's refusal in Executor's OAuthRegisterDynamicError (1.6.11):
- * "… endpoint returned status 403 — Forbidden" where the provider answered
- * no OAuth error, "… failed: registration_not_supported — …" where it did.
- * Empty where the message says neither. */
-export function providerRefusalOf(body: unknown): ProviderRefusal {
-  const message = record(body).message;
-  if (typeof message !== "string") return {};
-  const status = /\breturned status ([1-5]\d\d)\b/.exec(message)?.[1];
-  const error =
-    /Dynamic Client Registration failed: ([a-z][a-z0-9_]{0,63})(?=\s|$)/.exec(
-      message,
-    )?.[1];
-  return {
-    ...(status === undefined ? {} : { status: Number(status) }),
-    ...(error === undefined ? {} : { error }),
-  };
-}
-
 /** What failed, for the journal: the answer's status and Executor's error
  * tag, never a value of the request or the answer. */
 type BlockedDetail = Readonly<{
@@ -373,32 +348,7 @@ type BlockedDetail = Readonly<{
   /** The request went out and no answer came back: what it did is not
    * known (#1345). */
   lost?: boolean;
-  /** A registration the provider refused: what it answered (#1092). */
-  provider?: ProviderRefusal;
 }>;
-
-/** A refusal's provider answer for the page and the journal, where it is
- * known (#1092). */
-function providerOf(error: unknown): ProviderRefusal | null {
-  const provider =
-    error instanceof ConnectBlocked ? error.detail.provider : undefined;
-  return provider === undefined ||
-    (provider.status === undefined && provider.error === undefined)
-    ? null
-    : provider;
-}
-
-/** The journal's fields of a provider's answer (#1092). */
-function providerFields(
-  provider: ProviderRefusal | null,
-): Record<string, string> {
-  return {
-    ...(provider?.status === undefined
-      ? {}
-      : { providerStatus: String(provider.status) }),
-    ...(provider?.error === undefined ? {} : { providerError: provider.error }),
-  };
-}
 
 class ConnectBlocked extends Error {
   constructor(
@@ -420,7 +370,6 @@ function failedStep(step: string, error: unknown): Record<string, string> {
       ? {}
       : { error: detail.tag }),
     ...(error instanceof ConnectBlocked ? {} : { error: "exception" }),
-    ...providerFields(providerOf(error)),
   };
 }
 
@@ -591,9 +540,6 @@ export function createConnectSessions(host: () => ConnectHost) {
       typeof probe.registrationEndpoint === "string"
         ? probe.registrationEndpoint
         : null;
-    /** What the provider answered to each refused registration, in the
-     * order of the addresses tried. */
-    const refusals: ProviderRefusal[] = [];
     /** A client registered dynamically for `redirectUri`: its slug, or
      * null where the authorization server refused the registration. */
     const register = async (
@@ -627,10 +573,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       );
       // Executor's OAuthRegisterDynamicError: the server said no, often
       // to an address that is not loopback (RFC 8252).
-      if (answer.kind === "answer" && answer.status === 400) {
-        refusals.push(providerRefusalOf(answer.body));
-        return null;
-      }
+      if (answer.kind === "answer" && answer.status === 400) return null;
       const registered = record(answerOf(answer, 200));
       if (typeof registered.client !== "string")
         throw new ConnectBlocked("connect-failed", {
@@ -665,7 +608,6 @@ export function createConnectSessions(host: () => ConnectHost) {
         throw new ConnectBlocked("registration-refused", {
           status: 400,
           tag: "OAuthRegisterDynamicError",
-          provider: refusalOfAll(refusals),
         });
       return registered;
     };
@@ -1267,24 +1209,8 @@ export function createConnectSessions(host: () => ConnectHost) {
       } catch (error) {
         const reason =
           error instanceof ConnectBlocked ? error.reason : "connect-failed";
-        const provider = providerOf(error);
-        const detail = error instanceof ConnectBlocked ? error.detail : {};
-        journal({
-          event: "connect",
-          app: appId,
-          outcome: "blocked",
-          reason,
-          // What failed, where it is known (#1092): Executor's answer and
-          // the provider's.
-          ...(detail.status === undefined
-            ? {}
-            : { status: String(detail.status) }),
-          ...(typeof detail.tag === "string" ? { error: detail.tag } : {}),
-          ...providerFields(provider),
-        });
-        return provider === null
-          ? { kind: "blocked", reason }
-          : { kind: "blocked", reason, provider };
+        journal({ event: "connect", app: appId, outcome: "blocked", reason });
+        return { kind: "blocked", reason };
       }
     },
 
@@ -1689,18 +1615,17 @@ export function createConnectSessions(host: () => ConnectHost) {
         // and the removal was refused), or not known (`added-uncertain`: an
         // answer was lost, so the server may be there, connected or not);
         // never "not added" unless it is gone.
-        const said: ConnectRefusal =
-          server === "unknown"
-            ? "added-uncertain"
-            : server === "kept"
-              ? lost || reason === "executor-unavailable"
-                ? "added-uncertain"
-                : "added-unconnected"
-              : reason;
-        const provider = providerOf(error);
-        return said === "registration-refused" && provider !== null
-          ? { kind: "blocked", reason: said, provider }
-          : { kind: "blocked", reason: said };
+        return {
+          kind: "blocked",
+          reason:
+            server === "unknown"
+              ? "added-uncertain"
+              : server === "kept"
+                ? lost || reason === "executor-unavailable"
+                  ? "added-uncertain"
+                  : "added-unconnected"
+                : reason,
+        };
       }
     },
 

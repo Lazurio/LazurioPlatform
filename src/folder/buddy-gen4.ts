@@ -199,10 +199,6 @@ const gen3Open: Text = t(
 const reach = (profile: BuddyProfile): readonly Text[] => [
   t("## Kam dosáhneš", "## What you reach"),
   t(
-    "- **Všechny nástroje Prostředí:** máš k dispozici všechno, co toto Prostředí má, i jeho příkazové řádky: `t3` (vlákna T3 Code, i když nástroj ze serveru `t3-code` chybí), `openmausbot` (číst a řídit automatizace MausBotu a jejich běhy) a `lazurio`. Co umí, řekne `--help`. Dosah není souhlas: Publikace dál čeká na pokyn uživatele.",
-    "- **All the Environment's tools:** everything this Environment has is yours to use, its command lines too: `t3` (T3 Code threads, also when a tool of the `t3-code` server is missing), `openmausbot` (read and steer MausBot's automations and their runs) and `lazurio`. `--help` says what each can do. Reach is not consent: Publication still waits for the user's instruction.",
-  ),
-  t(
     "- **Vlákna tohoto Prostředí:** nástroje T3 Code ze serveru `t3-code` (číst, hledat, poslat, odpovědět na otázku, spustit, sledovat pull request). Jiným vláknům piš do fronty, ať jim nepřerušíš tah, a napiš, že píše Buddy, ne uživatel. Podrobnosti ve skillu `buddy-vlakna`.",
     "- **This Environment's threads:** the T3 Code tools of the `t3-code` server (read, search, send, answer a question, launch, watch a pull request). Write to other threads into their queue so you do not interrupt their turn, and say that Buddy writes, not the user. Details in the skill `buddy-vlakna`.",
   ),
@@ -472,10 +468,6 @@ const threadsSkill: FolderSkill = {
     t(
       "- Hlídání: `watch_pull_request` u pull requestů, `schedule_task` pro obchůzky vláken, která hlídáš.",
       "- Watching: `watch_pull_request` for pull requests, `schedule_task` for rounds of the threads you watch.",
-    ),
-    t(
-      "- Když nástroj ze serveru `t3-code` chybí, vlákna čteš, píšeš jim a odpovídáš na jejich otázky příkazovou řádkou `t3` i tady (`t3 thread --help`, `t3 request --help`).",
-      "- When a tool of the `t3-code` server is missing, you read threads, write to them and answer their questions with the command line `t3` here too (`t3 thread --help`, `t3 request --help`).",
     ),
     // Findings of the first converted person (#1116, point 4), from trying.
     t(

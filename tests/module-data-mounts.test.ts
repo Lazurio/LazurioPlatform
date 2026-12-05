@@ -108,10 +108,8 @@ function provide(
   github: ContentGitHub,
   module = "orders",
   gitEnv: Readonly<Record<string, string>> = context.world.gitEnv,
-  personal: Readonly<{ owner?: string; anonymous?: boolean }> = {},
 ) {
   return provideDataMounts({
-    ...(personal.owner === undefined ? {} : { owner: personal.owner }),
     folder: context.folder,
     organizationDirectory: context.organization,
     moduleDirectory: join(context.organization, "workspace", module),
@@ -126,7 +124,7 @@ function provide(
       }),
       lockDirectory: context.world.lockDirectory,
     },
-    anonymous: async () => personal.anonymous === true,
+    anonymous: async () => false,
   });
 }
 
@@ -532,187 +530,6 @@ posixTest(
       await refusal(provide(context, github, "orders", gitEnv)),
     ).toBeNull();
     expect(await git(db, "symbolic-ref", "--short", "HEAD")).toBe("v3");
-  },
-  60_000,
-);
-
-// A Personalspace module provides its data by the same rule (root decision
-// 0261), from the Personalspace's manifest; what it adds is custody (root
-// decision 0091): a data repository it clones is the holder's own, private
-// one. Here the space is a plain directory with that manifest, its holder
-// `privatelogin`.
-posixTest(
-  "a Personalspace module's absent data mount is cloned only from the holder's own private repository; any other is data-mount-foreign and nothing is cloned",
-  async () => {
-    const context = await setup([
-      dataSlot("orders", "v3", "privatelogin/orders-data"),
-      dataSlot("stock", "v3", "someoneelse/stock-data"),
-    ]);
-    await remoteRepository(
-      context.world,
-      "privatelogin/orders-data",
-      (directory) => writeFile(join(directory, "README.md"), "my orders"),
-      "v3",
-    );
-    const personal = { owner: "PrivateLogin" };
-    const orders = join(context.organization, "workspace", "orders", "db");
-    const stock = join(context.organization, "workspace", "stock", "db");
-    // Another account's repository is refused before GitHub is asked.
-    const foreign = stubGitHub(context.world, {
-      repositories: { "someoneelse/stock-data": {} },
-    });
-    expect(
-      await refusal(
-        provide(
-          context,
-          foreign.github,
-          "stock",
-          context.world.gitEnv,
-          personal,
-        ),
-      ),
-    ).toEqual({ reason: "data-mount-foreign", slot: "workspace/stock/db" });
-    expect(asked(foreign.calls)).toEqual([]);
-    expect(await exists(stock)).toBe(false);
-    // The holder's own repository, made public: refused, nothing cloned.
-    const public_ = stubGitHub(context.world, {
-      repositories: { "privatelogin/orders-data": { private: false } },
-    });
-    expect(
-      await refusal(
-        provide(
-          context,
-          public_.github,
-          "orders",
-          context.world.gitEnv,
-          personal,
-        ),
-      ),
-    ).toEqual({ reason: "data-mount-foreign", slot: "workspace/orders/db" });
-    expect(await exists(orders)).toBe(false);
-    // Never anonymously.
-    const own = stubGitHub(context.world, {
-      repositories: { "privatelogin/orders-data": {} },
-    });
-    expect(
-      await refusal(
-        provide(context, own.github, "orders", context.world.gitEnv, {
-          ...personal,
-          anonymous: true,
-        }),
-      ),
-    ).toEqual({ reason: "data-mount-foreign", slot: "workspace/orders/db" });
-    expect(await exists(orders)).toBe(false);
-    // Its own private repository: cloned on its branch, as an Organization's.
-    expect(
-      await refusal(
-        provide(context, own.github, "orders", context.world.gitEnv, personal),
-      ),
-    ).toBeNull();
-    expect(await git(orders, "symbolic-ref", "--short", "HEAD")).toBe("v3");
-    expect(await readFile(join(orders, "README.md"), "utf8")).toBe("my orders");
-  },
-  60_000,
-);
-
-posixTest(
-  "a Personalspace module's custody that cannot be verified refuses the start, and its clone rests on the one answer that was verified, never on a second one (#1442 review)",
-  async () => {
-    const context = await setup([
-      dataSlot("orders", "v3", "privatelogin/orders-data"),
-    ]);
-    await remoteRepository(
-      context.world,
-      "privatelogin/orders-data",
-      (directory) => writeFile(join(directory, "README.md"), "my orders"),
-      "v3",
-    );
-    const personal = { owner: "privatelogin" };
-    const orders = join(context.organization, "workspace", "orders", "db");
-    // GitHub answers each question in turn from `answers`, the last one for
-    // every question after it.
-    const sequence = (
-      answers: readonly (Record<string, unknown> | "unavailable" | "missing")[],
-    ) => {
-      const asked: string[] = [];
-      const github: ContentGitHub = {
-        ...stubGitHub(context.world, {
-          repositories: { "privatelogin/orders-data": {} },
-        }).github,
-        async repository(owner, name) {
-          const answer =
-            answers[Math.min(asked.length, answers.length - 1)] ?? "missing";
-          asked.push(`${owner}/${name}`);
-          if (answer === "unavailable") return { kind: "unavailable" };
-          if (answer === "missing") return { kind: "missing" };
-          return {
-            kind: "observed",
-            repository: {
-              fullName: `${owner}/${name}`,
-              owner: { login: owner, databaseId: 1, kind: "User" },
-              private: true,
-              archived: false,
-              readable: true,
-              permission: "admin",
-              ...answer,
-            },
-          };
-        },
-      };
-      return { github, asked };
-    };
-    const provideWith = (github: ContentGitHub) =>
-      refusal(
-        provide(context, github, "orders", context.world.gitEnv, personal),
-      );
-    // GitHub not answering, then a public repository: refused, not cloned.
-    const flaky = sequence(["unavailable", { private: false }]);
-    expect(await provideWith(flaky.github)).toEqual({
-      reason: "data-mount-unavailable",
-      slot: "workspace/orders/db",
-    });
-    // Not found, or not readable, then a public repository: refused.
-    for (const first of ["missing", { readable: false }] as const) {
-      const hidden = sequence([first, { private: false }]);
-      expect(await provideWith(hidden.github)).toEqual({
-        reason: "data-mount-denied",
-        slot: "workspace/orders/db",
-      });
-    }
-    expect(await exists(orders)).toBe(false);
-    // Private when checked, public when asked again: the clone never asks
-    // again, so the one verified answer decides.
-    const changing = sequence([{}, { private: false }]);
-    expect(await provideWith(changing.github)).toBeNull();
-    expect(changing.asked).toEqual(["privatelogin/orders-data"]);
-    expect(await readFile(join(orders, "README.md"), "utf8")).toBe("my orders");
-  },
-  60_000,
-);
-
-posixTest(
-  "a Personalspace without modules.manifest.json declares no data mount: its module starts as before, and GitHub is not asked",
-  async () => {
-    const context = await setup();
-    await rm(join(context.organization, "modules.manifest.json"));
-    const { github, calls } = stubGitHub(context.world, {
-      repositories: { "example-org/orders-data": {} },
-    });
-    expect(
-      await refusal(
-        provide(context, github, "orders", context.world.gitEnv, {
-          owner: "privatelogin",
-        }),
-      ),
-    ).toBeNull();
-    expect(asked(calls)).toEqual([]);
-    expect(
-      await exists(join(context.organization, "workspace", "orders", "db")),
-    ).toBe(false);
-    // An Organization without its manifest still refuses, as before.
-    await expect(provide(context, github)).rejects.toThrow(
-      "Organization manifest unavailable",
-    );
   },
   60_000,
 );

@@ -578,14 +578,9 @@ started: `required-slot-undeclared`, `required-slot-planned` or
 directly below it with `materialization: "repository_db_mount"`) are cloned at
 start when absent; when that fails, the start is refused with
 `data-mount-denied`, `data-mount-occupied`, `data-mount-unavailable` or
-`data-mount-clone-failed` (`src/modules/data-mounts.ts`). A personal Module's
-data mounts are cloned by the same rule from the Personalspace's
-`modules.manifest.json` (root decision
-[0261](decision-register.md#0261--a-personal-module-is-the-same-module-as-an-organizations-one-person-no-production-and-a-planned-move-into-an-organization)),
-and only from the holder's own private repository, otherwise
-`data-mount-foreign`; a Personalspace without that manifest declares none. No
-address is passed for a Module of another Organization or an undeclared Module,
-and an App of a Personalspace gets none.
+`data-mount-clone-failed` (`src/modules/data-mounts.ts`). No address is passed
+for a Module of another Organization or an undeclared Module, and an App of a
+Personalspace gets none.
 
 ### The Organization's files
 

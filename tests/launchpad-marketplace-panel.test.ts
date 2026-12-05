@@ -86,13 +86,7 @@ const settled = () => Bun.sleep(1);
  * by the test. */
 type Role = "admin" | "member" | null;
 
-function page(
-  role: Role | (() => Promise<Role>) = null,
-  personal: Readonly<{
-    holder?: string;
-    adoption?: Readonly<Record<string, string>>;
-  }> = {},
-) {
+function page(role: Role | (() => Promise<Role>) = null) {
   const byId = new Map<string, FakeNode>();
   const node = (selector: string) => {
     let found = byId.get(selector);
@@ -126,10 +120,6 @@ function page(
     changed: () => undefined,
     catalog: () => catalogRead,
     personalSpace: () => catalogRead.personalspace !== undefined,
-    holder: () => personal.holder ?? null,
-    ...(personal.adoption === undefined
-      ? {}
-      : { personalAdoption: personal.adoption }),
     role: typeof role === "function" ? role : async () => role,
     handOver: (prompt) =>
       new Promise((resolve) => handOvers.push({ prompt, end: resolve })),
@@ -171,15 +161,6 @@ function page(
       button.click();
     },
     cancel: () => node("#market-dialog-cancel").click(),
-    /** Chooses a target in the dialog's list by its value, the login. */
-    choose(login: string) {
-      const select = [...node("#market-dialog-body").walk()].find(
-        (child) => (child as unknown as { id?: string }).id === "market-target",
-      );
-      if (select === undefined) throw new Error("No target list");
-      select.value = login;
-      select.dispatch("change");
-    },
     /** Ends a hand-over the page is waiting for. */
     async end(index: number, outcome: NewModuleOutcome) {
       handOvers[index]?.end(outcome);
@@ -449,105 +430,8 @@ test("a personal space without an Organization says that templates go into one",
     view.leave();
   }
   expect(messages("cs").marketTargetPersonal).toBe(
-    "Tuto šablonu zatím přidáte jen do Organizace.",
+    "Šablony zatím přidáte jen do Organizace.",
   );
-});
-
-// Root decision 0261: an offer whose release adopts into the personal space
-// goes there through the same dialog, brief and prompt id as into an
-// Organization; the prompt route is asked with the holder's login.
-test("an offer qualified for the personal space goes there: its own words, the adoption's prompt id, the holder's login and the personal command", async () => {
-  const personalOnly = {
-    kind: "catalog",
-    organizations: [],
-    personalspace: { directory: "personalspace", modules: [] },
-  } as unknown as Catalog;
-  const qualified = { presentations: "0.0.1" };
-  // Not qualified: as before, an Organization only.
-  const before = page(null, { holder: "privatelogin" });
-  before.folder(personalOnly);
-  before.detail("presentations");
-  await before.answer(first);
-  expect(before.body()).toContain(en.marketAdd);
-  before.add();
-  expect(before.says()).toContain(en.marketTargetPersonal);
-  expect(before.ok.disabled).toBe(true);
-  before.leave();
-  // Qualified, with a holder: the personal space is the target.
-  const view = page(null, { holder: "privatelogin", adoption: qualified });
-  view.folder(personalOnly);
-  view.detail("presentations");
-  await view.answer(first);
-  expect(view.body()).toContain(en.marketAddPersonal);
-  view.add();
-  expect(view.title()).toBe(
-    en.marketAddTitlePersonal.replace(
-      "{title}",
-      offer(first, "presentations").title.en,
-    ),
-  );
-  // The choice is where, never "Organization", with the personal space alone.
-  expect(view.says()).toContain(en.marketTargetWhere);
-  expect(view.says()).not.toContain(en.marketTarget);
-  expect(view.ok.disabled).toBe(false);
-  view.ok.click();
-  const handed = view.handOvers[0]?.prompt;
-  expect(handed?.id).toBe(
-    adoptionPromptId(first, offer(first, "presentations"), "empty"),
-  );
-  expect(handed?.organization).toBe("privatelogin");
-  expect(handed?.text).toContain(
-    "`lazurio module create personalspace/presentations ",
-  );
-  expect(handed?.text).not.toContain("--teams");
-  await view.end(0, "handed-over");
-  view.leave();
-  // Without a verified holder there is no personal target.
-  const unknown = page(null, { adoption: qualified });
-  unknown.folder(personalOnly);
-  unknown.detail("presentations");
-  await unknown.answer(first);
-  unknown.add();
-  expect(unknown.says()).toContain(en.marketTargetPersonal);
-  unknown.leave();
-});
-
-test("with a personal space and an Organization, the dialog asks where: the personal space first, the Organization's brief as before", async () => {
-  const both = {
-    ...folder,
-    personalspace: { directory: "personalspace", modules: [] },
-  } as unknown as Catalog;
-  const view = page(null, {
-    holder: "privatelogin",
-    adoption: { presentations: "0.0.1" },
-  });
-  view.folder(both);
-  view.detail("presentations");
-  await view.answer(first);
-  expect(view.body()).toContain(en.marketAdd);
-  view.add();
-  const said = view.says();
-  expect(said).toContain(en.marketTargetWhere);
-  expect(said).not.toContain(en.marketTarget);
-  expect(said.indexOf(en.marketTargetPersonalSpace)).toBeLessThan(
-    said.indexOf("Example Company"),
-  );
-  // The personal space chosen first: its own title and words.
-  const name = offer(first, "presentations").title.en;
-  expect(view.title()).toBe(en.marketAddTitlePersonal.replace("{title}", name));
-  // The Organization chosen: the title and words follow it.
-  view.choose("Example-Org");
-  expect(view.title()).toBe(en.marketAddTitle.replace("{title}", name));
-  expect(view.says()).toContain(en.marketTargetWhere);
-  view.ok.click();
-  expect(view.handOvers[0]?.prompt.organization).toBe("Example-Org");
-  expect(view.handOvers[0]?.prompt.text).toContain("--teams");
-  await view.end(0, "handed-over");
-  // And back to the personal space.
-  view.choose("privatelogin");
-  expect(view.title()).toBe(en.marketAddTitlePersonal.replace("{title}", name));
-  view.cancel();
-  view.leave();
 });
 
 test("a read that changes the offer while Chat is awaited keeps its warning, and the next hand-over is the offer shown", async () => {

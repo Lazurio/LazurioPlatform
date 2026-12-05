@@ -439,28 +439,8 @@ test("what the page says after a save, and answers it does not take", () => {
   expect(customRefusal("connect-failed", en)).toBe(
     "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says which step failed (custom-add).",
   );
-  // An established refusal (a 4xx, an OAuth error) is said to be one, with
-  // the provider's answer (#1092).
-  expect(
-    customRefusal("registration-refused", cs, "add", { status: 403 }),
-  ).toBe(
-    "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci. Služba odpověděla: HTTP 403.",
-  );
-  expect(
-    customRefusal("registration-refused", en, "add", {
-      error: "registration_not_supported",
-    }),
-  ).toBe(
-    `${en.integrationsMcpRegistrationRefused} The service answered: registration_not_supported.`,
-  );
-  // One that may clear (a 5xx, or no known answer) says to try again.
-  expect(
-    customRefusal("registration-refused", en, "add", { status: 503 }),
-  ).toBe(
-    `${en.integrationsMcpRegistrationFailed} The service answered: HTTP 503.`,
-  );
   expect(customRefusal("registration-refused", cs)).toBe(
-    cs.integrationsMcpRegistrationFailed,
+    "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
   );
   expect(customRefusal("something-else", en)).toBe(
     "The MCP server could not be saved.",

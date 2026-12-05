@@ -79,9 +79,7 @@ export const moduleHelp = `module start <Organization>/<module> [--app <package>
   checkout already there is used as it is, never fetched or
   changed. When the clone cannot be done, nothing is installed or started
   (data-mount-denied, data-mount-occupied, data-mount-unavailable,
-  data-mount-clone-failed, with the slot). A personal module's data are
-  provided the same way from the Personalspace's modules.manifest.json, and
-  only from the holder's own private repository (data-mount-foreign). A required sibling module workspace/<slug> with an HTTP
+  data-mount-clone-failed, with the slot). A required sibling module workspace/<slug> with an HTTP
   default app is passed as LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN, its
   loopback address. Every secret the app declares (lazurio.runtime secrets
   and optional_secrets, names only) is read from this Environment's own
@@ -213,8 +211,6 @@ const explanations: Readonly<Record<string, string>> = {
     "The app's data repository (this slot) is not checked out, and GitHub did not answer or another content operation (an install, a module being created) holds this Folder's content lock; nothing was started. Start again; the clone is tried at every start.",
   "data-mount-clone-failed":
     "The app's data repository (this slot) could not be cloned on its declared branch: the repository may be empty or lack that branch, it may declare no GitHub remote, or git could not reach it. Lazurio never creates or initializes it, and nothing was started. Ask the Organization's Admin to check the data repository.",
-  "data-mount-foreign":
-    "The personal module's data repository (this slot) is not a private repository of the GitHub account that holds this Personalspace, so it was not cloned and nothing was started. Point the slot in the Personalspace's modules.manifest.json at your own private data repository, then start again.",
   "runtime-secret-unavailable":
     "The app needs these secrets and the Environment's vault did not give them, so nothing was started. Each is the login password of the one item named exactly like it in this Environment's vault (lazurio vault status); add or fix the item and start again. Values are never shown.",
   "preparation-script-failed":

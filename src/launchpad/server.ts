@@ -318,7 +318,6 @@ import {
   audienceAdmits,
   isOrganizationPrompt,
   isPromptId,
-  personalAdoptionDocument,
   personalModuleDocument,
   prepareContentDocument,
   promptAudience,
@@ -2352,27 +2351,7 @@ export async function startLaunchpad(
               organizationsOnly(await catalog.read()),
               login,
             );
-            if (organization === null) {
-              // No Organization of the Folder by that login: the personal
-              // space of its holder (root decision 0261), decided now as
-              // `new-personal-module` is, never for a request.
-              if (adoptionRequest) return notFound();
-              server.timeout(request, 30);
-              const holder = await personalspace.decide(folder);
-              const current = await withFolderReadLock(state, () =>
-                readFolderState(state),
-              );
-              const document = personalAdoptionDocument(
-                marketplace.catalogs(),
-                id,
-                folder,
-                holder,
-                login,
-                folderMessages(current.preferences),
-                current.preferences.profile.locale === "cs" ? "cs" : "en",
-              );
-              return document === null ? notFound() : response(document);
-            }
+            if (organization === null) return notFound();
             if (adoptionRequest) {
               server.timeout(request, 30);
               if (
