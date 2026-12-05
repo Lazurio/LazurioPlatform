@@ -294,6 +294,7 @@ export function adoptionDocument(
     adoption.offer,
     adoption.seed,
     {
+      kind: "organization",
       name: organizationName(organization),
       login: organization.forgeLogin,
       slug: organization.organization,
@@ -306,6 +307,48 @@ export function adoptionDocument(
     : Object.freeze({
         schema: promptSchema,
         // The id the adoption was found by: it names that catalog.
+        id: id as AdoptionPromptId,
+        text,
+        cwd: resolve(folder),
+      });
+}
+
+/** The document of a Marketplace adoption into the personal space (root
+ * decision 0261, F36's addendum of 2026-12-05): the same id and brief as an
+ * Organization's, for the account that holds the Personalspace and by its
+ * own login, as `new-personal-module` is (`personalModuleDocument`), and only
+ * for an offer whose release `adoptsPersonally`. Null otherwise. The holder
+ * founds the module; there is no request to anyone. */
+export function personalAdoptionDocument(
+  catalogs: readonly MarketplaceCatalog[],
+  id: string,
+  folder: string,
+  holder: PersonalspaceHolder,
+  login: string,
+  copy: Copy,
+  locale: MarketplaceLocale,
+  since?: Readonly<Record<string, string>>,
+): PromptDocument | null {
+  if (
+    holder.kind !== "held" ||
+    !githubLogin.test(login) ||
+    holder.login.toLowerCase() !== login.toLowerCase()
+  )
+    return null;
+  const adoption = adoptionOf(catalogs, id);
+  if (adoption === null) return null;
+  const text = adoptionPrompt(
+    adoption.offer,
+    adoption.seed,
+    { kind: "personal", login: holder.login },
+    copy,
+    locale,
+    since,
+  );
+  return text === null
+    ? null
+    : Object.freeze({
+        schema: promptSchema,
         id: id as AdoptionPromptId,
         text,
         cwd: resolve(folder),

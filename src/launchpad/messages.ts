@@ -771,7 +771,19 @@ const en = {
   marketAddTitle: "Add {title} to an Organization",
   marketTarget: "Organization",
   marketTargetNone: "No Organization here is connected to GitHub yet.",
-  marketTargetPersonal: "For now, templates go into an Organization only.",
+  // An offer whose release does not adopt into the personal space yet (root
+  // decision 0261: only templates qualified there, marketplace.ts
+  // `personalAdoptionSince`).
+  marketTargetPersonal:
+    "For now, this template goes into an Organization only.",
+  marketAddPersonal: "Add to my personal space",
+  marketAddTitlePersonal: "Add {title} to your personal space",
+  marketTargetWhere: "Where",
+  marketTargetPersonalSpace: "Personal space",
+  marketWhatPersonal:
+    "In Chat, the agent prepares a private {title} module in your personal space with you, as repositories of your GitHub account. Before anything changes, it shows you the plan to approve.",
+  marketTakenPersonal:
+    "Your personal space already has a module named {module}. If it comes from this template, the release goes into it; otherwise the agent agrees another name with you.",
   marketStart: "Start with",
   marketWhat:
     "In Chat, the agent prepares a private {title} module for {name} with you. Before anything there changes, it shows you the plan to approve.",
@@ -794,6 +806,10 @@ const en = {
     "{title} changed in the meantime; this page shows it as it is now. Check it before you continue.",
   marketCopyFailed:
     "The brief could not be handed over. Open Chat and ask the agent to add {title} from the Marketplace.",
+  // The same brief for the personal space (root decision 0261): the holder
+  // founds the module, so no rights to check and no Teams.
+  marketAdoptPersonalPrompt:
+    "I want to add the app template {title} from the Lazurio Marketplace to my personal space (GitHub {login}).\nRelease: {repository} {tag}, commit {commit}, license {license}. Start with {seed}.\n\nFollow docs/adoption.md of exactly that commit, its part for the personal space. First check whether the name is free and the compatibility, and show me the plan to confirm. Create the module as a private repository of my account with `{create}`, under the name the guide gives for the personal space where {module} is reserved. Show me the plan it prints, and only after I confirm it run the command with `--confirm <plan>` instead of `--dry-run`. Then merge the pinned commit into the module so it stays an ancestor and prepare everything as a pull request.\n\nIf my personal space already has this module from this template, never create a second one: take the release into it by merging the pinned commit as the template's docs/adoption.md and docs/extending.md say. Otherwise agree another name with me. Nothing goes into an Organization and nothing runs in production. Merge or activate nothing without my explicit instruction.",
   marketAdoptPrompt:
     "I want to add the app template {title} from the Lazurio Marketplace to my Organization {name} (GitHub {login}).\nRelease: {repository} {tag}, commit {commit}, license {license}. Start with {seed}.\n\nFollow docs/adoption.md of exactly that commit. First check my live rights in the Organization, whether the name {module} is free and the compatibility, and show me the plan to confirm. If the name is free, create the module as a private repository with `{create}`; for `--teams`, give the Teams you choose with me from the Organization's real list. Show me the plan it prints, and only after I confirm it run the command with `--confirm <plan>` instead of `--dry-run`. Then merge the pinned commit into the module so it stays an ancestor and prepare everything as a pull request.\n\nIf the Organization already has the module {module}, never create a second one. If it is this template, its former upstream or the template's origin, take the release into it by merging the pinned commit as the template's docs/adoption.md and docs/extending.md say; where it has another history, in one merge with `--allow-unrelated-histories`. Otherwise agree another name with me and create the module under it the same way.\n\nWhere my rights do not reach, prepare an exact request for whoever has them and work around nothing. Merge or activate nothing without my explicit instruction.",
   title: "Lazurio Launchpad",
@@ -3322,7 +3338,15 @@ const cs: Record<MessageKey, string> = {
   marketAddTitle: "Přidat {title} do Organizace",
   marketTarget: "Organizace",
   marketTargetNone: "Žádná Organizace tady zatím není propojená s GitHubem.",
-  marketTargetPersonal: "Šablony zatím přidáte jen do Organizace.",
+  marketTargetPersonal: "Tuto šablonu zatím přidáte jen do Organizace.",
+  marketAddPersonal: "Přidat do osobního prostoru",
+  marketAddTitlePersonal: "Přidat {title} do osobního prostoru",
+  marketTargetWhere: "Kam",
+  marketTargetPersonalSpace: "Osobní prostor",
+  marketWhatPersonal:
+    "Agent s vámi v Chatu připraví soukromý modul {title} ve vašem osobním prostoru, jako repozitáře vašeho účtu na GitHubu. Než se cokoli změní, ukáže vám plán ke schválení.",
+  marketTakenPersonal:
+    "Váš osobní prostor už modul {module} má. Pochází-li z této šablony, vydání půjde do něj; jinak s vámi agent domluví jiný název.",
   marketStart: "Začít s",
   marketWhat:
     "Agent s vámi v Chatu připraví soukromý modul {title} pro Organizaci {name}. Než se v ní cokoli změní, ukáže vám plán ke schválení.",
@@ -3345,6 +3369,8 @@ const cs: Record<MessageKey, string> = {
   marketCopyFailed:
     "Zadání se nepodařilo předat. Otevřete Chat a požádejte agenta, ať přidá {title} z Marketplace.",
   // In Czech the person's own words to the agent, so tykání (0199).
+  marketAdoptPersonalPrompt:
+    "Chci přidat šablonu aplikace {title} z Marketplace Lazuria do svého osobního prostoru (GitHub {login}).\nVydání: {repository} {tag}, commit {commit}, licence {license}. Začni s {seed}.\n\nPostupuj podle docs/adoption.md přesně z tohoto commitu, podle jeho části pro osobní prostor. Nejdřív ověř, jestli je název volný, a kompatibilitu, a ukaž mi plán k potvrzení. Založ modul jako soukromý repozitář mého účtu příkazem `{create}`, a je-li {module} rezervovaný název, pod názvem, který návod dává pro osobní prostor. Plán, který příkaz vypíše, mi ukaž a teprve po mém potvrzení příkaz spusť s `--confirm <plan>` místo `--dry-run`. Pak do modulu slouč připnutý commit tak, aby zůstal předkem, a všechno připrav jako pull request.\n\nKdyž můj osobní prostor tento modul z této šablony už má, druhý nikdy nezakládej: převezmi do něj vydání sloučením připnutého commitu podle docs/adoption.md a docs/extending.md šablony. Jinak se mnou domluv jiný název. Nic nejde do Organizace a nic neběží v produkci. Nic nemerguj ani neaktivuj bez mého výslovného pokynu.",
   marketAdoptPrompt:
     "Chci přidat šablonu aplikace {title} z Marketplace Lazuria do své Organizace {name} (GitHub {login}).\nVydání: {repository} {tag}, commit {commit}, licence {license}. Začni s {seed}.\n\nPostupuj podle docs/adoption.md přesně z tohoto commitu. Nejdřív živě ověř moje práva v Organizaci, jestli je název {module} volný a kompatibilitu, a ukaž mi plán k potvrzení. Je-li název volný, založ modul jako soukromý repozitář příkazem `{create}`; za `--teams` dej Teamy, které se mnou vybereš ze skutečného seznamu Organizace. Plán, který příkaz vypíše, mi ukaž a teprve po mém potvrzení příkaz spusť s `--confirm <plan>` místo `--dry-run`. Pak do modulu slouč připnutý commit tak, aby zůstal předkem, a všechno připrav jako pull request.\n\nKdyž Organizace modul {module} už má, druhý nikdy nezakládej. Je-li to tato šablona, její dřívější upstream nebo původ šablony, převezmi do něj vydání sloučením připnutého commitu podle docs/adoption.md a docs/extending.md šablony; má-li jinou historii, jedním sloučením s `--allow-unrelated-histories`. Jinak se mnou domluv jiný název a modul pod ním založ stejným postupem.\n\nKde moje práva nestačí, připrav přesnou žádost pro toho, kdo je má, a nic neobcházej. Nic nemerguj ani neaktivuj bez mého výslovného pokynu.",
   title: "Lazurio",

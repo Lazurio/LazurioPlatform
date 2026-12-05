@@ -543,6 +543,58 @@ export const isAdoptionRequestId = (id: string): boolean =>
 export const keepsData = (release: MarketplaceRelease): boolean =>
   Number(release.generation.slice("app/v".length)) >= 3;
 
+/** The offers whose release may go into the personal space (root decision
+ * 0261, F36's addendum of 2026-12-05): by offer id, the first version of the
+ * template whose own docs/adoption.md has the personal adoption. An offer is
+ * listed only when a release of it has been qualified there with a trial
+ * adoption, so the registry needs no field of its own and an older Lazurio
+ * never meets one. Empty until the first template qualifies. */
+export const personalAdoptionSince: Readonly<Record<string, string>> =
+  Object.freeze({});
+
+/** The numeric parts of a version and whether it is a prerelease. */
+const versionParts = (value: string) => {
+  const [core = "", pre] = value.split("-", 2);
+  return {
+    parts: core.split(".").map((part) => Number(part)),
+    pre: pre !== undefined,
+  };
+};
+
+/** Whether `value` is `since` or later; a prerelease of `since` is not. */
+const atLeast = (value: string, since: string): boolean => {
+  const a = versionParts(value);
+  const b = versionParts(since);
+  for (let index = 0; index < 3; index += 1) {
+    const left = a.parts[index] ?? 0;
+    const right = b.parts[index] ?? 0;
+    if (left !== right) return left > right;
+  }
+  return !a.pre || b.pre;
+};
+
+/** Whether the offer's release may go into the personal space. */
+export function adoptsPersonally(
+  entry: MarketplaceOffer,
+  since: Readonly<Record<string, string>> = personalAdoptionSince,
+): boolean {
+  const first = Object.hasOwn(since, entry.id) ? since[entry.id] : undefined;
+  return first !== undefined && atLeast(entry.release.version, first);
+}
+
+/** Where an adoption goes: an Organization of the Folder (its name, GitHub
+ * login and slug in this Folder), or the personal space of its holder (the
+ * holder's GitHub login). One brief and one route serve both (root decision
+ * 0261); only who acts and who owns the repositories differ. */
+export type AdoptionTarget =
+  | Readonly<{
+      kind?: "organization";
+      name: string;
+      login: string;
+      slug: string;
+    }>
+  | Readonly<{ kind: "personal"; login: string }>;
+
 /** The command the brief has the agent create the module with, in the form
  * `lazurio module create` takes for an Organization's module
  * (module-create-cli.ts, docs/module-standard.md): the Organization by its
@@ -561,25 +613,47 @@ export const createCommand = (
 ): string =>
   `lazurio module create ${organization}/${module} --stack ${release.stack} --teams <team,team>${keepsData(release) ? " --data" : ""} --dry-run`;
 
+/** The same command for the personal space (decision F52): no Teams, the
+ * module a private repository of the holder's own account. */
+export const createPersonalCommand = (
+  release: MarketplaceRelease,
+  module: string,
+): string =>
+  `lazurio module create personalspace/${module} --stack ${release.stack}${keepsData(release) ? " --data" : ""} --dry-run`;
+
 /** The brief "Přidat do Organizace" hands to the agent: the person's own
  * words (in Czech tykání, root decision 0199), the exact release and the
  * Organization (its name, its GitHub login, and its slug in this Folder for
  * the command, `createCommand`), and the release's adoption guide, which
- * holds the steps. Null when the offer has no such start. */
+ * holds the steps. For the personal space (root decision 0261) the same
+ * brief with the holder's login and `createPersonalCommand`, only for an
+ * offer `adoptsPersonally`. Null when the offer has no such start. */
 export function adoptionPrompt(
   entry: MarketplaceOffer,
   chosen: AdoptionSeed,
-  organization: Readonly<{ name: string; login: string; slug: string }>,
+  target: AdoptionTarget,
   copy: Copy,
   locale: MarketplaceLocale,
+  since: Readonly<Record<string, string>> = personalAdoptionSince,
 ): string | null {
+  if (target.kind === "personal")
+    return adoptsPersonally(entry, since)
+      ? filledBrief(
+          copy.marketAdoptPersonalPrompt,
+          entry,
+          chosen,
+          { name: target.login, login: target.login },
+          locale,
+          createPersonalCommand(entry.release, entry.module),
+        )
+      : null;
   return filledBrief(
     copy.marketAdoptPrompt,
     entry,
     chosen,
-    organization,
+    target,
     locale,
-    createCommand(entry.release, organization.slug, entry.module),
+    createCommand(entry.release, target.slug, entry.module),
   );
 }
 
