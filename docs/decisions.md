@@ -10293,6 +10293,27 @@ Verified by unit tests: `tests/theme-palettes.test.ts` (Lazurio's dark values ar
 scheme's, resolved over the tokens; text 4.5:1 and graphics 3:1 in dark),
 `tests/apps-view.test.ts` (the vendored file's recorded hash).
 
+### F36 addendum of 2026-12-05: the personal space becomes a target of the Marketplace (root decision 0261)
+
+Point 6 of the addendum of 2026-11-05 said "Šablony zatím přidáte jen do Organizace." and
+that the personal space as a target is not built. Root decision 0261 decides it: a template
+release goes into the personal space through the same adoption as into an Organization,
+with `lazurio module create personalspace/<module>` and the release's own
+`docs/adoption.md`. There are no Teams, no Owner check and no production, and the person
+holding the Personalspace confirms the plan. The pieces follow in their own pull requests;
+until each is merged the shell keeps saying what it says today:
+
+1. the restoration of a personal module's data at its start, by the same mechanism as an
+   Organization's;
+2. a personal adoption in the templates' `docs/adoption.md`: Mission Control and Deals
+   first, then Design System, with another slug where the template's is reserved (#1436);
+3. the dialog's personal target and its prompt, for the releases those templates qualify;
+4. groups of personal modules as one file of the Personalspace in the shape of
+   `settings.workspace.tabs` (#751).
+
+Each of these pull requests says which personal branch of the code it removes or joins to
+the Organization's, as 0261 requires.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction
