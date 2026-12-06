@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 import { deliverElement } from "../src/launchpad/delivered-element";
-import { servedView, viewTurn } from "../src/shell/view-preview";
+import { noteOf, servedView, viewTurn } from "../src/shell/view-preview";
 
 // The view preview in the version frame's label, in a real browser (Matěj,
 // 2026-12-06: „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A,
@@ -83,7 +83,7 @@ async function served(pages: Page[]) {
       // As the Launchpad serves a STAGING page (module-page.ts): a page asked
       // for with a view is turned before the app runs, any other delivered
       // with the view it was served with.
-      const turn = viewTurn(`${url.pathname}${url.search}`);
+      const turn = viewTurn(`${url.pathname}${url.search}`, request.method);
       if (turn !== null) {
         const headers = new Headers({ location: turn.location });
         for (const set of turn.cookies) headers.append("set-cookie", set);
@@ -97,6 +97,7 @@ async function served(pages: Page[]) {
         "staging",
         url.origin,
         servedView(cookie),
+        noteOf(`${url.pathname}${url.search}`),
       );
     },
   });
@@ -197,7 +198,6 @@ type Read = {
   history: number;
   cookie: string;
   served: string | null;
-  covered: string | null;
   version: string | null;
   button: boolean;
   preview: string | null;
@@ -329,6 +329,18 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(page.cookie).toBe("");
       expect(page.preview).toBe(null);
 
+      // The app's own query entries keep their exact form, and the
+      // fragment stays.
+      page = await open("/?q=a%20b&flag#part");
+      await choose("user");
+      page = await ready(800);
+      expect(page.href).toBe(`${origin}/?q=a%20b&flag#part`);
+      expect(page.preview).toBe("Náhled: Uživatel aplikace");
+      await run(`frameTest.click(".preview .x")`);
+      page = await ready(800);
+      expect(page.href).toBe(`${origin}/?q=a%20b&flag#part`);
+      page = await open("/?x=1");
+
       // No access: the gateway's card over the page, in place; the app
       // under it out of reach, the card focused, the way back in the label.
       pages.length = 0;
@@ -340,14 +352,12 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(page.preview).toBe("Náhled: bez přístupu");
       // This tab's own: no cookie, so no other tab and not the app.
       expect(page.cookie).toBe("");
-      expect(page.covered).toBe("1");
       expect(page.bodyInert).toBe(true);
       expect(page.focusedClass).toBe("card-button");
       await run(`frameTest.click(".preview .x")`);
       await Bun.sleep(200);
       page = await read();
       expect(page.card).toBe(null);
-      expect(page.covered).toBe(null);
       expect(page.bodyInert).toBe(false);
 
       // Unsaved work, and the person stays: nothing is written, now or when
@@ -398,15 +408,19 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       page = await read();
       expect(page.loaded).toBe(last);
       expect(page.preview).toBe(null);
-      browser.dialogs.accept = true;
+      // The same change seen again (back from the cache) asks nothing more:
+      // the person chose to stay with what this page shows.
       await run(
         `window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`,
       );
-      page = await ready(800);
-      // The page still had unsaved work, so the app asked, and the person
-      // left.
+      await Bun.sleep(400);
+      expect(browser.dialogs.asked).toBe(4);
+      expect((await read()).loaded).toBe(last);
+      // Leaving, the next page shows the view the app now has.
+      browser.dialogs.accept = true;
+      page = await open("/");
       expect(browser.dialogs.asked).toBe(5);
-      expect(page.cookie).toBe("lazurio-view=user");
+      expect(page.served).toBe("user");
       expect(page.preview).toBe("Náhled: Uživatel aplikace");
       await run(`frameTest.click(".preview .x")`);
       page = await ready(800);

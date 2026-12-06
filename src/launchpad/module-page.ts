@@ -20,7 +20,7 @@
 //   deliverer's contract (delivered-element.ts); any other answer as it
 //   came.
 
-import { servedView, viewTurn } from "../shell/view-preview";
+import { noteOf, servedView, viewTurn } from "../shell/view-preview";
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
 import type { AdmittedPerson } from "./hosted-trust";
@@ -148,6 +148,22 @@ export function appRequestHeaders(
   return headers;
 }
 
+/** A STAGING page asked for with a view (the view preview of a Module
+ * version, view-preview.ts): the cookie set or removed before the app runs
+ * and the browser sent to the same address without the view (303); null for
+ * any other page. Answered before the Module's readiness is asked, so an
+ * address never keeps the view because the app was away. */
+export function viewTurnAnswer(path: string, method: string): Response | null {
+  const turn = viewTurn(path, method);
+  if (turn === null) return null;
+  const headers = new Headers({
+    location: turn.location,
+    "cache-control": "no-store",
+  });
+  for (const cookie of turn.cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+
 /** The app's page for `target`, fetched from its loopback `entry` as the
  * gateway would ask for it and delivered with the element; a redirect, an
  * error or any other answer as the app gave it. 502 when the app does not
@@ -163,18 +179,8 @@ export async function deliverModulePage(
     fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }>,
 ): Promise<Response> {
-  // A page asked for with a view (the view preview of a Module version,
-  // view-preview.ts): the cookie is set, or removed, before the app runs, and
-  // the browser goes to the same address without the parameter.
-  const turn = viewTurn(input.target.path);
-  if (turn !== null) {
-    const headers = new Headers({
-      location: turn.location,
-      "cache-control": "no-store",
-    });
-    for (const cookie of turn.cookies) headers.append("set-cookie", cookie);
-    return new Response(null, { status: 303, headers });
-  }
+  const turned = viewTurnAnswer(input.target.path, input.request.method);
+  if (turned !== null) return turned;
   const fetcher = input.fetcher ?? fetch;
   // The app's loopback listener from the catalog, set on a fixed base:
   // nothing of the request names a host here (docs/hosted-entry.md, "Where
@@ -215,5 +221,6 @@ export async function deliverModulePage(
     servedView(
       appCookies(input.request.headers.get("cookie"), input.cookieName),
     ),
+    noteOf(input.target.path),
   );
 }

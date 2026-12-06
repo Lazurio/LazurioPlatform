@@ -27,6 +27,8 @@ layer.draw(
   document.querySelector("lazurio-buddy")?.getAttribute("view") === "user"
     ? "user"
     : "admin",
+  document.querySelector("lazurio-buddy")?.getAttribute("note") ===
+    "unconfirmed",
 );
 const dirty = () =>
   addEventListener("beforeunload", (event) => {
@@ -65,7 +67,6 @@ Object.assign(window, {
         cookie: document.cookie,
         served:
           document.querySelector("lazurio-buddy")?.getAttribute("view") ?? null,
-        covered: sessionStorage.getItem("lazurio-view-none"),
         version: text(".version"),
         button: shadow?.querySelector(".version button") != null,
         preview: text(".preview span"),

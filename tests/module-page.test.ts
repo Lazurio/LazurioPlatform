@@ -4,6 +4,7 @@ import {
   appRequestHeaders,
   deliverModulePage,
   modulePageTarget,
+  viewTurnAnswer,
 } from "../src/launchpad/module-page";
 
 // Plan LZD-0039 `task-2026-11-25-101`, part A: the Launchpad delivers a
@@ -220,4 +221,19 @@ test("the view preview: a page asked for with a view is turned before the app is
   expect(await served.text()).toContain(
     '<lazurio-buddy version="staging" view="user"></lazurio-buddy>',
   );
+});
+
+test("the view's turn keeps the note, and a HEAD changes no cookie", async () => {
+  const back = viewTurnAnswer(
+    "/r?a=x%20y&lazurio-view=admin&lazurio-view-unconfirmed=1",
+    "GET",
+  );
+  expect(back?.status).toBe(303);
+  expect(back?.headers.get("location")).toBe(
+    "/r?a=x%20y&lazurio-view-unconfirmed=1",
+  );
+  const head = viewTurnAnswer("/r?lazurio-view=user", "HEAD");
+  expect(head?.headers.get("location")).toBe("/r");
+  expect(head?.headers.getSetCookie()).toEqual([]);
+  expect(viewTurnAnswer("/r?x=1", "GET")).toBe(null);
 });

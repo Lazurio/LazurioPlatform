@@ -52,12 +52,11 @@ export function viewOf(cookies: string): ViewPreview {
  * (`?lazurio-view=user` or `admin`): nothing is written before the page that
  * is to show it is asked for. */
 export const VIEW_PARAM = "lazurio-view";
-/** Beside it, `?lazurio-view-unconfirmed=1`: the page goes back from a view
- * the app did not confirm, and the page that comes says so. */
+/** Beside `admin`, `?lazurio-view-unconfirmed=1`: the page goes back from a
+ * view the app did not confirm. The Launchpad keeps it on the address it
+ * sends to and serves that page with `<lazurio-buddy note="unconfirmed">`;
+ * the overlay says so and removes it from the address. */
 export const UNCONFIRMED_PARAM = "lazurio-view-unconfirmed";
-/** The short cookie by which the Launchpad tells that page so (60 s); the
- * overlay reads it once and removes it. */
-export const VIEW_NOTE_COOKIE = "lazurio-view-note";
 
 /** The `Set-Cookie` value that keeps the Application User, or removes the
  * view for the person's own: a session cookie of the app's origin alone. */
@@ -73,43 +72,84 @@ export function servedView(cookieHeader: string | null): "user" | "admin" {
   return viewOf(cookieHeader ?? "") === "user" ? "user" : "admin";
 }
 
-/** How the Launchpad answers a page asked for with a view: where it sends
- * the browser (the same path and query without the view's parameters) and
- * which cookies it sets; null when the address carries none. An unknown
- * value only cleans the address. */
-export function viewTurn(
-  pathAndQuery: string,
-): Readonly<{ location: string; cookies: readonly string[] }> | null {
-  const url = new URL(pathAndQuery, "http://page.invalid");
-  const asked = url.searchParams.getAll(VIEW_PARAM);
-  const unconfirmed = url.searchParams.getAll(UNCONFIRMED_PARAM);
-  if (asked.length === 0 && unconfirmed.length === 0) return null;
-  url.searchParams.delete(VIEW_PARAM);
-  url.searchParams.delete(UNCONFIRMED_PARAM);
-  const view =
-    asked.length === 1 && (asked[0] === "user" || asked[0] === "admin")
-      ? asked[0]
-      : null;
-  const cookies: string[] = [];
-  if (view !== null) cookies.push(viewCookie(view));
-  if (unconfirmed.length === 1 && unconfirmed[0] === "1" && view === "admin")
-    cookies.push(
-      `${VIEW_NOTE_COOKIE}=unconfirmed; Path=/; Max-Age=60; SameSite=Lax; Secure`,
-    );
-  return Object.freeze({
-    location: `${url.pathname}${url.search}`,
-    cookies: Object.freeze(cookies),
+/** A query's entries as written, with their keys decoded for comparison:
+ * the app's own entries are kept byte for byte. */
+function entries(query: string): { raw: string; key: string; value: string }[] {
+  if (query === "") return [];
+  return query.split("&").map((raw) => {
+    const at = raw.indexOf("=");
+    const decode = (part: string) => {
+      try {
+        return decodeURIComponent(part.replaceAll("+", " "));
+      } catch {
+        return part;
+      }
+    };
+    return {
+      raw,
+      key: decode(at < 0 ? raw : raw.slice(0, at)),
+      value: at < 0 ? "" : decode(raw.slice(at + 1)),
+    };
   });
 }
 
-/** Whether the page's cookies carry the note of an unconfirmed view. */
-export function noteOf(cookies: string): boolean {
-  return cookies
-    .split(";")
-    .some((pair) => pair.trim() === `${VIEW_NOTE_COOKIE}=unconfirmed`);
+/** `pathAndQuery` (no fragment) with the view's parameters removed, the
+ * app's own entries kept as written, and `add` appended. */
+export function withView(pathAndQuery: string, add: readonly string[]): string {
+  const at = pathAndQuery.indexOf("?");
+  const path = at < 0 ? pathAndQuery : pathAndQuery.slice(0, at);
+  const kept = entries(at < 0 ? "" : pathAndQuery.slice(at + 1))
+    .filter(
+      (entry) => entry.key !== VIEW_PARAM && entry.key !== UNCONFIRMED_PARAM,
+    )
+    .map((entry) => entry.raw);
+  const query = [...kept, ...add].join("&");
+  return query === "" ? path : `${path}?${query}`;
 }
-/** The `document.cookie` assignment that removes the note. */
-export const NOTE_REMOVED = `${VIEW_NOTE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; Secure`;
+
+/** How the Launchpad answers a page asked for with a view: where it sends
+ * the browser (the same path and query without the view, the app's own
+ * entries as written) and which cookies it sets; null when the address asks
+ * for no view. Only a GET changes the cookie; an unknown or repeated value
+ * only cleans the address. Going back from an unconfirmed view keeps the
+ * note on the address it sends to. */
+export function viewTurn(
+  pathAndQuery: string,
+  method = "GET",
+): Readonly<{ location: string; cookies: readonly string[] }> | null {
+  const at = pathAndQuery.indexOf("?");
+  const asked = entries(at < 0 ? "" : pathAndQuery.slice(at + 1)).filter(
+    (entry) => entry.key === VIEW_PARAM,
+  );
+  if (asked.length === 0) return null;
+  const view =
+    asked.length === 1 &&
+    (asked[0]?.value === "user" || asked[0]?.value === "admin")
+      ? asked[0].value
+      : null;
+  const unconfirmed =
+    view === "admin" &&
+    entries(at < 0 ? "" : pathAndQuery.slice(at + 1)).some(
+      (entry) => entry.key === UNCONFIRMED_PARAM && entry.value === "1",
+    );
+  return Object.freeze({
+    location: withView(
+      pathAndQuery,
+      unconfirmed ? [`${UNCONFIRMED_PARAM}=1`] : [],
+    ),
+    cookies: Object.freeze(
+      view !== null && method === "GET" ? [viewCookie(view)] : [],
+    ),
+  });
+}
+
+/** Whether a page's address carries the note of an unconfirmed view. */
+export function noteOf(pathAndQuery: string): boolean {
+  const at = pathAndQuery.indexOf("?");
+  return entries(at < 0 ? "" : pathAndQuery.slice(at + 1)).some(
+    (entry) => entry.key === UNCONFIRMED_PARAM && entry.value === "1",
+  );
+}
 
 /** What the app said about the preview: whether it reads the cookie, and
  * whether this request was answered as the preview. */

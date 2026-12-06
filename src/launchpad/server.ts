@@ -276,7 +276,11 @@ import { mausbotPairingPath, mintMausbotPairing } from "./mausbot";
 import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
-import { deliverModulePage, modulePageTarget } from "./module-page";
+import {
+  deliverModulePage,
+  modulePageTarget,
+  viewTurnAnswer,
+} from "./module-page";
 import { newModuleDescription } from "./new-module-view";
 import { type LaunchpadHolder, launchpadHolderOf } from "./new-tab/holder";
 import { openTab } from "./new-tab/hub-client";
@@ -2029,6 +2033,9 @@ export async function startLaunchpad(
     const response = (body: unknown, status: number) =>
       Response.json(body, { status, headers });
     if (trust === null) return response({ error: "not-found" }, 404);
+    // A page asked for with a view turns before the Module's readiness.
+    const turned = viewTurnAnswer(page.path, request.method);
+    if (turned !== null) return turned;
     server.timeout(request, 30);
     let status: Awaited<ReturnType<typeof modules.ensure>>;
     try {
