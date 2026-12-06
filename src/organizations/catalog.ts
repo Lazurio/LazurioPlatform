@@ -45,6 +45,7 @@ import {
   type PersonalspaceHolderRead,
   personalspaceModuleIds,
   personalspaceName,
+  personalspaceWorkspaceTabs,
   unverifiedPersonalspace,
 } from "./personalspace";
 import {
@@ -318,7 +319,9 @@ export type CatalogOrganization = Readonly<{
    * setting `workspace.tabs` (decision F32's addendum of 2026-10-16, root
    * decision 0194) as this Folder's root of it declares it. Present only
    * when its settings section is valid and declares them; a module named in
-   * no tab belongs to the first. Never on the Personalspace group. */
+   * no tab belongs to the first. On the Personalspace group, the same tabs
+   * from its own root's `lazurio.personalspace.json` (root decision 0261).
+   * Navigation and context only: a tab grants no access. */
   workspaceTabs?: readonly WorkspaceTab[];
 }>;
 
@@ -1265,6 +1268,7 @@ async function readCatalogPersonalspace(
   const group = (
     modules: readonly CatalogModule[],
     reason?: PersonalspaceReason,
+    workspaceTabs?: readonly WorkspaceTab[],
   ): CatalogOrganization =>
     Object.freeze({
       directory: personalspaceName,
@@ -1277,6 +1281,7 @@ async function readCatalogPersonalspace(
       teams: Object.freeze([]),
       modules: Object.freeze(modules),
       repositories: Object.freeze([]),
+      ...(workspaceTabs === undefined ? {} : { workspaceTabs }),
     });
   if (decided.kind === "blocked") return group([], decided.reason);
   const space = decided.directory;
@@ -1333,7 +1338,9 @@ async function readCatalogPersonalspace(
       });
     }),
   );
-  return group(modules);
+  // Its own arrangement, in the shape of an Organization's tabs (root
+  // decision 0261): read only from the held owner directory, like its modules.
+  return group(modules, undefined, await personalspaceWorkspaceTabs(space));
 }
 
 /** The catalog of one Folder. Throws only when the Folder itself is not a

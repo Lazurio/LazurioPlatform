@@ -62,7 +62,12 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   under its home Organization's rules. On a Folder
   with a Personalspace (the local and hosted-personal presets) the modules in
   personalspace/<owner>/workspace/ follow as personalspace/<module>, with no
-  Teams; name the group personalspace to list only them. More than one
+  Teams; name the group personalspace to list only them. Naming one group
+  adds, in --json, its workspaceTabs where it declares them: an
+  Organization's settings.workspace.tabs, the Personalspace's the same
+  section of lazurio.personalspace.json in its root; each tab a name and
+  module ids, a module in no tab belongs to the first, a tab grants no
+  access, and an invalid declaration gives none. More than one
   directory in personalspace/ is refused (personalspace-ambiguous) and none
   of them is read. Only the Personalspace of the GitHub account gh is signed
   in with here (on a personal Remote Environment, its Owner's) is read: its
@@ -330,6 +335,11 @@ export async function runCatalogCommand(
           }),
       modules,
       ...(guests.length === 0 ? {} : { guests }),
+      // The named group's tabs (`workspaceTabs`), an Organization's or the
+      // Personalspace's: navigation and context, never access.
+      ...(organization?.workspaceTabs === undefined
+        ? {}
+        : { workspaceTabs: organization.workspaceTabs }),
     },
     organization?.reason !== undefined &&
       organization.modules.length === 0 &&
