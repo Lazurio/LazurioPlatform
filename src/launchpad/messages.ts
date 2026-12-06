@@ -607,6 +607,51 @@ const en = {
   appsFavoriteMark: "In favourites",
   appsFavoriteFailed: "The favourite could not be saved. Try again.",
   appsModuleAccess: "Module access",
+  // Release from Apps (decision 0249 point 7, release-dialog.ts).
+  appsRelease: "Allow a release",
+  appsReleaseRequest: "Request a release",
+  releaseTitle: "Allow a release: {name}",
+  releaseRequestTitle: "Request a release: {name}",
+  releaseLoading: "Reading the versions of main…",
+  releaseUnavailable:
+    "The versions of main could not be read now. Try it again in a moment.",
+  releaseLast: "The version allowed last is {sha} ({date}).",
+  releaseIntro:
+    "The version you choose from main goes to people in the Application {name}.",
+  releaseRequestIntro:
+    "A Module Maintainer may release it, and where the Module has none, the Organization Owner. The request opens on GitHub under your account and you send it there.",
+  releaseVersions: "Versions of main",
+  releaseChecksGreen: "checks passed",
+  releaseChecksPending: "checks running",
+  releaseChecksFailed: "checks failed",
+  releaseChanges: "Changes since the version allowed last",
+  releaseStop: "The Application stops for a few seconds while it switches.",
+  releaseBackup: "Its data are backed up before the release.",
+  releaseDataUnknown: "We do not know whether the version changes data.",
+  releaseNothing:
+    "Nothing newer with passing checks is on main, so there is nothing to release now.",
+  releaseDiverged:
+    "The release branch {branch} is not an ancestor of main, so Lazurio cannot move it forward. Sort it out on GitHub, please.",
+  releaseAllow: "Allow the release",
+  releaseAllowing: "Allowing…",
+  releaseDone: "Release allowed. Deployment not confirmed yet.",
+  releaseDoneText:
+    "You allowed {sha}. The server takes it at its next check (about every five minutes), and only once its checks are green. You will not see here yet that it runs.",
+  releaseMoved:
+    "The release branch moved in the meantime. I refreshed the offer; choose again, please.",
+  releaseRefused:
+    "GitHub refused the move: only those its rule admits may move the release branch {branch}. Ask a Module Maintainer for the release.",
+  releaseNotOffered:
+    "This version can no longer be released. I refreshed the offer.",
+  releaseFailed:
+    "The release could not be allowed: GitHub did not answer. Try it again, please.",
+  releaseReason: "Why you need it",
+  releaseOpenRequest: "Open the request on GitHub",
+  releaseIssueTitle: "Release request: {name} {sha}",
+  releaseIssueBody:
+    "Please release version {sha} of the Application {name}.\n\n- Commit: {commit}\n- Checks: {checks}\n- Version allowed last: {last}\n- Changes data: we do not know\n\nWhy: {reason}\n\nA Module Maintainer may release it, and where the Module has none, the Organization Owner.",
+  releaseReasonEmpty: "(not filled in)",
+  releaseCancel: "Cancel",
   appsMoveToTab: "Move to a tab",
   appsTabsEdit: "Edit tabs",
   // Shared applications (decision 0231, plan LZD-0009 M6): what colleagues
@@ -3211,6 +3256,49 @@ const cs: Record<MessageKey, string> = {
   appsFavoriteMark: "V oblíbených",
   appsFavoriteFailed: "Oblíbené se nepodařilo uložit. Zkuste to znovu.",
   appsModuleAccess: "Přístup k modulu",
+  // Vydání z Apps (rozhodnutí 0249 bod 7, release-dialog.ts).
+  appsRelease: "Povolit vydání",
+  appsReleaseRequest: "Požádat o vydání",
+  releaseTitle: "Povolit vydání: {name}",
+  releaseRequestTitle: "Požádat o vydání: {name}",
+  releaseLoading: "Načítám verze z main…",
+  releaseUnavailable:
+    "Verze z main se teď nepodařilo načíst. Zkuste to prosím za chvíli znovu.",
+  releaseLast: "Naposledy povolená verze je {sha} ({date}).",
+  releaseIntro: "Vybraná verze z main půjde k lidem v Aplikaci {name}.",
+  releaseRequestIntro:
+    "Vydat může Správce modulu, a kde ho modul nemá, Vlastník Organizace. Žádost se otevře na GitHubu pod vaším účtem a odešlete ji tam.",
+  releaseVersions: "Verze z main",
+  releaseChecksGreen: "kontroly prošly",
+  releaseChecksPending: "kontroly běží",
+  releaseChecksFailed: "kontroly neprošly",
+  releaseChanges: "Změny od naposledy povolené verze",
+  releaseStop: "Aplikace se při přepnutí na pár sekund zastaví.",
+  releaseBackup: "Před vydáním se zálohují data.",
+  releaseDataUnknown: "Nevíme, jestli verze mění data.",
+  releaseNothing:
+    "Na main není nic novějšího se zelenými kontrolami, takže teď není co vydat.",
+  releaseDiverged:
+    "Vydávací větev {branch} není předkem main, takže ji Lazurio neumí posunout dopředu. Vyřešte to prosím na GitHubu.",
+  releaseAllow: "Povolit vydání",
+  releaseAllowing: "Povoluji…",
+  releaseDone: "Vydání povoleno. Nasazení zatím nepotvrzeno.",
+  releaseDoneText:
+    "Povolili jste {sha}. Server ji převezme při své příští kontrole (zhruba každých pět minut), a jen když u ní uvidí zelené kontroly. Že už běží, tady zatím neuvidíte.",
+  releaseMoved:
+    "Vydávací větev se mezitím posunula. Nabídku jsem obnovil, vyberte prosím znovu.",
+  releaseRefused:
+    "GitHub posun odmítl: vydávací větev {branch} smí posunout jen ten, koho pustí její pravidlo. Požádejte o vydání Správce modulu.",
+  releaseNotOffered: "Tuto verzi už vydat nejde. Nabídku jsem obnovil.",
+  releaseFailed:
+    "Vydání se nepodařilo povolit: GitHub neodpověděl. Zkuste to prosím znovu.",
+  releaseReason: "Proč ji potřebujete",
+  releaseOpenRequest: "Otevřít žádost na GitHubu",
+  releaseIssueTitle: "Žádost o vydání: {name} {sha}",
+  releaseIssueBody:
+    "Prosím o vydání verze {sha} Aplikace {name}.\n\n- Commit: {commit}\n- Kontroly: {checks}\n- Naposledy povolená verze: {last}\n- Mění data: nevíme\n\nProč: {reason}\n\nVydat může Správce modulu, a kde ho modul nemá, Vlastník Organizace.",
+  releaseReasonEmpty: "(nevyplněno)",
+  releaseCancel: "Zrušit",
   appsMoveToTab: "Přesunout do karty",
   appsTabsEdit: "Upravit karty",
   appsSharedTitle: "Sdílené aplikace",

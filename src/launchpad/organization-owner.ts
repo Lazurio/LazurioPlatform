@@ -57,6 +57,23 @@ export async function askGitHub(
   environment: ToolsEnvironment,
   path: string,
 ): Promise<string | null> {
+  const result = await callGitHub(environment, [path]);
+  return result !== null && result.exitCode === 0 ? result.stdout : null;
+}
+
+/** One call of the GitHub API with this Environment's `gh` (`gh api
+ * <arguments>`), bounded by the check's timeout: its exit code and both
+ * streams, or null when it could not run (no `gh`, no home, a timeout).
+ * `askGitHub` reads through it; a write that must explain GitHub's refusal
+ * (module-release.ts) reads its error too. */
+export async function callGitHub(
+  environment: ToolsEnvironment,
+  args: readonly string[],
+): Promise<Readonly<{
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}> | null> {
   const gh = await resolveOnPath("gh", environment.path, environment.platform);
   if (gh === undefined || !environment.home) return null;
   const env: Record<string, string> = { HOME: environment.home };
@@ -65,11 +82,11 @@ export async function askGitHub(
     env[name] = value;
   try {
     const result = await environment.run(
-      [gh, "api", path],
+      [gh, "api", ...args],
       ownerCheck.timeoutMs,
       env,
     );
-    return result !== "timeout" && result.exitCode === 0 ? result.stdout : null;
+    return result === "timeout" ? null : result;
   } catch {
     return null;
   }

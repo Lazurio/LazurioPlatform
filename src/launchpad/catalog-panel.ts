@@ -101,6 +101,7 @@ import {
   parseModuleResult,
 } from "./module-view";
 import { createOwnerAnswers } from "./owner-answer";
+import type { ReleaseTarget } from "./release-dialog";
 import { type PageRoute, servicePath, settingsPath } from "./routes";
 
 type Copy = Readonly<Record<MessageKey, string>>;
@@ -187,6 +188,9 @@ export function createCatalogPanel(
     /** "+ Nový modul": opens its dialog (new-module-dialog.ts) for the offer
      * of this tile, the focus going back to `from`. */
     newModule: (offer: NewModuleOffer, from: HTMLElement) => void;
+    /** "Povolit vydání" / "Požádat o vydání": opens its dialog
+     * (release-dialog.ts), the focus going back to `from`. */
+    release: (target: ReleaseTarget, from: HTMLElement) => void;
     /** Whether Zkontrolovat přístupy runs here: not in a Team Environment,
      * where a synchronization clones nothing, nor on a public one. */
     checksAccess: () => boolean;
@@ -725,6 +729,43 @@ export function createCatalogPanel(
       .catch(() => maintainers.settle(organization, module, ask, false))
       .finally(settled);
   }
+  // Release from Apps (decision 0249 point 7, module-release.ts): what a
+  // module's menu offers, asked when the person reaches for it and kept
+  // while the page is open; null (no item) wherever the Launchpad finds no
+  // release declaration it may read, or cannot ask.
+  const releaseOffers = new Map<
+    string,
+    Promise<"release" | "request" | null>
+  >();
+  function askRelease(
+    group: CatalogGroupEntry,
+    item: AppsTile,
+  ): Promise<"release" | "request" | null> {
+    if (catalog === null || item.kind !== "module")
+      return Promise.resolve(null);
+    const organization = catalogOrganizationKey(catalog, group.organization);
+    if (organization === null) return Promise.resolve(null);
+    const module = item.entry.module.module;
+    const key = `${organization}/${module}`;
+    const known = releaseOffers.get(key);
+    if (known !== undefined) return known;
+    const answer = options
+      .get(
+        `/api/organizations/${encodeURIComponent(organization)}/modules/${encodeURIComponent(module)}/release`,
+      )
+      .then(({ value, ok }) => {
+        const offer =
+          ok && value && typeof value === "object"
+            ? (value as { offer?: { action?: unknown } | null }).offer
+            : null;
+        return offer?.action === "release" || offer?.action === "request"
+          ? offer.action
+          : null;
+      })
+      .catch(() => null);
+    releaseOffers.set(key, answer);
+    return answer;
+  }
   // Whether an Application's host admits MCP sign-in for it, by the
   // Launchpad's probe, asked once per origin while the page is open.
   const mcpAnswers = new Map<string, Promise<boolean>>();
@@ -859,6 +900,42 @@ export function createCatalogPanel(
         agents.hidden = !offers;
       });
     }
+    // "Povolit vydání" or "Požádat o vydání" (decision 0249 point 7): only
+    // where the Launchpad reads that the Application's declaration follows a
+    // release branch, so the item waits in its place, hidden, until that
+    // answer comes, and stays hidden without one.
+    let releaseAsked = false;
+    const release = element("button", "tile-menu-item");
+    release.type = "button";
+    release.setAttribute("role", "menuitem");
+    release.hidden = true;
+    if (item.kind === "module") list.append(release);
+    const askReleaseOnce = () => {
+      if (releaseAsked || item.kind !== "module" || catalog === null) return;
+      releaseAsked = true;
+      const organization = catalogOrganizationKey(catalog, group.organization);
+      void askRelease(group, item).then((action) => {
+        if (action === null || organization === null) return;
+        const copy = options.copy();
+        release.replaceChildren(
+          svg(action === "release" ? "upload" : "external"),
+          action === "release" ? copy.appsRelease : copy.appsReleaseRequest,
+        );
+        release.onclick = () => {
+          close();
+          options.release(
+            {
+              organization,
+              module: item.entry.module.module,
+              name: item.name,
+              action,
+            },
+            button,
+          );
+        };
+        release.hidden = false;
+      });
+    };
     // A guest Module's repository on GitHub, beside its overview.
     if (item.kind === "guest" && item.guest.url !== null) {
       const github = element("a", "tile-menu-item");
@@ -926,6 +1003,7 @@ export function createCatalogPanel(
     // menu, and
     // the item joins the open menu when it comes.
     const reach = () => {
+      askReleaseOnce();
       if (reachable && !owner)
         askMaintainer(group, item, () => {
           if (!list.hidden) showAccess();
