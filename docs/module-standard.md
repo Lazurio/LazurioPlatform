@@ -1164,9 +1164,10 @@ fourth rule in the code that runs (`portability-owner`,
 `portability-address`, `portability-sibling`;
 [A Module ready as an Application](module-readiness.md)), without lowering its
 verdict: a Module runs where it is, and its owner decides when it moves. The
-third rule is the Module's review. The move itself, with a dry run and the
-owner's approval, is a later tool; until it exists nothing moves from the
-personal space into an Organization.
+third rule is the Module's review. The move itself is a guide for an agent,
+proposed in [Moving a personal module into an Organization](module-move.md);
+until it is qualified nothing moves from the personal space into an
+Organization.
 
 ## Stacks and quality
 
