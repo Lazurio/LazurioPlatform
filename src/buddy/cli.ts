@@ -196,7 +196,14 @@ buddy gen3 remove [--folder <absolute Folder>] [--json]
   hermes-cron-<stamp>/, his memory (~/.hermes/memories) into
   hermes-memories-<stamp>/, Delegace's state
   (~/.local/state/lazurio/buddy/delegations) into delegations-<stamp>/; a
-  list of tasks that cannot be read stops it (tasks-unreadable). Open tasks
+  list of tasks that cannot be read stops it (tasks-unreadable). Where
+  neither ~/.hermes/state.db nor the old web chat's store is there (an
+  earlier removal by hand took both), there is nothing to export: the run
+  records export: no-sources with no records, copies the old web chat's
+  attachments that are left (~/.t3-buddy/userdata/attachments) into
+  t3-attachments-<stamp>/ like the copies above, and goes on as after a
+  verified export; where either one is there, nothing goes without a
+  verified export. Open tasks
   and delegations are listed by name, schedule or deadline and their path in
   the archive, without their text, in gen3-otevrene-<stamp>.md; nothing of
   them runs again. A record in ~/.local/state/lazurio/buddy/gen3-remove/
@@ -213,8 +220,8 @@ buddy gen3 remove [--folder <absolute Folder>] [--json]
   GEN4's instructions again, and only then the proof
   ~/Buddy/archiv/gen3-odstraneni.json. JSON on stdout, the same as the
   proof: {kind: "buddy-gen3-remove", state: removed|absent|refused|failed,
-  reason?, at, version, archive?: {path, records, attachments,
-  attachments_missing}, tasks?, delegations?: {copied, open}, skills?,
+  reason?, at, version, export?: verified|no-sources, archive?: {path?,
+  records, attachments, attachments_missing, attachments_path?}, tasks?, delegations?: {copied, open}, skills?,
   memories?, open_items?, removed?, buddy?: {generation, instructions},
   services?: restored|restore-failed|untouched}; names, counts and states
   only. The Folder is found as for lazurio doctor.

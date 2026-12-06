@@ -1500,6 +1500,358 @@ linux(
   },
 );
 
+// #1484: where an earlier removal by hand took both conversation stores
+// but left other traces of Buddy GEN3, there is nothing to export; the
+// removal records `no-sources` and goes on as after a verified export.
+const hermesDb = (w: World) => w.at(".hermes", "state.db");
+const t3Db = (w: World) => w.at(".t3-buddy", "userdata", "statev2.sqlite");
+
+linux(
+  "#1484: traces without either store are removed, with the proof saying no-sources and no records, the copies kept and the web chat's attachments left copied first",
+  async () => {
+    const w = await world({ tasks: true });
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      const { run, exports, checks } = remover(w);
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect({ exports: exports(), checks: checks() }).toEqual({
+        exports: 0,
+        checks: 0,
+      });
+      // The web chat's attachment that was left (the fixture's
+      // buddy-1111.png) lies in the archive, byte for byte, before
+      // ~/.t3-buddy went.
+      const attachments = (await archivEntries(w)).find((name) =>
+        name.startsWith("t3-attachments-"),
+      );
+      expect(
+        await readFile(
+          w.at("Buddy", "archiv", attachments ?? "", "buddy-1111.png"),
+          "utf8",
+        ),
+      ).toBe("png-bytes");
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        archive: {
+          records: 0,
+          attachments: 1,
+          attachments_missing: 0,
+          attachments_path: `~/Buddy/archiv/${attachments}`,
+        },
+        tasks: 2,
+        delegations: { copied: 2, open: 1 },
+        skills: 1,
+        memories: 2,
+      });
+      expect(answer.archive?.path).toBeUndefined();
+      // No new export beside the earlier one; the copies are there.
+      const archiv = await archivEntries(w);
+      expect(archiv.filter((name) => name.startsWith("buddy-gen3-"))).toEqual([
+        "buddy-gen3-20261123T000000Z",
+      ]);
+      for (const prefix of [
+        "hermes-skills-",
+        "hermes-cron-",
+        "hermes-memories-",
+        "delegations-",
+        "gen3-otevrene-",
+        "t3-attachments-",
+      ])
+        expect({
+          prefix,
+          there: archiv.some((name) => name.startsWith(prefix)),
+        }).toEqual({ prefix, there: true });
+      noSecrets(JSON.stringify(answer));
+      // The next run says the old Buddy is gone.
+      expect(await run()).toMatchObject({
+        state: "absent",
+        reason: "already-gone",
+      });
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: only units of Buddy GEN3 left, nothing else of his: they go and the proof says no-sources",
+  async () => {
+    const w = await world({ delegations: false, skills: false });
+    try {
+      for (const path of [
+        w.at(".hermes"),
+        w.at(".t3-buddy"),
+        w.at(".local", "bin", "hermes"),
+      ])
+        await rm(path, { recursive: true, force: true });
+      const { run, exports } = remover(w);
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(0);
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        archive: { records: 0, attachments: 0, attachments_missing: 0 },
+        tasks: 0,
+        delegations: { copied: 0, open: 0 },
+        skills: 0,
+        memories: 0,
+      });
+      expect(answer.open_items).toBeUndefined();
+      expect(answer.archive?.attachments_path).toBeUndefined();
+      expect(answer.removed).toEqual([
+        ...units.map((unit) => `~/.config/systemd/user/${unit}`),
+        "~/.config/systemd/user/hermes-gateway.service.d",
+        ...buddyLayerPaths.map((path) => `~/Lazurio/${path}`),
+      ]);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: with one store missing and the other holding rows, nothing changes from before: no removal without a verified export",
+  async () => {
+    for (const [gone, reason] of [
+      [t3Db, "export-t3-source-missing"],
+      [hermesDb, "export-hermes-source-missing"],
+    ] as const) {
+      const w = await world();
+      try {
+        await rm(gone(w));
+        const before = await presence(w);
+        const answer = await remover(w).run();
+        expect(answer).toMatchObject({
+          state: "refused",
+          reason,
+          services: "restored",
+        });
+        expect(answer.export).toBeUndefined();
+        expect(await presence(w)).toEqual(before);
+        expect(
+          await present(w.at("Buddy", "archiv", "gen3-odstraneni.json")),
+        ).toBe(false);
+      } finally {
+        await w.cleanup();
+      }
+    }
+  },
+);
+
+linux(
+  "#1484: without either store, a target of unclear origin still stops everything before anything is stopped",
+  async () => {
+    const w = await world();
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      await writeFile(
+        w.at(".config", "systemd", "user", "hermes-gateway.service"),
+        "[Service]\nExecStart=/opt/other/gateway\n",
+      );
+      // Everything but the run's own lock is as it was.
+      const own = (rel: string) => rel.startsWith(".local/state/lazurio/");
+      const before = await fingerprint(w.home, own);
+      const answer = await remover(w).run();
+      expect(answer).toMatchObject({
+        state: "refused",
+        reason: "unit-foreign",
+        services: "untouched",
+      });
+      expect(await fingerprint(w.home, own)).toEqual(before);
+      expect(disabled(await w.calls())).toEqual([]);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: nothing of Buddy GEN3 there, no store either: absent, never-here",
+  async () => {
+    const w = await world({ gen3: false });
+    try {
+      const before = await fingerprint(w.home);
+      const { run, exports } = remover(w);
+      expect(await run()).toMatchObject({
+        state: "absent",
+        reason: "never-here",
+      });
+      expect(exports()).toBe(0);
+      expect(await fingerprint(w.home)).toEqual(before);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: interrupted without stores: a store that is back is exported, a run interrupted mid-removal finishes with the attachments' copy checked, and an attachment that came after readiness is copied anew",
+  async () => {
+    const w = await world();
+    try {
+      const saved = [hermesDb(w), t3Db(w)].map((path) => ({
+        path,
+        copy: `${path}.saved`,
+      }));
+      for (const { path, copy } of saved) {
+        await writeFile(copy, await readFile(path));
+        await rm(path);
+      }
+      const { run, exports } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      expect(exports()).toBe(0);
+      for (const { path, copy } of saved) {
+        await writeFile(path, await readFile(copy));
+        await rm(copy);
+      }
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(1);
+      expect(answer.export).toBe("verified");
+      expect(answer.archive?.path).toMatch(/^~\/Buddy\/archiv\/buddy-gen3-/);
+    } finally {
+      await w.cleanup();
+    }
+    const v = await world();
+    try {
+      await rm(hermesDb(v));
+      await rm(t3Db(v));
+      const { run, exports } = remover(v);
+      // ~/.t3-buddy, attachments and all, goes before the crash point.
+      await expect(run({ crash: "mid-removal" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      expect(await present(v.at(".t3-buddy"))).toBe(false);
+      const answer = await run();
+      await expectRemoved(v, answer);
+      expect(exports()).toBe(0);
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        archive: { attachments: 1 },
+      });
+      expect(
+        await readFile(
+          join(
+            v.home,
+            (answer.archive?.attachments_path ?? "").slice(2),
+            "buddy-1111.png",
+          ),
+          "utf8",
+        ),
+      ).toBe("png-bytes");
+    } finally {
+      await v.cleanup();
+    }
+    // Interrupted after readiness, an attachment that came since is copied
+    // by a new preparation, not lost with the recorded copy.
+    const u = await world();
+    try {
+      await rm(hermesDb(u));
+      await rm(t3Db(u));
+      const { run } = remover(u);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await writeFile(
+        u.at(".t3-buddy", "userdata", "attachments", "later.png"),
+        "later-bytes",
+      );
+      const answer = await run();
+      await expectRemoved(u, answer);
+      expect(answer.archive?.attachments).toBe(2);
+      expect(
+        await readFile(
+          join(
+            u.home,
+            (answer.archive?.attachments_path ?? "").slice(2),
+            "later.png",
+          ),
+          "utf8",
+        ),
+      ).toBe("later-bytes");
+    } finally {
+      await u.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: a removal resumed before ~/.t3-buddy went copies an attachment that came since, and copies nothing anew when nothing changed",
+  async () => {
+    const recordOf = (w: World) =>
+      w.at(".local", "state", "lazurio", "buddy", "gen3-remove", "record.json");
+    // As if interrupted after the record said removing, before anything of
+    // ~/.t3-buddy went (for example during the daemon reload).
+    const toRemoving = async (w: World) => {
+      const record = JSON.parse(await readFile(recordOf(w), "utf8"));
+      await writeFile(
+        recordOf(w),
+        `${JSON.stringify({ ...record, phase: "removing" }, null, 2)}\n`,
+      );
+    };
+    const attachmentCopies = async (w: World) =>
+      (await archivEntries(w)).filter((name) =>
+        name.startsWith("t3-attachments-"),
+      );
+    const w = await world();
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      const { run, exports } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await toRemoving(w);
+      await writeFile(
+        w.at(".t3-buddy", "userdata", "attachments", "later.png"),
+        "later-bytes",
+      );
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(0);
+      const copies = await attachmentCopies(w);
+      expect(copies.length).toBe(2);
+      expect(answer.archive).toMatchObject({ records: 0, attachments: 2 });
+      const kept = join(
+        w.home,
+        (answer.archive?.attachments_path ?? "").slice(2),
+      );
+      for (const [file, text] of [
+        ["buddy-1111.png", "png-bytes"],
+        ["later.png", "later-bytes"],
+      ] as const)
+        expect(await readFile(join(kept, file), "utf8")).toBe(text);
+    } finally {
+      await w.cleanup();
+    }
+    const v = await world();
+    try {
+      await rm(hermesDb(v));
+      await rm(t3Db(v));
+      const { run } = remover(v);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await toRemoving(v);
+      const answer = await run();
+      await expectRemoved(v, answer);
+      expect(await attachmentCopies(v)).toEqual([
+        (answer.archive?.attachments_path ?? "").slice(
+          "~/Buddy/archiv/".length,
+        ),
+      ]);
+      expect(answer.archive?.attachments).toBe(1);
+    } finally {
+      await v.cleanup();
+    }
+  },
+);
+
 linux(
   "19: neither a refresh of the Folder nor a write of Buddy's instructions removes or stops anything of Buddy GEN3",
   async () => {
