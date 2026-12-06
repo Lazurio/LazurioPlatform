@@ -14,17 +14,41 @@ import {
 } from "./prepare-profile-change";
 import type { PresetName } from "./presets";
 import { readFolderState } from "./read-state";
+import { instructionSource, renderInstructionsResult } from "./render";
 
 export type UpdateStep = "prepared" | "applied" | "finalized";
+
+/** Whether the Folder's recorded voice and own instructions are set aside
+ * because they do not fit next to this product's template (#755): computed
+ * from the preferences, as the renderer decides, so every answer that leaves
+ * the Folder current can report it until the person shortens the text. */
+export async function personTextWithheldIn(folder: string): Promise<boolean> {
+  try {
+    const { preferences } = await readFolderState(join(folder, ".lazurio"));
+    return renderInstructionsResult(instructionSource(preferences))
+      .personTextWithheld;
+  } catch {
+    return false;
+  }
+}
+
+const withheldNote = async (folder: string) =>
+  (await personTextWithheldIn(folder))
+    ? { personTextWithheld: true as const }
+    : {};
 
 export async function resumeProfileUpdate(
   folder: string,
   targetRevision: number,
 ) {
   await inspectOwnedDirectory(folder);
-  return withFolderOperationLock(join(folder, ".lazurio"), (assertHeld) =>
-    resumePreparationLocked(folder, targetRevision, assertHeld),
+  const result = await withFolderOperationLock(
+    join(folder, ".lazurio"),
+    (assertHeld) => resumePreparationLocked(folder, targetRevision, assertHeld),
   );
+  return result.kind === "recovered"
+    ? { ...result, ...(await withheldNote(folder)) }
+    : result;
 }
 
 // One application use case for CLI/Launchpad adapters. Holds exclusion across
@@ -95,6 +119,8 @@ export async function refreshFolder(
     },
     checkpoint,
   );
+  if (result.kind === "unchanged")
+    return { ...result, ...(await withheldNote(folder)) };
   if (result.kind !== "updated") return result;
   return {
     kind: "refreshed" as const,
@@ -108,6 +134,12 @@ export async function refreshFolder(
     ...(result.bindingRebound === undefined
       ? {}
       : { bindingRebound: result.bindingRebound }),
+    // The person's voice and own instructions did not fit next to this
+    // template and are set aside whole (#755): the refresh goes through and
+    // says so, for the person to shorten them in Settings.
+    ...("personTextWithheld" in result && result.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 
@@ -222,6 +254,10 @@ async function changeFolder(
         ...(prepared.bindingRebound === undefined
           ? {}
           : { bindingRebound: prepared.bindingRebound }),
+        ...("personTextWithheld" in prepared &&
+        prepared.personTextWithheld === true
+          ? { personTextWithheld: true as const }
+          : {}),
       };
     },
   );
