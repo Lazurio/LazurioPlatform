@@ -1182,10 +1182,18 @@ const refusalNext: Readonly<Record<string, string>> = {
 /** The Folder refresh of the run in words, for agents: nothing when none was
  * needed or it changed nothing. */
 function refreshLines(outcome: FolderRefreshOutcome | null): string[] {
-  if (outcome === null || outcome.state === "unchanged") return [];
+  const withheld =
+    outcome?.personTextWithheld === true
+      ? [
+          "The user's own voice and instructions are saved but do not fit next to this version's rules in AGENTS.md, so they are set aside and the default voice applies. Tell the user: they shorten them in Settings (Communication voice and Own instructions).",
+        ]
+      : [];
+  if (outcome === null) return [];
+  if (outcome.state === "unchanged") return withheld;
   if (outcome.state === "refreshed")
     return [
       "Refreshed the Folder's generated files (AGENTS.md, manual/, the skills) for this version.",
+      ...withheld,
     ];
   const named = `${outcome.reason ?? "internal"}${outcome.path === undefined ? "" : `: ${outcome.path}`}`;
   if (outcome.state === "failed")

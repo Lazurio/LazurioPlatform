@@ -5,7 +5,9 @@ import {
   FolderOperationBusyError,
   withFolderOperationLock,
 } from "../folder/lock";
-import { neededRefresh } from "../folder/refresh-needed";
+import { neededRefresh, refreshCommandFor } from "../folder/refresh-needed";
+import { instructionTemplateRevision } from "../folder/render";
+import { personTextWithheldIn } from "../folder/update-profile";
 import { shownAsItself } from "../folder/visible-text";
 import { recordRestartOwed, restartOwedFor } from "../machine/launchpad-entry";
 import { layout } from "./layout";
@@ -41,7 +43,16 @@ export type FolderRefreshOutcome = Readonly<{
   reason?: string;
   /** The Folder-relative path or top-level entry a refusal names. */
   path?: string;
+  /** The person's voice and own instructions are set aside: with them
+   * AGENTS.md would exceed what an agent reads (#755). A finding for the
+   * person, reported by every refresh until they shorten the text. */
+  personTextWithheld?: true;
 }>;
+
+const withheldOf = (answer: Readonly<Record<string, unknown>>) =>
+  answer.personTextWithheld === true
+    ? { personTextWithheld: true as const }
+    : {};
 
 /** The whole refresh, bounded: one that records a changed entry restarts
  * the Launchpad and waits for it at most 30 seconds. */
@@ -162,9 +173,15 @@ function outcomeOf(result: ProcessResult | null): FolderRefreshOutcome {
     result.exitCode === 0 &&
     (answer.kind === "refreshed" || answer.kind === "updated")
   )
-    return Object.freeze({ state: "refreshed" as const });
+    return Object.freeze({
+      state: "refreshed" as const,
+      ...withheldOf(answer),
+    });
   if (result.exitCode === 0 && answer.kind === "unchanged")
-    return Object.freeze({ state: "unchanged" as const });
+    return Object.freeze({
+      state: "unchanged" as const,
+      ...withheldOf(answer),
+    });
   const reason =
     typeof answer.reason === "string" && code.test(answer.reason)
       ? answer.reason
@@ -213,12 +230,24 @@ export async function refreshFolderWhenBehind(
       ))
         ? { command: ["machine", "folder-refresh"] as const }
         : null);
-    if (needed === null)
-      return refused === null && resumed === null
-        ? null
-        : Object.freeze({
-            state: resumed === null ? "unchanged" : "refreshed",
-          } as const);
+    if (needed === null) {
+      // A recovery whose answer was lost does not say what it set aside.
+      if (resumed !== null)
+        return resumed.personTextWithheld === true ||
+          (await currentFinding(input, operator, bounded))
+            ?.personTextWithheld !== true
+          ? resumed
+          : Object.freeze({ ...resumed, personTextWithheld: true as const });
+      // Also after a refusal: the operation that held the Folder may have set
+      // the person's text aside.
+      const finding = await currentFinding(input, operator, bounded);
+      return (
+        finding ??
+        (refused === null
+          ? null
+          : Object.freeze({ state: "unchanged" } as const))
+      );
+    }
     let result: ProcessResult | null;
     try {
       result = await bounded(needed.command);
@@ -230,6 +259,35 @@ export async function refreshFolderWhenBehind(
     refused = outcome;
   }
   return refused;
+}
+
+/** A current Folder: null, or the person's text it sets aside (#755) as
+ * `unchanged`, so that an agent which loaded AGENTS.md before another refresh
+ * (Machines, a detached one, a recovery) still learns it. The renderer of the
+ * product revision decides: this process's own when it renders that revision,
+ * otherwise the active version's own refresh, which answers `unchanged` for a
+ * current Folder. Its blocked or failed answer is not this check's to report. */
+async function currentFinding(
+  input: FolderRefreshInput,
+  operator: string | undefined,
+  bounded: ReturnType<typeof boundedRun>,
+): Promise<FolderRefreshOutcome | null> {
+  if (input.product === instructionTemplateRevision)
+    return (await personTextWithheldIn(input.folder))
+      ? Object.freeze({ state: "unchanged", personTextWithheld: true } as const)
+      : null;
+  const command = await refreshCommandFor(input.folder, operator);
+  if (command === null) return null;
+  let result: ProcessResult | null;
+  try {
+    result = await bounded(command);
+  } catch {
+    return null;
+  }
+  const outcome = outcomeOf(result);
+  return outcome.state === "refreshed" || outcome.personTextWithheld === true
+    ? outcome
+    : null;
 }
 
 /** Finish a prepared transaction an earlier, interrupted change of the Folder
@@ -380,7 +438,10 @@ async function resumeWith(
     // An answer that was lost (the child cut off, its output unreadable) is
     // read from the Folder: a transaction no longer pending was finished.
     return recovered(result) || !(await transactionPending(input.folder))
-      ? Object.freeze({ state: "refreshed" as const })
+      ? Object.freeze({
+          state: "refreshed" as const,
+          ...withheldOf(answerOf(result)),
+        })
       : failedRefresh("transaction-pending");
   };
   if (operator !== input.folder) return resume();
@@ -455,6 +516,24 @@ async function preparedRevision(folder: string): Promise<number | null> {
 }
 
 /** `profile-resume` answered that it finished the transaction. */
+/** The child's JSON answer, or nothing when it has none. */
+function answerOf(
+  result: ProcessResult | null,
+): Readonly<Record<string, unknown>> {
+  if (result === null || result === "timeout" || result.exitCode !== 0)
+    return {};
+  try {
+    const parsed: unknown = JSON.parse(result.stdout);
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? (parsed as Readonly<Record<string, unknown>>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function recovered(result: ProcessResult | null): boolean {
   if (result === null || result === "timeout" || result.exitCode !== 0)
     return false;

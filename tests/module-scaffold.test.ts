@@ -159,17 +159,22 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
 // Application host's socket beside host and port, so `none` changes too;
 // before it `none` was 3b74e3ee…, the root's hash.
+// Since the stack profiles' release 2027.06 (module-kit v0.10.0, the view
+// preview of a Module version) every stack with an app pins v0.10.0 and every
+// Bun stack names 2027.06; `none` does not change. Before it they were
+// 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
+// d03a9f04… (bun-service) and 422fc0c4… (python-uv).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:4fef3745494099ba0a381dacfe26422bc06bdd4b255b0e109865113bf94c23f0",
+    "sha256:57fb9d4862e9e7edcf2a396ff4075c7a656f81e23a46b99c5a9a49815eb37fc0",
   astro:
-    "sha256:a9424311988aba58796a2920da49e314e88e04da2d351565b1d50cb72df37c53",
+    "sha256:ed478c6504942222388ebee73a9cc945782edf62ecca00f2c77c4f0b4f874a94",
   "astro-starlight":
-    "sha256:c6eda58665f6399c9035c2630224bb7228caf34f52fc9915f195f80ff7014519",
+    "sha256:1c8200b97baf9e3a989d4629fe76ec8d6ce449b63ab4e1dba683d65c24e9263b",
   "bun-service":
-    "sha256:d03a9f04ef657ff48b2c89190e12c5e57cf590735dde2d39a02e09ddf0981f50",
+    "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
-    "sha256:422fc0c419dfa009689ed8e488a4ce7d3d3b8b0c2cbc7d9cfdb39e0c50ad992f",
+    "sha256:378c581446dbbc5738ab08bf3b303ee7ef9389ae1d856a903c8eb902e0bdced2",
   none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
@@ -182,7 +187,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:6a505ee7251ee40425853e576ea2afb9c2604f6ba47b9482cb04ba6a4d7ae845",
+      "sha256:3c90edf5a04956b12947239c9deb662a89dd352bbdbf58bb59cc9adde7b7b84a",
     );
   });
 

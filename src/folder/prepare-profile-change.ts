@@ -328,6 +328,9 @@ export async function prepareFolderChangeLocked(
     ...(plan.bindingRebound === undefined
       ? {}
       : { bindingRebound: plan.bindingRebound }),
+    ...(plan.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 
