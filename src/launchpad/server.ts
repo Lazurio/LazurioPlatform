@@ -2026,9 +2026,6 @@ export async function startLaunchpad(
     const response = (body: unknown, status: number) =>
       Response.json(body, { status, headers });
     if (trust === null) return response({ error: "not-found" }, 404);
-    // A page asked for with a view turns before the Module's readiness.
-    const turned = viewTurnAnswer(page.path, request.method);
-    if (turned !== null) return turned;
     server.timeout(request, 30);
     let status: Awaited<ReturnType<typeof modules.ensure>>;
     try {
@@ -2191,6 +2188,11 @@ export async function startLaunchpad(
         if (page !== null) {
           if (request.method !== "GET" && request.method !== "HEAD")
             return response({ error: "method-not-allowed" }, 405);
+          // A page asked for with a view turns first, before a closing
+          // Launchpad or the Module's readiness can answer it, so the
+          // parameter never stays on the address.
+          const turned = viewTurnAnswer(page.path, request.method);
+          if (turned !== null) return turned;
           if (closing) return response({ error: "closing" }, 503);
           return answerModulePage(request, server, page, person);
         }

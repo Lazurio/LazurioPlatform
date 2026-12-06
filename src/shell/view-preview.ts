@@ -18,7 +18,8 @@
 //   for an Application User with `preview: "user"`, and `dataWriter` still
 //   decides by the real entry. The label shows the Application User only
 //   once the app confirms it (`get_app_context`); when it does not, the
-//   label claims nothing and the page goes back the same way.
+//   label claims nothing and the menu says why, and the person's own view
+//   is one choice away, the same way.
 // - "none": the overlay draws the gateway's "no access" card over the page,
 //   for this tab alone; a person without a role never reaches the app, so
 //   the app takes no part and no cookie changes.
@@ -52,11 +53,6 @@ export function viewOf(cookies: string): ViewPreview {
  * (`?lazurio-view=user` or `admin`): nothing is written before the page that
  * is to show it is asked for. */
 export const VIEW_PARAM = "lazurio-view";
-/** Beside `admin`, `?lazurio-view-unconfirmed=1`: the page goes back from a
- * view the app did not confirm. The Launchpad keeps it on the address it
- * sends to and serves that page with `<lazurio-buddy note="unconfirmed">`;
- * the overlay says so and removes it from the address. */
-export const UNCONFIRMED_PARAM = "lazurio-view-unconfirmed";
 
 /** The `Set-Cookie` value that keeps the Application User, or removes the
  * view for the person's own: a session cookie of the app's origin alone. */
@@ -99,20 +95,18 @@ export function withView(pathAndQuery: string, add: readonly string[]): string {
   const at = pathAndQuery.indexOf("?");
   const path = at < 0 ? pathAndQuery : pathAndQuery.slice(0, at);
   const kept = entries(at < 0 ? "" : pathAndQuery.slice(at + 1))
-    .filter(
-      (entry) => entry.key !== VIEW_PARAM && entry.key !== UNCONFIRMED_PARAM,
-    )
+    .filter((entry) => entry.key !== VIEW_PARAM)
     .map((entry) => entry.raw);
-  const query = [...kept, ...add].join("&");
-  return query === "" ? path : `${path}?${query}`;
+  // An empty entry of the app's is kept too (`?a&`, `?&`).
+  const parts = [...kept, ...add];
+  return parts.length === 0 ? path : `${path}?${parts.join("&")}`;
 }
 
 /** How the Launchpad answers a page asked for with a view: where it sends
  * the browser (the same path and query without the view, the app's own
  * entries as written) and which cookies it sets; null when the address asks
  * for no view. Only a GET changes the cookie; an unknown or repeated value
- * only cleans the address. Going back from an unconfirmed view keeps the
- * note on the address it sends to. */
+ * only cleans the address. */
 export function viewTurn(
   pathAndQuery: string,
   method = "GET",
@@ -127,28 +121,12 @@ export function viewTurn(
     (asked[0]?.value === "user" || asked[0]?.value === "admin")
       ? asked[0].value
       : null;
-  const unconfirmed =
-    view === "admin" &&
-    entries(at < 0 ? "" : pathAndQuery.slice(at + 1)).some(
-      (entry) => entry.key === UNCONFIRMED_PARAM && entry.value === "1",
-    );
   return Object.freeze({
-    location: withView(
-      pathAndQuery,
-      unconfirmed ? [`${UNCONFIRMED_PARAM}=1`] : [],
-    ),
+    location: withView(pathAndQuery, []),
     cookies: Object.freeze(
       view !== null && method === "GET" ? [viewCookie(view)] : [],
     ),
   });
-}
-
-/** Whether a page's address carries the note of an unconfirmed view. */
-export function noteOf(pathAndQuery: string): boolean {
-  const at = pathAndQuery.indexOf("?");
-  return entries(at < 0 ? "" : pathAndQuery.slice(at + 1)).some(
-    (entry) => entry.key === UNCONFIRMED_PARAM && entry.value === "1",
-  );
 }
 
 /** What the app said about the preview: whether it reads the cookie, and

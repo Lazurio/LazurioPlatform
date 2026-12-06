@@ -20,7 +20,7 @@
 //   deliverer's contract (delivered-element.ts); any other answer as it
 //   came.
 
-import { noteOf, servedView, viewTurn } from "../shell/view-preview";
+import { servedView, viewTurn } from "../shell/view-preview";
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
 import type { AdmittedPerson } from "./hosted-trust";
@@ -221,6 +221,5 @@ export async function deliverModulePage(
     servedView(
       appCookies(input.request.headers.get("cookie"), input.cookieName),
     ),
-    noteOf(input.target.path),
   );
 }

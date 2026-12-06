@@ -27,8 +27,6 @@ layer.draw(
   document.querySelector("lazurio-buddy")?.getAttribute("view") === "user"
     ? "user"
     : "admin",
-  document.querySelector("lazurio-buddy")?.getAttribute("note") ===
-    "unconfirmed",
 );
 const dirty = () =>
   addEventListener("beforeunload", (event) => {

@@ -223,15 +223,10 @@ test("the view preview: a page asked for with a view is turned before the app is
   );
 });
 
-test("the view's turn keeps the note, and a HEAD changes no cookie", async () => {
-  const back = viewTurnAnswer(
-    "/r?a=x%20y&lazurio-view=admin&lazurio-view-unconfirmed=1",
-    "GET",
-  );
+test("the view's turn keeps the app's address, and a HEAD changes no cookie", async () => {
+  const back = viewTurnAnswer("/r?a=x%20y&lazurio-view=admin", "GET");
   expect(back?.status).toBe(303);
-  expect(back?.headers.get("location")).toBe(
-    "/r?a=x%20y&lazurio-view-unconfirmed=1",
-  );
+  expect(back?.headers.get("location")).toBe("/r?a=x%20y");
   const head = viewTurnAnswer("/r?lazurio-view=user", "HEAD");
   expect(head?.headers.get("location")).toBe("/r");
   expect(head?.headers.getSetCookie()).toEqual([]);

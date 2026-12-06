@@ -1384,7 +1384,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   // (decision 0249's addendum of 2026-11-22, frame-element.ts).
   // `view`: the view the Launchpad served a STAGING page with (the view
   // preview, view-preview.ts), which the frame's label shows.
-  static observedAttributes = ["lang", "hidden", "version", "view", "note"];
+  static observedAttributes = ["lang", "hidden", "version", "view"];
   private unframe: (() => void) | null = null;
   private bubble: BuddyBubble | null = null;
   private view: BuddyBubbleView | null = null;
@@ -1485,7 +1485,6 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       ),
       locale,
       this.getAttribute("view") === "user" ? "user" : "admin",
-      this.getAttribute("note") === "unconfirmed",
     );
   }
 

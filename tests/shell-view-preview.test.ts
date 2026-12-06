@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   APP_CONTEXT_PATH,
-  noteOf,
   previewSupportOf,
   servedView,
   VIEW_COOKIE,
@@ -70,19 +69,6 @@ describe("how the Launchpad answers a page asked for with a view", () => {
     });
   });
 
-  test("going back from a view the app did not confirm keeps the note on the address it sends to", () => {
-    expect(
-      viewTurn("/a?lazurio-view=admin&lazurio-view-unconfirmed=1"),
-    ).toEqual({
-      location: "/a?lazurio-view-unconfirmed=1",
-      cookies: ["lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure"],
-    });
-    expect(noteOf("/a?lazurio-view-unconfirmed=1")).toBe(true);
-    expect(noteOf("/a?lazurio-view-unconfirmed=2")).toBe(false);
-    // The note alone is no view: the page is served, with the note.
-    expect(viewTurn("/a?lazurio-view-unconfirmed=1")).toBe(null);
-  });
-
   test("the app's own query entries keep their exact form", () => {
     expect(
       viewTurn("/s?q=a%20b&flag&sig=x%2By%3D&lazurio-view=user&z=+")?.location,
@@ -91,6 +77,9 @@ describe("how the Launchpad answers a page asked for with a view", () => {
       withView("/s?q=a%20b&lazurio-view=admin", ["lazurio-view=user"]),
     ).toBe("/s?q=a%20b&lazurio-view=user");
     expect(withView("/s", [])).toBe("/s");
+    // An empty entry of the app's stays too.
+    expect(viewTurn("/r?lazurio-view=user&")?.location).toBe("/r?");
+    expect(viewTurn("/r?a&&lazurio-view=user")?.location).toBe("/r?a&");
   });
 
   test("a HEAD only cleans the address; an unknown or repeated value too", () => {
@@ -102,7 +91,6 @@ describe("how the Launchpad answers a page asked for with a view", () => {
       "/?lazurio-view=none",
       "/?lazurio-view=root",
       "/?lazurio-view=user&lazurio-view=admin",
-      "/?lazurio-view=user&lazurio-view-unconfirmed=1",
     ])
       expect(viewTurn(asked)?.location).toBe("/");
     expect(viewTurn("/?lazurio-view=none")?.cookies).toEqual([]);

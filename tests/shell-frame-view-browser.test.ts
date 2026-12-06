@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 import { deliverElement } from "../src/launchpad/delivered-element";
-import { noteOf, servedView, viewTurn } from "../src/shell/view-preview";
+import { servedView, viewTurn } from "../src/shell/view-preview";
 
 // The view preview in the version frame's label, in a real browser (Matěj,
 // 2026-12-06: „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A,
@@ -97,7 +97,6 @@ async function served(pages: Page[]) {
         "staging",
         url.origin,
         servedView(cookie),
-        noteOf(`${url.pathname}${url.search}`),
       );
     },
   });
@@ -453,30 +452,43 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       page = await ready(800);
 
       // An app on an older module kit, loaded as the Application User: the
-      // label claims nothing, and the page goes back to the person's own
-      // view, whose menu says why; the address keeps nothing.
+      // label claims nothing and marks no view, and the menu opens to say
+      // why. The page does not move; the person's own view is one choice
+      // away, by the same turn.
       await setCookie("test-app=old");
       await setCookie("lazurio-view=user");
-      // The page goes back by itself: wait until it settles.
-      await browser.navigate(`${origin}/?y=2`);
-      await Bun.sleep(1500);
+      page = await open("/?y=2");
+      await Bun.sleep(400);
       page = await read();
-      last = page.loaded;
       expect(page.href).toBe(`${origin}/?y=2`);
-      expect(page.cookie).toBe("test-app=old");
+      expect(page.served).toBe("user");
+      expect(page.cookie).toContain("lazurio-view=user");
       expect(page.preview).toBe(null);
       expect(page.open).toBe(true);
+      expect(page.items.map((item) => item.checked)).toEqual([
+        "false",
+        "false",
+        "false",
+      ]);
       expect(page.items[1]).toEqual({
         view: "user",
         text: "Uživatel aplikaceTato aplikace to zatím neumí.",
         checked: "false",
         disabled: true,
       });
+      expect(page.focused).toBe("admin");
       await run(`frameTest.click('[data-view="user"]')`);
-      expect((await read()).cookie).toBe("test-app=old");
+      expect((await read()).loaded).toBe(last);
+      await run(`frameTest.click('[data-view="admin"]')`);
+      page = await ready(800);
+      expect(page.href).toBe(`${origin}/?y=2`);
+      expect(page.served).toBe("admin");
+      expect(page.cookie).toBe("test-app=old");
+      expect(page.open).toBe(false);
 
-      // The same with unsaved work from its first moment, and the person
-      // staying: no claim and no write.
+      // The same with unsaved work from its first moment and a slow answer:
+      // nothing asks the person, nothing is claimed or written; going to
+      // their own view asks, and a person who stays keeps the page as it is.
       await setCookie("test-delay=1500");
       await setCookie("lazurio-view=user");
       browser.dialogs.accept = false;
@@ -484,17 +496,23 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await browser.activate();
       await Bun.sleep(2200);
       page = await read();
+      expect(browser.dialogs.asked).toBe(7);
+      expect(page.preview).toBe(null);
+      expect(page.open).toBe(true);
+      await run(`frameTest.click('[data-view="admin"]')`);
+      await Bun.sleep(800);
+      page = await read();
       expect(browser.dialogs.asked).toBe(8);
       expect(page.loaded).toBe(last);
       expect(page.preview).toBe(null);
-      expect(page.open).toBe(true);
       expect(page.cookie).toContain("lazurio-view=user");
+      expect(page.items[0]?.checked).toBe("false");
       browser.dialogs.accept = true;
       await setCookie("test-delay=0");
-      await browser.navigate(`${origin}/`);
-      await Bun.sleep(1500);
-      page = await read();
-      last = page.loaded;
+      await choose("admin");
+      page = await ready(800);
+      expect(browser.dialogs.asked).toBe(9);
+      expect(page.served).toBe("admin");
       expect(page.cookie).toBe("test-app=old; test-delay=0");
 
       // An app that does not answer: the menu opens at once, the

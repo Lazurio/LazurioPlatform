@@ -712,15 +712,14 @@ production Application enforces.
   the Application User only once the App confirms it through
   `get_app_context` (`preview_supported`, `preview`), and marks no choice
   while that answer is on its way; an App on an older kit, or one that does
-  not answer within 3 s, gets "Tato aplikace to zatím neumí.", and a page
-  served as the Application User that the App does not confirm claims
-  nothing and goes back the same way, with `?lazurio-view-unconfirmed=1`,
-  which the Launchpad keeps on the page it serves (`<lazurio-buddy
-  note="unconfirmed">`) and the overlay removes from the address once the
-  menu says why.
+  not answer within 3 s, gets "Tato aplikace to zatím neumí.". A page
+  served as the Application User that the App does not confirm stays as it
+  is: the label claims nothing and marks no view, the menu opens to say
+  why, and the person's own view is one choice away, by the same turn.
+  Nothing goes back by itself, so nothing can stay behind on the address.
 - **The App's address stays as it was written.** The Launchpad and the
-  overlay remove and add only their own parameters and keep every other
-  query entry byte for byte, and the fragment.
+  overlay remove and add only their own parameter and keep every other
+  query entry byte for byte, an empty one too, and the fragment.
 - **The Application User holds for the whole App in this browser**, in every
   tab of it, because the cookie is the App's. A tab that comes back into view
   (shown again, or from the back-forward cache) and finds the view changed

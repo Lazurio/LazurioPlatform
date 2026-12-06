@@ -6,7 +6,6 @@ import {
   LAZURIO_HOME,
   type PreviewSupport,
   previewSupportOf,
-  UNCONFIRMED_PARAM,
   VIEW_PARAM,
   type ViewCopy,
   type ViewPreview,
@@ -117,8 +116,9 @@ export type ViewState = Readonly<{
   open: boolean;
   /** Null while the app has not answered. */
   support: PreviewSupport | null;
-  /** A page served as the Application User whose confirmation is on its
-   * way: no choice is marked as the view until it comes. */
+  /** A page served as the Application User that the app has not
+   * confirmed (its answer on the way, or no): no choice is marked as the
+   * view, since the label cannot say which one the page shows. */
   pending?: boolean;
 }>;
 
@@ -310,19 +310,19 @@ export function createFrameLayer(
   };
   const cookieView = (): "user" | "admin" =>
     viewOf(io.cookies()) === "user" ? "user" : "admin";
-  const address = (view: "user" | "admin", unconfirmed: boolean) =>
-    addressWith(io.href(), [
-      `${VIEW_PARAM}=${view}`,
-      ...(unconfirmed ? [`${UNCONFIRMED_PARAM}=1`] : []),
-    ]);
-  const unsupported = () => {
-    support = { supported: false, active: false };
-    open = true;
-  };
+  const address = (view: "user" | "admin") =>
+    addressWith(io.href(), [`${VIEW_PARAM}=${view}`]);
+  /** A page served as the Application User that the app has not confirmed:
+   * the label marks no view (see `ViewState.pending`). */
+  const unconfirmed = () =>
+    !covered && served === "user" && support?.active !== true;
 
   const ask = () => {
     if (asking || support !== null) return;
     asking = true;
+    // The answer belongs to the view this page had when it asked; a view
+    // that came late asks anew.
+    const asked = served;
     // The menu opens at once and the Application User waits for the answer;
     // no answer within `answerMs` counts as an app that cannot show it.
     const late = new Promise<null>((done) =>
@@ -330,14 +330,13 @@ export function createFrameLayer(
     );
     void Promise.race([io.appContext(), late]).then((body) => {
       asking = false;
+      if (asked !== served) return ask();
       support = previewSupportOf(body);
       // A page served as the Application User that the app does not
-      // confirm: the label claims nothing, the menu says why, and the page
-      // goes back to the person's own view the ordinary way.
-      if (served === "user" && !support.active) {
-        unsupported();
-        io.go(address("admin", true));
-      }
+      // confirm: the label claims nothing and the menu opens to say why;
+      // the person's own view is one choice away, by the same turn. The
+      // page itself does not move: whatever it shows, nothing is claimed.
+      if (served === "user" && !support.active) open = true;
       render(true);
     });
   };
@@ -371,7 +370,7 @@ export function createFrameLayer(
       // until that page comes: a person who stays at the app's "leave the
       // page?" keeps what they covered (review of #1464).
       if (choice !== served || choice !== cookieView()) {
-        io.go(address(choice, false));
+        io.go(address(choice));
         return render(true);
       }
       covered = false;
@@ -397,6 +396,7 @@ export function createFrameLayer(
       view: shown(),
       open,
       support,
+      pending: unconfirmed(),
       copy: copy.title,
     });
     if (!force && key === drawn) return;
@@ -435,7 +435,7 @@ export function createFrameLayer(
           view: shown(),
           open,
           support,
-          pending: served === "user" && support === null,
+          pending: unconfirmed(),
         },
         actions,
         copy,
@@ -456,9 +456,14 @@ export function createFrameLayer(
       if (covered)
         (root.querySelector(".card-button") as HTMLElement | null)?.focus();
     }
+    // An open menu focuses the view it marks, or, marking none, the first
+    // choice that can be taken.
     if (open)
       (
-        root.querySelector('.menu [aria-checked="true"]') as HTMLElement | null
+        (root.querySelector('.menu [aria-checked="true"]') ??
+          root.querySelector(
+            '.menu button:not([aria-disabled="true"])',
+          )) as HTMLElement | null
       )?.focus();
   }
 
@@ -467,26 +472,19 @@ export function createFrameLayer(
       next: VersionFrame | null,
       locale: "cs" | "en" = "cs",
       view: "user" | "admin" = "admin",
-      note = false,
     ): void {
       frame = next;
       copy = viewCopy[locale];
-      if (frame?.version != null) {
-        // The Launchpad's note: the page went back from a view the app did
-        // not confirm; the menu says so and the address loses the note.
-        if (note && !started) {
-          unsupported();
-          io.replaceHref(addressWith(io.href(), []));
-        }
-        // The view this page was served with, also when it comes late; a
-        // page served as the Application User asks the app to confirm it.
-        if (!started || view !== served) {
-          served = view;
-          seen = cookieView();
-          if (started || !note) support = null;
-          if (served === "user") ask();
-        }
+      // The view this page was served with, also when it comes late; a page
+      // served as the Application User asks the app to confirm it. What a
+      // later return compares with is the view the page was served with,
+      // so a change before this first draw is seen too.
+      if (frame?.version != null && (!started || view !== served)) {
+        served = view;
+        seen = view;
+        support = null;
         started = true;
+        if (served === "user") ask();
       }
       render();
     },
