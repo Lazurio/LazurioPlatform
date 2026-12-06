@@ -394,6 +394,33 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       page = await ready(800);
       expect(page.cookie).toBe("");
 
+      // No access over an Application User page, then back: a person who
+      // stays at the app's question keeps the card; leaving, the person's
+      // own view comes, uncovered.
+      await choose("user");
+      page = await ready(800);
+      expect(page.preview).toBe("Náhled: Uživatel aplikace");
+      await choose("none");
+      await Bun.sleep(200);
+      await run("frameTest.dirty()");
+      await browser.activate();
+      browser.dialogs.accept = false;
+      const asked = browser.dialogs.asked;
+      await run(`frameTest.click(".preview .x")`);
+      await Bun.sleep(800);
+      page = await read();
+      expect(browser.dialogs.asked).toBe(asked + 1);
+      expect(page.loaded).toBe(last);
+      expect(page.card).toBe("K této aplikaci nemáte přístup");
+      expect(page.preview).toBe("Náhled: bez přístupu");
+      browser.dialogs.accept = true;
+      await run(`frameTest.click(".preview .x")`);
+      page = await ready(800);
+      expect(browser.dialogs.asked).toBe(asked + 2);
+      expect(page.card).toBe(null);
+      expect(page.served).toBe("admin");
+      expect(page.preview).toBe(null);
+
       // Another tab changed the view; this one comes back into view and
       // loads again. With unsaved work and the person staying, its label
       // keeps saying what it shows.
@@ -404,7 +431,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       browser.dialogs.accept = false;
       await run(`document.dispatchEvent(new Event("visibilitychange"))`);
       await Bun.sleep(600);
-      expect(browser.dialogs.asked).toBe(4);
+      expect(browser.dialogs.asked).toBe(6);
       page = await read();
       expect(page.loaded).toBe(last);
       expect(page.preview).toBe(null);
@@ -414,12 +441,12 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         `window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`,
       );
       await Bun.sleep(400);
-      expect(browser.dialogs.asked).toBe(4);
+      expect(browser.dialogs.asked).toBe(6);
       expect((await read()).loaded).toBe(last);
       // Leaving, the next page shows the view the app now has.
       browser.dialogs.accept = true;
       page = await open("/");
-      expect(browser.dialogs.asked).toBe(5);
+      expect(browser.dialogs.asked).toBe(7);
       expect(page.served).toBe("user");
       expect(page.preview).toBe("Náhled: Uživatel aplikace");
       await run(`frameTest.click(".preview .x")`);
@@ -457,7 +484,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await browser.activate();
       await Bun.sleep(2200);
       page = await read();
-      expect(browser.dialogs.asked).toBe(6);
+      expect(browser.dialogs.asked).toBe(8);
       expect(page.loaded).toBe(last);
       expect(page.preview).toBe(null);
       expect(page.open).toBe(true);

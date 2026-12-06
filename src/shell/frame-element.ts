@@ -366,11 +366,15 @@ export function createFrameLayer(
         covered = true;
         return render(true);
       }
-      covered = false;
       // The app's role changes only by a page the Launchpad serves anew; also
-      // when another tab changed the cookie under this page.
-      if (choice !== served || choice !== cookieView())
+      // when another tab changed the cookie under this page. The card stays
+      // until that page comes: a person who stays at the app's "leave the
+      // page?" keeps what they covered (review of #1464).
+      if (choice !== served || choice !== cookieView()) {
         io.go(address(choice, false));
+        return render(true);
+      }
+      covered = false;
       render(true);
     },
   };
