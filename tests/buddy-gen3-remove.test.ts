@@ -257,14 +257,7 @@ async function world(options: Options = {}) {
       );
     }
     const delegace = await readFile(
-      join(
-        import.meta.dir,
-        "..",
-        "src",
-        "buddy",
-        "delegace",
-        "delegace.service",
-      ),
+      join(import.meta.dir, "fixtures", "delegace-released.service"),
       "utf8",
     );
     await put(
@@ -1148,10 +1141,13 @@ linux(
   },
 );
 
+// The last released Delegace script, byte for byte: the service left the
+// repository with Buddy GEN3 (plan LZD-0033), and the removal still has to
+// recognize a copy of it in a home.
 const delegaceScript = () =>
-  readFile(join(import.meta.dir, "..", "src", "buddy", "delegace", "delegace"));
+  readFile(join(import.meta.dir, "fixtures", "delegace-released"));
 
-test("the script in the repository is one of the released Delegace scripts the removal recognizes", async () => {
+test("the last released Delegace script is one the removal recognizes", async () => {
   expect(
     delegaceDigests.has(
       createHash("sha256")
