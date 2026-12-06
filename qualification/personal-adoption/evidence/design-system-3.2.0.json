@@ -1,0 +1,133 @@
+{
+  "schema": "lazurio.personal-adoption-qualification.v1",
+  "template": "LazurioTemplates/design-system",
+  "commit": "860735b6f61375d89fe58e517637b1905d525822",
+  "template_id": "design-system",
+  "slug": "brand",
+  "started": "2026-12-06T15:22:34.954Z",
+  "steps": [
+    {
+      "step": "release: the commit's tree",
+      "ok": true
+    },
+    {
+      "step": "guide: names `lazurio module create personalspace/<slug> --stack … --dry-run`",
+      "ok": true
+    },
+    {
+      "step": "guide: removes, as a command, every file the release <commit> lacks",
+      "ok": true
+    },
+    {
+      "step": "guide: its personal command names this module (brand, or <slug>) without data",
+      "ok": true,
+      "detail": "<slug>"
+    },
+    {
+      "step": "create: dry run",
+      "ok": true
+    },
+    {
+      "step": "create: personalspace module",
+      "ok": true,
+      "detail": "completed"
+    },
+    {
+      "step": "create: the Personalspace's slots merged",
+      "ok": true
+    },
+    {
+      "step": "sandbox: the guide's block reaches no service manager, no network, no /run, writes nothing outside the module and does write in it",
+      "ok": true,
+      "detail": "no-bus no-net no-run no-outside module"
+    },
+    {
+      "step": "merge: the guide's removal of the scaffold's files runs",
+      "ok": true
+    },
+    {
+      "step": "merge: the release's and the module's files can be listed",
+      "ok": true
+    },
+    {
+      "step": "merge: after the guide's removal no file the release lacks is left",
+      "ok": true
+    },
+    {
+      "step": "merge: and no file of the release is gone",
+      "ok": true
+    },
+    {
+      "step": "merge: on disk, ignored or not, no file of the scaffold the release lacks is left and none of the release's is gone",
+      "ok": true
+    },
+    {
+      "step": "merge: the release stays an ancestor",
+      "ok": true
+    },
+    {
+      "step": "app: bun install --frozen-lockfile",
+      "ok": true
+    },
+    {
+      "step": "app: bun run tokens",
+      "ok": true
+    },
+    {
+      "step": "app: bun run check",
+      "ok": true
+    },
+    {
+      "step": "app: bun run build",
+      "ok": true
+    },
+    {
+      "step": "start: started by the user service manager",
+      "ok": true,
+      "detail": "started"
+    },
+    {
+      "step": "start: healthy, with its address",
+      "ok": true
+    },
+    {
+      "step": "app: GET /",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "step": "stop: the App stopped",
+      "ok": true
+    }
+  ],
+  "guide": {
+    "slug": "<slug>",
+    "stack": "astro",
+    "data": false,
+    "removal": "comm -23 <(git ls-tree -r --name-only HEAD | sort) \\\n         <(git ls-tree -r --name-only <commit> | sort) | xargs -r git rm -q --\n"
+  },
+  "sandbox_probe": [
+    "no-bus",
+    "no-net",
+    "no-run",
+    "no-outside",
+    "module"
+  ],
+  "scaffold_only_left": [],
+  "release_files_lost": [],
+  "scaffold_only_left_on_disk": [],
+  "result": "qualified",
+  "stops": [
+    {
+      "outcome": "group-stopped",
+      "units": [
+        "lazurio-app-bc0ff718470e41af-privateowner.brand.app-v1-645c765298f071ff.service"
+      ],
+      "inactive": [
+        true
+      ]
+    }
+  ],
+  "cleanup": "stopped and removed",
+  "finished": "2026-12-06T15:22:55.550Z"
+}

@@ -603,6 +603,7 @@ test("the personal space: only a qualified release adopts there, by the holder's
   expect(personalAdoptionSince).toEqual({
     "mission-control": "4.6.0",
     deals: "0.7.0",
+    "design-system": "3.2.0",
   });
   expect(adoptsPersonally(released)).toBe(false);
   const version = released.release.version;

@@ -556,6 +556,8 @@ export const personalAdoptionSince: Readonly<Record<string, string>> =
     "mission-control": "4.6.0",
     // qualification/personal-adoption/evidence/deals-0.7.0.json
     deals: "0.7.0",
+    // qualification/personal-adoption/evidence/design-system-3.2.0.json
+    "design-system": "3.2.0",
   });
 
 /** The numeric parts of a version and whether it is a prerelease. */
