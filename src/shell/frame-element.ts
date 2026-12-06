@@ -4,8 +4,6 @@ import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
   APP_CONTEXT_PATH,
   LAZURIO_HOME,
-  NOTE_REMOVED,
-  noteOf,
   type PreviewSupport,
   previewSupportOf,
   UNCONFIRMED_PARAM,
@@ -14,6 +12,7 @@ import {
   type ViewPreview,
   viewCopy,
   viewOf,
+  withView,
 } from "./view-preview";
 
 const lockup = vendorText("lockup-color.svg");
@@ -36,18 +35,15 @@ const lockup = vendorText("lockup-color.svg");
 // and a preview shows beside it with a way back.
 
 /** What the layer needs from the page: its cookies (read only to notice a
- * view changed in another tab, and to take the Launchpad's note), this tab's
- * own state, its address, the browser's ordinary navigations, the app's
- * answer to `get_app_context` on its own origin, and the moments the page
- * comes back into view. */
+ * view changed in another tab), its address, the browser's ordinary
+ * navigations, the app's answer to `get_app_context` on its own origin, and
+ * the moments the page comes back into view. */
 export type FrameIo = Readonly<{
   cookies(): string;
-  setCookie(value: string): void;
-  /** This tab's "no access" view, kept across its pages (sessionStorage). */
-  covered(): boolean;
-  setCovered(on: boolean): void;
   /** The page's address. */
   href(): string;
+  /** Replaces the address of this history entry, without a load. */
+  replaceHref(href: string): void;
   /** Goes to `href` in place of this entry, the browser's ordinary way: the
    * app's own guard of unsaved work ("leave the page?") applies, and when
    * the person stays, nothing happens. */
@@ -60,30 +56,13 @@ export type FrameIo = Readonly<{
   onReturn(back: () => void): void;
 }>;
 
-/** This tab's "no access" view (`FrameIo.covered`). */
-const COVERED_KEY = "lazurio-view-none";
-
 function pageIo(target: Document): FrameIo {
   const win = target.defaultView;
   return {
     cookies: () => target.cookie,
-    setCookie: (value) => {
-      target.cookie = value;
-    },
-    covered: () => {
-      try {
-        return win?.sessionStorage.getItem(COVERED_KEY) === "1";
-      } catch {
-        return false;
-      }
-    },
-    setCovered: (on) => {
-      try {
-        if (on) win?.sessionStorage.setItem(COVERED_KEY, "1");
-        else win?.sessionStorage.removeItem(COVERED_KEY);
-      } catch {}
-    },
     href: () => win?.location.href ?? "",
+    replaceHref: (href) =>
+      win?.history.replaceState(win.history.state, "", href),
     go: (href) => win?.location.replace(href),
     reload: () => win?.location.reload(),
     appContext: async () => {
@@ -110,6 +89,13 @@ function pageIo(target: Document): FrameIo {
   };
 }
 
+/** The page's address with the view's parameters replaced by `add`: the
+ * app's own query entries as written, the fragment kept. */
+function addressWith(href: string, add: readonly string[]): string {
+  const url = new URL(href);
+  return `${url.origin}${withView(`${url.pathname}${url.search}`, add)}${url.hash}`;
+}
+
 const element = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -131,6 +117,9 @@ export type ViewState = Readonly<{
   open: boolean;
   /** Null while the app has not answered. */
   support: PreviewSupport | null;
+  /** A page served as the Application User whose confirmation is on its
+   * way: no choice is marked as the view until it comes. */
+  pending?: boolean;
 }>;
 
 export type ViewActions = Readonly<{
@@ -218,7 +207,10 @@ function menu(
     const button = element("button");
     button.type = "button";
     button.setAttribute("role", "menuitemradio");
-    button.setAttribute("aria-checked", String(view.view === choice));
+    button.setAttribute(
+      "aria-checked",
+      String(view.pending !== true && view.view === choice),
+    );
     button.dataset.view = choice;
     const text = element("span", undefined, name);
     if (under !== undefined) text.append(element("small", undefined, under));
@@ -296,9 +288,13 @@ export function createFrameLayer(
   let drawn: string | undefined;
   let frame: VersionFrame | null = null;
   let copy: ViewCopy = viewCopy.cs;
-  // The view the Launchpad served this page with.
+  // The view the Launchpad served this page with, and the app's view the
+  // cookie last showed this page (another tab may change it).
   let served: "user" | "admin" = "admin";
-  let covered = io.covered();
+  let seen: "user" | "admin" = "admin";
+  // No access: this document's own, kept nowhere, so no other tab or page
+  // inherits it.
+  let covered = false;
   let open = false;
   let support: PreviewSupport | null = null;
   let asking = false;
@@ -312,14 +308,13 @@ export function createFrameLayer(
     if (covered) return "none";
     return served === "user" && support?.active === true ? "user" : "admin";
   };
-  const address = (view: "user" | "admin", unconfirmed: boolean) => {
-    const url = new URL(io.href());
-    url.searchParams.delete(VIEW_PARAM);
-    url.searchParams.delete(UNCONFIRMED_PARAM);
-    url.searchParams.set(VIEW_PARAM, view);
-    if (unconfirmed) url.searchParams.set(UNCONFIRMED_PARAM, "1");
-    return url.toString();
-  };
+  const cookieView = (): "user" | "admin" =>
+    viewOf(io.cookies()) === "user" ? "user" : "admin";
+  const address = (view: "user" | "admin", unconfirmed: boolean) =>
+    addressWith(io.href(), [
+      `${VIEW_PARAM}=${view}`,
+      ...(unconfirmed ? [`${UNCONFIRMED_PARAM}=1`] : []),
+    ]);
   const unsupported = () => {
     support = { supported: false, active: false };
     open = true;
@@ -366,18 +361,16 @@ export function createFrameLayer(
     },
     choose: (choice) => {
       open = false;
-      // No access is this tab's own: a card, with no cookie and no load.
+      // No access is this document's own: a card, with no cookie and no load.
       if (choice === "none") {
         covered = true;
-        io.setCovered(true);
         return render(true);
       }
-      if (covered) {
-        covered = false;
-        io.setCovered(false);
-      }
-      // The app's role changes only by a page the Launchpad serves anew.
-      if (choice !== served) io.go(address(choice, false));
+      covered = false;
+      // The app's role changes only by a page the Launchpad serves anew; also
+      // when another tab changed the cookie under this page.
+      if (choice !== served || choice !== cookieView())
+        io.go(address(choice, false));
       render(true);
     },
   };
@@ -386,7 +379,11 @@ export function createFrameLayer(
   // ordinary way; until it does, its label says what it shows.
   io.onReturn(() => {
     if (frame?.version == null) return;
-    const now = viewOf(io.cookies()) === "user" ? "user" : "admin";
+    // Only a change seen now for the first time, once, and only where it
+    // differs from what this page shows.
+    const now = cookieView();
+    if (now === seen) return;
+    seen = now;
     if (now !== served) io.reload();
   });
 
@@ -428,7 +425,17 @@ export function createFrameLayer(
       [frame.version, frame.environment].filter(Boolean).join(" · "),
     );
     root.replaceChildren(
-      ...frameNodes(frame, { view: shown(), open, support }, actions, copy),
+      ...frameNodes(
+        frame,
+        {
+          view: shown(),
+          open,
+          support,
+          pending: served === "user" && support === null,
+        },
+        actions,
+        copy,
+      ),
     );
     // While the "no access" card covers the page, the app under it takes no
     // focus and no input, as a person without a role never reaches it; the
@@ -456,19 +463,26 @@ export function createFrameLayer(
       next: VersionFrame | null,
       locale: "cs" | "en" = "cs",
       view: "user" | "admin" = "admin",
+      note = false,
     ): void {
       frame = next;
       copy = viewCopy[locale];
-      // On a Module's version only: the Launchpad's note, then the app's
-      // confirmation of a page served as the Application User.
-      if (frame?.version != null && !started) {
-        started = true;
-        served = view;
-        if (noteOf(io.cookies())) {
-          io.setCookie(NOTE_REMOVED);
+      if (frame?.version != null) {
+        // The Launchpad's note: the page went back from a view the app did
+        // not confirm; the menu says so and the address loses the note.
+        if (note && !started) {
           unsupported();
+          io.replaceHref(addressWith(io.href(), []));
         }
-        if (served === "user") ask();
+        // The view this page was served with, also when it comes late; a
+        // page served as the Application User asks the app to confirm it.
+        if (!started || view !== served) {
+          served = view;
+          seen = cookieView();
+          if (started || !note) support = null;
+          if (served === "user") ask();
+        }
+        started = true;
       }
       render();
     },

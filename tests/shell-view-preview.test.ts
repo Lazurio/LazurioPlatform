@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   APP_CONTEXT_PATH,
-  NOTE_REMOVED,
   noteOf,
   previewSupportOf,
   servedView,
@@ -10,6 +9,7 @@ import {
   viewCopy,
   viewOf,
   viewTurn,
+  withView,
 } from "../src/shell/view-preview";
 
 // The view preview of a Module version (Matěj, 2026-12-06: „Přepínač
@@ -70,38 +70,43 @@ describe("how the Launchpad answers a page asked for with a view", () => {
     });
   });
 
-  test("going back from a view the app did not confirm leaves a short note", () => {
+  test("going back from a view the app did not confirm keeps the note on the address it sends to", () => {
     expect(
       viewTurn("/a?lazurio-view=admin&lazurio-view-unconfirmed=1"),
     ).toEqual({
-      location: "/a",
-      cookies: [
-        "lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure",
-        "lazurio-view-note=unconfirmed; Path=/; Max-Age=60; SameSite=Lax; Secure",
-      ],
+      location: "/a?lazurio-view-unconfirmed=1",
+      cookies: ["lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure"],
     });
-    expect(noteOf("a=1; lazurio-view-note=unconfirmed")).toBe(true);
-    expect(noteOf("lazurio-view-note=x")).toBe(false);
-    expect(NOTE_REMOVED).toContain("Max-Age=0");
+    expect(noteOf("/a?lazurio-view-unconfirmed=1")).toBe(true);
+    expect(noteOf("/a?lazurio-view-unconfirmed=2")).toBe(false);
+    // The note alone is no view: the page is served, with the note.
+    expect(viewTurn("/a?lazurio-view-unconfirmed=1")).toBe(null);
   });
 
-  test("an unknown value, a repeated one or the note alone only cleans the address", () => {
+  test("the app's own query entries keep their exact form", () => {
+    expect(
+      viewTurn("/s?q=a%20b&flag&sig=x%2By%3D&lazurio-view=user&z=+")?.location,
+    ).toBe("/s?q=a%20b&flag&sig=x%2By%3D&z=+");
+    expect(
+      withView("/s?q=a%20b&lazurio-view=admin", ["lazurio-view=user"]),
+    ).toBe("/s?q=a%20b&lazurio-view=user");
+    expect(withView("/s", [])).toBe("/s");
+  });
+
+  test("a HEAD only cleans the address; an unknown or repeated value too", () => {
+    expect(viewTurn("/?lazurio-view=user", "HEAD")).toEqual({
+      location: "/",
+      cookies: [],
+    });
     for (const asked of [
       "/?lazurio-view=none",
       "/?lazurio-view=root",
       "/?lazurio-view=user&lazurio-view=admin",
-      "/?lazurio-view-unconfirmed=1",
       "/?lazurio-view=user&lazurio-view-unconfirmed=1",
-    ]) {
-      const turn = viewTurn(asked);
-      expect(turn?.location).toBe("/");
-      expect(
-        turn?.cookies.filter((cookie) =>
-          cookie.startsWith("lazurio-view-note"),
-        ),
-      ).toEqual([]);
-    }
+    ])
+      expect(viewTurn(asked)?.location).toBe("/");
     expect(viewTurn("/?lazurio-view=none")?.cookies).toEqual([]);
+    expect(viewTurn("/?lazurio-view=root")?.cookies).toEqual([]);
     expect(viewTurn("/plans?x=1")).toBe(null);
   });
 });

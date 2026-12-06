@@ -703,24 +703,36 @@ production Application enforces.
   it sets or removes the cookie and sends the browser to the same address
   without the parameter (303), so neither the address nor the history keeps
   it, and the address it sends to never carries it, so it never turns twice.
-  A browser that keeps no cookie gets the page as before.
+  The Launchpad answers it before it asks whether the Module is ready, so an
+  App that is away never leaves the parameter on the address; a `HEAD` only
+  cleans the address. A browser that keeps no cookie gets the page as before.
 - **The label shows what the page shows.** The Launchpad delivers each page
   with the view it served that page with (`<lazurio-buddy view>`, from the
   cookie the App got), and the label shows that, never the cookie. It shows
   the Application User only once the App confirms it through
-  `get_app_context` (`preview_supported`, `preview`); an App on an older kit,
-  or one that does not answer within 3 s, gets "Tato aplikace to zatím
-  neumí.", and a page served as the Application User that the App does not
-  confirm claims nothing and goes back the same way.
+  `get_app_context` (`preview_supported`, `preview`), and marks no choice
+  while that answer is on its way; an App on an older kit, or one that does
+  not answer within 3 s, gets "Tato aplikace to zatím neumí.", and a page
+  served as the Application User that the App does not confirm claims
+  nothing and goes back the same way, with `?lazurio-view-unconfirmed=1`,
+  which the Launchpad keeps on the page it serves (`<lazurio-buddy
+  note="unconfirmed">`) and the overlay removes from the address once the
+  menu says why.
+- **The App's address stays as it was written.** The Launchpad and the
+  overlay remove and add only their own parameters and keep every other
+  query entry byte for byte, and the fragment.
 - **The Application User holds for the whole App in this browser**, in every
   tab of it, because the cookie is the App's. A tab that comes back into view
-  (shown again, or from the back-forward cache) with another view loads
-  again, the same ordinary way; until it does, its label says what it was
+  (shown again, or from the back-forward cache) and finds the view changed
+  since it last looked loads again, the same ordinary way, once; when the
+  person stays, it does not ask again, and its label says what it was
   served with, while the App's later requests from that tab already carry the
-  new view. Binding the view to each tab would need an address of its own
-  for the preview.
-- **No access is the tab's own.** It draws the gateway's "no access" card
-  over the page, with the gateway's words, and changes no cookie: a person
+  new view; it is a view, and binding it to each tab would need an address of
+  its own for the preview. An App derives nothing lasting from a preview:
+  what it writes follows the real entry (`dataWriter`), never `preview`.
+- **No access is the page's own.** It draws the gateway's "no access" card
+  over the page, with the gateway's words, keeps nothing (no cookie, no
+  storage, so no other page or tab inherits it): a person
   without a role never reaches the App, so the App takes no part and every App
   has this view. The preview shows how the refusal looks; the refusal itself
   is the gateway's, and only the gateway decides it.

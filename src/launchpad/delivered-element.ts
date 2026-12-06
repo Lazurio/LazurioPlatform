@@ -81,6 +81,9 @@ export function deliverElement(
    * a Module version), which the frame's label shows; none outside
    * STAGING. */
   view: "user" | "admin" | null = null,
+  /** The page went back from a view the app did not confirm
+   * (`?lazurio-view-unconfirmed=1`), which the frame's menu says. */
+  note = false,
 ): Response {
   if (!isHtmlPage(response)) return response;
   let script = false;
@@ -92,7 +95,7 @@ export function deliverElement(
       script ? "" : `<script type="module" src="${shellScriptSrc}"></script>`,
       element
         ? ""
-        : `<lazurio-buddy version="${version}"${view === null ? "" : ` view="${view}"`}></lazurio-buddy>`,
+        : `<lazurio-buddy version="${version}"${view === null ? "" : ` view="${view}"`}${note ? ' note="unconfirmed"' : ""}></lazurio-buddy>`,
     ].join("");
   };
   const rewriter = new HTMLRewriter()
@@ -107,6 +110,8 @@ export function deliverElement(
         node.setAttribute("version", version);
         if (view === null) node.removeAttribute("view");
         else node.setAttribute("view", view);
+        if (note) node.setAttribute("note", "unconfirmed");
+        else node.removeAttribute("note");
       },
     })
     .on("body", {
