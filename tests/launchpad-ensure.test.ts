@@ -1125,7 +1125,7 @@ posixTest(
       expect(answer.status).toBe(200);
       const html = await answer.text();
       expect(html).toContain(
-        '<lazurio-buddy version="staging"></lazurio-buddy></body>',
+        '<lazurio-buddy version="staging" view="admin"></lazurio-buddy></body>',
       );
       const seen = JSON.parse(
         html.slice(html.indexOf("<pre>") + 5, html.indexOf("</pre>")),

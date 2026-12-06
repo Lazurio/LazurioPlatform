@@ -6,17 +6,24 @@
 // without access, for a moment. It is a view, never access control: the
 // person keeps the whole Environment, its source and its data.
 //
-// - "user": the overlay goes to the same address with `?lazurio-view=user`;
-//   the page that comes sets the cookie `lazurio-view=user` on the app's own
-//   origin and loads once more; `appAccess` of `@lazurio/module-kit`
-//   0.10.0 and later then answers as for an Application User with
-//   `preview: "user"`, and `dataWriter` still decides by the real entry.
-//   The overlay offers it only when the app says it reads the cookie
-//   (`get_app_context`: `preview_supported`), and turns it off again when the
-//   app does not confirm it (`preview: "user"`), so the label never claims a
-//   view the app does not show.
-// - "none": the overlay draws the gateway's "no access" card over the page;
-//   a person without a role never reaches the app, so the app takes no part.
+// - "user": the overlay goes to the same address with `?lazurio-view=user`,
+//   an ordinary navigation, so the app's own guard of unsaved work applies
+//   and a person who stays changes nothing. The Launchpad, which serves every
+//   STAGING page of a person with the whole Environment (module-page.ts),
+//   answers it before the app runs: it sets the cookie `lazurio-view=user` on
+//   the app's own origin and sends the browser to the same address without
+//   the parameter (303). It delivers each page with the view that page was
+//   served with (`<lazurio-buddy view>`), which the label shows; never the
+//   cookie. `appAccess` of `@lazurio/module-kit` 0.10.0 and later answers as
+//   for an Application User with `preview: "user"`, and `dataWriter` still
+//   decides by the real entry. The label shows the Application User only
+//   once the app confirms it (`get_app_context`); when it does not, the
+//   label claims nothing and the page goes back the same way.
+// - "none": the overlay draws the gateway's "no access" card over the page,
+//   for this tab alone; a person without a role never reaches the app, so
+//   the app takes no part and no cookie changes.
+// - The cookie is the app's, so the Application User holds for the whole app
+//   in this browser, in every tab of it.
 // - In production nothing is framed (`versionFrame`), so nothing is offered,
 //   and the module kit ignores the cookie there.
 // Pure: no DOM and no I/O.
@@ -41,28 +48,68 @@ export function viewOf(cookies: string): ViewPreview {
   return values[0] === "user" || values[0] === "none" ? values[0] : "admin";
 }
 
-/** The address parameter that carries a chosen view to the page that is to
- * show it (`?lazurio-view=user`): nothing is written before that page loads,
- * which then writes the cookie and removes the parameter. */
+/** The address parameter that carries a chosen view to the Launchpad
+ * (`?lazurio-view=user` or `admin`): nothing is written before the page that
+ * is to show it is asked for. */
 export const VIEW_PARAM = "lazurio-view";
-/** Beside it, `?lazurio-view-unconfirmed=1`: the page went back from a view
- * the app did not confirm, and its menu says so. */
+/** Beside it, `?lazurio-view-unconfirmed=1`: the page goes back from a view
+ * the app did not confirm, and the page that comes says so. */
 export const UNCONFIRMED_PARAM = "lazurio-view-unconfirmed";
+/** The short cookie by which the Launchpad tells that page so (60 s); the
+ * overlay reads it once and removes it. */
+export const VIEW_NOTE_COOKIE = "lazurio-view-note";
 
-/** Whether going from one view to another changes the role the app answers
- * with: the Application User is one role, the person's own view and "no
- * access" (a card over the page) the other. */
-export function changesRole(from: ViewPreview, to: ViewPreview): boolean {
-  return (from === "user") !== (to === "user");
-}
-
-/** The `document.cookie` assignment that keeps `view`: a session cookie of
- * this origin alone (no Domain), or its removal for the person's own view. */
-export function viewCookie(view: ViewPreview): string {
+/** The `Set-Cookie` value that keeps the Application User, or removes the
+ * view for the person's own: a session cookie of the app's origin alone. */
+export function viewCookie(view: "user" | "admin"): string {
   return view === "admin"
     ? `${VIEW_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; Secure`
     : `${VIEW_COOKIE}=${view}; Path=/; SameSite=Lax; Secure`;
 }
+
+/** The view a page was served with: the Application User only when its
+ * request carried `lazurio-view=user` exactly once. */
+export function servedView(cookieHeader: string | null): "user" | "admin" {
+  return viewOf(cookieHeader ?? "") === "user" ? "user" : "admin";
+}
+
+/** How the Launchpad answers a page asked for with a view: where it sends
+ * the browser (the same path and query without the view's parameters) and
+ * which cookies it sets; null when the address carries none. An unknown
+ * value only cleans the address. */
+export function viewTurn(
+  pathAndQuery: string,
+): Readonly<{ location: string; cookies: readonly string[] }> | null {
+  const url = new URL(pathAndQuery, "http://page.invalid");
+  const asked = url.searchParams.getAll(VIEW_PARAM);
+  const unconfirmed = url.searchParams.getAll(UNCONFIRMED_PARAM);
+  if (asked.length === 0 && unconfirmed.length === 0) return null;
+  url.searchParams.delete(VIEW_PARAM);
+  url.searchParams.delete(UNCONFIRMED_PARAM);
+  const view =
+    asked.length === 1 && (asked[0] === "user" || asked[0] === "admin")
+      ? asked[0]
+      : null;
+  const cookies: string[] = [];
+  if (view !== null) cookies.push(viewCookie(view));
+  if (unconfirmed.length === 1 && unconfirmed[0] === "1" && view === "admin")
+    cookies.push(
+      `${VIEW_NOTE_COOKIE}=unconfirmed; Path=/; Max-Age=60; SameSite=Lax; Secure`,
+    );
+  return Object.freeze({
+    location: `${url.pathname}${url.search}`,
+    cookies: Object.freeze(cookies),
+  });
+}
+
+/** Whether the page's cookies carry the note of an unconfirmed view. */
+export function noteOf(cookies: string): boolean {
+  return cookies
+    .split(";")
+    .some((pair) => pair.trim() === `${VIEW_NOTE_COOKIE}=unconfirmed`);
+}
+/** The `document.cookie` assignment that removes the note. */
+export const NOTE_REMOVED = `${VIEW_NOTE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; Secure`;
 
 /** What the app said about the preview: whether it reads the cookie, and
  * whether this request was answered as the preview. */
