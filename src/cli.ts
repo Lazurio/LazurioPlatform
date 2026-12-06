@@ -104,6 +104,11 @@ import {
 } from "./modules/service-manager-process";
 import { createSessionRunner } from "./modules/session-runner";
 import {
+  ModuleStagingDataUsageError,
+  moduleStagingDataHelp,
+  runModuleStagingDataCommand,
+} from "./modules/staging-data-cli";
+import {
   applicationCoordinationLockFile,
   createSystemdUserRunner,
 } from "./modules/systemd-user-runner";
@@ -582,6 +587,22 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  // STAGING over the Environment's own branch of a module's data, by its
+  // explicit step.
+  if (args[0] === "module" && args[1] === "staging-data") {
+    try {
+      const { code, text } = await runModuleStagingDataCommand(
+        args,
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof ModuleStagingDataUsageError)) throw error;
+      console.error(`${error.message}\n${moduleStagingDataHelp}`);
+      return 2;
+    }
+  }
   // Whether a Module is ready as an Application (decision 0249, #423).
   if (args[0] === "module" && args[1] === "readiness") {
     try {
@@ -817,6 +838,7 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     console.log(checkHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
+    console.log(moduleStagingDataHelp);
     console.log(moduleReadinessHelp);
     console.log(updateHelp);
     console.log(recoverHelp);

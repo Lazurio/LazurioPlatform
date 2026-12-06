@@ -82,6 +82,7 @@ import {
   type DataMountHost,
   moduleDataMounts,
   provideDataMounts,
+  stagingDataRepository,
 } from "./data-mounts";
 import { readPinnedBun } from "./install-authority";
 import { createApplicationLifecycle } from "./lifecycle";
@@ -101,6 +102,18 @@ import {
 } from "./service-manager-process";
 import { createSessionRunner } from "./session-runner";
 import { declaredSiblings, RequiredSlotRefused } from "./sibling-origins";
+import {
+  environmentBranch,
+  prepareStagingData,
+  resetStagingData,
+  type StagingDataHost,
+  type StagingDataRefusal,
+  type StagingDataStatus,
+  type StagingRunning,
+  stagingDataDirectory,
+  stagingDataStatus,
+  stagingGit,
+} from "./staging-data";
 import {
   clearStopRecord,
   readStopRecord,
@@ -149,7 +162,7 @@ export const moduleVerbs: readonly ModuleVerb[] = [
 
 /** Every operation of this core: the CLI's verbs and the gateway's `ensure`
  * (launchpad-parity B5), which only the hosted Launchpad serves. */
-export type ModuleOperation = ModuleVerb | "ensure";
+export type ModuleOperation = ModuleVerb | "ensure" | "staging-data";
 
 /** Where the module operations run: the environment of the operator's account.
  * Trusted composition, never request input. */
@@ -239,6 +252,9 @@ export function processModuleHost(
     env: { XDG_DATA_HOME: tools.xdg?.XDG_DATA_HOME },
     homedir: tools.home,
   });
+  // The modules prepared for STAGING over the Environment's own branch of
+  // their data (`lazurio module staging-data`), in the account's state.
+  const stagingDirectory = stagingDataDirectory(home, env);
   return Object.freeze({
     platform,
     home,
@@ -275,6 +291,16 @@ export function processModuleHost(
           dataMounts: Object.freeze({
             ...processGitHubHost({ env, platform, tools }),
             lockDirectory: contentLockDirectory(base),
+            ...(stagingDirectory === null
+              ? {}
+              : {
+                  staging: Object.freeze({
+                    directory: stagingDirectory,
+                    git: stagingGit(() =>
+                      resolveOnPath("git", tools.path, platform),
+                    ),
+                  }),
+                }),
           }),
         }),
     // The account's build cache and its git (decision F58).
@@ -339,6 +365,10 @@ export type ModuleBlocked = Readonly<{
   /** `build-failed` and the other refusals of a built app's build
    * (decision F58): its builds, with the failure and its log. */
   build?: ModuleBuild;
+  /** `staging-data-unverified`: which check of the module's STAGING data
+   * failed (`checkout-path`, `origin`, `branch`, `configuration`,
+   * `record-unreadable`). */
+  detail?: string;
 }>;
 
 /** A built app's builds (decision F58: a static app, or an app with its own
@@ -466,6 +496,23 @@ export type ModuleLogs = Readonly<{
 }>;
 
 export type ModuleResult = ModuleAnswer | ModuleLogs | ModuleBlocked;
+
+/** `lazurio module staging-data <action>`. */
+export type StagingDataAction = "prepare" | "status" | "reset";
+export const stagingDataActions: readonly StagingDataAction[] = [
+  "prepare",
+  "status",
+  "reset",
+];
+/** Its answer: the module's STAGING data, or why the step was refused. */
+export type StagingDataAnswer =
+  | ModuleBlocked
+  | (Readonly<{
+      operation: "staging-data";
+      organization: string;
+      module: string;
+    }> &
+      (StagingDataStatus | StagingDataRefusal));
 
 /** The result of an operation that completed as asked. */
 export const moduleSucceeded = (result: ModuleResult) =>
@@ -731,7 +778,11 @@ export function createModuleOperations(input: {
     // A required slot that is not there (root decision 0176 point 4), by
     // its Organization-relative slot.
     if (error instanceof RequiredSlotRefused)
-      return blocked(operation, error.reason, { ...where, file: error.slot });
+      return blocked(operation, error.reason, {
+        ...where,
+        file: error.slot,
+        ...(error.detail === undefined ? {} : { detail: error.detail }),
+      });
     // A declared runtime secret without a value (decision F46), by its
     // names and reasons only.
     if (error instanceof RuntimeSecretUnavailable)
@@ -757,7 +808,7 @@ export function createModuleOperations(input: {
   // `<Org>/<module>` through the catalog's one selection rule, then the app:
   // `--app` when named, otherwise the module's declared default.
   async function resolve(
-    operation: ModuleVerb,
+    operation: ModuleVerb | "staging-data",
     name: string,
     options: ModuleOptions,
   ): Promise<Target | ModuleBlocked> {
@@ -1079,6 +1130,18 @@ export function createModuleOperations(input: {
                   moduleDirectory,
                   target.personalspace,
                 ),
+            }),
+        ...(host.dataMounts?.staging === undefined
+          ? {}
+          : {
+              stagingData: (moduleDirectory: string) =>
+                stagingDataRepository({
+                  folder,
+                  organizationDirectory,
+                  moduleDirectory,
+                  staging: host.dataMounts?.staging as StagingDataHost,
+                  personalspace: target.personalspace,
+                }),
             }),
         ...(kind === "systemd-user"
           ? {
@@ -1787,6 +1850,54 @@ export function createModuleOperations(input: {
   }
 
   // Resolution and the owner's rules shared by every verb.
+  // Which apps of the target's module the service manager runs now; not
+  // known for apps of a Launchpad session, which only it sees.
+  async function runningAppsOf(target: Target): Promise<StagingRunning> {
+    const kind = await host.runnerKind();
+    let apps: string[];
+    try {
+      const catalog = await readCatalog(folder, false);
+      const organization = catalog.organizations.find(
+        (entry) => entry.organization === target.organization,
+      );
+      apps =
+        organization?.modules
+          .find((entry) => entry.module === target.module)
+          ?.apps.map((app) => app.package) ?? [];
+    } catch {
+      return Object.freeze({ kind: "unknown" as const, apps: [] });
+    }
+    if (kind === "session")
+      return Object.freeze({ kind: "unknown" as const, apps });
+    try {
+      const runner = host.createRunner(kind, target.organizationDirectory);
+      const listed = await runner.list();
+      if (listed.kind !== "listed")
+        return Object.freeze({ kind: "unknown" as const, apps });
+      const running = new Set(
+        listed.applications
+          .filter((application) => application.state === "running")
+          .map((application) => application.id),
+      );
+      const held = apps.filter((app) =>
+        running.has(
+          runner.identify({
+            company: target.company,
+            module: target.module,
+            package: app,
+          }),
+        ),
+      );
+      return Object.freeze(
+        held.length === 0
+          ? { kind: "stopped" as const }
+          : { kind: "running" as const, apps: held },
+      );
+    } catch {
+      return Object.freeze({ kind: "unknown" as const, apps });
+    }
+  }
+
   async function prepare(
     operation: ModuleVerb,
     name: string,
@@ -2117,6 +2228,9 @@ export function createModuleOperations(input: {
             app: target.app,
             ...("file" in prepared && typeof prepared.file === "string"
               ? { file: prepared.file }
+              : {}),
+            ...("detail" in prepared && typeof prepared.detail === "string"
+              ? { detail: prepared.detail }
               : {}),
           },
         );
@@ -2841,6 +2955,108 @@ export function createModuleOperations(input: {
       } catch {
         return false;
       }
+    },
+    /** `lazurio module staging-data prepare|status|reset`: STAGING over the
+     * Environment's own branch of the module's data, switched on by this
+     * explicit step for this module in this Environment
+     * (`staging-data.ts`). */
+    async stagingData(
+      action: StagingDataAction,
+      name: string,
+      options: Readonly<{ app?: string; discardDrafts?: boolean }> = {},
+    ): Promise<StagingDataAnswer> {
+      if (closing) return blocked("staging-data", "closing");
+      if (host.home === undefined)
+        return blocked("staging-data", "home-unknown");
+      const staging = host.dataMounts?.staging;
+      if (staging === undefined)
+        return blocked("staging-data", "staging-data-unavailable");
+      const target = await resolve(
+        "staging-data",
+        name,
+        options.app === undefined ? {} : { app: options.app },
+      );
+      if ("kind" in target) return target;
+      const where = {
+        operation: "staging-data" as const,
+        organization: target.organization,
+        module: target.module,
+      };
+      // Only an Organization's module: a Personalspace's data custody (root
+      // decision 0091) is not decided for a local copy.
+      if (target.personalspace)
+        return Object.freeze({
+          kind: "blocked" as const,
+          reason: "staging-data-personalspace",
+          ...where,
+        });
+      let mounts: Awaited<ReturnType<typeof moduleDataMounts>>;
+      try {
+        mounts = await moduleDataMounts(
+          target.organizationDirectory,
+          target.moduleDirectory,
+        );
+      } catch {
+        return blocked("staging-data", "organization-manifest-unreadable", {
+          organization: target.organization,
+          module: target.module,
+        });
+      }
+      const declared = mounts.filter((mount) => mount !== null);
+      const answer = (
+        result: StagingDataStatus | StagingDataRefusal,
+      ): StagingDataAnswer => Object.freeze({ ...result, ...where });
+      if (declared.length === 0)
+        return answer({ kind: "blocked", reason: "staging-data-no-mount" });
+      if (declared.length > 1)
+        return answer({ kind: "blocked", reason: "staging-data-ambiguous" });
+      const mount = declared[0] as NonNullable<(typeof declared)[number]>;
+      const common = {
+        folder,
+        organizationDirectory: target.organizationDirectory,
+        mount,
+        host: staging,
+      };
+      if (action === "status") return answer(await stagingDataStatus(common));
+      // Neither step changes `db/` beneath a running app of the module.
+      const running = () => runningAppsOf(target);
+      if (action === "reset")
+        return answer(
+          await resetStagingData({
+            ...common,
+            discardDrafts: options.discardDrafts === true,
+            running,
+          }),
+        );
+      const now = await running();
+      if (now.kind !== "stopped")
+        return answer({
+          kind: "blocked",
+          reason:
+            now.kind === "running"
+              ? "staging-data-running"
+              : "staging-data-running-unknown",
+          slot: mount.path,
+          apps: now.apps,
+        });
+      let machine: string | null = null;
+      try {
+        machine = (await readFolderKind(folder)).machine?.name ?? null;
+      } catch {
+        return answer({
+          kind: "blocked",
+          reason: "staging-data-environment-unnamed",
+          slot: mount.path,
+        });
+      }
+      const branch = environmentBranch(machine);
+      if (branch === null)
+        return answer({
+          kind: "blocked",
+          reason: "staging-data-environment-unnamed",
+          slot: mount.path,
+        });
+      return answer(await prepareStagingData({ ...common, branch }));
     },
     /** The owner's view: state, health, the service identity and the link. */
     async status(

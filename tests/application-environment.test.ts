@@ -18,6 +18,8 @@ import {
 } from "../src/modules/module-operations";
 import { readModuleApplication } from "../src/modules/read-application";
 import { createSessionRunner } from "../src/modules/session-runner";
+import { stagingGit } from "../src/modules/staging-data";
+import { runModuleStagingDataCommand } from "../src/modules/staging-data-cli";
 import { runTool } from "../src/tools/status";
 import type { CliContext } from "../src/update/cli";
 import { writeOrganization } from "./fixtures/catalog-folder";
@@ -37,6 +39,7 @@ import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
 } from "./fixtures/owned-files";
+import { runChild } from "./fixtures/run-child";
 
 // The environment of a started application (decision F26): the names and
 // values the replaced Launchpad gave a declared runtime, so that a module
@@ -1207,6 +1210,168 @@ posixTest(
       expect(await run(readable, "stop", "example-org/orders")).toMatchObject({
         outcome: "group-stopped",
       });
+    } finally {
+      await world.close();
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+posixTest(
+  "STAGING over the Environment's own data branch: only after its explicit step, every start checks db/ and only a verified one gives the app LAZURIO_RUNTIME_DATA_REPOSITORY",
+  async () => {
+    const parent = await realpath(await mkdtemp(join(root, "staging-data-")));
+    const { folder, home } = await fixtureFolder(parent, "hosted");
+    const world = await createWorld();
+    try {
+      const organization = await writeOrganization(folder, "example-org", {
+        slug: "example-org",
+        state: "current",
+        modules: [{ id: "orders" }],
+        slots: [
+          {
+            path: "workspace/orders/db",
+            slug: "orders-data",
+            materialization: "repository_db_mount",
+            git: {
+              url: "git@github.com:example-org/orders-data.git",
+              branch: "v3",
+            },
+          },
+        ],
+      });
+      const module = join(organization, "workspace", "orders");
+      await runnableModule(module, home);
+      const port = await moveLease(module, await freePort());
+      await remoteRepository(
+        world,
+        "example-org/orders-data",
+        (directory) =>
+          writeFile(
+            join(directory, "repository-db.yaml"),
+            "schema_version: repository-db.config.v1\napp: orders\ndata_repo:\n  remote: git@github.com:example-org/orders-data.git\n  branch: v3\n",
+          ),
+        "v3",
+      );
+      const manager = createFakeServiceManager({
+        runtimeDirectory: join(parent, "runtime"),
+      });
+      await mkdir(manager.runtimeDirectory);
+      const staging = join(home, ".local", "state", "lazurio", "staging-data");
+      const host: ModuleHost = {
+        ...linuxHost(manager, home, port, binary),
+        dataMounts: {
+          github: stubGitHub(world, {
+            repositories: { "example-org/orders-data": {} },
+          }).github,
+          git: processContentGit({
+            path: Bun.env.PATH,
+            home: world.home,
+            platform: process.platform,
+            run: runTool,
+            env: world.gitEnv,
+          }),
+          lockDirectory: world.lockDirectory,
+          staging: {
+            directory: staging,
+            git: stagingGit(async () => "/usr/bin/git"),
+          },
+        },
+      };
+      const run = async (...args: string[]) =>
+        (
+          await runModuleCommand(
+            ["module", ...args, "--folder", folder, "--json"],
+            cliContext(home),
+            host,
+          )
+        ).result;
+      const stagingData = async (...args: string[]) =>
+        await runModuleStagingDataCommand(
+          ["module", "staging-data", ...args, "--folder", folder],
+          cliContext(home),
+          host,
+        );
+      // Nobody took the step: the module starts exactly as before.
+      expect(await run("start", "example-org/orders")).toMatchObject({
+        outcome: "started",
+      });
+      expect(
+        unitRequest(manager).environment.LAZURIO_RUNTIME_DATA_REPOSITORY,
+      ).toBeUndefined();
+      expect(
+        (await stagingData("status", "example-org/orders", "--json")).result,
+      ).toMatchObject({ kind: "staging-data", enabled: false });
+      // The step is refused while the app runs, and taken once it stopped.
+      expect(
+        (await stagingData("prepare", "example-org/orders", "--json")).result,
+      ).toMatchObject({ kind: "blocked", reason: "staging-data-running" });
+      await run("stop", "example-org/orders");
+      const branch = `env/${organizationWithEntry(20000, machineHost).name}`;
+      const copy = join(staging, "example-org", "orders.git");
+      const prepared = await stagingData(
+        "prepare",
+        "example-org/orders",
+        "--json",
+      );
+      expect(prepared.code).toBe(0);
+      expect(prepared.result).toMatchObject({
+        kind: "staging-data",
+        operation: "staging-data",
+        organization: "example-org",
+        module: "orders",
+        outcome: "prepared",
+        enabled: true,
+        branch,
+        copy,
+        verification: { verified: true },
+      });
+      // A verified start: the app is told its Environment's branch.
+      expect(await run("start", "example-org/orders")).toMatchObject({
+        outcome: "started",
+      });
+      expect(
+        JSON.parse(
+          unitRequest(manager).environment
+            .LAZURIO_RUNTIME_DATA_REPOSITORY as string,
+        ),
+      ).toEqual({ remote: copy, branch });
+      await run("stop", "example-org/orders");
+      // db/ pointed back at production by hand: refused, nothing changed.
+      const db = join(module, "db");
+      await runChild([
+        "git",
+        "-C",
+        db,
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:example-org/orders-data.git",
+      ]);
+      const units = manager.commands("systemd-run").length;
+      expect(await run("start", "example-org/orders")).toEqual({
+        kind: "blocked",
+        operation: "start",
+        reason: "staging-data-unverified",
+        organization: "example-org",
+        module: "orders",
+        app: "app/package.json",
+        file: "workspace/orders/db",
+        detail: "origin",
+      });
+      expect(manager.commands("systemd-run")).toHaveLength(units);
+      expect(
+        (
+          await runModuleCommand(
+            ["module", "start", "example-org/orders", "--folder", folder],
+            cliContext(home),
+            host,
+          )
+        ).text,
+      ).toContain("staging-data-unverified (workspace/orders/db: origin)");
+      const status = await stagingData("status", "example-org/orders");
+      expect(status.text).toContain("check       failed (origin)");
     } finally {
       await world.close();
       await rm(parent, { recursive: true, force: true });

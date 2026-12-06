@@ -458,9 +458,16 @@ export function createApplicationLifecycle(adapters: {
             const refused: Readonly<{
               reason: PreparationReason | RequiredSlotReason;
               file: string;
+              detail?: string;
             }> | null =
               error instanceof RequiredSlotRefused
-                ? { reason: error.reason, file: error.slot }
+                ? {
+                    reason: error.reason,
+                    file: error.slot,
+                    ...(error.detail === undefined
+                      ? {}
+                      : { detail: error.detail }),
+                  }
                 : preparationRefusal(error, directory);
             return Object.freeze({
               kind: "preparation-preflight-failed" as const,

@@ -1415,6 +1415,51 @@ missing role through the real gateway.
   `get_app_context` says `environment`. Neither is an Integration and neither
   is ever connected as one.
 
+**STAGING over the Environment's own data branch, by an explicit step**
+(built for `app/v3` with repository-db; decided on 2026-12-06:
+the branch lives only in the Environment where it was made, colleagues
+never see it, it ends with the Environment, it starts from a copy of the
+production data, and nothing leads from it to production but a change made
+by hand through the Application on an explicit instruction). Nothing
+switches a Module to it by itself: no signal, no field of the Organization
+manifest and no question to the application host. One explicit step for one
+Module in one Environment does:
+
+```text
+lazurio module staging-data prepare <Organization>/<module>
+lazurio module staging-data status  <Organization>/<module>
+lazurio module staging-data reset   <Organization>/<module> [--discard-drafts]
+```
+
+- `prepare` works only on a Module of an Organization whose manifest declares
+  one data mount below it (`repository_db_mount`, `workspace/<module>/db`),
+  while none of its apps runs. It refuses a `db/` with uncommitted changes or
+  commits not on its production branch and names both counts. Otherwise it
+  copies the production branch, as `db/` last fetched it, into a local bare
+  repository in the account's state
+  (`~/.local/state/lazurio/staging-data/<Organization directory>/<module>.git`),
+  creates there the branch `env/<Environment>` whose one commit points
+  `repository-db.yaml`'s `data_repo` at that copy and branch, tags it
+  `start/env-<Environment>` as the start state, records the step beside the
+  copy and only then switches `db/` to it (`origin` is the copy). Nothing is
+  deleted or moved; the production branch of `db/` stays as it was.
+- At every start of that Module the Platform checks four things: `db/`'s real
+  path, `origin` exactly the copy, the `env/…` branch checked out, and
+  `repository-db.yaml` at `HEAD` naming the same copy and branch. A verified
+  `db/` starts without being cloned or looked up on GitHub, and only then
+  the app gets `LAZURIO_RUNTIME_DATA_REPOSITORY`
+  (`{"remote":"<copy>","branch":"env/<Environment>"}`), which `dataRepository`
+  of `@lazurio/module-kit` 0.11.0 reads. A failed check refuses the start
+  (`staging-data-unverified`, with the check) and changes nothing: never a
+  fallback to the production target, never a move of work in progress.
+- `status` shows whether it is on, the branch, the start commit and the date
+  of the start data, work not yet published and the check. `reset`, only
+  while no app of the Module runs, returns the branch to its start tag; work
+  not yet published refuses it unless `--discard-drafts` says to throw it
+  away.
+- A Module nobody prepared runs exactly as before. Switching a prepared
+  Module back to the production target is not built yet.
+
 ### Connecting the App in a colleague's Environment
 
 **One connection per Organization** (decision 0249, addendum of 2026-11-22; not
