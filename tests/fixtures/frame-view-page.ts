@@ -1,5 +1,7 @@
 // A page for tests/shell-frame-view-browser.test.ts: the version frame's
-// layer with the page's real cookies, address and loads. Its address says
+// layer with the page's real cookies, address and loads, served as the
+// Launchpad serves a STAGING page (its `<lazurio-buddy view>` says the view
+// the page was served with). Its address says
 // what it is: `version=DEV` or `version=none` (a page that is no Module's
 // app), `lang=en`, `answer=<ms>` (how long the app's answer may take), and
 // `guard` (the app guards unsaved work from its first moment). The test
@@ -22,6 +24,9 @@ layer.draw(
     environment: version === "none" ? "Týmové Prostředí" : null,
   },
   query.get("lang") === "en" ? "en" : "cs",
+  document.querySelector("lazurio-buddy")?.getAttribute("view") === "user"
+    ? "user"
+    : "admin",
 );
 const dirty = () =>
   addEventListener("beforeunload", (event) => {
@@ -58,6 +63,9 @@ Object.assign(window, {
         href: location.href,
         history: history.length,
         cookie: document.cookie,
+        served:
+          document.querySelector("lazurio-buddy")?.getAttribute("view") ?? null,
+        covered: sessionStorage.getItem("lazurio-view-none"),
         version: text(".version"),
         button: shadow?.querySelector(".version button") != null,
         preview: text(".preview span"),

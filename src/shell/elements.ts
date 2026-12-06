@@ -1382,7 +1382,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   // (`launcherOnPage`, F60's addendum of 2026-10-25). `version`: "staging"
   // or "dev" on a Module's app, whose frame this element draws with Buddy
   // (decision 0249's addendum of 2026-11-22, frame-element.ts).
-  static observedAttributes = ["lang", "hidden", "version"];
+  // `view`: the view the Launchpad served a STAGING page with (the view
+  // preview, view-preview.ts), which the frame's label shows.
+  static observedAttributes = ["lang", "hidden", "version", "view"];
   private unframe: (() => void) | null = null;
   private bubble: BuddyBubble | null = null;
   private view: BuddyBubbleView | null = null;
@@ -1482,6 +1484,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         state.documentMissing(),
       ),
       locale,
+      this.getAttribute("view") === "user" ? "user" : "admin",
     );
   }
 

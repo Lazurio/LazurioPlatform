@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   APP_CONTEXT_PATH,
+  NOTE_REMOVED,
+  noteOf,
   previewSupportOf,
+  servedView,
   VIEW_COOKIE,
   viewCookie,
   viewCopy,
   viewOf,
+  viewTurn,
 } from "../src/shell/view-preview";
 
 // The view preview of a Module version (Matěj, 2026-12-06: „Přepínač
@@ -32,16 +36,73 @@ describe("the view a page's cookies ask for", () => {
     expect(viewCookie("user")).toBe(
       "lazurio-view=user; Path=/; SameSite=Lax; Secure",
     );
-    expect(viewCookie("none")).toBe(
-      "lazurio-view=none; Path=/; SameSite=Lax; Secure",
-    );
     expect(viewCookie("admin")).toBe(
       "lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure",
     );
-    for (const view of ["user", "none", "admin"] as const) {
+    for (const view of ["user", "admin"] as const) {
       expect(viewCookie(view)).not.toContain("Domain");
       expect(viewCookie(view)).not.toContain("Expires");
     }
+  });
+
+  test("a page is served as the Application User only with the cookie exactly once", () => {
+    expect(servedView("a=1; lazurio-view=user")).toBe("user");
+    for (const header of [
+      null,
+      "",
+      "lazurio-view=none",
+      "lazurio-view=user; lazurio-view=user",
+      "x-lazurio-view=user",
+    ])
+      expect(servedView(header)).toBe("admin");
+  });
+});
+
+describe("how the Launchpad answers a page asked for with a view", () => {
+  test("the cookie, and the same address without the view's parameters", () => {
+    expect(viewTurn("/plans?x=1&lazurio-view=user&y=2")).toEqual({
+      location: "/plans?x=1&y=2",
+      cookies: ["lazurio-view=user; Path=/; SameSite=Lax; Secure"],
+    });
+    expect(viewTurn("/?lazurio-view=admin")).toEqual({
+      location: "/",
+      cookies: ["lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure"],
+    });
+  });
+
+  test("going back from a view the app did not confirm leaves a short note", () => {
+    expect(
+      viewTurn("/a?lazurio-view=admin&lazurio-view-unconfirmed=1"),
+    ).toEqual({
+      location: "/a",
+      cookies: [
+        "lazurio-view=; Path=/; Max-Age=0; SameSite=Lax; Secure",
+        "lazurio-view-note=unconfirmed; Path=/; Max-Age=60; SameSite=Lax; Secure",
+      ],
+    });
+    expect(noteOf("a=1; lazurio-view-note=unconfirmed")).toBe(true);
+    expect(noteOf("lazurio-view-note=x")).toBe(false);
+    expect(NOTE_REMOVED).toContain("Max-Age=0");
+  });
+
+  test("an unknown value, a repeated one or the note alone only cleans the address", () => {
+    for (const asked of [
+      "/?lazurio-view=none",
+      "/?lazurio-view=root",
+      "/?lazurio-view=user&lazurio-view=admin",
+      "/?lazurio-view-unconfirmed=1",
+      "/?lazurio-view=user&lazurio-view-unconfirmed=1",
+    ]) {
+      const turn = viewTurn(asked);
+      expect(turn?.location).toBe("/");
+      expect(
+        turn?.cookies.filter((cookie) =>
+          cookie.startsWith("lazurio-view-note"),
+        ),
+      ).toEqual([]);
+    }
+    expect(viewTurn("/?lazurio-view=none")?.cookies).toEqual([]);
+    expect(viewTurn("/plans?x=1")).toBe(null);
   });
 });
 

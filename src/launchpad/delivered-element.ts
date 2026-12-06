@@ -77,6 +77,10 @@ export function deliverElement(
   /** The page's own origin, where an absolute reference to its shell is
    * its own; null when not known. */
   origin: string | null = null,
+  /** The view the page was served with (`servedView`, the view preview of
+   * a Module version), which the frame's label shows; none outside
+   * STAGING. */
+  view: "user" | "admin" | null = null,
 ): Response {
   if (!isHtmlPage(response)) return response;
   let script = false;
@@ -86,7 +90,9 @@ export function deliverElement(
     added = true;
     return [
       script ? "" : `<script type="module" src="${shellScriptSrc}"></script>`,
-      element ? "" : `<lazurio-buddy version="${version}"></lazurio-buddy>`,
+      element
+        ? ""
+        : `<lazurio-buddy version="${version}"${view === null ? "" : ` view="${view}"`}></lazurio-buddy>`,
     ].join("");
   };
   const rewriter = new HTMLRewriter()
@@ -99,6 +105,8 @@ export function deliverElement(
       element(node) {
         element = true;
         node.setAttribute("version", version);
+        if (view === null) node.removeAttribute("view");
+        else node.setAttribute("view", view);
       },
     })
     .on("body", {

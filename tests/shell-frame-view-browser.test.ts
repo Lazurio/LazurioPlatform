@@ -4,6 +4,8 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { deliverElement } from "../src/launchpad/delivered-element";
+import { servedView, viewTurn } from "../src/shell/view-preview";
 
 // The view preview in the version frame's label, in a real browser (Matěj,
 // 2026-12-06: „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A,
@@ -78,9 +80,23 @@ async function served(pages: Page[]) {
       // Only the pages count, not the browser's own asks (favicon).
       if (url.pathname !== "/") return new Response("", { status: 404 });
       pages.push({ href: url.search, cookie });
-      return new Response(
-        '<!doctype html><title>page</title><body><p>app</p><script src="/page.js"></script>',
-        { headers: { "content-type": "text/html; charset=utf-8" } },
+      // As the Launchpad serves a STAGING page (module-page.ts): a page asked
+      // for with a view is turned before the app runs, any other delivered
+      // with the view it was served with.
+      const turn = viewTurn(`${url.pathname}${url.search}`);
+      if (turn !== null) {
+        const headers = new Headers({ location: turn.location });
+        for (const set of turn.cookies) headers.append("set-cookie", set);
+        return new Response(null, { status: 303, headers });
+      }
+      return deliverElement(
+        new Response(
+          '<!doctype html><title>page</title><body><p>app</p><script type="module" src="/page.js"></script></body>',
+          { headers: { "content-type": "text/html; charset=utf-8" } },
+        ),
+        "staging",
+        url.origin,
+        servedView(cookie),
       );
     },
   });
@@ -180,6 +196,8 @@ type Read = {
   href: string;
   history: number;
   cookie: string;
+  served: string | null;
+  covered: string | null;
   version: string | null;
   button: boolean;
   preview: string | null;
@@ -320,14 +338,16 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(pages).toEqual([]);
       expect(page.card).toBe("K této aplikaci nemáte přístup");
       expect(page.preview).toBe("Náhled: bez přístupu");
-      expect(page.cookie).toBe("lazurio-view=none");
+      // This tab's own: no cookie, so no other tab and not the app.
+      expect(page.cookie).toBe("");
+      expect(page.covered).toBe("1");
       expect(page.bodyInert).toBe(true);
       expect(page.focusedClass).toBe("card-button");
       await run(`frameTest.click(".preview .x")`);
       await Bun.sleep(200);
       page = await read();
       expect(page.card).toBe(null);
-      expect(page.cookie).toBe("");
+      expect(page.covered).toBe(null);
       expect(page.bodyInert).toBe(false);
 
       // Unsaved work, and the person stays: nothing is written, now or when
@@ -452,24 +472,19 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       );
       await setCookie("test-app=new");
 
-      // A browser that keeps no cookie: no load again, no loop, and the
-      // person's own view.
-      await browser.send("Emulation.setDocumentCookieDisabled", {
-        disabled: true,
-      });
+      // A link that carries a view: one turn and the clean address, never a
+      // second one (the address it goes to carries no view).
       pages.length = 0;
-      page = await open("/?lazurio-view=user");
-      await Bun.sleep(600);
-      page = await read();
-      expect(pages.length).toBe(1);
-      expect(page.href).toBe(`${origin}/`);
-      expect(page.preview).toBe(null);
-      expect(page.items[1]?.text).toBe(
-        "Uživatel aplikaceTato aplikace to zatím neumí.",
-      );
-      await browser.send("Emulation.setDocumentCookieDisabled", {
-        disabled: false,
-      });
+      page = await open("/?lazurio-view=user&z=3");
+      expect(pages.map((entry) => entry.href)).toEqual([
+        "?lazurio-view=user&z=3",
+        "?z=3",
+      ]);
+      expect(page.href).toBe(`${origin}/?z=3`);
+      expect(page.served).toBe("user");
+      await run(`frameTest.click(".preview .x")`);
+      page = await ready(800);
+      expect(page.served).toBe("admin");
 
       // DEV states no person: no Application User there; English says it.
       page = await open("/?version=DEV&lang=en");
