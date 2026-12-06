@@ -692,8 +692,14 @@ production Application enforces.
   whole Environment. The App therefore shows what an Application User of a
   production Application that writes may do. The overlay asks
   `get_app_context` first (`preview_supported`) and offers this only to an App
-  that reads the cookie; it turns a preview off again when the App does not
-  confirm it, so the label never claims a view the App does not show.
+  that reads the cookie, with "Tato aplikace to zatím neumí." otherwise, or
+  when it does not answer within 3 s. When the App does not confirm a preview,
+  the page goes back to the person's own view by a load, and its menu says
+  why, so the label never claims a view the App does not show.
+- **Application User only in STAGING.** DEV runs on loopback as the
+  Environment's local entry, which names no person, so the module kit cannot
+  answer it as an Application User; in DEV the label offers it greyed with
+  "Ve verzi DEV to nejde, jen ve STAGING." and No access works as in STAGING.
 - **No access** draws the gateway's "no access" card over the page, with the
   gateway's words. A person without a role never reaches the App, so the App
   takes no part and every App has this view. The preview shows how the refusal
@@ -701,7 +707,12 @@ production Application enforces.
 - **The page loads the browser's ordinary way.** Choosing or leaving the
   Application User view loads the page again, so the App's own guard of unsaved
   work ("leave the page?") applies; the overlay asks nothing itself, and a
-  person who stays keeps the view and the label as they were.
+  person who stays keeps the view and the label as they were, also when they
+  leave later another way.
+- **Within reach of every person.** A closed menu takes no focus and is not
+  read out. While the card covers the page, the App under it takes no focus and
+  no input (`inert`), the card's button has the focus, and the label's way back
+  stays reachable by the keyboard.
 - **It only narrows and never happens in production.** Only the `environment`
   entry becomes a preview; in production the cookie means nothing, and a
   production Application is never framed, so it has no switch.

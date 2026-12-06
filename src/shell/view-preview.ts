@@ -85,6 +85,8 @@ export type ViewCopy = Readonly<{
   none: string;
   /** Under the Application User when the app cannot show it. */
   unsupported: string;
+  /** Under the Application User in DEV, where no person is stated. */
+  devOnly: string;
   note: string;
   /** The label's preview field. */
   previewUser: string;
@@ -114,6 +116,7 @@ export const viewCopy: Record<"cs" | "en", ViewCopy> = {
     user: "Uživatel aplikace",
     none: "Bez přístupu",
     unsupported: "Tato aplikace to zatím neumí.",
+    devOnly: "Ve verzi DEV to nejde, jen ve STAGING.",
     note: "Jen pohled. Nic neotevírá ani nezavírá; Prostředí máte dál celé.",
     previewUser: "Náhled: Uživatel aplikace",
     previewNone: "Náhled: bez přístupu",
@@ -133,6 +136,7 @@ export const viewCopy: Record<"cs" | "en", ViewCopy> = {
     user: "Application User",
     none: "No access",
     unsupported: "This application cannot do this yet.",
+    devOnly: "Not in DEV, only in STAGING.",
     note: "A view only. It opens and closes nothing; you keep the whole Environment.",
     previewUser: "Preview: Application User",
     previewNone: "Preview: no access",

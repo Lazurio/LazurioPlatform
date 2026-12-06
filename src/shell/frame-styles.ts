@@ -103,9 +103,11 @@ export const frameCss = `${hostTokens}
   pointer-events: none;
   transform: translateX(-50%) scale(0.97);
   transform-origin: top center;
-  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  /* Closed, it leaves the accessibility tree once it has faded. */
+  visibility: hidden;
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 160ms;
 }
-.menu[data-open] { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.menu[data-open] { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); visibility: visible; transition-delay: 0s; }
 .menu .title { padding: 6px 10px 4px; color: #64645c; font-size: 12px; font-weight: 600; }
 .menu button {
   all: unset;
