@@ -139,6 +139,7 @@ import { createHelpVideo } from "./page-help";
 import { isPublicEnvironment, publicRoute } from "./public-environment";
 import { createRecoveryPanel } from "./recovery-panel";
 import { type RecoveryMode, recoveryModeAnswer } from "./recovery-view";
+import { createReleaseDialog } from "./release-dialog";
 import {
   type PageRoute,
   routeFrame,
@@ -512,6 +513,7 @@ const catalog = createCatalogPanel({
     }
   },
   newModule: (offer, from) => newModuleDialog.open(offer, from),
+  release: (target, from) => releaseDialog.open(target, from),
   checksAccess: () =>
     kindOf(shellDocument) !== "team" && !isPublicEnvironment(entry),
   // The person's account through this Environment's gateway (account.ts):
@@ -1768,6 +1770,17 @@ const browser = createBrowserPanel({
 // form whose brief goes to Chat as "+ Nový modul"'s does.
 // "+ Nový modul" (decision F36's addendum of 2026-11-05): the dialog of
 // three screens, which hands its brief over as a prompt of Chat.
+// Release from Apps (decision 0249 point 7): "Povolit vydání" and "Požádat o
+// vydání" of a module tile; a request opens on GitHub in a new tab.
+const releaseDialog = createReleaseDialog({
+  copy: () => copy,
+  locale: () => locale,
+  get: (path) => get(path),
+  post: (path, body) => post(path, body),
+  openExternal: (url) => {
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
+});
 const newModuleDialog = createNewModuleDialog({
   copy: () => copy,
   locale: () => locale,

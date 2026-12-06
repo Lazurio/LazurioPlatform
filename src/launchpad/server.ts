@@ -144,6 +144,7 @@ import {
 import { selectCatalogOrganization } from "../organizations/catalog-selection";
 import { withGuestAccess } from "../organizations/guest-access";
 import { readOrganizationApplications } from "../organizations/read-applications";
+import { readOrganizationDocuments } from "../organizations/read-documents";
 import type { RecoveryResult } from "../recover/recover";
 import {
   buddyNoticeAnswer,
@@ -277,6 +278,7 @@ import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
 import { deliverModulePage, modulePageTarget } from "./module-page";
+import { createModuleRelease } from "./module-release";
 import { newModuleDescription } from "./new-module-view";
 import { type LaunchpadHolder, launchpadHolderOf } from "./new-tab/holder";
 import { openTab } from "./new-tab/hub-client";
@@ -550,6 +552,12 @@ const organizationSyncRoute = /^\/api\/organizations\/([^/]+)\/sync$/;
 // Module Maintainer's "Přístup k modulu"): `<org>` as above, `<module>` its id.
 const maintainRoute =
   /^\/api\/organizations\/([^/]+)\/modules\/([^/]+)\/maintain$/;
+
+// Release from Apps (decision 0249 point 7, module-release.ts): what one
+// module's tile offers (`GET`), the versions of `main` its dialog offers
+// (`GET …/candidates`) and the move of its release branch (`POST`).
+const releaseRoute =
+  /^\/api\/organizations\/([^/]+)\/modules\/([^/]+)\/release(\/candidates)?$/;
 
 /** A prepared prompt for Chat (`GET /.lazurio/prompts/<id>?org=<login>`,
  * Lazurio/t3code#35), in the gateway's segment grammar. */
@@ -1287,6 +1295,7 @@ export async function startLaunchpad(
   // What people wrote for "+ Nový modul", until Chat fetches it.
   const briefs = createPromptBriefs();
   const maintainers = createMaintainerCheck(toolsEnvironment);
+  const releases = createModuleRelease(toolsEnvironment);
   const chatPrompts = createChatPromptCheck(toolsEnvironment);
   // What this Environment still lacks (root decision 0188), for the shell
   // document's `setup` and the prompt `prepare-content`: GitHub's sign-in of
@@ -2751,6 +2760,92 @@ export async function startLaunchpad(
           return response({ kind: "module-maintain", maintain });
         } catch {
           return response({ kind: "module-maintain", maintain: false });
+        }
+      }
+      const releaseRequest = releaseRoute.exec(url.pathname);
+      if (releaseRequest !== null) {
+        // Behind the same admission as every read and write. The person's
+        // own `gh` reads the Deployment Repo's declaration and moves the
+        // release branch; GitHub's branch rule decides the move
+        // (module-release.ts). Every failure is no offer.
+        const candidates = releaseRequest[3] !== undefined;
+        if (
+          !(
+            request.method === "GET" ||
+            (request.method === "POST" && !candidates)
+          )
+        )
+          return response({ error: "method-not-allowed" }, 405);
+        if (closing) return response({ error: "closing" }, 503);
+        try {
+          const name = decodeURIComponent(releaseRequest[1] as string);
+          const id = decodeURIComponent(releaseRequest[2] as string);
+          const selection = selectCatalogOrganization(
+            organizationsOnly(await catalog.read()),
+            name,
+          );
+          const module =
+            selection.kind === "found"
+              ? selection.organization.modules.find(
+                  (entry) => entry.module === id,
+                )
+              : undefined;
+          if (selection.kind !== "found" || module === undefined)
+            return response(
+              request.method === "POST"
+                ? { kind: "release-refused", reason: "not-offered" }
+                : candidates
+                  ? { kind: "release-unavailable" }
+                  : { kind: "module-release", offer: null },
+            );
+          const organization = selection.organization;
+          const preset = await folderPreset(folder);
+          const input = {
+            organization: organization.forgeLogin,
+            page: module.url,
+            preset,
+            readManifest: async () => {
+              const documents = await readOrganizationDocuments(
+                join(folder, "organizations", organization.directory),
+              );
+              return documents.kind === "documents-observed" &&
+                documents.modules.kind === "present"
+                ? documents.modules.value
+                : undefined;
+            },
+            maintain: () =>
+              maintainers.maintain(organization.forgeLogin, module.url, preset),
+          };
+          server.timeout(request, 120);
+          if (request.method === "POST") {
+            const body = await readJsonBody(request);
+            const from =
+              body !== null && typeof body === "object"
+                ? (body as { from?: unknown }).from
+                : undefined;
+            const to =
+              body !== null && typeof body === "object"
+                ? (body as { to?: unknown }).to
+                : undefined;
+            if (typeof from !== "string" || typeof to !== "string")
+              return response({ error: "invalid-request" }, 400);
+            return response(await releases.move(input, from, to));
+          }
+          if (candidates) return response(await releases.candidates(input));
+          return response({
+            kind: "module-release",
+            offer: await releases.offer(input),
+          });
+        } catch (error) {
+          if (error instanceof BodyTooLarge)
+            return response({ error: "body-too-large" }, 413);
+          return response(
+            request.method === "POST"
+              ? { kind: "release-refused", reason: "failed" }
+              : candidates
+                ? { kind: "release-unavailable" }
+                : { kind: "module-release", offer: null },
+          );
         }
       }
       if (url.pathname.startsWith("/api/files/")) {
