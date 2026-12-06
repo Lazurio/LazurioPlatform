@@ -1,5 +1,19 @@
 import type { VersionFrame } from "./env-frame";
 import { frameCss } from "./frame-styles";
+import { vendorText } from "./vendor-text" with { type: "macro" };
+import {
+  APP_CONTEXT_PATH,
+  LAZURIO_HOME,
+  type PreviewSupport,
+  previewSupportOf,
+  type ViewCopy,
+  type ViewPreview,
+  viewCookie,
+  viewCopy,
+  viewOf,
+} from "./view-preview";
+
+const lockup = vendorText("lockup-color.svg");
 
 // The frame that `<lazurio-buddy>` draws (decision 0248's addendum of
 // 2026-11-15 and 0249's of 2026-11-22): one element carries Buddy and the
@@ -12,66 +26,312 @@ import { frameCss } from "./frame-styles";
 //
 // The frame lives in a layer of its own on the document, not inside the
 // element: the element may be hidden (its launcher, F60's addendum of
-// 2026-10-25), the frame never is. It never takes a click and does not move.
+// 2026-10-25), the frame never is. The frame never takes a click and does
+// not move. Since the view preview (view-preview.ts; Matěj, 2026-12-06:
+// „Přepínač pohledu: A, ve štítku STAGING“) the label of a Module's version
+// is the one part that takes a click: its version opens "Zobrazit jako",
+// and a preview shows beside it with a way back.
 
-/** What the layer draws: the frame's box with its label, or nothing. */
-export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
+/** What the layer needs from the page: its cookies, a fresh load, and the
+ * app's answer to `get_app_context` on its own origin. */
+export type FrameIo = Readonly<{
+  cookies(): string;
+  setCookie(value: string): void;
+  reload(): void;
+  appContext(): Promise<unknown>;
+}>;
+
+function pageIo(target: Document): FrameIo {
+  return {
+    cookies: () => target.cookie,
+    setCookie: (value) => {
+      target.cookie = value;
+    },
+    reload: () => target.defaultView?.location.reload(),
+    appContext: async () => {
+      try {
+        const response = await fetch(APP_CONTEXT_PATH, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          credentials: "same-origin",
+        });
+        return response.ok ? await response.json() : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+const element = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  if (className !== undefined) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+const CHEVRON =
+  '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** What the layer draws besides the frame: the view the person chose, the
+ * menu, and what the app said it can show. */
+export type ViewState = Readonly<{
+  view: ViewPreview;
+  open: boolean;
+  /** Null while the app has not answered. */
+  support: PreviewSupport | null;
+}>;
+
+export type ViewActions = Readonly<{
+  toggle(): void;
+  choose(view: ViewPreview): void;
+}>;
+
+/** What the layer draws: the frame's box with its label, or nothing; on a
+ * Module's version also the menu, the preview and the "no access" card. */
+export function frameNodes(
+  frame: VersionFrame | null,
+  view?: ViewState,
+  actions?: ViewActions,
+  copy: ViewCopy = viewCopy.cs,
+): HTMLElement[] {
   if (frame === null) return [];
-  const box = document.createElement("div");
-  box.className = "frame";
+  const switchable =
+    frame.version !== null && view !== undefined && actions !== undefined;
+  const nodes: HTMLElement[] = [];
+  if (switchable && view.view === "none") nodes.push(noAccessCard(copy));
+  const box = element("div", "frame");
   box.dataset.tone = frame.tone;
   if (frame.dashed) box.dataset.dashed = "";
-  const label = document.createElement("span");
-  label.className = "label";
+  const label = element("span", "label");
   if (frame.version !== null) {
-    const version = document.createElement("span");
-    version.className = "version";
-    version.textContent = frame.version;
+    const version = element("span", "version");
+    if (switchable) {
+      const open = element("button");
+      open.type = "button";
+      open.className = "open";
+      open.setAttribute("aria-haspopup", "menu");
+      open.setAttribute("aria-expanded", String(view.open));
+      open.setAttribute("aria-label", `${frame.version} · ${copy.open}`);
+      open.innerHTML = `${frame.version}${CHEVRON}`;
+      open.addEventListener("click", () => actions.toggle());
+      version.append(open);
+      if (view.open) label.dataset.open = "";
+    } else version.textContent = frame.version;
     label.append(version);
   }
+  if (switchable && view.view !== "admin") {
+    const preview = element("span", "preview");
+    preview.append(
+      element(
+        "span",
+        undefined,
+        view.view === "user" ? copy.previewUser : copy.previewNone,
+      ),
+    );
+    const back = element("button", "x", "✕");
+    back.type = "button";
+    back.setAttribute("aria-label", copy.back);
+    back.addEventListener("click", () => actions.choose("admin"));
+    preview.append(back);
+    label.append(preview);
+  }
   if (frame.environment !== null) {
-    const environment = document.createElement("span");
-    environment.className = "environment";
-    environment.textContent = frame.environment;
+    const environment = element("span", "environment", frame.environment);
     label.append(environment);
   }
   box.append(label);
-  return [box];
+  nodes.push(box);
+  if (switchable) nodes.push(menu(view, actions, copy));
+  return nodes;
 }
 
-/** The one frame layer of a document: drawn again only when the frame
- * changes, removed when nothing is framed. */
-export function createFrameLayer(target: Document) {
+function menu(view: ViewState, actions: ViewActions, copy: ViewCopy) {
+  const list = element("div", "menu");
+  list.setAttribute("role", "menu");
+  list.setAttribute("aria-label", copy.title);
+  if (view.open) list.dataset.open = "";
+  list.append(element("div", "title", copy.title));
+  const unsupported = view.support !== null && !view.support.supported;
+  const item = (choice: ViewPreview, name: string, under?: string) => {
+    const button = element("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitemradio");
+    button.setAttribute("aria-checked", String(view.view === choice));
+    button.dataset.view = choice;
+    const text = element("span", undefined, name);
+    if (under !== undefined) text.append(element("small", undefined, under));
+    button.append(text);
+    const disabled = choice === "user" && view.support?.supported !== true;
+    if (disabled) button.setAttribute("aria-disabled", "true");
+    else button.addEventListener("click", () => actions.choose(choice));
+    return button;
+  };
+  list.append(
+    item("admin", copy.admin, copy.yours),
+    item("user", copy.user, unsupported ? copy.unsupported : undefined),
+    item("none", copy.none),
+    element("div", "note", copy.note),
+  );
+  return list;
+}
+
+/** The gateway's "no access" card for an application (Machines
+ * `noAccessPage`), drawn over the page: the same words, drawn with the
+ * design system the shell carries. Its button loads the page again (the
+ * preview stays) and its link leads to Lazurio, as the gateway's do. */
+function noAccessCard(copy: ViewCopy): HTMLElement {
+  const page = element("div", "card-page");
+  const inner = element("div", "card-inner");
+  const logo = element("div", "card-logo");
+  logo.innerHTML = lockup;
+  logo.setAttribute("aria-hidden", "true");
+  const card = element("section", "card");
+  card.setAttribute("role", "alertdialog");
+  card.setAttribute("aria-label", copy.cardTitle);
+  const retry = element("button", "card-button", copy.cardRetry);
+  retry.type = "button";
+  retry.addEventListener("click", () => location.reload());
+  const home = element("a", "card-link", copy.cardHome);
+  home.href = LAZURIO_HOME;
+  card.append(
+    element("h1", undefined, copy.cardTitle),
+    element("p", undefined, copy.cardText),
+    retry,
+    home,
+    element("p", "card-code", copy.cardCode),
+  );
+  inner.append(logo, card);
+  page.append(inner);
+  return page;
+}
+
+/** The one frame layer of a document: drawn again when the frame or the
+ * view changes, removed when nothing is framed. */
+export function createFrameLayer(
+  target: Document,
+  io: FrameIo = pageIo(target),
+) {
   let host: HTMLElement | null = null;
   let root: ShadowRoot | null = null;
   let drawn: string | undefined;
+  let frame: VersionFrame | null = null;
+  let copy: ViewCopy = viewCopy.cs;
+  let view: ViewPreview = viewOf(io.cookies());
+  let open = false;
+  let support: PreviewSupport | null = null;
+  let asking = false;
+  let confirmed = view !== "user";
+
+  const ask = () => {
+    if (asking || support !== null) return;
+    asking = true;
+    void io.appContext().then((body) => {
+      asking = false;
+      support = previewSupportOf(body);
+      // A view the app does not show is never claimed: the preview goes,
+      // and the menu says why.
+      if (!confirmed) {
+        confirmed = true;
+        if (!support.active) {
+          support = { supported: false, active: false };
+          view = "admin";
+          io.setCookie(viewCookie("admin"));
+          open = true;
+        }
+      }
+      render(true);
+    });
+  };
+  const close = (event: Event) => {
+    if (!open || host === null) return;
+    if (event.composedPath().includes(host)) return;
+    open = false;
+    render(true);
+  };
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !open) return;
+    open = false;
+    render(true);
+    (root?.querySelector("button.open") as HTMLElement | null)?.focus();
+  };
+  const actions: ViewActions = {
+    toggle: () => {
+      open = !open;
+      if (open) ask();
+      render(true);
+    },
+    choose: (choice) => {
+      const before = view;
+      open = false;
+      if (choice === before) return render(true);
+      io.setCookie(viewCookie(choice));
+      // The app answers by the cookie on its next request; a page already
+      // drawn for another role loads again, so it never shows one role
+      // under the other's label.
+      if (choice === "user" || before === "user") return io.reload();
+      view = choice;
+      render(true);
+    },
+  };
+
+  function render(force = false): void {
+    const key = JSON.stringify({
+      frame,
+      view,
+      open,
+      support,
+      copy: copy.title,
+    });
+    if (!force && key === drawn) return;
+    drawn = key;
+    if (frame === null) {
+      host?.remove();
+      target.removeEventListener("pointerdown", close, true);
+      target.removeEventListener("keydown", onEscape, true);
+      host = null;
+      root = null;
+      return;
+    }
+    if (host === null || root === null) {
+      host = target.createElement("div");
+      host.dataset.lazurioPageFrame = "";
+      root = host.attachShadow({ mode: "open" });
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(frameCss);
+      root.adoptedStyleSheets = [sheet];
+      target.documentElement.append(host);
+      target.addEventListener("pointerdown", close, true);
+      target.addEventListener("keydown", onEscape, true);
+    }
+    // A screen reader hears whose page it is once, as a note.
+    host.setAttribute("role", "note");
+    host.setAttribute(
+      "aria-label",
+      [frame.version, frame.environment].filter(Boolean).join(" · "),
+    );
+    root.replaceChildren(
+      ...frameNodes(frame, { view, open, support }, actions, copy),
+    );
+    if (open)
+      (
+        root.querySelector('.menu [aria-checked="true"]') as HTMLElement | null
+      )?.focus();
+  }
+
   return {
-    draw(frame: VersionFrame | null): void {
-      const key = JSON.stringify(frame);
-      if (key === drawn) return;
-      drawn = key;
-      if (frame === null) {
-        host?.remove();
-        host = null;
-        root = null;
-        return;
-      }
-      if (host === null || root === null) {
-        host = target.createElement("div");
-        host.dataset.lazurioPageFrame = "";
-        root = host.attachShadow({ mode: "open" });
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(frameCss);
-        root.adoptedStyleSheets = [sheet];
-        target.documentElement.append(host);
-      }
-      // A screen reader hears whose page it is once, as a note.
-      host.setAttribute("role", "note");
-      host.setAttribute(
-        "aria-label",
-        [frame.version, frame.environment].filter(Boolean).join(" · "),
-      );
-      root.replaceChildren(...frameNodes(frame));
+    draw(next: VersionFrame | null, locale: "cs" | "en" = "cs"): void {
+      frame = next;
+      copy = viewCopy[locale];
+      // A page that loaded with a preview asks the app at once whether it
+      // shows it.
+      if (frame?.version != null && !confirmed) ask();
+      render();
     },
   };
 }
