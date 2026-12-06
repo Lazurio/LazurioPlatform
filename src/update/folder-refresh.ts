@@ -230,12 +230,18 @@ export async function refreshFolderWhenBehind(
       ))
         ? { command: ["machine", "folder-refresh"] as const }
         : null);
-    if (needed === null)
-      return resumed !== null
-        ? resumed
-        : refused !== null
-          ? Object.freeze({ state: "unchanged" } as const)
-          : currentFinding(input, operator, bounded);
+    if (needed === null) {
+      if (resumed !== null) return resumed;
+      // Also after a refusal: the operation that held the Folder may have set
+      // the person's text aside.
+      const finding = await currentFinding(input, operator, bounded);
+      return (
+        finding ??
+        (refused === null
+          ? null
+          : Object.freeze({ state: "unchanged" } as const))
+      );
+    }
     let result: ProcessResult | null;
     try {
       result = await bounded(needed.command);

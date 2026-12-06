@@ -537,6 +537,38 @@ test.skipIf(process.platform === "win32")(
       unchangedProfile(folder),
       unchangedProfile(folder),
     ]);
+
+    // A refresh that found the Folder busy, while the operation holding it
+    // brought it current and set the text aside: the retry still reports it.
+    await renderedBy(folder, "base-instructions-8");
+    const raced: Array<readonly string[]> = [];
+    const racing: ProcessRunner = async (argv) => {
+      raced.push(argv.slice(1));
+      if (raced.length > 1)
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            kind: "unchanged",
+            personTextWithheld: true,
+          }),
+        };
+      await renderedBy(folder, newer);
+      return {
+        exitCode: 2,
+        stdout: JSON.stringify({ kind: "blocked", reason: "folder-busy" }),
+      };
+    };
+    expect(
+      await refreshFolderWhenBehind({
+        base: join(root, "base"),
+        folder,
+        product: newer,
+        env: {},
+        run: racing,
+        retry: { attempts: 2, delayMs: 0 },
+      }),
+    ).toEqual({ state: "unchanged", personTextWithheld: true });
+    expect(raced).toEqual([unchangedProfile(folder), unchangedProfile(folder)]);
   },
 );
 
