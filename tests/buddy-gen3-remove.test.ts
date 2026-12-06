@@ -1781,6 +1781,78 @@ linux(
 );
 
 linux(
+  "#1484: a removal resumed before ~/.t3-buddy went copies an attachment that came since, and copies nothing anew when nothing changed",
+  async () => {
+    const recordOf = (w: World) =>
+      w.at(".local", "state", "lazurio", "buddy", "gen3-remove", "record.json");
+    // As if interrupted after the record said removing, before anything of
+    // ~/.t3-buddy went (for example during the daemon reload).
+    const toRemoving = async (w: World) => {
+      const record = JSON.parse(await readFile(recordOf(w), "utf8"));
+      await writeFile(
+        recordOf(w),
+        `${JSON.stringify({ ...record, phase: "removing" }, null, 2)}\n`,
+      );
+    };
+    const attachmentCopies = async (w: World) =>
+      (await archivEntries(w)).filter((name) =>
+        name.startsWith("t3-attachments-"),
+      );
+    const w = await world();
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      const { run, exports } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await toRemoving(w);
+      await writeFile(
+        w.at(".t3-buddy", "userdata", "attachments", "later.png"),
+        "later-bytes",
+      );
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(0);
+      const copies = await attachmentCopies(w);
+      expect(copies.length).toBe(2);
+      expect(answer.archive).toMatchObject({ records: 0, attachments: 2 });
+      const kept = join(
+        w.home,
+        (answer.archive?.attachments_path ?? "").slice(2),
+      );
+      for (const [file, text] of [
+        ["buddy-1111.png", "png-bytes"],
+        ["later.png", "later-bytes"],
+      ] as const)
+        expect(await readFile(join(kept, file), "utf8")).toBe(text);
+    } finally {
+      await w.cleanup();
+    }
+    const v = await world();
+    try {
+      await rm(hermesDb(v));
+      await rm(t3Db(v));
+      const { run } = remover(v);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await toRemoving(v);
+      const answer = await run();
+      await expectRemoved(v, answer);
+      expect(await attachmentCopies(v)).toEqual([
+        (answer.archive?.attachments_path ?? "").slice(
+          "~/Buddy/archiv/".length,
+        ),
+      ]);
+      expect(answer.archive?.attachments).toBe(1);
+    } finally {
+      await v.cleanup();
+    }
+  },
+);
+
+linux(
   "19: neither a refresh of the Folder nor a write of Buddy's instructions removes or stops anything of Buddy GEN3",
   async () => {
     const w = await world();

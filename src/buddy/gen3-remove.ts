@@ -1424,9 +1424,10 @@ function openItemsText(
 
 async function removeAndFinish(
   context: Context,
-  record: RunRecord,
+  given: RunRecord,
   answer: Answer,
 ): Promise<Gen3Remove> {
+  let record = given;
   // A run that comes from readiness knows whether it removed anything; one
   // that resumes a removal may follow an earlier one that did.
   const resumed = record.phase === "removing";
@@ -1447,6 +1448,7 @@ async function removeAndFinish(
     // runs from what is still there.
     await stopServices(context);
     await stopProcesses(context);
+    record = await keepAttachments(context, record);
     await removeTargets(context, () => {
       removing = true;
     });
@@ -1532,6 +1534,40 @@ async function removeAndFinish(
       services: restored ? "restored" : "restore-failed",
     });
   }
+}
+
+/** Where no store was there, the web chat's attachments that are still in
+ * ~/.t3-buddy, once nothing of Buddy GEN3 runs, against the recorded copy
+ * (a run that resumes a removal may come after a change since readiness):
+ * when they differ, they are copied anew into a copy of their own and the
+ * record names it before anything of ~/.t3-buddy goes. The earlier copy
+ * stays in the archive. */
+async function keepAttachments(
+  context: Context,
+  record: RunRecord,
+): Promise<RunRecord> {
+  if (record.export === undefined || !noSources(record.export)) return record;
+  const files = (await copySources(context)).files.attachments;
+  const recorded = record.copies?.find((copy) => copy.name === "attachments");
+  if ((files.length === 0 ? undefined : digestOf(files)) === recorded?.digest)
+    return record;
+  if (files.length === 0) return record;
+  let target = join(
+    context.archiv,
+    `t3-attachments-${directoryStamp(context.now)}`,
+  );
+  if (await exists(target)) target = `${target}-${randomUUID().slice(0, 8)}`;
+  const done = await copyFiles(target, files);
+  const kept: RunRecord = {
+    ...record,
+    phase: "removing",
+    copies: [
+      ...(record.copies ?? []).filter((copy) => copy.name !== "attachments"),
+      { name: "attachments", ...done },
+    ],
+  };
+  await writeRecord(context.stateDirectory, kept);
+  return kept;
 }
 
 /** `removing` is called before the first removal is tried. */
