@@ -39,100 +39,109 @@ export type FrameIo = Readonly<{
   cookies(): string;
   setCookie(value: string): void;
   /** Loads the page again with the cookie `next`, the browser's ordinary
-   * way: the app's own guard of unsaved work ("leave the page?") applies,
-   * and when the person stays, nothing changes. */
-  reloadWith(next: string): void;
-  /** Whether the page that just loaded was left with the view set only as it
-   * went (an app that asked first): it loads once more, so that its first
-   * answer is drawn for the view too. Asked once. */
-  reloadPending(): boolean;
-  /** Loads the page again as it is, the cookie already set. */
-  reload(): void;
-  /** Remembers for the next load of this tab that the app did not confirm
-   * the Application User's view, so its menu says so; `unconfirmed` reads it
-   * once. */
-  noteUnconfirmed(): void;
+   * way: the app's own guard of unsaved work ("leave the page?") applies.
+   * The cookie, and with `unconfirmed` the mark that the app did not confirm
+   * the Application User's view, are set only when this load really goes
+   * ahead; when the person stays, nothing changes, now or later. */
+  reloadWith(next: string, unconfirmed?: boolean): void;
+  /** Whether the load that brought this page went back from a view the app
+   * did not confirm, so its menu says so. Read once. */
   unconfirmed(): boolean;
   appContext(): Promise<unknown>;
 }>;
 
-/** The session's mark of a load that must follow (`reloadPending`). */
-const RELOAD_MARK = "lazurio-view-reload";
 /** The session's mark of a view the app did not confirm (`unconfirmed`). */
 const UNCONFIRMED_MARK = "lazurio-view-unconfirmed";
 
+/** The Navigation API, where the browser has it: its `navigate` event comes
+ * before the new page is requested, and a navigation the person declines at
+ * the page's "leave the page?" is aborted, which rejects its `committed`. */
+type NavigationLike = Readonly<{
+  reload(options: {
+    info: unknown;
+  }): { committed?: Promise<unknown> } | undefined;
+  addEventListener(type: "navigate", listener: (event: Event) => void): void;
+  removeEventListener(type: "navigate", listener: (event: Event) => void): void;
+}>;
+
 function pageIo(target: Document): FrameIo {
   const win = target.defaultView;
-  // The one change of the view on its way: a newer one, or the person's next
-  // act on the page after staying, ends it, so a change the person declined
-  // never applies later (review of #1464).
+  // The one change of the view on its way; a newer one ends it.
   let pending: (() => void) | null = null;
   const settle = () => {
     pending?.();
     pending = null;
-  };
-  const take = (mark: string) => {
-    try {
-      if (win?.sessionStorage.getItem(mark) !== "1") return false;
-      win.sessionStorage.removeItem(mark);
-      return true;
-    } catch {
-      return false;
-    }
   };
   return {
     cookies: () => target.cookie,
     setCookie: (value) => {
       target.cookie = value;
     },
-    reloadWith: (next) => {
+    reloadWith: (next, unconfirmed = false) => {
       if (win === null) return;
       settle();
-      // Listened to last, so it sees whether the app asks the person first.
-      const before = (event: BeforeUnloadEvent) => {
-        win.removeEventListener("beforeunload", before);
+      const before = viewCookie(viewOf(target.cookie));
+      const apply = () => {
+        pending = null;
+        target.cookie = next;
+        if (unconfirmed)
+          try {
+            win.sessionStorage.setItem(UNCONFIRMED_MARK, "1");
+          } catch {}
+      };
+      // The person stayed: the cookie and the mark go back to what they were.
+      const undo = () => {
+        target.cookie = before;
+        if (unconfirmed)
+          try {
+            win.sessionStorage.removeItem(UNCONFIRMED_MARK);
+          } catch {}
+      };
+      const navigation = (win as unknown as { navigation?: NavigationLike })
+        .navigation;
+      if (navigation !== undefined) {
+        // Only this load carries this token: a load the person declines never
+        // fires it, and no later reload, close or navigation does either
+        // (review of #1464).
+        const token = `lazurio-view-${Date.now()}-${Math.random()}`;
+        const onNavigate = (event: Event) => {
+          if ((event as Event & { info?: unknown }).info !== token) return;
+          navigation.removeEventListener("navigate", onNavigate);
+          apply();
+        };
+        navigation.addEventListener("navigate", onNavigate);
+        pending = () => navigation.removeEventListener("navigate", onNavigate);
+        const result = navigation.reload({ info: token });
+        result?.committed?.catch(() => {
+          navigation.removeEventListener("navigate", onNavigate);
+          pending = null;
+          undo();
+        });
+        return;
+      }
+      // Without it, the view changes only when nobody asks: an app that asks
+      // first loads again as it was, and the person chooses once more.
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
+        win.removeEventListener("beforeunload", onBeforeUnload);
+        pending = null;
         const asks =
           event.defaultPrevented ||
           (typeof event.returnValue === "string" && event.returnValue !== "");
-        // Nobody asks: the page leaves, and its next request carries the view.
-        if (!asks) {
-          pending = null;
-          target.cookie = next;
-          return;
-        }
-        // The app asks: the view changes only once the page really goes, and
-        // the page that comes loads once more to be drawn for it. A person who
-        // stays keeps the view and the label as they were: their next click
-        // or key on the page, or a newer change, ends this one.
-        const gone = () => {
-          pending = null;
-          target.cookie = next;
-          try {
-            win.sessionStorage.setItem(RELOAD_MARK, "1");
-          } catch {}
-        };
-        const stayed = () => settle();
-        win.addEventListener("pagehide", gone, { once: true });
-        target.addEventListener("pointerdown", stayed, true);
-        target.addEventListener("keydown", stayed, true);
-        pending = () => {
-          win.removeEventListener("pagehide", gone);
-          target.removeEventListener("pointerdown", stayed, true);
-          target.removeEventListener("keydown", stayed, true);
-        };
+        if (!asks) apply();
       };
-      pending = () => win.removeEventListener("beforeunload", before);
-      win.addEventListener("beforeunload", before);
+      win.addEventListener("beforeunload", onBeforeUnload);
+      pending = () => win.removeEventListener("beforeunload", onBeforeUnload);
       win.location.reload();
     },
-    reload: () => win?.location.reload(),
-    reloadPending: () => take(RELOAD_MARK),
-    noteUnconfirmed: () => {
+    unconfirmed: () => {
       try {
-        win?.sessionStorage.setItem(UNCONFIRMED_MARK, "1");
-      } catch {}
+        if (win?.sessionStorage.getItem(UNCONFIRMED_MARK) !== "1") return false;
+        win.sessionStorage.removeItem(UNCONFIRMED_MARK);
+        return true;
+      } catch {
+        return false;
+      }
     },
-    unconfirmed: () => take(UNCONFIRMED_MARK),
     appContext: async () => {
       try {
         const response = await fetch(APP_CONTEXT_PATH, {
@@ -332,11 +341,9 @@ export function createFrameLayer(
   let shielding = false;
   let bodyWasInert = false;
   let confirmed = view !== "user";
-  // A page left after the app asked was loaded before its view was set:
-  // once more, now with it.
-  if (io.reloadPending()) io.reload();
-  // The app did not confirm the view before this load: the menu says so.
-  if (io.unconfirmed()) {
+  // The load that brought this page went back from a view the app did not
+  // confirm: the menu says so. Never while the page still asks for that view.
+  if (io.unconfirmed() && view !== "user") {
     support = { supported: false, active: false };
     open = true;
   }
@@ -360,8 +367,7 @@ export function createFrameLayer(
       if (!confirmed) {
         confirmed = true;
         if (!support.active) {
-          io.noteUnconfirmed();
-          io.reloadWith(viewCookie("admin"));
+          io.reloadWith(viewCookie("admin"), true);
           return;
         }
       }

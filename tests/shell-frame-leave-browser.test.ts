@@ -52,6 +52,12 @@ async function served(pages: string[]) {
         });
       const cookie = request.headers.get("cookie") ?? "";
       if (url.pathname === "/api/agent-tools/get_app_context") {
+        // A page reached with `?old` is an app on an older module kit, which
+        // answers late enough for the test to touch the page first.
+        if ((request.headers.get("referer") ?? "").includes("old"))
+          return Bun.sleep(1500).then(() =>
+            Response.json({ ok: true, data: { app_role: "admin" } }),
+          );
         const preview = /(?:^|; )lazurio-view=user(?:;|$)/.test(cookie);
         return Response.json({
           ok: true,
@@ -146,6 +152,7 @@ async function headlessChrome(executable: string) {
     activate,
     dialogs,
     navigate: (url: string) => cdp.send("Page.navigate", { url }, sessionId),
+    reload: () => cdp.send("Page.reload", {}, sessionId),
     async close() {
       cdp.close();
       child.kill();
@@ -155,7 +162,14 @@ async function headlessChrome(executable: string) {
   };
 }
 
-type Read = { preview: string | null; cookie: string; loaded: number };
+type Read = {
+  preview: string | null;
+  cookie: string;
+  loaded: number;
+  mark: string | null;
+  menuOpen: boolean;
+  userNote: string | null;
+};
 
 test.skipIf(chrome === null || !posix || uid === 0)(
   "the view changes only when the page really leaves, and the app's own question decides",
@@ -199,6 +213,19 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(now.cookie).toBe("");
       expect(now.preview).toBe(null);
 
+      // The person stays, and right away reloads with the browser, touching
+      // nothing on the page: the change they declined never applies.
+      browser.dialogs.accept = true;
+      await browser.reload();
+      page = await ready(page.loaded);
+      await Bun.sleep(300);
+      now = await read();
+      expect(browser.dialogs.asked).toBe(2);
+      expect(now.cookie).toBe("");
+      expect(now.preview).toBe(null);
+      await browser.evaluate("frameTest.dirty()");
+      await browser.activate();
+
       // Unsaved work, and the person leaves: the page loads with the view
       // and once more, so that its first answer is drawn for it too.
       browser.dialogs.accept = true;
@@ -207,7 +234,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       page = await ready(page.loaded);
       await Bun.sleep(1500);
       now = await read();
-      expect(browser.dialogs.asked).toBe(2);
+      expect(browser.dialogs.asked).toBe(3);
       expect(now.cookie).toBe("lazurio-view=user");
       expect(now.preview).toBe("Náhled: Uživatel aplikace");
       expect(pages.at(-1)).toBe("lazurio-view=user");
@@ -224,7 +251,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await Bun.sleep(500);
       expect(pages).toEqual(["lazurio-view=user"]);
       expect((await read()).preview).toBe("Náhled: Uživatel aplikace");
-      expect(browser.dialogs.asked).toBe(2);
+      expect(browser.dialogs.asked).toBe(3);
 
       // The person stays, then does something else on the page and leaves
       // another way: the change they declined never applies (review of
@@ -237,7 +264,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       browser.dialogs.accept = false;
       await choose("user");
       await Bun.sleep(800);
-      expect(browser.dialogs.asked).toBe(3);
+      expect(browser.dialogs.asked).toBe(4);
       expect((await read()).cookie).toBe("");
       await browser.activate();
       browser.dialogs.accept = true;
@@ -245,9 +272,39 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await browser.navigate(`${origin}/?elsewhere`);
       await ready(page.loaded);
       await Bun.sleep(500);
-      expect(browser.dialogs.asked).toBe(4);
+      expect(browser.dialogs.asked).toBe(5);
       expect((await read()).cookie).toBe("");
       expect((await read()).preview).toBe(null);
+
+      // An app that does not confirm the view, and the person stays when the
+      // page would go back: the view, the cookie and the label stay as they
+      // were, with no mark left behind; once the page goes, it goes back to
+      // the person's own view and its menu says why.
+      await browser.evaluate(
+        "document.cookie = 'lazurio-view=user; Path=/; SameSite=Lax; Secure'",
+      );
+      browser.dialogs.accept = false;
+      await browser.navigate(`${origin}/?old&guard`);
+      page = await ready(page.loaded);
+      await browser.activate();
+      await Bun.sleep(2300);
+      now = await read();
+      expect(browser.dialogs.asked).toBe(6);
+      expect(now.loaded).toBe(page.loaded);
+      expect(now.cookie).toBe("lazurio-view=user");
+      expect(now.mark).toBe(null);
+      expect(now.preview).toBe("Náhled: Uživatel aplikace");
+      browser.dialogs.accept = true;
+      await browser.navigate(`${origin}/?old`);
+      page = await ready(page.loaded);
+      page = await ready(page.loaded);
+      await Bun.sleep(300);
+      now = await read();
+      expect(now.cookie).toBe("");
+      expect(now.mark).toBe(null);
+      expect(now.preview).toBe(null);
+      expect(now.menuOpen).toBe(true);
+      expect(now.userNote).toBe("Tato aplikace to zatím neumí.");
     } finally {
       await browser.close();
       server.stop(true);
