@@ -25,6 +25,7 @@ import {
   moduleStackProfile,
   personalModulePortPool,
   planModuleScaffold,
+  replaceModuleSlotText,
   reservedModuleSlugs,
   scaffoldBunVersion,
   scaffoldZodVersion,
@@ -761,6 +762,105 @@ describe("insertModuleSlotText", () => {
     );
     expectCode(
       () => insertModuleSlotText("not json", slot),
+      "manifest_invalid",
+    );
+  });
+});
+
+describe("an Organization's root-level application slot (#1436)", () => {
+  test("placement root: the slot and its data at the root's own paths, never for a person", () => {
+    const result = plan({
+      slug: "mission-control",
+      placement: "root",
+      teams: ["core"],
+      data: true,
+    });
+    expect(result.modulePath).toBe("mission-control");
+    expect(result.slot).toMatchObject({
+      path: "mission-control",
+      slug: "mission-control",
+      space: "root",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control.git",
+        branch: "main",
+      },
+    });
+    expect(result.data?.repository).toBe("mission-control-data");
+    expect(result.data?.slot).toMatchObject({
+      path: "mission-control/db",
+      slug: "mission-control-data",
+      materialization: "repository_db_mount",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control-data.git",
+        branch: "v3",
+      },
+    });
+    expect(
+      plan({ slug: "design-system", placement: "root", stack: "none" }).slot
+        .path,
+    ).toBe("design-system");
+    // Only the root-level applications, and only an Organization's.
+    expectCode(
+      () => plan({ slug: "infra", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => plan({ slug: "portal", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => personal({ slug: "mission-control", placement: "root" }),
+      "invalid_owner",
+    );
+    // A workspace module still never takes one.
+    expectCode(() => plan({ slug: "design-system" }), "reserved_slug");
+  });
+
+  test("replaceModuleSlotText writes the slot over the declared one and keeps every other byte", () => {
+    const text = [
+      "{",
+      '  "module_slots": [',
+      '    { "path": "workspace/billing" },',
+      "    {",
+      '      "path": "mission-control",',
+      '      "status": "planned_slot"',
+      "    },",
+      '    { "path": "mission-control/db" }',
+      "  ]",
+      "}",
+      "",
+    ].join("\n");
+    const slot = {
+      path: "mission-control",
+      status: "active",
+      teams: ["core"],
+    };
+    const next = replaceModuleSlotText(text, slot);
+    expect(next).toBe(
+      text.replace(
+        '{\n      "path": "mission-control",\n      "status": "planned_slot"\n    }',
+        '{\n      "path": "mission-control",\n      "status": "active",\n      "teams": [\n        "core"\n      ]\n    }',
+      ),
+    );
+    // Never a second slot of a path, never a slot that is not declared.
+    expectCode(
+      () =>
+        replaceModuleSlotText(text, {
+          path: "design-system",
+          status: "active",
+        }),
+      "manifest_insert_failed",
+    );
+    const twice = text.replace(
+      '{ "path": "workspace/billing" }',
+      '{ "path": "mission-control" }',
+    );
+    expectCode(
+      () => replaceModuleSlotText(twice, slot),
+      "manifest_insert_failed",
+    );
+    expectCode(
+      () => replaceModuleSlotText("not json", slot),
       "manifest_invalid",
     );
   });

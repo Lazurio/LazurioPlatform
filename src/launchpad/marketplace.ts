@@ -562,7 +562,8 @@ export const personalAdoptionSince: Readonly<Record<string, string>> =
 
 /** The module a personal adoption creates, where it is not the offer's own:
  * `lazurio module create` keeps `mission-control` and `design-system` for an
- * Organization's root and refuses them for a module (`reserved_slug`,
+ * Organization's root, where it founds the declared root slot, and refuses
+ * them for a personal module (`reserved_slug`,
  * Lazurio/LazurioPlatform#1436), so each template's guide names another for
  * the personal space. The brief's command uses it, never the reserved one. */
 export const personalModules: Readonly<Record<string, string>> = Object.freeze({
