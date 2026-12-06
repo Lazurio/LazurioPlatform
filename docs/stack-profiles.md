@@ -411,9 +411,9 @@ v0.10.0 (for a Python app, `lazurio-module-kit` at the same tag). The profiles
 `content`, `app`, `app-data` and `app-database` and the templates do not change
 otherwise.
 
-- **Why.** Matěj decided on 2026-12-06 that in STAGING and DEV the label of the
-  version's frame is to let whoever has the whole Environment see a Module's
-  app as an Application User („Přepínač pohledu: postavit teď.“ and
+- **Why.** Matěj decided on 2026-12-06 that the label of the version's frame
+  is to let whoever has the whole Environment see a Module's app in STAGING as
+  an Application User („Přepínač pohledu: postavit teď.“ and
   „Přepínač pohledu: A, ve štítku STAGING“). The switch in the label comes
   with Lazurio's overlay (Lazurio/LazurioPlatform#1464); this release gives
   the app's side of it. An app shows that view only on module-kit 0.10.0 or
@@ -423,8 +423,9 @@ otherwise.
   from its first day, once the overlay offers it.
 - **What may change for a Module.** Only additions: without the cookie, and in
   production, every answer is as before. With `lazurio-view=user` a person with
-  the whole Environment gets `entry: "app"` and `appRole: "user"` in STAGING and
-  DEV, and `dataWriter` still decides by the real entry.
+  the whole Environment, coming through the Environment's gateway (STAGING),
+  gets `entry: "app"` and `appRole: "user"`, and `dataWriter` still decides by
+  the real entry. DEV runs on loopback as the local entry and is not changed.
 - **What an existing Module changes.** In its own pull request: its pin,
   `"@lazurio/module-kit": "github:Lazurio/module-kit#v0.10.0"`, then
   `bun install` to refresh `bun.lock` and `bun run check`. A Python app moves
