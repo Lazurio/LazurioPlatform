@@ -258,6 +258,63 @@ test("a text saved from show --json comes back byte for byte through set --file 
   // do not fit the suite's 20 seconds, so this test has the file's own limit.
 }, 60_000);
 
+// An agent's own line is undone in one step (root decision 0233's addendum
+// of 2026-12-06, manual/working-here.md): the text without that line through
+// set --file --exact, or clear when it was the only line, both held to the
+// revision the agent read.
+test("an agent's own line is undone through set --exact or, when it was the only line, clear, both at the read revision", async () => {
+  const f = await folderOf("local", null, "cs");
+  const file = join(f.parent, "undo.txt");
+  // Among the person's lines: the person's line stays.
+  expect((await f.json("set", "--text", "Odpovídej stručně.")).code).toBe(0);
+  expect((await f.json("add", "Začni výsledkem.")).code).toBe(0);
+  let shown = (await f.json("show")).result;
+  const rest = shown.text
+    .split("\n")
+    .filter((line: string) => line !== "Začni výsledkem.")
+    .join("\n");
+  await writeFile(file, rest);
+  // A revision other than the one read changes nothing.
+  expect(
+    (
+      await f.json(
+        "set",
+        "--file",
+        file,
+        "--exact",
+        "--expected-revision",
+        String(shown.revision + 1),
+      )
+    ).result,
+  ).toMatchObject({ kind: "blocked", reason: "stale-revision" });
+  expect(
+    (
+      await f.json(
+        "set",
+        "--file",
+        file,
+        "--exact",
+        "--expected-revision",
+        String(shown.revision),
+      )
+    ).code,
+  ).toBe(0);
+  expect((await f.state()).customInstructions).toBe("Odpovídej stručně.");
+  // The only line: nothing would be left, so set refuses and clear undoes it.
+  expect((await f.json("clear")).code).toBe(0);
+  expect((await f.json("add", "Začni výsledkem.")).code).toBe(0);
+  shown = (await f.json("show")).result;
+  expect(shown.text).toBe("Začni výsledkem.");
+  await writeFile(file, "");
+  expect((await f.json("set", "--file", file, "--exact")).result).toMatchObject(
+    { kind: "blocked" },
+  );
+  expect(
+    (await f.json("clear", "--expected-revision", String(shown.revision))).code,
+  ).toBe(0);
+  expect((await f.state()).customInstructions).toBe("");
+}, 60_000);
+
 test("on the person's own computer the answers are in the Folder's language and carry no notice", async () => {
   const f = await folderOf("local", null, "en");
   expect((await f.run("show")).stdout).toBe(

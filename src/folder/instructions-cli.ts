@@ -14,7 +14,8 @@ import { updateOwnInstructions } from "./update-profile";
 
 /** `lazurio folder instructions`: the terminal surface of the person's own
  * instructions for agents (root decision 0233, decision F14's addendum of
- * 2026-11-06). An agent uses it only on the person's word. */
+ * 2026-11-06). An agent uses it on the person's word, or on its own with a
+ * notice and an undo (0233's addendum of 2026-12-06). */
 export const folderInstructionsHelp = `folder instructions show [--folder <absolute Folder>] [--json]
   The user's own instructions for agents in this Environment's Folder: the
   text (or that there is none), its size in UTF-8 bytes and the bound (${maxOwnInstructionsBytes}),
@@ -24,7 +25,8 @@ export const folderInstructionsHelp = `folder instructions show [--folder <absol
   automations and a public Environment have none. Read-only.
 folder instructions add <line> [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Appends one line to the own instructions (after -- when it starts with a
-  dash). Only on the user's word: propose the exact line first.
+  dash). On the user's word, or on the agent's own with a notice and an
+  undo (manual/working-here.md, The user's own instructions).
 folder instructions set (--file <path> [--exact] | --text <text>) [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Replaces the whole text; a file is UTF-8 and its final line end is not part
   of the text. With --exact the file is the text byte for byte, its final
