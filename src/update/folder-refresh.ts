@@ -41,7 +41,16 @@ export type FolderRefreshOutcome = Readonly<{
   reason?: string;
   /** The Folder-relative path or top-level entry a refusal names. */
   path?: string;
+  /** The person's voice and own instructions are set aside: with them
+   * AGENTS.md would exceed what an agent reads (#755). A finding for the
+   * person, reported by every refresh until they shorten the text. */
+  personTextWithheld?: true;
 }>;
+
+const withheldOf = (answer: Readonly<Record<string, unknown>>) =>
+  answer.personTextWithheld === true
+    ? { personTextWithheld: true as const }
+    : {};
 
 /** The whole refresh, bounded: one that records a changed entry restarts
  * the Launchpad and waits for it at most 30 seconds. */
@@ -162,9 +171,15 @@ function outcomeOf(result: ProcessResult | null): FolderRefreshOutcome {
     result.exitCode === 0 &&
     (answer.kind === "refreshed" || answer.kind === "updated")
   )
-    return Object.freeze({ state: "refreshed" as const });
+    return Object.freeze({
+      state: "refreshed" as const,
+      ...withheldOf(answer),
+    });
   if (result.exitCode === 0 && answer.kind === "unchanged")
-    return Object.freeze({ state: "unchanged" as const });
+    return Object.freeze({
+      state: "unchanged" as const,
+      ...withheldOf(answer),
+    });
   const reason =
     typeof answer.reason === "string" && code.test(answer.reason)
       ? answer.reason
@@ -216,9 +231,9 @@ export async function refreshFolderWhenBehind(
     if (needed === null)
       return refused === null && resumed === null
         ? null
-        : Object.freeze({
-            state: resumed === null ? "unchanged" : "refreshed",
-          } as const);
+        : resumed !== null
+          ? resumed
+          : Object.freeze({ state: "unchanged" } as const);
     let result: ProcessResult | null;
     try {
       result = await bounded(needed.command);
@@ -380,7 +395,10 @@ async function resumeWith(
     // An answer that was lost (the child cut off, its output unreadable) is
     // read from the Folder: a transaction no longer pending was finished.
     return recovered(result) || !(await transactionPending(input.folder))
-      ? Object.freeze({ state: "refreshed" as const })
+      ? Object.freeze({
+          state: "refreshed" as const,
+          ...withheldOf(answerOf(result)),
+        })
       : failedRefresh("transaction-pending");
   };
   if (operator !== input.folder) return resume();
@@ -455,6 +473,24 @@ async function preparedRevision(folder: string): Promise<number | null> {
 }
 
 /** `profile-resume` answered that it finished the transaction. */
+/** The child's JSON answer, or nothing when it has none. */
+function answerOf(
+  result: ProcessResult | null,
+): Readonly<Record<string, unknown>> {
+  if (result === null || result === "timeout" || result.exitCode !== 0)
+    return {};
+  try {
+    const parsed: unknown = JSON.parse(result.stdout);
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? (parsed as Readonly<Record<string, unknown>>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function recovered(result: ProcessResult | null): boolean {
   if (result === null || result === "timeout" || result.exitCode !== 0)
     return false;

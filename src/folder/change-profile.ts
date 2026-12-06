@@ -574,7 +574,8 @@ export async function planFolderChange(
   }).personTextWithheld;
   if (
     personTextWithheld &&
-    (change.agentVoice !== undefined || change.ownInstructions !== undefined)
+    (JSON.stringify(nextVoice) !== JSON.stringify(current.agentVoice) ||
+      nextInstructions !== current.customInstructions)
   )
     return { kind: "blocked", reason: "voice-context-too-large" } as const;
   // The entry is the one part of the binding the product acts on, not only

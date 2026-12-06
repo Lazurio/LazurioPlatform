@@ -132,12 +132,15 @@ test("with 30 tailnet peers the longest text the shared budget allows renders wh
           "x",
         ),
       ) - 1;
-    for (const voiceBytes of [
+    // Every split in steps of 64 bytes, and its edges.
+    const longest = maxVoiceBytes - frame - 1;
+    const splits = new Set([
       1,
       maxVoiceBytes - frame - maxOwnInstructionsBytes,
-      Math.floor((maxVoiceBytes - frame) / 2),
-      maxVoiceBytes - frame - 1,
-    ]) {
+      longest,
+    ]);
+    for (let bytes = 64; bytes < longest; bytes += 64) splits.add(bytes);
+    for (const voiceBytes of splits) {
       const voiceText = "v".repeat(voiceBytes);
       const own = "x".repeat(
         Math.max(

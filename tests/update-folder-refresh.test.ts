@@ -361,6 +361,8 @@ test.skipIf(process.platform === "win32")(
         stdout: JSON.stringify({
           kind: "refreshed",
           revision: 2,
+          // The person's text set aside over the AGENTS.md limit (#755).
+          personTextWithheld: true,
           machineContextDigest: "0".repeat(64),
         }),
       },
@@ -392,7 +394,7 @@ test.skipIf(process.platform === "win32")(
       ),
     ).toMatchObject({
       kind: "up-to-date",
-      folderRefresh: { state: "refreshed" },
+      folderRefresh: { state: "refreshed", personTextWithheld: true },
     });
     expect(calls).toHaveLength(2);
   },

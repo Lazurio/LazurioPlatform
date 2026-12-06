@@ -30,6 +30,7 @@ import { instructionTemplateRevision } from "../src/folder/render";
 import {
   refreshFolder,
   resumeProfileUpdate,
+  updateOwnInstructions,
   updateProfile,
 } from "../src/folder/update-profile";
 import {
@@ -936,6 +937,72 @@ async function renderedBy(folder: string, revision: string) {
     JSON.stringify({ ...manifest, templateRevision: revision, outputs }),
   );
 }
+
+// The live case of #755: a Folder of an older template revision whose saved
+// voice and own instructions no longer fit next to this template. The refresh
+// goes through, sets the person's text aside whole and says so; a second
+// refresh keeps saying so; a longer text the person enters is refused.
+for (const locale of ["cs", "en"] as const)
+  test.skipIf(process.platform === "win32")(
+    `a refresh over the AGENTS.md limit sets the person's text aside in ${locale} and reports it (#755)`,
+    async () => {
+      const { parent, folder } = await setup();
+      try {
+        await rm(join(folder, "personalspace"), { recursive: true });
+        const work = binding({
+          ...organization,
+          owner: { ...organization.owner, assignment: assignments.operator },
+          entry: handoverEntry("workspace.example.lazurio.io"),
+        });
+        await initializeMachineFolder(folder, work, { ...noChoices, locale });
+        const voice = { overrides: { [locale]: "ě".repeat(4096) } };
+        const own = "x".repeat(4096);
+        const path = join(folder, ".lazurio", "preferences.json");
+        await writeFile(
+          path,
+          JSON.stringify({
+            ...(await preferences(folder)),
+            schemaVersion: 3,
+            agentVoice: voice,
+            customInstructions: own,
+          }),
+        );
+        await renderedBy(folder, "base-instructions-106");
+        expect(await refreshMachineFolder(folder, work)).toEqual({
+          code: 0,
+          result: { kind: "refreshed", revision: 2, personTextWithheld: true },
+        });
+        const kept = await preferences(folder);
+        expect(kept.agentVoice).toEqual(voice);
+        expect(kept.customInstructions).toBe(own);
+        const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
+        expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(32 * 1024);
+        expect(agents).not.toContain(own);
+        expect(agents).not.toContain("ě".repeat(64));
+        expect(agents).toContain(
+          locale === "cs"
+            ? "Vlastní tón a pokyny uživatele jsou uložené"
+            : "The user's own voice and instructions are saved",
+        );
+        const manifest = JSON.parse(
+          await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+        );
+        expect(manifest.templateRevision).toBe(instructionTemplateRevision);
+        expect(await refreshFolder(folder, work)).toEqual({
+          kind: "unchanged",
+          personTextWithheld: true,
+        });
+        // A new text of the same length is the person's change: refused.
+        const longer = await updateOwnInstructions(folder, 2, {
+          text: "z".repeat(4096),
+        });
+        expect(longer.kind).toBe("blocked");
+        expect(await preferences(folder)).toEqual(kept);
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+  );
 
 for (const locale of ["cs", "en"] as const)
   test.skipIf(process.platform === "win32")(
