@@ -31,6 +31,13 @@ const pageIo: FrameIo = {
     io.reloads++;
   },
   reloadPending: () => false,
+  // Kept for the tab as the page's own is, so a test's next load reads it.
+  noteUnconfirmed: () => sessionStorage.setItem("unconfirmed", "1"),
+  unconfirmed: () => {
+    const noted = sessionStorage.getItem("unconfirmed") === "1";
+    sessionStorage.removeItem("unconfirmed");
+    return noted;
+  },
   reload: () => {
     io.reloads++;
   },
@@ -105,6 +112,11 @@ Object.assign(window, {
           }),
         ),
         card: text(".card h1"),
+        bodyInert: document.body.inert,
+        menuInert:
+          (shadow?.querySelector(".menu") as HTMLElement | null)?.inert ?? null,
+        focusedClass:
+          (shadow?.activeElement as HTMLElement | null)?.className ?? null,
         focused:
           (shadow?.activeElement as HTMLElement | null)?.dataset.view ?? null,
         jar: io.jar,

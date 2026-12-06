@@ -120,6 +120,9 @@ type Read = {
   menu: boolean;
   items: { view: string; text: string; checked: string; disabled: boolean }[];
   card: string | null;
+  bodyInert: boolean;
+  menuInert: boolean | null;
+  focusedClass: string | null;
   focused: string | null;
   jar: string;
   reloads: number;
@@ -216,8 +219,9 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(page.jar).toBe("");
       expect(page.reloads).toBe(1);
 
-      // An app on an older module kit: the Application User is offered
-      // greyed with the reason, and a preview it does not confirm goes.
+      // An app on an older module kit: a preview it does not confirm goes
+      // back to the person's own view by a load, and that load's menu says
+      // why, with the Application User greyed.
       await browser.navigate(`http://127.0.0.1:${server.port}/`);
       while ((await browser.evaluate("typeof frameTest")) !== "object")
         await Bun.sleep(50);
@@ -226,8 +230,15 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       );
       await settle();
       page = await read();
-      expect(page.preview).toBe(null);
       expect(page.jar).toBe("");
+      expect(page.reloads).toBe(1);
+      await browser.navigate(`http://127.0.0.1:${server.port}/`);
+      while ((await browser.evaluate("typeof frameTest")) !== "object")
+        await Bun.sleep(50);
+      await run(`frameTest.io.answer = "old"; frameTest.draw("STAGING")`);
+      await settle();
+      page = await read();
+      expect(page.preview).toBe(null);
       expect(page.open).toBe(true);
       expect(page.items[1]).toEqual({
         view: "user",
@@ -237,6 +248,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       });
       await run(`frameTest.click('[data-view="user"]')`);
       expect((await read()).jar).toBe("");
+      await run(`frameTest.key("Escape")`);
 
       // An app that does not answer: the menu opens at once, the
       // Application User waits, and after the short wait it cannot.
@@ -269,21 +281,29 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(page.preview).toBe("Náhled: bez přístupu");
       expect(page.jar).toBe("lazurio-view=none");
       expect(page.reloads).toBe(0);
+      // The app under the card takes no focus and no input; the card has
+      // the focus, and the way back stays in the label.
+      expect(page.bodyInert).toBe(true);
+      expect(page.focusedClass).toBe("card-button");
+      expect(page.menuInert).toBe(true);
       await run(`frameTest.click(".preview .x")`);
       page = await read();
       expect(page.card).toBe(null);
       expect(page.preview).toBe(null);
       expect(page.jar).toBe("");
+      expect(page.bodyInert).toBe(false);
 
       // DEV has the same switch; English says the same.
       await run(`frameTest.draw("DEV", "en")`);
       await run(`frameTest.click("button.open")`);
       page = await read();
       expect(page.version).toBe("DEV");
-      expect(page.items.map((item) => item.text)).toEqual([
-        "Application AdminYour access",
-        "Application UserThis application cannot do this yet.",
-        "No access",
+      // DEV states no person, so the Application User is not offered there,
+      // whatever the app says; No access is.
+      expect(page.items.map((item) => [item.text, item.disabled])).toEqual([
+        ["Application AdminYour access", false],
+        ["Application UserNot in DEV, only in STAGING.", true],
+        ["No access", false],
       ]);
     } finally {
       await browser.close();

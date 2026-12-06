@@ -60,6 +60,7 @@ async function served(pages: string[]) {
       }
       // Only the page itself counts, not the browser's own asks (favicon).
       if (url.pathname !== "/") return new Response("", { status: 404 });
+      // `?elsewhere` is the same page reached another way.
       pages.push(cookie);
       return new Response(
         '<!doctype html><title>page</title><body><p>app</p><script src="/page.js"></script>',
@@ -224,6 +225,29 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       expect(pages).toEqual(["lazurio-view=user"]);
       expect((await read()).preview).toBe("Náhled: Uživatel aplikace");
       expect(browser.dialogs.asked).toBe(2);
+
+      // The person stays, then does something else on the page and leaves
+      // another way: the change they declined never applies (review of
+      // #1464).
+      await browser.evaluate(`frameTest.click(".preview .x")`);
+      page = await ready(page.loaded);
+      expect((await read()).cookie).toBe("");
+      await browser.evaluate("frameTest.dirty()");
+      await browser.activate();
+      browser.dialogs.accept = false;
+      await choose("user");
+      await Bun.sleep(800);
+      expect(browser.dialogs.asked).toBe(3);
+      expect((await read()).cookie).toBe("");
+      await browser.activate();
+      browser.dialogs.accept = true;
+      pages.length = 0;
+      await browser.navigate(`${origin}/?elsewhere`);
+      await ready(page.loaded);
+      await Bun.sleep(500);
+      expect(browser.dialogs.asked).toBe(4);
+      expect((await read()).cookie).toBe("");
+      expect((await read()).preview).toBe(null);
     } finally {
       await browser.close();
       server.stop(true);

@@ -48,14 +48,38 @@ export type FrameIo = Readonly<{
   reloadPending(): boolean;
   /** Loads the page again as it is, the cookie already set. */
   reload(): void;
+  /** Remembers for the next load of this tab that the app did not confirm
+   * the Application User's view, so its menu says so; `unconfirmed` reads it
+   * once. */
+  noteUnconfirmed(): void;
+  unconfirmed(): boolean;
   appContext(): Promise<unknown>;
 }>;
 
 /** The session's mark of a load that must follow (`reloadPending`). */
 const RELOAD_MARK = "lazurio-view-reload";
+/** The session's mark of a view the app did not confirm (`unconfirmed`). */
+const UNCONFIRMED_MARK = "lazurio-view-unconfirmed";
 
 function pageIo(target: Document): FrameIo {
   const win = target.defaultView;
+  // The one change of the view on its way: a newer one, or the person's next
+  // act on the page after staying, ends it, so a change the person declined
+  // never applies later (review of #1464).
+  let pending: (() => void) | null = null;
+  const settle = () => {
+    pending?.();
+    pending = null;
+  };
+  const take = (mark: string) => {
+    try {
+      if (win?.sessionStorage.getItem(mark) !== "1") return false;
+      win.sessionStorage.removeItem(mark);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return {
     cookies: () => target.cookie,
     setCookie: (value) => {
@@ -63,6 +87,7 @@ function pageIo(target: Document): FrameIo {
     },
     reloadWith: (next) => {
       if (win === null) return;
+      settle();
       // Listened to last, so it sees whether the app asks the person first.
       const before = (event: BeforeUnloadEvent) => {
         win.removeEventListener("beforeunload", before);
@@ -71,34 +96,43 @@ function pageIo(target: Document): FrameIo {
           (typeof event.returnValue === "string" && event.returnValue !== "");
         // Nobody asks: the page leaves, and its next request carries the view.
         if (!asks) {
+          pending = null;
           target.cookie = next;
           return;
         }
         // The app asks: the view changes only once the page really goes, and
         // the page that comes loads once more to be drawn for it. A person who
-        // stays keeps the view and the label as they were.
+        // stays keeps the view and the label as they were: their next click
+        // or key on the page, or a newer change, ends this one.
         const gone = () => {
+          pending = null;
           target.cookie = next;
           try {
             win.sessionStorage.setItem(RELOAD_MARK, "1");
           } catch {}
         };
+        const stayed = () => settle();
         win.addEventListener("pagehide", gone, { once: true });
-        setTimeout(() => win.removeEventListener("pagehide", gone), 30_000);
+        target.addEventListener("pointerdown", stayed, true);
+        target.addEventListener("keydown", stayed, true);
+        pending = () => {
+          win.removeEventListener("pagehide", gone);
+          target.removeEventListener("pointerdown", stayed, true);
+          target.removeEventListener("keydown", stayed, true);
+        };
       };
+      pending = () => win.removeEventListener("beforeunload", before);
       win.addEventListener("beforeunload", before);
       win.location.reload();
     },
     reload: () => win?.location.reload(),
-    reloadPending: () => {
+    reloadPending: () => take(RELOAD_MARK),
+    noteUnconfirmed: () => {
       try {
-        if (win?.sessionStorage.getItem(RELOAD_MARK) !== "1") return false;
-        win.sessionStorage.removeItem(RELOAD_MARK);
-        return true;
-      } catch {
-        return false;
-      }
+        win?.sessionStorage.setItem(UNCONFIRMED_MARK, "1");
+      } catch {}
     },
+    unconfirmed: () => take(UNCONFIRMED_MARK),
     appContext: async () => {
       try {
         const response = await fetch(APP_CONTEXT_PATH, {
@@ -198,17 +232,27 @@ export function frameNodes(
   }
   box.append(label);
   nodes.push(box);
-  if (switchable) nodes.push(menu(view, actions, copy));
+  if (switchable)
+    nodes.push(menu(view, actions, copy, frame.version === "DEV"));
   return nodes;
 }
 
-function menu(view: ViewState, actions: ViewActions, copy: ViewCopy) {
+function menu(
+  view: ViewState,
+  actions: ViewActions,
+  copy: ViewCopy,
+  /** DEV runs on loopback as the Environment's local entry, which names no
+   * person, so the module kit cannot answer it as an Application User. */
+  dev: boolean,
+) {
   const list = element("div", "menu");
   list.setAttribute("role", "menu");
   list.setAttribute("aria-label", copy.title);
+  // A closed menu is out of reach of the keyboard and assistive technology.
   if (view.open) list.dataset.open = "";
+  else list.inert = true;
   list.append(element("div", "title", copy.title));
-  const unsupported = view.support !== null && !view.support.supported;
+  const unsupported = !dev && view.support !== null && !view.support.supported;
   const item = (choice: ViewPreview, name: string, under?: string) => {
     const button = element("button");
     button.type = "button";
@@ -218,14 +262,19 @@ function menu(view: ViewState, actions: ViewActions, copy: ViewCopy) {
     const text = element("span", undefined, name);
     if (under !== undefined) text.append(element("small", undefined, under));
     button.append(text);
-    const disabled = choice === "user" && view.support?.supported !== true;
+    const disabled =
+      choice === "user" && (dev || view.support?.supported !== true);
     if (disabled) button.setAttribute("aria-disabled", "true");
     else button.addEventListener("click", () => actions.choose(choice));
     return button;
   };
   list.append(
     item("admin", copy.admin, copy.yours),
-    item("user", copy.user, unsupported ? copy.unsupported : undefined),
+    item(
+      "user",
+      copy.user,
+      dev ? copy.devOnly : unsupported ? copy.unsupported : undefined,
+    ),
     item("none", copy.none),
     element("div", "note", copy.note),
   );
@@ -280,10 +329,17 @@ export function createFrameLayer(
   let open = false;
   let support: PreviewSupport | null = null;
   let asking = false;
+  let shielding = false;
+  let bodyWasInert = false;
   let confirmed = view !== "user";
   // A page left after the app asked was loaded before its view was set:
   // once more, now with it.
   if (io.reloadPending()) io.reload();
+  // The app did not confirm the view before this load: the menu says so.
+  if (io.unconfirmed()) {
+    support = { supported: false, active: false };
+    open = true;
+  }
 
   const ask = () => {
     if (asking || support !== null) return;
@@ -298,13 +354,15 @@ export function createFrameLayer(
       support = previewSupportOf(body);
       // A view the app does not show is never claimed: the preview goes,
       // and the menu says why.
+      // The page may already be drawn for it, so it goes back to the
+      // person's own view by a load the browser's ordinary way, and that
+      // load's menu says why (review of #1464).
       if (!confirmed) {
         confirmed = true;
         if (!support.active) {
-          support = { supported: false, active: false };
-          view = "admin";
-          io.setCookie(viewCookie("admin"));
-          open = true;
+          io.noteUnconfirmed();
+          io.reloadWith(viewCookie("admin"));
+          return;
         }
       }
       render(true);
@@ -354,6 +412,8 @@ export function createFrameLayer(
     if (!force && key === drawn) return;
     drawn = key;
     if (frame === null) {
+      if (shielding && target.body !== null) target.body.inert = bodyWasInert;
+      shielding = false;
       host?.remove();
       target.removeEventListener("pointerdown", close, true);
       target.removeEventListener("keydown", onEscape, true);
@@ -381,6 +441,21 @@ export function createFrameLayer(
     root.replaceChildren(
       ...frameNodes(frame, { view, open, support }, actions, copy),
     );
+    // While the "no access" card covers the page, the app under it takes no
+    // focus and no input, as a person without a role never reaches it; the
+    // card and the label's way back stay reachable (review of #1464).
+    const covered = frame.version !== null && view === "none";
+    if (covered !== shielding) {
+      shielding = covered;
+      if (target.body !== null) {
+        if (covered) {
+          bodyWasInert = target.body.inert;
+          target.body.inert = true;
+        } else target.body.inert = bodyWasInert;
+      }
+      if (covered)
+        (root.querySelector(".card-button") as HTMLElement | null)?.focus();
+    }
     if (open)
       (
         root.querySelector('.menu [aria-checked="true"]') as HTMLElement | null
