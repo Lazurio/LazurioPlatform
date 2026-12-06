@@ -236,7 +236,18 @@ const evidence: Record<string, unknown> = {
   started: new Date().toISOString(),
   steps,
 };
+// Whether a start was ever attempted and no stop confirmed since: a start
+// that did not answer `started` may still have left a unit running.
 let started = false;
+// Test seam of this trial only, never set by a person: provokes one failure
+// path to show how the trial reports it.
+//   stop-incomplete         the first stop answers as Lazurio does when the
+//                           unit's control group did not empty;
+//   stop-never              every stop does, cleanup included: the unit is
+//                           left running and the world kept for a person;
+//   start-cleanup-required  the first start answers as Lazurio does when its
+//                           withdrawal could not stop a running unit.
+const fault = process.env.QUALIFY_FAULT ?? "";
 // Stops the App with the same host and holder it was started with, and says
 // whether its status confirms it stopped.
 let stop: () => Promise<boolean> = async () => true;
@@ -400,13 +411,15 @@ try {
       .split("\n")
       .filter((path) => path !== ""),
   );
-  evidence.scaffold_only_left = [
-    ...(
-      await inModule("ls-files")
-    ).stdout
-      .split("\n")
-      .filter((path) => path !== "" && !released.has(path)),
-  ];
+  const left = (await inModule("ls-files")).stdout
+    .split("\n")
+    .filter((path) => path !== "" && !released.has(path));
+  evidence.scaffold_only_left = left;
+  record(
+    "merge: after the guide's removal no file the release lacks is left",
+    left.length === 0,
+    left.length === 0 ? undefined : left.slice(0, 10).join(", "),
+  );
   const merged = await identity();
   await writeFile(
     join(module, "lazurio.module.json"),
@@ -536,10 +549,20 @@ try {
     }
     return false;
   };
+  // A stop counts only by Lazurio's own answer that the control group is
+  // empty (`group-stopped`), or that nothing of it is managed here
+  // (`not-managed`); `incomplete` and every other answer do not.
+  let faultedStop = fault === "stop-incomplete" || fault === "stop-never";
   stop = async () => {
-    await module_("stop");
-    const after = await module_("status");
-    return after.state === "stopped" || after.state === "ended";
+    const answer = faultedStop
+      ? { kind: "blocked", operation: "stop", reason: "incomplete" }
+      : await module_("stop");
+    faultedStop = fault === "stop-never";
+    evidence.last_stop = { outcome: answer.outcome, reason: answer.reason };
+    return (
+      answer.kind === "module" &&
+      (answer.outcome === "group-stopped" || answer.outcome === "not-managed")
+    );
   };
   // Lazurio answers a start before the App's health does: the status names
   // its address once it is healthy, within a minute.
@@ -552,9 +575,17 @@ try {
     }
     return null;
   };
-  const start = await module_("start");
-  started = start.outcome === "started";
-  record("start: started by the user service manager", started, String(start.outcome));
+  started = true;
+  const answered = await module_("start");
+  const start =
+    fault === "start-cleanup-required"
+      ? { kind: "blocked", reason: "application-cleanup-required" }
+      : answered;
+  record(
+    "start: started by the user service manager",
+    start.outcome === "started",
+    String(start.outcome ?? start.reason),
+  );
   const url = await running();
   record("start: healthy, with its address", url !== null);
   const origin = new URL(url as string).origin;
@@ -588,13 +619,13 @@ try {
   record("restore: the App stopped first", await stop());
   started = false;
   await rm(db, { recursive: true, force: true });
+  started = true;
   const again = await module_("start");
-  started = again.outcome === "started";
   const restored = await Bun.file(join(db, "repository-db.yaml")).exists();
   const againUrl = await running();
   record(
     "restore: the data are cloned at start and the App runs healthy",
-    started && restored && againUrl !== null,
+    again.outcome === "started" && restored && againUrl !== null,
     JSON.stringify({ outcome: again.outcome, reason: again.reason }),
   );
   record("stop: the App stopped", await stop());

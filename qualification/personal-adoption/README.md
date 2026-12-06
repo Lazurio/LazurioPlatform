@@ -40,9 +40,20 @@ personal space, through the product's own code:
    clones the data again (Lazurio/LazurioPlatform#1442) and runs healthy;
 9. a stop the status confirms again.
 
-The temporary directory is removed only once the App's stop is confirmed.
-Otherwise the run fails and names the directory for a person. Failing to
-write the evidence never keeps the cleanup from running.
+After the guide's removal no file the release lacks may be left; otherwise
+the run fails and names them. A stop counts only by Lazurio's own answer that
+the unit's control group is empty (`group-stopped`) or nothing of it is
+managed (`not-managed`). Every start attempt counts as possibly live until
+such a stop, whatever the start answered. The temporary directory is removed
+only once that stop is confirmed; otherwise the run fails and names the
+directory for a person. Failing to write the evidence never keeps the cleanup
+from running.
+
+`QUALIFY_FAULT` provokes one failure path to show how the run reports it:
+`stop-incomplete` (the first stop answers `incomplete`), `start-cleanup-required`
+(the first start answers `application-cleanup-required`) and `stop-never`
+(every stop does, cleanup included). It is the trial's own test seam and
+never part of a qualification.
 
 **Nothing here is a person's.** The Folder, the Personalspace and every
 GitHub repository live in a temporary directory. GitHub is the test suite's
