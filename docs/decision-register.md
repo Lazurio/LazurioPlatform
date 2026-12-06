@@ -1667,7 +1667,7 @@ Reports of security vulnerabilities in Lazurio are received by Lazurio's product
 
 ### 0261 — A personal module is the same module as an Organization's: one person, no production, and a planned move into an Organization
 
-- **Status:** decided, implementation in progress · **Applies to:** GEN4 · **Decided:** 2026-12-05
+- **Status:** decided, implementation in progress · **Applies to:** GEN4 · **Decided:** 2026-12-05 · **Amended:** 2026-12-06
 - **Related:** 0051, 0091, 0153, 0171, 0207, 0239, 0245, 0247, 0249, F36, F52
 
 A Personal Environment works for its person as an Organization of one would, with the person as the administrator of that one Environment, but it is not an Organization. Its Personalspace stays the person's private repository on their own account (0051, 0091). No GitHub Organization, Organization Admin, Team or second root is created for it, and it always serves exactly one person. Working together is what Organizations are for.
@@ -1679,6 +1679,8 @@ Modules are one concept in both. A personal module and an Organization's module 
 - production.
 
 A personal module has no production. It runs only as the development version in its Environment (STAGING, 0249) and never becomes an Application on an application host (0239); an Organization is where an Application runs. Publishing a draft into a module's own data repository stays the person's Publication, as everywhere.
+
+A personal module's app is reachable only within its Personal Environment: by the person in that Environment and by the agents and Buddy working there, who reach it on the Environment itself (amended 2026-12-06). It has no way in from elsewhere: no MCP access for agents outside the Environment, such as a chat assistant on the web. Whoever needs that founds an Organization, whose Applications offer it (0239).
 
 The Marketplace offers a template release for the personal space as it does for an Organization, through the same adoption with `lazurio module create personalspace/<module>` (F36's addendum of 2026-12-05). Groups of personal modules arrange them for people and agents; they are not a boundary of access.
 
