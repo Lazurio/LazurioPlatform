@@ -1500,6 +1500,221 @@ linux(
   },
 );
 
+// #1484: where an earlier removal by hand took both conversation stores
+// but left other traces of Buddy GEN3, there is nothing to export; the
+// removal records `no-sources` and goes on as after a verified export.
+const hermesDb = (w: World) => w.at(".hermes", "state.db");
+const t3Db = (w: World) => w.at(".t3-buddy", "userdata", "statev2.sqlite");
+
+linux(
+  "#1484: traces without either store are removed, with the proof saying no-sources and counts 0, and the copies kept",
+  async () => {
+    const w = await world({ tasks: true });
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      const { run, exports, checks } = remover(w);
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect({ exports: exports(), checks: checks() }).toEqual({
+        exports: 0,
+        checks: 0,
+      });
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        archive: { records: 0, attachments: 0, attachments_missing: 0 },
+        tasks: 2,
+        delegations: { copied: 2, open: 1 },
+        skills: 1,
+        memories: 2,
+      });
+      expect(answer.archive?.path).toBeUndefined();
+      // No new export beside the earlier one; the copies are there.
+      const archiv = await archivEntries(w);
+      expect(archiv.filter((name) => name.startsWith("buddy-gen3-"))).toEqual([
+        "buddy-gen3-20261123T000000Z",
+      ]);
+      for (const prefix of [
+        "hermes-skills-",
+        "hermes-cron-",
+        "hermes-memories-",
+        "delegations-",
+        "gen3-otevrene-",
+      ])
+        expect({
+          prefix,
+          there: archiv.some((name) => name.startsWith(prefix)),
+        }).toEqual({ prefix, there: true });
+      noSecrets(JSON.stringify(answer));
+      // The next run says the old Buddy is gone.
+      expect(await run()).toMatchObject({
+        state: "absent",
+        reason: "already-gone",
+      });
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: only units of Buddy GEN3 left, nothing else of his: they go and the proof says no-sources",
+  async () => {
+    const w = await world({ delegations: false, skills: false });
+    try {
+      for (const path of [
+        w.at(".hermes"),
+        w.at(".t3-buddy"),
+        w.at(".local", "bin", "hermes"),
+      ])
+        await rm(path, { recursive: true, force: true });
+      const { run, exports } = remover(w);
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(0);
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        tasks: 0,
+        delegations: { copied: 0, open: 0 },
+        skills: 0,
+        memories: 0,
+      });
+      expect(answer.open_items).toBeUndefined();
+      expect(answer.removed).toEqual([
+        ...units.map((unit) => `~/.config/systemd/user/${unit}`),
+        "~/.config/systemd/user/hermes-gateway.service.d",
+        ...buddyLayerPaths.map((path) => `~/Lazurio/${path}`),
+      ]);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: with one store missing and the other holding rows, nothing changes from before: no removal without a verified export",
+  async () => {
+    for (const [gone, reason] of [
+      [t3Db, "export-t3-source-missing"],
+      [hermesDb, "export-hermes-source-missing"],
+    ] as const) {
+      const w = await world();
+      try {
+        await rm(gone(w));
+        const before = await presence(w);
+        const answer = await remover(w).run();
+        expect(answer).toMatchObject({
+          state: "refused",
+          reason,
+          services: "restored",
+        });
+        expect(answer.export).toBeUndefined();
+        expect(await presence(w)).toEqual(before);
+        expect(
+          await present(w.at("Buddy", "archiv", "gen3-odstraneni.json")),
+        ).toBe(false);
+      } finally {
+        await w.cleanup();
+      }
+    }
+  },
+);
+
+linux(
+  "#1484: without either store, a target of unclear origin still stops everything before anything is stopped",
+  async () => {
+    const w = await world();
+    try {
+      await rm(hermesDb(w));
+      await rm(t3Db(w));
+      await writeFile(
+        w.at(".config", "systemd", "user", "hermes-gateway.service"),
+        "[Service]\nExecStart=/opt/other/gateway\n",
+      );
+      // Everything but the run's own lock is as it was.
+      const own = (rel: string) => rel.startsWith(".local/state/lazurio/");
+      const before = await fingerprint(w.home, own);
+      const answer = await remover(w).run();
+      expect(answer).toMatchObject({
+        state: "refused",
+        reason: "unit-foreign",
+        services: "untouched",
+      });
+      expect(await fingerprint(w.home, own)).toEqual(before);
+      expect(disabled(await w.calls())).toEqual([]);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: nothing of Buddy GEN3 there, no store either: absent, never-here",
+  async () => {
+    const w = await world({ gen3: false });
+    try {
+      const before = await fingerprint(w.home);
+      const { run, exports } = remover(w);
+      expect(await run()).toMatchObject({
+        state: "absent",
+        reason: "never-here",
+      });
+      expect(exports()).toBe(0);
+      expect(await fingerprint(w.home)).toEqual(before);
+    } finally {
+      await w.cleanup();
+    }
+  },
+);
+
+linux(
+  "#1484: interrupted after readiness without stores, a store that is back makes the next run export it; interrupted mid-removal, the next run finishes",
+  async () => {
+    const w = await world();
+    try {
+      const saved = [hermesDb(w), t3Db(w)].map((path) => ({
+        path,
+        copy: `${path}.saved`,
+      }));
+      for (const { path, copy } of saved) {
+        await writeFile(copy, await readFile(path));
+        await rm(path);
+      }
+      const { run, exports } = remover(w);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      expect(exports()).toBe(0);
+      for (const { path, copy } of saved) {
+        await writeFile(path, await readFile(copy));
+        await rm(copy);
+      }
+      const answer = await run();
+      await expectRemoved(w, answer);
+      expect(exports()).toBe(1);
+      expect(answer.export).toBe("verified");
+      expect(answer.archive?.path).toMatch(/^~\/Buddy\/archiv\/buddy-gen3-/);
+    } finally {
+      await w.cleanup();
+    }
+    const v = await world();
+    try {
+      await rm(hermesDb(v));
+      await rm(t3Db(v));
+      const { run, exports } = remover(v);
+      await expect(run({ crash: "mid-removal" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      const answer = await run();
+      await expectRemoved(v, answer);
+      expect(exports()).toBe(0);
+      expect(answer.export).toBe("no-sources");
+    } finally {
+      await v.cleanup();
+    }
+  },
+);
+
 linux(
   "19: neither a refresh of the Folder nor a write of Buddy's instructions removes or stops anything of Buddy GEN3",
   async () => {

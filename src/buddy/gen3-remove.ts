@@ -31,7 +31,13 @@ import {
   serviceEnvironment,
   userUnitDirectory,
 } from "../update/service-control";
-import { type ArchiveExport, exportArchive, shownPath } from "./archive/export";
+import {
+  type ArchiveExport,
+  exportArchive,
+  hermesStore,
+  shownPath,
+  t3Store,
+} from "./archive/export";
 import { directoryStamp, manifestName, recordsName } from "./archive/format";
 import { verifyArchive } from "./archive/verify";
 import { applyBuddyFolderPersona, buddyFolderInPlace } from "./persona-folder";
@@ -48,7 +54,9 @@ import { applyBuddyFolderPersona, buddyFolderInPlace } from "./persona-folder";
 //   preparing  services stopped (their state before is in the record);
 //              the next run prepares anew, a refusal starts them again
 //   ready      the final export, its manifest's digest, the copies and the
-//              exact targets; the next run checks them again, exports once
+//              exact targets (or, where neither conversation store is left
+//              after an earlier removal by hand, `sources: "none"` in place
+//              of the export: there is nothing to export, #1484); the next run checks them again, exports once
 //              more beside them to compare, and prepares anew when anything
 //              of Buddy GEN3's (a record, an attachment, a copied file's
 //              bytes) changed since
@@ -90,8 +98,13 @@ export type Gen3Remove = Readonly<{
   reason?: string;
   at: string;
   version: string;
+  /** removed: how the conversation was kept. `verified`: a final export,
+   * verified, at `archive.path`; `no-sources`: neither Hermes's store nor
+   * the old web chat's was there (an earlier removal by hand took them),
+   * so there was nothing to export and `archive` has no path and counts 0. */
+  export?: "verified" | "no-sources";
   archive?: Readonly<{
-    path: string;
+    path?: string;
     records: number;
     attachments: number;
     attachments_missing: number;
@@ -163,18 +176,23 @@ type Counts = Readonly<{
   skills: number;
   memories: number;
 }>;
+type Exported = Readonly<{
+  path: string;
+  manifest_sha256: string;
+  records: number;
+  attachments: number;
+  attachments_missing: number;
+}>;
+/** Neither conversation store was there when the run prepared. */
+type NoSources = Readonly<{ sources: "none" }>;
+const noSources = (exported: Exported | NoSources): exported is NoSources =>
+  (exported as NoSources).sources === "none";
 type RunRecord = Readonly<{
   format: typeof recordFormat;
   phase: "preparing" | "ready" | "removing";
   started_at: string;
   services: readonly ServiceBefore[];
-  export?: Readonly<{
-    path: string;
-    manifest_sha256: string;
-    records: number;
-    attachments: number;
-    attachments_missing: number;
-  }>;
+  export?: Exported | NoSources;
   copies?: readonly Copy[];
   counts?: Counts;
   targets?: readonly string[];
@@ -707,17 +725,32 @@ async function prepare(
   const tasks = await readTasks(join(home, ".hermes", "cron", "jobs.json"));
   const sources = await copySources(context);
 
-  const exporter = context.options.exporter ?? exportArchive;
-  const exported: ArchiveExport = await exporter({
-    home,
-    version: context.options.version,
-    now: () => context.now,
-  });
-  if (exported.state !== "exported" || exported.path === undefined)
-    throw new Stop(`export-${exported.reason ?? exported.state}`);
-  const verified = await verifyArchive(exported.path);
-  if (verified.state !== "verified") throw new Stop("archive-unverified");
-  const manifest = await readFile(join(exported.path, manifestName));
+  // Where neither conversation store is there (an earlier removal by hand
+  // took both, #1484), there is nothing to export: the record says so and
+  // the run goes on as after a verified export. Where at least one is
+  // there, nothing goes without a verified export.
+  let exported: Exported | NoSources;
+  if (!(await storesThere(home))) exported = { sources: "none" };
+  else {
+    const exporter = context.options.exporter ?? exportArchive;
+    const answer: ArchiveExport = await exporter({
+      home,
+      version: context.options.version,
+      now: () => context.now,
+    });
+    if (answer.state !== "exported" || answer.path === undefined)
+      throw new Stop(`export-${answer.reason ?? answer.state}`);
+    const verified = await verifyArchive(answer.path);
+    if (verified.state !== "verified") throw new Stop("archive-unverified");
+    const manifest = await readFile(join(answer.path, manifestName));
+    exported = {
+      path: answer.path,
+      manifest_sha256: sha256(manifest),
+      records: answer.records ?? 0,
+      attachments: answer.attachments ?? 0,
+      attachments_missing: answer.attachments_missing ?? 0,
+    };
+  }
 
   const copies: Copy[] = [];
   const copy = async (
@@ -765,13 +798,7 @@ async function prepare(
     phase: "ready",
     started_at: context.now.toISOString(),
     services,
-    export: {
-      path: exported.path,
-      manifest_sha256: sha256(manifest),
-      records: exported.records ?? 0,
-      attachments: exported.attachments ?? 0,
-      attachments_missing: exported.attachments_missing ?? 0,
-    },
+    export: exported,
     copies,
     counts: {
       tasks: tasks.length,
@@ -795,7 +822,7 @@ async function prepare(
  * with a new final export. */
 async function stillReady(context: Context, record: RunRecord) {
   try {
-    await checkArchived(record);
+    await checkArchived(context, record);
     const sources = await copySources(context);
     for (const name of copyNames) {
       const files = sources.files[name];
@@ -816,6 +843,8 @@ async function stillReady(context: Context, record: RunRecord) {
 async function sameExport(context: Context, record: RunRecord) {
   const exported = record.export;
   if (exported === undefined) return false;
+  // Still no store (checkArchived): nothing to compare.
+  if (noSources(exported)) return true;
   const check = join(context.stateDirectory, `check-${randomUUID()}`);
   try {
     const answer = await (context.options.exporter ?? exportArchive)({
@@ -836,19 +865,23 @@ async function sameExport(context: Context, record: RunRecord) {
 }
 
 /** The export and the copies the record names, each as it was recorded. */
-async function checkArchived(record: RunRecord): Promise<void> {
+async function checkArchived(context: Context, record: RunRecord) {
   if (record.export === undefined || record.copies === undefined)
     throw new Stop("record-unreadable");
-  const manifest = await readFile(join(record.export.path, manifestName)).catch(
-    () => undefined,
-  );
-  if (
-    manifest === undefined ||
-    sha256(manifest) !== record.export.manifest_sha256
-  )
-    throw new Stop("archive-changed");
-  if ((await verifyArchive(record.export.path)).state !== "verified")
-    throw new Stop("archive-changed");
+  if (noSources(record.export)) {
+    // A store that is there again after a run found none: what was
+    // recorded no longer holds, and nothing goes without an export of it.
+    if (await storesThere(context.home)) throw new Stop("sources-appeared");
+  } else {
+    const exported = record.export;
+    const manifest = await readFile(join(exported.path, manifestName)).catch(
+      () => undefined,
+    );
+    if (manifest === undefined || sha256(manifest) !== exported.manifest_sha256)
+      throw new Stop("archive-changed");
+    if ((await verifyArchive(exported.path)).state !== "verified")
+      throw new Stop("archive-changed");
+  }
   for (const copy of record.copies) {
     const digest =
       copy.name === "open-items"
@@ -863,6 +896,12 @@ async function checkArchived(record: RunRecord): Promise<void> {
     if (digest !== copy.digest) throw new Stop("copies-changed");
   }
 }
+
+/** Whether Hermes's store or the old web chat's store is there, either one:
+ * the exporter reads these two and nothing else. */
+const storesThere = async (home: string) =>
+  (await exists(join(home, hermesStore))) ||
+  (await exists(join(home, t3Store)));
 
 const copyNames = ["skills", "cron", "memories", "delegations"] as const;
 type CopyName = (typeof copyNames)[number];
@@ -1361,7 +1400,7 @@ async function removeAndFinish(
   try {
     // The archive and copies by the record; a missing or changed one stops
     // everything, and nothing is exported again.
-    await checkArchived(record);
+    await checkArchived(context, record);
     if (!resumed) {
       await writeRecord(context.stateDirectory, {
         ...record,
@@ -1388,12 +1427,20 @@ async function removeAndFinish(
       throw new Stop("record-unreadable");
     const openItems = record.copies?.find((copy) => copy.name === "open-items");
     const result = answer("removed", {
-      archive: {
-        path: shownPath(context.home, exported.path),
-        records: exported.records,
-        attachments: exported.attachments,
-        attachments_missing: exported.attachments_missing,
-      },
+      ...(noSources(exported)
+        ? {
+            export: "no-sources" as const,
+            archive: { records: 0, attachments: 0, attachments_missing: 0 },
+          }
+        : {
+            export: "verified" as const,
+            archive: {
+              path: shownPath(context.home, exported.path),
+              records: exported.records,
+              attachments: exported.attachments,
+              attachments_missing: exported.attachments_missing,
+            },
+          }),
       tasks: counts.tasks,
       delegations: { copied: counts.delegations, open: counts.delegationsOpen },
       skills: counts.skills,
