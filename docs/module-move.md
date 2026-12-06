@@ -11,13 +11,17 @@ ready by the end of January.
 
 ## What it proposes
 
-A person moves one of their personal modules, with its data, into an
-Organization that accepts it. The module keeps its repositories and their
-history: the repositories are transferred on GitHub, never copied. After the
-move it is an ordinary module of the Organization in `workspace/<slug>`,
-running as the development version in the Organization's Environments.
-Whether it also becomes an Application is the Organization's own decision
-afterwards, as for any module.
+A person moves one of their personal modules, with its data where it has
+them, into an Organization that accepts it. The module keeps its
+repositories and their history: the repositories are transferred on GitHub,
+never copied. After the move it is an ordinary module of the Organization in
+`workspace/<slug>`. A module with an app then becomes an Application by
+default once it passes the readiness check, with every merge deployed, and
+the Organization Admin may stop it
+([0249](decision-register.md#0249--module-and-application-two-terms-for-people-every-module-with-an-app-becomes-an-application-and-its-development-version-stays-in-the-environment)).
+A personal module has never had production (0261), so the move either has
+the Organization's consent to production or a verified stop before its slot
+becomes active (step 7).
 
 **Form: a guide, not a tool.** The move discards one structure and builds
 another, so an agent does it by a guide, one module per pull request, and
@@ -41,13 +45,14 @@ left out of the pilot: an Organization keeps those names for its root slots
 | Releasing the module and its data, with their whole history, branches and issues, from the Personalspace | the person who holds the Personalspace | its privacy is theirs alone (0091); a transfer shows everything in the repositories to the Organization |
 | Accepting the repositories and who in the Organization reads and changes them | an active Owner of the Organization (who also creates its modules today) | the Organization's boundary of trust (0245) |
 | Each transfer on GitHub, each grant, each merge | the person who may do it, or an agent on their explicit word for that step | each is a Publication; a transfer cannot be relied on to be undone |
+| Production for a module with an app: allowed, or stopped before the switch | the Organization Admin (0249) | by default it would become an Application with every merge deployed |
 | Switching over: the module's slots become `active` in the Organization | the Owner, after the checks below | from then on the Organization's copy is the one that writes |
 | Removing the personal slot | the person | their Personalspace |
 
 ## The procedure
 
-1. **Choose.** The person names the module, its data repository and the
-   Organization. A module whose data come from someone else, or whose app
+1. **Choose.** The person names the module, its data repository where it
+   has one, and the Organization. A module whose data come from someone else, or whose app
    relies on the person's own accounts, waits. `lazurio module readiness`
    lists what ties it to the personal space (MS-20: `portability-owner`,
    `portability-address`, `portability-sibling`); those are fixed in the
@@ -62,41 +67,60 @@ left out of the pilot: an Organization keeps those names for its root slots
    | runtime id | `personalspace-<slug>-v<N>` | `<organization>-<slug>-v<N>`, the same generation |
    | port leases | each lease in 23000–23099 | a free port of the Organization's pool, the lease ids kept |
    | code repository | `<login>/<slug>` | `<GitHub organization>/<slug>` |
-   | data repository and `data_repo` in `repository-db.yaml` | `<login>/<slug>-data` | `<GitHub organization>/<slug>-data`, its branch (`v3`) kept |
-   | slots | the Personalspace's `<slug>` and `<slug>/db` | the root's `workspace/<slug>` and `workspace/<slug>/db`, as `lazurio module create` writes them |
+   | data repository, where there is one, and `data_repo` in its `repository-db.yaml` | `<login>/<slug>-data` | `<GitHub organization>/<slug>-data`, its branch (`v3`) kept |
+   | slots | the Personalspace's `<slug>` and, with data, `<slug>/db` | the root's `workspace/<slug>` and, with data, `workspace/<slug>/db`, as `lazurio module create` writes them |
    | Teams | none | the Teams the Owner names, for code and data apart, from the Organization's real list |
    | secrets | the names `lazurio.runtime` declares | the same names; their values are entered in the Organization's vault, never copied from the person's |
 
    The Organization's slug and its GitHub organization are two values and
    both are read, never assumed equal. A collision (a slot, a directory or a
    repository of that name in the Organization, a reserved slug) stops the
-   map. The map, with the source commits of `main` and the data branch,
-   goes to both people who agree.
+   map. The map, with the source commits of `main` and of the data branch
+   where there is one, goes to both people who agree.
 3. **Freeze.** The personal module is stopped. Its unpublished drafts are
    published on the person's word or stay in the personal checkout and are
    lost to the move; nothing is published without that word. The final
-   commits of the code's `main` and the data branch are recorded. The
-   repositories stay private.
-4. **Transfer.** Both repositories are transferred to the Organization on
-   GitHub. Before it, the rights, names and visibility are checked live
-   again. This is the step from which the old boundary cannot be counted on
-   to come back.
+   commit of the code's `main`, and of the data branch where there is one,
+   is recorded. The repositories stay private.
+4. **Transfer.** The code repository, and the data repository where there is
+   one, are transferred to the Organization on GitHub. Before it, the
+   rights, names and visibility are checked live again. This is the step
+   from which the old boundary cannot be counted on to come back.
 5. **Rewrite, without activating.** One pull request to the module rewrites
-   `company`, the runtime id, the leases and `data_repo`. One pull request
-   to the Organization's root declares the slots as `planned`, with the
-   Teams. Nothing else in the module changes.
-6. **Verify.** The transferred repositories are private, the Teams have the
-   rights the Owner named, the data branch's commit equals the frozen one,
-   the data's validation passes (`validate:data`), and from a clean checkout
-   the module starts on its new port with its data mounted, its health
-   passes and representative records read as before. No write goes to the
-   shared data branch during the checks.
-7. **Switch over.** With the record of the checks, the Owner approves the
-   slots becoming `active`; before that the agent checks what the
-   Organization's application host does with a newly active module with an
-   app, so that no production starts that the Owner did not decide on.
-   Afterwards the person's pull request removes the personal slot. The old
-   local checkout stays stopped and is removed only by its own decision.
+   `company`, the runtime id and the leases; nothing else in the module
+   changes. Where there are data, `repository-db.yaml` lives in the data
+   repository: the map names its one change, `data_repo` pointing at the
+   transferred repository, and with the person's and the Owner's consent to
+   the map that change is one commit on the data branch, directly on the
+   frozen commit. One pull request to the Organization's root declares the
+   module's slots with the status `planned_slot`, with the Teams: a
+   `planned_slot` is never mounted as data nor passed as a sibling
+   (`dataMountOf`, `src/content/provide.ts`; `src/modules/sibling-origins.ts`),
+   so nothing in the Organization starts or reads it yet.
+6. **Verify, without activating.** The transferred repositories are
+   private and the Teams have the rights the Owner named. Of the data, the
+   frozen commit is the parent of the data branch's head, and the
+   difference between them is the one change of `data_repo` the map names,
+   nothing else; the history up to the frozen commit is the same commit
+   ids. Then, as a development preview
+   ([development previews](development-previews.md)), the agent clones the
+   transferred code and, where there are data, the data branch into its
+   `db/` in a directory of its own, outside the Organization's checkout,
+   and runs `bun install --frozen-lockfile` and `bun run check` (which
+   validates the data where there are data). A module with an app is
+   started there on a free loopback port with its listener variables; its
+   declared health passes and representative records read as before. A
+   module without an app is verified by its checks and `lazurio module
+   readiness` alone. Nothing is written to the data branch during the
+   checks, and the preview is removed afterwards.
+7. **Switch over.** For a module with an app, unless the Organization
+   Admin has allowed its production, the Admin first stops its Application
+   the way 0249 gives, and the agent verifies on the application host that
+   it is stopped; where that stop cannot be verified, the switch waits.
+   With the record of the checks, the Owner then approves the root's pull
+   request that sets the slots `active`. Afterwards the person's pull
+   request removes the personal slot. The old local checkout stays stopped
+   and is removed only by its own decision.
 
 After the first write in the Organization the way back is closed: starting
 the personal copy again would make two histories of the same data. A fault
@@ -114,14 +138,16 @@ requests. After a fall the agent first compares the record with GitHub and
 continues from the first step whose result is not there. A difference from
 the map stops everything until both people agree again. Until the switch,
 neither copy writes: the personal one is frozen and the Organization's slots
-are only `planned`.
+are only `planned_slot`.
 
 ## Safeguards
 
 Needed: the two explicit consents and the Owner's switch, rights checked
 live before each step, one writer at any time, the frozen commits and their
 comparison, the data's validation, the collision check at the map and again
-before the switch, secrets never carried across.
+before the switch, the slots `planned_slot` until the switch, a verified stop
+of production unless the Organization Admin allowed it, secrets never
+carried across.
 
 Not needed for one module at a time: a central port registry, a server of
 its own, automatic rollback of a transfer, a state store beside GitHub and
@@ -144,9 +170,9 @@ the move record, moving several modules in one run.
 - How GitHub carries over collaborators, a repository's settings and its
   links when it is transferred into an Organization with its own rules,
   and whether an Organization's rules allow transfers in at all.
-- What the Organization's application host does with a newly active module
-  that has an app and whether something keeps it from production until the
-  Owner decides (0249).
+- How the Organization Admin stops a moved module's Application before its
+  slot becomes active, and how that stop is verified on the application
+  host (0249 proposes the Admin's stop; it is decided, not yet deployed).
 - Which Environment's branch of the data the Organization's STAGING uses
   right after the switch.
 
