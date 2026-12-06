@@ -1,5 +1,9 @@
 import { join } from "node:path";
 import type { readModuleApplication } from "./read-application";
+import {
+  dataRepositoryVariable,
+  type StagingDataRepository,
+} from "./staging-data";
 
 type Plan = Extract<
   Awaited<ReturnType<typeof readModuleApplication>>,
@@ -106,6 +110,11 @@ export function applicationEnvironment(input: {
    * installed output of the build it starts with as
    * `LAZURIO_RUNTIME_BUILD_OUTPUT`. None: its development run. */
   production?: Readonly<{ buildOutput: string | null }> | undefined;
+  /** The Environment's own branch of the module's data in its local copy,
+   * only from a start whose `db/` passed the STAGING data check
+   * (`stagingDataRepository`), as `LAZURIO_RUNTIME_DATA_REPOSITORY`. None:
+   * the module was not prepared for it, and the variable is never set. */
+  dataRepository?: StagingDataRepository | null | undefined;
 }): Record<string, string> {
   const { runtime, listeners } = input.plan;
   const entrypoint = listeners.find(
@@ -143,6 +152,15 @@ export function applicationEnvironment(input: {
   // 2026-11-25). The closed `base` keeps it out already; this keeps it out
   // should a base ever carry it.
   delete environment[shellScriptVariable];
+  // Only a verified STAGING data branch names the app's data repository;
+  // nothing a base carries does.
+  delete environment[dataRepositoryVariable];
+  const data = input.dataRepository ?? null;
+  if (data !== null)
+    environment[dataRepositoryVariable] = JSON.stringify({
+      remote: data.remote,
+      branch: data.branch,
+    });
   const state = listeners.map((listener) => ({
     id: listener.id,
     role: listener.role,
