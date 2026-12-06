@@ -3,9 +3,12 @@ import { frameCss } from "./frame-styles";
 import { vendorText } from "./vendor-text" with { type: "macro" };
 import {
   APP_CONTEXT_PATH,
+  changesRole,
   LAZURIO_HOME,
   type PreviewSupport,
   previewSupportOf,
+  UNCONFIRMED_PARAM,
+  VIEW_PARAM,
   type ViewCopy,
   type ViewPreview,
   viewCookie,
@@ -32,116 +35,40 @@ const lockup = vendorText("lockup-color.svg");
 // is the one part that takes a click: its version opens "Zobrazit jako",
 // and a preview shows beside it with a way back.
 
-/** What the layer needs from the page: its cookies, a fresh load that
- * changes the view only if the page really leaves, and the app's answer to
- * `get_app_context` on its own origin. */
+/** What the layer needs from the page: its cookies, its address, the
+ * browser's ordinary navigations, the app's answer to `get_app_context` on
+ * its own origin, and the moments the page comes back into view. */
 export type FrameIo = Readonly<{
   cookies(): string;
   setCookie(value: string): void;
-  /** Loads the page again with the cookie `next`, the browser's ordinary
-   * way: the app's own guard of unsaved work ("leave the page?") applies.
-   * The cookie, and with `unconfirmed` the mark that the app did not confirm
-   * the Application User's view, are set only when this load really goes
-   * ahead; when the person stays, nothing changes, now or later. */
-  reloadWith(next: string, unconfirmed?: boolean): void;
-  /** Whether the load that brought this page went back from a view the app
-   * did not confirm, so its menu says so. Read once. */
-  unconfirmed(): boolean;
+  /** The page's address. */
+  href(): string;
+  /** Replaces the address of this history entry, without a load. */
+  replaceHref(href: string): void;
+  /** Goes to `href` in place of this entry, the browser's ordinary way: the
+   * app's own guard of unsaved work ("leave the page?") applies, and when
+   * the person stays, nothing happens. */
+  go(href: string): void;
+  /** Loads the page again, the same ordinary way. */
+  reload(): void;
   appContext(): Promise<unknown>;
-}>;
-
-/** The session's mark of a view the app did not confirm (`unconfirmed`). */
-const UNCONFIRMED_MARK = "lazurio-view-unconfirmed";
-
-/** The Navigation API, where the browser has it: its `navigate` event comes
- * before the new page is requested, and a navigation the person declines at
- * the page's "leave the page?" is aborted, which rejects its `committed`. */
-type NavigationLike = Readonly<{
-  reload(options: {
-    info: unknown;
-  }): { committed?: Promise<unknown> } | undefined;
-  addEventListener(type: "navigate", listener: (event: Event) => void): void;
-  removeEventListener(type: "navigate", listener: (event: Event) => void): void;
+  /** Calls `back` when the page comes back into view: shown from the
+   * back-forward cache, or its tab shown again. */
+  onReturn(back: () => void): void;
 }>;
 
 function pageIo(target: Document): FrameIo {
   const win = target.defaultView;
-  // The one change of the view on its way; a newer one ends it.
-  let pending: (() => void) | null = null;
-  const settle = () => {
-    pending?.();
-    pending = null;
-  };
   return {
     cookies: () => target.cookie,
     setCookie: (value) => {
       target.cookie = value;
     },
-    reloadWith: (next, unconfirmed = false) => {
-      if (win === null) return;
-      settle();
-      const before = viewCookie(viewOf(target.cookie));
-      const apply = () => {
-        pending = null;
-        target.cookie = next;
-        if (unconfirmed)
-          try {
-            win.sessionStorage.setItem(UNCONFIRMED_MARK, "1");
-          } catch {}
-      };
-      // The person stayed: the cookie and the mark go back to what they were.
-      const undo = () => {
-        target.cookie = before;
-        if (unconfirmed)
-          try {
-            win.sessionStorage.removeItem(UNCONFIRMED_MARK);
-          } catch {}
-      };
-      const navigation = (win as unknown as { navigation?: NavigationLike })
-        .navigation;
-      if (navigation !== undefined) {
-        // Only this load carries this token: a load the person declines never
-        // fires it, and no later reload, close or navigation does either
-        // (review of #1464).
-        const token = `lazurio-view-${Date.now()}-${Math.random()}`;
-        const onNavigate = (event: Event) => {
-          if ((event as Event & { info?: unknown }).info !== token) return;
-          navigation.removeEventListener("navigate", onNavigate);
-          apply();
-        };
-        navigation.addEventListener("navigate", onNavigate);
-        pending = () => navigation.removeEventListener("navigate", onNavigate);
-        const result = navigation.reload({ info: token });
-        result?.committed?.catch(() => {
-          navigation.removeEventListener("navigate", onNavigate);
-          pending = null;
-          undo();
-        });
-        return;
-      }
-      // Without it, the view changes only when nobody asks: an app that asks
-      // first loads again as it was, and the person chooses once more.
-      const onBeforeUnload = (event: BeforeUnloadEvent) => {
-        win.removeEventListener("beforeunload", onBeforeUnload);
-        pending = null;
-        const asks =
-          event.defaultPrevented ||
-          (typeof event.returnValue === "string" && event.returnValue !== "");
-        if (!asks) apply();
-      };
-      win.addEventListener("beforeunload", onBeforeUnload);
-      pending = () => win.removeEventListener("beforeunload", onBeforeUnload);
-      win.location.reload();
-    },
-    unconfirmed: () => {
-      try {
-        if (win?.sessionStorage.getItem(UNCONFIRMED_MARK) !== "1") return false;
-        win.sessionStorage.removeItem(UNCONFIRMED_MARK);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    href: () => win?.location.href ?? "",
+    replaceHref: (href) =>
+      win?.history.replaceState(win.history.state, "", href),
+    go: (href) => win?.location.replace(href),
+    reload: () => win?.location.reload(),
     appContext: async () => {
       try {
         const response = await fetch(APP_CONTEXT_PATH, {
@@ -154,6 +81,14 @@ function pageIo(target: Document): FrameIo {
       } catch {
         return null;
       }
+    },
+    onReturn: (back) => {
+      win?.addEventListener("pageshow", (event) => {
+        if (event.persisted) back();
+      });
+      target.addEventListener("visibilitychange", () => {
+        if (target.visibilityState === "visible") back();
+      });
     },
   };
 }
@@ -321,7 +256,20 @@ function noAccessCard(copy: ViewCopy): HTMLElement {
 }
 
 /** The one frame layer of a document: drawn again when the frame or the
- * view changes, removed when nothing is framed. */
+ * view changes, removed when nothing is framed.
+ *
+ * How a view reaches the app (review of #1464; the coordinator of the
+ * personal modules, 2026-12-06): nothing is written until the page that is to
+ * show it has loaded. A choice that changes the app's role is an ordinary
+ * navigation to the same address with `?lazurio-view=<view>`, so the app's
+ * guard of unsaved work applies and a person who stays changes nothing. The
+ * page that comes writes the cookie, removes the parameter from its address
+ * and history, and loads once more to be drawn for the view. The label shows
+ * the view this document was loaded with, the Application User only once the
+ * app confirms it. The view holds for the whole app in this browser (the
+ * cookie is the app's): a tab that comes back to a different one loads
+ * again, the same ordinary way, and until it does its label says what it
+ * shows. */
 export function createFrameLayer(
   target: Document,
   io: FrameIo = pageIo(target),
@@ -334,19 +282,71 @@ export function createFrameLayer(
   let drawn: string | undefined;
   let frame: VersionFrame | null = null;
   let copy: ViewCopy = viewCopy.cs;
-  let view: ViewPreview = viewOf(io.cookies());
+  // The view this document was requested with, and the one it now asks for
+  // (they differ only by "no access", which the overlay draws in place).
+  const loaded: ViewPreview = viewOf(io.cookies());
+  let current: ViewPreview = loaded;
   let open = false;
   let support: PreviewSupport | null = null;
   let asking = false;
+  let started = false;
   let shielding = false;
   let bodyWasInert = false;
-  let confirmed = view !== "user";
-  // The load that brought this page went back from a view the app did not
-  // confirm: the menu says so. Never while the page still asks for that view.
-  if (io.unconfirmed() && view !== "user") {
+
+  /** What the label shows: what this page shows, never only what the cookie
+   * asks for. The Application User only once the app confirmed it. */
+  const shown = (): ViewPreview => {
+    if (current === "none") return "none";
+    if (loaded === "user") return support?.active === true ? "user" : "admin";
+    return "admin";
+  };
+  const address = (view: ViewPreview | null, unconfirmed: boolean) => {
+    const url = new URL(io.href());
+    url.searchParams.delete(VIEW_PARAM);
+    url.searchParams.delete(UNCONFIRMED_PARAM);
+    if (view !== null) url.searchParams.set(VIEW_PARAM, view);
+    if (unconfirmed) url.searchParams.set(UNCONFIRMED_PARAM, "1");
+    return url.toString();
+  };
+  const unsupported = () => {
     support = { supported: false, active: false };
     open = true;
-  }
+  };
+
+  /** The page came with `?lazurio-view`: write it, clean the address, and
+   * load once more where the app's role changes. Never twice: the address
+   * that loads again carries no view. */
+  const arrive = (): boolean => {
+    const url = new URL(io.href());
+    const asked = url.searchParams.get(VIEW_PARAM);
+    const unconfirmed = url.searchParams.get(UNCONFIRMED_PARAM) === "1";
+    const view =
+      asked === "user" || asked === "none" || asked === "admin" ? asked : null;
+    if (view === null && !unconfirmed) return false;
+    if (view === null || view === "none" || !changesRole(loaded, view)) {
+      // Nothing to load again: the address loses the parameters now.
+      io.replaceHref(address(null, false));
+      if (unconfirmed) unsupported();
+      if (view === null) return false;
+      io.setCookie(viewCookie(view));
+      const wrote = viewOf(io.cookies()) === view;
+      if (wrote) current = view;
+      else if (view === "user") unsupported();
+      return false;
+    }
+    io.setCookie(viewCookie(view));
+    if (viewOf(io.cookies()) !== view) {
+      // The browser keeps no cookie here: the person's own view stays.
+      io.replaceHref(address(null, false));
+      unsupported();
+      return false;
+    }
+    // Loaded once more, without the view; the mark of an unconfirmed view
+    // rides along to the page that is drawn for it.
+    io.replaceHref(address(null, unconfirmed));
+    io.reload();
+    return true;
+  };
 
   const ask = () => {
     if (asking || support !== null) return;
@@ -359,17 +359,13 @@ export function createFrameLayer(
     void Promise.race([io.appContext(), late]).then((body) => {
       asking = false;
       support = previewSupportOf(body);
-      // A view the app does not show is never claimed: the preview goes,
-      // and the menu says why.
-      // The page may already be drawn for it, so it goes back to the
-      // person's own view by a load the browser's ordinary way, and that
-      // load's menu says why (review of #1464).
-      if (!confirmed) {
-        confirmed = true;
-        if (!support.active) {
-          io.reloadWith(viewCookie("admin"), true);
-          return;
-        }
+      // A page loaded as the Application User that the app does not confirm:
+      // the label claims nothing, the menu says why, and the page goes back
+      // to the person's own view the ordinary way (it may be drawn for the
+      // view already).
+      if (loaded === "user" && current === "user" && !support.active) {
+        unsupported();
+        io.go(address("admin", true));
       }
       render(true);
     });
@@ -393,24 +389,30 @@ export function createFrameLayer(
       render(true);
     },
     choose: (choice) => {
-      const before = view;
       open = false;
-      if (choice === before) return render(true);
-      // The app answers by the cookie on its next request; a page already
-      // drawn for another role loads again, so it never shows one role
-      // under the other's label.
-      if (choice === "user" || before === "user")
-        return io.reloadWith(viewCookie(choice));
-      io.setCookie(viewCookie(choice));
-      view = choice;
+      if (choice === shown() && choice === current) return render(true);
+      // Between the person's own view and no access the app's role does not
+      // change (the card covers the page), so the cookie changes in place.
+      if (!changesRole(loaded, choice) && loaded !== "user") {
+        io.setCookie(viewCookie(choice));
+        current = viewOf(io.cookies());
+        return render(true);
+      }
+      io.go(address(choice, false));
       render(true);
     },
   };
+  // A tab that comes back to another view of the app (another tab changed
+  // it, or the page came from the back-forward cache) loads again.
+  io.onReturn(() => {
+    if (frame?.version == null) return;
+    if (viewOf(io.cookies()) !== current) io.reload();
+  });
 
   function render(force = false): void {
     const key = JSON.stringify({
       frame,
-      view,
+      view: shown(),
       open,
       support,
       copy: copy.title,
@@ -445,12 +447,12 @@ export function createFrameLayer(
       [frame.version, frame.environment].filter(Boolean).join(" · "),
     );
     root.replaceChildren(
-      ...frameNodes(frame, { view, open, support }, actions, copy),
+      ...frameNodes(frame, { view: shown(), open, support }, actions, copy),
     );
     // While the "no access" card covers the page, the app under it takes no
     // focus and no input, as a person without a role never reaches it; the
     // card and the label's way back stay reachable (review of #1464).
-    const covered = frame.version !== null && view === "none";
+    const covered = frame.version !== null && shown() === "none";
     if (covered !== shielding) {
       shielding = covered;
       if (target.body !== null) {
@@ -472,9 +474,13 @@ export function createFrameLayer(
     draw(next: VersionFrame | null, locale: "cs" | "en" = "cs"): void {
       frame = next;
       copy = viewCopy[locale];
-      // A page that loaded with a preview asks the app at once whether it
-      // shows it.
-      if (frame?.version != null && !confirmed) ask();
+      // On a Module's version only: the address's view, then the app's
+      // confirmation of a page loaded as the Application User.
+      if (frame?.version != null && !started) {
+        started = true;
+        if (arrive()) return;
+        if (loaded === "user") ask();
+      }
       render();
     },
   };
