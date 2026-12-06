@@ -677,9 +677,12 @@ export function createLoginSessions(environment: LoginEnvironment) {
     entry: ToolEntry,
     path: string,
     keep?: Streamed,
+    /** False once the caller no longer owns the session's outcome (a wacli
+     * run handed over to the next one): its probe then decides nothing. */
+    owned: () => boolean = () => true,
   ): Promise<"signed-in" | "not-yet" | "gone"> {
     const signIn = await probe(entry, path);
-    if (!current(session)) return "gone";
+    if (!current(session) || !owned()) return "gone";
     if (signIn.state !== "signed-in") return "not-yet";
     finish(
       session,
@@ -988,8 +991,9 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // WhatsApp refused the session: wacli reports `logged_out`, stops with
     // `reason: logged_out` and still exits 0 (#1457).
     let loggedOut = false;
-    // Set when this run hands the session to the next one: its own checks
-    // stop, so only the new run's process can be confirmed and kept.
+    // Set when this run hands the session to the next one: its timers, its
+    // checks and any probe still in flight decide nothing from then on, so
+    // only the new run's process can be confirmed and kept (#1458 review).
     let superseded = false;
     // `--events` gives NDJSON on stderr with the raw QR payload and the
     // pairing code; after pairing the same process runs the bootstrap sync
@@ -1057,7 +1061,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
               session,
               environment.connectedMs ?? defaultConnectedMs,
               () => {
-                if (current(session) && !session.challenged)
+                if (current(session) && !session.challenged && !superseded)
                   fail(session, "not-confirmed");
               },
             );
@@ -1076,7 +1080,9 @@ export function createLoginSessions(environment: LoginEnvironment) {
         return;
       session.probing = true;
       try {
-        signedIn = (await confirm(session, entry, path, child)) === "signed-in";
+        signedIn =
+          (await confirm(session, entry, path, child, () => !superseded)) ===
+          "signed-in";
       } finally {
         session.probing = false;
       }

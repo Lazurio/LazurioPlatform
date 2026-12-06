@@ -40,12 +40,17 @@ const fictionalPhone = "420000000000";
 const fictionalJid = `${fictionalPhone}@s.whatsapp.net`;
 const signedIn = `{"success":true,"data":{"authenticated":true,"linked_jid":"${fictionalJid}","phone":"${fictionalPhone}"},"error":null}`;
 
-// `auth status` answers the given status; `auth` records whether any
-// standard stream is a terminal and its pid, then runs the variant's body.
-const standIn = (body: string, status: string) => `#!/bin/sh
+// `auth status` answers the given status (or runs the given script); `auth`
+// records whether any standard stream is a terminal and its pid, then runs
+// the variant's body.
+const standIn = (
+  body: string,
+  status: string,
+  statusScript?: string,
+) => `#!/bin/sh
 case "$1 $2" in
 "--version ") echo "wacli 0.18.2"; exit 0;;
-"auth status") echo '${status}'; exit 0;;
+"auth status") ${statusScript ?? `echo '${status}'`}; exit 0;;
 esac
 tty=none
 [ -t 0 ] && tty=stdin
@@ -65,6 +70,7 @@ async function launchpad(
     connectedMs?: number;
   }>,
   status = notSignedIn,
+  statusScript?: string,
 ) {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-wacli-")),
@@ -73,7 +79,7 @@ async function launchpad(
   const path = await fakeLoginTools(home, body === null ? [] : ["wacli"]);
   if (body !== null) {
     const script = join(home, ".local", "bin", "wacli");
-    await writeFile(script, standIn(body, status));
+    await writeFile(script, standIn(body, status, statusScript));
     await chmod(script, 0o755);
   }
   const folder = join(parent, "Lazurio");
@@ -531,6 +537,127 @@ test.skipIf(!posix)(
         (await readFile(join(opened.home, "wacli.runs"), "utf8")).trim(),
       ).toBe("1");
       journaled(opened.journal, { outcome: "failed", reason: "revoked" });
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);
+
+// The run counter of the stand-ins below: `n` is the number of earlier runs.
+const countRun = `n=$(cat "$HOME/wacli.runs" 2>/dev/null || echo 0); echo $((n + 1)) > "$HOME/wacli.runs"`;
+
+test.skipIf(!posix)(
+  "wacli that reports connected and then logged_out: the connected bound of that run does not end the next run before its QR code",
+  async () => {
+    // The review's case on #1458: the first run's `connected` arms the 20 s
+    // (here 500 ms) bound; its `logged_out` restarts; the next run shows its
+    // QR code only after the bound has passed.
+    const opened = await launchpad(
+      [
+        countRun,
+        `if [ "$n" = 0 ]; then`,
+        `echo '{"event":"connected","ts":2}' >&2`,
+        ...loggedOutEnd,
+        "fi",
+        "sleep 1",
+        `echo '${qrEvent}' >&2`,
+        "exec sleep 300",
+      ].join("\n"),
+      { firstChallengeMs: 200, challengeMs: 60_000, connectedMs: 500 },
+      notSignedIn,
+    );
+    try {
+      const began = Date.now();
+      const started = await opened.post("/api/tools/login/start", {
+        tool: "wacli",
+      });
+      const session = started.session as string;
+      let polled: Json = started;
+      while (
+        polled.kind === "pending" &&
+        polled.challenge === undefined &&
+        Date.now() - began < 5_000
+      ) {
+        await Bun.sleep(50);
+        polled = await opened.post("/api/tools/login/poll", {
+          tool: "wacli",
+          session,
+        });
+      }
+      expect(polled).toMatchObject({
+        kind: "pending",
+        challenge: { kind: "qr", payload, sequence: 1 },
+      });
+      expect(
+        (await readFile(join(opened.home, "wacli.runs"), "utf8")).trim(),
+      ).toBe("2");
+      expect(
+        await opened.post("/api/tools/login/cancel", {
+          tool: "wacli",
+          session,
+        }),
+      ).toEqual({ kind: "cancelled", tool: "wacli" });
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "wacli restarted after logged_out: a status check of the first run still in flight neither ends the session nor kills the next run",
+  async () => {
+    // The first status check (started at the first run's `connected`) takes
+    // 2 s and answers signed in, because by then the second run has started;
+    // every later check answers at once from the run counter. Only the
+    // second run's own check may end the session, and it keeps that run's
+    // process for its bootstrap sync.
+    const statusScript = [
+      `c=$(cat "$HOME/status.calls" 2>/dev/null || echo 0); echo $((c + 1)) > "$HOME/status.calls"`,
+      `[ "$c" = 0 ] && sleep 2`,
+      `if [ "$(cat "$HOME/wacli.runs")" = 2 ]; then echo '${signedIn}'; else echo '${notSignedIn}'; fi`,
+    ].join("\n");
+    const opened = await launchpad(
+      [
+        countRun,
+        `if [ "$n" = 0 ]; then`,
+        `echo '{"event":"connected","ts":2}' >&2`,
+        "sleep 0.3",
+        ...loggedOutEnd,
+        "fi",
+        `echo '${qrEvent}' >&2`,
+        "exec sleep 300",
+      ].join("\n"),
+      { firstChallengeMs: 5_000, challengeMs: 60_000, connectedMs: 10_000 },
+      notSignedIn,
+      statusScript,
+    );
+    try {
+      const began = Date.now();
+      const started = await opened.post("/api/tools/login/start", {
+        tool: "wacli",
+      });
+      const session = started.session as string;
+      let polled: Json = started;
+      while (polled.kind === "pending" && Date.now() - began < 8_000) {
+        await Bun.sleep(50);
+        polled = await opened.post("/api/tools/login/poll", {
+          tool: "wacli",
+          session,
+        });
+      }
+      expect(polled).toEqual({
+        kind: "signed-in",
+        tool: "wacli",
+        account: fictionalPhone,
+      });
+      // The second run (the last pid written) was kept, not killed with the
+      // first run's process.
+      const pid = await opened.pid();
+      expect(() => process.kill(pid, 0)).not.toThrow();
+      await opened.stop();
+      expect(await gone(pid)).toBe(true);
     } finally {
       await opened.close();
     }
