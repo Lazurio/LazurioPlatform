@@ -1503,6 +1503,14 @@ lazurio module staging-data reset   <Organization>/<module> [--discard-drafts]
   away.
 - A Module nobody prepared runs exactly as before. Switching a prepared
   Module back to the production target is not built yet.
+- The label "STAGING" appears only over a verified STAGING copy (decision
+  0249, addendum of 2026-12-06): the Launchpad delivers a Module app's page
+  with `<lazurio-buddy version="staging">` only when that Module was prepared
+  in this Folder and its `db/` passes the same four checks as a start. Any
+  other page of the app, also one whose check fails, is delivered without a
+  version: it is the app itself, writing to the real data, so the person's
+  own Environment draws no frame and another's only its 0248 frame. Lazurio
+  never guesses from anything else whether the Application writes.
 
 ### Connecting the App in a colleague's Environment
 

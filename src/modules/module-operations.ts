@@ -84,6 +84,7 @@ import {
   moduleDataMounts,
   provideDataMounts,
   stagingDataRepository,
+  stagingPageVersion,
 } from "./data-mounts";
 import { readPinnedBun } from "./install-authority";
 import { createApplicationLifecycle } from "./lifecycle";
@@ -2884,6 +2885,24 @@ export function createModuleOperations(input: {
       return listener === undefined
         ? null
         : Object.freeze({ host: listener.host, port: listener.port });
+    },
+    /** The version a Module app's page delivered by the Launchpad names
+     * (src/launchpad/module-page.ts), by the id the gateway ensures it by:
+     * "staging" only over the module's verified STAGING copy of its data
+     * (`stagingPageVersion`), null for every other page, an unknown id and
+     * a host that keeps no STAGING data included. */
+    async pageVersion(id: string): Promise<"staging" | null> {
+      const staging = host.dataMounts?.staging;
+      if (staging === undefined) return null;
+      const target = await resolveId(id, Date.now() + ensureWaitMsDefault);
+      if ("kind" in target) return null;
+      return stagingPageVersion({
+        folder,
+        organizationDirectory: target.organizationDirectory,
+        moduleDirectory: target.moduleDirectory,
+        staging,
+        personalspace: target.personalspace,
+      });
     },
     async retire(login: string, path: string): Promise<boolean> {
       if (closing) return false;

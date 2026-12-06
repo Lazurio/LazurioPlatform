@@ -1124,8 +1124,10 @@ posixTest(
       });
       expect(answer.status).toBe(200);
       const html = await answer.text();
-      // No version (0249's addendum of 2026-12-06): the app itself, marked
-      // delivered for the narrowed account read.
+      // A module nobody prepared for STAGING (this host keeps no STAGING
+      // data): the page is the app itself and names no version (0249's
+      // addendum of 2026-12-06), marked delivered for the narrowed account
+      // read.
       expect(html).toContain(
         "<lazurio-buddy delivered></lazurio-buddy></body>",
       );

@@ -133,6 +133,7 @@ test("the page comes from the app's loopback address and is delivered with the e
     entry: { host: "127.0.0.1", port: 4310 },
     cookieName: cookie,
     person,
+    version: "staging" as const,
   };
   const page = await deliverModulePage({
     ...input,
@@ -142,11 +143,9 @@ test("the page comes from the app's loopback address and is delivered with the e
   });
   expect(asked[0]?.url).toBe("http://127.0.0.1:4310/r?x=1");
   expect(asked[0]?.init.redirect).toBe("manual");
-  // No version (0249's addendum of 2026-12-06): the app itself, marked
-  // delivered for the narrowed account read; never STAGING.
-  const html = await page.text();
-  expect(html).toContain("<lazurio-buddy delivered></lazurio-buddy></body>");
-  expect(html).not.toContain("version=");
+  expect(await page.text()).toContain(
+    '<lazurio-buddy version="staging"></lazurio-buddy></body>',
+  );
 
   const redirect = await deliverModulePage({
     ...input,
@@ -180,8 +179,8 @@ test("the page comes from the app's loopback address and is delivered with the e
   expect(down.status).toBe(502);
 });
 
-test("the app's own element naming STAGING does not make its page STAGING", async () => {
-  const page = await deliverModulePage({
+test("the page names STAGING only when the Launchpad says so; otherwise it is the app itself, with no version", async () => {
+  const input = {
     request: new Request(
       "https://launchpad.example/api/internal/hosted/module-page/notes/",
     ),
@@ -190,14 +189,28 @@ test("the app's own element naming STAGING does not make its page STAGING", asyn
     entry: { host: "127.0.0.1", port: 4310 },
     cookieName: cookie,
     person,
-    fetcher: async () =>
-      new Response(
-        '<html><body><lazurio-buddy version="staging" lang="cs"></lazurio-buddy></body></html>',
-        { headers: { "content-type": "text/html" } },
-      ),
+  };
+  const html = (body: string) => async () =>
+    new Response(body, { headers: { "content-type": "text/html" } });
+  const plain = await deliverModulePage({
+    ...input,
+    version: null,
+    fetcher: html("<html><body>App</body></html>"),
   });
-  const html = await page.text();
-  expect(html).not.toContain("version=");
-  expect(html).toMatch(/<lazurio-buddy [^>]*\bdelivered\b/);
-  expect(html.split("<lazurio-buddy").length - 1).toBe(1);
+  expect(await plain.text()).toContain(
+    "<lazurio-buddy delivered></lazurio-buddy></body>",
+  );
+  // The app's own element naming STAGING (an older module kit) does not
+  // make the page STAGING.
+  const own = await deliverModulePage({
+    ...input,
+    version: null,
+    fetcher: html(
+      '<html><body><lazurio-buddy version="staging"></lazurio-buddy></body></html>',
+    ),
+  });
+  const text = await own.text();
+  expect(text).not.toContain("version=");
+  expect(text).toMatch(/<lazurio-buddy delivered(="")?>/);
+  expect(text.split("<lazurio-buddy").length - 1).toBe(1);
 });

@@ -224,6 +224,23 @@ export async function stagingDataRepository(input: {
   return verified;
 }
 
+/** The version a page of the module's app names in this Environment
+ * (src/launchpad/module-page.ts): "staging" only when the module was
+ * prepared for STAGING and its `db/` passes now the same check as every
+ * start (`stagingDataRepository`); null otherwise, a failed check or a
+ * manifest that cannot be read included. A page with no version is the app
+ * itself, writing to the real data, and never says STAGING (0249's
+ * addendum of 2026-12-06). */
+export async function stagingPageVersion(
+  input: Parameters<typeof stagingDataRepository>[0],
+): Promise<"staging" | null> {
+  try {
+    return (await stagingDataRepository(input)) === null ? null : "staging";
+  } catch {
+    return null;
+  }
+}
+
 /** A Personalspace's data repository is cloned only when GitHub says it is
  * the holder's own and private (root decision 0091); never anonymously.
  * Custody that cannot be verified refuses the start: a repository this

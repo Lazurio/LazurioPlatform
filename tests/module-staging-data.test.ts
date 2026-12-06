@@ -8,6 +8,7 @@ import {
   moduleDataMounts,
   provideDataMounts,
   stagingDataRepository,
+  stagingPageVersion,
 } from "../src/modules/data-mounts";
 import { RequiredSlotRefused } from "../src/modules/sibling-origins";
 import {
@@ -448,6 +449,46 @@ posixTest(
     expect(await refusal(provide(context, github))).toMatchObject({
       reason: "data-mount-occupied",
     });
+  },
+  60_000,
+);
+
+// The label STAGING over the app's page (0249's addendum of 2026-12-06):
+// only over a verified copy, by the same check as every start. Failure
+// means: a page that writes to the real data, or whose start would be
+// refused, claims STAGING.
+posixTest(
+  "the app's page names STAGING only over a prepared and verified db/: none without a record, none on a failed check",
+  async () => {
+    const context = await setup();
+    const version = (personalspace = false) =>
+      stagingPageVersion({
+        folder: context.folder,
+        organizationDirectory: context.organization,
+        moduleDirectory: context.module,
+        staging: context.staging,
+        personalspace,
+      });
+    // Nobody prepared it: the page is the app itself.
+    expect(await version()).toBeNull();
+    await prepare(context);
+    expect(await version()).toBe("staging");
+    // A Personalspace's module is never prepared.
+    expect(await version(true)).toBeNull();
+    // A failed check (the production branch checked out): the start is
+    // refused, and the page does not claim STAGING either.
+    const before = await snapshot(context.db);
+    await git(context.db, "checkout", "--quiet", "v3");
+    expect(await version()).toBeNull();
+    await git(context.db, "checkout", "--quiet", "env/example-workspace");
+    expect(await snapshot(context.db)).toEqual(before);
+    expect(await version()).toBe("staging");
+    // A record that cannot be read: no STAGING.
+    await writeFile(
+      join(context.staging.directory, "example-org", "orders.json"),
+      "{",
+    );
+    expect(await version()).toBeNull();
   },
   60_000,
 );
