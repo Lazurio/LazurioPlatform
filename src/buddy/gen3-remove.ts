@@ -36,6 +36,7 @@ import {
   exportArchive,
   hermesStore,
   shownPath,
+  t3Attachments,
   t3Store,
 } from "./archive/export";
 import { directoryStamp, manifestName, recordsName } from "./archive/format";
@@ -101,13 +102,16 @@ export type Gen3Remove = Readonly<{
   /** removed: how the conversation was kept. `verified`: a final export,
    * verified, at `archive.path`; `no-sources`: neither Hermes's store nor
    * the old web chat's was there (an earlier removal by hand took them),
-   * so there was nothing to export and `archive` has no path and counts 0. */
+   * so there was nothing to export: `archive` has no path and no records,
+   * and the old web chat's attachments that were left, if any, lie copied
+   * at `archive.attachments_path`, `archive.attachments` of them. */
   export?: "verified" | "no-sources";
   archive?: Readonly<{
     path?: string;
     records: number;
     attachments: number;
     attachments_missing: number;
+    attachments_path?: string;
   }>;
   tasks?: number;
   delegations?: Readonly<{ copied: number; open: number }>;
@@ -164,7 +168,13 @@ type ServiceBefore = Readonly<{
   active: boolean;
 }>;
 type Copy = Readonly<{
-  name: "skills" | "cron" | "memories" | "delegations" | "open-items";
+  name:
+    | "skills"
+    | "cron"
+    | "memories"
+    | "delegations"
+    | "attachments"
+    | "open-items";
   path: string;
   files: number;
   digest: string;
@@ -770,6 +780,15 @@ async function prepare(
   await copy("memories", `hermes-memories-${stamp}`, memories);
   const delegationsDirectory = `delegations-${stamp}`;
   await copy("delegations", delegationsDirectory, sources.files.delegations);
+  // Without a store the export carries no attachment: the old web chat's
+  // files that are left go into the archive as a copy of their own before
+  // ~/.t3-buddy goes (with a store, the export holds them).
+  if (noSources(exported))
+    await copy(
+      "attachments",
+      `t3-attachments-${stamp}`,
+      sources.files.attachments,
+    );
   const delegations = await readDelegations(sources.files.delegations);
   const openDelegations = delegations.filter((delegation) => delegation.open);
 
@@ -825,6 +844,11 @@ async function stillReady(context: Context, record: RunRecord) {
     await checkArchived(context, record);
     const sources = await copySources(context);
     for (const name of copyNames) {
+      if (
+        name === "attachments" &&
+        !noSources(record.export ?? { sources: "none" })
+      )
+        continue;
       const files = sources.files[name];
       const now = files.length === 0 ? undefined : digestOf(files);
       const recorded = record.copies?.find((copy) => copy.name === name);
@@ -903,7 +927,13 @@ const storesThere = async (home: string) =>
   (await exists(join(home, hermesStore))) ||
   (await exists(join(home, t3Store)));
 
-const copyNames = ["skills", "cron", "memories", "delegations"] as const;
+const copyNames = [
+  "skills",
+  "cron",
+  "memories",
+  "delegations",
+  "attachments",
+] as const;
 type CopyName = (typeof copyNames)[number];
 
 /** What the copies hold, read through every symlink: Buddy GEN3's own
@@ -934,6 +964,11 @@ async function copySources(context: Context): Promise<
         "",
         removed,
       ),
+      // Read only where no store is there (see prepare): with a store, the
+      // export reads them and nothing here changes.
+      attachments: (await storesThere(home))
+        ? []
+        : await listing(join(home, t3Attachments), true, "", removed),
       delegations: await listing(
         join(home, ".local", "state", "lazurio", "buddy", "delegations"),
         true,
@@ -1426,11 +1461,23 @@ async function removeAndFinish(
     if (exported === undefined || counts === undefined)
       throw new Stop("record-unreadable");
     const openItems = record.copies?.find((copy) => copy.name === "open-items");
+    const attachments = record.copies?.find(
+      (copy) => copy.name === "attachments",
+    );
     const result = answer("removed", {
       ...(noSources(exported)
         ? {
             export: "no-sources" as const,
-            archive: { records: 0, attachments: 0, attachments_missing: 0 },
+            archive: {
+              records: 0,
+              attachments: attachments?.files ?? 0,
+              attachments_missing: 0,
+              ...(attachments === undefined
+                ? {}
+                : {
+                    attachments_path: shownPath(context.home, attachments.path),
+                  }),
+            },
           }
         : {
             export: "verified" as const,

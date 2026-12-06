@@ -1507,7 +1507,7 @@ const hermesDb = (w: World) => w.at(".hermes", "state.db");
 const t3Db = (w: World) => w.at(".t3-buddy", "userdata", "statev2.sqlite");
 
 linux(
-  "#1484: traces without either store are removed, with the proof saying no-sources and counts 0, and the copies kept",
+  "#1484: traces without either store are removed, with the proof saying no-sources and no records, the copies kept and the web chat's attachments left copied first",
   async () => {
     const w = await world({ tasks: true });
     try {
@@ -1520,9 +1520,26 @@ linux(
         exports: 0,
         checks: 0,
       });
+      // The web chat's attachment that was left (the fixture's
+      // buddy-1111.png) lies in the archive, byte for byte, before
+      // ~/.t3-buddy went.
+      const attachments = (await archivEntries(w)).find((name) =>
+        name.startsWith("t3-attachments-"),
+      );
+      expect(
+        await readFile(
+          w.at("Buddy", "archiv", attachments ?? "", "buddy-1111.png"),
+          "utf8",
+        ),
+      ).toBe("png-bytes");
       expect(answer).toMatchObject({
         export: "no-sources",
-        archive: { records: 0, attachments: 0, attachments_missing: 0 },
+        archive: {
+          records: 0,
+          attachments: 1,
+          attachments_missing: 0,
+          attachments_path: `~/Buddy/archiv/${attachments}`,
+        },
         tasks: 2,
         delegations: { copied: 2, open: 1 },
         skills: 1,
@@ -1540,6 +1557,7 @@ linux(
         "hermes-memories-",
         "delegations-",
         "gen3-otevrene-",
+        "t3-attachments-",
       ])
         expect({
           prefix,
@@ -1574,12 +1592,14 @@ linux(
       expect(exports()).toBe(0);
       expect(answer).toMatchObject({
         export: "no-sources",
+        archive: { records: 0, attachments: 0, attachments_missing: 0 },
         tasks: 0,
         delegations: { copied: 0, open: 0 },
         skills: 0,
         memories: 0,
       });
       expect(answer.open_items).toBeUndefined();
+      expect(answer.archive?.attachments_path).toBeUndefined();
       expect(answer.removed).toEqual([
         ...units.map((unit) => `~/.config/systemd/user/${unit}`),
         "~/.config/systemd/user/hermes-gateway.service.d",
@@ -1668,7 +1688,7 @@ linux(
 );
 
 linux(
-  "#1484: interrupted after readiness without stores, a store that is back makes the next run export it; interrupted mid-removal, the next run finishes",
+  "#1484: interrupted without stores: a store that is back is exported, a run interrupted mid-removal finishes with the attachments' copy checked, and an attachment that came after readiness is copied anew",
   async () => {
     const w = await world();
     try {
@@ -1702,15 +1722,60 @@ linux(
       await rm(hermesDb(v));
       await rm(t3Db(v));
       const { run, exports } = remover(v);
+      // ~/.t3-buddy, attachments and all, goes before the crash point.
       await expect(run({ crash: "mid-removal" })).rejects.toBeInstanceOf(
         Interrupted,
       );
+      expect(await present(v.at(".t3-buddy"))).toBe(false);
       const answer = await run();
       await expectRemoved(v, answer);
       expect(exports()).toBe(0);
-      expect(answer.export).toBe("no-sources");
+      expect(answer).toMatchObject({
+        export: "no-sources",
+        archive: { attachments: 1 },
+      });
+      expect(
+        await readFile(
+          join(
+            v.home,
+            (answer.archive?.attachments_path ?? "").slice(2),
+            "buddy-1111.png",
+          ),
+          "utf8",
+        ),
+      ).toBe("png-bytes");
     } finally {
       await v.cleanup();
+    }
+    // Interrupted after readiness, an attachment that came since is copied
+    // by a new preparation, not lost with the recorded copy.
+    const u = await world();
+    try {
+      await rm(hermesDb(u));
+      await rm(t3Db(u));
+      const { run } = remover(u);
+      await expect(run({ crash: "after-ready" })).rejects.toBeInstanceOf(
+        Interrupted,
+      );
+      await writeFile(
+        u.at(".t3-buddy", "userdata", "attachments", "later.png"),
+        "later-bytes",
+      );
+      const answer = await run();
+      await expectRemoved(u, answer);
+      expect(answer.archive?.attachments).toBe(2);
+      expect(
+        await readFile(
+          join(
+            u.home,
+            (answer.archive?.attachments_path ?? "").slice(2),
+            "later.png",
+          ),
+          "utf8",
+        ),
+      ).toBe("later-bytes");
+    } finally {
+      await u.cleanup();
     }
   },
 );
