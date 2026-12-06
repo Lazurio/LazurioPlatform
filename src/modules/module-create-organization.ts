@@ -608,7 +608,9 @@ function foundSlot(
       };
   }
   merged.status = "active";
-  if (module && merged.slug !== generated.slug)
+  // The slug names the repository the slot holds: the module's, and its
+  // data slot's (`<slug>-data`) alike (#1473 review).
+  if (merged.slug !== generated.slug)
     throw mismatch("slug", merged.slug, generated.slug);
   const git = isRecord(merged.git) ? merged.git : {};
   const database = isRecord(merged.repository_db) ? merged.repository_db : {};

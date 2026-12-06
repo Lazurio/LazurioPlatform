@@ -1637,6 +1637,22 @@ describe("a declared root-level application slot (#1436)", () => {
       { rootSlots: declaring({ status: "retired" }) },
       "reserved_slug",
     );
+    // Its data slot names another repository (#1473 review): refused before
+    // anything is created, never founded under the declared identity.
+    const dataDeclaring = (change: Record<string, unknown>) => {
+      const slots = templateRootSlots();
+      const data = slots.find(
+        (slot) => (slot as { path?: unknown }).path === "mission-control/db",
+      );
+      Object.assign(data as object, change);
+      return slots;
+    };
+    const otherData = await refused(
+      { rootSlots: dataDeclaring({ slug: "different-data" }) },
+      "root-slot-mismatch",
+      { data: true },
+    );
+    expect(otherData.issues[0]?.message).toContain("mission-control/db");
     // Teams the root declares: --teams names the same, else refused.
     const teamed = declaring({ teams: ["sales"] });
     const differ = await refused(
