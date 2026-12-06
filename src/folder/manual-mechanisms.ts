@@ -1,3 +1,4 @@
+import { personalAdoptionSince } from "../launchpad/marketplace";
 import { type MessageKey, messages } from "../launchpad/messages";
 import { folderCzechLabels } from "./held-labels";
 import {
@@ -28,6 +29,11 @@ const blank = t("", "");
 
 const ucs = folderCzechLabels();
 const uen = messages("en");
+/** The templates a personal space may adopt, as the Marketplace lists them
+ * (`personalAdoptionSince`), by their ids. */
+export const personalTemplates = Object.keys(personalAdoptionSince)
+  .map((id) => `\`${id}\``)
+  .join(", ");
 
 /** A path through the Launchpad, in its own words: Nastavení → Připojení. */
 const nav = (...keys: readonly MessageKey[]): Text => ({
@@ -243,8 +249,8 @@ export const mechanisms: readonly Text[] = [
   ),
   blank,
   t(
-    `Hotový základ nabízí ${ucs.appsMarketplace}, v Lazuriu ${ucs.marketAppTemplates}: „${ucs.marketAdd}“ předá agentovi přesné zadání a převzetí jde podle \`docs/adoption.md\` šablony přesně z commitu vydání. Šablona se přidá jako soukromá kopie, takže je to vždy vlastní modul Organizace. Do osobního prostoru šablony zatím nejdou.`,
-    `A ready base comes from the ${uen.appsMarketplace}, in Lazurio ${uen.marketAppTemplates}: “${uen.marketAdd}” hands the agent an exact brief, and the adoption follows the template's \`docs/adoption.md\` from exactly the release's commit. A template is added as a private copy, so it is always the Organization's own module. Templates do not go into a personal space yet.`,
+    `Hotový základ nabízí ${ucs.appsMarketplace}, v Lazuriu ${ucs.marketAppTemplates}: „${ucs.marketAdd}“ předá agentovi přesné zadání a převzetí jde podle \`docs/adoption.md\` šablony přesně z commitu vydání. Šablona se přidá jako soukromá kopie: v Organizaci je to vlastní modul Organizace, v osobním prostoru osobní modul člověka, který nepatří žádné Organizaci. Do osobního prostoru jdou zatím jen šablony ${personalTemplates}, stejným převzetím podle části pro osobní prostor (rozhodnutí 0261); ostatní jen do Organizace.`,
+    `A ready base comes from the ${uen.appsMarketplace}, in Lazurio ${uen.marketAppTemplates}: “${uen.marketAdd}” hands the agent an exact brief, and the adoption follows the template's \`docs/adoption.md\` from exactly the release's commit. A template is added as a private copy: in an Organization it is the Organization's own module, in a personal space the person's own personal module, which belongs to no Organization. Into a personal space only the templates ${personalTemplates} go for now, by the same adoption following its part for the personal space (decision 0261); the others only into an Organization.`,
   ),
   blank,
   t(
