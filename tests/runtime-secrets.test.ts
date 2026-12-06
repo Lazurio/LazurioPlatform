@@ -38,6 +38,7 @@ function source(
   const reads: (readonly string[])[] = [];
   const admitted: SecretApplication[] = [];
   const asked: SecretApplication[] = [];
+  const required: (readonly string[])[] = [];
   const fake: RuntimeSecretSource = {
     admit: async (application) => {
       admitted.push(application);
@@ -53,8 +54,10 @@ function source(
       company,
       personalspace,
       names,
+      required: needed,
     }): Promise<VaultSecretsResult> => {
       reads.push(names);
+      required.push(needed);
       asked.push({ company, personalspace });
       if (refused !== undefined)
         return { kind: "vault-secrets-refused", reason: refused };
@@ -69,7 +72,7 @@ function source(
       };
     },
   };
-  return { fake, reads, admitted, asked };
+  return { fake, reads, admitted, asked, required };
 }
 
 async function refusal(work: Promise<unknown>) {
@@ -88,7 +91,7 @@ async function refusal(work: Promise<unknown>) {
 }
 
 test("declared names with a value become LAZURIO_RUNTIME_SECRET_<NAME>; nothing declared reads nothing", async () => {
-  const { fake, reads } = source({
+  const { fake, reads, required } = source({
     EXTERNAL_API_KEY: { kind: "value", value },
     OPTIONAL_KEY: { kind: "value", value: "fake-optional-value" },
   });
@@ -106,6 +109,9 @@ test("declared names with a value become LAZURIO_RUNTIME_SECRET_<NAME>; nothing 
     notProvided: [],
   });
   expect(reads).toEqual([["EXTERNAL_API_KEY", "OPTIONAL_KEY"]]);
+  // The vault learns which names the app cannot start without: only those,
+  // never an optional one, may make it sync a recent copy.
+  expect(required).toEqual([["EXTERNAL_API_KEY"]]);
   // No declaration: the vault is not asked at all.
   expect(
     await readRuntimeSecrets({

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { parseSecretItems } from "../src/vault/bw";
 import type { VaultContext, VaultUnsupported } from "../src/vault/context";
 import {
+  secretsSyncMaxAgeMs,
   type VaultHost,
   type VaultJournalEntry,
   vaultSecrets,
@@ -34,7 +35,8 @@ import {
 } from "./fixtures/fake-vault";
 
 // The runtime secrets of an application from the Environment's own vault
-// (decision F46 as F53 amends it, root decision 0177): a sync, then the one
+// (decision F46 as F53 amends it, root decision 0177): a sync when bw's copy
+// is older than the limit or would refuse the start, then the one
 // item of each declared name anywhere in the vault, its login password the
 // value. A work Environment serves its owning Organization's applications, a
 // personal one the Personalspace's (0198 point 4). Against the fake
@@ -323,24 +325,215 @@ test.skipIf(!posix)(
   },
 );
 
+/** The bw commands one read ran: what was appended to the fake CLI's log
+ * since `before` lines, each by its first word. */
+async function commandsSince(
+  w: Awaited<ReturnType<typeof connected>>,
+  before: number,
+): Promise<string[]> {
+  const lines = (await w.vault.calls()).trim().split("\n");
+  return lines.slice(before).map((line) => line.split(" ")[0] ?? "");
+}
+const callCount = async (w: Awaited<ReturnType<typeof connected>>) =>
+  (await w.vault.calls()).trim().split("\n").length;
+
+/** The host a minute, or `minutes`, after now. */
+const later = (host: VaultHost, minutes: number): VaultHost => ({
+  ...host,
+  now: () => new Date(Date.now() + minutes * 60_000),
+});
+
 test.skipIf(!posix)(
-  "a value changed in the vault is read at the next start",
+  "a start reads bw's local copy without a sync while it is recent, and syncs once it is older than the limit",
   async () => {
     const w = await connected();
     try {
       await w.items([{ name: "EXTERNAL_API_KEY" }]);
-      const read = async () => {
-        const result = await vaultSecrets(w.host, {
+      const read = async (host: VaultHost) => {
+        const before = await callCount(w);
+        const result = await vaultSecrets(host, {
           ...application,
           names: ["EXTERNAL_API_KEY"],
+          required: ["EXTERNAL_API_KEY"],
         });
-        return result.kind === "vault-secrets"
-          ? result.secrets.get("EXTERNAL_API_KEY")
-          : result;
+        return {
+          secret:
+            result.kind === "vault-secrets"
+              ? result.secrets.get("EXTERNAL_API_KEY")
+              : result,
+          commands: await commandsSince(w, before),
+        };
       };
-      expect(await read()).toEqual({ kind: "value", value });
+      // The copy of the setup lacks the item: a required name without a
+      // value syncs, and the items are read again.
+      expect(await read(w.host)).toEqual({
+        secret: { kind: "value", value },
+        commands: ["status", "list", "sync", "list"],
+      });
+      // Synced a moment ago: the next start is two bw runs, no sync.
+      expect(await read(w.host)).toEqual({
+        secret: { kind: "value", value },
+        commands: ["status", "list"],
+      });
+      // A value changed in the vault is not read while the copy is recent
+      // (the proposed addendum of F46 point 2)...
       await w.items([{ name: "EXTERNAL_API_KEY", password: changed }]);
-      expect(await read()).toEqual({ kind: "value", value: changed });
+      expect(await read(later(w.host, 1))).toEqual({
+        secret: { kind: "value", value },
+        commands: ["status", "list"],
+      });
+      // ...and is at the first start after the limit, which syncs first.
+      expect(secretsSyncMaxAgeMs).toBe(2 * 60_000);
+      expect(await read(later(w.host, 3))).toEqual({
+        secret: { kind: "value", value: changed },
+        commands: ["status", "sync", "list"],
+      });
+      // A sync bw reports in the future (a clock set back) is not recent.
+      expect((await read(later(w.host, -5))).commands).toEqual([
+        "status",
+        "sync",
+        "list",
+      ]);
+      expect(await w.vault.calls()).not.toContain(changed);
+      expect(JSON.stringify(w.journal)).not.toContain(changed);
+    } finally {
+      await w.close();
+    }
+  },
+);
+
+test.skipIf(!posix)(
+  "an optional name that is missing never asks for a sync; one held twice or empty, like a required one fixed in the vault, is read at once",
+  async () => {
+    const w = await connected();
+    try {
+      // The setup synced a moment ago; the vault holds nothing of the names.
+      let before = await callCount(w);
+      expect(
+        await vaultSecrets(w.host, {
+          ...application,
+          names: ["OPTIONAL_KEY"],
+          required: [],
+        }),
+      ).toEqual({
+        kind: "vault-secrets",
+        secrets: new Map([
+          ["OPTIONAL_KEY", { kind: "absent", reason: "missing" }],
+        ]),
+      });
+      expect(await commandsSince(w, before)).toEqual(["status", "list"]);
+      // An optional item added since then reaches the copy only with the
+      // first sync after the limit: the app starts without it until then.
+      const optional = (host: VaultHost) =>
+        vaultSecrets(host, {
+          ...application,
+          names: ["OPTIONAL_KEY"],
+          required: [],
+        });
+      await w.items([{ name: "OPTIONAL_KEY" }, { name: "OPTIONAL_KEY" }]);
+      expect(await optional(w.host)).toMatchObject({
+        secrets: new Map([
+          ["OPTIONAL_KEY", { kind: "absent", reason: "missing" }],
+        ]),
+      });
+      expect(await optional(later(w.host, 3))).toMatchObject({
+        secrets: new Map([
+          ["OPTIONAL_KEY", { kind: "absent", reason: "ambiguous" }],
+        ]),
+      });
+      // Held twice would refuse the start: the copy is synced first, so the
+      // refusal, or here the value, is of the vault as it is now.
+      await w.items([{ name: "OPTIONAL_KEY" }]);
+      before = await callCount(w);
+      expect(await optional(w.host)).toEqual({
+        kind: "vault-secrets",
+        secrets: new Map([["OPTIONAL_KEY", { kind: "value", value }]]),
+      });
+      expect(await commandsSince(w, before)).toEqual([
+        "status",
+        "list",
+        "sync",
+        "list",
+      ]);
+      // A required name the person fixed in the vault since the last sync
+      // (it was empty) starts the app at the next start, within the limit.
+      await w.items([{ name: "REQUIRED_KEY", password: "" }]);
+      expect(
+        await vaultSecrets(w.host, {
+          ...application,
+          names: ["REQUIRED_KEY"],
+          required: ["REQUIRED_KEY"],
+        }),
+      ).toMatchObject({
+        secrets: new Map([
+          ["REQUIRED_KEY", { kind: "absent", reason: "empty" }],
+        ]),
+      });
+      await w.items([{ name: "REQUIRED_KEY" }]);
+      expect(
+        await vaultSecrets(w.host, {
+          ...application,
+          names: ["REQUIRED_KEY"],
+          required: ["REQUIRED_KEY"],
+        }),
+      ).toEqual({
+        kind: "vault-secrets",
+        secrets: new Map([["REQUIRED_KEY", { kind: "value", value }]]),
+      });
+    } finally {
+      await w.close();
+    }
+  },
+);
+
+test.skipIf(!posix)(
+  "a vault that cannot be reached, a session another bw run replaced and a vault locked for good are reported as before",
+  async () => {
+    const w = await connected();
+    try {
+      await w.items([{ name: "EXTERNAL_API_KEY" }]);
+      const ask = (host: VaultHost, required = ["EXTERNAL_API_KEY"]) =>
+        vaultSecrets(host, {
+          ...application,
+          names: ["EXTERNAL_API_KEY"],
+          required,
+        });
+      // Unreachable when the copy lacks a required name, and when it is
+      // older than the limit: the sync that is due says so.
+      await w.vault.unreachable(true);
+      expect(await ask(w.host)).toEqual({
+        kind: "vault-secrets-refused",
+        reason: "unreachable",
+      });
+      await w.vault.unreachable(false);
+      expect(await ask(w.host)).toMatchObject({ kind: "vault-secrets" });
+      await w.vault.unreachable(true);
+      expect(await ask(later(w.host, 3))).toEqual({
+        kind: "vault-secrets-refused",
+        reason: "unreachable",
+      });
+      expect(w.journal.at(-1)).toEqual({
+        operation: "secrets",
+        outcome: "refused",
+        reason: "unreachable",
+      });
+      await w.vault.unreachable(false);
+      // Another bw run replaced the session (an agent's unlock): the read
+      // unlocks once more under the lock and still needs no sync.
+      const store = join(w.data, "fake", "session");
+      await writeFile(store, "ReplacedSessionReplacedSessionReplaced000==");
+      const before = await callCount(w);
+      expect(await ask(w.host)).toEqual({
+        kind: "vault-secrets",
+        secrets: new Map([["EXTERNAL_API_KEY", { kind: "value", value }]]),
+      });
+      expect(await commandsSince(w, before)).not.toContain("sync");
+      // bw signed out of the account: not connected, before any read.
+      await rm(join(w.data, "fake", "user"));
+      expect(await ask(w.host)).toEqual({
+        kind: "vault-secrets-refused",
+        reason: "not-connected",
+      });
     } finally {
       await w.close();
     }
