@@ -20,6 +20,7 @@ import {
 } from "./machine-binding";
 import type { OutputPath } from "./outputs";
 import {
+  nextUndoneOwnInstructionLines,
   type OwnInstructionsEdit,
   ownInstructionsAllowed,
   ownInstructionsSection,
@@ -617,7 +618,21 @@ export async function planFolderChange(
     return { kind: "unchanged" } as const;
   if (current.revision === Number.MAX_SAFE_INTEGER)
     return { kind: "blocked", reason: "revision-exhausted" } as const;
-  const { agentVoice: _previousVoice, ...currentFields } = current;
+  const {
+    agentVoice: _previousVoice,
+    undoneOwnInstructions: currentUndone,
+    ...currentFields
+  } = current;
+  // What left the own instructions is kept so that an agent does not save it
+  // again on its own (#1477); what the next text holds leaves that list.
+  const nextUndone =
+    nextInstructions === current.customInstructions
+      ? (currentUndone ?? [])
+      : nextUndoneOwnInstructionLines(
+          currentUndone ?? [],
+          current.customInstructions,
+          nextInstructions,
+        );
   const preferences = parseFolderPreferences(
     withChatgptApps(
       withOrganizationSettings(
@@ -632,6 +647,9 @@ export async function planFolderChange(
             machine,
             profile: change.profile,
             customInstructions: nextInstructions,
+            ...(nextUndone.length === 0
+              ? {}
+              : { undoneOwnInstructions: nextUndone }),
           },
           tools,
           notes,

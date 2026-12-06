@@ -302,7 +302,10 @@ test("an agent's own line is undone through set --exact or, when it was the only
   expect((await f.state()).customInstructions).toBe("Odpovídej stručně.");
   // The only line: nothing would be left, so set refuses and clear undoes it.
   expect((await f.json("clear")).code).toBe(0);
-  expect((await f.json("add", "Začni výsledkem.")).code).toBe(0);
+  // The cleared line is undone now (#1477): here the user asked for it.
+  expect(
+    (await f.json("add", "Začni výsledkem.", "--on-users-word")).code,
+  ).toBe(0);
   shown = (await f.json("show")).result;
   expect(shown.text).toBe("Začni výsledkem.");
   await writeFile(file, "");
@@ -313,6 +316,53 @@ test("an agent's own line is undone through set --exact or, when it was the only
     (await f.json("clear", "--expected-revision", String(shown.revision))).code,
   ).toBe(0);
   expect((await f.state()).customInstructions).toBe("");
+}, 60_000);
+
+// An undone line stays undone in every thread and tool (#1477): the Folder
+// records the lines that left the text, `add` refuses them unless the user
+// asked (`--on-users-word`), and the user's own edit always passes and takes
+// the line off the list.
+test("an undone line is refused on an agent's own add, passes on the user's word or the user's own edit, and leaves the list then", async () => {
+  const f = await folderOf("local", null, "cs");
+  const file = join(f.parent, "undo.txt");
+  expect((await f.json("set", "--text", "Odpovídej stručně.")).code).toBe(0);
+  expect((await f.json("add", "Začni výsledkem.")).code).toBe(0);
+  // The agent undoes its line.
+  await writeFile(file, "Odpovídej stručně.");
+  expect((await f.json("set", "--file", file, "--exact")).code).toBe(0);
+  expect((await f.state()).undoneOwnInstructions).toEqual(["Začni výsledkem."]);
+  expect((await f.json("show")).result.undone).toEqual(["Začni výsledkem."]);
+  // A later add of the same line, from any thread, is refused with a reason
+  // and changes nothing.
+  const again = await f.json("add", "Začni výsledkem.");
+  expect(again.code).toBe(2);
+  expect(again.result).toMatchObject({
+    kind: "blocked",
+    reason: "line-undone",
+  });
+  expect((await f.state()).customInstructions).toBe("Odpovídej stručně.");
+  // The user's own edit passes and takes the line off the list.
+  expect(
+    (await f.json("set", "--text", "Odpovídej stručně.\nZačni výsledkem."))
+      .code,
+  ).toBe(0);
+  let state = await f.state();
+  expect(state.customInstructions).toBe("Odpovídej stručně.\nZačni výsledkem.");
+  expect(state.undoneOwnInstructions).toBeUndefined();
+  // Removed again, then added on the user's word: saved, and off the list.
+  expect((await f.json("clear")).code).toBe(0);
+  expect((await f.state()).undoneOwnInstructions).toEqual([
+    "Odpovídej stručně.",
+    "Začni výsledkem.",
+  ]);
+  expect(
+    (await f.json("add", "Začni výsledkem.", "--on-users-word")).code,
+  ).toBe(0);
+  state = await f.state();
+  expect(state.customInstructions).toBe("Začni výsledkem.");
+  expect(state.undoneOwnInstructions).toEqual(["Odpovídej stručně."]);
+  // A line never removed is added as before.
+  expect((await f.json("add", "Piš česky.")).code).toBe(0);
 }, 60_000);
 
 test("on the person's own computer the answers are in the Folder's language and carry no notice", async () => {

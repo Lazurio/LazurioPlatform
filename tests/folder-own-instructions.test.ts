@@ -11,11 +11,14 @@ import {
 import type { outputPaths } from "../src/folder/outputs";
 import {
   maxOwnInstructionsBytes,
+  maxUndoneOwnInstructionLines,
+  nextUndoneOwnInstructionLines,
   ownInstructionsAllowed,
   ownInstructionsProblem,
   ownInstructionsSection,
   parseOwnInstructions,
   parseOwnInstructionsEdit,
+  parseUndoneOwnInstructionLines,
   personTextBudget,
   sectionBytes,
 } from "../src/folder/own-instructions";
@@ -871,3 +874,25 @@ test.skipIf(process.platform !== "linux")(
   },
   30_000,
 );
+
+// The lines that left the own instructions (#1477): what left is added at the
+// end, what the next text holds leaves the list, and the list keeps its
+// bound; the recorded form is one representation of plain single lines.
+test("undone lines follow the text: removed lines are added, written-back lines leave, the list keeps its bound", () => {
+  expect(nextUndoneOwnInstructionLines([], "a\nb\r\nc", "a\n\nc")).toEqual([
+    "b",
+  ]);
+  expect(nextUndoneOwnInstructionLines(["b", "x"], "a", "b\na")).toEqual(["x"]);
+  expect(nextUndoneOwnInstructionLines(["b"], "a\nb2", "")).toEqual([
+    "b",
+    "a",
+    "b2",
+  ]);
+  const many = Array.from({ length: 70 }, (_, index) => `line ${index}`);
+  const kept = nextUndoneOwnInstructionLines([], many.join("\n"), "");
+  expect(kept).toHaveLength(maxUndoneOwnInstructionLines);
+  expect(kept.at(-1)).toBe("line 69");
+  expect(parseUndoneOwnInstructionLines(["a", "b"])).toEqual(["a", "b"]);
+  for (const bad of [[], ["a", "a"], ["a\nb"], [" "], [1], "a", many])
+    expect(() => parseUndoneOwnInstructionLines(bad)).toThrow();
+});

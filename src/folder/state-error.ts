@@ -45,6 +45,7 @@ export const folderStateFields: readonly string[] = Object.freeze([
     "machine",
     "profile",
     "customInstructions",
+    "undoneOwnInstructions",
     "agentVoice",
     "tools",
     "toolNotes",

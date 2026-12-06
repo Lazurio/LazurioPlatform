@@ -59,6 +59,59 @@ export function parseOwnInstructions(input: unknown): string {
   return input as string;
 }
 
+// Lines that left the own instructions (Lazurio/LazurioPlatform#1477, root
+// decision 0233's addendum of 2026-12-06): an agent undid its own line, or
+// the person deleted or rewrote one. The product keeps them so that an agent
+// does not save the same line again on its own, in another thread or tool
+// too; `lazurio folder instructions add` refuses such a line unless the
+// person asked for it (`--on-users-word`). A line the person writes back
+// leaves the list. Kept newest last, at most `maxUndoneOwnInstructionLines`.
+export const maxUndoneOwnInstructionLines = 64;
+
+/** The non-blank lines of a text, each without its line end. */
+export function ownInstructionLines(text: string): readonly string[] {
+  return text.split(/\r\n|\n|\r/).filter((line) => line.trim().length > 0);
+}
+
+/** The undone lines after the text changes from `current` to `next`: those
+ * that were there, minus those the next text holds, plus what left it. */
+export function nextUndoneOwnInstructionLines(
+  undone: readonly string[],
+  current: string,
+  next: string,
+): readonly string[] {
+  const kept = new Set(ownInstructionLines(next));
+  const left = ownInstructionLines(current).filter((line) => !kept.has(line));
+  const all = [...undone.filter((line) => !left.includes(line)), ...left];
+  return Object.freeze(
+    [...new Set(all)]
+      .filter((line) => !kept.has(line))
+      .slice(-maxUndoneOwnInstructionLines),
+  );
+}
+
+/** The recorded undone lines: plain single lines of the own instructions'
+ * form, unique, at most `maxUndoneOwnInstructionLines`, never empty. */
+export function parseUndoneOwnInstructionLines(
+  input: unknown,
+): readonly string[] {
+  if (
+    !Array.isArray(input) ||
+    input.length === 0 ||
+    input.length > maxUndoneOwnInstructionLines ||
+    new Set(input).size !== input.length ||
+    input.some(
+      (line) =>
+        typeof line !== "string" ||
+        ownInstructionsProblem(line) !== null ||
+        line.trim().length === 0 ||
+        /[\r\n]/.test(line),
+    )
+  )
+    throw new Error("Invalid undone own instruction lines");
+  return Object.freeze([...(input as string[])]);
+}
+
 /** A requested change of the own instructions, shaped like `VoiceEdit`: the
  * whole next text, or null to remove them. */
 export type OwnInstructionsEdit = Readonly<{ text: string | null }>;
