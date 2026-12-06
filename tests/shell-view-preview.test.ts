@@ -96,6 +96,8 @@ describe("the words of the switch", () => {
       previewUser: "Náhled: Uživatel aplikace",
       previewNone: "Náhled: bez přístupu",
       cardTitle: "K této aplikaci nemáte přístup",
+      unsupported: "Tato aplikace to zatím neumí.",
+      devOnly: "V DEV to nejde, jen ve STAGING.",
     });
   });
 });
