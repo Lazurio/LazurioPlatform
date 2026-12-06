@@ -675,6 +675,36 @@ matches it, counts only by the gateway's statement, and a missing, repeated or
 malformed statement is `unknown`. The headers that carry the statement are
 transport, not this contract; read them only through the module kit.
 
+**The view preview of a Module version** (Matěj, 2026-12-06: „Přepínač
+pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“). In
+STAGING and DEV, whoever has the whole Environment is an Application Admin, so
+they cannot see the App as anyone else. The label of the version's frame,
+which Lazurio's overlay draws, offers "Zobrazit jako": Application Admin (their
+own access), Application User, or No access, with a way back in one click.
+It is a view, never access control: the person keeps the whole Environment,
+its source and its data, and the preview proves nothing about the roles a
+production Application enforces.
+
+- **Application User** sets the cookie `lazurio-view=user` on the App's own
+  origin and loads the page again. With `@lazurio/module-kit` 0.10.0 and later,
+  `appAccess` then answers `entry: "app"`, `appRole: "user"`, the same person
+  and `preview: "user"`, and `dataWriter` still decides by the real entry, the
+  whole Environment. The App therefore shows what an Application User of a
+  production Application that writes may do. The overlay asks
+  `get_app_context` first (`preview_supported`) and offers this only to an App
+  that reads the cookie; it turns a preview off again when the App does not
+  confirm it, so the label never claims a view the App does not show.
+- **No access** draws the gateway's "no access" card over the page. A person
+  without a role never reaches the App, so the App takes no part and every App
+  has this view.
+- **It only narrows and never happens in production.** Only the `environment`
+  entry becomes a preview; in production the cookie means nothing, and a
+  production Application is never framed, so it has no switch.
+- **Nothing to build in the Module.** An App that reads the person only through
+  `appAccess` and offers its tools through the module kit's registry gets the
+  preview with the kit. It checks the Application User's view in its own tests
+  with `gatewayRequest(path, { caller: { role: "environment", preview: "user" } })`.
+
 The rules:
 
 - **Enforce on the server, per request.** The App checks the role for every
