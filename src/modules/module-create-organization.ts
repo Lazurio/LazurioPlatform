@@ -545,16 +545,11 @@ function planFounding(
   planned: ModuleScaffoldPlan,
   repository: string,
 ): Founding {
-  const slot = foundSlot(declared.slot, planned.slot, repository, true);
+  const slot = foundSlot(declared.slot, planned.slot, repository);
   const data =
     declared.data === null || planned.data === null
       ? null
-      : foundSlot(
-          declared.data,
-          planned.data.slot,
-          `${repository}-data`,
-          false,
-        );
+      : foundSlot(declared.data, planned.data.slot, `${repository}-data`);
   try {
     declareOrganizationSlots(
       texts,
@@ -585,7 +580,6 @@ function foundSlot(
   declared: Data,
   generated: SlotDeclaration,
   repository: string,
-  module: boolean,
 ): SlotDeclaration {
   const mismatch = (member: string, value: unknown, wanted: unknown) =>
     new ModuleCreateRefusal(
