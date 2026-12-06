@@ -35,6 +35,7 @@ import {
   repositoryRoute,
   servicePages,
   servicesText,
+  workspaceTabs,
 } from "./catalog-view";
 import type { PublicEntry } from "./chat";
 import type { ContentList } from "./content-client";
@@ -324,11 +325,12 @@ export type AppsSection = Readonly<{
   count: string;
   tiles: readonly AppsTile[];
   /** Workspace's tabs, each with its tiles, favourites first (decision F32's
-   * addendum of 2026-10-16); null where the Organization shows none. */
+   * addendum of 2026-10-16), an Organization's or the personal space's
+   * (root decision 0261); null where it shows none. */
   tabs: readonly AppsTab[] | null;
 }>;
 
-/** One tab of an Organization's Workspace, as Apps draws it. */
+/** One tab of a Workspace, as Apps draws it. */
 export type AppsTab = Readonly<{ name: string; tiles: readonly AppsTile[] }>;
 
 /** A section's head as Apps draws it, in order (decision F32's addenda of
@@ -674,9 +676,32 @@ export function appsSections(
           "{count}",
           String(length),
         );
+  // The tabs of a Workspace with their tiles, favourites first; `rest`
+  // (tiles that are not modules) joins the first tab, where everything not
+  // placed is.
+  const tabTiles = (
+    tabs: ReturnType<typeof workspaceTabs>,
+    rest: readonly AppsTile[] = [],
+  ): readonly AppsTab[] | null =>
+    tabs === null
+      ? null
+      : tabs.map((tab, index) => ({
+          name: tab.name,
+          tiles: favoritesFirst(
+            [
+              ...tiles.modules.filter(
+                (tile) =>
+                  tile.kind === "module" && tab.modules.includes(tile.entry),
+              ),
+              ...(index === 0 ? rest : []),
+            ],
+            favorites,
+          ),
+        }));
   // The personal space's one section is its Workspace (the wireframe,
   // root decision 0185's addendum of 2026-10-13); `owner` here is its
-  // verified holder, for whom it stays without a module.
+  // verified holder, for whom it stays without a module. Its tabs are an
+  // Organization's (root decision 0261), declared in its own root.
   if (group.sections === null)
     return tiles.modules.length === 0 &&
       tiles.repositories.length === 0 &&
@@ -692,7 +717,10 @@ export function appsSections(
               [...tiles.modules, ...tiles.repositories],
               favorites,
             ),
-            tabs: null,
+            tabs: tabTiles(
+              workspaceTabs(group.organization.workspaceTabs, group.modules),
+              tiles.repositories,
+            ),
           },
         ];
   const sections: readonly CatalogSection[] =
@@ -727,20 +755,7 @@ export function appsSections(
               badge: null,
               count: count(tiles.modules.length, "modules"),
               tiles: favoritesFirst(tiles.modules, favorites),
-              tabs:
-                section.tabs === null
-                  ? null
-                  : section.tabs.map((tab) => ({
-                      name: tab.name,
-                      tiles: favoritesFirst(
-                        tiles.modules.filter(
-                          (tile) =>
-                            tile.kind === "module" &&
-                            tab.modules.includes(tile.entry),
-                        ),
-                        favorites,
-                      ),
-                    })),
+              tabs: tabTiles(section.tabs),
             }
           : {
               kind: section.kind,
@@ -1035,8 +1050,11 @@ export function moduleAccessUrl(
  * Owner's own GitHub rights (root decision 0194 point 2). From a tile's menu
  * ("Přesunout do karty") with that module, from the tabs ("Upravit karty")
  * without one. Null for anyone but an Organization Owner (GitHub's live answer, false
- * until it comes), for the Personalspace group and a production repository,
- * and where the shell document names no Dashboard page. Like "Přístup k
+ * until it comes), for a production repository, where the shell document
+ * names no Dashboard page, and for the Personalspace group: its tabs are the
+ * same, but they live in its own root's `lazurio.personalspace.json`, which
+ * its owner's agent edits (root decision 0261); an editor in Apps is a step
+ * of its own. Like "Přístup k
  * modulu", it grants nothing: the Dashboard decides again. */
 export function workspaceTabsTarget(
   tile: AppsTile | null,

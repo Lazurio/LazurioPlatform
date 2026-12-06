@@ -537,6 +537,10 @@ const personalModuleRest: readonly Text[] = [
     "- The finished work is two pull requests: the module's first version into `<login>/<slug>` and the slot from the Personalspace's task worktree into `<login>/<login>_GEN3` (commit `modules.manifest.json`, push the branch and open the pull request). When they are finished and verified, mark them ready for review (`manual/working-here.md`).",
   ),
   t(
+    "- Má-li osobní prostor karty (`lazurio.personalspace.json` v kořeni Personalspace, `manual/working-here.md`, oddíl Moduly a Lazurio Module Standard), nový modul se objeví v první kartě. Chce-li ho uživatel jinde, přidej jeho id do `modules` té karty ve stejném pull requestu jako slot.",
+    "- When the personal space has tabs (`lazurio.personalspace.json` in the Personalspace's root, `manual/working-here.md`, section Modules and the Lazurio Module Standard), the new module shows in the first tab. When the user wants it elsewhere, add its id to that tab's `modules` in the same pull request as the slot.",
+  ),
+  t(
     "- Merge obou je Publikace uživatele: merguj až s jeho souhlasem. Když ti ho dal předem na tento úkol nebo celé vlákno a neodvolal ho, merguj rovnou; jinak se ho zeptej, jestli je máš Publikovat (`manual/working-here.md`).",
     "- Merging them is the user's Publication: merge only with their consent. When they gave it in advance for this task or the whole thread and have not taken it back, merge right away; otherwise ask them whether you should publish them (`manual/working-here.md`).",
   ),

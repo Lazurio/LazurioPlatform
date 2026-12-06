@@ -117,27 +117,29 @@ export const workspaceTabsMax = 12;
 // `chatgpt_apps` ("Aplikace z ChatGPT", decision F42's addendum of
 // 2026-10-27) is whether agents may use the apps, plugins and connectors of
 // the person's ChatGPT account in Codex: absent and `false` are off.
-const contract = objectNode({
-  // The Organization's own tabs inside Apps' Workspace (decision F32's
-  // addendum of 2026-10-16): in order, each a name and the modules in it; a
-  // module the Organization put in no tab is in the first one.
-  workspace: objectNode(
-    {
-      tabs: arrayLeaf(
-        objectNode(
-          {
-            name: stringLeaf(workspaceTabNamePattern),
-            modules: arrayLeaf(stringLeaf(workspaceModulePattern), {
-              maxItems: 500,
-            }),
-          },
-          ["name", "modules"],
-        ),
-        { minItems: 1, maxItems: workspaceTabsMax },
+// The Workspace's own tabs inside Apps (decision F32's addendum of
+// 2026-10-16): in order, each a name and the modules in it; a module put in
+// no tab is in the first one. One leaf for an Organization's settings and a
+// Personalspace's (`personalspaceSettings`, root decision 0261).
+const workspaceNode = objectNode(
+  {
+    tabs: arrayLeaf(
+      objectNode(
+        {
+          name: stringLeaf(workspaceTabNamePattern),
+          modules: arrayLeaf(stringLeaf(workspaceModulePattern), {
+            maxItems: 500,
+          }),
+        },
+        ["name", "modules"],
       ),
-    },
-    ["tabs"],
-  ),
+      { minItems: 1, maxItems: workspaceTabsMax },
+    ),
+  },
+  ["tabs"],
+);
+const contract = objectNode({
+  workspace: workspaceNode,
   integrations: objectNode({
     composio: objectNode({ allowed: booleanLeaf }, ["allowed"]),
     chatgpt_apps: objectNode({ allowed: booleanLeaf }, ["allowed"]),
@@ -172,6 +174,14 @@ const contract = objectNode({
     ),
     { minItems: 1, maxItems: organizationToolsMax },
   ),
+});
+/** The file a Personalspace's own settings live in, in its root beside
+ * `personal.gen3.json` (root decision 0261, Lazurio/LazurioPlatform#751). */
+export const personalspaceSettingsFile = "lazurio.personalspace.json";
+// The whole of that file: `settings` and in it only what applies to one
+// person's space, today the Workspace's tabs, by the same leaf.
+const personalspaceContract = objectNode({
+  settings: objectNode({ workspace: workspaceNode }),
 });
 /** Top-level settings of the Dashboard alone: checked, never kept. */
 const dashboardOnly = Object.freeze(["access_requests"]);
@@ -238,7 +248,8 @@ export const organizationSettingsIssueCodes = Object.freeze([
 ] as const);
 export type OrganizationSettingsIssue = Readonly<{
   code: (typeof organizationSettingsIssueCodes)[number];
-  /** JSON Pointer into `lazurio.organization.json`. */
+  /** JSON Pointer into `lazurio.organization.json` (or, from
+   * `personalspaceSettings`, into `lazurio.personalspace.json`). */
   path: string;
 }>;
 
@@ -325,6 +336,46 @@ export function organizationSettings(manifest: Data): OrganizationSettings {
     status: "valid" as const,
     values,
     effective: effective(values),
+    issues: [] as const,
+  });
+}
+
+/** The verdict of a Personalspace's `lazurio.personalspace.json` (root
+ * decision 0261): the Organization's `settings.workspace.tabs`, checked by the
+ * same closed tree and the same tab rules, with issues at the same JSON
+ * Pointers. The file holds `settings` and nothing else; an Organization's
+ * other settings do not exist for one person's space, so they are unknown
+ * fields. As with an Organization, nothing applies from an invalid file. */
+export function personalspaceSettings(file: unknown):
+  | Readonly<{
+      status: "valid";
+      values: Readonly<{
+        workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
+      }>;
+      issues: readonly [];
+    }>
+  | Readonly<{
+      status: "invalid";
+      values: null;
+      issues: readonly OrganizationSettingsIssue[];
+    }> {
+  const issues: OrganizationSettingsIssue[] = [];
+  validate(file, personalspaceContract, "", issues);
+  if (issues.length === 0 && isRecord(file) && Object.hasOwn(file, "settings"))
+    workspaceIssues(file.settings, issues);
+  if (issues.length > 0)
+    return deepFreeze({
+      status: "invalid" as const,
+      values: null,
+      issues: issues.sort(compareIssues),
+    });
+  const settings =
+    isRecord(file) && isRecord(file.settings) ? file.settings : {};
+  return deepFreeze({
+    status: "valid" as const,
+    values: structuredClone(settings) as Readonly<{
+      workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
+    }>,
     issues: [] as const,
   });
 }
