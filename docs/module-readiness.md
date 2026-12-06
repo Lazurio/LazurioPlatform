@@ -186,7 +186,12 @@ The application host deploys a derived Application only from a commit of
 which no other check run failed (HumanAndMachine-ai/Machines, `APPS_READINESS_CHECK` and
 "The derived list" in `docs/production-applications.md`). The Module's own CI
 produces it: a job of exactly that name in `.github/workflows/check.yml`,
-beside the job that runs the Module's tests. The job name is the check run's
+beside the job that runs the Module's tests. `lazurio module create` writes it
+only where a freshly generated Module is `ready-for-live`: `vite-react` with
+or without data, and `astro` and `astro-starlight` without data
+(`scaffoldReadinessStacks`, `src/modules/scaffold.ts`). A fresh `bun-service`
+or `python-uv` Module, or an Astro one with data, is `not-ready`, so the job
+would fail every pull request of one until its template is fixed (#1481). The job name is the check run's
 name, so it is a job of the Module's workflow and not a reusable workflow,
 whose check run GitHub names `<caller job> / <job>`.
 
@@ -200,7 +205,8 @@ verdict, not by the exit code, which is non-zero only for `not-ready`:
 | Verdict | Push to `main` | Pull request |
 | --- | --- | --- |
 | `ready-for-live` | success | success |
-| `no-application` | success: there is nothing to deploy | success |
+| `no-application`, a Module without an app (V0) | success: there is nothing to deploy | success |
+| `no-application`, an app marked `"application": false` | failure | success with a warning |
 | `ready-for-trial` | failure | success with a warning |
 | `not-ready` | failure | failure |
 | none (the command failed) | failure | failure |
@@ -213,14 +219,23 @@ among them) fails before the merge. On `main` it fails until the Module is
 ends `skipped`: where the host requires it (every derived Application), only
 `success` lets the commit through. The agreement of HumanAndMachine-ai/Machines#1550 asked for
 `neutral` with `no-application`; a job of GitHub Actions cannot end `neutral`,
-and a Module without an Application has no derived Application to hold back.
+and a Module without an app has no derived Application to hold back. An app
+marked `"application": false` is another case: the host derives its list of
+Applications from a nonempty `apps` alone (HumanAndMachine-ai/Machines,
+`moduleHasApp` in `cli/apps-manifest.ts`), so it would still list that tool of
+the Environment as an Application, and the job fails closed on `main` until
+the host leaves such a Module out (HumanAndMachine-ai/Machines#1669).
 
 **What it proves:** that the commit's committed tree passes the static check of
-the pinned release: everything this page lists for its generation. Since the
-host holds back a commit on which any other check run failed, the Module's
-tests pass on it too.
+the pinned release: everything this page lists for its generation. The host
+holds back a commit on which another check run failed, but it lets one
+through when another check run ended `neutral` or `skipped` or never ran. It
+therefore proves that the Module's tests passed only when their check run is
+named in the Application's `required_checks`; the derived list requires
+`lazurio-readiness` alone.
 
 **What it does not prove:**
+- that the Module's tests ran and passed (see above);
 - that the contract tests test what they should (it finds only that they use
   the module kit's testing helpers);
 - that people find their way in the Application ([Before people see it](#before-people-see-it));
@@ -286,7 +301,19 @@ order:
           cat "$RUNNER_TEMP/readiness.json"
           case "$verdict" in
             ready-for-live) ;;
-            no-application) echo "No Application: nothing for the application host to deploy." ;;
+            no-application)
+              # Only a Module without an app (V0) has nothing to deploy. An app
+              # marked "application": false is still listed by the host from
+              # its nonempty apps, so it fails closed on main.
+              if [ "$(jq -r '.generation // empty' "$RUNNER_TEMP/readiness.json")" = V0 ]; then
+                echo "No app: nothing for the application host to deploy."
+              elif [ "$GITHUB_EVENT_NAME" = push ]; then
+                echo "::error::lazurio module readiness: no-application for an app marked \"application\": false. The application host still lists it as an Application, so main is held back until the host leaves it out."
+                exit 1
+              else
+                echo "::warning::lazurio module readiness: no-application for an app marked \"application\": false. After the merge this check fails on main until the application host leaves it out."
+              fi
+              ;;
             not-ready)
               echo "::error::lazurio module readiness: not-ready. The Application cannot run from this commit."
               exit 1

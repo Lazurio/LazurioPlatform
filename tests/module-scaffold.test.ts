@@ -163,22 +163,22 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // Bun stack names 2027.06; `none` does not change. Before it they were
 // 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
 // d03a9f04… (bun-service) and 422fc0c4… (python-uv).
-// Since every check.yml has the job lazurio-readiness (#1463) every stack
-// with an app changes; `none` does not. Before it they were 57fb9d48…
-// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight), 77fce594…
-// (bun-service), 378c5814… (python-uv) and 3c90edf5… (the plan with a
-// display name and a Team).
+// Since the stacks whose fresh Module is ready-for-live get the job
+// lazurio-readiness (#1463) vite-react, astro and astro-starlight change;
+// bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
+// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:5fd2f51310d93b09aa3c27d10e6f31d1f9a3bac3ec106fb25824c98c999ee705",
+    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
   astro:
-    "sha256:1dbfb46f74352117d25ca332a678e1f4fe37bfbf7d2ea9f80c9520c2dc956614",
+    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
   "astro-starlight":
-    "sha256:0d72f4fff039b31610043171faa49043df7f698aff018d51ba220a5cc45f45c8",
+    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
   "bun-service":
-    "sha256:d327823e7b14d2c9b05757725c6e0a31204c1c20fd45952e04a8f9a232495afe",
+    "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
-    "sha256:a1e17aafa1ba3ef0dd7dc3253d565aecc92717b78b96749bec51b2178fd968fd",
+    "sha256:378c581446dbbc5738ab08bf3b303ee7ef9389ae1d856a903c8eb902e0bdced2",
   none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
@@ -191,7 +191,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:fbaa20165297a67c0138af5930ea0d761fbfeb8fd6699536aa68bd11b380b7a5",
+      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
     );
   });
 
