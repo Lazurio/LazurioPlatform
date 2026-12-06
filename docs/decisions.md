@@ -25862,7 +25862,7 @@ new Module gets name the socket beside host and port. Nothing else changes.
 release is `2027.05`. The table of `2027.04` stays in
 [stack-profiles.md](stack-profiles.md#202704).
 
-**Addendum: release 2027.06 (2026-12-06; asked for by the coordinating agent OSOBNÍ MODULY so that a Module's app offers the view preview of Matěj's decision of 2026-12-06, „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“, and so that the templates Mission Control and Deals adopt module-kit 0.10.0 on a profile that says so; to be confirmed by the Operator).**
+**Addendum: release 2027.06 (2026-12-06; asked for by the coordinating agent OSOBNÍ MODULY so that a Module's app offers the view preview of Matěj's decision of 2026-12-06, „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“, and so that the templates Mission Control and Deals adopt module-kit 0.10.0 on a profile that says so; confirmed by the Operator on 2026-12-06 at about 15:38Z: „Potvrzuji vydání profilů 2027.06 (module-kit 0.10.0).“).**
 The common base pins `@lazurio/module-kit` v0.10.0 instead of v0.9.0
 (Lazurio/module-kit#18). v0.10.0 only adds: with the cookie `lazurio-view=user`,
 outside production, a person with the whole Environment is answered as an

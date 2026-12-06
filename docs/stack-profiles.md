@@ -406,7 +406,8 @@ except these pins:
 
 ## Release 2027.06
 
-One change, in the common base: `@lazurio/module-kit` moves from v0.9.0 to
+Decided on 2026-12-06 (F69, addendum of 2026-12-06; the Operator: „Potvrzuji
+vydání profilů 2027.06 (module-kit 0.10.0).“). One change, in the common base: `@lazurio/module-kit` moves from v0.9.0 to
 v0.10.0 (for a Python app, `lazurio-module-kit` at the same tag). The profiles
 `content`, `app`, `app-data` and `app-database` and the templates do not change
 otherwise.
