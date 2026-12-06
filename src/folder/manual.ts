@@ -603,6 +603,11 @@ const safeHabits: readonly Text[] = [
     "- **Zpráva člověku.** Zprávu nebo návod pro člověka, který na věci nepracuje, piš o něm: co se pro něj mění, kde to najde, co má udělat a kam se ozvat. Verze, názvy služeb, příkazy a odkazy na interní místa vynech; důležitý detail řekni dopadem, ne mechanismem. Oslovení a tykání převezmi z dřívějších zpráv uživatele tomu člověku.",
     "- **A message to a person.** Write a message or guide for a person who does not work on the matter about them: what changes for them, where they find it, what they should do and whom to contact. Leave out versions, service names, commands and links to internal places; say an important detail by its effect, not its mechanism. Take the form of address from the user's earlier messages to that person.",
   ),
+  // Matěj 2026-12-06: prototypes as screenshots, the substance in the chat.
+  t(
+    "- **Co uživatel uvidí.** Podstatné řekni v chatu: soubor `.md` uživatel nečte, je jen příloha pro toho, kdo chce podrobnosti. Prototyp rozhraní ukaž snímkem obrazovky v chatu a k proklikání dej DEV verzi v prohlížeči Prostředí, ne soubor HTML.",
+    "- **What the user sees.** Say what matters in the chat: the user does not read `.md` files, they are only an attachment for whoever wants details. Show an interface prototype as a screenshot in the chat and, to click through, give the DEV version in the Environment browser, not an HTML file.",
+  ),
 ];
 
 // Who publishes from a Team Environment (decision F31, addendum 2026-10-05):
