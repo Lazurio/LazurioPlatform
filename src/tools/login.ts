@@ -141,6 +141,9 @@ export type LoginFailure =
   | "unexpected-output"
   | "tool-exit"
   | "not-confirmed"
+  /** wacli: WhatsApp refused or ended the link (`logged_out`) after a QR
+   * or pairing code was shown, so the pairing did not hold (#1457). */
+  | "revoked"
   | "invalid-phone"
   | "spawn-failed"
   | "not-signed-in"
@@ -674,9 +677,12 @@ export function createLoginSessions(environment: LoginEnvironment) {
     entry: ToolEntry,
     path: string,
     keep?: Streamed,
+    /** False once the caller no longer owns the session's outcome (a wacli
+     * run handed over to the next one): its probe then decides nothing. */
+    owned: () => boolean = () => true,
   ): Promise<"signed-in" | "not-yet" | "gone"> {
     const signIn = await probe(entry, path);
-    if (!current(session)) return "gone";
+    if (!current(session) || !owned()) return "gone";
     if (signIn.state !== "signed-in") return "not-yet";
     finish(
       session,
@@ -978,9 +984,17 @@ export function createLoginSessions(environment: LoginEnvironment) {
     entry: ToolEntry,
     path: string,
     phone: string | undefined,
-  ) {
+    restarted = false,
+  ): Promise<void> {
     let sequence = 0;
     let signedIn = false;
+    // WhatsApp refused the session: wacli reports `logged_out`, stops with
+    // `reason: logged_out` and still exits 0 (#1457).
+    let loggedOut = false;
+    // Set when this run hands the session to the next one: its timers, its
+    // checks and any probe still in flight decide nothing from then on, so
+    // only the new run's process can be confirmed and kept (#1458 review).
+    let superseded = false;
     // `--events` gives NDJSON on stderr with the raw QR payload and the
     // pairing code; after pairing the same process runs the bootstrap sync
     // until it is idle for 30 s.
@@ -1047,12 +1061,14 @@ export function createLoginSessions(environment: LoginEnvironment) {
               session,
               environment.connectedMs ?? defaultConnectedMs,
               () => {
-                if (current(session) && !session.challenged)
+                if (current(session) && !session.challenged && !superseded)
                   fail(session, "not-confirmed");
               },
             );
           session.connected = true;
           void check();
+        } else if (name === "logged_out") {
+          loggedOut = true;
         }
       }),
     );
@@ -1060,17 +1076,20 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // Paired means: the read-only status probe says authenticated. It runs
     // while a challenge is shown or after `connected`, one at a time.
     const check = async () => {
-      if (session.probing || !current(session) || signedIn) return;
+      if (session.probing || !current(session) || signedIn || superseded)
+        return;
       session.probing = true;
       try {
-        signedIn = (await confirm(session, entry, path, child)) === "signed-in";
+        signedIn =
+          (await confirm(session, entry, path, child, () => !superseded)) ===
+          "signed-in";
       } finally {
         session.probing = false;
       }
       if (signedIn) handOff();
     };
     const tick = () => {
-      if (!current(session)) return;
+      if (!current(session) || superseded) return;
       if (session.challenge !== undefined || session.connected === true)
         void check();
       later(session, environment.probeIntervalMs ?? 2_000, tick);
@@ -1093,8 +1112,18 @@ export function createLoginSessions(environment: LoginEnvironment) {
     if (!current(session) || signedIn) return;
     // The process ended before a probe saw the pairing: ask once more.
     if ((await confirm(session, entry, path)) !== "not-yet") return;
-    if (current(session))
-      fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
+    if (!current(session)) return;
+    if (loggedOut && !session.challenged && !restarted) {
+      // A session from before that WhatsApp no longer accepts (the device
+      // was removed on the phone): wacli deleted it on the way out, so one
+      // more run pairs afresh and shows its code in this same dialog.
+      superseded = true;
+      session.processes.delete(child);
+      delete session.connected;
+      return startWacli(session, entry, path, phone, true);
+    }
+    if (loggedOut) return fail(session, "revoked");
+    fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
   }
 
   // The AI CLIs signed in now: `tool`, which its status just confirmed, and

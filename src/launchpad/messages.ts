@@ -374,6 +374,8 @@ const en = {
     "The tool ended without completing the sign-in. Try again; if it ends again, finish it with an agent.",
   toolsLoginFailureNotConfirmed:
     "The tool did not complete the sign-in: its status does not say signed in, so it was stopped. Try again; if it happens again, finish it with an agent.",
+  toolsLoginFailureRevoked:
+    "WhatsApp refused or ended the link right after pairing. On your phone, open WhatsApp, Settings, Linked devices; remove this device if it is listed there, then try again. If it happens again, finish it with an agent.",
   toolsLoginFailureSpawn:
     "The tool could not be started. Try again; if it does not start, finish it with an agent.",
   toolsLoginFailureNoChallenge:
@@ -2979,6 +2981,8 @@ const cs: Record<MessageKey, string> = {
     "Nástroj skončil, aniž by přihlášení dokončil. Zkuste to znovu; když skončí znovu, dokončete to s agentem.",
   toolsLoginFailureNotConfirmed:
     "Nástroj přihlášení nedokončil: jeho stav neříká, že je přihlášený, a proto se zastavil. Zkuste to znovu; když se to zopakuje, dokončete to s agentem.",
+  toolsLoginFailureRevoked:
+    "WhatsApp propojení hned po spárování odmítl nebo zrušil. V telefonu otevřete WhatsApp, Nastavení, Propojená zařízení; když tam toto zařízení je, odeberte ho a zkuste to znovu. Když se to zopakuje, dokončete to s agentem.",
   toolsLoginFailureSpawn:
     "Nástroj se nepodařilo spustit. Zkuste to znovu; když se nespustí, dokončete to s agentem.",
   toolsLoginFailureNoChallenge:
