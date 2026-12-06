@@ -106,16 +106,20 @@ left out of the pilot: an Organization keeps those names for its root slots
    ([development previews](development-previews.md)), the agent clones the
    transferred code into a directory of its own, outside the Organization's
    checkout, and, where there are data, the data branch into that clone's
-   `db/`. In the App's package directory (`app/v<N>/`) it runs
-   `bun install --frozen-lockfile` and `bun run check`, which checks the
-   code and the App's own `seed/`, and, where there are data,
-   `bun run validate:db`, which validates the moved records in `db/data/`
-   ([Stacks and quality](module-standard.md#stacks-and-quality)). A module with an app is
-   started there on a free loopback port with its listener variables; its
-   declared health passes and representative records read as before. A
-   module without an app is verified by its checks and `lazurio module
-   readiness` alone. Nothing is written to the data branch during the
-   checks, and the preview is removed afterwards.
+   `db/`. For a module with an app, in the App's package directory
+   (`app/v<N>/`) it runs `bun install --frozen-lockfile` and
+   `bun run check`, which checks the code and the App's own `seed/`, and,
+   where there are data, `bun run validate:db`, which validates the moved
+   records in `db/data/`
+   ([Stacks and quality](module-standard.md#stacks-and-quality)); then it
+   starts the App there on a free loopback port with its listener
+   variables, its declared health passes and representative records read as
+   before. A module without an app (V0) has no App package and nothing to
+   start: in the clone, `lazurio module readiness <clone> --json` gives
+   `no-application` with the generation `V0`, and the module's own CI
+   workflows, where it has them, pass on the transferred `main`. Nothing is
+   written to the data branch during the checks, and the clone is removed
+   afterwards.
 7. **Switch over.** For a module with an app, unless the Organization
    Admin has allowed its production, the Admin first stops its Application
    the way 0249 gives, and the agent verifies on the application host that
