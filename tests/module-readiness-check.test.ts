@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -73,7 +74,12 @@ function generated(
   data: boolean,
   change: (manifest: Record<string, unknown>) => void = () => {},
 ): string {
-  const dir = mkdtempSync(join(tmpdir(), "lazurio-readiness-module-"));
+  // The real path: `module readiness` never reads a Module through a
+  // symlink (F23), and the temporary directory is reached through one on
+  // macOS (/var -> /private/var).
+  const dir = realpathSync(
+    mkdtempSync(join(tmpdir(), "lazurio-readiness-module-")),
+  );
   const result = plan(stack, data);
   for (const file of result.files) {
     mkdirSync(dirname(join(dir, file.path)), { recursive: true });
