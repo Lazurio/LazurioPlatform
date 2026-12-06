@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { TeamPermission } from "../content/github";
+import { repositoryPattern, sameRepository } from "../content/model";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
 import type { PresetName } from "../folder/presets";
 import { readStateJson } from "../folder/read-state";
@@ -10,6 +11,8 @@ import {
   selectCatalogOrganization,
 } from "../organizations/catalog-selection";
 import { organizationDocumentFiles } from "../organizations/read-documents";
+import { rootApplicationPaths } from "../organizations/repository-slots";
+import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { readCheckoutFileBytes } from "../providers/owned-json";
 import {
   absent,
@@ -34,11 +37,13 @@ import {
   assertStack,
   defaultScaffoldVersions,
   environmentPorts,
+  type ModulePlacement,
   ModuleScaffoldError,
   type ModuleScaffoldPlan,
   type PortPool,
   personalModulePortPool,
   planModuleScaffold,
+  type SlotDeclaration,
   scaffoldBunVersion,
 } from "./scaffold";
 import { moduleTemplates } from "./scaffold-templates";
@@ -53,6 +58,24 @@ import { moduleTemplates } from "./scaffold-templates";
 // only an active Owner of the Organization, by GitHub's own live answer, the
 // rule of the "+ Nový modul" tile (F36 addendum of 2026-10-04, root 0185
 // point 6); a Team Environment never.
+//
+// An Organization's root-level application slot (`rootApplicationPaths`:
+// `mission-control`, `design-system`; Lazurio/LazurioPlatform#1436) is no
+// workspace module: Mission Control and the design system are the
+// Organization's shared ground beside its workspace (root decisions 0034 and
+// 0236, `docs/organization-root-standard.md`), and the root declares their
+// slots (the Organization template as planned slots). `module create
+// <Organization>/mission-control` founds such a declared slot: the
+// repository `<login>/mission-control`, placed at the root's
+// `mission-control/` (never `workspace/`), with `--data` its data repository
+// `<login>/mission-control-data` at the declared `mission-control/db`; the
+// declaration updates the declared slots (status `active`, the remote, the
+// Teams, the data mount, each only where the slot does not say it yet) and
+// never adds a second slot of a path. A slot that already says something
+// else (another repository, slug, branch, mount, or other Teams) is refused,
+// never rewritten: the root's declaration is the Organization's own. A name
+// of a root slot the root does not declare stays `reserved_slug`, and a
+// person's module never takes one.
 
 /** The permission each named Team gets on the new repository: Write, so its
  * Builders work through pull requests (root decision 0186 point 1: the
@@ -94,6 +117,17 @@ export type PlannedOrganizationModule = Readonly<{
   plan: ModuleScaffoldPlan;
   moduleRoot: string;
   grants: readonly TeamGrant[];
+  /** A declared root-level application slot the module founds (#1436): the
+   * slot as the run declares it, and its data slot's with `--data`; null for
+   * a workspace module. */
+  founding: Founding | null;
+}>;
+
+/** The declared root-level slots a module founds, as the run writes them
+ * over the declared ones. */
+export type Founding = Readonly<{
+  slot: SlotDeclaration;
+  data: SlotDeclaration | null;
 }>;
 
 type Data = Readonly<Record<string, unknown>>;
@@ -113,7 +147,10 @@ export async function planOrganizationModule(
   report.module.name = `${scope}/${name}`;
   report.module.slug = name;
   assertStack(request.stack);
-  const slug = assertSlug(name);
+  // A root-level application slot is founded only where the Organization's
+  // root declares it, which is read below (step 4).
+  const rootSlot = rootApplicationPaths.has(name);
+  const slug = rootSlot ? name : assertSlug(name);
   const teams = [...(request.teams ?? [])];
   if (teams.length === 0)
     throw new ModuleCreateRefusal(
@@ -248,10 +285,17 @@ export async function planOrganizationModule(
   const declaredTeams = (
     Array.isArray(canonical.teams) ? canonical.teams : []
   ).filter(isRecord);
+  const declaredRoot = rootSlot
+    ? declaredRootSlots(texts.modules, slug, request.data === true)
+    : null;
+  const placement: ModulePlacement =
+    declaredRoot === null ? "workspace" : "root";
   const workspace = join(root, "workspace");
-  const moduleRoot = join(workspace, slug);
+  const parent = placement === "root" ? root : workspace;
+  const relativeRoot = placement === "root" ? slug : `workspace/${slug}`;
+  const moduleRoot = join(parent, slug);
   report.module_root = moduleRoot;
-  if (!(await absent(workspace)))
+  if (placement === "workspace" && !(await absent(workspace)))
     try {
       await inspectCheckoutDirectory(workspace);
     } catch {
@@ -261,30 +305,46 @@ export async function planOrganizationModule(
         "workspace/ of the Organization root must be a real directory of your account.",
       );
     }
-  // As a directory (`workspace/<slug>/`): roots ignore `/workspace/*/`,
-  // which Git applies only to a directory, and this one does not exist yet.
-  const ignored = await host.git.ignored(root, `workspace/${slug}/`);
+  // As a directory (`workspace/<slug>/`, `mission-control/`): roots ignore
+  // `/workspace/*/` and `/mission-control/`, which Git applies only to a
+  // directory, and this one does not exist yet.
+  const ignored = await host.git.ignored(root, `${relativeRoot}/`);
   if (ignored === null)
     throw new ModuleCreateRefusal(
       "organization-workspace-unavailable",
-      "Git could not say whether the Organization root ignores workspace/<slug>.",
+      `Git could not say whether the Organization root ignores ${placement === "root" ? slug : "workspace/<slug>"}.`,
       "Check that the Organization root is a Git checkout and git runs here, then run the command again.",
     );
   if (!ignored)
-    throw new ModuleCreateRefusal(
-      "organization-workspace-tracked",
-      `The Organization root's Git does not ignore workspace/${slug}: a module there would become part of the Organization root repository.`,
-      "Let the Organization root's .gitignore ignore workspace/*/ (as the Organization template does) in a pull request, then run the command again.",
-    );
-  if (await occupied(workspace, slug))
+    throw placement === "root"
+      ? new ModuleCreateRefusal(
+          "organization-root-slot-tracked",
+          `The Organization root's Git does not ignore ${slug}/: the module there would become part of the Organization root repository.`,
+          `Let the Organization root's .gitignore ignore /${slug}/ (as the Organization template does) in a pull request, then run the command again.`,
+        )
+      : new ModuleCreateRefusal(
+          "organization-workspace-tracked",
+          `The Organization root's Git does not ignore workspace/${slug}: a module there would become part of the Organization root repository.`,
+          "Let the Organization root's .gitignore ignore workspace/*/ (as the Organization template does) in a pull request, then run the command again.",
+        );
+  if (await occupied(parent, slug))
     throw new ModuleCreateRefusal(
       "directory_exists",
       `${moduleRoot} already exists (letter case ignored); a module is never written over an existing directory.`,
-      "Choose another slug, or work in the existing module.",
+      placement === "root"
+        ? `Work in the existing ${slug}; the Organization's ${slug} is founded once.`
+        : "Choose another slug, or work in the existing module.",
     );
 
   // 5. The plan (the generator, F52): slug, Teams of the roster, slot, lease.
-  const primarySlots = await primaryModuleSlots(root);
+  // The declared root slots it founds are its own, not another's.
+  const founded = (item: unknown) =>
+    placement === "root" &&
+    isRecord(item) &&
+    (item.path === slug || item.path === `${slug}/db`);
+  const primarySlots = (await primaryModuleSlots(root)).filter(
+    (item) => !founded(item),
+  );
   const planned = planModuleScaffold({
     owner: {
       kind: "organization",
@@ -302,8 +362,10 @@ export async function planOrganizationModule(
     pool,
     existingSlots: [
       ...primarySlots,
-      ...((JSON.parse(texts.modules) as { module_slots: unknown[] })
-        .module_slots ?? []),
+      ...(
+        (JSON.parse(texts.modules) as { module_slots: unknown[] })
+          .module_slots ?? []
+      ).filter((item) => !founded(item)),
     ],
     takenPorts: [
       ...(await folderLeasePorts(request.folder, null)),
@@ -312,7 +374,12 @@ export async function planOrganizationModule(
     templates: host.templates ?? moduleTemplates,
     versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
     data: request.data,
+    placement,
   });
+  const founding =
+    declaredRoot === null
+      ? null
+      : planFounding(texts, declaredRoot, planned, `${github}/${slug}`);
 
   // 6. Each Team on GitHub: by its bound slug and id, else by its slug.
   const grants: TeamGrant[] = [];
@@ -371,6 +438,7 @@ export async function planOrganizationModule(
       "GitHub did not answer; run the command again in a moment.",
     );
   await planData(report, planned, github, moduleRoot, host.github);
+  if (report.data !== null && founding?.data) report.data.slot = founding.data;
 
   const resolvedPool = pool as PortPool;
   report.status = "actionable";
@@ -382,7 +450,7 @@ export async function planOrganizationModule(
     github_slug: grant.github,
     permission: grant.permission,
   }));
-  report.slot = planned.slot;
+  report.slot = founding?.slot ?? planned.slot;
   report.lease = planned.lease;
   report.files = planned.files.map((file) => ({
     path: file.path,
@@ -404,6 +472,7 @@ export async function planOrganizationModule(
     addsPool: false,
     organization: { slug: entry.organization, github },
     grants,
+    ...(founding === null ? {} : { founding }),
   });
   return Object.freeze({
     scope: "organization" as const,
@@ -422,7 +491,172 @@ export async function planOrganizationModule(
     plan: planned,
     moduleRoot,
     grants: Object.freeze(grants),
+    founding,
   });
+}
+
+// ---- a declared root-level application slot (#1436) ------------------------
+
+/** The statuses of a declared slot a module may found: planned, or declared
+ * active (or without a status) with no repository yet. */
+const foundable = (status: unknown) =>
+  status === undefined ||
+  status === "planned_slot" ||
+  status === "planned" ||
+  status === "active";
+
+type DeclaredRoot = Readonly<{ slot: Data; data: Data | null }>;
+
+/** The root's declared slot `<slug>` (and `<slug>/db` with `--data`), or the
+ * refusal: `reserved_slug` where the root does not declare the slot,
+ * `root-slot-data-undeclared` where it declares no data slot below it. */
+function declaredRootSlots(
+  modulesText: string,
+  slug: string,
+  data: boolean,
+): DeclaredRoot {
+  const slots = (JSON.parse(modulesText) as { module_slots?: unknown })
+    .module_slots;
+  const declared = (Array.isArray(slots) ? slots : []).filter(isRecord);
+  const at = (path: string) => declared.find((item) => item.path === path);
+  const slot = at(slug);
+  if (slot === undefined || !foundable(slot.status))
+    throw new ModuleCreateRefusal(
+      "reserved_slug",
+      `${slug} is a root-level application slot of an Organization, founded only where the Organization root declares it (path ${slug} in modules.manifest.json, planned or active); ${slot === undefined ? "this root does not declare it" : `this root declares it ${JSON.stringify(slot.status)}`}.`,
+      `Declare the slot ${slug} in the Organization root's modules.manifest.json (as the Organization template does) in a pull request, then run the command again.`,
+    );
+  if (!data) return Object.freeze({ slot, data: null });
+  const database = at(`${slug}/db`);
+  if (database === undefined || !foundable(database.status))
+    throw new ModuleCreateRefusal(
+      "root-slot-data-undeclared",
+      `--data mounts the module's data at ${slug}/db, which the Organization root does not declare (planned or active).`,
+      `Declare the slot ${slug}/db in the Organization root's modules.manifest.json in a pull request first (as the Organization template does for mission-control/db), or leave out --data.`,
+    );
+  return Object.freeze({ slot, data: database });
+}
+
+/** The declared slots as the run writes them (`founding`), verified to
+ * resolve with the root's documents before anything is created. */
+function planFounding(
+  texts: OrganizationDocumentTexts,
+  declared: DeclaredRoot,
+  planned: ModuleScaffoldPlan,
+  repository: string,
+): Founding {
+  const slot = foundSlot(declared.slot, planned.slot, repository);
+  const data =
+    declared.data === null || planned.data === null
+      ? null
+      : foundSlot(declared.data, planned.data.slot, `${repository}-data`);
+  try {
+    declareOrganizationSlots(
+      texts,
+      data === null ? [slot] : [slot, data],
+      "replace",
+    );
+  } catch (error) {
+    if (!(error instanceof ModuleScaffoldError)) throw error;
+    throw new ModuleCreateRefusal(
+      "root-slot-mismatch",
+      `With the founded slot ${slot.path} the Organization root would not resolve: ${error.message}`,
+      "Correct the slot in the Organization root's modules.manifest.json in a pull request, then run the command again.",
+    );
+  }
+  return Object.freeze({ slot, data });
+}
+
+/**
+ * A declared slot founded by a new module: its own members kept in their
+ * order, `status` `active`, and each member of the generated slot it does not
+ * declare yet added (one level deep in `git` and `repository_db`). What it
+ * declares already must agree with the module: the same repository in
+ * every remote, the same slug (the module's id), branch and mount, and the
+ * same Teams; anything else is refused (`root-slot-mismatch`,
+ * `root-slot-teams-differ`), never rewritten.
+ */
+function foundSlot(
+  declared: Data,
+  generated: SlotDeclaration,
+  repository: string,
+): SlotDeclaration {
+  const mismatch = (member: string, value: unknown, wanted: unknown) =>
+    new ModuleCreateRefusal(
+      "root-slot-mismatch",
+      `The Organization root declares the slot ${generated.path} with ${member} ${JSON.stringify(value)}, but the module founds it with ${JSON.stringify(wanted)}.`,
+      `Correct ${member} of the slot ${generated.path} in the Organization root's modules.manifest.json in a pull request (or remove it there to let the run write it), then run the command again.`,
+    );
+  const merged: Record<string, unknown> = { ...declared };
+  for (const [key, value] of Object.entries(generated)) {
+    const own = merged[key];
+    if (!Object.hasOwn(merged, key)) merged[key] = value;
+    else if (isRecord(own) && isRecord(value))
+      merged[key] = {
+        ...own,
+        ...Object.fromEntries(
+          Object.entries(value).filter(
+            ([member]) => !Object.hasOwn(own, member),
+          ),
+        ),
+      };
+  }
+  merged.status = "active";
+  // The slug names the repository the slot holds: the module's, and its
+  // data slot's (`<slug>-data`) alike (#1473 review).
+  if (merged.slug !== generated.slug)
+    throw mismatch("slug", merged.slug, generated.slug);
+  const git = isRecord(merged.git) ? merged.git : {};
+  const database = isRecord(merged.repository_db) ? merged.repository_db : {};
+  const wanted = isRecord(generated.git) ? generated.git : {};
+  if (git.branch !== wanted.branch)
+    throw mismatch("git.branch", git.branch, wanted.branch);
+  if (merged.materialization !== generated.materialization)
+    throw mismatch(
+      "materialization",
+      merged.materialization,
+      generated.materialization,
+    );
+  const generatedDatabase = isRecord(generated.repository_db)
+    ? generated.repository_db
+    : null;
+  if (
+    generatedDatabase !== null &&
+    database.branch !== generatedDatabase.branch
+  )
+    throw mismatch(
+      "repository_db.branch",
+      database.branch,
+      generatedDatabase.branch,
+    );
+  for (const [member, remote] of [
+    ["git.url", git.url],
+    ["repo", merged.repo],
+    ["repository", merged.repository],
+    ["repository_db.url", database.url],
+    ["repository_db.repo", database.repo],
+  ] as const) {
+    if (remote === undefined) continue;
+    const text = typeof remote === "string" ? remote.trim() : "";
+    const coordinate =
+      githubRemoteCoordinate(text) ??
+      (repositoryPattern.test(text) ? text.replace(/\.git$/, "") : null);
+    if (coordinate === null || !sameRepository(coordinate, repository))
+      throw mismatch(member, remote, repository);
+  }
+  const teams = Array.isArray(generated.teams) ? generated.teams : [];
+  if (Array.isArray(declared.teams)) {
+    const same =
+      declared.teams.length === teams.length &&
+      teams.every((team) => (declared.teams as unknown[]).includes(team));
+    if (!same)
+      throw new ModuleCreateRefusal(
+        "root-slot-teams-differ",
+        `The Organization root declares the slot ${generated.path} for the Teams ${JSON.stringify(declared.teams)}, not ${JSON.stringify(teams)} of --teams; the root's Teams are not changed by founding it.`,
+        `Name the Teams the root declares: --teams ${declared.teams.join(",")}; another set of Teams is a pull request into the Organization root first.`,
+      );
+  }
+  return Object.freeze(merged as SlotDeclaration);
 }
 
 /** Where an Organization root's task worktrees live: beside its own files,
@@ -444,7 +678,7 @@ export function organizationDryRunSteps(
       `The real run needs a task worktree of the Organization root in ${organizationTaskWorktrees(root)}: git -C '${root}' worktree add -b <branch> '${join(organizationTaskWorktrees(root), "<task>")}' main.`,
     );
   steps.push(
-    `Show the user this plan in the thread: the private repository ${report.repository?.full_name} of the Organization, the Teams ${module.grants.map((grant) => `${grant.team} (${grant.permission})`).join(", ")}, the stack ${module.plan.stack}, the files and the port ${module.plan.lease?.port ?? "(none, no app)"}. Create it only after they confirm it.`,
+    `Show the user this plan in the thread: the private repository ${report.repository?.full_name} of the Organization${module.founding === null ? "" : `, founding the Organization root's declared slot ${module.founding.slot.path}${module.founding.data === null ? "" : ` and ${module.founding.data.path}`}`}, the Teams ${module.grants.map((grant) => `${grant.team} (${grant.permission})`).join(", ")}, the stack ${module.plan.stack}, the files and the port ${module.plan.lease?.port ?? "(none, no app)"}. Create it only after they confirm it.`,
     `Then, from ${worktree === null ? "the task worktree" : worktree}: ${confirmCommand(request, report.plan as string)}`,
   );
   return steps;

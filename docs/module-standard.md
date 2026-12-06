@@ -1761,6 +1761,22 @@ lazurio module create personalspace/<module> --stack <stack> [--name <name>] [--
   the Module Contributor) to each Team of `--teams`, places the Module in `workspace/<module>`, pushes `main`
   and declares the slot in the worktree's `modules.manifest.json`; merging the
   root's pull request is the user's Publication.
+- An Organization's root-level applications, `mission-control` and
+  `design-system`, are founded by the same command where the Organization root
+  declares their slot, planned or active (as the Organization template does;
+  [0034](decision-register.md#0034--mission-control-planning-propagates-through-the-template),
+  [0236](decision-register.md#0236--mission-control-is-every-members-each-organization-member-reads-it-and-proposes-through-issues),
+  [the Organization root standard](organization-root-standard.md#the-template)).
+  `lazurio module create <Organization>/mission-control --data` places the
+  repository `<login>/mission-control` at the root's `mission-control/`, not in
+  `workspace/`, and its data `<login>/mission-control-data` at the declared
+  `mission-control/db` on `v3`, and writes over the declared slots (status
+  `active`, the remote, the Teams and the data mount where they are missing),
+  never adding a second slot of a path. A declared slot that already names
+  another repository, slug, branch or mount (`root-slot-mismatch`) or other Teams
+  than `--teams` (`root-slot-teams-differ`) is refused, never rewritten; a root
+  that does not declare the slot keeps the name reserved (`reserved_slug`). The
+  names stay reserved for every `workspace/` and personal Module.
 - A personal Module is a private repository `<login>/<module>` on the account
   `gh` is signed in with, its slot declared by a pull request into the
   Personalspace.

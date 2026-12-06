@@ -85,6 +85,19 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   plan), grants it to the Teams, mounts it as the module's db/ on v3 with
   repository-db init (data-init-failed names the exact command), and declares
   its slot workspace/<module>/db (repository_db_mount) with the module's.
+  An Organization's root-level application, mission-control or design-system
+  (#1436), is founded only where the Organization root declares its slot
+  (planned or active; otherwise reserved_slug): the repository <GitHub
+  login>/<module> is placed at the root's <module>/, not in workspace/
+  (organization-root-slot-tracked where the root's Git does not ignore it),
+  with --data its data <GitHub login>/mission-control-data at the declared
+  mission-control/db (root-slot-data-undeclared where the root declares none),
+  and the run writes over the declared slots (status active, the remote, the
+  Teams and the data mount where the slot does not say them yet), never adding
+  a second one. A declared slot that names another repository, slug, branch
+  or mount is refused (root-slot-mismatch), and one that names Teams takes
+  exactly those in --teams (root-slot-teams-differ). A personal module never
+  takes these names.
   --json prints one JSON line per
   step, then the report (lazurio.module_create.report.v1). Exit status: 0
   planned or created, 1 created with a step left to you (its next step says

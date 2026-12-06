@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { personalspaceName } from "../organizations/personalspace";
+import { rootApplicationPaths } from "../organizations/repository-slots";
 import readinessJobTemplate from "./readiness-job.yml.tmpl" with {
   type: "text",
 };
@@ -343,12 +344,19 @@ export type ScaffoldLease = Readonly<{
   port: number;
 }>;
 
+/** Where a new module is placed: an Organization's (or a Personalspace's)
+ * `workspace/<slug>`, or one of an Organization's root-level application
+ * slots (`rootApplicationPaths`: `mission-control`, `design-system`) at
+ * `<slug>`, which only the Organization's root declares
+ * (Lazurio/LazurioPlatform#1436). */
+export type ModulePlacement = "workspace" | "root";
+
 /** The slot of a new module in `modules.manifest.json`, in the order its
  * members are written. */
 export type ModuleSlot = Readonly<{
   path: string;
   slug: string;
-  space: "workspace";
+  space: ModulePlacement;
   teams?: readonly string[];
   category: string;
   default_access: "expected" | "private";
@@ -385,6 +393,12 @@ export type DataSlot = Readonly<{
   git: Readonly<{ url: string; branch: typeof dataBranch }>;
 }>;
 
+/** A slot as `modules.manifest.json` declares it: a new module's
+ * (`ModuleSlot`, `DataSlot`), or a declared root-level slot that a new
+ * module founds, its own members kept. */
+export type SlotDeclaration = Readonly<Record<string, unknown>> &
+  Readonly<{ path: string }>;
+
 /** A new module's data: its repository `<owner>/<slug>-data`, mounted as the
  * module's `db/` on `v3`, and the engine its app depends on. */
 export type ScaffoldData = Readonly<{
@@ -414,6 +428,10 @@ export type ModuleScaffoldInput = Readonly<{
   /** A data repository for the module (`--data`): a stack with a Bun app
    * only. */
   data?: boolean | undefined;
+  /** Default `workspace`. `root`: an Organization's root-level application
+   * slot, whose slug is one of `rootApplicationPaths`; its declared slots
+   * are the caller's, which leaves them out of `existingSlots`. */
+  placement?: ModulePlacement | undefined;
   pool: PortPool | null;
   /** The slots already declared, by the manifests the caller reads. */
   existingSlots: readonly unknown[];
@@ -465,9 +483,16 @@ export function planModuleScaffold(
 ): ModuleScaffoldPlan {
   const stack = assertStack(input.stack);
   const spec: StackSpec = stacks[stack];
-  const slug = assertSlug(input.slug);
+  const placement = input.placement ?? "workspace";
+  const slug = assertSlug(input.slug, placement);
   const displayName = normalizeDisplayName(input.displayName, slug);
   const owner = normalizeOwner(input.owner);
+  if (placement === "root" && owner.kind !== "organization")
+    throw new ModuleScaffoldError(
+      "invalid_owner",
+      "Only an Organization has root-level application slots.",
+    );
+  const modulePath = placement === "root" ? slug : `workspace/${slug}`;
   const teams = normalizeTeams(input.teams ?? [], owner);
   const pinned = normalizeVersions(input.versions);
   const data = input.data === true;
@@ -636,7 +661,7 @@ export function planModuleScaffold(
     module: slug,
     stack,
     displayName,
-    modulePath: `workspace/${slug}`,
+    modulePath,
     files: Object.freeze(sorted),
     appDirectory: lease === null ? null : appDirectory,
     generatedByInstall: Object.freeze(
@@ -649,6 +674,8 @@ export function planModuleScaffold(
     toolchain: spec.toolchain,
     slot: moduleSlot({
       slug,
+      modulePath,
+      placement,
       displayName,
       stack,
       category: spec.category,
@@ -661,6 +688,7 @@ export function planModuleScaffold(
           repository: `${slug}-data`,
           slot: dataSlot({
             slug,
+            modulePath,
             displayName,
             category: spec.category,
             teams,
@@ -854,7 +882,7 @@ export function templateTargetPath(path: string): string {
  */
 export function insertModuleSlotText(
   manifestText: string,
-  slot: ModuleSlot | DataSlot,
+  slot: SlotDeclaration,
 ): string {
   let document: unknown;
   try {
@@ -904,6 +932,63 @@ export function insertModuleSlotText(
     throw new ModuleScaffoldError(
       "manifest_insert_failed",
       "The slot could not be inserted into modules.manifest.json verifiably; the file was left unchanged.",
+    );
+  return next;
+}
+
+/**
+ * Replaces the one slot of a `modules.manifest.json` whose `path` is
+ * `slot.path` with `slot`, without touching any other byte: the entry is
+ * written in place, indented like the one it replaces. The result is parsed
+ * back and must equal the original document with exactly that slot replaced
+ * (a declared root-level slot a new module founds, #1436).
+ */
+export function replaceModuleSlotText(
+  manifestText: string,
+  slot: SlotDeclaration,
+): string {
+  let document: unknown;
+  try {
+    document = JSON.parse(manifestText);
+  } catch (error) {
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      `modules.manifest.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const slots = (document as { module_slots?: unknown } | null)?.module_slots;
+  if (!Array.isArray(slots))
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      "modules.manifest.json has no module_slots array.",
+    );
+  const indices = slots.flatMap((item: unknown, position: number) =>
+    (item as { path?: unknown } | null)?.path === slot.path ? [position] : [],
+  );
+  const [index] = indices;
+  if (index === undefined || indices.length > 1)
+    throw new ModuleScaffoldError(
+      "manifest_insert_failed",
+      `modules.manifest.json does not declare exactly one slot ${slot.path}; the file was left unchanged.`,
+    );
+  const scanner = jsonScanner(manifestText);
+  const root = scanner.object(scanner.skipWhitespace(0));
+  const entry = root.entries.find((item) => item.key === "module_slots");
+  const element =
+    entry === undefined ? undefined : scanner.array(entry.valueStart)[index];
+  if (element === undefined)
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      "modules.manifest.json has no module_slots array.",
+    );
+  const indent = lineIndent(manifestText, element.start);
+  const next = `${manifestText.slice(0, element.start)}${indentJson(slot, indent)}${manifestText.slice(element.end)}`;
+  const expected = structuredClone(document) as { module_slots: unknown[] };
+  expected.module_slots[index] = slot;
+  if (JSON.stringify(JSON.parse(next)) !== JSON.stringify(expected))
+    throw new ModuleScaffoldError(
+      "manifest_insert_failed",
+      "The slot could not be replaced in modules.manifest.json verifiably; the file was left unchanged.",
     );
   return next;
 }
@@ -987,8 +1072,14 @@ export function assertStack(value: unknown): ModuleStack {
   );
 }
 
-/** The slug of a new module, or `invalid_slug` / `reserved_slug`. */
-export function assertSlug(value: unknown): string {
+/** The slug of a new module, or `invalid_slug` / `reserved_slug`. With
+ * `placement` `root`, the slug is one of an Organization's root-level
+ * application slots (`rootApplicationPaths`), which a workspace module never
+ * takes. */
+export function assertSlug(
+  value: unknown,
+  placement: ModulePlacement = "workspace",
+): string {
   if (
     typeof value !== "string" ||
     !slugPattern.test(value) ||
@@ -999,6 +1090,14 @@ export function assertSlug(value: unknown): string {
       `The slug ${JSON.stringify(value)} is not lowercase kebab-case (${slugPattern.source}, at most ${slugMaxLength} characters).`,
       "Use lowercase letters, digits and hyphens, starting with a letter, for example customer-portal.",
     );
+  if (placement === "root") {
+    if (rootApplicationPaths.has(value)) return value;
+    throw new ModuleScaffoldError(
+      "reserved_slug",
+      `${value} is not a root-level application slot of an Organization (${[...rootApplicationPaths].join(", ")}).`,
+      "Create the module in workspace/ instead.",
+    );
+  }
   if (reservedModuleSlugs.includes(value))
     throw new ModuleScaffoldError(
       "reserved_slug",
@@ -1268,6 +1367,7 @@ function moduleManifest(
 
 function dataSlot(input: {
   slug: string;
+  modulePath: string;
   displayName: string;
   category: string;
   teams: readonly string[];
@@ -1277,7 +1377,7 @@ function dataSlot(input: {
   const repository = `${input.owner.githubLogin}/${input.slug}-data`;
   const url = `git@github.com:${repository}.git`;
   return Object.freeze({
-    path: `workspace/${input.slug}/db`,
+    path: `${input.modulePath}/db`,
     slug: `${input.slug}-data`,
     ...(input.teams.length > 0
       ? { teams: Object.freeze([...input.teams]) }
@@ -1287,7 +1387,7 @@ function dataSlot(input: {
     required_roles: Object.freeze(personal ? ["owner"] : ["*"]),
     source_of_truth: "repository-db:v3" as const,
     status: "active" as const,
-    notes: `${input.displayName}: data Modulu v repository-db (${repository}, větev ${dataBranch}), připojená jako db/ Modulu workspace/${input.slug}. Publikace dat je repository-db publish do ${dataBranch}, oddělená od PR kódu Modulu.`,
+    notes: `${input.displayName}: data Modulu v repository-db (${repository}, větev ${dataBranch}), připojená jako db/ Modulu ${input.modulePath}. Publikace dat je repository-db publish do ${dataBranch}, oddělená od PR kódu Modulu.`,
     materialization: "repository_db_mount" as const,
     repository_db: Object.freeze({
       repo: repository,
@@ -1304,6 +1404,8 @@ function dataSlot(input: {
 
 function moduleSlot(input: {
   slug: string;
+  modulePath: string;
+  placement: ModulePlacement;
   displayName: string;
   stack: ModuleStack;
   category: string;
@@ -1312,9 +1414,9 @@ function moduleSlot(input: {
 }): ModuleSlot {
   const personal = input.owner.kind === "personal";
   return Object.freeze({
-    path: `workspace/${input.slug}`,
+    path: input.modulePath,
     slug: input.slug,
-    space: "workspace" as const,
+    space: input.placement,
     ...(input.teams.length > 0
       ? { teams: Object.freeze([...input.teams]) }
       : {}),
