@@ -212,15 +212,7 @@ const env: Record<string, string> = {
   ...gitEnv,
 };
 for (const [key, value] of Object.entries(gitEnv)) process.env[key] = value;
-// The release's own tree, from the commit, never the working directory.
 const release = join(world.root, "release");
-await mkdir(release);
-const archived = await run(
-  ["bash", "-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "-", template, commit, release],
-  world.root,
-  env,
-);
-if (archived.code !== 0) throw new Error(`git archive failed: ${archived.stderr}`);
 const evidence: Record<string, unknown> = {
   schema: "lazurio.personal-adoption-qualification.v1",
   template: (
@@ -251,7 +243,10 @@ const fault = process.env.QUALIFY_FAULT ?? "";
 // Stops the App with the same host and holder it was started with, and says
 // whether its status confirms it stopped.
 let stop: () => Promise<boolean> = async () => true;
-let cleaned = true;
+/** Every unit a start or status named: each must be confirmed inactive. */
+const units = new Set<string>();
+/** Each stop attempt, its answer or its exception, in order. */
+const stops: unknown[] = [];
 const cliContext = {
   identity: { version: "0.0.0", commit: "0".repeat(40), target: "qualify" },
   platform: process.platform,
@@ -261,6 +256,14 @@ const cliContext = {
 };
 
 try {
+  // The release's own tree, from the commit, never the working directory.
+  await mkdir(release);
+  const archived = await run(
+    ["bash", "-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "-", template, commit, release],
+    world.root,
+    env,
+  );
+  record("release: the commit's tree", archived.code === 0, archived.stderr || undefined);
   // The personal space, as an install leaves it, with a task worktree.
   await writePersonalspaceCheckout(space, `${login}/${owner}`);
   const worktree = join(folder, "personalspace", ".worktrees", "adopt");
@@ -300,8 +303,13 @@ try {
     "guide: removes, as a command, every file the release <commit> lacks",
     removal !== undefined,
   );
-  const [, , stack, data] = creation as RegExpExecArray;
-  evidence.guide = { stack, data: data !== "", removal };
+  const [, guideSlug, stack, data] = creation as RegExpExecArray;
+  evidence.guide = { slug: guideSlug, stack, data: data !== "", removal };
+  record(
+    `guide: its personal command names this module (${slug}, or <slug>) with --data`,
+    (guideSlug === slug || guideSlug === "<slug>") && data !== "",
+    `${guideSlug}${data}`,
+  );
 
   // 1. The module as the guide creates it: dry run, then the confirmed plan.
   const said: string[] = [];
@@ -396,8 +404,19 @@ try {
   await inModule("checkout", "--theirs", ".");
   // The guide's own removal of the scaffold's files, run as written with the
   // release's commit for `<commit>`.
+  // It may write only in the module: everything else is read-only to it.
   const removed = await run(
-    ["bash", "-c", (removal as string).replaceAll("<commit>", commit)],
+    [
+      "bwrap",
+      "--die-with-parent",
+      "--ro-bind", "/", "/",
+      "--dev", "/dev",
+      "--proc", "/proc",
+      "--tmpfs", "/tmp",
+      "--bind", module, module,
+      "--chdir", module,
+      "bash", "-c", (removal as string).replaceAll("<commit>", commit),
+    ],
     module,
     env,
   );
@@ -406,19 +425,32 @@ try {
     removed.code === 0,
     removed.code === 0 ? undefined : removed.stderr.slice(-300),
   );
-  const released = new Set(
-    (await inModule("ls-tree", "-r", "--name-only", commit)).stdout
-      .split("\n")
-      .filter((path) => path !== ""),
+  // What the module holds now, on disk as well as in the index: a file the
+  // guide only unstaged is staged again here and counts.
+  const staged = await inModule("add", "-A");
+  const tree = await inModule("ls-tree", "-r", "--name-only", commit);
+  const index = await inModule("ls-files");
+  record(
+    "merge: the release's and the module's files can be listed",
+    staged.code === 0 && tree.code === 0 && index.code === 0,
   );
-  const left = (await inModule("ls-files")).stdout
-    .split("\n")
-    .filter((path) => path !== "" && !released.has(path));
+  const lines = (text: string) =>
+    text.split("\n").filter((path) => path !== "");
+  const released = new Set(lines(tree.stdout));
+  const held = new Set(lines(index.stdout));
+  const left = [...held].filter((path) => !released.has(path));
+  const lost = [...released].filter((path) => !held.has(path));
   evidence.scaffold_only_left = left;
+  evidence.release_files_lost = lost;
   record(
     "merge: after the guide's removal no file the release lacks is left",
     left.length === 0,
     left.length === 0 ? undefined : left.slice(0, 10).join(", "),
+  );
+  record(
+    "merge: and no file of the release is gone",
+    lost.length === 0,
+    lost.length === 0 ? undefined : lost.slice(0, 10).join(", "),
   );
   const merged = await identity();
   await writeFile(
@@ -518,6 +550,7 @@ try {
   await inDb("add", "-A");
   await inDb("commit", "-q", "-m", "Mission data from the template");
   const pushed = await inDb("push", "-q", "origin", "HEAD:v3");
+  const pushedHead = (await inDb("rev-parse", "HEAD")).stdout;
   record("data: pushed to the data repository", pushed.code === 0);
 
   // 4. Started by this account's own service manager, as `lazurio module
@@ -531,14 +564,38 @@ try {
       lockDirectory: world.lockDirectory,
     }),
   };
+  // Every call names the one app, so no other app of the module is chosen
+  // between a start and its stop.
   const module_ = async (...verb: string[]) => {
     const result = await runModuleCommand(
-      ["module", ...verb, `personalspace/${slug}`, "--folder", folder, "--json"],
+      [
+        "module",
+        ...verb,
+        `personalspace/${slug}`,
+        "--app",
+        "app/v3/package.json",
+        "--folder",
+        folder,
+        "--json",
+      ],
       cliContext,
       host,
       holder,
     );
-    return result.result as Record<string, unknown>;
+    const answer = result.result as Record<string, unknown>;
+    const unit = (answer.service as { unit?: unknown } | null | undefined)?.unit;
+    if (typeof unit === "string") units.add(unit);
+    return answer;
+  };
+  /** Whether the service manager says the unit runs nothing: inactive or
+   * failed, or unknown to it. */
+  const unitStopped = async (unit: string) => {
+    const shown = await run(
+      ["systemctl", "--user", "show", "--property=ActiveState", "--value", unit],
+      world.root,
+      env,
+    );
+    return shown.code === 0 && ["inactive", "failed", ""].includes(shown.stdout);
   };
   // Healthy within a minute: its health answers 200 once its data are open.
   const healthy = async (url: string) => {
@@ -553,15 +610,32 @@ try {
   // empty (`group-stopped`), or that nothing of it is managed here
   // (`not-managed`); `incomplete` and every other answer do not.
   let faultedStop = fault === "stop-incomplete" || fault === "stop-never";
+  // It counts only with the service manager agreeing that every unit seen
+  // runs nothing. Each attempt is recorded, its exception too.
   stop = async () => {
-    const answer = faultedStop
-      ? { kind: "blocked", operation: "stop", reason: "incomplete" }
-      : await module_("stop");
-    faultedStop = fault === "stop-never";
-    evidence.last_stop = { outcome: answer.outcome, reason: answer.reason };
+    let answer: Record<string, unknown>;
+    try {
+      answer = faultedStop
+        ? { kind: "blocked", operation: "stop", reason: "incomplete" }
+        : await module_("stop");
+    } catch (error) {
+      stops.push({ error: String(error) });
+      return false;
+    } finally {
+      faultedStop = fault === "stop-never";
+    }
+    const quiet = await Promise.all([...units].map(unitStopped));
+    stops.push({
+      outcome: answer.outcome,
+      reason: answer.reason,
+      units: [...units],
+      inactive: quiet,
+    });
     return (
       answer.kind === "module" &&
-      (answer.outcome === "group-stopped" || answer.outcome === "not-managed")
+      (answer.outcome === "group-stopped" ||
+        answer.outcome === "not-managed") &&
+      quiet.every(Boolean)
     );
   };
   // Lazurio answers a start before the App's health does: the status names
@@ -602,14 +676,20 @@ try {
   // 5. A draft written through the App, into the data checkout.
   const before = await api(profile.write.path);
   record(`app: GET ${profile.write.path}`, before.ok, String(before.status));
+  const clean = await run(["git", "status", "--porcelain"], db, env);
+  record(
+    "app: db/ has no change before the write",
+    clean.code === 0 && clean.stdout === "",
+  );
   const draft = await api(profile.write.path, {
     method: "POST",
     body: JSON.stringify(profile.write.body),
   });
-  const draftFiles = (await run(["git", "status", "--porcelain"], db, env)).stdout;
+  const after = await run(["git", "status", "--porcelain"], db, env);
+  const draftFiles = after.stdout;
   record(
     `app: a draft written into db/ (POST ${profile.write.path})`,
-    draft.ok && draftFiles !== "",
+    draft.ok && after.code === 0 && draftFiles !== "",
     `${draft.status} ${draft.ok ? "" : (await draft.text()).slice(0, 300)}`,
   );
   evidence.draft_files = draftFiles.split("\n").map((line) => line.slice(3));
@@ -619,14 +699,29 @@ try {
   record("restore: the App stopped first", await stop());
   started = false;
   await rm(db, { recursive: true, force: true });
+  record("restore: db/ is gone before the start", !(await Bun.file(join(db, ".git", "HEAD")).exists()) && (await run(["test", "-e", db], world.root, env)).code !== 0);
   started = true;
   const again = await module_("start");
-  const restored = await Bun.file(join(db, "repository-db.yaml")).exists();
   const againUrl = await running();
+  // The start's own clone: the data repository's origin, its branch and the
+  // commit pushed above, nothing else.
+  const origin2 = await inDb("remote", "get-url", "origin");
+  const branch = await inDb("rev-parse", "--abbrev-ref", "HEAD");
+  const head = await inDb("rev-parse", "HEAD");
   record(
-    "restore: the data are cloned at start and the App runs healthy",
-    again.outcome === "started" && restored && againUrl !== null,
-    JSON.stringify({ outcome: again.outcome, reason: again.reason }),
+    "restore: the start cloned the data repository at the pushed commit and the App runs healthy",
+    again.outcome === "started" &&
+      againUrl !== null &&
+      origin2.code === 0 &&
+      origin2.stdout.endsWith(`/${login}/${slug}-data.git`) &&
+      branch.stdout === "v3" &&
+      head.stdout === pushedHead,
+    JSON.stringify({
+      outcome: again.outcome,
+      reason: again.reason,
+      branch: branch.stdout,
+      head: head.stdout === pushedHead,
+    }),
   );
   record("stop: the App stopped", await stop());
   started = false;
@@ -637,14 +732,25 @@ try {
   process.exitCode = 1;
 } finally {
   // A unit still running keeps its files: the temporary world is removed only
-  // once its stop is confirmed, otherwise it is named for a person.
-  if (started) cleaned = await stop().catch(() => false);
-  evidence.cleanup = cleaned
-    ? "stopped and removed"
-    : `the App's stop is not confirmed; ${world.root} is left for a person`;
-  if (!cleaned) {
+  // once its stop is confirmed, otherwise it is named for a person. The
+  // evidence is written last, with the cleanup's own result.
+  let stopped = true;
+  if (started) stopped = await stop().catch(() => false);
+  evidence.stops = stops;
+  if (!stopped)
+    evidence.cleanup = `the App's stop is not confirmed; ${world.root} is left for a person`;
+  else
+    try {
+      await world.close();
+      evidence.cleanup = "stopped and removed";
+    } catch (error) {
+      evidence.cleanup = `stopped; removing ${world.root} failed: ${String(error)}`;
+      stopped = false;
+    }
+  if (!stopped) {
     evidence.result = "failed";
     process.exitCode = 1;
+    console.error(evidence.cleanup);
   }
   evidence.finished = new Date().toISOString();
   try {
@@ -653,8 +759,5 @@ try {
   } catch (error) {
     console.error(`the evidence could not be written: ${String(error)}`);
     process.exitCode = 1;
-  } finally {
-    if (cleaned) await world.close();
-    else console.error(evidence.cleanup);
   }
 }

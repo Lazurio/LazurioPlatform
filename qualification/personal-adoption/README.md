@@ -40,14 +40,28 @@ personal space, through the product's own code:
    clones the data again (Lazurio/LazurioPlatform#1442) and runs healthy;
 9. a stop the status confirms again.
 
-After the guide's removal no file the release lacks may be left; otherwise
-the run fails and names them. A stop counts only by Lazurio's own answer that
+The guide's personal command must name this module (its slug or `<slug>`)
+with `--data`. Its removal block runs under `bwrap`, which lets it write in
+the module only. After it, everything on disk is staged (`git add -A`), and
+the run fails when a file the release lacks is left (an unstaged one too) or
+a file of the release is gone. A stop counts only by Lazurio's own answer that
 the unit's control group is empty (`group-stopped`) or nothing of it is
-managed (`not-managed`). Every start attempt counts as possibly live until
+managed (`not-managed`), with the service manager agreeing that every unit a
+start or status named is inactive. Each stop attempt is recorded, its
+exception too. Every call names the one app (`--app`). The restoration counts
+only when the start cloned the data repository itself: `db/` is gone before
+it, and after it `db/` has that repository as its origin, branch `v3` and the
+commit pushed. The draft counts only when `db/` had no change before the
+write. Every start attempt counts as possibly live until
 such a stop, whatever the start answered. The temporary directory is removed
 only once that stop is confirmed; otherwise the run fails and names the
-directory for a person. Failing to write the evidence never keeps the cleanup
-from running.
+directory for a person. The evidence is written last, with the cleanup's own result, and a
+cleanup that fails fails the run.
+
+The trial does not hold the module's coordination across the stop and the
+deletion of `db/`: another start of the same unit in that moment, by anyone
+else on the account, is not excluded. The trial is run on a station where
+nothing else starts that fixture's units.
 
 `QUALIFY_FAULT` provokes one failure path to show how the run reports it:
 `stop-incomplete` (the first stop answers `incomplete`), `start-cleanup-required`
