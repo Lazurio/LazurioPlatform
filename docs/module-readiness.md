@@ -54,7 +54,10 @@ or from one Organization to another (Module Standard,
 `MS-20`). They are markers in the code that runs: its owner in a repository
 path or a runtime id (`portability-owner`), an address or one of its leases'
 ports written in (`portability-address`), and a sibling read without a
-declaration (`portability-sibling`). They do not lower the verdict, and none
+declaration (`portability-sibling`: its origin variable without its Module
+slot `workspace/<slug>`, which alone gets one, or its `db/` without either
+slot). They are noted for every app that is read, a tool of the Environment
+(`"application": false`) included. They do not lower the verdict, and none
 found is no proof: whether the data stay in `<module>-data` is the review's.
 
 ## Before people see it

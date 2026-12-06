@@ -718,6 +718,19 @@ test("portability notes name the owner, an address or a lease's port, and an und
     ),
   ).toEqual([]);
   expect(notes('readFile("../crm/db/x.yaml")', ["crm/db"])).toEqual([]);
+  // The origin is passed only for the sibling's Module slot, never for its
+  // data-only slot.
+  for (const slot of ["workspace/crm/db", "crm/db"])
+    expect(
+      notes("const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;", [
+        slot,
+      ]),
+    ).toEqual(["portability-sibling"]);
+  expect(
+    notes("const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;", [
+      "crm",
+    ]),
+  ).toEqual([]);
 });
 
 posixTest(
@@ -766,3 +779,20 @@ posixTest("the text output lists portability notes as move", async () => {
     },
   );
 });
+
+posixTest(
+  "a tool of the Environment gets its portability notes, its verdict unchanged",
+  async () => {
+    const files = readyServer();
+    const tool = JSON.parse(files["lazurio.module.json"] ?? "{}");
+    const result = await assess({
+      ...files,
+      "lazurio.module.json": JSON.stringify({ ...tool, application: false }),
+      "app/v3/server.ts": `${files["app/v3/server.ts"]}const self = "http://127.0.0.1:4100";\n`,
+    });
+    expect(result.verdict).toBe("no-application");
+    expect(result.portability.map((note) => note.id)).toEqual([
+      "portability-address",
+    ]);
+  },
+);

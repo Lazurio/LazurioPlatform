@@ -175,6 +175,18 @@ export function assessReadiness(input: ReadinessInput): Readiness {
   if (apps !== null && apps.length === 0)
     return finish(moduleId, null, "V0", [], [], "no-application");
   const app = input.app;
+  // What ties the app to its space is noted for every app that is read, a
+  // tool of the Environment included: MS-20 holds for every Module.
+  const portability = () =>
+    app === null || moduleId === null || company === null
+      ? []
+      : portabilityNotes({
+          source: app.runtimeSource,
+          module: moduleId,
+          company,
+          ports,
+          slots: app.slots,
+        });
   // A tool of the Environment says so itself and never becomes an
   // Application: its tile keeps opening STAGING (decision 0249, addendum of
   // 2026-11-22).
@@ -186,6 +198,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       [],
       [],
       "no-application",
+      portability(),
     );
   if (findings.length > 0 || app === null)
     return finish(moduleId, null, null, findings, hostConditions);
@@ -386,15 +399,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     findings,
     hostConditions,
     undefined,
-    moduleId === null || company === null
-      ? []
-      : portabilityNotes({
-          source: app.runtimeSource,
-          module: moduleId,
-          company,
-          ports,
-          slots: app.slots,
-        }),
+    portability(),
   );
 }
 
@@ -402,7 +407,7 @@ const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The slug a declared sibling slot names: `workspace/<slug>` or
  * `workspace/<slug>/db` in an Organization, `<slug>` or `<slug>/db` in a
- * Personalspace. */
+ * Personalspace. Whether it is the data-only slot is the caller's. */
 const siblingSlug = (slot: string) =>
   slot
     .split("/")
@@ -454,11 +459,16 @@ export function portabilityNotes(input: {
         detail: `The code that runs writes an address or a port (${[...new Set(addresses)].slice(0, 3).join(", ")}): a move gives the Module another port. The App reads its host and port only from LAZURIO_RUNTIME_LISTENER_<ID>_* (module-kit endpoint and serveOptions), a sibling's only from LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN.`,
       }),
     );
+  // A sibling's origin is passed only for its Module slot; its data are read
+  // under either slot.
   const declared = new Set(input.slots.map(siblingSlug));
+  const apis = new Set(
+    input.slots.filter((slot) => !slot.endsWith("/db")).map(siblingSlug),
+  );
   const undeclared = [
     ...found(/LAZURIO_RUNTIME_SIBLING_([A-Z0-9_]+)_ORIGIN/g).filter(
       (name) =>
-        ![...declared].some(
+        ![...apis].some(
           (slug) =>
             name ===
             `LAZURIO_RUNTIME_SIBLING_${slug.toUpperCase().replace(/-/g, "_")}_ORIGIN`,
