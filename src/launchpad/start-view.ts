@@ -383,10 +383,20 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
       { kind: "none" },
     ];
   switch (facts.ai) {
-    // Only the title and the two sign-ins (Matěj, 2026-10-16).
+    // The title, the two sign-ins (Matěj, 2026-10-16) and what a person
+    // without an account needs: their own account is the default, the AI
+    // pool an Organization's add-on (root 0181 as amended on 2026-12-06).
     case "missing":
       return [
-        { ...base, mark: "now", status: lapsed ? copy.startAiLapsed : null },
+        {
+          ...base,
+          mark: "now",
+          status: lapsed
+            ? copy.startAiLapsed
+            : carriesOrganization(facts.preset, 0) && facts.preset !== "local"
+              ? copy.startAiNoAccountOrganization
+              : copy.startAiNoAccount,
+        },
         choose,
       ];
     case "unknown":

@@ -1402,6 +1402,9 @@ const en = {
   startAiByCodeWaiting:
     "Open the ChatGPT page in any browser, even on your phone, and enter the code. It is valid for 15 minutes.",
   startAiByCodeOpen: "Open ChatGPT",
+  startAiNoAccount: "You need a ChatGPT or Claude account.",
+  startAiNoAccountOrganization:
+    "You need a ChatGPT or Claude account. If your Organization pays for a team plan, its Admin gives you a seat.",
   startAiServicesLater:
     "Chat and Codex start using the sign-in a little later.",
   startAiChatMismatch:
@@ -3943,6 +3946,9 @@ const cs: Record<MessageKey, string> = {
   startAiByCodeWaiting:
     "Otevřete stránku ChatGPT v kterémkoli prohlížeči, třeba v telefonu, a opište kód. Platí 15 minut.",
   startAiByCodeOpen: "Otevřít ChatGPT",
+  startAiNoAccount: "Potřebujete účet ChatGPT nebo Claude.",
+  startAiNoAccountOrganization:
+    "Potřebujete účet ChatGPT nebo Claude. Když vaše Organizace platí týmový plán, místo vám dá její Admin.",
   startAiServicesLater:
     "Chat a Codex začnou přihlášení používat o něco později.",
   startAiChatMismatch:
