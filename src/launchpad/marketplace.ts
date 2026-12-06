@@ -547,10 +547,16 @@ export const keepsData = (release: MarketplaceRelease): boolean =>
  * 0261, F36's addendum of 2026-12-05): by offer id, the first version of the
  * template whose own docs/adoption.md has the personal adoption. An offer is
  * listed only when a release of it has been qualified there with a trial
- * adoption, so the registry needs no field of its own and an older Lazurio
- * never meets one. Empty until the first template qualifies. */
+ * adoption (`qualification/personal-adoption/`, its evidence beside it), so
+ * the registry needs no field of its own and an older Lazurio never meets
+ * one. */
 export const personalAdoptionSince: Readonly<Record<string, string>> =
-  Object.freeze({});
+  Object.freeze({
+    // qualification/personal-adoption/evidence/mission-control-4.6.0.json
+    "mission-control": "4.6.0",
+    // qualification/personal-adoption/evidence/deals-0.7.0.json
+    deals: "0.7.0",
+  });
 
 /** The numeric parts of a version and whether it is a prerelease. */
 const versionParts = (value: string) => {

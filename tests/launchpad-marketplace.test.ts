@@ -599,8 +599,11 @@ test("the brief's command is the one lazurio module create runs: with the Teams 
 // Root decision 0261: the personal space as a target, through the same
 // adoption, for offers qualified there.
 test("the personal space: only a qualified release adopts there, by the holder's own login, with the personal command lazurio module create runs", async () => {
-  // None is qualified yet.
-  expect(personalAdoptionSince).toEqual({});
+  // Qualified with a trial adoption, its evidence beside the trial.
+  expect(personalAdoptionSince).toEqual({
+    "mission-control": "4.6.0",
+    deals: "0.7.0",
+  });
   expect(adoptsPersonally(released)).toBe(false);
   const version = released.release.version;
   expect(adoptsPersonally(released, { presentations: version })).toBe(true);

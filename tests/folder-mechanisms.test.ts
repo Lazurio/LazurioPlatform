@@ -210,6 +210,23 @@ test("the chapter explains modules, and no generated text says the product does 
     }
 });
 
+test("a template's copy belongs to its target: the Organization's module, or in the personal space the person's own (root decision 0261)", () => {
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const text = rendered(environment, locale)["manual/mechanisms.md"] ?? "";
+      expect(text).not.toContain(
+        locale === "cs"
+          ? "takže je to vždy vlastní modul Organizace"
+          : "so it is always the Organization's own module",
+      );
+      expect(text).toContain(
+        locale === "cs"
+          ? "v osobním prostoru osobní modul člověka, který nepatří žádné Organizaci"
+          : "in a personal space the person's own personal module, which belongs to no Organization",
+      );
+    }
+});
+
 test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, except on a public Environment", () => {
   for (const environment of environments) {
     const isPublic = "visitors" in environment;
