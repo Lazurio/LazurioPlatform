@@ -1609,6 +1609,8 @@ const ssh = createSshPanel({
     return parseShellAccount(account)?.operator.login ?? null;
   },
   origin: () => location.origin,
+  linkDownloads: () => !token,
+  credential: () => credential(),
 });
 // Settings → Connections → Telefon přes ChatGPT (decision F71): read on
 // first view and after the pairing dialog closes.

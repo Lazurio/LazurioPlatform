@@ -36,6 +36,9 @@ export const deviceAgentHeading = t(
   "## Working from a connected computer",
 );
 
+/** The folder the kit travels in, the name its marker line carries. */
+export const deviceAgentKitFolder = "lazurio-pripojeni";
+
 /** The kit's revision; raise it when the kit's local text changes. */
 export const deviceAgentKitRevision = 3;
 
