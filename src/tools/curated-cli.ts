@@ -287,6 +287,8 @@ const failureText: Record<string, string> = {
   "tool-exit": "the tool ended without completing the sign-in",
   "not-confirmed":
     "the tool did not complete it: its status does not say signed in, so it was stopped",
+  revoked:
+    "WhatsApp refused or ended the link right after pairing; on the phone, under Linked devices, remove this device if it is listed and pair again",
   "invalid-phone":
     "the phone number is not an international number (+ country code and number)",
   "spawn-failed": "the tool could not be started",
