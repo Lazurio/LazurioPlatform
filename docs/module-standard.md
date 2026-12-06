@@ -696,9 +696,14 @@ production Application enforces.
   `get_app_context` first (`preview_supported`) and offers this only to an App
   that reads the cookie; it turns a preview off again when the App does not
   confirm it, so the label never claims a view the App does not show.
-- **No access** draws the gateway's "no access" card over the page. A person
-  without a role never reaches the App, so the App takes no part and every App
-  has this view.
+- **No access** draws the gateway's "no access" card over the page, with the
+  gateway's words. A person without a role never reaches the App, so the App
+  takes no part and every App has this view. The preview shows how the refusal
+  looks; the refusal itself is the gateway's, and only the gateway decides it.
+- **The page loads the browser's ordinary way.** Choosing or leaving the
+  Application User view loads the page again, so the App's own guard of unsaved
+  work ("leave the page?") applies; the overlay asks nothing itself, and a
+  person who stays keeps the view and the label as they were.
 - **It only narrows and never happens in production.** Only the `environment`
   entry becomes a preview; in production the cookie means nothing, and a
   production Application is never framed, so it has no switch.

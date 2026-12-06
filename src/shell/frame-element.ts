@@ -32,22 +32,73 @@ const lockup = vendorText("lockup-color.svg");
 // is the one part that takes a click: its version opens "Zobrazit jako",
 // and a preview shows beside it with a way back.
 
-/** What the layer needs from the page: its cookies, a fresh load, and the
- * app's answer to `get_app_context` on its own origin. */
+/** What the layer needs from the page: its cookies, a fresh load that
+ * changes the view only if the page really leaves, and the app's answer to
+ * `get_app_context` on its own origin. */
 export type FrameIo = Readonly<{
   cookies(): string;
   setCookie(value: string): void;
+  /** Loads the page again with the cookie `next`, the browser's ordinary
+   * way: the app's own guard of unsaved work ("leave the page?") applies,
+   * and when the person stays, nothing changes. */
+  reloadWith(next: string): void;
+  /** Whether the page that just loaded was left with the view set only as it
+   * went (an app that asked first): it loads once more, so that its first
+   * answer is drawn for the view too. Asked once. */
+  reloadPending(): boolean;
+  /** Loads the page again as it is, the cookie already set. */
   reload(): void;
   appContext(): Promise<unknown>;
 }>;
 
+/** The session's mark of a load that must follow (`reloadPending`). */
+const RELOAD_MARK = "lazurio-view-reload";
+
 function pageIo(target: Document): FrameIo {
+  const win = target.defaultView;
   return {
     cookies: () => target.cookie,
     setCookie: (value) => {
       target.cookie = value;
     },
-    reload: () => target.defaultView?.location.reload(),
+    reloadWith: (next) => {
+      if (win === null) return;
+      // Listened to last, so it sees whether the app asks the person first.
+      const before = (event: BeforeUnloadEvent) => {
+        win.removeEventListener("beforeunload", before);
+        const asks =
+          event.defaultPrevented ||
+          (typeof event.returnValue === "string" && event.returnValue !== "");
+        // Nobody asks: the page leaves, and its next request carries the view.
+        if (!asks) {
+          target.cookie = next;
+          return;
+        }
+        // The app asks: the view changes only once the page really goes, and
+        // the page that comes loads once more to be drawn for it. A person who
+        // stays keeps the view and the label as they were.
+        const gone = () => {
+          target.cookie = next;
+          try {
+            win.sessionStorage.setItem(RELOAD_MARK, "1");
+          } catch {}
+        };
+        win.addEventListener("pagehide", gone, { once: true });
+        setTimeout(() => win.removeEventListener("pagehide", gone), 30_000);
+      };
+      win.addEventListener("beforeunload", before);
+      win.location.reload();
+    },
+    reload: () => win?.location.reload(),
+    reloadPending: () => {
+      try {
+        if (win?.sessionStorage.getItem(RELOAD_MARK) !== "1") return false;
+        win.sessionStorage.removeItem(RELOAD_MARK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     appContext: async () => {
       try {
         const response = await fetch(APP_CONTEXT_PATH, {
@@ -230,6 +281,9 @@ export function createFrameLayer(
   let support: PreviewSupport | null = null;
   let asking = false;
   let confirmed = view !== "user";
+  // A page left after the app asked was loaded before its view was set:
+  // once more, now with it.
+  if (io.reloadPending()) io.reload();
 
   const ask = () => {
     if (asking || support !== null) return;
@@ -278,11 +332,12 @@ export function createFrameLayer(
       const before = view;
       open = false;
       if (choice === before) return render(true);
-      io.setCookie(viewCookie(choice));
       // The app answers by the cookie on its next request; a page already
       // drawn for another role loads again, so it never shows one role
       // under the other's label.
-      if (choice === "user" || before === "user") return io.reload();
+      if (choice === "user" || before === "user")
+        return io.reloadWith(viewCookie(choice));
+      io.setCookie(viewCookie(choice));
       view = choice;
       render(true);
     },
