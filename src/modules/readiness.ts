@@ -39,6 +39,16 @@ export type HostCondition = Readonly<{
   detail: string;
 }>;
 
+/** What the Module would have to change to move to another space unchanged:
+ * from a Personalspace into an Organization, or between Organizations (root
+ * decision 0261; Module Standard, Portability between spaces, MS-20). Not a
+ * defect where the Module runs now: it does not lower the verdict. Only
+ * markers found in the code that runs count; none found is no proof. */
+export type PortabilityNote = Readonly<{
+  id: "portability-owner" | "portability-address" | "portability-sibling";
+  detail: string;
+}>;
+
 export type Readiness = Readonly<{
   schema_version: "lazurio.module-readiness.v1";
   module: string | null;
@@ -47,6 +57,7 @@ export type Readiness = Readonly<{
   verdict: Verdict;
   findings: readonly Finding[];
   hostConditions: readonly HostCondition[];
+  portability: readonly PortabilityNote[];
 }>;
 
 /** Everything the assessment needs, read once from the checkout. */
@@ -137,11 +148,15 @@ export function assessReadiness(input: ReadinessInput): Readiness {
   const add = (id: string, level: FindingLevel, message: string) =>
     findings.push(Object.freeze({ id, level, message }));
   let moduleId: string | null = null;
+  let company: string | null = null;
+  let ports: readonly number[] = [];
   let apps: readonly string[] | null = null;
   let application = true;
   try {
     const manifest = parseModuleManifest(input.manifest);
     moduleId = manifest.id;
+    company = manifest.company;
+    ports = manifest.port_leases.map((lease) => lease.port);
     apps = manifest.apps;
     application = manifest.application;
   } catch (error) {
@@ -160,6 +175,18 @@ export function assessReadiness(input: ReadinessInput): Readiness {
   if (apps !== null && apps.length === 0)
     return finish(moduleId, null, "V0", [], [], "no-application");
   const app = input.app;
+  // What ties the app to its space is noted for every app that is read, a
+  // tool of the Environment included: MS-20 holds for every Module.
+  const portability = () =>
+    app === null || moduleId === null || company === null
+      ? []
+      : portabilityNotes({
+          source: app.runtimeSource,
+          module: moduleId,
+          company,
+          ports,
+          slots: app.slots,
+        });
   // A tool of the Environment says so itself and never becomes an
   // Application: its tile keeps opening STAGING (decision 0249, addendum of
   // 2026-11-22).
@@ -171,6 +198,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       [],
       [],
       "no-application",
+      portability(),
     );
   if (findings.length > 0 || app === null)
     return finish(moduleId, null, null, findings, hostConditions);
@@ -364,7 +392,104 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       `Not all committed source of the app was read (${files}${unread.length > 5 ? ", …" : ""}: over ${MAX_BLOB_BYTES / 1024 / 1024} MiB per file or ${MAX_SOURCE_BYTES / 1024 / 1024} MiB in total, Git could not read it, or an import leaves the Module), so whether it has ${names} is unknown. Split oversized source files.`,
     );
   }
-  return finish(moduleId, app.package, generation, findings, hostConditions);
+  return finish(
+    moduleId,
+    app.package,
+    generation,
+    findings,
+    hostConditions,
+    undefined,
+    portability(),
+  );
+}
+
+const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The slug a declared sibling slot names: `workspace/<slug>` or
+ * `workspace/<slug>/db` in an Organization, `<slug>` or `<slug>/db` in a
+ * Personalspace. Whether it is the data-only slot is the caller's. */
+const siblingSlug = (slot: string) =>
+  slot
+    .split("/")
+    .filter((part) => part !== "workspace" && part !== "db" && part !== "")
+    .at(-1) ?? "";
+
+/** What in the code that runs ties the Module to the space it lives in now
+ * (Module Standard MS-20): its owner (`company`, a GitHub login or
+ * Organization) in a repository path or a runtime id, an address or a port
+ * written in, and a sibling read without a declaration. */
+export function portabilityNotes(input: {
+  source: string;
+  module: string;
+  company: string;
+  ports: readonly number[];
+  slots: readonly string[];
+}): PortabilityNote[] {
+  const notes: PortabilityNote[] = [];
+  const found = (pattern: RegExp) => [
+    ...new Set([...input.source.matchAll(pattern)].map((match) => match[0])),
+  ];
+  const owner = escaped(input.company);
+  const module = escaped(input.module);
+  const owners = found(
+    new RegExp(
+      `github\\.com[/:]${owner}/[A-Za-z0-9._-]+|["'\`]${owner}/${module}(?:-data)?(?=["'\`/#])|\\b(?:${owner}|personalspace)-${module}-v\\d+\\b`,
+      "gi",
+    ),
+  );
+  if (owners.length > 0)
+    notes.push(
+      Object.freeze({
+        id: "portability-owner",
+        detail: `The code that runs names the space it lives in (${owners.slice(0, 3).join(", ")}): moved into another space it would still point here. The owner stays only in the manifests and the data repository's settings, which a move rewrites.`,
+      }),
+    );
+  const addresses = [
+    ...found(
+      /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b|\[::1\]:\d{2,5}\b/g,
+    ),
+    ...input.ports.flatMap((port) =>
+      found(new RegExp(`(?<![\\d.])${port}(?![\\d.])`, "g")),
+    ),
+  ];
+  if (addresses.length > 0)
+    notes.push(
+      Object.freeze({
+        id: "portability-address",
+        detail: `The code that runs writes an address or a port (${[...new Set(addresses)].slice(0, 3).join(", ")}): a move gives the Module another port. The App reads its host and port only from LAZURIO_RUNTIME_LISTENER_<ID>_* (module-kit endpoint and serveOptions), a sibling's only from LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN.`,
+      }),
+    );
+  // A sibling's origin is passed only for its Module slot; its data are read
+  // under either slot.
+  const declared = new Set(input.slots.map(siblingSlug));
+  const apis = new Set(
+    input.slots.filter((slot) => !slot.endsWith("/db")).map(siblingSlug),
+  );
+  const undeclared = [
+    ...found(/LAZURIO_RUNTIME_SIBLING_([A-Z0-9_]+)_ORIGIN/g).filter(
+      (name) =>
+        ![...apis].some(
+          (slug) =>
+            name ===
+            `LAZURIO_RUNTIME_SIBLING_${slug.toUpperCase().replace(/-/g, "_")}_ORIGIN`,
+        ),
+    ),
+    ...[
+      ...input.source.matchAll(
+        /["'`]\.\.\/([a-z0-9][a-z0-9-]*)\/(?:db|generated)\b/g,
+      ),
+    ]
+      .filter((match) => !declared.has(match[1] ?? ""))
+      .map((match) => match[0].slice(1)),
+  ];
+  if (undeclared.length > 0)
+    notes.push(
+      Object.freeze({
+        id: "portability-sibling",
+        detail: `The code that runs reads a sibling it does not declare (${[...new Set(undeclared)].slice(0, 3).join(", ")}): declare it in lazurio.runtime.required_module_slots, so that a move knows what the Module needs beside it.`,
+      }),
+    );
+  return notes;
 }
 
 function finish(
@@ -374,6 +499,7 @@ function finish(
   findings: Finding[],
   hostConditions: HostCondition[],
   verdict?: Verdict,
+  portability: PortabilityNote[] = [],
 ): Readiness {
   const judged: Verdict =
     verdict ??
@@ -390,6 +516,7 @@ function finish(
     verdict: judged,
     findings: Object.freeze(findings),
     hostConditions: Object.freeze(hostConditions),
+    portability: Object.freeze(portability),
   });
 }
 

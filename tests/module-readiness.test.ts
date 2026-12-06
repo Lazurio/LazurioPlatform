@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import {
   assessReadiness,
   environmentDependencies,
+  portabilityNotes,
   readReadinessInput,
   specVersion,
 } from "../src/modules/readiness";
@@ -675,5 +676,123 @@ posixTest(
     expect(result.verdict).toBe("no-application");
     expect(result.generation).toBe("V3");
     expect(result.findings).toEqual([]);
+  },
+);
+
+test("portability notes name the owner, an address or a lease's port, and an undeclared sibling", () => {
+  const notes = (source: string, slots: string[] = []) =>
+    portabilityNotes({
+      source,
+      module: "planning",
+      company: "Someone",
+      ports: [23017],
+      slots,
+    }).map((note) => note.id);
+  expect(notes('const repo = "someone/planning-data";')).toEqual([
+    "portability-owner",
+  ]);
+  expect(notes('fetch("https://github.com/Someone/planning")')).toEqual([
+    "portability-owner",
+  ]);
+  expect(notes('const id = "personalspace-planning-v3";')).toEqual([
+    "portability-owner",
+  ]);
+  expect(notes('fetch("http://127.0.0.1:3000/api")')).toEqual([
+    "portability-address",
+  ]);
+  expect(notes("Bun.serve({ port: 23017, fetch })")).toEqual([
+    "portability-address",
+  ]);
+  expect(notes("const LIMIT = 230170;")).toEqual([]);
+  expect(
+    notes("const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;"),
+  ).toEqual(["portability-sibling"]);
+  expect(notes('readFile("../crm/db/deals.yaml")')).toEqual([
+    "portability-sibling",
+  ]);
+  // Declared siblings, the listener's variables and other names are none.
+  expect(
+    notes(
+      'const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;\nreadFile("../crm/db/deals.yaml");\nconst port = process.env.LAZURIO_RUNTIME_LISTENER_APP_PORT;\nconst title = "Someone\'s planning";',
+      ["workspace/crm"],
+    ),
+  ).toEqual([]);
+  expect(notes('readFile("../crm/db/x.yaml")', ["crm/db"])).toEqual([]);
+  // The origin is passed only for the sibling's Module slot, never for its
+  // data-only slot.
+  for (const slot of ["workspace/crm/db", "crm/db"])
+    expect(
+      notes("const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;", [
+        slot,
+      ]),
+    ).toEqual(["portability-sibling"]);
+  expect(
+    notes("const crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;", [
+      "crm",
+    ]),
+  ).toEqual([]);
+});
+
+posixTest(
+  "portability notes come from the code that runs and do not lower the verdict",
+  async () => {
+    const files = readyServer();
+    const clean = await assess(files);
+    expect(clean.portability).toEqual([]);
+    const tied = await assess({
+      ...files,
+      "app/v3/server.ts": `${files["app/v3/server.ts"]}const data = "Example/fixture-data";\nconst self = "http://localhost:4100";\nconst crm = process.env.LAZURIO_RUNTIME_SIBLING_CRM_ORIGIN;\n`,
+    });
+    expect(tied.verdict).toBe("ready-for-live");
+    expect(tied.findings).toEqual([]);
+    expect(tied.portability.map((note) => note.id)).toEqual([
+      "portability-owner",
+      "portability-address",
+      "portability-sibling",
+    ]);
+    expect(tied.portability[1]?.detail).toContain("localhost:4100");
+    const inTestOnly = await assess({
+      ...files,
+      "app/v3/tests/address.test.ts":
+        'fetch("http://127.0.0.1:4100/health");\n',
+    });
+    expect(inTestOnly.portability).toEqual([]);
+  },
+);
+
+posixTest("the text output lists portability notes as move", async () => {
+  await fixture(
+    {
+      ...readyServer(),
+      "app/v3/server.ts":
+        "const access = appAccess(request);\nconst writer = process.env.LAZURIO_RUNTIME_DATA_WRITER;\nBun.serve({ port: 4100 });\n",
+    },
+    async (root) => {
+      const { code, text } = await runModuleReadinessCommand([
+        "module",
+        "readiness",
+        root,
+      ]);
+      expect(code).toBe(0);
+      expect(text).toContain("ready-for-live");
+      expect(text).toContain("  move     portability-address: ");
+    },
+  );
+});
+
+posixTest(
+  "a tool of the Environment gets its portability notes, its verdict unchanged",
+  async () => {
+    const files = readyServer();
+    const tool = JSON.parse(files["lazurio.module.json"] ?? "{}");
+    const result = await assess({
+      ...files,
+      "lazurio.module.json": JSON.stringify({ ...tool, application: false }),
+      "app/v3/server.ts": `${files["app/v3/server.ts"]}const self = "http://127.0.0.1:4100";\n`,
+    });
+    expect(result.verdict).toBe("no-application");
+    expect(result.portability.map((note) => note.id)).toEqual([
+      "portability-address",
+    ]);
   },
 );

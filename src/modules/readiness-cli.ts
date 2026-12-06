@@ -17,8 +17,12 @@ export const moduleReadinessHelp = `module readiness <absolute module directory>
   still needs something (CI, contract tests) or Git could not list the
   committed files. ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
   API) are what the application host must support; they are listed apart
-  and do not lower the Module's verdict. It changes nothing: an agent fixes
-  the findings in the Module. Exit 0 unless the verdict is not-ready (1).`;
+  and do not lower the Module's verdict. Portability notes (move) name what
+  ties the Module to its space (its owner, an address or port written in
+  the code, an undeclared sibling) and would have to change before it
+  moves, for example from the personal space into an Organization; they do
+  not lower the verdict either. It changes nothing: an agent fixes the
+  findings in the Module. Exit 0 unless the verdict is not-ready (1).`;
 
 export class ModuleReadinessUsageError extends Error {}
 
@@ -30,6 +34,9 @@ export function describeReadiness(result: Readiness): string {
     ),
     ...result.hostConditions.map(
       (item) => `  host     ${item.id}: ${item.detail}`,
+    ),
+    ...result.portability.map(
+      (item) => `  move     ${item.id}: ${item.detail}`,
     ),
   ];
   return lines.join("\n");

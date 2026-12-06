@@ -12,8 +12,10 @@ it, as on every mechanism of the Folder (decision
 
 **How a requirement is enforced.** A Module has one check, `lazurio module
 readiness` (decision 0249, addendum of 2026-11-22). Today it checks statically
-what decides whether a Module is ready as an Application (`MS-19`), not yet the
-whole standard (#423); it grows there, and no second command is added.
+what decides whether a Module is ready as an Application (`MS-19`) and notes,
+without lowering its verdict, what would keep it from moving to another space
+(`MS-20`), not yet the whole standard (#423); it grows there, and no second
+command is added.
 The Platform enforces a requirement where
 its readers or its start path refuse a declaration; the requirements list below
 names the source file for each. A requirement marked **rule only** has no check
@@ -1133,6 +1135,39 @@ Three consequences for the App and its validation:
   running copy of the App cannot read a record with the new field: update every
   running copy before converting existing records.
 
+## Portability between spaces
+
+A Module is written so that it can move to another space unchanged: from the
+personal space into an Organization, or from one Organization to another
+([0261](decision-register.md#0261--a-personal-module-is-the-same-module-as-an-organizations-one-person-no-production-and-a-planned-move-into-an-organization)). A move rewrites only what names the space: the manifests
+(`company`, the port leases), the runtime id, the data repository's remote in
+`repository-db.yaml` and the repositories' owner on GitHub. Everything else
+moves as it is, so the Module keeps to four rules:
+
+- **No owner in its code.** The code that runs never names its owner (the
+  person's login or the Organization), its own repositories or its runtime id
+  (`<owner>-<module>-v3`, `personalspace-<module>-v3`). What it needs to know
+  about where it runs comes from `LAZURIO_RUNTIME_*`.
+- **No address or port in its code.** Its host and port come only from its
+  listener's variables ([Host and port](#host-and-port)), a sibling's origin
+  only from its variable ([Siblings](#siblings)), as `MS-06` asks.
+- **Its data only in `<module>-data`.** What the App keeps lives in its data
+  repository, checked out as its `db/` ([Data](#boundaries-and-dependencies)):
+  never in its code repository, another Module's data, the Folder or the
+  Environment.
+- **Its dependencies declared.** Packages in `package.json` on released tags
+  (`MS-10`), siblings in `required_module_slots` (`MS-09`), secrets in
+  `lazurio.runtime` ([Configuration and secrets](#configuration-and-secrets)).
+
+`lazurio module readiness` notes what it finds against the first, second and
+fourth rule in the code that runs (`portability-owner`,
+`portability-address`, `portability-sibling`;
+[A Module ready as an Application](module-readiness.md)), without lowering its
+verdict: a Module runs where it is, and its owner decides when it moves. The
+third rule is the Module's review. The move itself, with a dry run and the
+owner's approval, is a later tool; until it exists nothing moves from the
+personal space into an Organization.
+
 ## Stacks and quality
 
 An App is written in strict TypeScript: no `.js`, `.mjs` or `.cjs` sources, and
@@ -1869,6 +1904,7 @@ of the Platform is an issue in this repository, without Organization content.
 | `MS-17` | Every tool registry answers `get_app_context` and refuses with the common reasons (`identity_unavailable`, `forbidden`, `unknown_tool`, `invalid_input`, `not_found`, `record_changed` with `current_revision`, `data_read_only`, `unavailable`, `internal_error`) ([What every App answers](#what-every-app-answers)) | Rule only |
 | `MS-18` | Tools, HTTP API and interface reach the data only through the domain port `store.ts`, which decides writes by the same `dataWriter` rule as the tools, whose revision is unique per write (never content alone, never a counter) and whose implementations pass one `store-contract` including A → B → A ([One data port](#one-data-port-under-the-tools-from-appv3-to-appv4)) | Rule only |
 | `MS-19` | A Module with an app is ready as an Application before it is deployed as one: a built version, Bun pinned exactly with a committed lockfile, no committed `.env*` file anywhere in the Module (`.env.example` excepted), and for an own server `@lazurio/module-kit` 0.3.0 or newer, `appAccess` on every request and a health path of its own; in V3 and V4 the writer rule; for live use CI and contract tests over the module kit's testing helpers, and in CI the memory ceiling of an own server once its value is set ([Memory](#applications-of-an-organization)). The release evidence the Organization's release mode needs is the rollout's | `lazurio module readiness` (`src/modules/readiness.ts`, `tests/module-readiness.test.ts`) reads it statically; the contract tests run in the Module's CI |
+| `MS-20` | A Module can move to another space unchanged: its code that runs names no owner, own repository or runtime id, writes no address or port, keeps its data only in `<module>-data` and declares its packages, siblings and secrets ([Portability between spaces](#portability-between-spaces)) | `lazurio module readiness` notes an owner, an address or a lease's port and an undeclared sibling found in the code that runs, without lowering the verdict (`portabilityNotes`, `src/modules/readiness.ts`; `tests/module-readiness.test.ts`). The data: rule only |
 
 ## GEN3
 
