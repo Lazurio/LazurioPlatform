@@ -73,16 +73,29 @@ jobs:
       - name: Kit steps in Windows PowerShell 5.1 and in PowerShell 7
         shell: pwsh
         run: |
-          # sshd runs in the foreground of a wsl.exe this step holds, so the distribution stays up.
-          $sshd = Start-Process wsl -ArgumentList '-d', 'Ubuntu-24.04', '-u', 'root', '--', 'sh', '-c', 'install -d -m 755 /run/sshd && exec /usr/sbin/sshd -D -e -f /etc/kit-sshd/sshd_config' -PassThru -NoNewWindow
-          $up = $false
-          foreach ($i in 1..60) { if ((Test-NetConnection 127.0.0.1 -Port 2222 -WarningAction SilentlyContinue).TcpTestSucceeded) { $up = $true; break }; Start-Sleep -Milliseconds 500 }
-          if (-not $up) { throw 'sshd in WSL is not reachable on 127.0.0.1:2222' }
+          # A wsl.exe holding `sleep` keeps the distribution up for the whole step; sshd runs as a daemon in it.
+          $hold = Start-Process wsl -ArgumentList '-d', 'Ubuntu-24.04', '-u', 'root', '--', 'sleep', '3600' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          wsl -d Ubuntu-24.04 -u root -- sh -c 'install -d -m 755 /run/sshd && /usr/sbin/sshd -E /etc/kit-sshd/sshd.log -f /etc/kit-sshd/sshd_config; sleep 1; ss -ltnp | grep 2222 || cat /etc/kit-sshd/sshd.log'
+          $wslIp = ((wsl -d Ubuntu-24.04 -u root -- hostname -I) -split ' ')[0].Trim()
+          $target = $null
+          foreach ($i in 1..40) {
+            foreach ($candidate in '127.0.0.1', $wslIp) {
+              if ($candidate -and (Test-NetConnection $candidate -Port 2222 -WarningAction SilentlyContinue).TcpTestSucceeded) { $target = $candidate; break }
+            }
+            if ($target) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $target) {
+            wsl -d Ubuntu-24.04 -u root -- sh -c 'ss -ltnp; cat /etc/kit-sshd/sshd.log; cat /etc/wsl.conf'
+            throw "sshd in WSL is not reachable on 127.0.0.1 or $wslIp port 2222"
+          }
+          Write-Output "sshd reachable at ${target}:2222"
           $hostKey = (Get-Content C:\kit-share\host_key.pub -Raw).Trim()
-          Set-Content -Encoding ascii "$env:USERPROFILE\.ssh\known_hosts_lazurio_kit" "[127.0.0.1]:2222 $hostKey"
+          Set-Content -Encoding ascii "$env:USERPROFILE\.ssh\known_hosts_lazurio_kit" "[${target}]:2222 $hostKey"
           @(
             "Host $env:ALIAS",
-            '  HostName 127.0.0.1',
+            "  HostName $target",
             '  Port 2222',
             "  User $env:ACCOUNT",
             '  IdentityFile ~/.ssh/id_lazurio_kit',
@@ -98,5 +111,5 @@ jobs:
             & $shell -NoProfile -ExecutionPolicy Bypass -File scripts\qualify\kit-windows.ps1 "$env:RUNNER_TEMP\kit" $env:ALIAS $root
             $codes += $LASTEXITCODE
           }
-          Stop-Process -Id $sshd.Id -Force -ErrorAction SilentlyContinue
+          Stop-Process -Id $hold.Id -Force -ErrorAction SilentlyContinue
           if ($codes | Where-Object { $_ -ne 0 }) { exit 1 }
