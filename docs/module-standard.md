@@ -699,7 +699,7 @@ production Application enforces.
 - **Application User only in STAGING.** DEV runs on loopback as the
   Environment's local entry, which names no person, so the module kit cannot
   answer it as an Application User; in DEV the label offers it greyed with
-  "Ve verzi DEV to nejde, jen ve STAGING." and No access works as in STAGING.
+  "V DEV to nejde, jen ve STAGING." and No access works as in STAGING.
 - **No access** draws the gateway's "no access" card over the page, with the
   gateway's words. A person without a role never reaches the App, so the App
   takes no part and every App has this view. The preview shows how the refusal

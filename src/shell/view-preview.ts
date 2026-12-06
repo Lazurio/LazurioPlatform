@@ -116,7 +116,7 @@ export const viewCopy: Record<"cs" | "en", ViewCopy> = {
     user: "Uživatel aplikace",
     none: "Bez přístupu",
     unsupported: "Tato aplikace to zatím neumí.",
-    devOnly: "Ve verzi DEV to nejde, jen ve STAGING.",
+    devOnly: "V DEV to nejde, jen ve STAGING.",
     note: "Jen pohled. Nic neotevírá ani nezavírá; Prostředí máte dál celé.",
     previewUser: "Náhled: Uživatel aplikace",
     previewNone: "Náhled: bez přístupu",
