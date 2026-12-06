@@ -1510,13 +1510,13 @@ test("agents ask people through the harness's question tool, and the handoff's c
         expect(rule).toContain(part);
       for (const part of cs
         ? [
-            "Stejně polož i žádost, aby uživatel něco udělal (zadal ověřovací kód, přihlásil se, něco potvrdil nebo zkontroloval)",
-            "s odkazem, kódem a do kdy platí, a volbami se nech říct, jak to dopadlo („Hotovo“, „Nejde to“)",
+            "Žádost, aby uživatel něco udělal (zadal ověřovací kód, přihlásil se, něco potvrdil), napiš ve zprávě jako jeden krok",
+            "s odkazem, kódem a do kdy platí; výsledek pak hlídej sám",
             "Nemá-li harness nástroj na otázky nebo ho v aktuálním režimu nenabízí, zeptej se textem s očíslovanými volbami a napiš, že čekáš na odpověď",
           ]
         : [
-            "Ask the same way when you need the user to do something (enter a verification code, sign in, confirm or check something)",
-            "with the link, the code and until when it is valid, and let the options say how it went (“Done”, “It does not work”)",
+            "Write a request that the user do something (enter a verification code, sign in, confirm something) in your message as one step",
+            "with the link, the code and until when it is valid; then watch its result yourself",
             "When the harness has no question tool or does not offer it in the current mode, ask in text with numbered options and say that you are waiting for the answer",
           ])
         expect(outputs["manual/working-here.md"]).toContain(part);
