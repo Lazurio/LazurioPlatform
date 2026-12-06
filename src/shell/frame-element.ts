@@ -216,6 +216,9 @@ function noAccessCard(copy: ViewCopy): HTMLElement {
 export function createFrameLayer(
   target: Document,
   io: FrameIo = pageIo(target),
+  /** How long the app's answer may take before the Application User counts
+   * as not shown. */
+  answerMs = 3_000,
 ) {
   let host: HTMLElement | null = null;
   let root: ShadowRoot | null = null;
@@ -231,7 +234,12 @@ export function createFrameLayer(
   const ask = () => {
     if (asking || support !== null) return;
     asking = true;
-    void io.appContext().then((body) => {
+    // The menu opens at once and the Application User waits for the answer;
+    // no answer within `answerMs` counts as an app that cannot show it.
+    const late = new Promise<null>((done) =>
+      setTimeout(() => done(null), answerMs),
+    );
+    void Promise.race([io.appContext(), late]).then((body) => {
       asking = false;
       support = previewSupportOf(body);
       // A view the app does not show is never claimed: the preview goes,

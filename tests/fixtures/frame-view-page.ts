@@ -4,7 +4,7 @@
 // through `window.frameTest`.
 import { createFrameLayer, type FrameIo } from "../../src/shell/frame-element";
 
-type Answer = "new" | "old" | "none";
+type Answer = "new" | "old" | "none" | "hang";
 const io = {
   jar: "",
   reloads: 0,
@@ -32,6 +32,7 @@ const pageIo: FrameIo = {
   appContext: async () => {
     io.asked++;
     if (io.answer === "none") return null;
+    if (io.answer === "hang") return new Promise(() => {});
     if (io.answer === "old")
       return { ok: true, data: { app_role: "admin", can_write: true } };
     return {
@@ -55,7 +56,7 @@ Object.assign(window, {
     draw(version: "STAGING" | "DEV" | null, locale: "cs" | "en" = "cs") {
       // A Module's version, or (null) a page of a shared Environment that is
       // no Module's app, which has no switch.
-      layer ??= createFrameLayer(document, pageIo);
+      layer ??= createFrameLayer(document, pageIo, 300);
       layer.draw(
         {
           tone: "blue",

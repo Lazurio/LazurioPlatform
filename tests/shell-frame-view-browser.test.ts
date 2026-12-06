@@ -238,6 +238,29 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await run(`frameTest.click('[data-view="user"]')`);
       expect((await read()).jar).toBe("");
 
+      // An app that does not answer: the menu opens at once, the
+      // Application User waits, and after the short wait it cannot.
+      await browser.navigate(`http://127.0.0.1:${server.port}/`);
+      while ((await browser.evaluate("typeof frameTest")) !== "object")
+        await Bun.sleep(50);
+      await run(
+        `frameTest.io.answer = "hang"; frameTest.draw("STAGING"); frameTest.click("button.open")`,
+      );
+      page = await read();
+      expect(page.open).toBe(true);
+      expect(page.items[1]).toEqual({
+        view: "user",
+        text: "Uživatel aplikace",
+        checked: "false",
+        disabled: true,
+      });
+      await Bun.sleep(450);
+      page = await read();
+      expect(page.items[1]?.text).toBe(
+        "Uživatel aplikaceTato aplikace to zatím neumí.",
+      );
+      expect(page.items[1]?.disabled).toBe(true);
+
       // Without access: the gateway's card over the page, no load needed;
       // back to the person's own view in one click.
       await run(`frameTest.click('[data-view="none"]')`);
