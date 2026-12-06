@@ -49,6 +49,13 @@ export function localApplicationAdapters(input: {
   resolveBun?: ModuleBunResolver;
   platformExecutable: string;
   environment: Record<string, string>;
+  // The proxy and certificate variables of the owner's process (#479): the
+  // preparation (install, prepare and check scripts) and the fetch of a
+  // pinned Bun reach the network with them. Never the started application:
+  // Bun's fetch would send its loopback calls to a sibling through the
+  // proxy too, unless `no_proxy` names loopback (F26 addendum of
+  // 2026-12-06).
+  network?: Readonly<Record<string, string>> | undefined;
   // The explicitly selected owner of running applications. Bounded preparation
   // subprocesses below always keep the guarded-process ownership instead.
   runner: ApplicationRunner;
@@ -113,6 +120,7 @@ export function localApplicationAdapters(input: {
         userBun: selected.executable,
         path: selected.env.PATH,
         tmpdir: selected.env.TMPDIR,
+        network: input.network,
       });
     }
     return resolver(pinned);
@@ -185,7 +193,7 @@ export function localApplicationAdapters(input: {
         executable: selected.executable,
         resolveBun,
         platformExecutable,
-        env: selected.env,
+        env: { ...input.network, ...selected.env },
         timeoutMs: 600_000,
         // The declared check supplies the module-owned postcondition (the
         // default preparation has none, decision F25). This additional check

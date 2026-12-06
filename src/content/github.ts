@@ -466,6 +466,7 @@ export function ghContentGitHub(
   };
   const env = () => {
     const value: Record<string, string> = {
+      ...environment.network,
       GH_PROMPT_DISABLED: "1",
       GH_NO_UPDATE_NOTIFIER: "1",
       NO_COLOR: "1",
