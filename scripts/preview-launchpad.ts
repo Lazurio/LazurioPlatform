@@ -1,7 +1,8 @@
 // A preview of the Launchpad (decision F36) against a temporary fixture
 // Folder, never a live one: `bun scripts/preview-launchpad.ts
 // local|hosted|personal cs|en [port] [owner|steward|member] [fresh]`.
-// `personal` is a personal Remote Environment (`hosted-personal`); `fresh`
+// `personal` is a personal Remote Environment (`hosted-personal`; with
+// `personal-tabs=none|one|two` its own modules and tabs, below); `fresh`
 // leaves the Folder without any Organization, as a new Environment is before
 // its content is prepared (root decision 0188). The role is what the preview's GitHub
 // identity answers for the example Organization: an Owner (the default), a
@@ -208,6 +209,7 @@ import { personAddress } from "../src/vault/members";
 import {
   writeModule,
   writeOrganization,
+  writePersonalspaceModule,
 } from "../tests/fixtures/catalog-folder";
 import { fakeAiClis } from "../tests/fixtures/fake-ai-clis";
 import {
@@ -301,6 +303,18 @@ const codexSignedOut = process.argv.slice(3).includes("codex-signed-out");
 // shows the pool's tile.
 const personalPool =
   process.argv[2] === "personal" && process.argv.slice(3).includes("pool");
+// A personal preview's own modules and their tabs (root decision 0261,
+// #751): with `personal-tabs=none` its Personalspace has an owner directory
+// with four modules and no `lazurio.personalspace.json`; `=one` arranges them
+// into one tab (the plain Workspace); `=two` into "Osobní" and "Podnikání",
+// leaving one module in no tab, so the first holds it.
+const personalTabs =
+  process.argv[2] === "personal"
+    ? (process.argv
+        .slice(3)
+        .find((argument) => argument.startsWith("personal-tabs="))
+        ?.slice("personal-tabs=".length) ?? null)
+    : null;
 // The fake hub's port, the entry's `browser.listen_port`: 4848 as Machines
 // writes it, or `hub=<port>` anywhere after the mode where 4848 is taken
 // (an Environment whose own hub listens there).
@@ -461,8 +475,49 @@ else {
     profile: presetProfile(preset, os, { locale }),
   });
 }
-if (personalPool)
+if (personalPool || personalTabs !== null)
   await mkdir(join(folder, "personalspace", "example_GEN3"), { mode: 0o700 });
+if (personalTabs !== null) {
+  for (const id of ["diary", "notes", "invoices", "offers"])
+    await writePersonalspaceModule(folder, "example_GEN3", "example", { id });
+  const tabs =
+    personalTabs === "one"
+      ? [{ name: "Osobní", modules: ["diary", "notes", "invoices", "offers"] }]
+      : personalTabs === "two"
+        ? [
+            { name: "Osobní", modules: ["diary"] },
+            { name: "Podnikání", modules: ["invoices", "offers"] },
+          ]
+        : null;
+  // A checkout of the account's own Personalspace, as GitHub confirms it.
+  const space = join(folder, "personalspace", "example_GEN3");
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["remote", "add", "origin", "https://github.com/example/example_GEN3.git"],
+    [
+      "-c",
+      "user.name=Preview",
+      "-c",
+      "user.email=preview@example.invalid",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "Preview",
+    ],
+  ])
+    await Bun.spawn(["git", "-C", space, ...args]).exited;
+  if (tabs !== null)
+    await writeFile(
+      join(
+        folder,
+        "personalspace",
+        "example_GEN3",
+        "lazurio.personalspace.json",
+      ),
+      JSON.stringify({ settings: { workspace: { tabs } } }, null, 2),
+    );
+}
 if (!fresh && mode !== "personal") await writeExample();
 async function writeExample() {
   const root = await writeOrganization(folder, "example_GEN3", {
@@ -722,6 +777,10 @@ if (withBuddy && !withBuddyGen4) {
     }
   }, 300);
 }
+// With `personal-tabs`, the system's git reads the Personalspace's checkout.
+const systemGit = Bun.which("git");
+if (personalTabs !== null && ghFake === null && systemGit !== null)
+  await symlink(systemGit, join(home, "bin", "git"));
 for (const tool of ghFake === null ? ["gh", "t3"] : ["t3"])
   await writeFile(join(home, "bin", tool), "#!/bin/sh\nexit 1\n", {
     mode: 0o755,
@@ -1508,82 +1567,105 @@ const app = await startLaunchpad(
     },
     process.platform,
     async (command, timeoutMs, env) =>
+      // With `personal-tabs`, the stand-in gh is the handover's Owner and
+      // its own private example/example_GEN3, so the Personalspace is held
+      // (#186) and its modules and tabs show.
+      personalTabs !== null &&
+      command[0]?.endsWith("/gh") &&
       command[1] === "api" &&
-      command[2]?.startsWith("user/memberships/orgs/example")
+      (command[2] === "user" || command[2] === "repos/example/example_GEN3")
         ? {
             exitCode: 0,
-            stdout: JSON.stringify({
-              state: "active",
-              role: role === "owner" ? "admin" : "member",
-            }),
+            stdout: JSON.stringify(
+              command[2] === "user"
+                ? { login: "example", id: 12345, name: "Example Person" }
+                : {
+                    id: 777,
+                    full_name: "example/example_GEN3",
+                    owner: { login: "example", id: 12345, type: "User" },
+                    private: true,
+                    archived: false,
+                    permissions: { admin: true, push: true, pull: true },
+                  },
+            ),
             stderr: "",
           }
-        : command[1] === "api" && command[2]?.startsWith("repos/example/")
+        : command[1] === "api" &&
+            command[2]?.startsWith("user/memberships/orgs/example")
           ? {
               exitCode: 0,
               stdout: JSON.stringify({
-                permissions: {
-                  admin: role === "owner",
-                  maintain: role !== "member",
-                  push: true,
-                  pull: true,
-                },
+                state: "active",
+                role: role === "owner" ? "admin" : "member",
               }),
               stderr: "",
             }
-          : ghFake === null &&
-              command[0]?.endsWith("/gh") &&
-              command.slice(1).join(" ") === "auth status --json hosts"
+          : command[1] === "api" && command[2]?.startsWith("repos/example/")
             ? {
                 exitCode: 0,
                 stdout: JSON.stringify({
-                  hosts: {
-                    "github.com": [
-                      {
-                        state: "success",
-                        active: true,
-                        host: "github.com",
-                        login: "example-user",
-                        tokenSource: "keyring",
-                      },
-                    ],
+                  permissions: {
+                    admin: role === "owner",
+                    maintain: role !== "member",
+                    push: true,
+                    pull: true,
                   },
                 }),
                 stderr: "",
               }
-            : // composio answers its own version (the fake's state).
-              command[1] === "--version" &&
-                !command[0]?.endsWith("/composio") &&
-                !(ghFake !== null && command[0]?.endsWith("/gh"))
-              ? { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" }
-              : command[1] === "auth" && command[2] === "pairing"
-                ? {
-                    exitCode: 0,
-                    stdout: JSON.stringify({
-                      credential: "PreviewPairingToken",
-                    }),
-                    stderr: "",
-                  }
-                : // The stand-in gh's GitHub over SSH (above): GitHub's
-                  // published host keys, and the greeting of `ssh -T`.
-                  ghFake === null &&
-                    command[0]?.endsWith("/gh") &&
-                    command.slice(1).join(" ") === "api meta --jq .ssh_keys"
+            : ghFake === null &&
+                command[0]?.endsWith("/gh") &&
+                command.slice(1).join(" ") === "auth status --json hosts"
+              ? {
+                  exitCode: 0,
+                  stdout: JSON.stringify({
+                    hosts: {
+                      "github.com": [
+                        {
+                          state: "success",
+                          active: true,
+                          host: "github.com",
+                          login: "example-user",
+                          tokenSource: "keyring",
+                        },
+                      ],
+                    },
+                  }),
+                  stderr: "",
+                }
+              : // composio answers its own version (the fake's state).
+                command[1] === "--version" &&
+                  !command[0]?.endsWith("/composio") &&
+                  !(ghFake !== null && command[0]?.endsWith("/gh"))
+                ? { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" }
+                : command[1] === "auth" && command[2] === "pairing"
                   ? {
                       exitCode: 0,
-                      stdout: `${JSON.stringify(githubHostKeys)}\n`,
+                      stdout: JSON.stringify({
+                        credential: "PreviewPairingToken",
+                      }),
                       stderr: "",
                     }
-                  : ghFake === null &&
-                      command[0]?.endsWith("/ssh") &&
-                      command.includes("git@github.com")
+                  : // The stand-in gh's GitHub over SSH (above): GitHub's
+                    // published host keys, and the greeting of `ssh -T`.
+                    ghFake === null &&
+                      command[0]?.endsWith("/gh") &&
+                      command.slice(1).join(" ") === "api meta --jq .ssh_keys"
                     ? {
-                        exitCode: 1,
-                        stdout: "",
-                        stderr:
-                          "Hi example-user! You've successfully authenticated, but GitHub does not provide shell access.\n",
+                        exitCode: 0,
+                        stdout: `${JSON.stringify(githubHostKeys)}\n`,
+                        stderr: "",
                       }
-                    : runTool(command, timeoutMs, env),
+                    : ghFake === null &&
+                        command[0]?.endsWith("/ssh") &&
+                        command.includes("git@github.com")
+                      ? {
+                          exitCode: 1,
+                          stdout: "",
+                          stderr:
+                            "Hi example-user! You've successfully authenticated, but GitHub does not provide shell access.\n",
+                        }
+                      : runTool(command, timeoutMs, env),
   ),
   {},
   undefined,

@@ -8,6 +8,7 @@ import {
   organizationSettings,
   organizationSettingsIssueCodes,
   organizationSettingsKeys,
+  personalspaceSettings,
 } from "../src/organizations/organization-settings";
 import type { readOrganizationDocuments } from "../src/organizations/read-documents";
 import { resolveOrganizationRootDocuments } from "../src/organizations/root-resolution";
@@ -342,6 +343,56 @@ test("the Workspace tabs are one setting: ordered names, each module in one tab 
       organizationSettings(parseCanonicalOrganization(manifest(settings))),
       name,
     ).toEqual({ status: "invalid", values: null, effective: null, issues });
+});
+
+// Root decision 0261 (#751): a Personalspace arranges its Workspace by the
+// same setting in its own root's `lazurio.personalspace.json`, judged by the
+// same tree and tab rules, with the same issues at the same pointers.
+test("a Personalspace's tabs are the same setting: the same verdict at the same pointers", () => {
+  expect(
+    personalspaceSettings({ settings: { workspace: { tabs: workspaceTabs } } }),
+  ).toEqual({
+    status: "valid",
+    values: { workspace: { tabs: workspaceTabs } },
+    issues: [],
+  });
+  // An empty file, or empty settings, arranges nothing.
+  for (const file of [{}, { settings: {} }])
+    expect(personalspaceSettings(file)).toEqual({
+      status: "valid",
+      values: {},
+      issues: [],
+    });
+  for (const [name, settings, issues] of workspaceTabsRefusals)
+    expect(personalspaceSettings({ settings }), name).toEqual({
+      status: "invalid",
+      values: null,
+      issues,
+    });
+  // Nothing else of an Organization's settings exists for one person, and
+  // the file holds nothing beside them.
+  expect(
+    personalspaceSettings({
+      settings: {
+        workspace: { tabs: workspaceTabs },
+        tools: [{ tool: "pnpm", minimum: "9.0.0" }],
+      },
+      owner: "someone",
+    }),
+  ).toEqual({
+    status: "invalid",
+    values: null,
+    issues: [
+      issue("settings_field_unknown", "/owner"),
+      issue("settings_field_unknown", "/settings/tools"),
+    ],
+  });
+  for (const file of [null, [], "tabs"])
+    expect(personalspaceSettings(file)).toEqual({
+      status: "invalid",
+      values: null,
+      issues: [issue("settings_type_invalid", "")],
+    });
 });
 
 // "Žádosti o přístup" (root decision 0204, addendum of 2026-10-17 afternoon,
