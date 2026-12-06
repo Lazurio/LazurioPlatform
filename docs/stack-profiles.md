@@ -411,15 +411,16 @@ v0.10.0 (for a Python app, `lazurio-module-kit` at the same tag). The profiles
 `content`, `app`, `app-data` and `app-database` and the templates do not change
 otherwise.
 
-- **Why.** In STAGING and DEV the label of the version's frame lets whoever has
-  the whole Environment see a Module's app as an Application User (Matěj,
-  2026-12-06: „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve
-  štítku STAGING“; [the view preview](module-standard.md#who-came-and-with-which-role)).
-  An app offers that view only on module-kit 0.10.0 or later, which reads the
-  cookie `lazurio-view`, answers `appAccess` as an Application User with
-  `preview: "user"`, and says so in `get_app_context`
-  (`preview_supported`). A Module created on this release offers the view from
-  its first day.
+- **Why.** Matěj decided on 2026-12-06 that in STAGING and DEV the label of the
+  version's frame is to let whoever has the whole Environment see a Module's
+  app as an Application User („Přepínač pohledu: postavit teď.“ and
+  „Přepínač pohledu: A, ve štítku STAGING“). The switch in the label comes
+  with Lazurio's overlay (Lazurio/LazurioPlatform#1464); this release gives
+  the app's side of it. An app shows that view only on module-kit 0.10.0 or
+  later, which reads the cookie `lazurio-view`, answers `appAccess` as an
+  Application User with `preview: "user"`, and says so in `get_app_context`
+  (`preview_supported`). A Module created on this release can show the view
+  from its first day, once the overlay offers it.
 - **What may change for a Module.** Only additions: without the cookie, and in
   production, every answer is as before. With `lazurio-view=user` a person with
   the whole Environment gets `entry: "app"` and `appRole: "user"` in STAGING and
