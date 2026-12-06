@@ -98,7 +98,7 @@ does today; the rest of this document stays future direction.
   through the same dialog, brief and prompt id, for an offer whose release adopts there:
   `personalAdoptionSince` in `src/launchpad/marketplace.ts` names, by offer id, the first
   version of each template whose own `docs/adoption.md` has the personal adoption and was
-  qualified with a trial adoption. The registry gets no field for it, so an older Lazurio
+  qualified with a trial adoption (`qualification/personal-adoption/`). The registry gets no field for it, so an older Lazurio
   never meets one. The list is empty until the first template qualifies. Where the
   personal space's verified holder (#186) is known and the offer is listed, the personal
   space is the first target ("Přidat do osobního prostoru" when it is the only one, "Kam"

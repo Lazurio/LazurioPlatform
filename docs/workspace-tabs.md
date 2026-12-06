@@ -1,9 +1,10 @@
-# Workspace tabs: an Organization's own arrangement of its modules
+# Workspace tabs: an Organization's, or a person's, own arrangement of its modules
 
 Decision: [F32's addendum of 2026-10-16](decisions.md), root decision 0206, and its look of
 2026-10-19 (HumanAndMachine-ai/prototypes-lazurio#73). Related: #428 (hide
 auxiliary module tiles), #446 (the first proposal, Work / Administration per
-browser, whose tabs pattern and tests this builds on).
+browser, whose tabs pattern and tests this builds on). The personal space:
+root decision 0261, #751 ([below](#the-personal-space)).
 
 ## What a user sees
 
@@ -15,7 +16,8 @@ the blue rule, while the "Workspace" flag stays flush on the rule:
 exactly one tab; a module nobody placed is in the first. Favourites stay
 first within a tab and pinned in the column. Without an arrangement, or with
 fewer than two tabs that have something on this Environment, Workspace looks
-as before.
+as before. The personal space's Workspace shows its own
+tabs the same way.
 
 The Organization Owner also sees "Upravit karty" right after the switch and
 "Přesunout do karty" in each module's menu. Both lead to the Organization's
@@ -58,6 +60,55 @@ arrangement.
 The canonical manifest's top level is a closed schema, so a new top-level key
 would make every older release refuse the Organization; the `settings` section
 was made for this kind of Organization-wide choice and fails safe.
+
+## The personal space
+
+Root decision 0261 (Lazurio/LazurioPlatform#751): the personal Workspace has
+the same tabs, arranged by its owner, as the wireframe's note of 2026-10-17
+gave it. Only where the arrangement lives differs, because that is ownership:
+the personal space has no Organization root, so the same setting lives in
+its own root, `personalspace/<login>_GEN3/lazurio.personalspace.json`:
+
+```json
+{
+  "settings": {
+    "workspace": {
+      "tabs": [
+        { "name": "Osobní", "modules": ["diary", "notes"] },
+        { "name": "Podnikání", "modules": ["invoices"] }
+      ]
+    }
+  }
+}
+```
+
+The file holds `settings` and in it only `workspace`: an Organization's other
+settings do not exist for one person's space, so any other key is unknown.
+Everything else is the Organization's, in code and not in a copy of it:
+
+- `personalspaceSettings` checks the file by the same `workspace` leaf of the
+  closed tree and the same tab rules (`workspaceIssues`), with issues at the
+  same JSON Pointers (`/settings/workspace/tabs/…`); an invalid file declares
+  no tabs.
+- The catalog reads it only from the owner directory this Environment holds
+  (#186), by the checkout rule of an Organization's documents (decision F23:
+  no link, the operator's own regular file, 1 MiB at most), and carries it
+  as the Personalspace group's `workspaceTabs`.
+- Apps draws it with the same `workspaceTabs` and the same switch. A tile
+  that is no module (a Personal Environment's own AI pool) is in the first
+  tab, with every module not placed.
+- `lazurio module list personalspace --json` names the tabs as
+  `workspaceTabs`, as `lazurio module list <Org> --json` names an
+  Organization's.
+
+The owner's agent writes the file as any change of the Personalspace: a task
+worktree and a pull request into `<login>/<login>_GEN3` (manual, working
+here, section Modules). There is no "Upravit karty" or "Přesunout do karty"
+for the personal space (`workspaceTabsTarget` is null): it has no Dashboard,
+and an editor in Apps is a step of its own. A tab is navigation and context:
+it grants no access, shares nothing, and an explicit dependency between
+modules may cross tabs. A future transfer of modules into an Organization
+chooses modules explicitly; a tab is at most its suggested selection.
 
 ## How a change travels
 
@@ -105,7 +156,3 @@ was made for this kind of Organization-wide choice and fails safe.
 - Who besides the Organization Owner may arrange: Module Maintainers, as with "Přístup k modulu"?
 - #428 (hiding auxiliary modules) is served by a tab such as "Správa"; a
   separate "hidden" state is not part of this.
-- The wireframe's note (Matěj, 2026-10-17) gives the personal Workspace the
-  same tabs, arranged by its owner. This contract has none there: the
-  personal space has no Organization root whose settings could hold them, so
-  where its arrangement lives is a step of its own.
