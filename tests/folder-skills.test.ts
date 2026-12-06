@@ -51,6 +51,7 @@ import {
   refreshFolder,
   resumeProfileUpdate,
 } from "../src/folder/update-profile";
+import { personalAdoptionSince } from "../src/launchpad/marketplace";
 import { messages } from "../src/launchpad/messages";
 import {
   initializeMachineFolder,
@@ -366,13 +367,21 @@ test("the skill new-module explains a module in the shared words on every preset
       for (const phrase of [
         "repos/Lazurio/marketplace/contents/index.json",
         `.summary.${locale}`,
-        "`docs/adoption.md`",
         messages(locale).marketAdd,
       ])
         expect([phrase, text.includes(phrase)]).toEqual([
           phrase,
           organizations,
         ]);
+      // The release's guide wherever a template can be adopted: into an
+      // Organization, or into the personal space for the templates listed
+      // there (root decision 0261), which a personal-only preset names.
+      expect(text.includes("`docs/adoption.md`")).toBe(
+        organizations || personal,
+      );
+      if (personal && !organizations)
+        for (const id of Object.keys(personalAdoptionSince))
+          expect([id, text.includes(`\`${id}\``)]).toEqual([id, true]);
       expect(text).toContain(messages(locale).marketAppTemplates);
       // Who gets the module and the way of a person without the role, only
       // where the preset holds Organizations.
