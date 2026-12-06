@@ -99,7 +99,8 @@ does today; the rest of this document stays future direction.
   `personalAdoptionSince` in `src/launchpad/marketplace.ts` names, by offer id, the first
   version of each template whose own `docs/adoption.md` has the personal adoption and was
   qualified with a trial adoption (`qualification/personal-adoption/`). The registry gets no field for it, so an older Lazurio
-  never meets one. It lists Mission Control from 4.6.0 and Deals from 0.7.0, each with the
+  never meets one. It lists Mission Control from 4.6.0, Deals from 0.7.0 and the design system
+  from 3.2.0 (as the module `brand`), each with the
   evidence of its trial adoption on the release's tagged commit in
   `qualification/personal-adoption/evidence/`. Where the
   personal space's verified holder (#186) is known and the offer is listed, the personal
