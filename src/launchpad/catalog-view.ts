@@ -528,8 +528,9 @@ export type CatalogGroupEntry = Readonly<{
   /** An Organization's sections that have something in them, in the order
    * Workspace, Productionspace: every module in Workspace, every production
    * repository in Productionspace. Null for the Personalspace group, which
-   * stays one list (with a Personal Environment's own AI pool after its
-   * modules, root decision 0181's addendum of 2026-11-05). */
+   * stays one section (with a Personal Environment's own AI pool after its
+   * modules, root decision 0181's addendum of 2026-11-05), shown in its own
+   * tabs where it declares them (root decision 0261). */
   sections: readonly CatalogSection[] | null;
 }>;
 
