@@ -41,10 +41,16 @@ personal space, through the product's own code:
 9. a stop the status confirms again.
 
 The guide's personal command must name this module (its slug or `<slug>`)
-with `--data`. Its removal block runs under `bwrap`, which lets it write in
-the module only. After it, everything on disk is staged (`git add -A`), and
-the run fails when a file the release lacks is left (an unstaged one too) or
-a file of the release is gone. A stop counts only by Lazurio's own answer that
+with `--data`. Its removal block is a third party's code and runs in a
+`bwrap` sandbox: no network, IPC, PID or user namespace of the host, a
+cleared environment, only `/usr` and `/etc` read-only, no `/run` and no home,
+so it reaches no socket of the host (no service manager, no session bus) and
+writes only in the module. Before the block runs, a probe in the very same
+sandbox must find no service manager, no network and no `/run`, fail to write
+outside the module and succeed in it; otherwise the run fails. After the
+block, everything is staged (`git add -A`) and the run fails when a file the
+release lacks is left (an unstaged one too) or a file of the release is gone,
+in the index and on disk alike, whatever the release ignores. A stop counts only by Lazurio's own answer that
 the unit's control group is empty (`group-stopped`) or nothing of it is
 managed (`not-managed`), with the service manager agreeing that every unit a
 start or status named is inactive. Each stop attempt is recorded, its

@@ -392,6 +392,8 @@ try {
     await readFile(join(module, scaffoldAppPath), "utf8"),
   ) as { lazurio: { runtime: Record<string, unknown> } };
   const inModule = (...argv: string[]) => run(["git", ...argv], module, env);
+  // The scaffold's own files, as its commit tracks them, before the merge.
+  const scaffoldTree = await inModule("ls-tree", "-r", "--name-only", "HEAD");
   await inModule("checkout", "-b", `adopt-${commit.slice(0, 8)}`);
   await inModule("fetch", template, commit);
   await inModule(
@@ -404,21 +406,56 @@ try {
   await inModule("checkout", "--theirs", ".");
   // The guide's own removal of the scaffold's files, run as written with the
   // release's commit for `<commit>`.
-  // It may write only in the module: everything else is read-only to it.
-  const removed = await run(
+  // The guide's block is a third party's code: it runs in a sandbox with no
+  // network, no IPC, no PID or user namespace of the host, a cleared
+  // environment and only the system's read-only directories, so it reaches
+  // no socket of the host (no service manager, no session bus, nothing in
+  // /run or a home) and writes only in the module. A probe in the very same
+  // sandbox proves that before the block runs.
+  const sandboxed = (script: string) =>
+    run(
+      [
+        "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+        "--setenv", "PATH", "/usr/bin",
+        "--setenv", "HOME", "/tmp",
+        "--setenv", "LANG", "C.UTF-8",
+        "--ro-bind", "/usr", "/usr",
+        "--symlink", "usr/bin", "/bin",
+        "--symlink", "usr/lib", "/lib",
+        "--symlink", "usr/lib64", "/lib64",
+        "--symlink", "usr/sbin", "/sbin",
+        "--ro-bind", "/etc", "/etc",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",
+        "--bind", module, module,
+        "--chdir", module,
+        "bash", "-c", script,
+      ],
+      module,
+      env,
+    );
+  const probe = await sandboxed(
     [
-      "bwrap",
-      "--die-with-parent",
-      "--ro-bind", "/", "/",
-      "--dev", "/dev",
-      "--proc", "/proc",
-      "--tmpfs", "/tmp",
-      "--bind", module, module,
-      "--chdir", module,
-      "bash", "-c", (removal as string).replaceAll("<commit>", commit),
-    ],
-    module,
-    env,
+      `systemctl --user show-environment >/dev/null 2>&1 && echo bus || echo no-bus`,
+      `(exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && echo net || echo no-net`,
+      `test -e /run/user && echo run || echo no-run`,
+      `touch ${JSON.stringify(join(template, "sandbox-probe"))} 2>/dev/null && echo outside || echo no-outside`,
+      `touch .sandbox-probe && rm .sandbox-probe && echo module || echo no-module`,
+    ].join("; "),
+  );
+  evidence.sandbox_probe = probe.stdout.split("\n");
+  record(
+    "sandbox: the guide's block reaches no service manager, no network, no /run, writes nothing outside the module and does write in it",
+    probe.stdout === "no-bus\nno-net\nno-run\nno-outside\nmodule",
+    probe.stdout.replaceAll("\n", " "),
+  );
+  const removed = await sandboxed(
+    (removal as string).replaceAll("<commit>", commit),
   );
   record(
     "merge: the guide's removal of the scaffold's files runs",
@@ -451,6 +488,31 @@ try {
     "merge: and no file of the release is gone",
     lost.length === 0,
     lost.length === 0 ? undefined : lost.slice(0, 10).join(", "),
+  );
+  // On disk too, whatever the release ignores: no file the scaffold tracked
+  // and the release lacks may be left (one the guide only unstaged under an
+  // ignored path included), and every file of the release must be there.
+  // What an install made (`node_modules`) is no file of the scaffold.
+  const onDisk = async (path: string) =>
+    (await run(["test", "-e", path], module, env)).code === 0 ||
+    (await run(["test", "-L", path], module, env)).code === 0;
+  const scaffoldFiles = lines(scaffoldTree.stdout).filter(
+    (path) => !released.has(path),
+  );
+  const leftOnDisk: string[] = [];
+  for (const path of scaffoldFiles)
+    if (await onDisk(path)) leftOnDisk.push(path);
+  const lostOnDisk: string[] = [];
+  for (const path of released) if (!(await onDisk(path))) lostOnDisk.push(path);
+  evidence.scaffold_only_left_on_disk = leftOnDisk;
+  record(
+    "merge: on disk, ignored or not, no file of the scaffold the release lacks is left and none of the release's is gone",
+    scaffoldTree.code === 0 &&
+      leftOnDisk.length === 0 &&
+      lostOnDisk.length === 0,
+    [...leftOnDisk, ...lostOnDisk.map((path) => `-${path}`)]
+      .slice(0, 10)
+      .join(", ") || undefined,
   );
   const merged = await identity();
   await writeFile(
