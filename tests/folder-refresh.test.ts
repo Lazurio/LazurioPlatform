@@ -132,7 +132,7 @@ async function preferences(folder: string) {
 
 for (const locale of ["cs", "en"] as const)
   test.skipIf(process.platform === "win32")(
-    `a handover that adds a work VM peer is rendered into the ${locale} AGENTS.md and the manual; the same handover again is unchanged`,
+    `a handover that adds a work VM peer is rendered into the ${locale} manual (AGENTS.md points there); the same handover again is unchanged`,
     async () => {
       const { parent, folder } = await setup();
       try {
@@ -156,9 +156,12 @@ for (const locale of ["cs", "en"] as const)
           code: 0,
           result: { kind: "refreshed", revision: 2 },
         });
+        // The peers live in the manual only; AGENTS.md points there
+        // (Lazurio/LazurioPlatform#755, Matěj 2026-12-06).
         const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
-        expect(agents).toContain(workVmLine[locale]);
-        expect(agents).toContain("example-laptop");
+        expect(agents).not.toContain(workVmLine[locale]);
+        expect(agents).not.toContain("example-laptop");
+        expect(agents).toContain("`manual/this-machine.md`");
         const manual = await readFile(
           join(folder, "manual", "this-machine.md"),
           "utf8",
@@ -212,9 +215,9 @@ for (const locale of ["cs", "en"] as const)
             profile: { ...initial.profile, locale: other },
           }),
         ).toEqual({ kind: "updated", revision: 4 });
-        expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-          workVmLine[other],
-        );
+        expect(
+          await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+        ).toContain(workVmLine[other]);
       } finally {
         await rm(parent, { recursive: true, force: true });
       }
@@ -383,9 +386,9 @@ for (const stop of ["prepared", "applied"] as const)
         expect(await readFile(join(folder, "foreign-root"), "utf8")).toBe(
           "not ours",
         );
-        expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-          workVmLine.en,
-        );
+        expect(
+          await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+        ).toContain(workVmLine.en);
         expect((await preferences(folder)).machine).toEqual(
           JSON.parse(JSON.stringify(after)),
         );
@@ -658,8 +661,9 @@ test.skipIf(process.platform === "win32")(
           if (step === "AGENTS.md") throw new Error("interrupted");
         }),
       ).rejects.toThrow("interrupted");
+      // AGENTS.md names no peer since #755; it points to the manual.
       expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        workVmLine.en,
+        "`manual/this-machine.md`, section Relationships",
       );
       const partial = await pending(folder);
       expect(partial.files["manual/this-machine.md"]).not.toContain(

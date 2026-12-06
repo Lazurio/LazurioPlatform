@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsAllowed,
+  ownInstructionsSection,
+  personTextBudget,
+  sectionBytes,
 } from "../src/folder/own-instructions";
 import {
   agentsDocumentMaxBytes,
@@ -85,4 +88,88 @@ test("without person-written text nothing is set aside", () => {
     expect(result.personTextWithheld).toBe(false);
     expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
   }
+});
+
+// An Organization with many Environments: 30 peers in the tailnet. Since
+// #755 they live in the manual, so the longest person text the shared budget
+// allows renders whole next to them, in every split, and the safety net never
+// sets it aside (LZD-0012 task-2026-12-06-720, Matěj 2026-12-06).
+const manyPeers = Array.from({ length: 30 }, (_, index) => ({
+  name: `work-environment-${index}`,
+  kind: "workspace-vm" as const,
+  zone: "work" as const,
+  organization: "example-organization",
+  ssh: {
+    host: `example-organization-environment-${index}.tailnet.example.invalid`,
+    user: `person${index}`,
+    direction: "outbound" as const,
+  },
+  https: [],
+}));
+
+test("with 30 tailnet peers the longest text the shared budget allows renders whole in every split", () => {
+  let checked = 0;
+  for (const composition of withOwnInstructions()) {
+    const machine = composition.machine as { relationships?: unknown } | null;
+    if (machine === null || machine.relationships === undefined) continue;
+    const crowded = {
+      ...composition,
+      machine: {
+        ...machine,
+        relationships: {
+          ...(machine.relationships as object),
+          peers: manyPeers,
+        },
+      },
+    };
+    const locale = composition.profile.locale;
+    const frame =
+      sectionBytes(
+        ownInstructionsSection(
+          locale,
+          crowded.preset,
+          crowded.machine as never,
+          "x",
+        ),
+      ) - 1;
+    for (const voiceBytes of [
+      1,
+      maxVoiceBytes - frame - maxOwnInstructionsBytes,
+      Math.floor((maxVoiceBytes - frame) / 2),
+      maxVoiceBytes - frame - 1,
+    ]) {
+      const voiceText = "v".repeat(voiceBytes);
+      const own = "x".repeat(
+        Math.max(
+          0,
+          Math.min(maxOwnInstructionsBytes, maxVoiceBytes - voiceBytes - frame),
+        ),
+      );
+      const voice = { overrides: { [locale]: voiceText } };
+      // Within the person's budget, as the planner holds it.
+      expect(
+        personTextBudget(
+          locale,
+          voice,
+          ownInstructionsSection(
+            locale,
+            crowded.preset,
+            crowded.machine as never,
+            own,
+          ),
+        ).fits,
+      ).toBe(true);
+      const result = renderInstructionsResult({
+        ...crowded,
+        agentVoice: voice,
+        ...(own === "" ? {} : { ownInstructions: own }),
+      });
+      expect(result.personTextWithheld).toBe(false);
+      expect(result.text).toContain(voiceText);
+      if (own !== "") expect(result.text).toContain(own);
+      expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
 });
