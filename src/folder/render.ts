@@ -1418,8 +1418,8 @@ export const questionTool: Text = {
 export function rememberRule(ownInstructions: boolean): Text {
   return ownInstructions
     ? {
-        cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Návyk uživatele ulož na jeho slovo příkazem `lazurio folder instructions add`; pravidlo, pojem nebo znalost Organizace patří do ní jako PR nebo issue (`manual/working-here.md`).",
-        en: "- Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills): an edited file stops all further updates of these instructions. Save the user's habit on their word with `lazurio folder instructions add`; an Organization's rule, term or knowledge goes to it by PR or issue (`manual/working-here.md`).",
+        cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Návyk uživatele ulož příkazem `lazurio folder instructions add`, na jeho slovo, nebo sám s oznámením a možností vrátit; pravidlo, pojem nebo znalost Organizace patří do ní jako PR nebo issue (`manual/working-here.md`).",
+        en: "- Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills): an edited file stops all further updates of these instructions. Save the user's habit with `lazurio folder instructions add`, on their word or on your own with a notice and an undo; an Organization's rule, term or knowledge goes to it by PR or issue (`manual/working-here.md`).",
       }
     : {
         cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Osobní pravidlo patří do osobních pokynů tvého harnessu (Codex `$CODEX_HOME/AGENTS.md`, Claude Code `~/.claude/CLAUDE.md`), pravidlo Organizace jako PR nebo issue do ní.",
