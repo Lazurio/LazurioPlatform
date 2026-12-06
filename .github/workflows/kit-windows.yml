@@ -66,7 +66,8 @@ jobs:
           ssh-keygen -q -t ed25519 -N '' -f /etc/kit-sshd/host_key
           printf '%s\n' 'ListenAddress 0.0.0.0' 'Port 2222' 'HostKey /etc/kit-sshd/host_key' \
             'PidFile /etc/kit-sshd/sshd.pid' "AllowUsers $account" 'AuthenticationMethods publickey' \
-            'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'UsePAM yes' > /etc/kit-sshd/sshd_config
+            'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'UsePAM yes' \
+            'Subsystem sftp /usr/lib/openssh/sftp-server' > /etc/kit-sshd/sshd_config
           install -d -m 755 /run/sshd
           /usr/sbin/sshd -t -f /etc/kit-sshd/sshd_config
           cut -d' ' -f1,2 /etc/kit-sshd/host_key.pub > /mnt/c/kit-share/host_key.pub
