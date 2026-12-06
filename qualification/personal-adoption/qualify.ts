@@ -21,10 +21,17 @@
 // between templates (the personal slug its guide names, how its data
 // repository starts, one write through its API) is its profile below.
 //
+// It qualifies exactly one commit: the checkout's HEAD, which must be clean
+// (no change, no untracked file). Every input is read from that commit's own
+// tree (`git archive`), never from the working directory. The steps the guide
+// states as commands are taken from the guide itself: the personal creation
+// command (its stack and data) and the removal of the scaffold's files after
+// the merge, run as written; a guide without them does not qualify.
+//
 // Linux with a user service manager only. It needs the network for `bun
 // install` of the template's App, never GitHub.
 
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { processContentGit } from "../../src/content/git";
 import { personalspaceHolder } from "../../src/content/status";
@@ -56,13 +63,52 @@ if (templateArg === undefined) {
 }
 const template = resolve(templateArg);
 
+async function run(argv: string[], cwd: string, env: Record<string, string>) {
+  const child = Bun.spawn(argv, { cwd, env, stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+}
+
+// The one commit qualified: HEAD of a clean checkout.
+const processEnv = process.env as Record<string, string>;
+const commit = (
+  await run(["git", "-C", template, "rev-parse", "HEAD"], template, processEnv)
+).stdout;
+const dirty = (
+  await run(
+    ["git", "-C", template, "status", "--porcelain", "--untracked-files=all"],
+    template,
+    processEnv,
+  )
+).stdout;
+if (!/^[0-9a-f]{40}$/.test(commit) || dirty !== "") {
+  console.error(
+    `refused: ${template} must be a clean checkout of the commit to qualify${dirty === "" ? "" : `; changed or untracked:\n${dirty}`}`,
+  );
+  process.exit(2);
+}
+/** A file of the qualified commit's tree, as text. */
+const committed = async (path: string) => {
+  const shown = await run(
+    ["git", "-C", template, "show", `${commit}:${path}`],
+    template,
+    processEnv,
+  );
+  if (shown.code !== 0) throw new Error(`${path} is not in ${commit}`);
+  return shown.stdout;
+};
+
 /** What differs between templates, each as its docs/adoption.md says for
  * the personal space. */
 type Profile = Readonly<{
   /** The slug of a new personal adoption. */
   slug: string;
-  /** Fills the data checkout `db` from the release's templates. */
-  data: (db: string) => Promise<void>;
+  /** Fills the data checkout `db` from the release's tree `release`. */
+  data: (db: string, release: string) => Promise<void>;
   /** One read and one write a person makes in the App, as its HTTP API
    * takes them; the write's path is the read's collection. */
   write: Readonly<{ path: string; body: unknown }>;
@@ -71,8 +117,8 @@ const profiles: Readonly<Record<string, Profile>> = {
   "mission-control": {
     // `mission-control` is reserved for an Organization's root (#1436).
     slug: "planning",
-    data: async (db) => {
-      await cp(join(template, "templates", "data-repo"), db, {
+    data: async (db, release) => {
+      await cp(join(release, "templates", "data-repo"), db, {
         recursive: true,
         force: true,
       });
@@ -93,13 +139,13 @@ const profiles: Readonly<Record<string, Profile>> = {
   },
   deals: {
     slug: "deals",
-    data: async (db) => {
-      await cp(join(template, "templates", "data-repo"), db, {
+    data: async (db, release) => {
+      await cp(join(release, "templates", "data-repo"), db, {
         recursive: true,
         force: true,
       });
       // The `sample` start in English: the seed becomes `data/`.
-      await cp(join(template, "app", "v3", "seed", "en", "sample"), join(db, "data"), {
+      await cp(join(release, "app", "v3", "seed", "en", "sample"), join(db, "data"), {
         recursive: true,
         force: true,
       });
@@ -110,9 +156,7 @@ const profiles: Readonly<Record<string, Profile>> = {
     },
   },
 };
-const templateId = String(
-  JSON.parse(await readFile(join(template, "lazurio.module.json"), "utf8")).id,
-);
+const templateId = String(JSON.parse(await committed("lazurio.module.json")).id);
 const profile = profiles[templateId];
 if (profile === undefined) {
   console.error(`no profile for the template ${templateId}`);
@@ -129,15 +173,25 @@ const record = (step: string, ok: boolean, detail?: string) => {
   if (!ok) throw new Error(`${step} failed`);
 };
 
-async function run(argv: string[], cwd: string, env: Record<string, string>) {
-  const child = Bun.spawn(argv, { cwd, env, stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { code, stdout: stdout.trim(), stderr: stderr.trim() };
-}
+/** The guide's shell blocks (```bash … ```), as written. */
+const guide = await committed("docs/adoption.md");
+const shellBlocks = [...guide.matchAll(/```(?:bash|sh)\n([\s\S]*?)```/g)].map(
+  (match) => match[1] as string,
+);
+/** The personal creation command the guide gives: its stack and `--data`. */
+const creation = shellBlocks
+  .flatMap((block) => block.split("\n"))
+  .map((line) =>
+    /^lazurio module create personalspace\/(\S+) --stack (\S+)((?: --data)?) --dry-run$/.exec(
+      line.trim(),
+    ),
+  )
+  .find((match) => match !== null);
+/** The guide's removal of the scaffold's files after the merge: the block
+ * that removes (`git rm`) what the release `<commit>` does not have. */
+const removal = shellBlocks.find(
+  (block) => block.includes("<commit>") && /git rm\b/.test(block),
+);
 
 const world = await createWorld();
 const folder = await presetFolder(world, "local");
@@ -158,9 +212,15 @@ const env: Record<string, string> = {
   ...gitEnv,
 };
 for (const [key, value] of Object.entries(gitEnv)) process.env[key] = value;
-const commit = (
-  await run(["git", "-C", template, "rev-parse", "HEAD"], template, env)
-).stdout;
+// The release's own tree, from the commit, never the working directory.
+const release = join(world.root, "release");
+await mkdir(release);
+const archived = await run(
+  ["bash", "-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "-", template, commit, release],
+  world.root,
+  env,
+);
+if (archived.code !== 0) throw new Error(`git archive failed: ${archived.stderr}`);
 const evidence: Record<string, unknown> = {
   schema: "lazurio.personal-adoption-qualification.v1",
   template: (
@@ -177,8 +237,10 @@ const evidence: Record<string, unknown> = {
   steps,
 };
 let started = false;
-// Stops the App with the same host and holder it was started with.
-let stop: () => Promise<unknown> = async () => undefined;
+// Stops the App with the same host and holder it was started with, and says
+// whether its status confirms it stopped.
+let stop: () => Promise<boolean> = async () => true;
+let cleaned = true;
 const cliContext = {
   identity: { version: "0.0.0", commit: "0".repeat(40), target: "qualify" },
   platform: process.platform,
@@ -218,6 +280,18 @@ try {
     initData: processDataInit(cliContext),
   };
 
+  // 0. The guide states the personal creation and the scaffold's removal.
+  record(
+    "guide: names `lazurio module create personalspace/<slug> --stack … --dry-run`",
+    creation !== undefined,
+  );
+  record(
+    "guide: removes, as a command, every file the release <commit> lacks",
+    removal !== undefined,
+  );
+  const [, , stack, data] = creation as RegExpExecArray;
+  evidence.guide = { stack, data: data !== "", removal };
+
   // 1. The module as the guide creates it: dry run, then the confirmed plan.
   const said: string[] = [];
   const args = [
@@ -225,8 +299,8 @@ try {
     "create",
     `personalspace/${slug}`,
     "--stack",
-    "vite-react",
-    "--data",
+    stack as string,
+    ...(data === "" ? [] : ["--data"]),
     "--folder",
     folder,
     "--json",
@@ -309,21 +383,30 @@ try {
     commit,
   );
   await inModule("checkout", "--theirs", ".");
-  // Every file only the scaffold had goes: its starter App (in `app/v3`
-  // with `--data`) and anything else the release does not have.
-  const listed = async (rev: string) =>
-    new Set(
-      (await inModule("ls-tree", "-r", "--name-only", rev)).stdout
-        .split("\n")
-        .filter((path) => path !== ""),
-    );
-  const released = await listed(commit);
-  const onlyScaffold = [...(await listed("HEAD"))].filter(
-    (path) => !released.has(path),
+  // The guide's own removal of the scaffold's files, run as written with the
+  // release's commit for `<commit>`.
+  const removed = await run(
+    ["bash", "-c", (removal as string).replaceAll("<commit>", commit)],
+    module,
+    env,
   );
-  for (const path of onlyScaffold)
-    await inModule("rm", "-q", "--ignore-unmatch", "--", path);
-  evidence.scaffold_only_removed = onlyScaffold;
+  record(
+    "merge: the guide's removal of the scaffold's files runs",
+    removed.code === 0,
+    removed.code === 0 ? undefined : removed.stderr.slice(-300),
+  );
+  const released = new Set(
+    (await inModule("ls-tree", "-r", "--name-only", commit)).stdout
+      .split("\n")
+      .filter((path) => path !== ""),
+  );
+  evidence.scaffold_only_left = [
+    ...(
+      await inModule("ls-files")
+    ).stdout
+      .split("\n")
+      .filter((path) => path !== "" && !released.has(path)),
+  ];
   const merged = await identity();
   await writeFile(
     join(module, "lazurio.module.json"),
@@ -388,7 +471,7 @@ try {
   const db = join(module, "db");
   const inDb = (...argv: string[]) => run(["git", ...argv], db, env);
   const kept = await readFile(join(db, "repository-db.yaml"), "utf8");
-  await profile.data(db);
+  await profile.data(db, release);
   // `data_repo` (a block: remote and branch) stays as `lazurio module
   // create` wrote it; everything else of the file comes from the release.
   const block = (text: string) => {
@@ -453,7 +536,11 @@ try {
     }
     return false;
   };
-  stop = () => module_("stop");
+  stop = async () => {
+    await module_("stop");
+    const after = await module_("status");
+    return after.state === "stopped" || after.state === "ended";
+  };
   // Lazurio answers a start before the App's health does: the status names
   // its address once it is healthy, within a minute.
   const running = async () => {
@@ -496,8 +583,9 @@ try {
   );
   evidence.draft_files = draftFiles.split("\n").map((line) => line.slice(3));
 
-  // 6. Restoration: a clean checkout without db/ gets its data at start.
-  await module_("stop");
+  // 6. Restoration: a clean checkout without db/ gets its data at start,
+  // only after the App is confirmed stopped.
+  record("restore: the App stopped first", await stop());
   started = false;
   await rm(db, { recursive: true, force: true });
   const again = await module_("start");
@@ -509,7 +597,7 @@ try {
     started && restored && againUrl !== null,
     JSON.stringify({ outcome: again.outcome, reason: again.reason }),
   );
-  await module_("stop");
+  record("stop: the App stopped", await stop());
   started = false;
   evidence.result = "qualified";
 } catch (error) {
@@ -517,9 +605,25 @@ try {
   evidence.error = String(error);
   process.exitCode = 1;
 } finally {
-  if (started) await stop().catch(() => undefined);
+  // A unit still running keeps its files: the temporary world is removed only
+  // once its stop is confirmed, otherwise it is named for a person.
+  if (started) cleaned = await stop().catch(() => false);
+  evidence.cleanup = cleaned
+    ? "stopped and removed"
+    : `the App's stop is not confirmed; ${world.root} is left for a person`;
+  if (!cleaned) {
+    evidence.result = "failed";
+    process.exitCode = 1;
+  }
   evidence.finished = new Date().toISOString();
-  if (evidenceArg !== undefined)
-    await writeFile(evidenceArg, `${JSON.stringify(evidence, null, 2)}\n`);
-  await world.close();
+  try {
+    if (evidenceArg !== undefined)
+      await writeFile(evidenceArg, `${JSON.stringify(evidence, null, 2)}\n`);
+  } catch (error) {
+    console.error(`the evidence could not be written: ${String(error)}`);
+    process.exitCode = 1;
+  } finally {
+    if (cleaned) await world.close();
+    else console.error(evidence.cleanup);
+  }
 }

@@ -11,8 +11,18 @@ git -C /some/scratch/<template> checkout <release commit>
 bun qualification/personal-adoption/qualify.ts /some/scratch/<template> evidence.json
 ```
 
-It adopts the release exactly as the template's own `docs/adoption.md` says
-for the personal space, through the product's own code:
+It qualifies exactly one commit: the checkout's `HEAD`, which must be clean
+(no change, no untracked file, otherwise it refuses with exit code 2). Every
+input (the template's id, its guide, its data template and seed) is read from
+that commit's own tree through `git archive`, never from the working
+directory. The guide's own commands drive two steps: the personal creation
+command (its stack and `--data`) and the removal of the scaffold's files
+after the merge, run as written with the release's commit for `<commit>`. A
+guide that states either one only in prose does not qualify: Mission
+Control's `7b629799`, whose guide said `git rm -r app/v1`, fails there.
+
+It adopts the release as the template's own `docs/adoption.md` says for the
+personal space, through the product's own code:
 
 1. `lazurio module create personalspace/<slug> --stack vite-react --data`,
    as a dry run and then the confirmed plan;
@@ -26,8 +36,13 @@ for the personal space, through the product's own code:
 6. a start by this account's own user service manager, until healthy;
 7. one read and one write through the App's HTTP API, the write landing in
    `db/` as a draft;
-8. a stop, `db/` deleted, and a start that clones the data again
-   (Lazurio/LazurioPlatform#1442) and runs healthy.
+8. a stop the App's status confirms, then `db/` deleted, and a start that
+   clones the data again (Lazurio/LazurioPlatform#1442) and runs healthy;
+9. a stop the status confirms again.
+
+The temporary directory is removed only once the App's stop is confirmed.
+Otherwise the run fails and names the directory for a person. Failing to
+write the evidence never keeps the cleanup from running.
 
 **Nothing here is a person's.** The Folder, the Personalspace and every
 GitHub repository live in a temporary directory. GitHub is the test suite's
