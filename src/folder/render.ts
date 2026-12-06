@@ -1628,22 +1628,60 @@ export const personalspaceRules: readonly Text[] = [
   },
 ];
 
-export function renderInstructions(input: unknown): string {
+/** What an agent reads of `AGENTS.md`: Codex's default project-doc limit
+ * (decision F67, Lazurio/LazurioPlatform#755). Beyond it the end of the file,
+ * the manual's pointers, would be cut silently. */
+export const agentsDocumentMaxBytes = 32 * 1024;
+
+/** The person-written text set aside because it does not fit (#755): said in
+ * its place, so the agent works in the default voice and tells the person. */
+const personTextWithheldNotice: Text = {
+  cs: "> Vlastní tón a pokyny uživatele jsou uložené, ale vedle těchto pravidel se teď nevejdou do části `AGENTS.md`, kterou agent načte. Do té doby platí výchozí tón a vlastní pokyny se nepoužijí. Řekni to uživateli: zkrátí je v Nastavení (Tón komunikace a Vlastní pokyny).",
+  en: "> The user's own voice and instructions are saved, but next to these rules they do not fit into the part of `AGENTS.md` an agent reads. Until then the default voice applies and the own instructions are not used. Tell the user: they shorten them in Settings (Communication voice and Own instructions).",
+};
+
+/** `AGENTS.md`, and whether the person's voice and own instructions had to be
+ * set aside because with them the document would exceed what an agent reads.
+ * Deterministic from the source, so a Folder's recorded digests stay what its
+ * preferences render; the person's text stays whole in the preferences. */
+export function renderInstructionsResult(
+  input: unknown,
+): Readonly<{ text: string; personTextWithheld: boolean }> {
   const source = parseInstructionSource(input);
+  const full = composeInstructions(source, false);
+  const personText =
+    source.agentVoice !== undefined || (source.ownInstructions ?? "") !== "";
+  if (
+    !personText ||
+    new TextEncoder().encode(full).length <= agentsDocumentMaxBytes
+  )
+    return { text: full, personTextWithheld: false };
+  return { text: composeInstructions(source, true), personTextWithheld: true };
+}
+
+export function renderInstructions(input: unknown): string {
+  return renderInstructionsResult(input).text;
+}
+
+function composeInstructions(
+  source: InstructionSource,
+  withhold: boolean,
+): string {
   const { preset, machine, profile } = source;
   const pick = (text: Text) => (profile.locale === "cs" ? text.cs : text.en);
   const isPublic = githubIdentity(preset, machine) === "none";
   return [
     "# Lazurio",
     `<!-- ${instructionTemplateRevision}; ${JSON.stringify({ preset, profile })} -->`,
-    ...voiceSection(profile.locale, source.agentVoice),
+    ...voiceSection(profile.locale, withhold ? undefined : source.agentVoice),
+    ...(withhold ? [pick(personTextWithheldNotice)] : []),
     // Whose assistant the agent is and how that person works frames
     // everything after it (decision F14's addendum of 2026-11-06).
     ...ownInstructionsSection(
       profile.locale,
       preset,
       machine,
-      source.ownInstructions ?? "",
+      withhold ? "" : (source.ownInstructions ?? ""),
     ),
     ...machineSection(preset, machine, profile),
     ...boundarySection(preset, machine, pick),

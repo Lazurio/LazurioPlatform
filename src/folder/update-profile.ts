@@ -108,6 +108,12 @@ export async function refreshFolder(
     ...(result.bindingRebound === undefined
       ? {}
       : { bindingRebound: result.bindingRebound }),
+    // The person's voice and own instructions did not fit next to this
+    // template and are set aside whole (#755): the refresh goes through and
+    // says so, for the person to shorten them in Settings.
+    ...("personTextWithheld" in result && result.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 
@@ -222,6 +228,10 @@ async function changeFolder(
         ...(prepared.bindingRebound === undefined
           ? {}
           : { bindingRebound: prepared.bindingRebound }),
+        ...("personTextWithheld" in prepared &&
+        prepared.personTextWithheld === true
+          ? { personTextWithheld: true as const }
+          : {}),
       };
     },
   );

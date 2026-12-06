@@ -1,0 +1,88 @@
+import { expect, test } from "bun:test";
+import {
+  maxOwnInstructionsBytes,
+  ownInstructionsAllowed,
+} from "../src/folder/own-instructions";
+import {
+  agentsDocumentMaxBytes,
+  renderInstructions,
+  renderInstructionsResult,
+} from "../src/folder/render";
+import { maxVoiceBytes } from "../src/folder/voice";
+import { compositions } from "./fixtures/folder-compositions";
+
+// A Folder whose person-written text no longer fits next to a longer template
+// (Lazurio/LazurioPlatform#755, LZD-0012 task-2026-12-06-720): the planner's
+// budget holds a new text, but a text saved under a shorter template, or next
+// to settings the pinned compositions do not reach, can leave AGENTS.md over
+// what an agent reads. The renderer then never cuts the document: it sets the
+// voice and own instructions aside whole and says so in their place, so a
+// refresh still delivers the new template.
+
+const longVoice = (locale: "cs" | "en") => ({
+  overrides: { [locale]: "ě".repeat(maxVoiceBytes / 2) },
+});
+const longInstructions = "x".repeat(maxOwnInstructionsBytes);
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+const withOwnInstructions = () =>
+  compositions().filter((composition) =>
+    ownInstructionsAllowed(composition.preset, composition.machine),
+  );
+
+test("the longest voice with the longest own instructions never yields an AGENTS.md over the limit", () => {
+  let withheld = 0;
+  for (const composition of withOwnInstructions()) {
+    const locale = composition.profile.locale;
+    const full = {
+      ...composition,
+      agentVoice: longVoice(locale),
+      ownInstructions: longInstructions,
+    };
+    const result = renderInstructionsResult(full);
+    expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
+    expect(renderInstructions(full)).toBe(result.text);
+    if (result.personTextWithheld) {
+      withheld++;
+      // Set aside whole, said in its place; the default voice applies.
+      expect(result.text).not.toContain(longInstructions);
+      expect(result.text).not.toContain("ě".repeat(64));
+      expect(result.text).toContain(
+        locale === "cs"
+          ? "Vlastní tón a pokyny uživatele jsou uložené"
+          : "The user's own voice and instructions are saved",
+      );
+      // The rest of the document is there: the manual's pointers at its end.
+      expect(result.text).toContain(
+        locale === "cs" ? "## Manuál" : "## Manual",
+      );
+    } else {
+      expect(result.text).toContain(longInstructions);
+    }
+  }
+  // The two together exceed the person's budget, so at least one pinned
+  // composition must exercise the set-aside form.
+  expect(withheld).toBeGreaterThan(0);
+});
+
+test("a person's text within the document limit renders in full, without the notice", () => {
+  for (const composition of withOwnInstructions()) {
+    const locale = composition.profile.locale;
+    const result = renderInstructionsResult({
+      ...composition,
+      agentVoice: { overrides: { [locale]: "Piš krátce." } },
+      ownInstructions: "Jsem Alena z obchodu.",
+    });
+    expect(result.personTextWithheld).toBe(false);
+    expect(result.text).toContain("Piš krátce.");
+    expect(result.text).toContain("Jsem Alena z obchodu.");
+  }
+});
+
+test("without person-written text nothing is set aside", () => {
+  for (const composition of compositions()) {
+    const result = renderInstructionsResult(composition);
+    expect(result.personTextWithheld).toBe(false);
+    expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
+  }
+});

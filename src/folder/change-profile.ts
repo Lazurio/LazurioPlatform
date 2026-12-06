@@ -43,6 +43,7 @@ import {
   instructionSource,
   instructionTemplateRevision,
   isOlderTemplateRevision,
+  renderInstructionsResult,
   toolEnvironmentOf,
 } from "./render";
 import {
@@ -553,17 +554,27 @@ export async function planFolderChange(
     inspect,
   );
   if (preview.plan.kind === "blocked") return preview.plan;
-  // Bound the full generated document, including the fence and other settings.
-  // An oversized composition is never staged or silently truncated. Own
-  // instructions are person-written text like the voice, so a Folder that
-  // renders them, or a change of them, is held to the same bound.
+  // Bound the full generated document, including the fence and other settings
+  // (#755). The renderer never stages an oversized document or cuts one: where
+  // the person's voice and own instructions do not fit next to the rest, it
+  // sets them aside whole (they stay in the preferences) and says so in their
+  // place. A change the person makes to that text is refused instead, so they
+  // see it at once; any other change (a refresh from the handover, a template
+  // upgrade, tools, settings) goes through and reports the text set aside.
+  const personTextWithheld = renderInstructionsResult({
+    ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
+    ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
+    preset: preset.name,
+    machine,
+    profile: change.profile,
+    tools,
+    toolNotes: notes,
+    organizationSettings: settings,
+    ...(chatgptApps ? { chatgptAppsAllowed: true as const } : {}),
+  }).personTextWithheld;
   if (
-    (nextVoice !== undefined ||
-      change.agentVoice !== undefined ||
-      nextPersonText.budget.instructionsBytes > 0 ||
-      change.ownInstructions !== undefined) &&
-    new TextEncoder().encode(preview.desired["AGENTS.md"].content).length >
-      32 * 1024
+    personTextWithheld &&
+    (change.agentVoice !== undefined || change.ownInstructions !== undefined)
   )
     return { kind: "blocked", reason: "voice-context-too-large" } as const;
   // The entry is the one part of the binding the product acts on, not only
@@ -651,6 +662,7 @@ export async function planFolderChange(
     manifest: nextManifest,
     desired: preview.desired,
     files: preview.plan.kind === "write" ? preview.plan.files : [],
+    ...(personTextWithheld ? { personTextWithheld: true as const } : {}),
     ...(bindingCorrected === null ? {} : { bindingCorrected }),
     ...(bindingRebound === null ? {} : { bindingRebound }),
   };
