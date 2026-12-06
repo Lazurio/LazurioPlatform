@@ -872,7 +872,9 @@ label tells them apart, not the colour. Another person's Environment stays red.
 **Which Modules are Applications.** The application host derives them from the
 Organization's module manifest: a Module with an app in the manifest that passes
 `lazurio module readiness` and has passing checks on `main` is deployed by
-itself, and the Organization Admin may stop it. No hand-written entry lists the
+itself, and the Organization Admin may stop it. The readiness reaches the host
+as the check run `lazurio-readiness` the Module's CI produces on each commit of
+`main` ([The check run `lazurio-readiness`](module-readiness.md#the-check-run-lazurio-readiness)). No hand-written entry lists the
 Applications; the Deployment Repo keeps only secrets, the server's services,
 switching an Application off, the release step and the host's capacity.
 Becoming an Application is no conversion of its own: it happens with the
