@@ -86,11 +86,19 @@ install`; it never asks GitHub. It does not cover the gateway of a real
 Personal Environment (what `appAccess` is told there), which is checked when
 a person first adopts the template.
 
+A template without data of its own (the design system, a static App in
+`app/v1`) has no data repository, no write and no restoration: the run checks
+that its guide's personal command has no `--data`, builds it by the guide's
+own steps and reads its first page.
+
 What differs between templates is its profile in `qualify.ts`:
 
-- the personal slug, which is `planning` for Mission Control because
-  `mission-control` is reserved (#1436);
-- how its data repository starts;
-- the one write through its API.
+- the personal slug, which is `planning` for Mission Control and `brand`
+  for the design system because `mission-control` and `design-system` are
+  reserved (#1436);
+- the App's own steps after the merge (the design system builds its tokens
+  first) and what a person first reads in it;
+- for a template with data, how its data repository starts and the one
+  write through its API.
 
 A template without a profile is refused.

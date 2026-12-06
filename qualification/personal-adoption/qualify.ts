@@ -32,7 +32,7 @@
 // install` of the template's App, never GitHub.
 
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { processContentGit } from "../../src/content/git";
 import { personalspaceHolder } from "../../src/content/status";
 import { runModuleCommand } from "../../src/modules/module-cli";
@@ -107,25 +107,38 @@ const committed = async (path: string) => {
 type Profile = Readonly<{
   /** The slug of a new personal adoption. */
   slug: string;
-  /** Fills the data checkout `db` from the release's tree `release`. */
-  data: (db: string, release: string) => Promise<void>;
-  /** One read and one write a person makes in the App, as its HTTP API
-   * takes them; the write's path is the read's collection. */
-  write: Readonly<{ path: string; body: unknown }>;
+  /** The App's own steps after the merge, in its directory (each `bun …`). */
+  steps: readonly (readonly string[])[];
+  /** What a person first reads in the App. */
+  read: string;
+  /** A template with data of its own (`--data`): fills the data checkout
+   * `db` from the release's tree `release`, and one write a person makes in
+   * the App, as its HTTP API takes it, into the collection `read` names. A
+   * template without (a static App) has neither. */
+  data?: Readonly<{
+    fill: (db: string, release: string) => Promise<void>;
+    write: unknown;
+  }>;
 }>;
+const appSteps = [
+  ["install", "--frozen-lockfile"],
+  ["run", "check"],
+  ["run", "build"],
+] as const;
 const profiles: Readonly<Record<string, Profile>> = {
   "mission-control": {
     // `mission-control` is reserved for an Organization's root (#1436).
     slug: "planning",
-    data: async (db, release) => {
-      await cp(join(release, "templates", "data-repo"), db, {
-        recursive: true,
-        force: true,
-      });
-    },
-    write: {
-      path: "/api/plans",
-      body: {
+    steps: appSteps,
+    read: "/api/plans",
+    data: {
+      fill: async (db, release) => {
+        await cp(join(release, "templates", "data-repo"), db, {
+          recursive: true,
+          force: true,
+        });
+      },
+      write: {
         title: "Qualification plan",
         owner: "alexmorgan",
         priority: "medium",
@@ -139,21 +152,34 @@ const profiles: Readonly<Record<string, Profile>> = {
   },
   deals: {
     slug: "deals",
-    data: async (db, release) => {
-      await cp(join(release, "templates", "data-repo"), db, {
-        recursive: true,
-        force: true,
-      });
-      // The `sample` start in English: the seed becomes `data/`.
-      await cp(join(release, "app", "v3", "seed", "en", "sample"), join(db, "data"), {
-        recursive: true,
-        force: true,
-      });
+    steps: appSteps,
+    read: "/api/companies",
+    data: {
+      fill: async (db, release) => {
+        await cp(join(release, "templates", "data-repo"), db, {
+          recursive: true,
+          force: true,
+        });
+        // The `sample` start in English: the seed becomes `data/`.
+        await cp(join(release, "app", "v3", "seed", "en", "sample"), join(db, "data"), {
+          recursive: true,
+          force: true,
+        });
+      },
+      write: { record: { name: "Qualification Company" } },
     },
-    write: {
-      path: "/api/companies",
-      body: { record: { name: "Qualification Company" } },
-    },
+  },
+  "design-system": {
+    // `design-system` is reserved for an Organization's root (#1436).
+    slug: "brand",
+    // The guide's own verification: the tokens before the check.
+    steps: [
+      ["install", "--frozen-lockfile"],
+      ["run", "tokens"],
+      ["run", "check"],
+      ["run", "build"],
+    ],
+    read: "/",
   },
 };
 const templateId = String(JSON.parse(await committed("lazurio.module.json")).id);
@@ -163,6 +189,11 @@ if (profile === undefined) {
   process.exit(2);
 }
 const { slug } = profile;
+/** The release's App, as its own `lazurio.module.json` names it. */
+const appPackagePath = String(
+  JSON.parse(await committed("lazurio.module.json")).default_app,
+);
+const appGeneration = appPackagePath.split("/")[1] ?? "v1";
 const login = "privateowner";
 const owner = `${login}_GEN3`;
 const loginId = 4242;
@@ -182,7 +213,7 @@ const shellBlocks = [...guide.matchAll(/```(?:bash|sh)\n([\s\S]*?)```/g)].map(
 const creation = shellBlocks
   .flatMap((block) => block.split("\n"))
   .map((line) =>
-    /^lazurio module create personalspace\/(\S+) --stack (\S+)((?: --data)?) --dry-run$/.exec(
+    /^lazurio module create personalspace\/(\S+) --stack (\S+)((?: --data)?) --dry-run(?: --json)?$/.exec(
       line.trim(),
     ),
   )
@@ -197,7 +228,7 @@ const world = await createWorld();
 const folder = await presetFolder(world, "local");
 const space = join(folder, "personalspace", owner);
 const module = join(space, "workspace", slug);
-const app = join(module, "app", "v3");
+const app = join(module, dirname(appPackagePath));
 // Every git of this process and its children reaches GitHub's stand-in.
 const gitEnv: Record<string, string> = {
   ...world.gitEnv,
@@ -306,8 +337,9 @@ try {
   const [, guideSlug, stack, data] = creation as RegExpExecArray;
   evidence.guide = { slug: guideSlug, stack, data: data !== "", removal };
   record(
-    `guide: its personal command names this module (${slug}, or <slug>) with --data`,
-    (guideSlug === slug || guideSlug === "<slug>") && data !== "",
+    `guide: its personal command names this module (${slug}, or <slug>)${profile.data ? " with --data" : " without data"}`,
+    (guideSlug === slug || guideSlug === "<slug>") &&
+      (data !== "") === (profile.data !== undefined),
     `${guideSlug}${data}`,
   );
 
@@ -350,7 +382,7 @@ try {
   );
   const report = parsed(said) as { status?: string };
   record(
-    "create: personalspace module with data",
+    `create: personalspace module${profile.data ? " with data" : ""}`,
     created === 0 && report.status === "completed",
     report.status,
   );
@@ -373,7 +405,9 @@ try {
   const manifest = await readFile(join(space, "modules.manifest.json"), "utf8");
   record(
     "create: the Personalspace's slots merged",
-    slotsMerged.code === 0 && manifest.includes(`workspace/${slug}/db`),
+    slotsMerged.code === 0 &&
+      manifest.includes(`"workspace/${slug}"`) &&
+      manifest.includes(`workspace/${slug}/db`) === (profile.data !== undefined),
     slotsMerged.stderr.slice(0, 300) || undefined,
   );
 
@@ -523,8 +557,8 @@ try {
         id: scaffold.id,
         company: scaffold.company,
         port_leases: scaffold.port_leases,
-        apps: ["app/v3/package.json"],
-        default_app: "app/v3/package.json",
+        apps: [appPackagePath],
+        default_app: appPackagePath,
       },
       null,
       2,
@@ -535,7 +569,7 @@ try {
   ) as { lazurio: { runtime: Record<string, unknown> } };
   appPackage.lazurio.runtime = {
     ...appPackage.lazurio.runtime,
-    id: `personalspace-${slug}-v3`,
+    id: `personalspace-${slug}-${appGeneration}`,
     company: scaffoldApp.lazurio.runtime.company,
     module: scaffoldApp.lazurio.runtime.module,
   };
@@ -543,11 +577,11 @@ try {
     join(app, "package.json"),
     `${JSON.stringify(appPackage, null, 2)}\n`,
   );
-  const dataRemote = `git@github.com:${login}/${slug}-data.git`;
-  await writeFile(
-    join(app, "config", "data-repository.json"),
-    `${JSON.stringify({ remote: dataRemote, branch: "v3" }, null, 2)}\n`,
-  );
+  if (profile.data !== undefined)
+    await writeFile(
+      join(app, "config", "data-repository.json"),
+      `${JSON.stringify({ remote: `git@github.com:${login}/${slug}-data.git`, branch: "v3" }, null, 2)}\n`,
+    );
   await inModule("add", "-A");
   const mergedCommit = await inModule(
     "commit",
@@ -561,11 +595,7 @@ try {
     mergedCommit.code === 0 && ancestor.code === 0,
   );
   const bun = join(env.HOME as string, ".local", "bin", "bun");
-  for (const script of [
-    ["install", "--frozen-lockfile"],
-    ["run", "check"],
-    ["run", "build"],
-  ]) {
+  for (const script of profile.steps) {
     const result = await run([bun, ...script], app, env);
     record(
       `app: bun ${script.join(" ")}`,
@@ -577,8 +607,10 @@ try {
   // 3. The data repository from the release's template, validated.
   const db = join(module, "db");
   const inDb = (...argv: string[]) => run(["git", ...argv], db, env);
+  let pushedHead = "";
+  if (profile.data !== undefined) {
   const kept = await readFile(join(db, "repository-db.yaml"), "utf8");
-  await profile.data(db, release);
+  await profile.data.fill(db, release);
   // `data_repo` (a block: remote and branch) stays as `lazurio module
   // create` wrote it; everything else of the file comes from the release.
   const block = (text: string) => {
@@ -612,8 +644,9 @@ try {
   await inDb("add", "-A");
   await inDb("commit", "-q", "-m", "Mission data from the template");
   const pushed = await inDb("push", "-q", "origin", "HEAD:v3");
-  const pushedHead = (await inDb("rev-parse", "HEAD")).stdout;
+  pushedHead = (await inDb("rev-parse", "HEAD")).stdout;
   record("data: pushed to the data repository", pushed.code === 0);
+  }
 
   // 4. Started by this account's own service manager, as `lazurio module
   // start personalspace/<slug>` does, with GitHub's stand-in.
@@ -635,7 +668,7 @@ try {
         ...verb,
         `personalspace/${slug}`,
         "--app",
-        "app/v3/package.json",
+        appPackagePath,
         "--folder",
         folder,
         "--json",
@@ -736,21 +769,22 @@ try {
     });
 
   // 5. A draft written through the App, into the data checkout.
-  const before = await api(profile.write.path);
-  record(`app: GET ${profile.write.path}`, before.ok, String(before.status));
+  const before = await api(profile.read);
+  record(`app: GET ${profile.read}`, before.ok, String(before.status));
+  if (profile.data !== undefined) {
   const clean = await run(["git", "status", "--porcelain"], db, env);
   record(
     "app: db/ has no change before the write",
     clean.code === 0 && clean.stdout === "",
   );
-  const draft = await api(profile.write.path, {
+  const draft = await api(profile.read, {
     method: "POST",
-    body: JSON.stringify(profile.write.body),
+    body: JSON.stringify(profile.data.write),
   });
   const after = await run(["git", "status", "--porcelain"], db, env);
   const draftFiles = after.stdout;
   record(
-    `app: a draft written into db/ (POST ${profile.write.path})`,
+    `app: a draft written into db/ (POST ${profile.read})`,
     draft.ok && after.code === 0 && draftFiles !== "",
     `${draft.status} ${draft.ok ? "" : (await draft.text()).slice(0, 300)}`,
   );
@@ -785,6 +819,7 @@ try {
       head: head.stdout === pushedHead,
     }),
   );
+  }
   record("stop: the App stopped", await stop());
   started = false;
   evidence.result = "qualified";
