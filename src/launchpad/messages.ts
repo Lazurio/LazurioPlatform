@@ -2531,6 +2531,12 @@ const en = {
   sshLoadFailed: "SSH access could not be read. Try Refresh.",
   sshPromptTitle: "Prompt for your agent",
   sshPromptCopy: "Copy prompt",
+  sshKitTitle: "A folder for the agent on your computer",
+  sshKitText:
+    "Download it, open it in ChatGPT Desktop as a project and write: “Set up Lazurio for me following ZACNETE.md”. The agent then goes through the prompt above by itself and works in this Environment from your computer.",
+  sshKitDownload: "Download folder (ZIP)",
+  sshKitDownloading: "Downloading the folder…",
+  sshKitFailed: "The folder could not be downloaded. Try it again.",
   sshPromptUnavailable:
     "The prompt appears once the settings for your computer are known (below).",
   sshPromptText:
@@ -4984,6 +4990,12 @@ const cs: Record<MessageKey, string> = {
   sshLoadFailed: "Přístup přes SSH se nepodařilo načíst. Zkuste Obnovit.",
   sshPromptTitle: "Prompt pro vašeho agenta",
   sshPromptCopy: "Zkopírovat prompt",
+  sshKitTitle: "Složka pro agenta na vašem počítači",
+  sshKitText:
+    "Stáhněte ji, otevřete v ChatGPT Desktopu jako projekt a napište: „Nastav mi Lazurio podle ZACNETE.md“. Agent pak sám projde prompt výše a z vašeho počítače bude pracovat v tomto Prostředí.",
+  sshKitDownload: "Stáhnout složku (ZIP)",
+  sshKitDownloading: "Stahuji složku…",
+  sshKitFailed: "Složku se nepodařilo stáhnout. Zkuste to znovu.",
   sshPromptUnavailable:
     "Prompt se objeví, jakmile budou známá nastavení pro váš počítač (níže).",
   sshPromptText:

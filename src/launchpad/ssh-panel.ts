@@ -35,6 +35,10 @@ export function createSshPanel(
     addedBy: () => Promise<string | null>;
     /** This page's origin: the prompt names its own Settings page. */
     origin: () => string;
+    /** Behind a gateway the kit's link downloads by itself; locally a click
+     * fetches it with the page's credential instead. */
+    linkDownloads: () => boolean;
+    credential: () => Record<string, string>;
   }>,
 ) {
   const find = <T extends HTMLElement>(selector: string): T => {
@@ -64,6 +68,9 @@ export function createSshPanel(
   const knownHosts = find<HTMLPreElement>("#ssh-known-hosts");
   const missing = find<HTMLDivElement>("#ssh-computer-missing");
   const again = find<HTMLButtonElement>("#ssh-refresh");
+  const kitGroup = find<HTMLElement>("#ssh-kit-group");
+  const kit = find<HTMLAnchorElement>("#ssh-kit");
+  const kitStatus = find<HTMLSpanElement>("#ssh-kit-status");
 
   let overview: SshAccessOverview | null = null;
   let loading = false;
@@ -254,6 +261,7 @@ export function createSshPanel(
     form.hidden = overview !== null && !overview.supported;
     submit.disabled = adding || overview === null || !overview.supported;
     submit.textContent = adding ? copy.sshAdding : copy.sshAdd;
+    kitGroup.hidden = (overview as { kit?: unknown } | null)?.kit !== true;
     renderPrompt(copy, overview?.computer ?? null);
     renderKeys(copy);
     renderComputer(copy);
@@ -356,6 +364,42 @@ export function createSshPanel(
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void add();
+  });
+  // The kit (LZD-0067): locally the link needs the page's credential, so a
+  // plain click fetches it and saves the archive under its own name.
+  kit.addEventListener("click", (event) => {
+    if (
+      options.linkDownloads() ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    void (async () => {
+      const copy = options.copy();
+      kitStatus.textContent = copy.sshKitDownloading;
+      try {
+        const answer = await fetch(kit.href, {
+          headers: options.credential(),
+          cache: "no-store",
+        });
+        if (!answer.ok) throw new Error("Download refused");
+        const url = URL.createObjectURL(await answer.blob());
+        const link = element("a");
+        link.href = url;
+        link.download = "lazurio-pripojeni.zip";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        kitStatus.textContent = "";
+      } catch {
+        kitStatus.textContent = copy.sshKitFailed;
+      }
+    })();
   });
   again.addEventListener("click", () => {
     addedNote = null;

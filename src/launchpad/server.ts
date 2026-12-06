@@ -93,6 +93,7 @@ import {
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
 import { isFixed, type PresetName, selectablePresets } from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
+import { deviceAgentAudience } from "../folder/render";
 import {
   enabledTools,
   type FolderPreferences,
@@ -1547,6 +1548,22 @@ export async function startLaunchpad(
     },
     headers,
     journal: (line) => console.log(JSON.stringify(line)),
+    // The kit for the agent on the person's computer (LZD-0067), where the
+    // manual carries the section for working from a computer.
+    kit: async () => {
+      const current = await withFolderReadLock(state, () =>
+        readFolderState(state),
+      );
+      return {
+        offered:
+          !publicEnvironment &&
+          deviceAgentAudience(
+            current.preferences.preset.name,
+            current.preferences.machine,
+          ),
+        locale: current.preferences.profile.locale === "cs" ? "cs" : "en",
+      };
+    },
   });
   // People's computers for agents (decision F75, Lazurio Agent Desktop):
   // the list in Settings → Connections and the removal, over F49's account

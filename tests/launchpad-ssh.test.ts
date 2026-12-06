@@ -171,6 +171,8 @@ test.skipIf(!posix)(
         body: {
           kind: "ssh-access",
           supported: true,
+          // A test Folder is no hosted Personal or Work Environment.
+          kit: false,
           keys: [],
           problem: null,
           computer,
