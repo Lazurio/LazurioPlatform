@@ -93,7 +93,12 @@ export type ViewCopy = Readonly<{
   back: string;
   /** The version button's accessible name. */
   open: string;
-  /** The gateway's "no access" card (Machines `noAccessPage`, application). */
+  /** The gateway's "no access" card for an application, word for word: its
+   * source is HumanAndMachine-ai/Machines
+   * `workloads/workspace-vm/sign-in-pages.ts` (`noAccessCard`, `DENIED`'s
+   * `application`, `HOME`, `CODE`). A change of the gateway's words changes
+   * these too (HumanAndMachine-ai/Machines#1843). The preview shows how the
+   * refusal looks; the refusal itself is the gateway's. */
   cardTitle: string;
   cardText: string;
   cardRetry: string;

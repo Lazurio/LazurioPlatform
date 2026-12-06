@@ -26,6 +26,11 @@ const pageIo: FrameIo = {
     if (!value.includes("Max-Age=0")) rest.push(`${name}=${cookie}`);
     io.jar = rest.join("; ");
   },
+  reloadWith: (next) => {
+    pageIo.setCookie(next);
+    io.reloads++;
+  },
+  reloadPending: () => false,
   reload: () => {
     io.reloads++;
   },
