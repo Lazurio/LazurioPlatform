@@ -20,6 +20,7 @@
 //   deliverer's contract (delivered-element.ts); any other answer as it
 //   came.
 
+import { servedView, viewTurn } from "../shell/view-preview";
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
 import type { AdmittedPerson } from "./hosted-trust";
@@ -162,6 +163,18 @@ export async function deliverModulePage(
     fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }>,
 ): Promise<Response> {
+  // A page asked for with a view (the view preview of a Module version,
+  // view-preview.ts): the cookie is set, or removed, before the app runs, and
+  // the browser goes to the same address without the parameter.
+  const turn = viewTurn(input.target.path);
+  if (turn !== null) {
+    const headers = new Headers({
+      location: turn.location,
+      "cache-control": "no-store",
+    });
+    for (const cookie of turn.cookies) headers.append("set-cookie", cookie);
+    return new Response(null, { status: 303, headers });
+  }
   const fetcher = input.fetcher ?? fetch;
   // The app's loopback listener from the catalog, set on a fixed base:
   // nothing of the request names a host here (docs/hosted-entry.md, "Where
@@ -195,5 +208,12 @@ export async function deliverModulePage(
       },
     );
   }
-  return deliverElement(answer, "staging", input.origin);
+  return deliverElement(
+    answer,
+    "staging",
+    input.origin,
+    servedView(
+      appCookies(input.request.headers.get("cookie"), input.cookieName),
+    ),
+  );
 }

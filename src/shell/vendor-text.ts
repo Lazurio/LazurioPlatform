@@ -6,7 +6,11 @@ import { join } from "node:path";
 // an imported stylesheet into a stylesheet of the page, never into text, and
 // the elements need the text inside their shadow roots.
 export function vendorText(
-  file: "tokens.css" | "tokens-dark.css" | "symbol-color.svg",
+  file:
+    | "tokens.css"
+    | "tokens-dark.css"
+    | "symbol-color.svg"
+    | "lockup-color.svg",
 ): string {
   return readFileSync(join(import.meta.dir, "vendor", "lazurio", file), "utf8");
 }
