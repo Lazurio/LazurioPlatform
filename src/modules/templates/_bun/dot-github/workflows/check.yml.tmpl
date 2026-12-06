@@ -19,3 +19,4 @@ jobs:
       - run: test "$(bun --version)" = "{{bun_version}}"
       - run: bun install --frozen-lockfile
       - run: bun run check
+{{lazurio_readiness_job}}

@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { personalspaceName } from "../organizations/personalspace";
+import readinessJobTemplate from "./readiness-job.yml.tmpl" with {
+  type: "text",
+};
 
 // The single generator of a new Lazurio Module (decision F52; root decision
 // 0171, addendum of 2026-10-13, point 3): a pure plan of the module's files,
@@ -51,6 +54,44 @@ export const defaultScaffoldVersions = Object.freeze({
   uv: "0.11.6",
   repositoryDb: "3.4.0",
 });
+
+/** The released `lazurio` whose `module readiness` a new module's CI runs as
+ * the check run `lazurio-readiness`, which the application host requires on
+ * the commit it deploys (docs/module-readiness.md, "The check run
+ * lazurio-readiness"). The SHA-256 is of that release's `lazurio-linux-x64`
+ * (its `manifest.json`), so the job runs only the binary reviewed here. Move
+ * both together, in a pull request of their own, when the readiness rules
+ * change. */
+export const scaffoldReadinessLazurio = Object.freeze({
+  version: "0.1.37",
+  linuxX64Sha256:
+    "7f5dfbd454b1ef2f8cb858661253481bdf7b8996403eb062fad615c9e8e0736e",
+});
+
+/** The stacks whose freshly generated Module is ready-for-live, and only
+ * these get the job lazurio-readiness in their check.yml: in any other the
+ * job would fail every pull request until its template is fixed (#1481).
+ * Add a stack here in the same pull request that makes it ready-for-live;
+ * tests/module-readiness-check.test.ts checks both lists against the
+ * readiness of a generated Module. */
+export const scaffoldReadinessStacks: readonly string[] = Object.freeze([
+  "vite-react",
+  "vite-react --data",
+  "astro",
+  "astro-starlight",
+]);
+
+/** The job lazurio-readiness of a Module's check.yml with the pinned
+ * release (`src/modules/readiness-job.yml.tmpl`); docs/module-readiness.md shows
+ * the same job for an existing Module. */
+export function scaffoldReadinessJob(): string {
+  return readinessJobTemplate
+    .replaceAll("{{lazurio_version}}", scaffoldReadinessLazurio.version)
+    .replaceAll(
+      "{{lazurio_linux_x64_sha256}}",
+      scaffoldReadinessLazurio.linuxX64Sha256,
+    );
+}
 
 /** The schema library of a module with data (`--data`): Zod is the one
  * source of the shape of its records (profile `app-data`,
@@ -496,6 +537,11 @@ export function planModuleScaffold(
     // index.html only for a single-page app.
     static_spa: stack === "vite-react" ? "true" : "false",
     uv_version: pinned.uv,
+    lazurio_readiness_job: scaffoldReadinessStacks.includes(
+      `${stack}${data ? " --data" : ""}`,
+    )
+      ? `\n${scaffoldReadinessJob()}`
+      : "",
     stack_profile: profile ?? "",
     stack_profile_release: stackProfilesRelease,
     stack_profile_url: profile === null ? "" : stackProfileUrl(profile),

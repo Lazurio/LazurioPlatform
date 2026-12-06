@@ -163,13 +163,18 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // Bun stack names 2027.06; `none` does not change. Before it they were
 // 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
 // d03a9f04… (bun-service) and 422fc0c4… (python-uv).
+// Since the stacks whose fresh Module is ready-for-live get the job
+// lazurio-readiness (#1463) vite-react, astro and astro-starlight change;
+// bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
+// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:57fb9d4862e9e7edcf2a396ff4075c7a656f81e23a46b99c5a9a49815eb37fc0",
+    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
   astro:
-    "sha256:ed478c6504942222388ebee73a9cc945782edf62ecca00f2c77c4f0b4f874a94",
+    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
   "astro-starlight":
-    "sha256:1c8200b97baf9e3a989d4629fe76ec8d6ce449b63ab4e1dba683d65c24e9263b",
+    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
   "bun-service":
     "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
@@ -186,7 +191,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:3c90edf5a04956b12947239c9deb662a89dd352bbdbf58bb59cc9adde7b7b84a",
+      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
     );
   });
 
