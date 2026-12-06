@@ -14,6 +14,7 @@ import {
   type MarketplaceLocale,
   type MarketplaceOffer,
   offerById,
+  personalModuleOf,
   screenshotsFor,
   screenshotUrl,
   seedsOf,
@@ -675,14 +676,17 @@ export function createMarketplacePanel(
       chosen === null
         ? null
         : (chosen.organization ?? options.catalog()?.personalspace ?? null);
-    if (space?.modules.some((module) => module.module === offer.module))
+    // The personal space's module is the name its guide gives there
+    // (`personalModuleOf`), an Organization's the offer's own.
+    const moduleName = personal ? personalModuleOf(offer) : offer.module;
+    if (space?.modules.some((module) => module.module === moduleName))
       parts.push(
         element(
           "p",
           "callout",
           fill(personal ? copy.marketTakenPersonal : copy.marketTaken, {
             name,
-            module: offer.module,
+            module: moduleName,
           }),
         ),
       );

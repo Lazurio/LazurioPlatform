@@ -560,6 +560,22 @@ export const personalAdoptionSince: Readonly<Record<string, string>> =
     "design-system": "3.2.0",
   });
 
+/** The module a personal adoption creates, where it is not the offer's own:
+ * `lazurio module create` keeps `mission-control` and `design-system` for an
+ * Organization's root and refuses them for a module (`reserved_slug`,
+ * Lazurio/LazurioPlatform#1436), so each template's guide names another for
+ * the personal space. The brief's command uses it, never the reserved one. */
+export const personalModules: Readonly<Record<string, string>> = Object.freeze({
+  "mission-control": "planning",
+  "design-system": "brand",
+});
+
+/** The module an offer's personal adoption creates. */
+export const personalModuleOf = (entry: MarketplaceOffer): string =>
+  Object.hasOwn(personalModules, entry.id)
+    ? (personalModules[entry.id] as string)
+    : entry.module;
+
 /** The numeric parts of a version and whether it is a prerelease. */
 const versionParts = (value: string) => {
   const [core = "", pre] = value.split("-", 2);
@@ -652,7 +668,8 @@ export function adoptionPrompt(
           chosen,
           { name: target.login, login: target.login },
           locale,
-          createPersonalCommand(entry.release, entry.module),
+          createPersonalCommand(entry.release, personalModuleOf(entry)),
+          personalModuleOf(entry),
         )
       : null;
   return filledBrief(
@@ -672,6 +689,7 @@ function filledBrief(
   organization: Readonly<{ name: string; login: string }>,
   locale: MarketplaceLocale,
   create = "",
+  module = entry.module,
 ): string | null {
   const start = seedOf(entry, chosen);
   if (start === null) return null;
@@ -683,7 +701,7 @@ function filledBrief(
     .replaceAll("{tag}", entry.release.tag)
     .replaceAll("{commit}", entry.release.commit)
     .replaceAll("{license}", entry.license)
-    .replaceAll("{module}", entry.module)
+    .replaceAll("{module}", module)
     .replaceAll("{create}", create)
     .replaceAll("{seed}", start.brief[locale]);
 }
