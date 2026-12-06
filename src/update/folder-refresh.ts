@@ -5,7 +5,9 @@ import {
   FolderOperationBusyError,
   withFolderOperationLock,
 } from "../folder/lock";
-import { neededRefresh } from "../folder/refresh-needed";
+import { neededRefresh, refreshCommandFor } from "../folder/refresh-needed";
+import { instructionTemplateRevision } from "../folder/render";
+import { personTextWithheldIn } from "../folder/update-profile";
 import { shownAsItself } from "../folder/visible-text";
 import { recordRestartOwed, restartOwedFor } from "../machine/launchpad-entry";
 import { layout } from "./layout";
@@ -229,11 +231,11 @@ export async function refreshFolderWhenBehind(
         ? { command: ["machine", "folder-refresh"] as const }
         : null);
     if (needed === null)
-      return refused === null && resumed === null
-        ? null
-        : resumed !== null
-          ? resumed
-          : Object.freeze({ state: "unchanged" } as const);
+      return resumed !== null
+        ? resumed
+        : refused !== null
+          ? Object.freeze({ state: "unchanged" } as const)
+          : currentFinding(input, operator, bounded);
     let result: ProcessResult | null;
     try {
       result = await bounded(needed.command);
@@ -245,6 +247,35 @@ export async function refreshFolderWhenBehind(
     refused = outcome;
   }
   return refused;
+}
+
+/** A current Folder: null, or the person's text it sets aside (#755) as
+ * `unchanged`, so that an agent which loaded AGENTS.md before another refresh
+ * (Machines, a detached one, a recovery) still learns it. The renderer of the
+ * product revision decides: this process's own when it renders that revision,
+ * otherwise the active version's own refresh, which answers `unchanged` for a
+ * current Folder. Its blocked or failed answer is not this check's to report. */
+async function currentFinding(
+  input: FolderRefreshInput,
+  operator: string | undefined,
+  bounded: ReturnType<typeof boundedRun>,
+): Promise<FolderRefreshOutcome | null> {
+  if (input.product === instructionTemplateRevision)
+    return (await personTextWithheldIn(input.folder))
+      ? Object.freeze({ state: "unchanged", personTextWithheld: true } as const)
+      : null;
+  const command = await refreshCommandFor(input.folder, operator);
+  if (command === null) return null;
+  let result: ProcessResult | null;
+  try {
+    result = await bounded(command);
+  } catch {
+    return null;
+  }
+  const outcome = outcomeOf(result);
+  return outcome.state === "refreshed" || outcome.personTextWithheld === true
+    ? outcome
+    : null;
 }
 
 /** Finish a prepared transaction an earlier, interrupted change of the Folder

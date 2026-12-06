@@ -487,6 +487,59 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+// An agent that loaded AGENTS.md before another refresh (Machines, a detached
+// one, a recovery before the switch) still learns of the set-aside text from
+// its own `lazurio update` (#755).
+test.skipIf(process.platform === "win32")(
+  "a current Folder reports the person's text set aside, as the renderer of its revision decides",
+  async () => {
+    const root = await temporary();
+    const folder = join(root, "Lazurio");
+    await initializeFolder(folder, profile);
+    const commands: Array<readonly string[]> = [];
+    const answering =
+      (answer: Record<string, unknown> | null): ProcessRunner =>
+      async (argv) => {
+        commands.push(argv.slice(1));
+        return answer === null
+          ? "timeout"
+          : { exitCode: 0, stdout: JSON.stringify(answer) };
+      };
+    const refresh = (product: string, run: ProcessRunner) =>
+      refreshFolderWhenBehind({
+        base: join(root, "base"),
+        folder,
+        product,
+        env: {},
+        run,
+        retry: { attempts: 1, delayMs: 0 },
+      });
+    // This version renders the Folder's revision and decides itself.
+    expect(
+      await refresh(instructionTemplateRevision, answering(null)),
+    ).toBeNull();
+    expect(commands).toEqual([]);
+    // A revision this version does not render: the active version's own
+    // refresh, which leaves a current Folder as it is, says.
+    await renderedBy(folder, "base-instructions-999");
+    const newer = "base-instructions-999";
+    expect(
+      await refresh(
+        newer,
+        answering({ kind: "unchanged", personTextWithheld: true }),
+      ),
+    ).toEqual({ state: "unchanged", personTextWithheld: true });
+    expect(await refresh(newer, answering({ kind: "unchanged" }))).toBeNull();
+    // A refresh it could not ask is not a refresh of a current Folder.
+    expect(await refresh(newer, answering(null))).toBeNull();
+    expect(commands).toEqual([
+      unchangedProfile(folder),
+      unchangedProfile(folder),
+      unchangedProfile(folder),
+    ]);
+  },
+);
+
 test.skipIf(process.platform === "win32")(
   "a refresh that fails, hangs or answers something else is named, never thrown",
   async () => {

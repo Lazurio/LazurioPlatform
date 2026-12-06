@@ -37,6 +37,7 @@ import {
   initializeMachineFolder,
   refreshMachineFolder,
 } from "../src/machine/cli";
+import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
 import {
   assignments,
   automationAssignment,
@@ -992,6 +993,19 @@ for (const locale of ["cs", "en"] as const)
           kind: "unchanged",
           personTextWithheld: true,
         });
+        // `lazurio update` on the current Folder reports it too, decided by
+        // this version's own renderer without a child.
+        expect(
+          await refreshFolderWhenBehind({
+            base: join(parent, "base"),
+            folder,
+            product: instructionTemplateRevision,
+            env: {},
+            run: async () => {
+              throw new Error("a current Folder needs no child");
+            },
+          }),
+        ).toEqual({ state: "unchanged", personTextWithheld: true });
         // A new text of the same length is the person's change: refused.
         const longer = await updateOwnInstructions(folder, 2, {
           text: "z".repeat(4096),

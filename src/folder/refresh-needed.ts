@@ -74,38 +74,63 @@ export async function neededRefresh(
         });
       return null;
     }
-    const { profile } = preferences;
     return Object.freeze({
       refresh: Object.freeze({
         folder,
         recorded: manifest.templateRevision,
         product: productRevision,
       }),
-      command: Object.freeze(
-        preferences.machine !== null && operatorFolder === folder
-          ? ["machine", "folder-refresh"]
-          : [
-              "profile-update",
-              "--folder",
-              folder,
-              "--expected-revision",
-              String(preferences.revision),
-              "--access",
-              profile.access,
-              "--purpose",
-              profile.purpose,
-              "--locale",
-              profile.locale,
-              "--detail",
-              profile.detail,
-              "--coordination",
-              profile.coordination,
-            ],
-      ),
+      command: commandOf(folder, preferences, operatorFolder),
     });
   } catch {
     return null;
   }
+}
+
+/** The command that re-renders `folder` with its recorded choices, whatever
+ * revision rendered it; on a current Folder it changes nothing and answers
+ * `unchanged`. Null when the Folder cannot be read. */
+export async function refreshCommandFor(
+  folder: string,
+  operatorFolder: string | undefined,
+): Promise<readonly string[] | null> {
+  try {
+    const preferences = parseFolderPreferences(
+      await readStateJson(join(folder, ".lazurio"), "preferences.json"),
+    );
+    return commandOf(folder, preferences, operatorFolder);
+  } catch {
+    return null;
+  }
+}
+
+function commandOf(
+  folder: string,
+  preferences: ReturnType<typeof parseFolderPreferences>,
+  operatorFolder: string | undefined,
+): readonly string[] {
+  const { profile } = preferences;
+  return Object.freeze(
+    preferences.machine !== null && operatorFolder === folder
+      ? ["machine", "folder-refresh"]
+      : [
+          "profile-update",
+          "--folder",
+          folder,
+          "--expected-revision",
+          String(preferences.revision),
+          "--access",
+          profile.access,
+          "--purpose",
+          profile.purpose,
+          "--locale",
+          profile.locale,
+          "--detail",
+          profile.detail,
+          "--coordination",
+          profile.coordination,
+        ],
+  );
 }
 
 /** Whether a refresh is needed, as `lazurio update status` and `lazurio

@@ -107,12 +107,11 @@ const manyPeers = Array.from({ length: 30 }, (_, index) => ({
   https: [],
 }));
 
-test("with 30 tailnet peers the longest text the shared budget allows renders whole in every split", () => {
-  let checked = 0;
-  for (const composition of withOwnInstructions()) {
-    const machine = composition.machine as { relationships?: unknown } | null;
-    if (machine === null || machine.relationships === undefined) continue;
-    const crowded = {
+const crowdedCompositions = withOwnInstructions().flatMap((composition) => {
+  const machine = composition.machine as { relationships?: unknown } | null;
+  if (machine === null || machine.relationships === undefined) return [];
+  return [
+    {
       ...composition,
       machine: {
         ...machine,
@@ -121,8 +120,26 @@ test("with 30 tailnet peers the longest text the shared budget allows renders wh
           peers: manyPeers,
         },
       },
-    };
-    const locale = composition.profile.locale;
+    },
+  ];
+});
+
+test("compositions with tailnet peers are there to crowd", () => {
+  expect(crowdedCompositions.length).toBeGreaterThan(0);
+});
+
+// Every permitted split: each voice length from one byte to the longest, the
+// own instructions taking the rest of the shared budget up to their own cap.
+// One test per composition, about two seconds each.
+test.each(
+  crowdedCompositions.map((crowded, index) => [
+    `${index} ${crowded.preset} ${crowded.profile.locale}`,
+    crowded,
+  ]),
+)(
+  "with 30 tailnet peers the longest text the shared budget allows renders whole in every split: %s",
+  (_name, crowded) => {
+    const locale = crowded.profile.locale;
     const frame =
       sectionBytes(
         ownInstructionsSection(
@@ -132,15 +149,8 @@ test("with 30 tailnet peers the longest text the shared budget allows renders wh
           "x",
         ),
       ) - 1;
-    // Every split in steps of 64 bytes, and its edges.
     const longest = maxVoiceBytes - frame - 1;
-    const splits = new Set([
-      1,
-      maxVoiceBytes - frame - maxOwnInstructionsBytes,
-      longest,
-    ]);
-    for (let bytes = 64; bytes < longest; bytes += 64) splits.add(bytes);
-    for (const voiceBytes of splits) {
+    for (let voiceBytes = 1; voiceBytes <= longest; voiceBytes++) {
       const voiceText = "v".repeat(voiceBytes);
       const own = "x".repeat(
         Math.max(
@@ -171,8 +181,7 @@ test("with 30 tailnet peers the longest text the shared budget allows renders wh
       expect(result.text).toContain(voiceText);
       if (own !== "") expect(result.text).toContain(own);
       expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
-      checked++;
     }
-  }
-  expect(checked).toBeGreaterThan(0);
-});
+  },
+  30_000,
+);
