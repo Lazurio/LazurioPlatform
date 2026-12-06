@@ -2409,7 +2409,7 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 - **Agents write them on the person's word, or on their own with a notice and an undo** (root
   decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). Every
   line that leaves the text, by an undo or the person's edit, is kept in
-  `undoneOwnInstructions` (at most 64, newest last); `add` refuses such a line as `line-undone`
+  `undoneOwnInstructions` (newest last, never dropped); `add` refuses such a line as `line-undone`
   unless `--on-users-word`, and a line the text holds again leaves the list (#1477). A "zapamatuj si" never edits a generated file
   (F42's addendum of 2026-10-27). When the person says "zapamatuj si", the agent proposes the
   exact line and saves it with `lazurio folder instructions add`, through the same preview and

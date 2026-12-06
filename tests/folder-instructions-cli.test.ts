@@ -363,6 +363,17 @@ test("an undone line is refused on an agent's own add, passes on the user's word
   expect(state.undoneOwnInstructions).toEqual(["Odpovídej stručně."]);
   // A line never removed is added as before.
   expect((await f.json("add", "Piš česky.")).code).toBe(0);
+  // No undone line is forgotten (review of #1496): 65 lines cleared at once
+  // and then edited over still refuse the first of them.
+  const lines = Array.from({ length: 65 }, (_, index) => `Pravidlo ${index}.`);
+  expect((await f.json("set", "--text", lines.join("\n"))).code).toBe(0);
+  expect((await f.json("clear")).code).toBe(0);
+  expect((await f.json("set", "--text", "Jiný text.")).code).toBe(0);
+  expect((await f.json("clear")).code).toBe(0);
+  expect((await f.json("add", "Pravidlo 0.")).result).toMatchObject({
+    kind: "blocked",
+    reason: "line-undone",
+  });
 }, 60_000);
 
 test("on the person's own computer the answers are in the Folder's language and carry no notice", async () => {

@@ -65,8 +65,9 @@ export function parseOwnInstructions(input: unknown): string {
 // does not save the same line again on its own, in another thread or tool
 // too; `lazurio folder instructions add` refuses such a line unless the
 // person asked for it (`--on-users-word`). A line the person writes back
-// leaves the list. Kept newest last, at most `maxUndoneOwnInstructionLines`.
-export const maxUndoneOwnInstructionLines = 64;
+// leaves the list. Kept newest last and never dropped: a bound would forget
+// the oldest lines and let an agent save them again. It grows only by lines
+// of a text that is itself at most 4 KiB, each line once.
 
 /** The non-blank lines of a text, each without its line end. */
 export function ownInstructionLines(text: string): readonly string[] {
@@ -83,22 +84,17 @@ export function nextUndoneOwnInstructionLines(
   const kept = new Set(ownInstructionLines(next));
   const left = ownInstructionLines(current).filter((line) => !kept.has(line));
   const all = [...undone.filter((line) => !left.includes(line)), ...left];
-  return Object.freeze(
-    [...new Set(all)]
-      .filter((line) => !kept.has(line))
-      .slice(-maxUndoneOwnInstructionLines),
-  );
+  return Object.freeze([...new Set(all)].filter((line) => !kept.has(line)));
 }
 
 /** The recorded undone lines: plain single lines of the own instructions'
- * form, unique, at most `maxUndoneOwnInstructionLines`, never empty. */
+ * form, unique, never empty. */
 export function parseUndoneOwnInstructionLines(
   input: unknown,
 ): readonly string[] {
   if (
     !Array.isArray(input) ||
     input.length === 0 ||
-    input.length > maxUndoneOwnInstructionLines ||
     new Set(input).size !== input.length ||
     input.some(
       (line) =>
