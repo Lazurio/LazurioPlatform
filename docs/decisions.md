@@ -25861,6 +25861,18 @@ new Module gets name the socket beside host and port. Nothing else changes.
 `defaultScaffoldVersions.moduleKit` `0.9.0`. `2027.04` is taken, so this
 release is `2027.05`. The table of `2027.04` stays in
 [stack-profiles.md](stack-profiles.md#202704).
+
+**Addendum: release 2027.06 (2026-12-06; asked for by the coordinating agent OSOBNÍ MODULY so that a Module's app offers the view preview of Matěj's decision of 2026-12-06, „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“, and so that the templates Mission Control and Deals adopt module-kit 0.10.0 on a profile that says so; confirmed by the Operator on 2026-12-06 at about 15:38Z: „Potvrzuji vydání profilů 2027.06 (module-kit 0.10.0).“).**
+The common base pins `@lazurio/module-kit` v0.10.0 instead of v0.9.0
+(Lazurio/module-kit#18). v0.10.0 only adds: with the cookie `lazurio-view=user`,
+outside production, a person with the whole Environment is answered as an
+Application User with `preview: "user"`, `dataWriter` decides by the real
+entry, and `get_app_context` says `preview_supported`; without the cookie and
+in production nothing changes. No template changes besides its pin.
+`lazurio module create` follows: `stackProfilesRelease` `2027.06` and
+`defaultScaffoldVersions.moduleKit` `0.10.0`. `2027.05` is taken, so this
+release is `2027.06`. The table of `2027.05` stays in
+[stack-profiles.md](stack-profiles.md#202705).
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).
