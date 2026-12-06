@@ -1481,6 +1481,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         locale,
         state.documentMissing(),
       ),
+      locale,
     );
   }
 
