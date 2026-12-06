@@ -26,20 +26,17 @@ const pageIo: FrameIo = {
     if (!value.includes("Max-Age=0")) rest.push(`${name}=${cookie}`);
     io.jar = rest.join("; ");
   },
-  reloadWith: (next) => {
+  // The load goes ahead at once here; the leave test checks a declined one.
+  reloadWith: (next, unconfirmed = false) => {
     pageIo.setCookie(next);
+    // Kept for the tab as the page's own is, so a test's next load reads it.
+    if (unconfirmed) sessionStorage.setItem("unconfirmed", "1");
     io.reloads++;
   },
-  reloadPending: () => false,
-  // Kept for the tab as the page's own is, so a test's next load reads it.
-  noteUnconfirmed: () => sessionStorage.setItem("unconfirmed", "1"),
   unconfirmed: () => {
     const noted = sessionStorage.getItem("unconfirmed") === "1";
     sessionStorage.removeItem("unconfirmed");
     return noted;
-  },
-  reload: () => {
-    io.reloads++;
   },
   appContext: async () => {
     io.asked++;

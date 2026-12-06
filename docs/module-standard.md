@@ -710,7 +710,10 @@ production Application enforces.
   Application User view loads the page again, so the App's own guard of unsaved
   work ("leave the page?") applies; the overlay asks nothing itself, and a
   person who stays keeps the view and the label as they were, also when they
-  leave later another way.
+  leave later another way. The overlay sets the view for that one load through
+  the Navigation API and takes it back when the load is declined; a browser
+  without that API changes the view only when the App does not ask, and
+  otherwise loads the page as it was.
 - **Within reach of every person.** A closed menu takes no focus and is not
   read out. While the card covers the page, the App under it takes no focus and
   no input (`inert`), the card's button has the focus, and the label's way back
