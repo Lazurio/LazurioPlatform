@@ -688,16 +688,17 @@ its source and its data, and the preview proves nothing about the roles a
 production Application enforces.
 
 - **Application User** sets the cookie `lazurio-view=user` on the App's own
-  origin and loads the page again. With `@lazurio/module-kit` 0.10.0 and later,
+  origin, by the way below. With `@lazurio/module-kit` 0.10.0 and later,
   `appAccess` then answers `entry: "app"`, `appRole: "user"`, the same person
   and `preview: "user"`, and `dataWriter` still decides by the real entry, the
   whole Environment. The App therefore shows what an Application User of a
   production Application that writes may do. The overlay asks
   `get_app_context` first (`preview_supported`) and offers this only to an App
   that reads the cookie, with "Tato aplikace to zatím neumí." otherwise, or
-  when it does not answer within 3 s. When the App does not confirm a preview,
-  the page goes back to the person's own view by a load, and its menu says
-  why, so the label never claims a view the App does not show.
+  when it does not answer within 3 s. The label shows the Application User
+  only once the App confirms it for the page; when it does not, the label
+  claims nothing, the page goes back to the person's own view the same way,
+  and its menu says why.
 - **Application User only in STAGING.** DEV runs on loopback as the
   Environment's local entry, which names no person, so the module kit cannot
   answer it as an Application User; in DEV the label offers it greyed with
@@ -706,14 +707,24 @@ production Application enforces.
   gateway's words. A person without a role never reaches the App, so the App
   takes no part and every App has this view. The preview shows how the refusal
   looks; the refusal itself is the gateway's, and only the gateway decides it.
-- **The page loads the browser's ordinary way.** Choosing or leaving the
-  Application User view loads the page again, so the App's own guard of unsaved
-  work ("leave the page?") applies; the overlay asks nothing itself, and a
-  person who stays keeps the view and the label as they were, also when they
-  leave later another way. The overlay sets the view for that one load through
-  the Navigation API and takes it back when the load is declined; a browser
-  without that API changes the view only when the App does not ask, and
-  otherwise loads the page as it was.
+- **Nothing is written before the page that shows it.** A choice that changes
+  the App's role (to or from the Application User) is an ordinary navigation
+  to the same address with `?lazurio-view=<view>` beside its other
+  parameters, in place of the current history entry, so the App's own guard of
+  unsaved work ("leave the page?") applies, the overlay asks nothing itself,
+  and a person who stays changes nothing, now or later. The page that comes
+  writes the cookie, removes the parameter from its address and history, and
+  loads once more, so the App is drawn for the view; it loads again at most
+  once, and where the browser keeps no cookie it does not, and the person's
+  own view stays. Between the person's own view and No access the App's role
+  does not change, so the cookie changes in place. A link that carries the
+  parameter only sets that view in this browser, and the label shows it at
+  once.
+- **The view holds for the whole App in this browser**, in every tab of it,
+  because the cookie is the App's. A tab that comes back into view (shown
+  again, or from the back-forward cache) with another view loads again, the
+  same ordinary way; until it does, its label says what that tab shows, not
+  what the cookie asks for.
 - **Within reach of every person.** A closed menu takes no focus and is not
   read out. While the card covers the page, the App under it takes no focus and
   no input (`inert`), the card's button has the focus, and the label's way back

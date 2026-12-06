@@ -6,8 +6,9 @@
 // without access, for a moment. It is a view, never access control: the
 // person keeps the whole Environment, its source and its data.
 //
-// - "user": the overlay sets the cookie `lazurio-view=user` on the app's own
-//   origin and the page loads again; `appAccess` of `@lazurio/module-kit`
+// - "user": the overlay goes to the same address with `?lazurio-view=user`;
+//   the page that comes sets the cookie `lazurio-view=user` on the app's own
+//   origin and loads once more; `appAccess` of `@lazurio/module-kit`
 //   0.10.0 and later then answers as for an Application User with
 //   `preview: "user"`, and `dataWriter` still decides by the real entry.
 //   The overlay offers it only when the app says it reads the cookie
@@ -38,6 +39,21 @@ export function viewOf(cookies: string): ViewPreview {
     .map((pair) => pair.slice(VIEW_COOKIE.length + 1));
   if (values.length !== 1) return "admin";
   return values[0] === "user" || values[0] === "none" ? values[0] : "admin";
+}
+
+/** The address parameter that carries a chosen view to the page that is to
+ * show it (`?lazurio-view=user`): nothing is written before that page loads,
+ * which then writes the cookie and removes the parameter. */
+export const VIEW_PARAM = "lazurio-view";
+/** Beside it, `?lazurio-view-unconfirmed=1`: the page went back from a view
+ * the app did not confirm, and its menu says so. */
+export const UNCONFIRMED_PARAM = "lazurio-view-unconfirmed";
+
+/** Whether going from one view to another changes the role the app answers
+ * with: the Application User is one role, the person's own view and "no
+ * access" (a card over the page) the other. */
+export function changesRole(from: ViewPreview, to: ViewPreview): boolean {
+  return (from === "user") !== (to === "user");
 }
 
 /** The `document.cookie` assignment that keeps `view`: a session cookie of
