@@ -2533,7 +2533,7 @@ const en = {
   sshPromptCopy: "Copy prompt",
   sshKitTitle: "A folder for the agent on your computer",
   sshKitText:
-    "Download it, open it in ChatGPT Desktop as a project and write: “Set up Lazurio for me following ZACNETE.md”. The agent then goes through the prompt above by itself and works in this Environment from your computer.",
+    "Download and unzip the folder. In ChatGPT Desktop open a new chat and write: “Set up Lazurio for me following ZACNETE.md in the folder <where you unzipped it>”. The agent prepares a local project, goes through the prompt above by itself and tells you which folder to add as the project.",
   sshKitDownload: "Download folder (ZIP)",
   sshKitDownloading: "Downloading the folder…",
   sshKitFailed: "The folder could not be downloaded. Try it again.",
@@ -4992,7 +4992,7 @@ const cs: Record<MessageKey, string> = {
   sshPromptCopy: "Zkopírovat prompt",
   sshKitTitle: "Složka pro agenta na vašem počítači",
   sshKitText:
-    "Stáhněte ji, otevřete v ChatGPT Desktopu jako projekt a napište: „Nastav mi Lazurio podle ZACNETE.md“. Agent pak sám projde prompt výše a z vašeho počítače bude pracovat v tomto Prostředí.",
+    "Stáhněte a rozbalte složku. V ChatGPT Desktopu otevřete nový chat a napište: „Nastav mi Lazurio podle ZACNETE.md ve složce <kam jste ji rozbalili>“. Agent připraví místní projekt, sám projde prompt výše a řekne vám, kterou složku přidat jako projekt.",
   sshKitDownload: "Stáhnout složku (ZIP)",
   sshKitDownloading: "Stahuji složku…",
   sshKitFailed: "Složku se nepodařilo stáhnout. Zkuste to znovu.",
