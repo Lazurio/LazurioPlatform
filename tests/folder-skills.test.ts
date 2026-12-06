@@ -379,9 +379,18 @@ test("the skill new-module explains a module in the shared words on every preset
       expect(text.includes("`docs/adoption.md`")).toBe(
         organizations || personal,
       );
-      if (personal && !organizations)
-        for (const id of Object.keys(personalAdoptionSince))
-          expect([id, text.includes(`\`${id}\``)]).toEqual([id, true]);
+      // Every preset with a personal space names the templates it takes, the
+      // one with Organizations beside it (`local`) too, and none says that
+      // templates do not go there (root decision 0261).
+      for (const id of Object.keys(personalAdoptionSince))
+        expect([id, text.includes(`\`${id}\``)]).toEqual([id, personal]);
+      expect(
+        text.includes(
+          cs
+            ? "Do osobního prostoru šablony zatím nejdou"
+            : "Templates do not go into a personal space yet",
+        ),
+      ).toBe(false);
       expect(text).toContain(messages(locale).marketAppTemplates);
       // Who gets the module and the way of a person without the role, only
       // where the preset holds Organizations.
