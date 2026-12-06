@@ -1,0 +1,94 @@
+name: Jump
+
+# One proof before the lanes of Environments on old releases take the pin of
+# v0.1.37: a disposable runner per starting release installs that release as a
+# hosted Environment has it (its supervised Launchpad, its Folder adopted from
+# a handover in /etc/lazurio) and jumps it straight to v0.1.37 with the
+# command Machines runs, `<staged>/lazurio install --base <base> --json`, then
+# `machine folder-init`, `folder-refresh`, `inspect` and `recover`
+# (scripts/qualify/jump.ts). It runs on pushes of its own branch only and
+# publishes nothing; every job prints one `JUMP-RESULT` line.
+on:
+  push:
+    branches: [lazurio/jump-0.1.37]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUN_VERSION: 1.4.2
+  TO: v0.1.37
+
+jobs:
+  jump:
+    name: ${{ matrix.from }} to v0.1.37
+    if: github.repository == 'Lazurio/LazurioPlatform'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every final release from v0.1.8 (the first with the operator's command
+        # entry) to v0.1.36: an Environment may have updated itself to any.
+        from: [v0.1.8, v0.1.9, v0.1.10, v0.1.11, v0.1.12, v0.1.13, v0.1.14, v0.1.15, v0.1.16, v0.1.17, v0.1.19, v0.1.20, v0.1.21, v0.1.22, v0.1.23, v0.1.24, v0.1.26, v0.1.27, v0.1.29, v0.1.30, v0.1.31, v0.1.32, v0.1.33, v0.1.34, v0.1.36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ matrix.from }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      # The operator account of a hosted Environment: an OS user of its own
+      # with home /home/<account> (the handover requires it), its systemd user
+      # manager kept alive by linger, the handover naming it in /etc/lazurio,
+      # and a readable copy of this checkout and of bun. The runner's own
+      # account runs nothing of the product. The last step undoes it.
+      - name: A hosted operator account (exception)
+        run: |
+          account=lazurio-jump
+          sudo useradd --create-home --shell /bin/bash "$account"
+          sudo usermod -p '*' "$account"
+          uid=$(id -u "$account")
+          sudo loginctl enable-linger "$account"
+          for _ in $(seq 1 60); do sudo test -S "/run/user/$uid/bus" && break; sleep 0.5; done
+          sudo install -d -m 755 /etc/lazurio
+          jq --arg u "$account" \
+            '.operator = {os_user: $u, home: "/home/\($u)", lazurio_root: "/home/\($u)/Lazurio"}' \
+            tests/fixtures/machine-context.json | sudo tee /etc/lazurio/lazurio.machine.json >/dev/null
+          sudo chmod 644 /etc/lazurio/lazurio.machine.json
+          sudo cp -a "$GITHUB_WORKSPACE" /opt/jump-src
+          sudo chmod -R a+rX /opt/jump-src
+          sudo install -m 755 "$(command -v bun)" /usr/local/bin/bun
+          {
+            echo "ACCOUNT=$account"
+            echo "ACCOUNT_UID=$uid"
+          } >> "$GITHUB_ENV"
+      - name: Jump
+        run: |
+          sudo -u "$ACCOUNT" env -i HOME="/home/$ACCOUNT" USER="$ACCOUNT" LOGNAME="$ACCOUNT" \
+            PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$ACCOUNT_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$ACCOUNT_UID/bus" \
+            GH_TOKEN="$GH_TOKEN" LAZURIO_QUALIFY_DISPOSABLE=1 \
+            bash -c 'cd /opt/jump-src && bun run scripts/qualify/jump.ts "$0" "$1"' "$FROM" "$TO" 2>&1 |
+            tee "$RUNNER_TEMP/jump-$FROM.log"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: jump-${{ matrix.from }}
+          path: ${{ runner.temp }}/jump-${{ matrix.from }}.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Undo the system-level exceptions
+        if: always()
+        run: |
+          sudo loginctl disable-linger lazurio-jump || true
+          sudo rm -rf /etc/lazurio/lazurio.machine.json /opt/jump-src
+          sudo userdel --force --remove lazurio-jump || true
