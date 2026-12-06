@@ -27,7 +27,10 @@ jobs:
   # deploys it (docs/module-readiness.md, "The check run lazurio-readiness" in
   # Lazurio/LazurioPlatform). On main it passes only for ready-for-live; on a
   # pull request it fails only for not-ready. It never ends skipped: the host
-  # wants every check run of the commit green.
+  # wants it success where it is required.
+  # A Module that already deploys on merge or by a release branch takes this
+  # job only once it is ready-for-live: a failure here on main stops its
+  # deployments, required or not.
   lazurio-readiness:
     name: lazurio-readiness
     runs-on: ubuntu-latest

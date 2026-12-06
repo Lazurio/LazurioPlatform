@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -25,7 +31,12 @@ type Workflow = {
 
 function workflow(stack: ModuleStack, data = false): Workflow | null {
   const plan = planModuleScaffold({
-    owner: { kind: "organization", slug: "Acme", githubOrg: "AcmeHQ", teams: [] },
+    owner: {
+      kind: "organization",
+      slug: "Acme",
+      githubOrg: "AcmeHQ",
+      teams: [],
+    },
     slug: "portal",
     stack,
     data,
@@ -55,9 +66,9 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
   });
 
   test("it runs only the pinned release, checked against its SHA-256", () => {
-    const download = workflow("vite-react")?.jobs["lazurio-readiness"]?.steps.find(
-      (step) => step.run?.includes("curl"),
-    )?.run;
+    const download = workflow("vite-react")?.jobs[
+      "lazurio-readiness"
+    ]?.steps.find((step) => step.run?.includes("curl"))?.run;
     expect(download).toContain(
       `https://github.com/Lazurio/LazurioPlatform/releases/download/v${scaffoldReadinessLazurio.version}/lazurio-linux-x64`,
     );
@@ -77,24 +88,34 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
         );
     const jobOf = (template: string) => {
       const text = readFileSync(join(import.meta.dir, "..", template), "utf8");
-      return pin(text.slice(text.indexOf("  # The check run the application host")));
+      return pin(
+        text.slice(text.indexOf("  # The check run the application host")),
+      );
     };
-    const bun = jobOf("src/modules/templates/_bun/dot-github/workflows/check.yml.tmpl");
+    const bun = jobOf(
+      "src/modules/templates/_bun/dot-github/workflows/check.yml.tmpl",
+    );
     expect(bun).toContain("  lazurio-readiness:\n");
     expect(
-      jobOf("src/modules/templates/python-uv/dot-github/workflows/check.yml.tmpl"),
+      jobOf(
+        "src/modules/templates/python-uv/dot-github/workflows/check.yml.tmpl",
+      ),
     ).toBe(bun);
     const docs = readFileSync(
       join(import.meta.dir, "..", "docs/module-readiness.md"),
       "utf8",
     );
-    const section = docs.slice(docs.indexOf("## The check run `lazurio-readiness`"));
+    const section = docs.slice(
+      docs.indexOf("## The check run `lazurio-readiness`"),
+    );
     const block = section.slice(
       section.indexOf("```yaml\n") + "```yaml\n".length,
       section.indexOf("```\n\n"),
     );
     expect(block).toBe(bun);
-    expect(section).toContain(`Lazurio ${scaffoldReadinessLazurio.version} here`);
+    expect(section).toContain(
+      `Lazurio ${scaffoldReadinessLazurio.version} here`,
+    );
   });
 
   test("it runs on pushes to main and on pull requests", () => {
@@ -131,7 +152,11 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
         },
         encoding: "utf8",
       });
-      return { code: result.status, out: result.stdout, summary: readFileSync(summary, "utf8") };
+      return {
+        code: result.status,
+        out: result.stdout,
+        summary: readFileSync(summary, "utf8"),
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

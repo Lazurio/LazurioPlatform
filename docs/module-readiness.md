@@ -182,8 +182,8 @@ is used to show it to people.
 ## The check run `lazurio-readiness`
 
 The application host deploys a derived Application only from a commit of
-`main` that carries a check run named `lazurio-readiness` and on which every
-check run succeeded (HumanAndMachine-ai/Machines, `APPS_READINESS_CHECK` and
+`main` that carries a successful check run named `lazurio-readiness` and on
+which no other check run failed (HumanAndMachine-ai/Machines, `APPS_READINESS_CHECK` and
 "The derived list" in `docs/production-applications.md`). The Module's own CI
 produces it: a job of exactly that name in `.github/workflows/check.yml`,
 beside the job that runs the Module's tests. The job name is the check run's
@@ -210,15 +210,15 @@ On a pull request a Module that can run but is not yet ready for live use
 that leaves the Application unable to run (`not-ready`, a broken manifest
 among them) fails before the merge. On `main` it fails until the Module is
 `ready-for-live`, and the host does not deploy that commit. It never
-ends `skipped`, because the host counts every check run of the commit and wants
-each one to succeed. The agreement of HumanAndMachine-ai/Machines#1550 asked for
+ends `skipped`: where the host requires it (every derived Application), only
+`success` lets the commit through. The agreement of HumanAndMachine-ai/Machines#1550 asked for
 `neutral` with `no-application`; a job of GitHub Actions cannot end `neutral`,
 and a Module without an Application has no derived Application to hold back.
 
 **What it proves:** that the commit's committed tree passes the static check of
 the pinned release: everything this page lists for its generation. Since the
-host also wants every other check run of the commit green, the Module's tests
-pass on it too.
+host holds back a commit on which any other check run failed, the Module's
+tests pass on it too.
 
 **What it does not prove:**
 - that the contract tests test what they should (it finds only that they use
@@ -235,21 +235,34 @@ pin of the Platform that created it, and moving the pin to a release with
 other readiness rules is a change of the Module of its own, like a new stack
 profile release. The version and the SHA-256 move together.
 
-**An existing Module** takes the job in a pull request of its own, before it
-becomes an Application. The host wants every check run of the commit green,
-also for an Application with its own `required_checks`, so a Module already
-deployed on merge takes the job only once `lazurio module readiness` says
-`ready-for-live`; otherwise its next deployment waits. Add this job to its
-`.github/workflows/check.yml` (the pin is Lazurio 0.1.37 here; take the
-current one from `scaffoldReadinessLazurio`), then check that the check run
-appears on the pull request and, after the merge, green on `main`.
+**An existing Module** takes the job in a pull request of its own, in this
+order:
+
+1. Run `lazurio module readiness <absolute module directory>` on its `main`.
+2. **If the Module already deploys on merge or by a release branch** (an
+   Application declared by hand with its own `required_checks`), take the job
+   only once that says `ready-for-live`. The host's trigger deploys a commit
+   only when every check run on it that is not required completed with
+   `success`, `neutral` or `skipped` (HumanAndMachine-ai/Machines,
+   `docs/production-applications.md`, On-merge applications, step 4), so a
+   red `lazurio-readiness` on `main` stops the Module's deployments even
+   though its declaration does not name it. Taking it earlier is a deliberate
+   stop of its releases until the findings are fixed.
+3. A Module that is not deployed yet may take it at any time.
+4. Add this job to its `.github/workflows/check.yml`
+   (the pin is Lazurio 0.1.37 here; take the current one from
+   `scaffoldReadinessLazurio`), then check that the check run appears on the
+   pull request and, after the merge, green on `main`.
 
 ```yaml
   # The check run the application host requires on a commit of main before it
   # deploys it (docs/module-readiness.md, "The check run lazurio-readiness" in
   # Lazurio/LazurioPlatform). On main it passes only for ready-for-live; on a
   # pull request it fails only for not-ready. It never ends skipped: the host
-  # wants every check run of the commit green.
+  # wants it success where it is required.
+  # A Module that already deploys on merge or by a release branch takes this
+  # job only once it is ready-for-live: a failure here on main stops its
+  # deployments, required or not.
   lazurio-readiness:
     name: lazurio-readiness
     runs-on: ubuntu-latest
