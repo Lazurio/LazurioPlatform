@@ -147,12 +147,7 @@
 // origin, which a browser automation stands in for (the JSON line's
 // `buddy`). His Hermes gateway is then the tests' stand-in
 // (tests/fixtures/fake-hermes-gateway.ts), signed in, with a persona to
-// confirm, so Nastavení → Buddy and his step read live; Telegram's word on a
-// bot's token is a stand-in naming the bot `jana_buddy_bot`, and nothing
-// reaches Telegram. His gateway taking Telegram in is creating the file
-// `telegramStarted` of the JSON line, the person's Start in the bot creating
-// `telegramMessage`, and a Hermes that never had Telegram `telegramReset`
-// (decision F66). With `shared-apps` anywhere after the mode, a hosted
+// confirm, so Nastavení → Buddy and his step read live. With `shared-apps` anywhere after the mode, a hosted
 // preview's work Environment is assigned to its person, `example` (root
 // decision 0216), and the proxy stands in for the gateway's relay of the
 // person's Lazurio account (`/.lazurio/account/environments`, F37): a
@@ -722,12 +717,10 @@ if (withBuddy && !withBuddyGen4) {
   // (Lazurio/hermes-agent#19).
   buddyHermes = await fakeHermesGateway({
     signedIn: true,
-    pairingMessage: true,
   });
   await symlink(buddyHermes.home, join(home, ".hermes"));
   // A user manager with no unit of his gateway, ahead of the process's own
-  // PATH: a Telegram change then owes no restart, so the stand-in's
-  // `telegramStarted` decides the state. His T3 Code's unit is active while
+  // PATH. His T3 Code's unit is active while
   // the home holds `buddyT3Running` (F60's addendum of 2026-11-09: his
   // bubble shows only then). Every other systemctl call fails, as on a
   // computer without systemd.
@@ -748,34 +741,6 @@ if (withBuddy && !withBuddyGen4) {
     },
     null,
   );
-  const hermes = buddyHermes;
-  const started = join(home, "telegramStarted");
-  const message = join(home, "telegramMessage");
-  const reset = join(home, "telegramReset");
-  setInterval(async () => {
-    if (await Bun.file(reset).exists()) {
-      await rm(reset, { force: true });
-      Object.assign(hermes.state.telegram, {
-        token: null,
-        enabled: null,
-        allowed: "",
-        home: null,
-        runtime: null,
-        errorCode: null,
-        pending: [],
-        approved: [],
-        config: {},
-      });
-    }
-    if (await Bun.file(started).exists()) {
-      await rm(started, { force: true });
-      hermes.state.telegram.runtime = "connected";
-    }
-    if (await Bun.file(message).exists()) {
-      await rm(message, { force: true });
-      hermes.telegramMessage("4242424242", "jana_novakova");
-    }
-  }, 300);
 }
 // With `personal-tabs`, the system's git reads the Personalspace's checkout.
 const systemGit = Bun.which("git");
@@ -1533,9 +1498,6 @@ const app = await startLaunchpad(
                 unixSocketTransport(agentEntryRelay.socket),
               ownerKey: async () => null,
             }),
-        // Telegram's word on a bot's token (decision F66): a stand-in, so
-        // nothing reaches Telegram.
-        telegramBot: async () => ({ kind: "bot", username: "jana_buddy_bot" }),
         // A hosted preview's gateway names a fictional person with a Lazurio
         // username, as Lazurio Auth's answer does, so Apps → Trezor
         // offers her own address (F53's addendum of 2026-10-16).
@@ -1842,14 +1804,5 @@ console.log(
     ...(ghFake === null ? {} : { ghApprove: join(home, "approve") }),
     // The person's entering of ChatGPT's code on OpenAI's page: create it.
     ...(codexSignedOut ? { codexApprove: join(home, "codex.approve") } : {}),
-    // Buddy's gateway taking Telegram in, and the person's Start: create
-    // them.
-    ...(buddyHermes === null
-      ? {}
-      : {
-          telegramStarted: join(home, "telegramStarted"),
-          telegramMessage: join(home, "telegramMessage"),
-          telegramReset: join(home, "telegramReset"),
-        }),
   }),
 );
