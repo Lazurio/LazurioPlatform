@@ -431,3 +431,109 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+// What wacli 0.27.0 prints when WhatsApp refuses its session (#1457), in the
+// kinds and order observed: `logged_out`, `stopping` with `reason:
+// logged_out`, "Authenticated." on stdout and exit 0. The status check then
+// answers not signed in (wacli wrote SESSION_REVOKED). No value is real.
+const loggedOutEnd = [
+  `echo '{"event":"logged_out","data":{"on_connect":true,"reason":"401: logged out from another device","reason_code":401,"recovery":"stand-in"},"ts":3}' >&2`,
+  `echo '{"event":"warning","data":{"code":"refresh_contacts_failed","error":"invalid use of deleted device","message":"stand-in"},"ts":4}' >&2`,
+  `echo '{"event":"stopping","data":{"messages_synced":0,"reason":"logged_out"},"ts":5}' >&2`,
+  `echo "Authenticated. Messages stored: 0"`,
+  "exit 0",
+];
+
+test.skipIf(!posix)(
+  "wacli with a session WhatsApp no longer accepts: the logged_out run is followed by a fresh one whose QR code reaches the dialog",
+  async () => {
+    // The first run meets the old session and ends as wacli does (it deletes
+    // the device on the way out); the next one shows a QR code.
+    const opened = await launchpad(
+      [
+        `n=$(cat "$HOME/wacli.runs" 2>/dev/null || echo 0); echo $((n + 1)) > "$HOME/wacli.runs"`,
+        `if [ "$n" = 0 ]; then`,
+        ...loggedOutEnd,
+        "fi",
+        `echo '${qrEvent}' >&2`,
+        "exec sleep 300",
+      ].join("\n"),
+      { firstChallengeMs: 10_000, challengeMs: 60_000, connectedMs: 500 },
+      notSignedIn,
+    );
+    try {
+      const started = await opened.post("/api/tools/login/start", {
+        tool: "wacli",
+      });
+      // Not the generic not-confirmed of #1457: the dialog shows a code.
+      expect(started).toMatchObject({
+        kind: "pending",
+        tool: "wacli",
+        challenge: { kind: "qr", payload, sequence: 1 },
+      });
+      expect(started.qrSvg as string).toStartWith("<svg ");
+      expect(
+        (await readFile(join(opened.home, "wacli.runs"), "utf8")).trim(),
+      ).toBe("2");
+      const pid = await opened.pid();
+      expect(
+        await opened.post("/api/tools/login/cancel", {
+          tool: "wacli",
+          session: started.session as string,
+        }),
+      ).toEqual({ kind: "cancelled", tool: "wacli" });
+      expect(await gone(pid)).toBe(true);
+      journaled(opened.journal, { outcome: "cancelled" });
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "wacli whose pairing WhatsApp ends right after the QR code ends as revoked, without another run",
+  async () => {
+    const opened = await launchpad(
+      [
+        `n=$(cat "$HOME/wacli.runs" 2>/dev/null || echo 0); echo $((n + 1)) > "$HOME/wacli.runs"`,
+        `echo '${qrEvent}' >&2`,
+        "sleep 0.5",
+        ...loggedOutEnd,
+      ].join("\n"),
+      { firstChallengeMs: 10_000, challengeMs: 60_000 },
+      notSignedIn,
+    );
+    try {
+      const began = Date.now();
+      const started = await opened.post("/api/tools/login/start", {
+        tool: "wacli",
+      });
+      expect(started).toMatchObject({
+        kind: "pending",
+        challenge: { kind: "qr", payload, sequence: 1 },
+      });
+      const session = started.session as string;
+      let polled: Json = started;
+      while (polled.kind === "pending" && Date.now() - began < 5_000) {
+        await Bun.sleep(50);
+        polled = await opened.post("/api/tools/login/poll", {
+          tool: "wacli",
+          session,
+        });
+      }
+      expect(polled).toEqual({
+        kind: "failed",
+        tool: "wacli",
+        reason: "revoked",
+      });
+      expect(
+        (await readFile(join(opened.home, "wacli.runs"), "utf8")).trim(),
+      ).toBe("1");
+      journaled(opened.journal, { outcome: "failed", reason: "revoked" });
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);
