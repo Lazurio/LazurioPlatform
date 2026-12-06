@@ -158,7 +158,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
     ["ready-for-trial", "push", 1],
     ["ready-for-trial", "pull_request", 0],
     ["not-ready", "push", 1],
-    ["not-ready", "pull_request", 0],
+    ["not-ready", "pull_request", 1],
   ];
   for (const [verdict, event, code] of cases)
     test(`${verdict} on ${event} ends ${code === 0 ? "success" : "failure"}`, () => {

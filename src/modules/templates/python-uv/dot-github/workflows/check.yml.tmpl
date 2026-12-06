@@ -26,8 +26,8 @@ jobs:
   # The check run the application host requires on a commit of main before it
   # deploys it (docs/module-readiness.md, "The check run lazurio-readiness" in
   # Lazurio/LazurioPlatform). On main it passes only for ready-for-live; on a
-  # pull request it only reports. It never ends skipped: the host wants every
-  # check run of the commit green.
+  # pull request it fails only for not-ready. It never ends skipped: the host
+  # wants every check run of the commit green.
   lazurio-readiness:
     name: lazurio-readiness
     runs-on: ubuntu-latest
@@ -52,12 +52,16 @@ jobs:
           case "$verdict" in
             ready-for-live) ;;
             no-application) echo "No Application: nothing for the application host to deploy." ;;
-            ready-for-trial | not-ready)
+            not-ready)
+              echo "::error::lazurio module readiness: not-ready. The Application cannot run from this commit."
+              exit 1
+              ;;
+            ready-for-trial)
               if [ "$GITHUB_EVENT_NAME" = push ]; then
-                echo "::error::lazurio module readiness: $verdict. The application host deploys a commit of main only when ready-for-live."
+                echo "::error::lazurio module readiness: ready-for-trial. The application host deploys a commit of main only when ready-for-live."
                 exit 1
               fi
-              echo "::warning::lazurio module readiness: $verdict. After the merge this check fails on main until the Module is ready-for-live."
+              echo "::warning::lazurio module readiness: ready-for-trial. After the merge this check fails on main until the Module is ready-for-live."
               ;;
             *)
               echo "::error::lazurio module readiness gave no verdict (exit $code)."

@@ -201,12 +201,15 @@ verdict, not by the exit code, which is non-zero only for `not-ready`:
 | --- | --- | --- |
 | `ready-for-live` | success | success |
 | `no-application` | success: there is nothing to deploy | success |
-| `ready-for-trial`, `not-ready` | failure | success with a warning |
+| `ready-for-trial` | failure | success with a warning |
+| `not-ready` | failure | failure |
 | none (the command failed) | failure | failure |
 
-On a pull request it only reports, so a Module that is not yet ready for live
-use can still merge with its other checks green; on `main` it fails until the
-Module is `ready-for-live`, and the host does not deploy that commit. It never
+On a pull request a Module that can run but is not yet ready for live use
+(`ready-for-trial`) still merges with its other checks green, and a change
+that leaves the Application unable to run (`not-ready`, a broken manifest
+among them) fails before the merge. On `main` it fails until the Module is
+`ready-for-live`, and the host does not deploy that commit. It never
 ends `skipped`, because the host counts every check run of the commit and wants
 each one to succeed. The agreement of HumanAndMachine-ai/Machines#1550 asked for
 `neutral` with `no-application`; a job of GitHub Actions cannot end `neutral`,
@@ -233,17 +236,20 @@ other readiness rules is a change of the Module of its own, like a new stack
 profile release. The version and the SHA-256 move together.
 
 **An existing Module** takes the job in a pull request of its own, before it
-becomes an Application: add this job to its `.github/workflows/check.yml`
-(the pin is Lazurio 0.1.37 here; take the current one from
-`scaffoldReadinessLazurio`), then check that the check run appears on the
-pull request and, after the merge, green on `main`.
+becomes an Application. The host wants every check run of the commit green,
+also for an Application with its own `required_checks`, so a Module already
+deployed on merge takes the job only once `lazurio module readiness` says
+`ready-for-live`; otherwise its next deployment waits. Add this job to its
+`.github/workflows/check.yml` (the pin is Lazurio 0.1.37 here; take the
+current one from `scaffoldReadinessLazurio`), then check that the check run
+appears on the pull request and, after the merge, green on `main`.
 
 ```yaml
   # The check run the application host requires on a commit of main before it
   # deploys it (docs/module-readiness.md, "The check run lazurio-readiness" in
   # Lazurio/LazurioPlatform). On main it passes only for ready-for-live; on a
-  # pull request it only reports. It never ends skipped: the host wants every
-  # check run of the commit green.
+  # pull request it fails only for not-ready. It never ends skipped: the host
+  # wants every check run of the commit green.
   lazurio-readiness:
     name: lazurio-readiness
     runs-on: ubuntu-latest
@@ -268,12 +274,16 @@ pull request and, after the merge, green on `main`.
           case "$verdict" in
             ready-for-live) ;;
             no-application) echo "No Application: nothing for the application host to deploy." ;;
-            ready-for-trial | not-ready)
+            not-ready)
+              echo "::error::lazurio module readiness: not-ready. The Application cannot run from this commit."
+              exit 1
+              ;;
+            ready-for-trial)
               if [ "$GITHUB_EVENT_NAME" = push ]; then
-                echo "::error::lazurio module readiness: $verdict. The application host deploys a commit of main only when ready-for-live."
+                echo "::error::lazurio module readiness: ready-for-trial. The application host deploys a commit of main only when ready-for-live."
                 exit 1
               fi
-              echo "::warning::lazurio module readiness: $verdict. After the merge this check fails on main until the Module is ready-for-live."
+              echo "::warning::lazurio module readiness: ready-for-trial. After the merge this check fails on main until the Module is ready-for-live."
               ;;
             *)
               echo "::error::lazurio module readiness gave no verdict (exit $code)."
