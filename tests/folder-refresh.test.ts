@@ -1006,6 +1006,34 @@ for (const locale of ["cs", "en"] as const)
             },
           }),
         ).toEqual({ state: "unchanged", personTextWithheld: true });
+        // A prepared transaction the recovery finished, its answer lost: the
+        // update still reports the set-aside text.
+        await mkdir(join(folder, ".lazurio", "transaction"), {
+          recursive: true,
+        });
+        await writeFile(
+          join(folder, ".lazurio", "transaction", "prepared.json"),
+          JSON.stringify({ nextRevision: 3 }),
+        );
+        const resumes: string[][] = [];
+        expect(
+          await refreshFolderWhenBehind({
+            base: join(parent, "base"),
+            folder,
+            product: instructionTemplateRevision,
+            env: {},
+            run: async (argv) => {
+              resumes.push(argv.slice(1));
+              await rm(join(folder, ".lazurio", "transaction"), {
+                recursive: true,
+              });
+              return "timeout";
+            },
+          }),
+        ).toEqual({ state: "refreshed", personTextWithheld: true });
+        expect(resumes.map((command) => command[0])).toEqual([
+          "profile-resume",
+        ]);
         // A new text of the same length is the person's change: refused.
         const longer = await updateOwnInstructions(folder, 2, {
           text: "z".repeat(4096),

@@ -231,7 +231,13 @@ export async function refreshFolderWhenBehind(
         ? { command: ["machine", "folder-refresh"] as const }
         : null);
     if (needed === null) {
-      if (resumed !== null) return resumed;
+      // A recovery whose answer was lost does not say what it set aside.
+      if (resumed !== null)
+        return resumed.personTextWithheld === true ||
+          (await currentFinding(input, operator, bounded))
+            ?.personTextWithheld !== true
+          ? resumed
+          : Object.freeze({ ...resumed, personTextWithheld: true as const });
       // Also after a refusal: the operation that held the Folder may have set
       // the person's text aside.
       const finding = await currentFinding(input, operator, bounded);
