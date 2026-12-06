@@ -2,7 +2,7 @@
 
 **Decided by Matěj (Operator) on 2026-11-03, decision
 [F69](decisions.md#f69--stack-profiles-the-exact-tools-a-module-is-built-with-changed-only-by-a-generation-transition-or-a-profile-release).
-Current release: `2027.05`.** A stack profile names the exact tools a kind of
+Current release: `2027.06`.** A stack profile names the exact tools a kind of
 Module is built with and why. A Module is born in one profile release, and its
 tools change only in one of two planned ways: a transition to the next App
 generation or a new release of its profile. Nothing else moves them, so a
@@ -66,7 +66,7 @@ Every profile builds on this base.
 | Bun: runtime, package manager, tests | `packageManager: "bun@1.4.4"` | The App's runtime ([Bun is the App's runtime](module-standard.md#bun-is-the-apps-runtime), F62). 1.4 brought `bun test --parallel`, `--changed` and `--isolate`. |
 | `@types/bun` | `1.4.4` | Always the pinned Bun's own version. |
 | `@biomejs/biome` | `2.6.4` | Lint and format with one tool and one configuration. |
-| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.9.0` | The one runtime library Modules share (`MS-10`): where the App listens (`serveOptions`: the unix socket an Application host names, else host and port), `appAccess`, who came and with which application role (0231), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.10.0` | The one runtime library Modules share (`MS-10`): where the App listens (`serveOptions`: the unix socket an Application host names, else host and port), `appAccess`, who came and with which application role (0231) and the view preview of a Module version (`lazurio-view`), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
 | Tests | `bun test`, built in | The tests run on the same runtime as the App and add no dependency. |
 | CI | the one Linux workflow of the standard ([CI](module-standard.md#ci)) | Unchanged. |
 
@@ -337,6 +337,15 @@ release.
 Every release before 2027.03 pins `@lazurio/repository-db` at
 `github:Lazurio/repository-db#v3.2.6` in `app-data`.
 
+#### 2027.05
+
+Decided on 2026-12-02 (F69, addendum of 2026-12-02). Every table on this page holds for
+`2027.05` except one pin of the common base:
+
+| Tool | Exact pin in `2027.05` |
+| --- | --- |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.9.0` |
+
 #### 2027.04
 
 Decided on 2026-11-30 (F69, addendum of 2026-11-29). Every table on this page holds for
@@ -394,6 +403,51 @@ except these pins:
 | --- | --- |
 | `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.2.0` |
 | `@lazurio/repository-db` (`app-data`) | `github:Lazurio/repository-db#v3.2.6` |
+
+## Release 2027.06
+
+One change, in the common base: `@lazurio/module-kit` moves from v0.9.0 to
+v0.10.0 (for a Python app, `lazurio-module-kit` at the same tag). The profiles
+`content`, `app`, `app-data` and `app-database` and the templates do not change
+otherwise.
+
+- **Why.** In STAGING and DEV the label of the version's frame lets whoever has
+  the whole Environment see a Module's app as an Application User (Matěj,
+  2026-12-06: „Přepínač pohledu: postavit teď.“ and „Přepínač pohledu: A, ve
+  štítku STAGING“; [the view preview](module-standard.md#who-came-and-with-which-role)).
+  An app offers that view only on module-kit 0.10.0 or later, which reads the
+  cookie `lazurio-view`, answers `appAccess` as an Application User with
+  `preview: "user"`, and says so in `get_app_context`
+  (`preview_supported`). A Module created on this release offers the view from
+  its first day.
+- **What may change for a Module.** Only additions: without the cookie, and in
+  production, every answer is as before. With `lazurio-view=user` a person with
+  the whole Environment gets `entry: "app"` and `appRole: "user"` in STAGING and
+  DEV, and `dataWriter` still decides by the real entry.
+- **What an existing Module changes.** In its own pull request: its pin,
+  `"@lazurio/module-kit": "github:Lazurio/module-kit#v0.10.0"`, then
+  `bun install` to refresh `bun.lock` and `bun run check`. A Python app moves
+  its `tag = "v0.10.0"` of `lazurio-module-kit` in `pyproject.toml`, then
+  `uv lock --upgrade-package lazurio-module-kit`, `uv sync --frozen` and
+  `bun run check`. A Module still before 2027.05 adopts that release's
+  changes too (`serveOptions` instead of `listener`).
+- **A template** adopts it in a release of its own, as every release.
+- **The name.** `2027.05` is taken, so it takes the next free month,
+  `2027.06` ([Releases](#releases)).
+
+## Verification of release 2027.06
+
+On 2026-12-06 on Linux x64 with Bun 1.4.4, the plans of `lazurio module create`
+(`planModuleScaffold` with this release's pins) were written out for
+`bun-service`, `bun-service --data`, `vite-react`, `vite-react --data` and
+`python-uv`. Each Bun app installed `@lazurio/module-kit` 0.10.0 from its tag,
+and `bun install` and `bun run check` passed in each (8, 27, 3 and 33 tests);
+`bun run build` passed for `vite-react`. The `python-uv` plan, with its pinned
+uv 0.11.6, locked `lazurio-module-kit` 0.4.0 at the tag v0.10.0
+(`4ad928f8`), synced, and passed `ruff format --check`, `ruff check`,
+`pyright` and its 4 tests. Not verified: `astro` and `astro-starlight`, whose
+pins do not change beyond module-kit, macOS and Windows, and the existing
+Modules and templates, which adopt the release in their own pull requests.
 
 ## Release 2027.05
 
