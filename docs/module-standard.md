@@ -660,7 +660,7 @@ change meaning or disappear, and new information comes as new fields.
 
 | `entry` | `appRole` | `person` | `source` | `reason` | When |
 | --- | --- | --- | --- | --- | --- |
-| `environment` | `admin` | subject and username | `gateway` | `null` | the person has the whole Environment where the App runs |
+| `environment` | `admin` | subject and username | `gateway` | `null` | the person has the whole Environment where the App runs; in the view preview of a Module version they come as `app` and `user` with `preview: "user"` instead (below) |
 | `app` | `admin` or `user` | subject and username | `gateway` | `null` | the person has this App only, with the role the Organization gave them |
 | `local` | `admin` | `null` | `null` | `not-hosted`, `not-through-gateway` or `local-entry` | from inside the Environment: no external origin (a person's own computer), a request to a loopback address (a sibling, a script, an agent), or the Environment browser's local entry |
 | `unknown` | `null` | `null` | `null` | `no-identity` | through the gateway without a valid statement (for example a gateway release without this capability), or a `Host` that is neither the App's hostname nor loopback |
