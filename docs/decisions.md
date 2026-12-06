@@ -2406,7 +2406,8 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 - **The command.** `lazurio folder instructions show | add <line> | set (--file | --text) |
   clear`, in the Folder's language, reading the Folder's revision itself. On a Work Environment
   every answer of a change says whose the instructions are (`notice` in `--json`).
-- **Agents write them only on the person's word.** A "zapamatuj si" never edits a generated file
+- **Agents write them on the person's word, or on their own with a notice and an undo** (root
+  decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). A "zapamatuj si" never edits a generated file
   (F42's addendum of 2026-10-27). When the person says "zapamatuj si", the agent proposes the
   exact line and saves it with `lazurio folder instructions add`, through the same preview and
   apply; the person sees it in Settings and can remove it there. Where a person has own
