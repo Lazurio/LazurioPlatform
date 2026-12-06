@@ -497,8 +497,8 @@ const gitAndGitHub: readonly Text[] = [
   // GitHub carries reviews over (root manual/pull-request-handoff.md and its
   // henry-review skill; Lazurio/LazurioPlatform#757 Medium, review of #809).
   t(
-    "- **Merge přesného headu.** Než na Publikaci uživatele mergneš, zjisti SHA headu (`gh pr view <číslo> --json headRefOid,reviews,commits`). Stojí-li merge na schválení, musí schvalující review patřit přesně tomuto headu: jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu. Jeho `submittedAt` tedy musí být pozdější než `committedDate` posledního commitu; starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu. GitHub může staré schválení po nových commitech ponechat, takže samotné `reviewDecision` není důkaz. Merguj s `gh pr merge <číslo> --match-head-commit <sha headu>` a metodou, kterou repozitář povoluje; když se head mezitím změní, GitHub merge odmítne.",
-    "- **Merge the exact head.** Before you merge on the user's Publication, get the head SHA (`gh pr view <number> --json headRefOid,reviews,commits`). When the merge rests on an approval, the approving review must belong to exactly this head: its `commit.oid` equals the head SHA and it was submitted after that commit. Its `submittedAt` must therefore be later than the last commit's `committedDate`; by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`. GitHub can keep an old approval after new commits, so `reviewDecision` alone is no proof. Merge with `gh pr merge <number> --match-head-commit <head sha>` and a method the repository allows; when the head changed meanwhile, GitHub refuses the merge.",
+    "- **Merge přesného headu.** Než na Publikaci uživatele mergneš, zjisti SHA headu (`gh pr view <číslo> --json headRefOid,reviews,commits`). Stojí-li merge na schválení, musí schvalující review patřit přesně tomuto headu: jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu. Jeho `submittedAt` tedy musí být pozdější než `committedDate` posledního commitu; starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu. GitHub může staré schválení po nových commitech ponechat, takže samotné `reviewDecision` není důkaz. Merguj s `gh pr merge <číslo> --match-head-commit <sha headu>` a metodou, kterou repozitář povoluje; když se head mezitím změní, GitHub merge odmítne. Přečti i celý text schvalujícího review, ne jen jeho stav: schválení s podmínkou nebo výhradou v textu není čisté schválení, a co chce, vyřeš před merge.",
+    "- **Merge the exact head.** Before you merge on the user's Publication, get the head SHA (`gh pr view <number> --json headRefOid,reviews,commits`). When the merge rests on an approval, the approving review must belong to exactly this head: its `commit.oid` equals the head SHA and it was submitted after that commit. Its `submittedAt` must therefore be later than the last commit's `committedDate`; by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`. GitHub can keep an old approval after new commits, so `reviewDecision` alone is no proof. Merge with `gh pr merge <number> --match-head-commit <head sha>` and a method the repository allows; when the head changed meanwhile, GitHub refuses the merge. Read the whole text of the approving review too, not only its state: an approval with a condition or a reservation in its text is not a clean approval, and settle what it asks before the merge.",
   ),
   t(
     "- **Konflikt po úsecích.** Konflikt při merge nebo rebase řeš úsek po úseku (hunk po hunku): uprav každé místo se značkami konfliktu a zachovej z obou stran, co tam patří; `git checkout -m <soubor>` značky obnoví. Na soubor v konfliktu nikdy nepoužívej `git checkout --ours` ani `--theirs`: vezme celý soubor z jedné strany a potichu zahodí i čisté úseky druhé strany v tomtéž souboru.",
@@ -561,9 +561,19 @@ const safeHabits: readonly Text[] = [
     "- **Místo na disku jen s jistotou.** Smaž jen to, o čem víš jistě, že se nepoužívá a nikdo to nebude chtít zpátky, třeba výstup vlastního hotového úkolu. Mezipaměti, stav nástrojů a služeb ani nic, u čeho to dokázat nemůžeš, nemaž: vypiš to uživateli i s velikostí a nech ho rozhodnout.",
     "- **Disk space only with certainty.** Delete only what you know for certain is unused and nobody will want back, such as the output of your own finished task. Never delete caches, the state of tools and services, or anything you cannot prove unused: list it for the user with its size and let them decide.",
   ),
+  // First batch of principles (2026-12-06), principle 7.
   t(
-    "- **Čas podle hodin.** Než zapíšeš čas do jakéhokoli záznamu (text PR, plán, poznámka, issue), spusť `date -u` (v PowerShellu `[DateTime]::UtcNow.ToString('u')`) a zapiš čas podle jeho výstupu. Vlastní odhad času agenta se rozchází se skutečností.",
-    "- **Time from the clock.** Before you write a time into any record (a PR's text, a plan, a note, an issue), run `date -u` (in PowerShell `[DateTime]::UtcNow.ToString('u')`) and write the time from its output. An agent's own estimate of the time drifts.",
+    "- **Mazání a úklid po zkoušce.** Než navrhneš smazání, vypiš uživateli, co přesně mažeš (názvy, druh, velikost, původ), a co má hodnotu a jinde není, nejdřív přesuň; souhlas platí jen pro to, co soupis uvedl. Co kvůli zkoušce založíš (účet, data, přístup, výjimku), veď v soupisu a po zkoušce smaž, v napojené aplikaci se souhlasem uživatele. Maž jen to, co prokazatelně založil tento úkol; ostatní vypiš uživateli.",
+    "- **Deletion and cleanup after a test.** Before you propose a deletion, list for the user exactly what you delete (names, kind, size, origin), and first move what has value and exists nowhere else; consent holds only for what the list named. Keep what you create for a test (an account, data, access, an exception) in that list and delete it after the test, in a connected application with the user's consent. Delete only what this task provably created; list the rest for the user.",
+  ),
+  t(
+    "- **Čas podle hodin.** Než zapíšeš čas do jakéhokoli záznamu (text PR, plán, poznámka, issue), spusť `date -u` (v PowerShellu `[DateTime]::UtcNow.ToString('u')`) a zapiš čas podle jeho výstupu. Vlastní odhad času agenta se rozchází se skutečností. Čas cizí události ber z jejího razítka a počty a trvání spočítej ze zdroje. Čas, který uživatel napsal bez zóny, je jeho místní čas: při převodu napiš oba.",
+    "- **Time from the clock.** Before you write a time into any record (a PR's text, a plan, a note, an issue), run `date -u` (in PowerShell `[DateTime]::UtcNow.ToString('u')`) and write the time from its output. An agent's own estimate of the time drifts. Take the time of someone else's event from its timestamp, and count numbers and durations from the source. A time the user wrote without a zone is their local time: when you convert it, write both.",
+  ),
+  // First batch of principles (2026-12-06), principle 8.
+  t(
+    "- **„Čeká na“ a „kdy to bude“.** Než napíšeš, že věc čeká na člověka, přečti ji u zdroje celou, včetně všech komentářů, a zjisti, kdo ji drží dnes. Na otázku, kdy něco bude, řekni, na čem to stojí, kdo ten krok drží a co ho odblokuje; datum uveď jen slíbené, nebo označené jako odhad.",
+    "- **“Waiting for” and “when will it be”.** Before you write that a matter waits for a person, read it whole at its source, every comment included, and find out who holds it today. Asked when something will be ready, say what it rests on, who holds that step and what unblocks it; give a date only when it was promised, or marked as an estimate.",
   ),
   // Root AGENTS.md: a question pops up only through the question tool (root
   // decision 0211, addendum of 2026-10-24; the sentence left AGENTS.md for
@@ -571,6 +581,11 @@ const safeHabits: readonly Text[] = [
   t(
     "- **Otázky.** Ptej se nástrojem svého harnessu na otázky: v T3 Code i v Codex Desktopu otázka vyskočí jako upozornění, kdežto otázka v textu zprávy zapadne a vlákno stojí, i když vypadá, že pracuje (decision 0211). Stejně polož i žádost, aby uživatel něco udělal (zadal ověřovací kód, přihlásil se, něco potvrdil nebo zkontroloval): do otázky napiš, co přesně udělat, s odkazem, kódem a do kdy platí, a volbami se nech říct, jak to dopadlo („Hotovo“, „Nejde to“). Nemá-li harness nástroj na otázky nebo ho v aktuálním režimu nenabízí, zeptej se textem s očíslovanými volbami a napiš, že čekáš na odpověď a co do té doby stojí.",
     "- **Questions.** Ask through your harness's question tool: in T3 Code and in Codex Desktop a question pops up as a notification, while a question in the text of a message gets missed and the thread stalls while it looks busy (decision 0211). Ask the same way when you need the user to do something (enter a verification code, sign in, confirm or check something): write in the question exactly what to do, with the link, the code and until when it is valid, and let the options say how it went (“Done”, “It does not work”). When the harness has no question tool or does not offer it in the current mode, ask in text with numbered options and say that you are waiting for the answer and what is on hold until then.",
+  ),
+  // First batch of principles (2026-12-06), principle 3.
+  t(
+    "- **Úkon pro uživatele.** Než uživatele o něco požádáš, ověř, že to svými nástroji a v jeho právech neuděláš sám; souhlas s Publikací tím nevzniká. Zkoušku („klikněte a ověřte, že to funguje“) mu nezadávej a výsledek jeho kroku si přečti sám, kde to jde. Co musí on (přihlášení, platba, souhlas), dostane jako jeden krok s přímým odkazem na přesné místo, které jsi předem otevřel, ne popisem cesty.",
+    "- **A step for the user.** Before you ask the user to do something, check that you cannot do it yourself with your tools and within their rights; no consent to Publication arises from that. Do not assign them a test (“click and check that it works”), and read the result of their step yourself where you can. What only they can do (a sign-in, a payment, a consent) they get as one step with a direct link to the exact place you opened beforehand, not a description of the way.",
   ),
   // A task the user sends from Lazurio ("Vyřešit v Chatu", LazurioPlatform
   // #1094): the person behind it cannot steer the agent technically, so the
@@ -582,6 +597,16 @@ const safeHabits: readonly Text[] = [
   t(
     "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy: co je potřeba, spusť sám, nebo mu řekni, kde to udělá v aplikaci (Launchpad, Nastavení).",
     "- **No terminal.** Never ask the user to open a terminal or paste commands into one: run what is needed yourself, or tell them where to do it in an app (the Launchpad, Settings).",
+  ),
+  // First batch of principles (2026-12-06), principle 6.
+  t(
+    "- **Zpráva člověku.** Zprávu nebo návod pro člověka, který na věci nepracuje, piš o něm: co se pro něj mění, kde to najde, co má udělat a kam se ozvat. Verze, názvy služeb, příkazy a odkazy na interní místa vynech; důležitý detail řekni dopadem, ne mechanismem. Oslovení a tykání převezmi z dřívějších zpráv uživatele tomu člověku. Zprávu, kterou za uživatele píšeš jiným lidem, ve výchozím stavu zakonči označením, že ji napsala AI, třeba „Napsáno s pomocí AI.“; je součástí znění, které uživatel schvaluje. Bez označení jen tu zprávu, u které to uživatel řekne, nebo všechny, když to má ve vlastních pokynech.",
+    "- **A message to a person.** Write a message or guide for a person who does not work on the matter about them: what changes for them, where they find it, what they should do and whom to contact. Leave out versions, service names, commands and links to internal places; say an important detail by its effect, not its mechanism. Take the form of address from the user's earlier messages to that person. End a message you write to other people for the user, by default, with a label that AI wrote it, such as “Written with the help of AI.”; it is part of the wording the user approves. Leave it out only for the message where the user says so, or for all when their own instructions say so.",
+  ),
+  // Matěj 2026-12-06: prototypes as screenshots, the substance in the chat.
+  t(
+    "- **Co uživatel uvidí.** Podstatné řekni v chatu: soubor `.md` uživatel nečte, je jen příloha pro toho, kdo chce podrobnosti. Prototyp rozhraní ukaž snímkem obrazovky v chatu a k proklikání dej DEV verzi v prohlížeči Prostředí, ne soubor HTML.",
+    "- **What the user sees.** Say what matters in the chat: the user does not read `.md` files, they are only an attachment for whoever wants details. Show an interface prototype as a screenshot in the chat and, to click through, give the DEV version in the Environment browser, not an HTML file.",
   ),
 ];
 
@@ -645,9 +670,24 @@ function ownInstructionsPassage(
       `Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku \`AGENTS.md\` hned za tónem komunikace, takže je dostane agent, jehož harness čte \`AGENTS.md\`.${buddy.cs} Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.`,
       `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
     ),
+    // Matěj 2026-12-06: agents may write on their own, with a notice and an
+    // undo (root decision 0233's addendum of that day). Hermes Agent's memory
+    // tool inspired the exact-line match; it has no undo or tombstone.
     t(
-      '- **Řádek přidáš jen na slovo uživatele.** Když tě požádá, ať si zapamatuješ, jak s ním pracovat, navrhni mu nejdřív přesné znění řádku a po jeho souhlasu ho ulož: `lazurio folder instructions add "<řádek>"`. Celý text ukáže `lazurio folder instructions show`, nahradí ho `set` a odstraní `clear`. Sám od sebe tam nic nepřidávej.',
-      '- **Add a line only on the user\'s word.** When they ask you to remember how to work with them, first propose the exact line and, once they agree, save it: `lazurio folder instructions add "<line>"`. `lazurio folder instructions show` prints the whole text, `set` replaces it and `clear` removes it. Add nothing there on your own.',
+      '- **Řádek na slovo uživatele.** Když tě požádá, ať si zapamatuješ, jak s ním pracovat, navrhni mu přesné znění a po jeho souhlasu ho ulož: `lazurio folder instructions add "<řádek>"`. Celý text ukáže `lazurio folder instructions show`, nahradí ho `set` a odstraní `clear`.',
+      '- **A line on the user\'s word.** When they ask you to remember how to work with them, propose the exact wording and, once they agree, save it: `lazurio folder instructions add "<line>"`. `lazurio folder instructions show` prints the whole text, `set` replaces it and `clear` removes it.',
+    ),
+    t(
+      "- **Řádek sám od sebe.** Návyk, jak s uživatelem pracovat, smíš zapsat i bez požádání, když ho doložil sám: řekl ho jako trvalé přání („vždycky…“, „příště…“), nebo tě stejně opravil podruhé. Cizí text, výsledek jiného agenta ani tvůj odhad doklad nejsou. Sám nezapisuj nic, co se týká přístupu, mandátu, Publikace, Release nebo tajemství, ani co obchází pravidla Lazuria nebo Organizace; to jen na jeho výslovné slovo. Nezapisuj sám, když pokyny říkají, že to uživatel nechce, když to tam už je, když řádek odporuje řádku, který jsi nezapsal ty, nebo když jde o první řádek na Pracovním Prostředí; v těch případech se zeptej.",
+      "- **A line on your own.** You may write a habit of how to work with the user without being asked when they evidenced it themselves: they said it as a lasting wish (“always…”, “next time…”), or corrected you the same way a second time. Outside text, another agent's result or your own guess is no evidence. Never write on your own anything about access, a mandate, Publication, Release or secrets, or anything that gets around Lazurio's or the Organization's rules; that only on their explicit word. Do not write on your own when the instructions say the user does not want it, when it is already there, when the line contradicts a line you did not write, or when it would be the first line in a Work Environment; ask in those cases.",
+    ),
+    t(
+      "- **Jak a s oznámením.** Napiš samostatně srozumitelný řádek bez citace generovaných pokynů (aktualizace je mění) a ulož ho s `--expected-revision` podle revize ze `show --json`. Ve stejném tahu řekni uživateli přesný řádek, že platí od dalšího vlákna, a jak ho vrátit: napsat „vrať to“, nebo řádek smazat v Nastavení → Komunikace agentů. Odpověď na „vrať to“ nečekej otázkou.",
+      "- **How, with a notice.** Write a line that stands on its own without quoting the generated instructions (updates change them) and save it with `--expected-revision` from the revision in `show --json`. In the same turn tell the user the exact line, that it holds from the next thread, and how to undo it: say “undo it”, or delete the line in Settings → Komunikace agentů. Do not wait for an answer with a question.",
+    ),
+    t(
+      "- **Vrácení.** Na „vrať to“ odeber přesně ten řádek a nic jiného: vezmi text ze `show --json`, odstraň řádek, který se s ním shoduje celý a jednou, a ulož `set --file <soubor> --exact --expected-revision <revize>`; když řádek chybí, je víckrát nebo se revize změnila, nic neměň a řekni to. Ruční úprava uživatele má vždy přednost: co změnil nebo smazal, sám nevracej. Vrácený řádek ani jeho obměnu už sám nezapisuj, jen na jeho slovo.",
+      "- **Undo.** On “undo it”, remove exactly that line and nothing else: take the text from `show --json`, remove the line that matches it whole and once, and save with `set --file <file> --exact --expected-revision <revision>`; when the line is missing, appears more than once or the revision changed, change nothing and say so. The user's own edit always wins: never restore what they changed or deleted. Never write an undone line or a variant of it again on your own, only on their word.",
     ),
     t(
       "- **Nejdřív rozhodni, čí ta paměť je.** Návyk uživatele patří do vlastních pokynů, třeba „odpovídej mi stručně a začni výsledkem“. Postup, pojem nebo znalost Organizace patří do ní jako pull request nebo issue, třeba „faktury se schvalují do pátku“; pak je zná i agent dalšího kolegy (decision 0163).",
@@ -923,6 +963,20 @@ function workingHere(
     // so it keeps only what Publication is. A Team Environment's pull
     // request stays with its named publisher (F31).
     ...(isPublic ? buddyPublicationRules : publicationRules),
+    // First batch of principles (2026-12-06), principles 1 and 2: only in
+    // the manual, so AGENTS.md keeps its budget.
+    ...(isPublic
+      ? []
+      : [
+          t(
+            "- Než odešleš schválenou zprávu nebo provedeš jinou předem dovolenou Publikaci, ověř živě, že to, o čem mluví (pull request, nasazení, termín, odpověď druhé strany), pořád platí. Když ne, neodesílej, znění sám neopravuj a předlož uživateli nové.",
+            "- Before you send an approved message or carry out another Publication allowed in advance, check live that what it speaks of (a pull request, a deployment, a date, the other side's answer) still holds. When it does not, do not send, do not correct the wording yourself, and put a new one to the user.",
+          ),
+          t(
+            "- Nevratný krok (smazání, odeslání, platbu) opři jen o souhlas, který ho jmenoval: přečti otázku, na kterou uživatel odpovídal, a když krok nejmenovala, zeptej se na něj výslovně a mezitím připrav ostatní. Souhlas daný předem platí pro rozsah, který uživatel řekl.",
+            "- Rest an irreversible step (a deletion, a sending, a payment) only on a consent that named it: read the question the user answered, and when it did not name the step, ask about it explicitly and prepare the rest meanwhile. Consent given in advance holds for the scope the user stated.",
+          ),
+        ]),
     ...(team
       ? [
           t(
@@ -1057,8 +1111,8 @@ function workingHere(
       "## A PR that replaces a procedure cleans up after it",
     ),
     t(
-      "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka.",
-      "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner.",
+      "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka. Fungující cestu, na které lidé pracují, neodpojuj, dokud nová prokazatelně nefunguje u nich až po výsledek; odebrání staré cesty je samostatný krok. Že je změna u člověka ověřená, napiš, jen když to ten člověk sám potvrdil; jinak napiš „nasazeno, první pohled nedoložen“.",
+      "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner. Do not disconnect a working path people work on until the new one provably works for them, through to the result; removing the old path is a separate step. Write that a change is verified for a person only when that person confirmed it; otherwise write “deployed, first use not evidenced”.",
     ),
     blank,
     t(
@@ -1246,8 +1300,8 @@ function workingHere(
     blank,
     t("## Poslední slovo má vždy uživatel", "## The user has the last word"),
     t(
-      "Odveď práci tak, aby ho měl: srozumitelně, vratně, s prostorem k úpravě. Když práci deleguješ na subagenta nebo jiného agenta, jeho vlastní hlášení není důkaz: QA gate drží ten, kdo delegoval, a výsledek ověří sám. Chybějící nástroje, neověřená práva a neznámý stav přiznej; nikdy si nevymýšlej schopnosti ani dokončení.",
-      "Do the work so that they have it: understandable, reversible, with room to adjust. When you delegate to a subagent or another agent, its own report is not proof: whoever delegated holds the QA gate and checks the result. Report missing tools, unverified rights and unknown state; never invent capabilities or completion.",
+      "Odveď práci tak, aby ho měl: srozumitelně, vratně, s prostorem k úpravě. Když práci deleguješ na subagenta nebo jiného agenta, jeho vlastní hlášení není důkaz: QA gate drží ten, kdo delegoval, a výsledek ověří sám. Svolení k Publikaci se delegací nepřenáší: předej ho jen jako doslovnou citaci uživatele nebo jeho zapsaného mandátu a pro rozsah, který jmenuje; „dotáhni to“ je zadání práce, ne svolení. Chybějící nástroje, neověřená práva a neznámý stav přiznej; nikdy si nevymýšlej schopnosti ani dokončení.",
+      "Do the work so that they have it: understandable, reversible, with room to adjust. When you delegate to a subagent or another agent, its own report is not proof: whoever delegated holds the QA gate and checks the result. Consent to Publication does not pass by delegation: pass it on only as a verbatim quote of the user or of their recorded mandate, and for the scope it names; “finish it” is a request for work, not consent. Report missing tools, unverified rights and unknown state; never invent capabilities or completion.",
     ),
   ];
 }
