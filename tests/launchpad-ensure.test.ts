@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { processContentGit } from "../src/content/git";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
@@ -13,12 +14,24 @@ import {
   localEnsureModeHeader,
   startLaunchpad,
 } from "../src/launchpad/server";
+import { moduleDataMounts } from "../src/modules/data-mounts";
 import { runModuleCommand } from "../src/modules/module-cli";
 import type { ModuleHost } from "../src/modules/module-operations";
 import { createSessionRunner } from "../src/modules/session-runner";
+import {
+  prepareStagingData,
+  type StagingDataHost,
+  stagingGit,
+} from "../src/modules/staging-data";
 import { applicationUnitName } from "../src/modules/systemd-user-runner";
+import { runTool } from "../src/tools/status";
 import type { CliContext } from "../src/update/cli";
 import { folderFixture, writeOrganization } from "./fixtures/catalog-folder";
+import {
+  createWorld,
+  remoteRepository,
+  stubGitHub,
+} from "./fixtures/content-world";
 import { createFakeServiceManager } from "./fixtures/fake-service-manager";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
 import { compilePlatform, linuxHost, runnable } from "./fixtures/module-host";
@@ -1174,6 +1187,177 @@ posixTest(
       ).not.toBe(200);
     } finally {
       expect(await app.close()).toEqual({ kind: "closed" });
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+  90_000,
+);
+
+// The label STAGING only over a verified STAGING copy (0249's addendum of
+// 2026-12-06), end to end through the Launchpad: a module whose data were
+// prepared with `lazurio module staging-data prepare` and whose `db/` passes
+// the start's check gets `version="staging"`; the same module without the
+// record is the app itself, delivered without a version and marked
+// `delivered`. Real git over local bare repositories, no network.
+posixTest(
+  "a Module app's page names STAGING only over its verified STAGING copy; without the record it is delivered without a version",
+  async () => {
+    const parent = await realpath(
+      await mkdtemp(join(root, "module-page-staging-")),
+    );
+    const world = await createWorld();
+    const { folder, entry } = await hostedFolder(parent);
+    const zeta = await writeOrganization(folder, "zeta", {
+      slug: "zeta",
+      state: "current",
+      modules: [{ id: "orders" }],
+      slots: [
+        {
+          path: "workspace/orders/db",
+          slug: "orders-data",
+          source_of_truth: "repository-db:v3",
+          status: "active",
+          materialization: "repository_db_mount",
+          git: { url: "git@github.com:zeta/orders-data.git", branch: "v3" },
+        },
+      ],
+    });
+    await runnable(folder, "zeta", "orders");
+    const module = join(zeta, "workspace", "orders");
+    await writeFile(
+      join(module, "app", "server.ts"),
+      "Bun.serve({ hostname: process.env.LAZURIO_RUNTIME_LISTENER_WEB_HOST, port: Number(process.env.LAZURIO_RUNTIME_LISTENER_WEB_PORT), fetch: () => new Response('<html><body><main>Orders</main></body></html>', { headers: { 'content-type': 'text/html' } }) });",
+    );
+    // The module's data: production `v3` with its repository-db.yaml,
+    // checked out at `db/` with the GitHub address as `origin`.
+    const production = await remoteRepository(
+      world,
+      "zeta/orders-data",
+      async (directory) => {
+        await writeFile(
+          join(directory, "repository-db.yaml"),
+          [
+            "schema_version: repository-db.config.v1",
+            "app: orders",
+            "data_repo:",
+            "  remote: git@github.com:zeta/orders-data.git",
+            "  branch: v3",
+            "",
+          ].join("\n"),
+        );
+        await mkdir(join(directory, "data"));
+        await writeFile(join(directory, "data", "orders.json"), "[]\n");
+      },
+      "v3",
+    );
+    const db = join(module, "db");
+    const git = async (directory: string, ...args: string[]) => {
+      const child = Bun.spawn(["git", "-C", directory, ...args], {
+        env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: world.home },
+        stdout: "ignore",
+        stderr: "pipe",
+      });
+      expect(await child.exited).toBe(0);
+    };
+    await git(world.root, "clone", "--quiet", "--branch", "v3", production, db);
+    await git(
+      db,
+      "remote",
+      "set-url",
+      "origin",
+      "git@github.com:zeta/orders-data.git",
+    );
+    const staging: StagingDataHost = {
+      directory: join(world.home, "state", "lazurio", "staging-data"),
+      git: stagingGit(async () => "/usr/bin/git"),
+    };
+    const [mount] = await moduleDataMounts(zeta, module);
+    if (mount === null || mount === undefined) throw new Error("fixture");
+    expect(
+      await prepareStagingData({
+        folder,
+        organizationDirectory: zeta,
+        mount,
+        host: staging,
+        branch: "env/workspace",
+      }),
+    ).toMatchObject({ kind: "staging-data" });
+    const { github, calls } = stubGitHub(world);
+    const home = join(parent, "home");
+    await mkdir(home);
+    const host: ModuleHost = {
+      platform: "darwin",
+      home,
+      path: "/usr/bin:/bin",
+      runtimeDirectory: undefined,
+      platformExecutable: binary,
+      bunExecutable: process.execPath,
+      runnerKind: async () => "session",
+      createRunner: () => createSessionRunner(binary),
+      readJournal: async () => {
+        throw new Error("A session app has no journal");
+      },
+      dataMounts: {
+        github,
+        git: processContentGit({
+          path: Bun.env.PATH,
+          home: world.home,
+          platform: process.platform,
+          run: runTool,
+          env: world.gitEnv,
+        }),
+        lockDirectory: world.lockDirectory,
+        staging,
+      },
+    };
+    const app = await startLaunchpad(
+      folder,
+      undefined,
+      undefined,
+      undefined,
+      { fetcher, ensureWaitMs: 15_000 },
+      undefined,
+      {},
+      undefined,
+      host,
+    );
+    const session = `${cookieName}=valid`;
+    const page = async () => {
+      const answer = await fetch(
+        `http://127.0.0.1:${entry.listenPort}/api/internal/hosted/module-page/orders/`,
+        {
+          headers: {
+            host: launchpadHost,
+            origin: `https://${launchpadHost}`,
+            "sec-fetch-site": "same-origin",
+            cookie: session,
+          },
+        },
+      );
+      expect(answer.status).toBe(200);
+      return answer.text();
+    };
+    try {
+      // The verified start: the gateway's ensure starts the app.
+      expect(await gateway(entry)("orders", { cookie: session })).toMatchObject(
+        { code: 204 },
+      );
+      const verified = await page();
+      expect(verified).toContain("<main>Orders</main>");
+      expect(verified).toContain(
+        '<lazurio-buddy version="staging"></lazurio-buddy></body>',
+      );
+      // The same module without the record: the app itself.
+      await rm(join(staging.directory, "zeta", "orders.json"));
+      const plain = await page();
+      expect(plain).toContain("<main>Orders</main>");
+      expect(plain).toMatch(/<lazurio-buddy delivered(="")?><\/lazurio-buddy>/);
+      expect(plain).not.toContain("version=");
+      // Nothing of this asked GitHub.
+      expect(calls).toEqual([]);
+    } finally {
+      expect(await app.close()).toEqual({ kind: "closed" });
+      await world.close();
       await rm(parent, { recursive: true, force: true });
     }
   },
