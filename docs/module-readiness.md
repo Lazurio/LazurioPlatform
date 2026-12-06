@@ -179,6 +179,132 @@ is the Module's:
 Whoever rolls an Application out checks that evidence before `ready-for-live`
 is used to show it to people.
 
+## The check run `lazurio-readiness`
+
+The application host deploys a derived Application only from a commit of
+`main` that carries a successful check run named `lazurio-readiness` and on
+which no other check run failed (HumanAndMachine-ai/Machines, `APPS_READINESS_CHECK` and
+"The derived list" in `docs/production-applications.md`). The Module's own CI
+produces it: a job of exactly that name in `.github/workflows/check.yml`,
+beside the job that runs the Module's tests. The job name is the check run's
+name, so it is a job of the Module's workflow and not a reusable workflow,
+whose check run GitHub names `<caller job> / <job>`.
+
+The job downloads the `lazurio-linux-x64` of one pinned release from GitHub
+Releases, checks it against the SHA-256 pinned beside the version
+(`scaffoldReadinessLazurio`, `src/modules/scaffold.ts`), runs
+`lazurio module readiness "$GITHUB_WORKSPACE" --json` and writes the verdict,
+the findings and the host conditions into the run's summary. It decides by the
+verdict, not by the exit code, which is non-zero only for `not-ready`:
+
+| Verdict | Push to `main` | Pull request |
+| --- | --- | --- |
+| `ready-for-live` | success | success |
+| `no-application` | success: there is nothing to deploy | success |
+| `ready-for-trial` | failure | success with a warning |
+| `not-ready` | failure | failure |
+| none (the command failed) | failure | failure |
+
+On a pull request a Module that can run but is not yet ready for live use
+(`ready-for-trial`) still merges with its other checks green, and a change
+that leaves the Application unable to run (`not-ready`, a broken manifest
+among them) fails before the merge. On `main` it fails until the Module is
+`ready-for-live`, and the host does not deploy that commit. It never
+ends `skipped`: where the host requires it (every derived Application), only
+`success` lets the commit through. The agreement of HumanAndMachine-ai/Machines#1550 asked for
+`neutral` with `no-application`; a job of GitHub Actions cannot end `neutral`,
+and a Module without an Application has no derived Application to hold back.
+
+**What it proves:** that the commit's committed tree passes the static check of
+the pinned release: everything this page lists for its generation. Since the
+host holds back a commit on which any other check run failed, the Module's
+tests pass on it too.
+
+**What it does not prove:**
+- that the contract tests test what they should (it finds only that they use
+  the module kit's testing helpers);
+- that people find their way in the Application ([Before people see it](#before-people-see-it));
+- the host conditions, the deployed health and the gateway, which the rollout
+  checks;
+- who produced it: any job of that name in the Module's repository satisfies
+  the host. Whoever can change the job can change the Module's code too, so it
+  opens no new way in.
+
+**The pinned release** changes only by a pull request: a new Module gets the
+pin of the Platform that created it, and moving the pin to a release with
+other readiness rules is a change of the Module of its own, like a new stack
+profile release. The version and the SHA-256 move together.
+
+**An existing Module** takes the job in a pull request of its own, in this
+order:
+
+1. Run `lazurio module readiness <absolute module directory>` on its `main`.
+2. **If the Module already deploys on merge or by a release branch** (an
+   Application declared by hand with its own `required_checks`), take the job
+   only once that says `ready-for-live`. The host's trigger deploys a commit
+   only when every check run on it that is not required completed with
+   `success`, `neutral` or `skipped` (HumanAndMachine-ai/Machines,
+   `docs/production-applications.md`, On-merge applications, step 4), so a
+   red `lazurio-readiness` on `main` stops the Module's deployments even
+   though its declaration does not name it. Taking it earlier is a deliberate
+   stop of its releases until the findings are fixed.
+3. A Module that is not deployed yet may take it at any time.
+4. Add this job to its `.github/workflows/check.yml`
+   (the pin is Lazurio 0.1.37 here; take the current one from
+   `scaffoldReadinessLazurio`), then check that the check run appears on the
+   pull request and, after the merge, green on `main`.
+
+```yaml
+  # The check run the application host requires on a commit of main before it
+  # deploys it (docs/module-readiness.md, "The check run lazurio-readiness" in
+  # Lazurio/LazurioPlatform). On main it passes only for ready-for-live; on a
+  # pull request it fails only for not-ready. It never ends skipped: the host
+  # wants it success where it is required.
+  # A Module that already deploys on merge or by a release branch takes this
+  # job only once it is ready-for-live: a failure here on main stops its
+  # deployments, required or not.
+  lazurio-readiness:
+    name: lazurio-readiness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lazurio 0.1.37
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/lazurio" \
+            https://github.com/Lazurio/LazurioPlatform/releases/download/v0.1.37/lazurio-linux-x64
+          echo "7f5dfbd454b1ef2f8cb858661253481bdf7b8996403eb062fad615c9e8e0736e  $RUNNER_TEMP/lazurio" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/lazurio"
+      - name: Readiness
+        run: |
+          set +e
+          "$RUNNER_TEMP/lazurio" module readiness "$GITHUB_WORKSPACE" --json > "$RUNNER_TEMP/readiness.json"
+          code=$?
+          set -e
+          verdict=$(jq -r '.verdict // empty' "$RUNNER_TEMP/readiness.json" 2>/dev/null || true)
+          jq -r '"Verdict: \(.verdict)", (.findings[] | "- \(.level) \(.id): \(.message)"), (.hostConditions[] | "- host \(.id): \(.detail)")' \
+            "$RUNNER_TEMP/readiness.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          cat "$RUNNER_TEMP/readiness.json"
+          case "$verdict" in
+            ready-for-live) ;;
+            no-application) echo "No Application: nothing for the application host to deploy." ;;
+            not-ready)
+              echo "::error::lazurio module readiness: not-ready. The Application cannot run from this commit."
+              exit 1
+              ;;
+            ready-for-trial)
+              if [ "$GITHUB_EVENT_NAME" = push ]; then
+                echo "::error::lazurio module readiness: ready-for-trial. The application host deploys a commit of main only when ready-for-live."
+                exit 1
+              fi
+              echo "::warning::lazurio module readiness: ready-for-trial. After the merge this check fails on main until the Module is ready-for-live."
+              ;;
+            *)
+              echo "::error::lazurio module readiness gave no verdict (exit $code)."
+              exit 1
+              ;;
+          esac
+```
+
 ## Limits of the static check
 
 It reads markers, not behaviour: a source that names `appAccess` or the writer
