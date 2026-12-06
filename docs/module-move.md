@@ -104,10 +104,13 @@ left out of the pilot: an Organization keeps those names for its root slots
    nothing else; the history up to the frozen commit is the same commit
    ids. Then, as a development preview
    ([development previews](development-previews.md)), the agent clones the
-   transferred code and, where there are data, the data branch into its
-   `db/` in a directory of its own, outside the Organization's checkout,
-   and runs `bun install --frozen-lockfile` and `bun run check` (which
-   validates the data where there are data). A module with an app is
+   transferred code into a directory of its own, outside the Organization's
+   checkout, and, where there are data, the data branch into that clone's
+   `db/`. In the App's package directory (`app/v<N>/`) it runs
+   `bun install --frozen-lockfile` and `bun run check`, which checks the
+   code and the App's own `seed/`, and, where there are data,
+   `bun run validate:db`, which validates the moved records in `db/data/`
+   ([Stacks and quality](module-standard.md#stacks-and-quality)). A module with an app is
    started there on a free loopback port with its listener variables; its
    declared health passes and representative records read as before. A
    module without an app is verified by its checks and `lazurio module
