@@ -2875,6 +2875,7 @@ export async function mintNativeChatPairing(
         record: nextRecord,
         pairingTtlSeconds,
         effectiveLeaseExpiresMs,
+        storedLeaseExpiresMs,
       };
     },
     seams.lockTimeoutMs,
@@ -2883,7 +2884,8 @@ export async function mintNativeChatPairing(
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (preMint.kind === "refused") return preMint;
-  const { pairingTtlSeconds, effectiveLeaseExpiresMs } = preMint;
+  const { pairingTtlSeconds, effectiveLeaseExpiresMs, storedLeaseExpiresMs } =
+    preMint;
   const targetSessionExpiresAt = iso(effectiveLeaseExpiresMs);
 
   // Step 2 (unlocked): mint one-time pairing token explicitly bound to leaseId
@@ -3046,9 +3048,18 @@ export async function mintNativeChatPairing(
           reason: "lease-unconfirmed" as const,
         };
       }
-      if (postMintNowMs >= effectiveLeaseExpiresMs) {
+      const currentExpiresMs = Date.parse(current.expiresAt);
+      const currentSessionExpiresMs = Date.parse(current.sessionExpiresAt);
+      if (
+        postMintNowMs >= effectiveLeaseExpiresMs ||
+        postMintNowMs >= currentExpiresMs ||
+        postMintNowMs >= currentSessionExpiresMs
+      ) {
         const nextInFlight = removeInFlightMint(current.inFlightMints, mintId);
-        if (postMintNowMs >= Date.parse(current.expiresAt)) {
+        if (
+          postMintNowMs >= currentExpiresMs ||
+          postMintNowMs >= currentSessionExpiresMs
+        ) {
           const cleanupLease = buildLeaseRecord({
             ...current,
             pairingIds: Object.freeze([
@@ -3130,12 +3141,47 @@ export async function mintNativeChatPairing(
           reason: "lease-expired" as const,
         };
       }
+      if (
+        effectiveLeaseExpiresMs > currentSessionExpiresMs ||
+        currentExpiresMs < storedLeaseExpiresMs
+      ) {
+        // A concurrent mint or enforcement pass shortened this lease's wall
+        // below the `--session-expires-at` already baked into this pairing:
+        // revoke the over-wall pairing and refuse so no credential whose T3
+        // session outlives the shortened wall is ever issued.
+        const nextInFlight = removeInFlightMint(current.inFlightMints, mintId);
+        const revoked = await revokePairing(seams.tools, launcher, parsed.id);
+        const updatedPairingIds =
+          !revoked && !current.pairingIds.includes(parsed.id)
+            ? Object.freeze([...current.pairingIds, parsed.id])
+            : current.pairingIds;
+        await writeNativeChatLeasesState(
+          home,
+          Object.freeze({
+            version: 1,
+            leases: Object.freeze({
+              ...state.leases,
+              [lease.leaseId]: buildLeaseRecord({
+                ...current,
+                pairingIds: updatedPairingIds,
+                inFlightMints: nextInFlight,
+              }),
+            }),
+            revokedLeases: prunedRevoked,
+            revocationSeq,
+          }),
+        );
+        clearAppliedDeferredMintActions(home, deferred.appliedCount);
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-unconfirmed" as const,
+        };
+      }
       const nextInFlight = removeInFlightMint(current.inFlightMints, mintId);
       const nextPairingIds = !current.pairingIds.includes(parsed.id)
         ? Object.freeze([...current.pairingIds, parsed.id])
         : current.pairingIds;
-      const currentExpiresMs = Date.parse(current.expiresAt);
-      const currentSessionExpiresMs = Date.parse(current.sessionExpiresAt);
       const desiredExtendExpiresMs = Math.min(
         effectiveLeaseExpiresMs,
         currentSessionExpiresMs,

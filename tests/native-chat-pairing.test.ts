@@ -3764,3 +3764,162 @@ test("same-lease remint extends live T3 sessions before advancing stored expires
     clampedNewDeadline,
   );
 });
+
+test("concurrent same-lease mint that shortens the session wall refuses and revokes an earlier in-flight over-wall pairing", async () => {
+  const { state, tools } = await createFakeWorld();
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+  };
+
+  // --- Case A: Mint A mints with 240s deadline and pauses after creating the T3
+  //     pairing; Mint B shortens the same lease's session wall to 120s and finishes;
+  //     Mint A resumes and MUST revoke its over-wall 240s pairing and refuse instead
+  //     of returning a credential whose T3 session expires at 240s!
+  let releaseMintA: () => void = () => undefined;
+  let mintAPausedResolve: () => void = () => undefined;
+  const mintAPaused = new Promise<void>((resolve) => {
+    mintAPausedResolve = resolve;
+  });
+  let mintCallCount = 0;
+  state.onBeforeMint = async () => {
+    mintCallCount += 1;
+    if (mintCallCount === 1) {
+      await new Promise<void>((resolve) => {
+        releaseMintA = resolve;
+        mintAPausedResolve();
+      });
+    }
+  };
+
+  const mintAPromise = mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  await mintAPaused;
+
+  // Mint B arrives while Mint A is paused and shortens the wall to 120s.
+  const mintB = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(mintB.kind).toBe("issued");
+  if (mintB.kind !== "issued") throw new Error("expected Mint B issued");
+  expect(mintB.leaseExpiresAt).toBe(iso(startMs + 120 * second));
+  expect(mintB.sessionExpiresAt).toBe(iso(startMs + 120 * second));
+  const mintBPairing = [...state.pairings.values()].find(
+    (p) =>
+      p.leaseId === leaseA &&
+      p.sessionExpiresAt === iso(startMs + 120 * second),
+  );
+  if (!mintBPairing) throw new Error("expected Mint B 120s pairing");
+
+  // Resume Mint A: it creates its 240s T3 pairing, enters Step 3, sees the wall
+  // shortened to 120s, immediately revokes its 240s pairing, and refuses!
+  releaseMintA();
+  const mintA = await mintAPromise;
+  state.onBeforeMint = null;
+
+  expect(mintA).toEqual({
+    kind: "refused",
+    status: 403,
+    reason: "lease-unconfirmed",
+  });
+  // Only Mint B's 120s pairing remains active in T3; Mint A's 240s pairing was revoked!
+  expect([...state.pairings.values()].map((p) => p.id)).toEqual([
+    mintBPairing.id,
+  ]);
+  expect(state.leaseExtendCalls).toHaveLength(0);
+  const recordedA = await readNativeChatLeasesState(state.home, uid);
+  if (recordedA.kind !== "recorded") throw new Error("expected recorded");
+  expect(recordedA.state.leases[leaseA]?.expiresAt).toBe(
+    iso(startMs + 120 * second),
+  );
+  expect(recordedA.state.leases[leaseA]?.sessionExpiresAt).toBe(
+    iso(startMs + 120 * second),
+  );
+  expect(recordedA.state.leases[leaseA]?.pairingIds).toEqual([mintBPairing.id]);
+  expect(recordedA.state.leases[leaseA]?.inFlightMints).toBeUndefined();
+
+  // --- Case B: Same concurrent shortening when `t3 auth pairing revoke` fails:
+  //     Mint A still refuses (never leaks the 240s credential) and retains its
+  //     unrevoked pairingId on the lease for cleanup on subsequent revocation!
+  let releaseMintA2: () => void = () => undefined;
+  let mintA2PausedResolve: () => void = () => undefined;
+  const mintA2Paused = new Promise<void>((resolve) => {
+    mintA2PausedResolve = resolve;
+  });
+  let mint2Calls = 0;
+  state.onBeforeMint = async () => {
+    mint2Calls += 1;
+    if (mint2Calls === 1) {
+      await new Promise<void>((resolve) => {
+        releaseMintA2 = resolve;
+        mintA2PausedResolve();
+      });
+    }
+  };
+  const mintA2Promise = mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  await mintA2Paused;
+
+  const mintB2 = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(mintB2.kind).toBe("issued");
+  state.pairingRevokeFails = true;
+  releaseMintA2();
+  const mintA2 = await mintA2Promise;
+  state.onBeforeMint = null;
+  state.pairingRevokeFails = false;
+
+  expect(mintA2).toEqual({
+    kind: "refused",
+    status: 403,
+    reason: "lease-unconfirmed",
+  });
+  const recordedB = await readNativeChatLeasesState(state.home, uid);
+  if (recordedB.kind !== "recorded") throw new Error("expected recorded");
+  expect(recordedB.state.leases[leaseB]?.pairingIds).toHaveLength(2);
+  expect(recordedB.state.leases[leaseB]?.sessionExpiresAt).toBe(
+    iso(startMs + 120 * second),
+  );
+});
