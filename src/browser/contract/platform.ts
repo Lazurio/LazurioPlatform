@@ -264,7 +264,7 @@ export type HubAwake = Readonly<{ awake: true }>;
 
 /** `GET /.lazurio/browser.json[?session=<name>]`: where the view of a
  * session's tab (or a new tab) is, or that this Environment has none
- * (`BrowserView`). T3 Code no longer reads it; the `session` query stays
+ * (`BrowserView`). T3 Code main no longer reads it; the `session` query stays
  * because contract v1 only grows (docs/environment-browser.md, Versions). */
 export const browserViewDocumentPath = "/.lazurio/browser.json";
 
