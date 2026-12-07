@@ -1986,3 +1986,209 @@ test("Work -> services and Team -> services transitions fail closed: unlink owne
   });
   now += minute;
 });
+
+test("Work -> services -> Work transition preserves unexpired pending pairings so no duplicate pairing is created before settlement", async () => {
+  const workNode = "alice-01-example";
+  const teamEnv = "team-01.example";
+  const expiredTeamEnv = "old-team.example";
+  const personalSessionId = randomUUID();
+
+  let now = start;
+  const workHome = await home();
+
+  let workSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+    {
+      sessionId: personalSessionId,
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}lazurio-bob` },
+    },
+  ];
+  let workCommands = 0;
+  let workRpcs = 0;
+  let pairLinkAttempts = 0;
+
+  const answer = (stdout: string, exitCode = 0) => ({
+    exitCode,
+    stdout,
+    stderr: "",
+  });
+  const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+  const serverSets = async (directory: string, value: boolean) => {
+    const path = join(directory, ".t3", "userdata", "settings.json");
+    const current = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(
+      path,
+      json({ ...current, linkedEnvironmentsEnabled: value }),
+    );
+  };
+
+  const pendingStartedAt = iso(now - 2 * minute);
+  const expiredPendingStartedAt = iso(now - pendingSettledAfterMs - 1 * minute);
+
+  // Seed Work Environment with switch ON by Lazurio, an owned inbound session,
+  // one unexpired uncertain outbound `pending` pairing (`teamEnv`), and one
+  // already-expired `pending` pairing (`expiredTeamEnv`).
+  await serverSets(workHome, true);
+  await writeT3LinksState(workHome, {
+    version: 3,
+    enabledByLazurio: true,
+    links: {},
+    pending: {
+      [teamEnv]: pendingStartedAt,
+      [expiredTeamEnv]: expiredPendingStartedAt,
+    },
+    attempts: {},
+    inbound: {
+      "lazurio-bob": {
+        sessions: [personalSessionId],
+        pairing: null,
+      },
+    },
+  });
+
+  const servicesBinding = binding({
+    ...organization,
+    owner: { ...organization.owner, assignment: { kind: "services" } },
+    relationships: { zone: "work", peers: [] },
+  });
+  const workBinding = binding({
+    ...organization,
+    owner: {
+      ...organization.owner,
+      assignment: { kind: "operator", github_login: "alice", github_id: 101 },
+    },
+    relationships: {
+      zone: "work",
+      peers: [
+        {
+          name: "team-01-example",
+          kind: "workspace-vm",
+          zone: "work",
+          organization: organization.owner.organization,
+          ssh: {
+            host: "team-01.tailnet.example.invalid",
+            user: "operator",
+            direction: "outbound",
+          },
+          https: [`t3code.${teamEnv}.lazurio.io`],
+        },
+      ],
+    },
+  });
+
+  const workSeams: T3LinkSeams = {
+    home: workHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: workNode,
+    run: async (command) => {
+      workCommands += 1;
+      if (command.includes("t3-link-pair")) pairLinkAttempts += 1;
+      const verb = command.slice(1, 4).join(" ");
+      const last = command.at(-1) as string;
+      if (verb === "auth session list") return answer(json(workSessions));
+      if (verb === "auth session revoke") {
+        workSessions = workSessions.filter((s) => s.sessionId !== last);
+        return answer("Revoked.\n");
+      }
+      if (verb === "auth pairing list") return answer(json([]));
+      return answer("", 1);
+    },
+    rpc: async () => {
+      workRpcs += 1;
+      return {
+        async request(tag, payload): Promise<RpcAnswer> {
+          if (tag === "server.updateSettings") {
+            const patch = (payload as { patch: Record<string, unknown> }).patch;
+            await serverSets(
+              workHome,
+              patch.linkedEnvironmentsEnabled === true,
+            );
+            return { ok: true, value: {} };
+          }
+          if (tag === "peerLinks.list")
+            return { ok: true, value: { links: [] } };
+          if (tag === "peerLinks.link") {
+            pairLinkAttempts += 1;
+            return { ok: false, error: "must not attempt duplicate pairing" };
+          }
+          return { ok: false, error: "unexpected" };
+        },
+        async close() {},
+      };
+    },
+  };
+
+  // 1. Work -> services: revokes owned inbound session, turns switch OFF, prunes
+  //    expired pending entry, and PRESERVES the unexpired `pending` entry!
+  const toServices = await syncT3Links(workSeams, servicesBinding);
+  expect(toServices).toEqual({
+    role: "none",
+    result: "synced",
+    switch: "off",
+    revoked: 1,
+    settling: [],
+    unlinked: [],
+  });
+  expect(workSessions.map((s) => s.subject)).toEqual(["browser-session"]);
+  expect((await settingsOf(workHome)).linkedEnvironmentsEnabled).toBe(false);
+  expect(await readT3LinksState(workHome, uid)).toEqual({
+    kind: "recorded",
+    state: {
+      ...emptyT3LinksState,
+      pending: { [teamEnv]: pendingStartedAt },
+    },
+  });
+
+  // 2. Subsequent look while still in `services` before expiry: ZERO spawns/RPCs
+  //    and unexpired `pending` remains preserved!
+  now += 1 * minute;
+  workCommands = 0;
+  workRpcs = 0;
+  expect(await syncT3Links(workSeams, servicesBinding)).toEqual({
+    role: "none",
+  });
+  expect(workCommands).toBe(0);
+  expect(workRpcs).toBe(0);
+  expect(await readT3LinksState(workHome, uid)).toEqual({
+    kind: "recorded",
+    state: {
+      ...emptyT3LinksState,
+      pending: { [teamEnv]: pendingStartedAt },
+    },
+  });
+
+  // 3. Return `services -> Work` BEFORE `pending` settles (< 10 min):
+  //    The preserved `pending` record blocks a duplicate pairing (`result: "uncertain"`,
+  //    0 pairing/link calls)!
+  now += 2 * minute; // 5 min since pendingStartedAt (< 10 min)
+  pairLinkAttempts = 0;
+  const backToWork = await syncT3Links(workSeams, workBinding);
+  expect(backToWork).toMatchObject({
+    role: "both",
+    result: "synced",
+    links: [{ environment: teamEnv, result: "uncertain" }],
+  });
+  expect(pairLinkAttempts).toBe(0);
+
+  // 4. Back to `services` and advance past `pendingSettledAfterMs` (10 min):
+  //    Switch turns off, and expired `pending` prunes cleanly to `emptyT3LinksState`!
+  now = Date.parse(pendingStartedAt) + pendingSettledAfterMs;
+  const settledServices = await syncT3Links(workSeams, servicesBinding);
+  expect(settledServices).toMatchObject({
+    role: "none",
+    result: "synced",
+    switch: "off",
+  });
+  expect(await readT3LinksState(workHome, uid)).toEqual({
+    kind: "recorded",
+    state: emptyT3LinksState,
+  });
+});

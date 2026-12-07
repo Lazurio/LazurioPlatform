@@ -18,8 +18,7 @@ import { presetProfile } from "../src/folder/presets";
 import { chatPairingPath } from "../src/launchpad/chat";
 import {
   checkLeaseAtHelper,
-  computeNativeChatSessionTtlSeconds,
-  computeNativeChatTtlBudget,
+  computeNativeChatPairingTtlSeconds,
   enforceNativeChatLeases,
   enforceNativeChatStartup,
   inventoryLegacyChatSessions,
@@ -47,6 +46,7 @@ import {
   nativeLeaseSessionSubject,
   parseNativeChatLeasesState,
   parseNativeChatPairingBody,
+  parseT3PairingOutput,
   pruneRevokedLeases,
   readLeaseCheckAnswer,
   readNativeChatLeasesState,
@@ -64,8 +64,8 @@ import { organizationWithEntry } from "./fixtures/machine-bindings";
 import { freePort } from "./fixtures/ports";
 
 // Dedicated native chat pairing and target-enforced five-minute revocation
-// over explicit `leaseId` + `--session-ttl` binding (decisions 0157, 0214 and
-// 0252). Every fixture is synthetic.
+// over explicit `leaseId`, `--session-expires-at`, and `lease-extend`
+// (decisions 0157, 0214 and 0252). Every fixture is synthetic.
 
 const uid = process.getuid?.();
 const directories: string[] = [];
@@ -107,12 +107,13 @@ type FakePairing = {
   label: string;
   leaseId: string | null;
   pairingTtlSeconds: number;
-  sessionTtlSeconds: number | null;
+  sessionExpiresAt: string | null;
   expiresAt: string;
 };
 
 async function createFakeWorld(options?: {
   nativeLeaseBinding?: boolean;
+  nativeLeaseExtend?: boolean;
   operatorPairing?: boolean;
 }) {
   const home = await mkdtemp(join(tmpdir(), "lazurio-native-chat-"));
@@ -127,6 +128,7 @@ async function createFakeWorld(options?: {
     home,
     now: startMs,
     nativeLeaseBinding: options?.nativeLeaseBinding ?? true,
+    nativeLeaseExtend: options?.nativeLeaseExtend ?? true,
     operatorPairing: options?.operatorPairing ?? true,
     sessions: [
       {
@@ -152,9 +154,24 @@ async function createFakeWorld(options?: {
     }>[],
     revokedSessionIds: [] as string[],
     revokedPairingIds: [] as string[],
+    leaseExtendCalls: [] as Readonly<{
+      leaseId: string;
+      expiresAt: string;
+      extended: number;
+    }>[],
+    pairingListFails: false,
     pairingRevokeFails: false,
     sessionRevokeFails: false,
     sessionListFails: false,
+    leaseExtendFails: false,
+    overrideMintStdout: null as
+      | null
+      | ((info: {
+          id: string;
+          credential: string;
+          label: string;
+          expiresAt: string;
+        }) => string),
     onBeforeMint: null as
       | null
       | ((command: readonly string[]) => Promise<void>),
@@ -178,6 +195,50 @@ async function createFakeWorld(options?: {
           managedFolder: true,
           ...(state.operatorPairing ? { operatorPairing: true } : {}),
           ...(state.nativeLeaseBinding ? { nativeLeaseBinding: true } : {}),
+          ...(state.nativeLeaseExtend ? { nativeLeaseExtend: true } : {}),
+        }),
+      );
+    }
+    if (command[1] === "lazurio" && command[2] === "lease-extend") {
+      if (state.leaseExtendFails) return fail("lease-extend transient failure");
+      const leaseIdx = command.indexOf("--lease-id");
+      const leaseId = leaseIdx >= 0 ? (command[leaseIdx + 1] ?? "") : "";
+      const expIdx = command.indexOf("--expires-at");
+      const expiresAt = expIdx >= 0 ? (command[expIdx + 1] ?? "") : "";
+      const expiresAtMs = Date.parse(expiresAt);
+      if (
+        !leaseId ||
+        !Number.isFinite(expiresAtMs) ||
+        expiresAtMs <= state.now ||
+        expiresAtMs > state.now + maxNativeChatLeaseMs
+      ) {
+        return fail("invalid lease-extend arguments");
+      }
+      const subject = nativeLeaseSessionSubject(leaseId);
+      let matched = 0;
+      let extended = 0;
+      for (const session of state.sessions) {
+        if (session.subject !== subject) continue;
+        const currentExpMs = Date.parse(session.expiresAt);
+        // Never revive expired sessions (`expires_at > now`).
+        if (currentExpMs <= state.now) continue;
+        matched += 1;
+        if (expiresAtMs > currentExpMs) {
+          session.expiresAt = iso(expiresAtMs);
+          extended += 1;
+        }
+      }
+      state.leaseExtendCalls.push({
+        leaseId,
+        expiresAt: iso(expiresAtMs),
+        extended,
+      });
+      return ok(
+        json({
+          leaseId,
+          expiresAt: iso(expiresAtMs),
+          extended,
+          matched,
         }),
       );
     }
@@ -194,6 +255,7 @@ async function createFakeWorld(options?: {
       return ok("Revoked.\n");
     }
     if (verb === "auth pairing list") {
+      if (state.pairingListFails) return fail("pairing list unavailable");
       return ok(
         json(
           [...state.pairings.values()].map((p) => ({
@@ -228,11 +290,9 @@ async function createFakeWorld(options?: {
       const pairingTtlSeconds = pairingTtlRaw?.endsWith("s")
         ? Number.parseInt(pairingTtlRaw.slice(0, -1), 10)
         : 60;
-      const ttlIdx = command.indexOf("--session-ttl");
-      const ttlRaw = ttlIdx >= 0 ? (command[ttlIdx + 1] ?? null) : null;
-      const sessionTtlSeconds = ttlRaw?.endsWith("s")
-        ? Number.parseInt(ttlRaw.slice(0, -1), 10)
-        : null;
+      const sessionExpIdx = command.indexOf("--session-expires-at");
+      const sessionExpiresAt =
+        sessionExpIdx >= 0 ? (command[sessionExpIdx + 1] ?? null) : null;
       const expiresAt = iso(state.now + pairingTtlSeconds * 1_000);
       state.pairings.set(id, {
         id,
@@ -240,9 +300,14 @@ async function createFakeWorld(options?: {
         label,
         leaseId,
         pairingTtlSeconds,
-        sessionTtlSeconds,
+        sessionExpiresAt,
         expiresAt,
       });
+      if (state.overrideMintStdout) {
+        return ok(
+          state.overrideMintStdout({ id, credential, label, expiresAt }),
+        );
+      }
       return ok(json({ id, credential, label, expiresAt }));
     }
     return fail(`unexpected command: ${command.join(" ")}`);
@@ -260,19 +325,28 @@ async function createFakeWorld(options?: {
     if (!pairing) throw new Error(`pairing ${pairingId} is not active`);
     if (state.now > Date.parse(pairing.expiresAt))
       throw new Error(`pairing ${pairingId} has expired`);
+    if (
+      pairing.sessionExpiresAt !== null &&
+      state.now >= Date.parse(pairing.sessionExpiresAt)
+    ) {
+      throw new Error(
+        `pairing ${pairingId} refused: session deadline ${pairing.sessionExpiresAt} already passed`,
+      );
+    }
     state.pairings.delete(pairingId);
     const subject =
       pairing.leaseId !== null
         ? nativeLeaseSessionSubject(pairing.leaseId)
         : "one-time-token";
-    const ttlMs = (pairing.sessionTtlSeconds ?? 28_800) * 1_000;
+    const sessionExpiresAt =
+      pairing.sessionExpiresAt ?? iso(state.now + 28_800 * 1_000);
     for (const sessionId of sessionIds) {
       state.sessions.push({
         sessionId,
         subject,
         client: { label: pairing.label },
         issuedAt: iso(state.now),
-        expiresAt: iso(state.now + ttlMs),
+        expiresAt: sessionExpiresAt,
       });
     }
   };
@@ -504,29 +578,22 @@ test("lease check URL resolution, body validation, and helper answer validation 
   expect(readLeaseCheckAnswer(404, null, leaseA, startMs)).toEqual({
     kind: "unconfirmed",
   });
-  expect(computeNativeChatTtlBudget(startMs + 1_999, startMs)).toBeNull();
-  expect(computeNativeChatSessionTtlSeconds(startMs + 200, startMs)).toBe(0);
-  expect(computeNativeChatTtlBudget(startMs + 2 * second, startMs)).toEqual({
-    pairingTtlSeconds: 1,
-    sessionTtlSeconds: 1,
-  });
-  expect(computeNativeChatTtlBudget(startMs + 10_999, startMs)).toEqual({
-    pairingTtlSeconds: 5,
-    sessionTtlSeconds: 5,
-  });
-  expect(computeNativeChatTtlBudget(startMs + 90_999, startMs)).toEqual({
-    pairingTtlSeconds: 45,
-    sessionTtlSeconds: 45,
-  });
+  expect(computeNativeChatPairingTtlSeconds(startMs + 999, startMs)).toBeNull();
   expect(
-    computeNativeChatTtlBudget(startMs + 30_000 * second, startMs),
-  ).toEqual({
-    pairingTtlSeconds: 60,
-    sessionTtlSeconds: 28_740,
-  });
+    computeNativeChatPairingTtlSeconds(startMs + 1 * second, startMs),
+  ).toBe(1);
+  expect(computeNativeChatPairingTtlSeconds(startMs + 10_999, startMs)).toBe(
+    10,
+  );
+  expect(computeNativeChatPairingTtlSeconds(startMs + 59_999, startMs)).toBe(
+    59,
+  );
   expect(
-    computeNativeChatSessionTtlSeconds(startMs + 30_000 * second, startMs),
-  ).toBe(28_740);
+    computeNativeChatPairingTtlSeconds(startMs + 60 * second, startMs),
+  ).toBe(60);
+  expect(
+    computeNativeChatPairingTtlSeconds(startMs + 240 * second, startMs),
+  ).toBe(60);
   expect(nativeChatPairingLabel("alice")).toBe("Lazurio App · alice");
   expect(nativeChatPairingLabel(null)).toBe("Lazurio App");
   expect(isNativeLeaseSessionSubject(nativeLeaseSessionSubject(leaseA))).toBe(
@@ -536,9 +603,12 @@ test("lease check URL resolution, body validation, and helper answer validation 
   expect(isNativeLeaseSessionSubject("mcp-client")).toBe(false);
 });
 
-test("minting requires nativeLeaseBinding capability, passes explicit --lease-id and --session-ttl, writes 0600 state BEFORE t3, and allows concurrent pairings without 409 lock", async () => {
-  // 1. Older `t3` binary lacking `nativeLeaseBinding` fails closed without guessing!
-  const legacyWorld = await createFakeWorld({ nativeLeaseBinding: false });
+test("minting requires BOTH nativeLeaseBinding and nativeLeaseExtend capabilities, passes explicit --lease-id and --session-expires-at, writes 0600 state BEFORE t3, and allows concurrent pairings without 409 lock", async () => {
+  // 1a. Older `t3` binary lacking `nativeLeaseBinding` fails closed without guessing!
+  const legacyWorld = await createFakeWorld({
+    nativeLeaseBinding: false,
+    nativeLeaseExtend: true,
+  });
   const legacySeams: NativeChatPairingSeams = {
     tools: legacyWorld.tools,
     now: () => legacyWorld.state.now,
@@ -569,10 +639,49 @@ test("minting requires nativeLeaseBinding capability, passes explicit --lease-id
     ),
   ).toBe(false);
 
-  // 2. Modern `t3` with `nativeLeaseBinding: true`: persists 0600 lease state BEFORE `t3`,
-  //    passes exact `--lease-id` and `--session-ttl`, emits zero-secret metadata, and allows
+  // 1b. `t3` binary exposing `nativeLeaseBinding: true` but lacking `nativeLeaseExtend`
+  //     also fails closed with 501 `t3-native-lease-unsupported`!
+  const noExtendWorld = await createFakeWorld({
+    nativeLeaseBinding: true,
+    nativeLeaseExtend: false,
+  });
+  expect(
+    await mintNativeChatPairing(
+      {
+        leaseId: leaseA,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: null,
+        expiresAt: iso(startMs + 240 * second),
+        sessionExpiresAt: iso(startMs + 4 * hour),
+      },
+      {
+        tools: noExtendWorld.tools,
+        now: () => noExtendWorld.state.now,
+        uid,
+        leaseCheckUrl: helperUrl,
+      },
+    ),
+  ).toEqual({
+    kind: "refused",
+    status: 501,
+    reason: "t3-native-lease-unsupported",
+  });
+  expect(
+    noExtendWorld.state.commands.some(
+      (cmd) => cmd[2] === "pairing" || cmd[2] === "session",
+    ),
+  ).toBe(false);
+
+  // 2. Modern `t3` with BOTH `nativeLeaseBinding: true` and `nativeLeaseExtend: true`:
+  //    persists 0600 lease state BEFORE `t3`, passes exact `--lease-id` and
+  //    `--session-expires-at` (`<= 240s`, never 8h), emits zero-secret metadata, and allows
   //    concurrent overlapping pairings with ZERO `409 pairing-busy`.
-  const { state, tools } = await createFakeWorld({ nativeLeaseBinding: true });
+  const { state, tools } = await createFakeWorld({
+    nativeLeaseBinding: true,
+    nativeLeaseExtend: true,
+  });
   let stateBeforeMint: unknown = null;
   let releaseFirstMint: () => void = () => undefined;
   let firstMintEntered: () => void = () => undefined;
@@ -654,8 +763,7 @@ test("minting requires nativeLeaseBinding capability, passes explicit --lease-id
     Date.parse(secondOutcome.sessionExpiresAt) - startMs,
   ).toBeLessThanOrEqual(maxNativeChatSessionMs);
 
-  // Verify exact CLI invocations passed `--ttl 60s --lease-id ... --session-ttl ...s --label "Lazurio App"`
-  // with pairingTtl + sessionTtl <= sessionExpiresAt.
+  // Verify exact CLI invocations passed `--ttl 60s --lease-id ... --session-expires-at <<=240s> --label "Lazurio App" --json`
   const pairingCmds = state.commands.filter(
     (cmd) => cmd[1] === "lazurio" && cmd[2] === "pairing",
   );
@@ -672,10 +780,11 @@ test("minting requires nativeLeaseBinding capability, passes explicit --lease-id
     "60s",
     "--lease-id",
     leaseA,
-    "--session-ttl",
-    "14340s",
+    "--session-expires-at",
+    iso(startMs + 240 * second),
     "--label",
     "Lazurio App",
+    "--json",
   ]);
   expect(cmdB).toEqual([
     expect.stringMatching(/t3$/),
@@ -687,10 +796,11 @@ test("minting requires nativeLeaseBinding capability, passes explicit --lease-id
     "60s",
     "--lease-id",
     leaseB,
-    "--session-ttl",
-    "28740s",
+    "--session-expires-at",
+    iso(startMs + 240 * second),
     "--label",
     "Lazurio App",
+    "--json",
   ]);
 
   // State existed on disk BEFORE `t3` ran, with 0600 mode.
@@ -1161,7 +1271,7 @@ test("transient revocation failures remain durable (`revoking: true`) until conf
     label: "Lazurio App",
     leaseId: leaseB,
     pairingTtlSeconds: 60,
-    sessionTtlSeconds: 3600,
+    sessionExpiresAt: iso(state.now + 240 * second),
     expiresAt: iso(state.now + 60 * second),
   });
   await writeFile(nativeChatLeasesStatePath(state.home), "{broken-json");
@@ -2423,7 +2533,7 @@ test("startup enforcement fails closed on t3-missing, busy lock, and revocation 
   ]);
 }, 15_000);
 
-test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ceiling, including short windows (90s, 10s) and < 2s refusal", async () => {
+test("delayed creation and delayed redemption never exceed --session-expires-at or the 8-hour ceiling, and post-mint delay past deadline revokes and refuses 403", async () => {
   const { state, tools, redeemPairing } = await createFakeWorld();
   const seams: NativeChatPairingSeams = {
     tools,
@@ -2433,10 +2543,17 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
     onIssued: () => undefined,
   };
 
-  // Case 1: Full 8-hour wall (28,800s) -> --ttl 60s --session-ttl 28740s.
-  // Redeeming at the exact final millisecond (t + 60s) yields expiresAt === t + 8h!
+  // Case 1: Full 8-hour wall with +5s subprocess creation delay inside onBeforeMint
+  // AND delayed redemption at t + 59s right before pairing expiry!
+  // Because T3 binds the EXACT absolute `--session-expires-at` (`startMs + 240s <= wall8h`),
+  // neither the +5s creation delay nor the +59s redemption delay can push session
+  // expiry 1 ms past the clamped absolute lease deadline or the 8-hour ceiling!
   const lease8h = "lease_delay_8h_0123456789abcdef";
   const wall8h = startMs + 8 * hour;
+  const clamped240 = startMs + 240 * second;
+  state.onBeforeMint = async () => {
+    state.now += 5 * second; // +5s delay BEFORE T3 creates the pairing!
+  };
   const res8h = await mintNativeChatPairing(
     {
       leaseId: lease8h,
@@ -2444,30 +2561,39 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
       organization: orgExample,
       grant: "assignee",
       username: null,
-      expiresAt: iso(startMs + 240 * second),
+      expiresAt: iso(startMs + 300 * second),
       sessionExpiresAt: iso(wall8h),
     },
     seams,
   );
+  state.onBeforeMint = null;
   expect(res8h.kind).toBe("issued");
+  if (res8h.kind !== "issued") throw new Error("expected issued");
+  expect(res8h.leaseExpiresAt).toBe(iso(clamped240));
   const pair8h = [...state.pairings.values()].find(
     (p) => p.leaseId === lease8h,
   );
   if (!pair8h) throw new Error("expected pairing for 8h lease");
   expect(pair8h.pairingTtlSeconds).toBe(60);
-  expect(pair8h.sessionTtlSeconds).toBe(28_740);
-  state.now = startMs + 60 * second; // exact final millisecond of pairing link
+  expect(pair8h.sessionExpiresAt).toBe(iso(clamped240));
+  // Redeem at t + 59s right before pairing expiry:
+  state.now = startMs + 59 * second;
   redeemPairing(pair8h.id, ["sess-delay-8h"]);
   const sess8h = state.sessions.find((s) => s.sessionId === "sess-delay-8h");
+  expect(sess8h?.expiresAt).toBe(iso(clamped240));
   expect(Date.parse(sess8h?.expiresAt as string)).toBeLessThanOrEqual(wall8h);
-  expect(Date.parse(sess8h?.expiresAt as string) - startMs).toBeLessThanOrEqual(
-    maxNativeChatSessionMs,
+  expect(Date.parse(sess8h?.expiresAt as string) - startMs).toBe(
+    maxEffectiveNativeChatLeaseMs,
   );
 
-  // Case 2: Short 90.8s remaining window -> floor(90.8) = 90 -> --ttl 45s --session-ttl 45s.
+  // Case 2: Near the 8-hour wall (90.8s remaining) with +5s mint creation delay
+  // AND redemption at t + 59s -> session expiresAt equals EXACT wall90 (never 1ms past)!
   const lease90s = "lease_delay_90s_0123456789abcde";
   const now90 = state.now;
   const wall90 = now90 + 90 * second + 800;
+  state.onBeforeMint = async () => {
+    state.now += 5 * second;
+  };
   const res90 = await mintNativeChatPairing(
     {
       leaseId: lease90s,
@@ -2475,27 +2601,34 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
       organization: orgExample,
       grant: "assignee",
       username: null,
-      expiresAt: iso(wall90),
+      expiresAt: iso(now90 + 300 * second),
       sessionExpiresAt: iso(wall90),
     },
     seams,
   );
+  state.onBeforeMint = null;
   expect(res90.kind).toBe("issued");
   const pair90 = [...state.pairings.values()].find(
     (p) => p.leaseId === lease90s,
   );
   if (!pair90) throw new Error("expected pairing for 90s lease");
-  expect(pair90.pairingTtlSeconds).toBe(45);
-  expect(pair90.sessionTtlSeconds).toBe(45);
-  state.now = now90 + 45 * second;
+  expect(pair90.pairingTtlSeconds).toBe(60);
+  expect(pair90.sessionExpiresAt).toBe(iso(wall90));
+  state.now = now90 + 59 * second;
   redeemPairing(pair90.id, ["sess-delay-90s"]);
   const sess90 = state.sessions.find((s) => s.sessionId === "sess-delay-90s");
+  expect(sess90?.expiresAt).toBe(iso(wall90));
   expect(Date.parse(sess90?.expiresAt as string)).toBeLessThanOrEqual(wall90);
 
-  // Case 3: Short 10.5s remaining window -> --ttl 5s --session-ttl 5s.
+  // Case 3: Short 10.5s remaining window -> --ttl 10s, --session-expires-at = wall10.
+  // Delayed creation (+3s) and redemption at +9s -> expiresAt === EXACT wall10;
+  // redeeming at or after wall10 is refused by T3!
   const lease10s = "lease_delay_10s_0123456789abcde";
   const now10 = state.now;
   const wall10 = now10 + 10 * second + 500;
+  state.onBeforeMint = async () => {
+    state.now += 3 * second;
+  };
   const res10 = await mintNativeChatPairing(
     {
       leaseId: lease10s,
@@ -2508,19 +2641,55 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
     },
     seams,
   );
+  state.onBeforeMint = null;
   expect(res10.kind).toBe("issued");
+  if (res10.kind !== "issued") throw new Error("expected issued");
+  // Returned pairing `expiresAt` is clamped to `<= leaseExpiresAt` even though
+  // T3 created the pairing 3s late!
+  expect(Date.parse(res10.expiresAt)).toBeLessThanOrEqual(wall10);
   const pair10 = [...state.pairings.values()].find(
     (p) => p.leaseId === lease10s,
   );
   if (!pair10) throw new Error("expected pairing for 10s lease");
-  expect(pair10.pairingTtlSeconds).toBe(5);
-  expect(pair10.sessionTtlSeconds).toBe(5);
-  state.now = now10 + 5 * second;
+  expect(pair10.pairingTtlSeconds).toBe(10);
+  expect(pair10.sessionExpiresAt).toBe(iso(wall10));
+  state.now = now10 + 9 * second;
   redeemPairing(pair10.id, ["sess-delay-10s"]);
   const sess10 = state.sessions.find((s) => s.sessionId === "sess-delay-10s");
-  expect(Date.parse(sess10?.expiresAt as string)).toBeLessThanOrEqual(wall10);
+  expect(sess10?.expiresAt).toBe(iso(wall10));
 
-  // Case 4: < 2s remaining window (1.9s) -> refused with 403 `lease-expired` and
+  // Case 4: Mint subprocess delayed PAST `clampedLeaseExpiresAtMs`!
+  // Launchpad detects `now() >= clampedLeaseExpiresAtMs` AFTER `t3 lazurio pairing`
+  // returns, immediately revokes the minted pairing ID, and refuses with 403 `lease-expired`!
+  const leasePast = "lease_delay_past_0123456789abcd";
+  const nowPast = state.now;
+  const wallPast = nowPast + 10 * second;
+  const revokedBeforePast = state.revokedPairingIds.length;
+  state.onBeforeMint = async () => {
+    state.now += 11 * second; // subprocess execution delayed past wallPast!
+  };
+  const resPast = await mintNativeChatPairing(
+    {
+      leaseId: leasePast,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(wallPast),
+      sessionExpiresAt: iso(wallPast),
+    },
+    seams,
+  );
+  state.onBeforeMint = null;
+  expect(resPast).toEqual({
+    kind: "refused",
+    status: 403,
+    reason: "lease-expired",
+  });
+  expect(state.pairings.size).toBe(0);
+  expect(state.revokedPairingIds.length).toBe(revokedBeforePast + 1);
+
+  // Case 5: < 1s remaining window (900ms) -> refused with 403 `lease-expired` and
   // zero `t3 lazurio pairing` spawns!
   const leaseTooShort = "lease_delay_1s_0123456789abcdef";
   const nowShort = state.now;
@@ -2532,8 +2701,8 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
       organization: orgExample,
       grant: "assignee",
       username: null,
-      expiresAt: iso(nowShort + 1_900),
-      sessionExpiresAt: iso(nowShort + 1_900),
+      expiresAt: iso(nowShort + 900),
+      sessionExpiresAt: iso(nowShort + 900),
     },
     seams,
   );
@@ -2543,4 +2712,414 @@ test("delayed pairing redemption never exceeds sessionExpiresAt or the 8-hour ce
     reason: "lease-expired",
   });
   expect(state.commands.length).toBe(cmdsBeforeShort);
+});
+
+test("target-side fail-closed <= 300s deadline under repeated T3 revoke failures AND normal lease-extend renewal up to the 8h wall", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld();
+  const helperLeases = new Map<
+    string,
+    {
+      active: boolean;
+      subject: string;
+      grant: NativeChatGrant;
+      expiresAt: string;
+      sessionExpiresAt: string;
+      organization: string;
+    }
+  >();
+
+  // Simulated target-side T3 enforcement model:
+  // - Live WS/RPC transfers bytes iff session exists AND `tMs < Date.parse(session.expiresAt)`
+  //   (`SessionStore.awaitInvalidation` re-reads `auth_sessions.expires_at` in SQLite).
+  // - Linked-thread SSE streams re-check at most every 30s (`expiresAt + 30s`).
+  const canTransferWsByteAt = (sessionId: string, tMs: number): boolean => {
+    const sess = state.sessions.find((s) => s.sessionId === sessionId);
+    return sess !== undefined && tMs < Date.parse(sess.expiresAt);
+  };
+  const lastSseTransferredByteAt = (sessionId: string): number | null => {
+    const sess = state.sessions.find((s) => s.sessionId === sessionId);
+    return sess === undefined ? null : Date.parse(sess.expiresAt) + 30 * second;
+  };
+
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const found = helperLeases.get(id);
+      if (!found) return new Response("", { status: 404 });
+      return Response.json(found);
+    },
+  };
+
+  // --- Part 1: Normal multi-interval renewal up to the 8-hour wall (never past it!) ---
+  const wall8h = startMs + 8 * hour;
+  const mintedA = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 300 * second),
+      sessionExpiresAt: iso(wall8h),
+    },
+    seams,
+  );
+  expect(mintedA.kind).toBe("issued");
+  const pairA = [...state.pairings.values()].find((p) => p.leaseId === leaseA);
+  if (!pairA) throw new Error("expected pairing for leaseA");
+  redeemPairing(pairA.id, ["live-renew-sess"]);
+  // Initial server-side expiresAt is strictly clamped to 240s — NEVER 8 hours!
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-renew-sess")?.expiresAt,
+  ).toBe(iso(startMs + 240 * second));
+
+  // Renew continuously across the full 8-hour session lifetime (every 180s <= 240s)
+  // up to the 8-hour wall: `lease-extend` advances `session.expiresAt` in place
+  // across every interval and caps strictly at `wall8h` (never 1ms past!).
+  for (
+    let offsetMs = 180 * second;
+    offsetMs < 8 * hour;
+    offsetMs += 180 * second
+  ) {
+    state.now = startMs + offsetMs;
+    helperLeases.set(leaseA, {
+      active: true,
+      subject: subjectAlice,
+      grant: "assignee",
+      organization: orgExample,
+      expiresAt: iso(state.now + 300 * second),
+      sessionExpiresAt: iso(wall8h),
+    });
+    const tick = await enforceNativeChatLeases(seams);
+    expect(tick.result).toBe("enforced");
+    const expectedExp = Math.min(state.now + 240 * second, wall8h);
+    const live = state.sessions.find((s) => s.sessionId === "live-renew-sess");
+    expect(live?.expiresAt).toBe(iso(expectedExp));
+    expect(Date.parse(live?.expiresAt as string)).toBeLessThanOrEqual(wall8h);
+    expect(canTransferWsByteAt("live-renew-sess", state.now)).toBe(true);
+  }
+  // Final renewal 10s before the 8h wall still caps strictly at `wall8h`!
+  state.now = wall8h - 10 * second;
+  helperLeases.set(leaseA, {
+    active: true,
+    subject: subjectAlice,
+    grant: "assignee",
+    organization: orgExample,
+    expiresAt: iso(state.now + 300 * second),
+    sessionExpiresAt: iso(wall8h),
+  });
+  expect((await enforceNativeChatLeases(seams)).result).toBe("enforced");
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-renew-sess")?.expiresAt,
+  ).toBe(iso(wall8h));
+  // At exact 8h wall, session stops transferring even before revoke runs!
+  expect(canTransferWsByteAt("live-renew-sess", wall8h)).toBe(false);
+
+  // Failed `lease-extend` keeps the shorter local `lease.expiresAt` bound!
+  state.now = startMs + 8 * hour + 10 * second;
+  helperLeases.delete(leaseA);
+  await enforceNativeChatLeases(seams); // clean up leaseA
+
+  const tBase = state.now;
+  const leaseExtFail = "lease_extend_fail_0123456789abc";
+  await mintNativeChatPairing(
+    {
+      leaseId: leaseExtFail,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(tBase + 300 * second),
+      sessionExpiresAt: iso(tBase + 4 * hour),
+    },
+    seams,
+  );
+  const pairExt = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseExtFail,
+  );
+  if (!pairExt) throw new Error("expected pairing");
+  redeemPairing(pairExt.id, ["sess-ext-fail"]);
+  state.now = tBase + 60 * second;
+  helperLeases.set(leaseExtFail, {
+    active: true,
+    subject: subjectAlice,
+    grant: "assignee",
+    organization: orgExample,
+    expiresAt: iso(state.now + 300 * second),
+    sessionExpiresAt: iso(tBase + 4 * hour),
+  });
+  state.leaseExtendFails = true;
+  await enforceNativeChatLeases(seams);
+  const stateAfterExtFail = await readNativeChatLeasesState(state.home, uid);
+  if (stateAfterExtFail.kind !== "recorded")
+    throw new Error("expected recorded");
+  // Neither stored lease nor T3 session advanced past the original `tBase + 240s`!
+  expect(stateAfterExtFail.state.leases[leaseExtFail]?.expiresAt).toBe(
+    iso(tBase + 240 * second),
+  );
+  expect(
+    state.sessions.find((s) => s.sessionId === "sess-ext-fail")?.expiresAt,
+  ).toBe(iso(tBase + 240 * second));
+  state.leaseExtendFails = false;
+  helperLeases.delete(leaseExtFail);
+  await enforceNativeChatLeases(seams);
+
+  // --- Part 2: Repeated T3 `session revoke` failures — fail-closed last transferred byte <= 270s <= 300s! ---
+  const t0 = state.now;
+  const mintB = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectBob,
+      organization: orgExample,
+      grant: "service",
+      username: null,
+      expiresAt: iso(t0 + 300 * second),
+      sessionExpiresAt: iso(t0 + 8 * hour),
+    },
+    seams,
+  );
+  expect(mintB.kind).toBe("issued");
+  const pairB = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB) throw new Error("expected pairing for leaseB");
+  redeemPairing(pairB.id, ["fail-closed-sess-1"]);
+
+  // Confirm one renewal at `lastRenewalMs = t0 + 60s` -> session expiresAt = lastRenewalMs + 240s.
+  const lastRenewalMs = t0 + 60 * second;
+  state.now = lastRenewalMs;
+  helperLeases.set(leaseB, {
+    active: true,
+    subject: subjectBob,
+    grant: "service",
+    organization: orgExample,
+    expiresAt: iso(lastRenewalMs + 300 * second),
+    sessionExpiresAt: iso(t0 + 8 * hour),
+  });
+  expect((await enforceNativeChatLeases(seams)).result).toBe("enforced");
+  const expectedHardDeadlineMs = lastRenewalMs + maxEffectiveNativeChatLeaseMs;
+  expect(
+    state.sessions.find((s) => s.sessionId === "fail-closed-sess-1")?.expiresAt,
+  ).toBe(iso(expectedHardDeadlineMs));
+
+  // Now EVERY `t3 auth session revoke` call fails continuously, AND leaseB is revoked
+  // (explicit revoke + helper 404 + repeated 15s enforcement retries)!
+  state.sessionRevokeFails = true;
+  helperLeases.delete(leaseB);
+  const extendCountAtRevoke = state.leaseExtendCalls.length;
+
+  state.now = lastRenewalMs + 5 * second;
+  const revFailed = await revokeNativeChatLeases(seams, { leaseId: leaseB });
+  expect(revFailed.result).toBe("failed");
+
+  // Run repeated 15s enforcement ticks across the entire 300s window while revoke keeps failing:
+  for (let elapsedSec = 15; elapsedSec <= 300; elapsedSec += 15) {
+    state.now = lastRenewalMs + elapsedSec * second;
+    const retryTick = await enforceNativeChatLeases(seams);
+    expect(retryTick).toMatchObject({ result: "failed", pendingRetries: 1 });
+  }
+
+  // Zero `lease-extend` calls ever ran after revocation!
+  expect(state.leaseExtendCalls.length).toBe(extendCountAtRevoke);
+  // Even though `t3 auth session revoke` failed every single time (so the row is still present
+  // in T3's table), its target-side `auth_sessions.expires_at` NEVER exceeded `lastRenewalMs + 240s`!
+  const frozenSession = state.sessions.find(
+    (s) => s.sessionId === "fail-closed-sess-1",
+  );
+  expect(frozenSession?.expiresAt).toBe(iso(expectedHardDeadlineMs));
+  // Last transferred byte on WS/RPC is strictly `<= lastRenewalMs + 240s`:
+  expect(
+    canTransferWsByteAt("fail-closed-sess-1", expectedHardDeadlineMs - 1),
+  ).toBe(true);
+  expect(
+    canTransferWsByteAt("fail-closed-sess-1", expectedHardDeadlineMs),
+  ).toBe(false);
+  // Last transferred byte on simulated 30s SSE stream is strictly `<= 270s <= 300s` after last renewal!
+  const lastSseMs = lastSseTransferredByteAt("fail-closed-sess-1") as number;
+  expect(lastSseMs - lastRenewalMs).toBe(270 * second);
+  expect(lastSseMs - lastRenewalMs).toBeLessThanOrEqual(maxNativeChatLeaseMs);
+});
+
+test("minting requires a valid revocable pairingId, cleans up fail-closed on missing/invalid id or malformed JSON, and blocks revoke-before-redemption", async () => {
+  // Unit assertions on `parseT3PairingOutput`:
+  const validExp = iso(startMs + 60 * second);
+  expect(
+    parseT3PairingOutput(
+      JSON.stringify({
+        id: "pair_valid_1",
+        credential: "NativePairToken_0123456789",
+        expiresAt: validExp,
+      }),
+    ),
+  ).toEqual({
+    id: "pair_valid_1",
+    credential: "NativePairToken_0123456789",
+    expiresAt: validExp,
+  });
+  expect(
+    parseT3PairingOutput(
+      JSON.stringify({
+        credential: "NativePairToken_0123456789",
+        expiresAt: validExp,
+      }),
+    ),
+  ).toBeNull();
+  expect(
+    parseT3PairingOutput(
+      JSON.stringify({
+        id: null,
+        credential: "NativePairToken_0123456789",
+        expiresAt: validExp,
+      }),
+    ),
+  ).toBeNull();
+  expect(
+    parseT3PairingOutput(
+      JSON.stringify({
+        id: "invalid id/with/slashes",
+        credential: "NativePairToken_0123456789",
+        expiresAt: validExp,
+      }),
+    ),
+  ).toBeNull();
+  expect(parseT3PairingOutput("not-json-at-all")).toBeNull();
+
+  const { state, tools, redeemPairing } = await createFakeWorld();
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+  };
+
+  // Seed a healthy active lease (`leaseB`) with an indexed pairing so we also prove
+  // malformed cleanup on `leaseA` NEVER revokes another active lease's indexed pairing!
+  const okB = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectBob,
+      organization: orgExample,
+      grant: "service",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(okB.kind).toBe("issued");
+  const pairB = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB) throw new Error("expected indexed pairing for leaseB");
+
+  // 1. `t3 lazurio pairing` exits 0 with MISSING `id`: refuses 503 `t3-pairing-failed`,
+  //    NEVER returns the credential, immediately revokes the unindexed pairing, and leaves
+  //    leaseB's indexed pairing untouched!
+  const leaseMissingId = "lease_missing_id_0123456789abcd";
+  state.overrideMintStdout = ({ credential, expiresAt }) =>
+    JSON.stringify({ credential, expiresAt });
+  const missingRes = await mintNativeChatPairing(
+    {
+      leaseId: leaseMissingId,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(missingRes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  expect([...state.pairings.keys()]).toEqual([pairB.id]);
+
+  // 2. `t3 lazurio pairing` exits 0 with INVALID `id` (malformed token): same fail-closed cleanup!
+  const leaseInvalidId = "lease_invalid_id_0123456789abcd";
+  state.overrideMintStdout = ({ credential, expiresAt }) =>
+    JSON.stringify({ id: "bad/id with spaces", credential, expiresAt });
+  const invalidRes = await mintNativeChatPairing(
+    {
+      leaseId: leaseInvalidId,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(invalidRes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  expect([...state.pairings.keys()]).toEqual([pairB.id]);
+
+  // 3. `t3 lazurio pairing` exits 0 with malformed JSON AND `pairingRevokeFails = true`:
+  //    refuses 503, durably marks lease `revoking: true` with the discovered unindexed
+  //    pairingId so background enforcement revokes it once T3 recovers!
+  const leaseMalformedRetry = "lease_malformed_retry_012345678";
+  state.overrideMintStdout = () => "{corrupt-output";
+  state.pairingRevokeFails = true;
+  const malformedRes = await mintNativeChatPairing(
+    {
+      leaseId: leaseMalformedRetry,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  state.overrideMintStdout = null;
+  expect(malformedRes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  const pendingCleanupState = await readNativeChatLeasesState(state.home, uid);
+  if (pendingCleanupState.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(pendingCleanupState.state.leases[leaseMalformedRetry]?.revoking).toBe(
+    true,
+  );
+  expect(
+    pendingCleanupState.state.leases[leaseMalformedRetry]?.pairingIds.length,
+  ).toBe(1);
+
+  state.pairingRevokeFails = false;
+  const recovery = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(recovery).toMatchObject({
+    result: "enforced",
+    revokedLeases: 1,
+    pendingRetries: 0,
+  });
+  expect([...state.pairings.keys()]).toEqual([pairB.id]);
+
+  // 4. Revoke-before-redemption: valid mint ALWAYS indexes `pairingId`; revoking the lease
+  //    BEFORE redemption revokes that `pairingId` so the credential CANNOT be redeemed!
+  const revBeforeRedeem = await revokeNativeChatLeases(seams, {
+    leaseId: leaseB,
+  });
+  expect(revBeforeRedeem).toEqual({
+    result: "revoked",
+    revokedLeases: 1,
+    revokedSessions: 0,
+  });
+  expect(state.pairings.size).toBe(0);
+  expect(() => redeemPairing(pairB.id, ["should-never-exist"])).toThrow();
+  expect(
+    state.sessions.find((s) => s.sessionId === "should-never-exist"),
+  ).toBeUndefined();
 });

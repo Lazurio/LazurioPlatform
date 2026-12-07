@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { acquireFileLock, type FileLock } from "../platform/flock";
 import { readOwnFile, replaceFile } from "../ssh-access/environments";
 import { chatT3Home } from "../t3-links/settings";
-import { t3Offers } from "../tools/ai-services";
+import { t3OffersAll } from "../tools/ai-services";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
 import { chatPairing } from "./chat";
@@ -21,18 +21,22 @@ import { isLazurioUsername } from "./hosted-trust";
 // - Launchpad verifies the lease server-to-server against the gateway helper
 //   (`GET /native-chat/lease/<leaseId>`), persists the lease record in
 //   `~/.local/state/lazurio/native-chat-leases.json` (0600, kernel `flock`)
-//   BEFORE minting, requires `nativeLeaseBinding: true` from
-//   `t3 lazurio capabilities` (failing closed without guessing), clamps the
-//   stored local lease deadline to `<= now + 240s` (reserving a 60s
-//   enforcement & stream-closure budget within the 300s 0252 limit), computes
-//   integer-floor `--ttl` + `--session-ttl` so even delayed redemption at the
-//   final millisecond never exceeds `sessionExpiresAt`, and calls:
-//     `t3 lazurio pairing --ttl <sec>s --lease-id <leaseId> --session-ttl <sec>s --label "..."`
+//   BEFORE minting, requires BOTH `nativeLeaseBinding: true` and
+//   `nativeLeaseExtend: true` from `t3 lazurio capabilities` (failing closed
+//   without guessing), clamps the stored local lease deadline to
+//   `<= min(incomingExpiresAt, sessionExpiresAt, now + 240s)` (reserving a 60s
+//   enforcement & stream-closure budget within the 300s 0252 limit), clamps
+//   `--ttl` to `min(60, floor((leaseExpiresAt - now) / 1000))`, and binds the
+//   exact absolute UTC deadline in T3 via:
+//     `t3 lazurio pairing --base-dir <dir> --ttl <sec>s --lease-id <leaseId> --session-expires-at <ISO-UTC> --label "..." --json`
 // - Every T3 session created from that pairing carries the exact subject
-//   `lazurio-native-lease:<leaseId>` in `t3 auth session list --json` and a
-//   hard session TTL bounded to `sessionExpiresAt`. Concurrent pairings never
-//   block each other and never touch browser (`one-time-token`), PeerLink
-//   (`mcp-client`), or other active native lease sessions.
+//   `lazurio-native-lease:<leaseId>` in `t3 auth session list --json` and an
+//   exact target-side `auth_sessions.expires_at` bound to the clamped
+//   `<= 240s` lease deadline (never an 8-hour TTL). On periodic enforcement,
+//   confirmed helper renewals advance live sessions forward via
+//   `t3 lazurio lease-extend --base-dir <dir> --lease-id <leaseId> --expires-at <ISO-UTC> --json`
+//   (strictly `<= min(helper.expiresAt, sessionExpiresAt, now + 240s)`), only
+//   advancing local `expiresAt` when `lease-extend` succeeds.
 // - Revocation under decision 0252 is enforced locally on the target
 //   Environment: on explicit revoke (`POST /api/internal/native-chat/revoke`),
 //   helper refusal (`404` / inactive), local wall-clock UTC expiry
@@ -41,7 +45,11 @@ import { isLazurioUsername } from "./hosted-trust";
 //   serving requests), or damaged state, Launchpad persists bounded revocation
 //   tombstones (`revokedLeases`) under the file lock, revokes all unspent
 //   `pairingIds` FIRST and THEN lists and revokes every session whose
-//   `subject === "lazurio-native-lease:<leaseId>"`.
+//   `subject === "lazurio-native-lease:<leaseId>"`. Even if `t3 auth session
+//   revoke` fails or times out repeatedly, the session's target-side
+//   `auth_sessions.expires_at` is never extended past the last confirmed
+//   `<= 240s` lease deadline, stopping WS/RPC traffic at `<= 240s` and SSE
+//   streams at `<= 240s + 30s = 270s <= 300s`.
 // - On empty Environments (no state file or zero active leases), the 15-second
 //   background enforcement loop returns immediately with zero `t3` spawns.
 
@@ -274,12 +282,11 @@ export type NativeChatIssuanceEvent = Readonly<{
   subject: string;
   organization: string | null;
   grant: NativeChatGrant;
-  pairingId: string | null;
+  pairingId: string;
   issuedAt: string;
   expiresAt: string;
   sessionExpiresAt: string;
   pairingTtlSeconds: number;
-  sessionTtlSeconds: number;
 }>;
 
 export type NativeChatEnforceReport = Readonly<{
@@ -371,40 +378,16 @@ export function parseUtcInstant(value: unknown): number | null {
   return parsed;
 }
 
-export type NativeChatTtlBudget = Readonly<{
-  pairingTtlSeconds: number;
-  sessionTtlSeconds: number;
-}>;
-
-/** Compute integer-floor pairing and session TTLs so
- * `now + pairingTtlSeconds + sessionTtlSeconds <= sessionExpiresAt` even when
- * the pairing token is redeemed at the exact final millisecond of its window.
- * Returns null when fewer than 2 seconds remain before `sessionExpiresAt`. */
-export function computeNativeChatTtlBudget(
-  sessionExpiresAtMs: number,
+/** Compute the integer-second pairing TTL strictly bounded to
+ * `min(60, floor((leaseExpiresAtMs - nowMs) / 1000))`. Returns null when
+ * fewer than 1 second remains before the clamped absolute lease deadline. */
+export function computeNativeChatPairingTtlSeconds(
+  leaseExpiresAtMs: number,
   nowMs: number,
-): NativeChatTtlBudget | null {
-  const totalRemainingSec = Math.min(
-    maxNativeChatSessionSeconds,
-    Math.floor((sessionExpiresAtMs - nowMs) / 1_000),
-  );
-  if (totalRemainingSec < 2) return null;
-  const pairingTtlSeconds = Math.min(
-    maxNativeChatPairingTtlSeconds,
-    Math.floor(totalRemainingSec / 2),
-  );
-  const sessionTtlSeconds = totalRemainingSec - pairingTtlSeconds;
-  return Object.freeze({ pairingTtlSeconds, sessionTtlSeconds });
-}
-
-export function computeNativeChatSessionTtlSeconds(
-  sessionExpiresAtMs: number,
-  nowMs: number,
-): number {
-  return (
-    computeNativeChatTtlBudget(sessionExpiresAtMs, nowMs)?.sessionTtlSeconds ??
-    0
-  );
+): number | null {
+  const remainingSec = Math.floor((leaseExpiresAtMs - nowMs) / 1_000);
+  if (remainingSec < 1) return null;
+  return Math.min(maxNativeChatPairingTtlSeconds, remainingSec);
 }
 
 function jsonFrom(stdout: string, open: "[" | "{"): unknown {
@@ -863,8 +846,12 @@ export function parseT3PairingList(
   return out;
 }
 
-function parseMintedPairing(stdout: string): Readonly<{
-  id: string | null;
+/** Strictly parse `t3 lazurio pairing` JSON output. Requires a valid revocable
+ * `id` matching `idTokenPattern`, a valid `credential`, and a valid UTC
+ * `expiresAt` instant; returns null on any missing or malformed field so an
+ * unindexed pairing credential is never returned to a caller. */
+export function parseT3PairingOutput(stdout: string): Readonly<{
+  id: string;
   credential: string;
   expiresAt: string;
 }> | null {
@@ -872,15 +859,15 @@ function parseMintedPairing(stdout: string): Readonly<{
   if (!isRecord(value)) return null;
   const { id, credential, expiresAt } = value;
   if (
+    typeof id !== "string" ||
+    !idTokenPattern.test(id) ||
     typeof credential !== "string" ||
     !credentialPattern.test(credential) ||
     typeof expiresAt !== "string" ||
     parseUtcInstant(expiresAt) === null
   )
     return null;
-  const parsedId =
-    typeof id === "string" && idTokenPattern.test(id) ? id : null;
-  return Object.freeze({ id: parsedId, credential, expiresAt });
+  return Object.freeze({ id, credential, expiresAt });
 }
 
 async function listSessions(
@@ -970,6 +957,47 @@ async function revokeSession(
       ],
       timeoutMs,
     )) !== undefined
+  );
+}
+
+async function extendLeaseInT3(
+  tools: ToolsEnvironment,
+  launcher: string,
+  leaseId: string,
+  expiresAt: string,
+  timeoutMs: number = nativeChatCliRevokeTimeoutMs,
+): Promise<boolean> {
+  if (
+    !nativeChatLeaseIdPattern.test(leaseId) ||
+    parseUtcInstant(expiresAt) === null
+  )
+    return false;
+  const stdout = await runT3(
+    tools,
+    launcher,
+    [
+      "lazurio",
+      "lease-extend",
+      "--base-dir",
+      baseDir(tools.home as string),
+      "--lease-id",
+      leaseId,
+      "--expires-at",
+      expiresAt,
+      "--json",
+    ],
+    timeoutMs,
+  );
+  if (stdout === undefined) return false;
+  const parsed = jsonFrom(stdout, "{");
+  return (
+    isRecord(parsed) &&
+    parsed.leaseId === leaseId &&
+    typeof parsed.expiresAt === "string" &&
+    parseUtcInstant(parsed.expiresAt) !== null &&
+    typeof parsed.extended === "number" &&
+    Number.isSafeInteger(parsed.extended) &&
+    parsed.extended >= 0
   );
 }
 
@@ -1214,6 +1242,105 @@ async function executeLeaseRevocations(
   };
 }
 
+/** Fail-closed cleanup when `t3 lazurio pairing` timed out or exited 0 with
+ * missing/invalid `id` or malformed output. Under the state lock, discovers
+ * any unindexed native-app pairings (not recorded under another active lease),
+ * revokes them FIRST, then sweeps every session with
+ * `subject === "lazurio-native-lease:" + leaseId`. If listing or revoking
+ * fails, keeps the lease durably marked `revoking: true` for retry. */
+async function cleanupUnindexedMint(
+  home: string,
+  seams: NativeChatPairingSeams,
+  launcher: string,
+  leaseId: string,
+  preMintRecord: NativeChatLeaseRecord,
+): Promise<void> {
+  const locked = await withNativeChatLeasesLock(
+    home,
+    async () => {
+      const recorded = await readNativeChatLeasesState(home, seams.uid);
+      if (recorded.kind === "damaged") {
+        await closeDamagedState(seams.tools, launcher);
+        return;
+      }
+      const state =
+        recorded.kind === "recorded"
+          ? recorded.state
+          : emptyNativeChatLeasesState;
+      const nowMs = seams.now();
+      const prunedRevoked = pruneRevokedLeases(state.revokedLeases, nowMs);
+      const revocationSeq = state.revocationSeq ?? 0;
+      const current = state.leases[leaseId];
+      const otherIndexedIds = new Set<string>();
+      for (const [id, lease] of Object.entries(state.leases)) {
+        if (id === leaseId) continue;
+        for (const pairingId of lease.pairingIds)
+          otherIndexedIds.add(pairingId);
+      }
+      const pairings = await listPairings(
+        seams.tools,
+        launcher,
+        nativeChatCliRevokeTimeoutMs,
+      );
+      const discoveredIds =
+        pairings === undefined
+          ? []
+          : pairings
+              .filter(
+                (pairing) =>
+                  isNativeAppLabel(pairing.label) &&
+                  !otherIndexedIds.has(pairing.id),
+              )
+              .map((pairing) => pairing.id);
+      const baseLease = current ?? preMintRecord;
+      const cleanupLease: NativeChatLeaseRecord = Object.freeze({
+        ...baseLease,
+        pairingIds: Object.freeze([
+          ...new Set([...baseLease.pairingIds, ...discoveredIds]),
+        ]),
+        revoking: true,
+      });
+      const outcome = await executeLeaseRevocations(seams.tools, launcher, [
+        cleanupLease,
+      ]);
+      const nextLeases: Record<string, NativeChatLeaseRecord> = {
+        ...state.leases,
+      };
+      if (pairings === undefined || outcome.failedLeases.length > 0) {
+        const failed = outcome.failedLeases[0];
+        nextLeases[leaseId] = Object.freeze({
+          ...cleanupLease,
+          pairingIds: failed
+            ? failed.remainingPairingIds
+            : cleanupLease.pairingIds,
+          revoking: true,
+        });
+      } else {
+        delete nextLeases[leaseId];
+      }
+      await writeNativeChatLeasesState(
+        home,
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze(nextLeases),
+          revokedLeases: prunedRevoked,
+          revocationSeq,
+        }),
+      );
+    },
+    seams.lockTimeoutMs,
+  );
+  if (locked !== undefined && "result" in locked) {
+    // Lock busy: still run a best-effort session sweep for this exact leaseId.
+    await executeLeaseRevocations(
+      seams.tools,
+      launcher,
+      [],
+      [nativeLeaseSessionSubject(leaseId)],
+    ).catch(() => undefined);
+  }
+}
+
 const emptyEnforceReport = (
   result: NativeChatEnforceReport["result"],
   overrides?: Partial<NativeChatEnforceReport>,
@@ -1374,6 +1501,11 @@ async function enforceUnlocked(
   // linearly inflate the enforcement tick.
   const kept: Record<string, NativeChatLeaseRecord> = {};
   const helperToRevoke: NativeChatLeaseRecord[] = [];
+  const pendingExtensions: {
+    lease: NativeChatLeaseRecord;
+    targetExpiresMs: number;
+    nextSessionExpiresMs: number;
+  }[] = [];
 
   if (
     !options?.skipHelperRefresh &&
@@ -1415,30 +1547,42 @@ async function enforceUnlocked(
             Date.parse(currentLease.sessionExpiresAt),
             Date.parse(check.lease.sessionExpiresAt),
           );
-          const nextExpiresMs = Math.min(
+          const storedExpiresMs = Date.parse(currentLease.expiresAt);
+          const targetExpiresMs = Math.min(
             Date.parse(check.lease.expiresAt),
             checkNowMs + maxEffectiveNativeChatLeaseMs,
             nextSessionExpiresMs,
           );
-          const nextExpiresAt = iso(nextExpiresMs);
-          const nextSessionExpiresAt = iso(nextSessionExpiresMs);
           if (
-            nextExpiresAt !== currentLease.expiresAt ||
-            nextSessionExpiresAt !== currentLease.sessionExpiresAt
-          ) {
-            currentLease = Object.freeze({
-              ...currentLease,
-              expiresAt: nextExpiresAt,
-              sessionExpiresAt: nextSessionExpiresAt,
-            });
-            mutated = true;
-          }
-          if (
-            checkNowMs >= Date.parse(currentLease.expiresAt) ||
-            checkNowMs >= Date.parse(currentLease.sessionExpiresAt)
+            checkNowMs >= targetExpiresMs ||
+            checkNowMs >= nextSessionExpiresMs
           ) {
             shouldRevoke = true;
             expiredNow = true;
+          } else if (targetExpiresMs > storedExpiresMs) {
+            // Helper confirmed a later deadline (still <= 240s and <= 8h wall):
+            // defer updating stored `expiresAt` until `t3 lazurio lease-extend`
+            // confirms T3's target-side session deadline moved forward too.
+            pendingExtensions.push({
+              lease: currentLease,
+              targetExpiresMs,
+              nextSessionExpiresMs,
+            });
+            continue;
+          } else {
+            const nextExpiresAt = iso(targetExpiresMs);
+            const nextSessionExpiresAt = iso(nextSessionExpiresMs);
+            if (
+              nextExpiresAt !== currentLease.expiresAt ||
+              nextSessionExpiresAt !== currentLease.sessionExpiresAt
+            ) {
+              currentLease = Object.freeze({
+                ...currentLease,
+                expiresAt: nextExpiresAt,
+                sessionExpiresAt: nextSessionExpiresAt,
+              });
+              mutated = true;
+            }
           }
         }
       } else {
@@ -1461,6 +1605,65 @@ async function enforceUnlocked(
         mutated = true;
       } else {
         kept[currentLease.leaseId] = currentLease;
+      }
+    }
+
+    // Phase B2: For confirmed leases whose deadline advanced, extend active T3
+    // sessions concurrently via `t3 lazurio lease-extend`. Only advance stored
+    // `lease.expiresAt` when `lease-extend` succeeds; on failure, keep the
+    // shorter bound so local state never outpaces T3's target-side deadline.
+    if (pendingExtensions.length > 0) {
+      launcher ??= await resolveT3(seams.tools);
+      const extensionResults =
+        launcher === undefined
+          ? pendingExtensions.map((item) => [item, false] as const)
+          : await Promise.all(
+              pendingExtensions.map(
+                async (item) =>
+                  [
+                    item,
+                    await extendLeaseInT3(
+                      seams.tools,
+                      launcher as string,
+                      item.lease.leaseId,
+                      iso(item.targetExpiresMs),
+                      nativeChatCliRevokeTimeoutMs,
+                    ),
+                  ] as const,
+              ),
+            );
+      const postExtendNowMs = Math.max(checkNowMs, seams.now());
+      for (const [item, extended] of extensionResults) {
+        const storedExpiresMs = Math.min(
+          Date.parse(item.lease.expiresAt),
+          item.nextSessionExpiresMs,
+        );
+        const effectiveExpiresMs = extended
+          ? item.targetExpiresMs
+          : storedExpiresMs;
+        const nextExpiresAt = iso(effectiveExpiresMs);
+        const nextSessionExpiresAt = iso(item.nextSessionExpiresMs);
+        const updated =
+          nextExpiresAt !== item.lease.expiresAt ||
+          nextSessionExpiresAt !== item.lease.sessionExpiresAt
+            ? Object.freeze({
+                ...item.lease,
+                expiresAt: nextExpiresAt,
+                sessionExpiresAt: nextSessionExpiresAt,
+              })
+            : item.lease;
+        if (updated !== item.lease) mutated = true;
+        if (
+          postExtendNowMs >= effectiveExpiresMs ||
+          postExtendNowMs >= item.nextSessionExpiresMs
+        ) {
+          expiredLeases += 1;
+          helperToRevoke.push(Object.freeze({ ...updated, revoking: true }));
+          nextRevoked[updated.leaseId] = iso(postExtendNowMs);
+          mutated = true;
+        } else {
+          kept[updated.leaseId] = updated;
+        }
       }
     }
   } else {
@@ -1858,12 +2061,14 @@ type MintInternalOptions = Readonly<{
 }>;
 
 /** Mint one short-lived native T3 pairing code explicitly bound to `leaseId`
- * and `sessionExpiresAt` via `t3 lazurio pairing --ttl --lease-id --session-ttl`.
- * Requires `nativeLeaseBinding: true` from `t3 lazurio capabilities` (fails
- * closed otherwise), honors revocation tombstones under the file lock both
- * before minting and before returning, clamps local `leaseExpiresAt <= now +
- * 240s`, and sizes `--ttl` + `--session-ttl` so delayed redemption never
- * exceeds `sessionExpiresAt`. */
+ * and an exact target-side absolute session deadline (`<= 240s`, `<= 8h` wall)
+ * via `t3 lazurio pairing --base-dir --ttl --lease-id --session-expires-at`.
+ * Requires BOTH `nativeLeaseBinding: true` and `nativeLeaseExtend: true` from
+ * `t3 lazurio capabilities` (fails closed otherwise), requires a valid
+ * revocable `pairingId` in T3 output (cleaning up fail-closed on malformed
+ * output), honors revocation tombstones under the file lock both before and
+ * after minting, and verifies the post-mint clock has not passed the clamped
+ * absolute lease deadline. */
 export async function mintNativeChatPairing(
   lease: ConfirmedNativeChatLease,
   seams: NativeChatPairingSeams,
@@ -1871,7 +2076,7 @@ export async function mintNativeChatPairing(
 ): Promise<MintNativeChatPairingOutcome> {
   const home = seams.tools.home;
   if (!home)
-    return { kind: "refused", status: 500, reason: "t3-pairing-failed" };
+    return { kind: "refused", status: 503, reason: "t3-pairing-failed" };
 
   const nowMs = seams.now();
   const expiresAtMs = parseUtcInstant(lease.expiresAt);
@@ -1901,7 +2106,14 @@ export async function mintNativeChatPairing(
     sessionExpiresAtMs,
     nowMs + maxNativeChatSessionMs,
   );
-  if (computeNativeChatTtlBudget(clampedSessionExpiresMs, nowMs) === null) {
+  const initialLeaseExpiresMs = Math.min(
+    expiresAtMs,
+    nowMs + maxEffectiveNativeChatLeaseMs,
+    clampedSessionExpiresMs,
+  );
+  if (
+    computeNativeChatPairingTtlSeconds(initialLeaseExpiresMs, nowMs) === null
+  ) {
     return { kind: "refused", status: 403, reason: "lease-expired" };
   }
 
@@ -1911,11 +2123,11 @@ export async function mintNativeChatPairing(
   }
 
   const env = t3Env(seams.tools);
-  const supportsNativeLease = await t3Offers(
+  const supportsNativeLease = await t3OffersAll(
     launcher,
     env,
     seams.tools.run,
-    "nativeLeaseBinding",
+    ["nativeLeaseBinding", "nativeLeaseExtend"],
   );
   if (!supportsNativeLease) {
     return {
@@ -1990,23 +2202,19 @@ export async function mintNativeChatPairing(
               clampedSessionExpiresMs,
             )
           : clampedSessionExpiresMs;
-      const ttlBudget = computeNativeChatTtlBudget(
-        effectiveSessionExpiresMs,
-        preMintNowMs,
-      );
-      if (ttlBudget === null) {
-        return {
-          kind: "refused" as const,
-          status: 403,
-          reason: "lease-expired" as const,
-        };
-      }
       const effectiveLeaseExpiresMs = Math.min(
         expiresAtMs,
-        preMintNowMs + maxEffectiveNativeChatLeaseMs,
+        nowMs + maxEffectiveNativeChatLeaseMs,
         effectiveSessionExpiresMs,
       );
-      if (effectiveLeaseExpiresMs <= preMintNowMs) {
+      const pairingTtlSeconds = computeNativeChatPairingTtlSeconds(
+        effectiveLeaseExpiresMs,
+        preMintNowMs,
+      );
+      if (
+        pairingTtlSeconds === null ||
+        effectiveLeaseExpiresMs <= preMintNowMs
+      ) {
         return {
           kind: "refused" as const,
           status: 403,
@@ -2042,7 +2250,8 @@ export async function mintNativeChatPairing(
         kind: "ok" as const,
         issuedAt,
         record: nextRecord,
-        ttlBudget,
+        pairingTtlSeconds,
+        effectiveLeaseExpiresMs,
       };
     },
     seams.lockTimeoutMs,
@@ -2051,11 +2260,12 @@ export async function mintNativeChatPairing(
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (preMint.kind === "refused") return preMint;
-  const { pairingTtlSeconds, sessionTtlSeconds } = preMint.ttlBudget;
+  const { pairingTtlSeconds, effectiveLeaseExpiresMs } = preMint;
 
   // Step 2 (unlocked): mint one-time pairing token explicitly bound to leaseId
-  // and bounded pairing + session TTLs (`now + pairingTtl + sessionTtl <=
-  // sessionExpiresAt`). Concurrent pairings proceed in parallel.
+  // and the exact target-side absolute session deadline (`<= 240s`, `<= 8h`
+  // wall). Delayed creation or redemption can never shift session expiry past
+  // `--session-expires-at`. Concurrent pairings proceed in parallel.
   const minted = await seams.tools.run(
     [
       launcher,
@@ -2067,32 +2277,45 @@ export async function mintNativeChatPairing(
       `${pairingTtlSeconds}s`,
       "--lease-id",
       lease.leaseId,
-      "--session-ttl",
-      `${sessionTtlSeconds}s`,
+      "--session-expires-at",
+      preMint.record.expiresAt,
       "--label",
       nativeChatPairingLabel(lease.username),
+      "--json",
     ],
     chatPairing.timeoutMs,
     env,
   );
-  if (minted === "timeout" || minted.exitCode !== 0) {
-    return { kind: "refused", status: 500, reason: "t3-pairing-failed" };
-  }
-  const parsed = parseMintedPairing(minted.stdout);
+  const parsed =
+    minted === "timeout" || minted.exitCode !== 0
+      ? null
+      : parseT3PairingOutput(minted.stdout);
   if (parsed === null) {
-    return { kind: "refused", status: 500, reason: "t3-pairing-failed" };
+    // Fail closed: if `t3 lazurio pairing` timed out or exited 0 with
+    // missing/invalid `id` or malformed JSON, a pairing may still exist
+    // unindexed in T3. Clean up any unindexed native pairings and matching
+    // lease sessions immediately, and never return an unindexed credential.
+    if (minted === "timeout" || minted.exitCode === 0) {
+      await cleanupUnindexedMint(
+        home,
+        seams,
+        launcher,
+        lease.leaseId,
+        preMint.record,
+      );
+    }
+    return { kind: "refused", status: 503, reason: "t3-pairing-failed" };
   }
 
-  // Step 3 (short lock): attach pairingId or immediately revoke if this lease
-  // was revoked concurrently (tombstoned, removed, or marked `revoking: true`)
-  // while `t3 lazurio pairing` was running.
+  // Step 3 (short lock): attach the required revocable `pairingId`, or
+  // immediately revoke if this lease was revoked concurrently or if subprocess
+  // execution delayed past `effectiveLeaseExpiresMs`.
   const postMint = await withNativeChatLeasesLock(
     home,
     async () => {
       const recorded = await readNativeChatLeasesState(home, seams.uid);
       if (recorded.kind === "damaged") {
-        if (parsed.id !== null)
-          await revokePairing(seams.tools, launcher, parsed.id);
+        await revokePairing(seams.tools, launcher, parsed.id);
         await closeDamagedState(seams.tools, launcher);
         return {
           kind: "refused" as const,
@@ -2118,11 +2341,9 @@ export async function mintNativeChatPairing(
       ) {
         const cleanupLease: NativeChatLeaseRecord = Object.freeze({
           ...(current ?? preMint.record),
-          pairingIds: Object.freeze(
-            parsed.id !== null
-              ? [...new Set([...(current?.pairingIds ?? []), parsed.id])]
-              : [...(current?.pairingIds ?? [])],
-          ),
+          pairingIds: Object.freeze([
+            ...new Set([...(current?.pairingIds ?? []), parsed.id]),
+          ]),
           revoking: true,
         });
         const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
@@ -2170,10 +2391,80 @@ export async function mintNativeChatPairing(
           reason: "lease-unconfirmed" as const,
         };
       }
-      const nextPairingIds =
-        parsed.id !== null && !current.pairingIds.includes(parsed.id)
-          ? Object.freeze([...current.pairingIds, parsed.id])
-          : current.pairingIds;
+      if (postMintNowMs >= effectiveLeaseExpiresMs) {
+        if (postMintNowMs >= Date.parse(current.expiresAt)) {
+          const cleanupLease: NativeChatLeaseRecord = Object.freeze({
+            ...current,
+            pairingIds: Object.freeze([
+              ...new Set([...current.pairingIds, parsed.id]),
+            ]),
+            revoking: true,
+          });
+          const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
+            cleanupLease,
+          ]);
+          const nextRevoked = pruneRevokedLeases(
+            {
+              ...prunedRevoked,
+              [lease.leaseId]:
+                prunedRevoked[lease.leaseId] ?? iso(postMintNowMs),
+            },
+            postMintNowMs,
+          );
+          const nextLeases: Record<string, NativeChatLeaseRecord> = {
+            ...state.leases,
+          };
+          if (cleanup.failedLeases.length > 0) {
+            const failed = cleanup.failedLeases[0] as LeaseRevocationPlan;
+            nextLeases[lease.leaseId] = Object.freeze({
+              ...failed.lease,
+              pairingIds: failed.remainingPairingIds,
+              revoking: true,
+            });
+          } else {
+            delete nextLeases[lease.leaseId];
+          }
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: Object.freeze(nextLeases),
+              revokedLeases: nextRevoked,
+              revocationSeq,
+            }),
+          );
+        } else {
+          const revoked = await revokePairing(seams.tools, launcher, parsed.id);
+          if (!revoked && !current.pairingIds.includes(parsed.id)) {
+            await writeNativeChatLeasesState(
+              home,
+              Object.freeze({
+                version: 1,
+                leases: Object.freeze({
+                  ...state.leases,
+                  [lease.leaseId]: Object.freeze({
+                    ...current,
+                    pairingIds: Object.freeze([
+                      ...current.pairingIds,
+                      parsed.id,
+                    ]),
+                  }),
+                }),
+                revokedLeases: prunedRevoked,
+                revocationSeq,
+              }),
+            );
+          }
+        }
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-expired" as const,
+        };
+      }
+      const nextPairingIds = !current.pairingIds.includes(parsed.id)
+        ? Object.freeze([...current.pairingIds, parsed.id])
+        : current.pairingIds;
       if (nextPairingIds !== current.pairingIds) {
         await writeNativeChatLeasesState(
           home,
@@ -2196,14 +2487,16 @@ export async function mintNativeChatPairing(
     seams.lockTimeoutMs,
   );
   if ("result" in postMint) {
-    if (parsed.id !== null)
-      await revokePairing(seams.tools, launcher, parsed.id).catch(
-        () => undefined,
-      );
+    await revokePairing(seams.tools, launcher, parsed.id).catch(
+      () => undefined,
+    );
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (postMint.kind === "refused") return postMint;
 
+  const clampedPairingExpiresAt = iso(
+    Math.min(Date.parse(parsed.expiresAt), effectiveLeaseExpiresMs),
+  );
   const issuanceEvent: NativeChatIssuanceEvent = Object.freeze({
     event: "lazurio.native_chat_pairing.issued",
     leaseId: lease.leaseId,
@@ -2215,7 +2508,6 @@ export async function mintNativeChatPairing(
     expiresAt: preMint.record.expiresAt,
     sessionExpiresAt: preMint.record.sessionExpiresAt,
     pairingTtlSeconds,
-    sessionTtlSeconds,
   });
   if (seams.onIssued) seams.onIssued(issuanceEvent);
   else console.log(JSON.stringify(issuanceEvent));
@@ -2223,7 +2515,7 @@ export async function mintNativeChatPairing(
   return {
     kind: "issued",
     credential: parsed.credential,
-    expiresAt: parsed.expiresAt,
+    expiresAt: clampedPairingExpiresAt,
     leaseExpiresAt: preMint.record.expiresAt,
     sessionExpiresAt: preMint.record.sessionExpiresAt,
   };

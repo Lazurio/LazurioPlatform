@@ -1292,11 +1292,28 @@ export async function syncT3Links(
       recorded.kind === "recorded" &&
       !recorded.state.enabledByLazurio &&
       Object.keys(recorded.state.links).length === 0 &&
-      Object.keys(recorded.state.pending).length === 0 &&
       Object.keys(recorded.state.inbound).length === 0
     ) {
-      if (Object.keys(recorded.state.attempts).length > 0)
-        await writeT3LinksState(seams.home, emptyT3LinksState);
+      const now = seams.now();
+      const unexpiredPending = Object.fromEntries(
+        Object.entries(recorded.state.pending).filter(
+          ([, since]) => now - Date.parse(since) < pendingSettledAfterMs,
+        ),
+      );
+      const pendingChanged =
+        Object.keys(unexpiredPending).length !==
+        Object.keys(recorded.state.pending).length;
+      if (pendingChanged || Object.keys(recorded.state.attempts).length > 0) {
+        await writeT3LinksState(
+          seams.home,
+          Object.keys(unexpiredPending).length === 0
+            ? emptyT3LinksState
+            : {
+                ...emptyT3LinksState,
+                pending: unexpiredPending,
+              },
+        );
+      }
       return { role: "none" };
     }
     // Transition from Work or Team into a non-participating role (e.g.
@@ -1361,7 +1378,23 @@ export async function syncT3Links(
         Object.keys(finalState.inbound).length === 0 &&
         switched !== "failed"
       ) {
-        await persist(emptyT3LinksState);
+        // Keep any unexpired uncertain outbound `pending` pairings until they
+        // settle so a `Work -> services -> Work` transition before expiry
+        // preserves the duplicate-pairing guard.
+        const now = seams.now();
+        const unexpiredPending = Object.fromEntries(
+          Object.entries(finalState.pending).filter(
+            ([, since]) => now - Date.parse(since) < pendingSettledAfterMs,
+          ),
+        );
+        await persist(
+          Object.keys(unexpiredPending).length === 0
+            ? emptyT3LinksState
+            : {
+                ...emptyT3LinksState,
+                pending: unexpiredPending,
+              },
+        );
       }
       return {
         role: "none",

@@ -15,11 +15,15 @@ loopback HTTP calls with Launchpad on the same Environment:
 
 1. **Gateway helper → Launchpad:** `POST /api/internal/native-chat/pairing`
    mints a single-use T3 pairing credential explicitly bound to `leaseId` and
-   bounded TTLs via `t3 lazurio pairing --ttl <sec>s --lease-id <leaseId>
-   --session-ttl <sec>s`.
+   an exact target-side absolute session deadline via `t3 lazurio pairing
+   --base-dir <dir> --ttl <sec>s --lease-id <leaseId> --session-expires-at
+   <ISO-UTC> --label "<label>" --json`.
 2. **Launchpad → Gateway helper:** `GET http://127.0.0.1:4182/native-chat/lease/<leaseId>`
    independently confirms the lease server-to-server before minting and during
-   periodic enforcement.
+   periodic enforcement. When a confirmed renewal advances the clamped lease
+   deadline (`<= 240 s` ahead and `<= 8 h` session wall), Launchpad extends
+   active sessions in place via `t3 lazurio lease-extend --base-dir <dir>
+   --lease-id <leaseId> --expires-at <ISO-UTC> --json`.
 3. **Gateway helper → Launchpad:** `POST /api/internal/native-chat/revoke`
    actively revokes matching pairings and sessions on removal/logout and records
    bounded revocation tombstones under the state lock.
@@ -64,8 +68,9 @@ parsing the request body:
 ## 1. `POST /api/internal/native-chat/pairing`
 
 Mints a single-use native T3 pairing credential for an active lease after
-confirming the lease with the local gateway helper and verifying
-`nativeLeaseBinding: true` from `t3 lazurio capabilities`.
+confirming the lease with the local gateway helper and verifying BOTH
+`nativeLeaseBinding: true` and `nativeLeaseExtend: true` from
+`t3 lazurio capabilities`.
 
 ### Request JSON
 
@@ -108,33 +113,60 @@ Strict JSON object (`<= 4096` bytes, no unknown keys):
 The three timestamps are distinct and MUST NOT be conflated:
 
 - **`expiresAt`**: Expiry of the **one-time pairing credential** returned by
-  `t3 lazurio pairing` (`<= 60 s`, reduced automatically when fewer than `120 s`
-  remain before `sessionExpiresAt`).
+  `t3 lazurio pairing`, clamped to `<= min(parsed.expiresAt, leaseExpiresAt)`
+  with `--ttl` bounded to `min(60, floor((leaseExpiresAt - now) / 1000))`
+  (refusing `< 1 s` with `403 { "error": "lease-expired" }`).
 - **`leaseExpiresAt`**: Launchpad's **effective local lease deadline**, clamped
-  to `min(incomingExpiresAt, now + 240 s, sessionExpiresAt)`. Even when the
-  gateway helper sends `now + 300 s`, Launchpad clamps and stores `<= now + 240 s`
-  to reserve a 60-second enforcement and stream-closure budget inside the 300 s
-  decision 0252 ceiling.
+  to `min(incomingExpiresAt, sessionExpiresAt, now + 240 s)`. Even when the
+  gateway helper sends `now + 300 s`, Launchpad clamps, stores, and passes
+  `--session-expires-at <leaseExpiresAt>` (`<= now + 240 s`, never 8 hours) so
+  the T3 session itself carries a target-side fail-closed deadline well inside
+  the 300 s decision 0252 ceiling.
 - **`sessionExpiresAt`**: Absolute **hard session wall** (`<= now + 8 h`, never
   extended beyond the earliest recorded wall for that `leaseId`).
 
-### Delayed-Redemption TTL Budget
+### Target-Side Absolute Deadline, Delayed Creation/Redemption & Lease Extension
 
-Because T3 Code begins counting `--session-ttl` when a pairing credential is
-redeemed rather than when it is minted, Launchpad allocates both TTLs from the
-remaining session window using integer floor arithmetic:
+Rather than minting an 8-hour relative `--session-ttl` that could outlive
+revocation failures or drift past `sessionExpiresAt` under creation/redemption
+delays, Launchpad binds the exact absolute UTC deadline directly in T3:
 
 ```text
-totalRemainingSec = min(28800, floor((sessionExpiresAt - now) / 1000))
-if totalRemainingSec < 2 -> refuse with 403 { "error": "lease-expired" }
-pairingTtlSeconds = min(60, floor(totalRemainingSec / 2))
-sessionTtlSeconds = totalRemainingSec - pairingTtlSeconds
+leaseExpiresAt = min(incomingExpiresAt, sessionExpiresAt, now + 240s)
+pairingTtlSeconds = min(60, floor((leaseExpiresAt - preMintNow) / 1000))
+if pairingTtlSeconds < 1 -> refuse with 403 { "error": "lease-expired" }
 ```
 
-Launchpad passes both `--ttl <pairingTtlSeconds>s` and
-`--session-ttl <sessionTtlSeconds>s` to `t3 lazurio pairing`, guaranteeing
-`now + pairingTtlSeconds + sessionTtlSeconds <= sessionExpiresAt` even if the
-client redeems the token on its exact final millisecond.
+1. **Mint (`t3 lazurio pairing`):** Launchpad invokes
+   `t3 lazurio pairing --base-dir <dir> --ttl <pairingTtlSeconds>s --lease-id <leaseId> --session-expires-at <leaseExpiresAt> --label "<label>" --json`.
+   T3 sets `auth_sessions.expires_at` to the **exact absolute UTC instant**
+   `leaseExpiresAt` and refuses consumption if redeemed at or after
+   `leaseExpiresAt`. Neither subprocess startup delay nor redemption at the
+   final millisecond of `--ttl` can push session expiry 1 ms past
+   `leaseExpiresAt` or the 8-hour `sessionExpiresAt` ceiling.
+2. **Post-mint clock & revocable `pairingId` check:** Launchpad strictly
+   requires a valid revocable `id` matching `^[A-Za-z0-9_-]{1,128}$` in the
+   pairing JSON output and never returns an unindexed credential. If
+   `t3 lazurio pairing` times out or exits `0` with a missing/invalid `id` or
+   malformed JSON, Launchpad fails closed with
+   `503 { "error": "t3-pairing-failed" }`, sweeps any unindexed native-app
+   pairings and matching `lazurio-native-lease:<leaseId>` sessions under the
+   lock, and keeps `revoking: true` on disk if cleanup cannot be confirmed. If
+   subprocess execution delayed past `leaseExpiresAt`, Launchpad immediately
+   revokes the minted pairing ID and refuses with
+   `403 { "error": "lease-expired" }`.
+3. **Bounded extension (`t3 lazurio lease-extend`):** During periodic
+   enforcement, when the gateway helper confirms an active lease whose clamped
+   deadline `nextLeaseExpiresAt = min(helper.expiresAt, lease.sessionExpiresAt, now + 240s)`
+   advances past the stored `lease.expiresAt` (while `now < lease.sessionExpiresAt`),
+   Launchpad invokes
+   `t3 lazurio lease-extend --base-dir <dir> --lease-id <leaseId> --expires-at <nextLeaseExpiresAt> --json`
+   (5 s CLI timeout, concurrent across advancing leases). T3 updates
+   `auth_sessions.expires_at` in place only for active
+   (`revoked_at IS NULL AND expires_at > now`) sessions within `<= now + 300 s`,
+   keeping live WebSockets connected smoothly up to the 8-hour
+   `sessionExpiresAt` wall. Launchpad updates stored `lease.expiresAt` **only**
+   when `lease-extend` succeeds; on failure it retains the shorter bound.
 
 ### Error Responses
 
@@ -145,12 +177,12 @@ client redeems the token on its exact final millisecond.
 | `403` | `{ "error": "denied" }` | Non-loopback peer IP or non-listener `Host` header |
 | `403` | `{ "error": "browser-request" }` | Forbidden browser or proxy header present (`Cookie`, `Origin`, `Sec-Fetch-*`, `X-Forwarded-*`) |
 | `403` | `{ "error": "lease-unconfirmed" }` | Environment policy denies grant/subject, gateway helper returned `404`/`active !== true`/invalid or mismatched lease, `leaseId` is present in revocation tombstones (`revokedLeases`), or a concurrent revoke arrived before or during minting (in which case the just-minted pairing and any matching sessions are immediately revoked before returning `403`) |
-| `403` | `{ "error": "lease-expired" }` | Fewer than `2 s` remain before `sessionExpiresAt`, or the lease deadline passed before acquiring the pre-mint lock |
+| `403` | `{ "error": "lease-expired" }` | Fewer than `1 s` remain before the clamped `leaseExpiresAt`, or the deadline passed before or during `t3 lazurio pairing` (in which case any just-minted pairing is immediately revoked) |
 | `404` | `{ "error": "not-found" }` | Native chat pairing is disabled (public Environment or unconfigured local Environment) |
 | `405` | `{ "error": "method-not-allowed" }` | HTTP method is not `POST` |
 | `409` | `{ "error": "t3-launcher-missing" }` | `t3` executable not found on `PATH` |
-| `500` | `{ "error": "t3-pairing-failed" }` | `t3 lazurio pairing` failed, timed out, or produced invalid output |
-| `501` | `{ "error": "t3-native-lease-unsupported" }` | Installed `t3` does not report `nativeLeaseBinding: true` in `t3 lazurio capabilities` |
+| `501` | `{ "error": "t3-native-lease-unsupported" }` | Installed `t3` does not report BOTH `nativeLeaseBinding: true` and `nativeLeaseExtend: true` in `t3 lazurio capabilities` |
+| `503` | `{ "error": "t3-pairing-failed" }` | `t3 lazurio pairing` failed, timed out, or produced malformed JSON / missing or invalid revocable `id` (unindexed pairings and matching lease sessions are swept fail-closed and no credential is returned) |
 | `503` | `{ "error": "closing" }` | Launchpad is shutting down |
 | `503` | `{ "error": "helper-unavailable" }` | Loopback helper timed out (`2 s`), was unreachable, or returned `5xx` |
 | `503` | `{ "error": "lease-state-damaged" }` | Local lease state file was corrupt/unreadable; Launchpad failed closed by revoking all native pairings and `lazurio-native-lease:*` sessions and resetting state |
@@ -283,22 +315,28 @@ Strict JSON object (`<= 4096` bytes, no unknown keys):
 
 ---
 
-## End-to-End `<= 300 s` Revocation Budget & Offline-Wake Startup
+## End-to-End `<= 300 s` Revocation Budget & Target-Side Fail-Closed Proof
 
 To keep total session and stream closure strictly within decision 0252's
-300-second limit even if a push-revoke is lost immediately after renewal:
+300-second limit — even if a push-revoke is lost immediately after renewal,
+Launchpad stalls, **or `t3 auth session revoke` fails or times out repeatedly**:
 
 | Component | Budget |
 | --- | --- |
-| Effective local lease ceiling (`maxEffectiveNativeChatLeaseSeconds`) | `<= 240 s` |
-| Background enforcement tick (`nativeChatLeaseEnforceEveryMs`) | `<= 15 s` |
-| Concurrent local expiry + helper checks (`2 s`) + T3 CLI revocations (`5 s` per step) | `<= 15 s` |
-| T3 linked-thread SSE session re-check window | `<= 30 s` |
-| **Total worst-case end-to-end bound** | **`<= 300 s`** |
+| Target-side `auth_sessions.expires_at` (`--session-expires-at` / `lease-extend`, never extended without confirmed helper renewal) | `<= 240 s` |
+| T3 linked-thread SSE session re-check window (`SessionStore.awaitInvalidation` closes WS/RPC at `expires_at`, SSE at `expires_at + 30 s`) | `<= 30 s` |
+| **Worst-case target-side fail-closed last transferred byte (even under 100% T3 revoke CLI failure)** | **`<= 270 s <= 300 s`** |
+| Fast-path active revocation when CLI is healthy (15 s enforcement tick + concurrent 2 s helper / 5 s CLI revocations) | `< 1 s` on push-revoke; `<= 15 s` on helper 404 |
 
 Enforcement processes already-expired and `revoking: true` leases **first**
-before issuing concurrent (`Promise.all`) helper checks for remaining active
-leases, so local deadline expiry is never delayed behind helper I/O.
+before issuing concurrent (`Promise.all`) helper checks and `lease-extend` calls
+for remaining active leases, so local deadline expiry is never delayed behind
+helper I/O. Even if every `t3 auth session revoke` invocation fails or times out
+(leaving `revoking: true` durably persisted for retry), Launchpad never calls
+`lease-extend` for revoked, unconfirmed, or helper-unavailable leases, so the
+T3 session's own `auth_sessions.expires_at` terminates live WS/RPC traffic at
+`<= 240 s` and SSE streams at `<= 270 s <= 300 s` after the last confirmed
+renewal.
 
 On Launchpad startup (`enforceNativeChatStartup`), before binding or serving any
 requests:
