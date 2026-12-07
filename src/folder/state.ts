@@ -13,7 +13,10 @@ import {
 } from "../tools/catalog";
 import { type MachineBinding, parseMachineBinding } from "./machine-binding";
 import { manifestOutputPaths, type OutputPath } from "./outputs";
-import { ownInstructionsProblem } from "./own-instructions";
+import {
+  ownInstructionsProblem,
+  parseUndoneOwnInstructionLines,
+} from "./own-instructions";
 import {
   type PresetReference,
   parsePresetReference,
@@ -73,7 +76,9 @@ export const instructionManifestSchema = 7;
 // `maxOwnInstructionsBytes`, `""` when there are none. The text is kept
 // verbatim on every preset; whether it renders is the composition's
 // (`ownInstructionsAllowed`), so a Folder that holds a text where none is
-// allowed still reads.
+// allowed still reads. `undoneOwnInstructions` (Lazurio/LazurioPlatform#1477)
+// are the lines that left that text, which an agent does not save again on
+// its own; absent when there are none.
 export type FolderPreferences = Readonly<{
   schemaVersion: 2 | 3;
   agentVoice?: AgentVoice;
@@ -82,6 +87,7 @@ export type FolderPreferences = Readonly<{
   machine: MachineBinding | null;
   profile: FolderProfile;
   customInstructions: string;
+  undoneOwnInstructions?: readonly string[];
   tools?: readonly string[];
   toolNotes?: ToolNotes;
   organizationSettings?: OrganizationSettingsValues;
@@ -248,6 +254,7 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
   const withSettings =
     ownDataValue(input, "organizationSettings") !== undefined;
   const withChatgpt = ownDataValue(input, "chatgptAppsAllowed") !== undefined;
+  const withUndone = ownDataValue(input, "undoneOwnInstructions") !== undefined;
   const value = stateFields(input, [
     "schemaVersion",
     "revision",
@@ -260,6 +267,7 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ...(withNotes ? ["toolNotes"] : []),
     ...(withSettings ? ["organizationSettings"] : []),
     ...(withChatgpt ? ["chatgptAppsAllowed"] : []),
+    ...(withUndone ? ["undoneOwnInstructions"] : []),
   ]);
   if (
     (value.schemaVersion !== 2 && value.schemaVersion !== 3) ||
@@ -315,6 +323,13 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     // rendered section says so and the rules of Lazurio and of the
     // Organization win (root decision 0233).
     customInstructions,
+    ...(withUndone
+      ? {
+          undoneOwnInstructions: parseUndoneOwnInstructionLines(
+            value.undoneOwnInstructions,
+          ),
+        }
+      : {}),
     ...(tools === undefined ? {} : { tools }),
     ...(notes === undefined ? {} : { toolNotes: notes }),
     ...(settings === undefined ? {} : { organizationSettings: settings }),

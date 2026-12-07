@@ -14,7 +14,7 @@ import type { FolderPreferences } from "./state";
 export function ownInstructionsOf(
   preferences: Pick<
     FolderPreferences,
-    "preset" | "machine" | "customInstructions"
+    "preset" | "machine" | "customInstructions" | "undoneOwnInstructions"
   >,
 ) {
   const preset = preferences.preset.name;
@@ -29,6 +29,11 @@ export function ownInstructionsOf(
     text,
     bytes: new TextEncoder().encode(text).length,
     maxBytes: maxOwnInstructionsBytes,
+    /** Lines that left the text, which an agent does not save again on its
+     * own (#1477). */
+    ...(preferences.undoneOwnInstructions === undefined
+      ? {}
+      : { undone: preferences.undoneOwnInstructions }),
   });
 }
 
