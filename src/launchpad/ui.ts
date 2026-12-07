@@ -1893,8 +1893,7 @@ const shell = createShell({
     else vaultOpen?.removeAttribute("aria-current");
     if (route.view === "memory") {
       memoryOpen?.setAttribute("aria-current", "page");
-      if (!memoryPanel.loaded) void memoryPanel.refresh();
-      else memoryPanel.render();
+      memoryPanel.show();
     } else memoryOpen?.removeAttribute("aria-current");
     if (framed && route.view === "settings") {
       // Settings read what only they show the first time they are shown;
