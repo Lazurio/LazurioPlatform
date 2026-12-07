@@ -145,6 +145,47 @@ export function memoryAfterRead(
   return same ? "keep" : "replace";
 }
 
+/** One reading of the map at a time. A quiet reading asked for while
+ * another runs is left out: the running one serves. A reading the person
+ * asked for is never left out: unless a loud reading at least as fresh is
+ * already running, it runs right after the running one, also when that one
+ * failed, so Refresh always reads and always shows what it found. Loud
+ * requests that wait together run once, fresh if any of them was. */
+export function memoryReading(
+  read: (fresh: boolean, quiet: boolean) => Promise<void>,
+): (fresh: boolean, quiet: boolean) => Promise<void> {
+  let running: { fresh: boolean; quiet: boolean; done: Promise<void> } | null =
+    null;
+  let waiting: { fresh: boolean; done: Promise<void> } | null = null;
+  const start = (fresh: boolean, quiet: boolean): Promise<void> => {
+    const done = read(fresh, quiet)
+      .catch(() => {})
+      .finally(() => {
+        running = null;
+      });
+    running = { fresh, quiet, done };
+    return done;
+  };
+  return (fresh, quiet) => {
+    if (running === null) return start(fresh, quiet);
+    if (quiet || (!running.quiet && (running.fresh || !fresh)))
+      return running.done;
+    if (waiting !== null) {
+      waiting.fresh ||= fresh;
+      return waiting.done;
+    }
+    const next: { fresh: boolean; done: Promise<void> } = {
+      fresh,
+      done: running.done.then(() => {
+        waiting = null;
+        return start(next.fresh, false);
+      }),
+    };
+    waiting = next;
+    return next.done;
+  };
+}
+
 /** `GET /api/memory/page`. */
 export function parseMemoryPage(value: unknown): MemoryPageModel {
   const input =

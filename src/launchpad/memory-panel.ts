@@ -27,6 +27,7 @@ import {
   memoryAfterRead,
   memoryCount,
   memoryDate,
+  memoryReading,
   memoryRetries,
   memoryStateLine,
   memoryTruncatedLine,
@@ -92,7 +93,6 @@ export function createMemoryPanel(
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
   let loaded = false;
-  let reading = false;
   let model: MemoryMapModel | null = null;
   let nodes: LayoutNode[] = [];
   let links: LayoutLink[] = [];
@@ -125,11 +125,18 @@ export function createMemoryPanel(
 
   /** Reads the brain again. `quiet` is a reading nobody asked for (the map
    * shown again, the tab back, the minute while it shows): it never shows
-   * the busy state, a fault or an unchanged map (memoryAfterRead). */
-  async function refresh(fresh = false, quiet = false) {
-    if (reading) return;
-    reading = true;
+   * the busy state, a fault or an unchanged map (memoryAfterRead). One
+   * reading runs at a time; Refresh during a quiet one is never dropped
+   * (memoryReading) and shows it is busy at once. */
+  const reads = memoryReading(read);
+  function refresh(fresh = false, quiet = false): Promise<void> {
+    if (!quiet) refreshButton?.setAttribute("aria-busy", "true");
+    return reads(fresh, quiet);
+  }
+
+  async function read(fresh: boolean, quiet: boolean) {
     if (!loaded) drawState(null);
+    // A loud reading that waited behind another is still busy when it runs.
     if (!quiet) refreshButton?.setAttribute("aria-busy", "true");
     let next: MemoryMapModel;
     try {
@@ -140,10 +147,9 @@ export function createMemoryPanel(
     } catch {
       next = { state: "failed" };
     }
-    reading = false;
     const first = !loaded;
     loaded = true;
-    refreshButton?.removeAttribute("aria-busy");
+    if (!quiet) refreshButton?.removeAttribute("aria-busy");
     if (!first && memoryAfterRead(model, next, quiet) === "keep") return;
     model = next;
     if (next.state === "ready") setGraph(next);
