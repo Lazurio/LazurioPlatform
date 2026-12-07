@@ -165,6 +165,21 @@ function outcomeOf(result: ProcessResult | null): FolderRefreshOutcome {
         ? buddy.reason
         : "buddy-folder-failed",
     );
+  const antigravity = answer.antigravitySkills as {
+    state?: unknown;
+    reason?: unknown;
+  };
+  if (
+    result.exitCode === 0 &&
+    typeof antigravity === "object" &&
+    antigravity !== null &&
+    antigravity.state === "failed"
+  )
+    return failedRefresh(
+      typeof antigravity.reason === "string" && code.test(antigravity.reason)
+        ? antigravity.reason
+        : "antigravity-skills-failed",
+    );
   // A restart of the Launchpad that failed after the refresh recorded its
   // entry: the refresh kept it as owed, and the next update retries it.
   if (result.exitCode === 0 && answer.launchpad === "restart-failed")

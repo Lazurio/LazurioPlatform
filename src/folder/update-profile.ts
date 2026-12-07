@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { writeAntigravitySkillsLocked } from "./antigravity-skills";
 import {
   applyPreparationLocked,
   finalizePreparationLocked,
@@ -128,6 +129,9 @@ export async function refreshFolder(
     ...("buddyFolder" in result && result.buddyFolder !== undefined
       ? { buddyFolder: result.buddyFolder }
       : {}),
+    ...("antigravitySkills" in result && result.antigravitySkills !== undefined
+      ? { antigravitySkills: result.antigravitySkills }
+      : {}),
     ...(result.bindingCorrected === undefined
       ? {}
       : { bindingCorrected: result.bindingCorrected }),
@@ -222,14 +226,20 @@ async function changeFolder(
         request,
         assertHeld,
       );
-      // Buddy's Lazurio layer is written after every change of the Folder
-      // and also when nothing else changed, never after a refusal
-      // (`buddy-layer.ts`).
+      // Buddy's Lazurio layer and Antigravity's global skills are written
+      // after every change of the Folder and also when nothing else changed,
+      // never after a refusal (`buddy-layer.ts`, `antigravity-skills.ts`).
       if (prepared.kind === "unchanged") {
         const buddy = await writeBuddyLocked(folder, assertHeld);
-        return buddy === undefined
-          ? prepared
-          : { ...prepared, buddyFolder: buddy };
+        const antigravitySkills = await writeAntigravitySkillsLocked(
+          folder,
+          assertHeld,
+        );
+        return {
+          ...prepared,
+          ...(buddy === undefined ? {} : { buddyFolder: buddy }),
+          ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
+        };
       }
       if (prepared.kind !== "prepared") return prepared;
       await checkpoint("prepared");
@@ -239,15 +249,21 @@ async function changeFolder(
       await checkpoint("applied");
       await finalizePreparationLocked(folder, applied.revision, assertHeld);
       await checkpoint("finalized");
-      // Buddy GEN4's folder, after the change: a write that fails here is
-      // reported, never thrown, so the change and its entry stand and the
-      // Launchpad follows them; the next refresh writes the folder again.
+      // Buddy GEN4's folder and Antigravity's global skills, after the change:
+      // a write that fails here is reported, never thrown, so the change and
+      // its entry stand and the Launchpad follows them; the next refresh
+      // writes them again.
       const buddy = await writeBuddyLocked(folder, assertHeld);
+      const antigravitySkills = await writeAntigravitySkillsLocked(
+        folder,
+        assertHeld,
+      );
       await assertHeld();
       return {
         kind: "updated" as const,
         revision: applied.revision,
         ...(buddy === undefined ? {} : { buddyFolder: buddy }),
+        ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
         ...(prepared.bindingCorrected === undefined
           ? {}
           : { bindingCorrected: prepared.bindingCorrected }),

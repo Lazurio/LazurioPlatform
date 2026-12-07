@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { antigravitySkillsBehind } from "./antigravity-skills";
 import { buddyFolderBehind } from "./buddy-folder";
 import { readStateJson } from "./read-state";
 import { isOlderTemplateRevision } from "./render";
@@ -56,13 +57,14 @@ export async function neededRefresh(
       await readStateJson(state, "preferences.json"),
     );
     if (!isOlderTemplateRevision(manifest.templateRevision, productRevision)) {
-      // A current Folder of the hosted operator whose Buddy GEN4 folder lacks
-      // what this product renders (a write that failed after a change, plan
-      // LZD-0033 R2): its own refresh writes it again.
+      // A current Folder of the hosted operator whose Buddy GEN4 folder or
+      // Antigravity global skills lack what this product renders: its own
+      // refresh writes them again.
       if (
         preferences.machine !== null &&
         operatorFolder === folder &&
-        (await buddyFolderBehind(folder, preferences))
+        ((await buddyFolderBehind(folder, preferences)) ||
+          (await antigravitySkillsBehind(folder, preferences)))
       )
         return Object.freeze({
           refresh: Object.freeze({
