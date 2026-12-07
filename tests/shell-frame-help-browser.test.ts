@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 
 // The "?" in the label of a Module's version (Matěj, 2026-12-07), in a real
-// browser: it is a link to the explanation of DEV, STAGING and PROD that
-// opens in a new tab and takes a click, while the rest of the frame lets
+// browser: it plays Lazurio's explanation of DEV, STAGING and PROD where the
+// page has the guide, and is otherwise a link to the documentation that
+// opens in a new tab; it takes a click, while the rest of the frame lets
 // every click through to the page. A page with no version has no "?". Run
 // in headless Chrome over DevTools, as tests/shell-buddy-frame-browser.test.ts
 // does; skipped where no Chrome is installed. `LAZURIO_TEST_CHROME` names one.
@@ -157,6 +158,17 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         label: "Co znamená STAGING?",
         text: "?",
         hit: "help",
+      });
+      // Where the page has the guide, the "?" plays Lazurio's explanation
+      // and the link does not open as well; where it has none, the link
+      // opens the documentation.
+      expect(await browser.evaluate("frameTest.clickHelp(true)")).toEqual({
+        opens: false,
+        asked: 1,
+      });
+      expect(await browser.evaluate("frameTest.clickHelp(false)")).toEqual({
+        opens: true,
+        asked: 2,
       });
       // The frame itself never takes a click: the page's middle is the page's.
       expect(await browser.evaluate("frameTest.middle()")).toBe("BODY");

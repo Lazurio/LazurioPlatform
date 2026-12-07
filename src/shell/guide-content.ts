@@ -1,4 +1,5 @@
 import type { ShellEnvironmentKind } from "./contract";
+import { versionHelpUrl } from "./env-frame";
 import { isExplanationId } from "./guide-protocol";
 import { inKind, type KindLocale } from "./kind-name";
 
@@ -112,6 +113,13 @@ const documentation = (page: string, campaign: string): Words => ({
   cs: `https://documentation.lazurio.ai/cs/${page}/?utm_source=guide&utm_medium=product&utm_campaign=${campaign}`,
   en: `https://documentation.lazurio.ai/en/${page}/?utm_source=guide&utm_medium=product&utm_campaign=${campaign}`,
 });
+
+/** The explanation of DEV, STAGING and PROD, the page a version's label
+ * leads to (env-frame.ts `versionHelpUrl`). */
+const versionDocs: Words = {
+  cs: versionHelpUrl("cs"),
+  en: versionHelpUrl("en"),
+};
 
 const sharingBack: PrincipleStep = {
   text: {
@@ -456,6 +464,50 @@ const principles: readonly Principle[] = [
         at: "apps-new-module",
       },
     ],
+  },
+  {
+    // The three versions of a Module's app (Matěj, 2026-12-07): the "?" of a
+    // DEV or STAGING label plays it, and its last step leads on to the
+    // documentation in a new tab. Its steps point at nothing a Module's app
+    // has, so the card stands in the middle.
+    id: "versions",
+    title: { cs: "Verze aplikace", en: "App versions" },
+    steps: [
+      {
+        text: {
+          cs: "PROD je Aplikace Organizace, bez rámečku",
+          en: "PROD is the Organization's Application, no frame",
+        },
+        sub: {
+          cs: "Pracují v ní lidé, s ostrými daty",
+          en: "People work in it, with the live data",
+        },
+        at: "apps-module",
+      },
+      {
+        text: {
+          cs: "STAGING je schválená verze {v tomto}",
+          en: "STAGING is the approved version in {this}",
+        },
+        sub: {
+          cs: "Kdo modul staví, v ní zkouší změny",
+          en: "Whoever builds the module tries changes in it",
+        },
+        at: "apps-module",
+      },
+      {
+        text: {
+          cs: "DEV je rozpracovaná změna agenta",
+          en: "DEV is an agent's change in progress",
+        },
+        sub: {
+          cs: "Uvidíte ji jen v prohlížeči Prostředí",
+          en: "You see it only in the Environment browser",
+        },
+        at: "browser",
+      },
+    ],
+    docs: versionDocs,
   },
 ];
 

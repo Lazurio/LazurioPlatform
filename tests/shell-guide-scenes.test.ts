@@ -149,7 +149,7 @@ function played(
   }
 }
 
-test("every principle with a scene plays it at each step, one beat a step; Trezor, Moduly and a host's explanation play none", () => {
+test("every principle with a scene plays it at each step, one beat a step; Trezor, Moduly, Verze aplikace and a host's explanation play none", () => {
   expect(sceneIds).toEqual([
     "environment",
     "buddy",
@@ -168,7 +168,9 @@ test("every principle with a scene plays it at each step, one beat a step; Trezo
           locale,
           steps,
         });
-        if (id === "vault" || id === "modules") {
+        // Verze aplikace (Matěj, 2026-12-07) plays on a Module's app, which
+        // has none of the marks a scene stands on.
+        if (id === "vault" || id === "modules" || id === "versions") {
           // Trezor keeps its approved video (the Launchpad's guide-video.ts).
           expect({ id, kind, scenes }).toEqual({
             id,
