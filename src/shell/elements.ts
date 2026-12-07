@@ -348,19 +348,20 @@ const readDocument = (): void => documentReads.request();
 // reload, and a page whose first read failed draws its rail. Only where the
 // elements read the document themselves and after their first read; none
 // within `rereadGapMs` of the last, since the events come together.
+// The same events read the account again where its read ended for a
+// transient cause (F37's addendum of 2026-12-07), also on a page whose host
+// provides the document (the Launchpad), so the rail of a page open for
+// hours does not keep this Environment only; the state decides whether.
 const rereadGapMs = 1_000;
 let rereadAt = Number.NEGATIVE_INFINITY;
 function rereadDocument(): void {
-  if (!requested || document.documentElement.dataset.lazurioShell === "host")
-    return;
   const now = Date.now();
   if (now - rereadAt < rereadGapMs) return;
   rereadAt = now;
-  readDocument();
-  // An account read that ended for a transient cause is read again, so the
-  // rail of a page open for hours does not keep this Environment only
-  // (F37's addendum of 2026-12-07).
   state.retryAccount();
+  if (!requested || document.documentElement.dataset.lazurioShell === "host")
+    return;
+  readDocument();
 }
 
 // The page's events that bring the theme (and the document) again: the
