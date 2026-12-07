@@ -1536,8 +1536,8 @@ export const buddyPublicationRules: readonly Text[] = [
 // every agent loads (decided 2026-12-07); `manual/working-here.md` holds
 // their full form.
 const firstPrinciplesLine: Text = {
-  cs: "- Schválenou zprávu před odesláním ověř, že pořád platí. Nevratný krok jen na souhlas, který ho jmenoval. Po uživateli chtěj jen úkon, který sám nezvládneš, jedním odkazem; zkoušku mu nezadávej.",
-  en: "- Before sending an approved message, check it still holds. An irreversible step only on a consent that named it. Ask the user only for a step you cannot take yourself, with one link; never assign them a test.",
+  cs: "- Schválenou zprávu před odesláním ověř, že pořád platí. Nevratný krok jen na souhlas, který ho jmenoval. Po uživateli chtěj jen úkon, který sám nezvládneš, s přímým odkazem; zkoušku mu nezadávej.",
+  en: "- Before sending an approved message, check it still holds. An irreversible step only on a consent that named it. Ask the user only for a step you cannot take yourself, with a direct link; never assign them a test.",
 };
 
 export const publicationRules: readonly Text[] = [
