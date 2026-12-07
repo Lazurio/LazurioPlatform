@@ -35,6 +35,20 @@ export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
     environment.textContent = frame.environment;
     label.append(environment);
   }
+  // The one part of the frame that takes a click: a "?" at the label's end
+  // that opens the explanation of DEV, STAGING and PROD in a new tab
+  // (Matěj, 2026-12-07). The label's version stays whatever it is.
+  if (frame.help !== null) {
+    const help = document.createElement("a");
+    help.className = "help";
+    help.href = frame.help.url;
+    help.target = "_blank";
+    help.rel = "noopener noreferrer";
+    help.title = frame.help.label;
+    help.setAttribute("aria-label", frame.help.label);
+    help.textContent = "?";
+    label.append(help);
+  }
   box.append(label);
   return [box];
 }

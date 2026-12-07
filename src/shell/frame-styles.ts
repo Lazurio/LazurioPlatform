@@ -2,8 +2,9 @@
 // (LazurioDevelopment prototypes-lazurio#149): a 3 px frame inside the
 // window's edge, blue or red, solid or dashed, and one label at the top
 // centre, the version first and never shortened, then whose Environment it
-// is, which gives way on a narrow screen. The frame never takes a click and
-// never moves; printing leaves it out.
+// is, which gives way on a narrow screen, and on a Module's version a "?"
+// to the explanation of the versions, the only part that takes a click. The
+// frame never moves; printing leaves it out.
 export const frameCss = `
 :host {
   position: fixed;
@@ -54,6 +55,30 @@ export const frameCss = `
   padding-left: 10px;
   border-left: 0;
   font-weight: 600;
+}
+.help {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 1px 6px 0 0;
+  align-self: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 22%);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  text-decoration: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.help:hover { background: rgb(255 255 255 / 38%); }
+.help:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* A finger needs a larger target; the label grows with it. */
+@media (pointer: coarse) {
+  .help { width: 24px; height: 24px; margin: 2px 4px 2px 0; font-size: 13px; }
 }
 @media print { :host { display: none; } }
 `;

@@ -14,9 +14,17 @@ import {
   pageFrame,
   sameIdentity,
   versionFrame,
+  versionHelpLabel,
+  versionHelpUrl,
 } from "../src/shell/env-frame";
 import { frameCss } from "../src/shell/frame-styles";
 import { bindings } from "./fixtures/machine-bindings";
+
+/** The "?" of a version's label in Czech (Matěj, 2026-12-07). */
+const help = (version: "STAGING" | "DEV") => ({
+  url: versionHelpUrl("cs"),
+  label: versionHelpLabel(version, "cs"),
+});
 
 // The frame of decision 0248's addendum of 2026-11-15 and 0180's: a page of
 // another person's Environment has a red frame, a page of a shared one (a
@@ -404,18 +412,34 @@ describe("versionFrame", () => {
     name: "Výroba",
   });
 
+  test("a version's label leads to the explanation of DEV, STAGING and PROD in the page's language", () => {
+    expect(versionFrame(own, matej, "staging", "cs")?.help).toEqual({
+      url: "https://documentation.lazurio.ai/cs/guide/app-versions/?utm_source=frame&utm_medium=product&utm_campaign=app-versions",
+      label: "Co znamená STAGING?",
+    });
+    expect(versionFrame(janas, matej, "dev", "en")?.help).toEqual({
+      url: "https://documentation.lazurio.ai/en/guide/app-versions/?utm_source=frame&utm_medium=product&utm_campaign=app-versions",
+      label: "What does DEV mean?",
+    });
+    // No version, no "?": only whose Environment it is (0248).
+    expect(versionFrame(janas, matej, null, "cs")?.help).toBeNull();
+    expect(versionFrame(team, matej, null, "en")?.help).toBeNull();
+  });
+
   test("STAGING and DEV on the person's own Environment: blue, the version alone", () => {
     expect(versionFrame(own, matej, "staging", "cs")).toEqual({
       tone: "blue",
       dashed: false,
       version: "STAGING",
       environment: null,
+      help: help("STAGING"),
     });
     expect(versionFrame(own, matej, "dev", "cs")).toEqual({
       tone: "blue",
       dashed: true,
       version: "DEV",
       environment: null,
+      help: help("DEV"),
     });
   });
 
@@ -425,12 +449,14 @@ describe("versionFrame", () => {
       dashed: false,
       version: "STAGING",
       environment: "Týmové Prostředí · Výroba",
+      help: help("STAGING"),
     });
     expect(versionFrame(janas, matej, "dev", "cs")).toEqual({
       tone: "red",
       dashed: true,
       version: "DEV",
       environment: "Jana Example · Pracovní Prostředí",
+      help: help("DEV"),
     });
     expect(versionFrame(janas, matej, "staging", "en")?.environment).toBe(
       "Jana Example · Work Environment",
@@ -444,6 +470,7 @@ describe("versionFrame", () => {
       dashed: false,
       version: null,
       environment: "Týmové Prostředí · Výroba",
+      help: null,
     });
     expect(versionFrame(janas, matej, null, "cs")?.tone).toBe("red");
   });
@@ -455,6 +482,7 @@ describe("versionFrame", () => {
       dashed: false,
       version: "STAGING",
       environment: null,
+      help: help("STAGING"),
     });
     // The viewer not known (the account still being read, or not readable):
     // no frame of the place, so the person's own Environment is never framed
@@ -465,6 +493,7 @@ describe("versionFrame", () => {
       dashed: false,
       version: "STAGING",
       environment: null,
+      help: help("STAGING"),
     });
   });
 
@@ -496,12 +525,14 @@ describe("versionFrame", () => {
       dashed: true,
       version: "DEV",
       environment: null,
+      help: help("DEV"),
     });
     expect(versionFrame(undefined, null, "staging", "cs", true)).toEqual({
       tone: "red",
       dashed: false,
       version: "STAGING",
       environment: null,
+      help: help("STAGING"),
     });
     expect(versionFrame(undefined, null, null, "en", true)?.tone).toBe("red");
     expect(versionFrame(undefined, null, "production", "cs", true)).toBeNull();
@@ -565,6 +596,7 @@ describe("no frame while who views is not known, none on Buddy's own page", () =
       dashed: false,
       version: null,
       environment: "Ada · Pracovní Prostředí",
+      help: null,
     });
     expect(versionFrame(personal, other, null, "cs")?.tone).toBe("red");
   });
@@ -578,6 +610,7 @@ describe("no frame while who views is not known, none on Buddy's own page", () =
       dashed: true,
       version: "DEV",
       environment: null,
+      help: help("DEV"),
     });
   });
 
