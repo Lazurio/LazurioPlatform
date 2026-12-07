@@ -488,3 +488,116 @@ posixTest(
     }
   },
 );
+
+posixTest(
+  "antigravitySkillsBehind does not loop on user-customized conflicting skills, while still detecting missing or outdated Lazurio-owned skills",
+  async () => {
+    const { parent, home, folder } = await tempHome(
+      "antigravity-skills-behind-conflict-",
+    );
+    const preset = "hosted-organization-personal";
+    const machine = organizationWithEntry();
+    const profileEn = presetProfile(preset, executionOs(process.platform), {
+      locale: "en",
+    });
+    const ownSkillDir = join(home, antigravitySkillRoot, "new-module");
+    const ownSkillFile = join(ownSkillDir, "SKILL.md");
+    const ownContent =
+      "---\nname: new-module\n---\n# Custom unmanaged user skill\n";
+    try {
+      await mkdir(join(folder, "organizations"), {
+        recursive: true,
+        mode: 0o700,
+      });
+      // 1. Pre-existing unmanaged conflicting skill: projectAntigravitySkills
+      //    refuses without overwriting, AND antigravitySkillsBehind returns
+      //    false so refresh-needed does not loop endlessly.
+      await mkdir(ownSkillDir, { recursive: true, mode: 0o700 });
+      await writeFile(ownSkillFile, ownContent);
+      const initialized = await initializeHandoverFolder(folder, {
+        preset,
+        machine,
+        profile: profileEn,
+      });
+      expect(initialized.kind).toBe("initialized");
+      if (initialized.kind !== "initialized")
+        throw new Error("Expected initialized result");
+      expect(initialized.antigravitySkills?.reason).toBe(
+        "antigravity-skills-conflict",
+      );
+      expect(await readFile(ownSkillFile, "utf8")).toBe(ownContent);
+
+      const { preferences } = await readFolderState(join(folder, ".lazurio"));
+      expect(await antigravitySkillsBehind(folder, preferences, home)).toBe(
+        false,
+      );
+      expect(
+        await neededRefresh(folder, instructionTemplateRevision, folder, home),
+      ).toBeNull();
+
+      // Removing the unmanaged conflict immediately exposes the missing skills
+      // as behind; projecting them brings antigravitySkillsBehind back to false.
+      await rm(ownSkillFile);
+      expect(await antigravitySkillsBehind(folder, preferences, home)).toBe(
+        true,
+      );
+      const renderedEn = renderSkills({
+        preset,
+        machine,
+        profile: profileEn,
+      });
+      const docsEn = Object.fromEntries(
+        skillNames.map((name) => [
+          name,
+          renderedEn[`.agents/skills/${name}/SKILL.md`],
+        ]),
+      ) as Readonly<Record<(typeof skillNames)[number], string>>;
+      await projectAntigravitySkills(home, docsEn, held);
+      expect(await antigravitySkillsBehind(folder, preferences, home)).toBe(
+        false,
+      );
+
+      // 2. When a Lazurio-owned skill becomes outdated (e.g. preferences
+      //    changed to another locale while disk still has the prior owned
+      //    version), antigravitySkillsBehind returns true and becomes false
+      //    once projectAntigravitySkills updates it.
+      const csPreferences = Object.freeze({
+        ...preferences,
+        profile: Object.freeze({ ...profileEn, locale: "cs" as const }),
+      });
+      expect(await antigravitySkillsBehind(folder, csPreferences, home)).toBe(
+        true,
+      );
+      const renderedCs = renderSkills({
+        preset,
+        machine,
+        profile: csPreferences.profile,
+      });
+      const docsCs = Object.fromEntries(
+        skillNames.map((name) => [
+          name,
+          renderedCs[`.agents/skills/${name}/SKILL.md`],
+        ]),
+      ) as Readonly<Record<(typeof skillNames)[number], string>>;
+      await projectAntigravitySkills(home, docsCs, held);
+      expect(await antigravitySkillsBehind(folder, csPreferences, home)).toBe(
+        false,
+      );
+
+      // 3. When the person edits a previously projected skill in place,
+      //    projectAntigravitySkills refuses to overwrite it AND
+      //    antigravitySkillsBehind returns false (no infinite behind loop).
+      const editedContent = `${docsCs["new-module"]}\n<!-- custom edit -->\n`;
+      await writeFile(ownSkillFile, editedContent);
+      await expect(
+        projectAntigravitySkills(home, docsCs, held),
+      ).rejects.toMatchObject({ reason: "antigravity-skills-conflict" });
+      expect(await readFile(ownSkillFile, "utf8")).toBe(editedContent);
+      expect(await antigravitySkillsBehind(folder, csPreferences, home)).toBe(
+        false,
+      );
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);

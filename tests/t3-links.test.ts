@@ -1246,3 +1246,439 @@ test("`lazurio machine t3-links` takes no option, the target's two commands exac
     parseMachineArguments(["folder-refresh", "--source", "x"]),
   ).toThrow(MachineUsageError);
 });
+
+test("Work -> Team link roles stay one-way and same-Organization only (Personal -> Work -> Team)", () => {
+  const teamTargetPeer = {
+    name: "team-01-example",
+    kind: "workspace-vm",
+    zone: "work",
+    organization: "example",
+    ssh: {
+      host: "team-01.tailnet.example.invalid",
+      user: "operator",
+      direction: "outbound",
+    },
+    https: [
+      "launchpad.team-01.example.lazurio.io",
+      "t3code.team-01.example.lazurio.io",
+    ],
+  };
+  const crossOrgTeamPeer = {
+    name: "team-01-otherorg",
+    kind: "workspace-vm",
+    zone: "work",
+    organization: "otherorg",
+    ssh: {
+      host: "team-01.otherorg.tailnet.example.invalid",
+      user: "operator",
+      direction: "outbound",
+    },
+    https: ["t3code.team-01.otherorg.lazurio.io"],
+  };
+  const workSourcePeer = {
+    name: "alice-01-example",
+    kind: "workspace-vm",
+    zone: "work",
+    organization: "example",
+    ssh: {
+      host: "alice-01.tailnet.example.invalid",
+      user: "operator",
+      direction: "inbound",
+    },
+    https: [],
+  };
+  const personalSourcePeer = {
+    name: "lazurio-bob",
+    kind: "personal-vm",
+    zone: "personal",
+    organization: null,
+    ssh: {
+      host: "lazurio-bob.tailnet.example.invalid",
+      user: "operator",
+      direction: "inbound",
+    },
+    https: [],
+  };
+  const crossOrgWorkSourcePeer = {
+    name: "carol-01-otherorg",
+    kind: "workspace-vm",
+    zone: "work",
+    organization: "otherorg",
+    ssh: {
+      host: "carol-01.otherorg.tailnet.example.invalid",
+      user: "operator",
+      direction: "inbound",
+    },
+    https: [],
+  };
+
+  // Work Environment with BOTH inbound Personal and outbound same-Org Team -> role "both",
+  // ignoring cross-Org outbound workspace-vm peers.
+  const dualWork = binding({
+    ...organization,
+    owner: {
+      ...organization.owner,
+      assignment: { kind: "operator", github_login: "alice", github_id: 101 },
+    },
+    relationships: {
+      zone: "work",
+      peers: [personalSourcePeer, teamTargetPeer, crossOrgTeamPeer],
+    },
+  });
+  expect(t3LinkRole(dualWork)).toEqual({
+    kind: "both",
+    sources: ["lazurio-bob"],
+    targets: [
+      {
+        environment: "team-01.example",
+        organization: "example",
+      },
+    ],
+  });
+
+  // Team Environment admits ONLY same-Org inbound Work peers:
+  // refuses Personal -> Team (`personal-vm`), refuses cross-Org Work peers,
+  // and NEVER acts as an outbound source.
+  const teamBinding = binding({
+    ...organization,
+    owner: {
+      ...organization.owner,
+      assignment: { kind: "team" },
+    },
+    relationships: {
+      zone: "work",
+      peers: [
+        workSourcePeer,
+        personalSourcePeer,
+        crossOrgWorkSourcePeer,
+        teamTargetPeer,
+      ],
+    },
+  });
+  expect(t3LinkRole(teamBinding)).toEqual({
+    kind: "target",
+    sources: ["alice-01-example"],
+  });
+
+  // Services Environment never participates in T3 links.
+  const servicesBinding = binding({
+    ...organization,
+    owner: {
+      ...organization.owner,
+      assignment: { kind: "services" },
+    },
+    relationships: {
+      zone: "work",
+      peers: [workSourcePeer, teamTargetPeer],
+    },
+  });
+  expect(t3LinkRole(servicesBinding)).toEqual({ kind: "none" });
+});
+
+test("a Work Environment reconciles inbound Personal -> Work and outbound Work -> Team simultaneously and cleanly drops outbound when Team edge leaves", async () => {
+  const workNode = "alice-01-example";
+  const teamNode = "team-01-example";
+  const teamEnv = "team-01.example";
+  const teamOrigin = `https://t3code.${teamEnv}.lazurio.io`;
+  const teamPeerId = "2b229ae1-ab2d-4e2b-90b9-354eb88cf499";
+
+  let now = start;
+  const workHome = await home();
+  const teamHome = await home();
+  let teamSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+  ];
+  let workSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+  ];
+  const teamPairings = new Map<string, string>();
+  const teamPairingLabels = new Map<string, string>();
+  let workLinks: Link[] = [];
+
+  const answer = (stdout: string, exitCode = 0) => ({
+    exitCode,
+    stdout,
+    stderr: "",
+  });
+  const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+
+  const makeT3Run =
+    (
+      getSessions: () => Session[],
+      setSessions: (next: Session[]) => void,
+      pairings: Map<string, string>,
+      labels: Map<string, string>,
+    ): ToolRunner =>
+    async (command) => {
+      const verb = command.slice(1, 4).join(" ");
+      const last = command.at(-1) as string;
+      if (verb === "auth session list") return answer(json(getSessions()));
+      if (verb === "auth session revoke") {
+        setSessions(getSessions().filter((s) => s.sessionId !== last));
+        return answer("Revoked.\n");
+      }
+      if (verb === "auth pairing list")
+        return answer(
+          json(
+            [...pairings.keys()].map((id) => ({
+              id,
+              ...(labels.has(id) ? { label: labels.get(id) } : {}),
+            })),
+          ),
+        );
+      if (verb === "auth pairing create") {
+        const id = randomUUID();
+        const credential = `pc-${randomUUID()}`;
+        pairings.set(id, credential);
+        const label = command[command.indexOf("--label") + 1];
+        if (command.includes("--label") && label !== undefined)
+          labels.set(id, label);
+        return answer(json({ id, credential, scopes: [] }));
+      }
+      if (verb === "auth pairing revoke") {
+        pairings.delete(last);
+        return answer("Revoked.\n");
+      }
+      return answer("", 1);
+    };
+
+  const serverSets = async (directory: string, value: boolean) => {
+    const path = join(directory, ".t3", "userdata", "settings.json");
+    const current = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(
+      path,
+      json({ ...current, linkedEnvironmentsEnabled: value }),
+    );
+  };
+
+  let teamBinding = binding({
+    ...organization,
+    owner: { ...organization.owner, assignment: { kind: "team" } },
+    relationships: {
+      zone: "work",
+      peers: [
+        {
+          name: workNode,
+          kind: "workspace-vm",
+          zone: "work",
+          organization: "example",
+          ssh: {
+            host: "alice-01.tailnet.example.invalid",
+            user: "operator",
+            direction: "inbound",
+          },
+          https: [],
+        },
+      ],
+    },
+  });
+
+  const teamSeams: T3LinkSeams = {
+    home: teamHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: teamEnv,
+    run: makeT3Run(
+      () => teamSessions,
+      (s) => {
+        teamSessions = s;
+      },
+      teamPairings,
+      teamPairingLabels,
+    ),
+    rpc: async () => ({
+      async request(tag, payload): Promise<RpcAnswer> {
+        if (tag === "server.updateSettings") {
+          const patch = (payload as { patch: Record<string, unknown> }).patch;
+          await serverSets(teamHome, patch.linkedEnvironmentsEnabled === true);
+          return { ok: true, value: {} };
+        }
+        return { ok: false, error: "unexpected" };
+      },
+      async close() {},
+    }),
+  };
+
+  const workRun: ToolRunner = async (command, timeout, env) => {
+    if (command[0] === "ssh") {
+      const remoteCommand = command.at(-1) as string;
+      const parts = remoteCommand.split(" ");
+      const sub = parts[2];
+      const src = parts[4] as string;
+      if (sub === "t3-link-pair")
+        return answer(
+          json(await issueLinkPairing(teamSeams, teamBinding, src)),
+        );
+      if (sub === "t3-link-settle")
+        return answer(
+          json({
+            result: await settleLinkPairing(teamSeams, teamBinding, src),
+          }),
+        );
+      return answer("", 1);
+    }
+    return makeT3Run(
+      () => workSessions,
+      (s) => {
+        workSessions = s;
+      },
+      new Map(),
+      new Map(),
+    )(command, timeout, env);
+  };
+
+  const workSeams: T3LinkSeams = {
+    home: workHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: workNode,
+    run: workRun,
+    rpc: async () => ({
+      async request(tag, payload): Promise<RpcAnswer> {
+        if (tag === "server.updateSettings") {
+          const patch = (payload as { patch: Record<string, unknown> }).patch;
+          await serverSets(workHome, patch.linkedEnvironmentsEnabled === true);
+          return { ok: true, value: {} };
+        }
+        if (tag === "peerLinks.list")
+          return { ok: true, value: { links: workLinks } };
+        if (tag === "peerLinks.unlink") {
+          const id = (payload as { environmentId: string }).environmentId;
+          const removed = workLinks.some((l) => l.environmentId === id);
+          workLinks = workLinks.filter((l) => l.environmentId !== id);
+          return { ok: true, value: { removed } };
+        }
+        if (tag === "peerLinks.link") {
+          const { pairingCode } = payload as { pairingCode: string };
+          const match = [...teamPairings.entries()].find(
+            ([, code]) => code === pairingCode,
+          );
+          if (!match)
+            return { ok: false, error: "PeerLinkError:pairing_rejected" };
+          teamPairings.delete(match[0]);
+          teamSessions.push({
+            sessionId: randomUUID(),
+            subject: "mcp-client",
+            client: { label: `${linkClientPrefix}${workNode}` },
+          });
+          const link: Link = {
+            environmentId: teamPeerId,
+            label: "Team Environment",
+            urls: [teamOrigin],
+            access: "full-access",
+            linkedAt: iso(now),
+            expiresAt: iso(now + 7 * day),
+            lastReachedAt: iso(now),
+            lastError: null,
+            status: "connected",
+          };
+          workLinks = [link];
+          return { ok: true, value: link };
+        }
+        return { ok: false, error: "unexpected" };
+      },
+      async close() {},
+    }),
+  };
+
+  // Team refuses a Personal source (`Personal -> Team` is prohibited).
+  expect(await issueLinkPairing(teamSeams, teamBinding, "lazurio-bob")).toEqual(
+    { kind: "refused", reason: "not-a-source" },
+  );
+
+  // Dual-role Work binding: inbound Personal + outbound Team.
+  const workDualBinding = binding({
+    ...organization,
+    owner: {
+      ...organization.owner,
+      assignment: { kind: "operator", github_login: "alice", github_id: 101 },
+    },
+    relationships: {
+      zone: "work",
+      peers: [
+        {
+          name: "lazurio-bob",
+          kind: "personal-vm",
+          zone: "personal",
+          organization: null,
+          ssh: {
+            host: "lazurio-bob.tailnet.example.invalid",
+            user: "operator",
+            direction: "inbound",
+          },
+          https: [],
+        },
+        {
+          name: teamNode,
+          kind: "workspace-vm",
+          zone: "work",
+          organization: "example",
+          ssh: {
+            host: "team-01.tailnet.example.invalid",
+            user: "operator",
+            direction: "outbound",
+          },
+          https: [`t3code.${teamEnv}.lazurio.io`],
+        },
+      ],
+    },
+  });
+
+  // Sync dual-role Work Environment: switch ON, outbound Work -> Team paired!
+  const dualReport = await syncT3Links(workSeams, workDualBinding);
+  expect(dualReport).toMatchObject({
+    role: "both",
+    result: "synced",
+    switch: "on",
+    links: [{ environment: teamEnv, result: "linked" }],
+  });
+  expect((await settingsOf(workHome)).linkedEnvironmentsEnabled).toBe(true);
+  expect((await settingsOf(teamHome)).linkedEnvironmentsEnabled).toBe(true);
+  expect(workLinks).toHaveLength(1);
+  expect(teamSessions.filter((s) => s.subject === "mcp-client")).toHaveLength(
+    1,
+  );
+
+  // Now remove Team outbound edge from Work while keeping inbound Personal -> Work:
+  // Work drops cleanly from `both` to `target`, unlinks outbound Team link, AND keeps switch ON for inbound Personal!
+  now += minute;
+  const workInboundOnly = workWith("lazurio-bob");
+  const afterTeamRemoved = await syncT3Links(workSeams, workInboundOnly);
+  expect(afterTeamRemoved).toMatchObject({
+    role: "target",
+    result: "synced",
+    switch: "kept",
+  });
+  expect(workLinks).toHaveLength(0);
+  expect((await settingsOf(workHome)).linkedEnvironmentsEnabled).toBe(true);
+
+  // Remove Work source from Team handover -> Team revokes Work's session and turns switch OFF.
+  teamBinding = binding({
+    ...organization,
+    owner: { ...organization.owner, assignment: { kind: "team" } },
+    relationships: { zone: "work", peers: [] },
+  });
+  const teamAfterRemoved = await syncT3Links(teamSeams, teamBinding);
+  expect(teamAfterRemoved).toMatchObject({
+    role: "target",
+    result: "synced",
+    switch: "off",
+    revoked: 1,
+  });
+  expect(teamSessions.filter((s) => s.subject === "mcp-client")).toHaveLength(
+    0,
+  );
+  expect((await settingsOf(teamHome)).linkedEnvironmentsEnabled).toBe(false);
+});

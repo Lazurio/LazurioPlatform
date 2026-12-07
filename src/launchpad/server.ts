@@ -277,6 +277,15 @@ import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
 import { deliverModulePage, modulePageTarget } from "./module-page";
+import {
+  createNativeChatPairingRoutes,
+  enforceNativeChatLeases,
+  type NativeChatIssuanceEvent,
+  type NativeChatPairingSeams,
+  nativeChatLeaseEnforceEveryMs,
+  resolveNativeChatLeaseCheckUrl,
+  runNativeChatLeaseEnforcer,
+} from "./native-chat-pairing";
 import { newModuleDescription } from "./new-module-view";
 import { type LaunchpadHolder, launchpadHolderOf } from "./new-tab/holder";
 import { openTab } from "./new-tab/hub-client";
@@ -397,6 +406,19 @@ export type HostedOptions = Readonly<{
    * or there is no handover. Trusted composition, never HTTP input; tests
    * and the preview supply their own. */
   serverServices?: () => Promise<ServerServices | null>;
+  /** Dedicated native chat pairing and target-enforced five-minute revocation
+   * (decisions 0157, 0214 and 0252): loopback lease check URL and test seams.
+   * Trusted composition, never HTTP input. */
+  nativeChatPairing?: Readonly<{
+    leaseCheckUrl?: string | undefined;
+    assignedSubject?: string | null | undefined;
+    machineKind?: string | null | undefined;
+    fetcher?:
+      | ((input: string, init: RequestInit) => Promise<Response>)
+      | undefined;
+    enforceEveryMs?: number | undefined;
+    onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
+  }>;
 }>;
 
 /** The origins of Microsoft's sign-in, whose cookies and storage hold the
@@ -627,6 +649,11 @@ const loopbackPeer = (address: string | null) =>
   (/^127(?:\.[0-9]{1,3}){3}$/.test(address) ||
     address === "::1" ||
     /^::ffff:127(?:\.[0-9]{1,3}){3}$/i.test(address));
+
+const isLoopbackListenerHost = (host: string | null, port: number) =>
+  host === `127.0.0.1:${port}` ||
+  host === `localhost:${port}` ||
+  host === `[::1]:${port}`;
 
 /** Whether an `ensure` is the readiness call of the gateway's loopback entry
  * for the Environment browser (LazurioPlatform#504, F39's addendum of
@@ -2086,6 +2113,60 @@ export async function startLaunchpad(
       return response({ error: "operation-failed" }, 503);
     }
   }
+  // Dedicated native chat pairing and target-enforced five-minute revocation
+  // (decisions 0157, 0214 and 0252): strictly separate from browser cookie
+  // self-pairing (`GET /.lazurio/chat/pairing`), never enabled on public
+  // Environments. Startup runs one local wall-clock UTC enforcement pass
+  // BEFORE listening so an Environment waking offline past a lease deadline
+  // revokes expired sessions before serving any request.
+  const nativeChatLeaseCheckUrl = resolveNativeChatLeaseCheckUrl({
+    explicit: hostedOptions.nativeChatPairing?.leaseCheckUrl,
+    envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+    computersCheckUrl: computersChannel?.sessionCheckUrl,
+    hostedNonPublic: entry !== null && !publicEnvironment,
+  });
+  const nativeChatAssignedSubject = (() => {
+    if (hostedOptions.nativeChatPairing?.assignedSubject !== undefined)
+      return hostedOptions.nativeChatPairing.assignedSubject;
+    if (computersChannel !== null) return computersChannel.assignedSubject;
+    const owner = startPreferences.machine?.owner;
+    if (owner?.kind === "account") return owner.subject;
+    if (
+      owner?.kind === "organization" &&
+      owner.assignment !== undefined &&
+      "account" in owner.assignment
+    )
+      return owner.assignment.account.subject;
+    return null;
+  })();
+  const nativeChatMachineKind =
+    hostedOptions.nativeChatPairing?.machineKind !== undefined
+      ? hostedOptions.nativeChatPairing.machineKind
+      : (startPreferences.machine?.kind ?? null);
+  const nativeChatEnabled =
+    !publicEnvironment &&
+    (hostedOptions.nativeChatPairing !== undefined ||
+      (entry !== null && nativeChatLeaseCheckUrl !== null));
+  const nativeChatSeams = (): NativeChatPairingSeams => ({
+    tools: toolsEnvironment,
+    now: hostedOptions.now ?? Date.now,
+    uid: process.getuid?.(),
+    leaseCheckUrl: nativeChatLeaseCheckUrl,
+    assignedSubject: nativeChatAssignedSubject,
+    machineKind: nativeChatMachineKind,
+    fetcher: hostedOptions.nativeChatPairing?.fetcher,
+    onIssued: hostedOptions.nativeChatPairing?.onIssued,
+  });
+  const nativeChatRoutes = createNativeChatPairingRoutes({
+    seams: nativeChatSeams,
+    enabled: () => nativeChatEnabled,
+    isClosing: () => closing,
+  });
+  if (nativeChatEnabled) {
+    await enforceNativeChatLeases(nativeChatSeams(), {
+      skipHelperRefresh: true,
+    }).catch(() => undefined);
+  }
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: entry === null ? 0 : entry.listenPort,
@@ -2122,6 +2203,20 @@ export async function startLaunchpad(
           server,
           server.requestIP(request)?.address ?? null,
         );
+      }
+      // Dedicated native chat pairing & loopback revocation (decisions 0157,
+      // 0214 and 0252): strictly disjoint from browser cookie self-pairing,
+      // loopback-only (loopback peer AND loopback listener Host so reverse-
+      // proxied external requests never reach it), verified server-to-server
+      // against the gateway helper.
+      if (nativeChatRoutes.handles(url.pathname)) {
+        if (
+          !loopbackPeer(server.requestIP(request)?.address ?? null) ||
+          !isLoopbackListenerHost(request.headers.get("host"), server.port ?? 0)
+        )
+          return response({ error: "denied" }, 403);
+        server.timeout(request, 45);
+        return nativeChatRoutes.handle(request, url);
       }
       const ensureRequest = ensureRoute.exec(url.pathname);
       // The readiness call of the gateway's loopback entry for the
@@ -4165,6 +4260,22 @@ export async function startLaunchpad(
           clearInterval(handle as ReturnType<typeof setInterval>),
       },
     );
+  let stopNativeChatEnforcer: (() => void) | undefined;
+  if (nativeChatEnabled)
+    stopNativeChatEnforcer = runNativeChatLeaseEnforcer(
+      async () => {
+        if (closing) return;
+        await enforceNativeChatLeases(nativeChatSeams());
+      },
+      {
+        everyMs:
+          hostedOptions.nativeChatPairing?.enforceEveryMs ??
+          nativeChatLeaseEnforceEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
   let closePending: ReturnType<
     ReturnType<typeof createApplicationLifecycle>["close"]
   > | null = null;
@@ -4196,6 +4307,7 @@ export async function startLaunchpad(
       clearInterval(audienceTimer);
       stopRoutes?.();
       stopT3Links?.();
+      stopNativeChatEnforcer?.();
       catalog.close();
       buddyPersona.close();
       buddyTelegramRestart.close();

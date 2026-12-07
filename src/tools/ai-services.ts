@@ -82,8 +82,13 @@ export function t3ProvidersAnswer(
 
 /** The flags of `t3 lazurio capabilities` the Platform reads, each by its
  * own consumer: the provider refresh here, the operator pairing of a browser
- * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17). */
-export type T3Capability = "providerRefresh" | "operatorPairing";
+ * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17), and
+ * explicit native-lease pairing binding (`mintNativeChatPairing` in
+ * launchpad/native-chat-pairing.ts, decision 0252). */
+export type T3Capability =
+  | "providerRefresh"
+  | "operatorPairing"
+  | "nativeLeaseBinding";
 
 /** Whether this Environment's T3 Code says it offers `capability`: `true`
  * for it in the one JSON object `t3 lazurio capabilities` prints (the

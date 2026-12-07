@@ -1,21 +1,30 @@
 # Links between T3 Code servers
 
 Status: implemented in `src/t3-links/`, not yet released or tried live. It
-carries out root decision 0157 as amended on 2026-11-17, with 0246, 0247 and
-0091 (see `docs/decision-register.md`).
+carries out root decision 0157 as amended on 2026-11-17 and 2026-12-05/06,
+with 0246, 0247, 0252 and 0091 (see `docs/decision-register.md`).
 
 ## What the Platform does
 
-A person's Personal Environment may link the T3 Code of its Chat to the T3
-Code of each Work Environment assigned to that person, so its threads, Buddy
-among them, work there with T3 Code's standard tools. The Organization records
-the edge in its Deployment Repo and its Owner confirms it; the same record
-gives the SSH route and lets the Work Environment's gateway pass the five
-paths of the link (`GET /.well-known/t3/environment`, `POST /mcp`,
-`POST /oauth/mcp/register`, `/decision`, `/token`) only from the Personal
-Environment's tailnet address. Lazurio never
-creates or removes an edge. Inside one, it pairs, renews and ends the link
-itself, and T3 Code is not changed.
+Links follow the strict one-way hierarchy **`Personal → Work → Team`**:
+
+- A person's **Personal Environment** (source-only) may link to each assigned
+  **Work Environment**, never accepting inbound links (0091).
+- A **Work Environment** may accept inbound links from its assigned person's
+  Personal Environment and simultaneously link outbound to declared
+  same-Organization **Team Environments** (`kind: "both"`).
+- A **Team Environment** (target-only) accepts inbound links only from declared
+  same-Organization Work Environments, never from Personal Environments and
+  never linking outbound.
+- A **Services Environment** (`assignment.kind === "services"`) participates in
+  neither direction (`kind: "none"`).
+
+The Organization records each edge in its Deployment Repo and its Owner
+confirms it; the gateway passes the eight link paths
+(`GET /.well-known/t3/environment`, `POST /mcp`, `POST /oauth/mcp/register`,
+`/decision`, `/token`, `GET /api/links/thread/stream`, `/history`, `/item`)
+only from the declared source's tailnet address. Lazurio never creates or
+removes an edge. Inside one, it pairs, renews and ends the link itself.
 
 Each end acts only on its own handover. The Launchpad looks every five
 minutes, where it sets Executor up; `lazurio machine t3-links` looks once.

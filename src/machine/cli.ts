@@ -24,6 +24,16 @@ import {
   workspacePreset,
 } from "../folder/presets";
 import { refreshFolder } from "../folder/update-profile";
+import {
+  defaultNativeChatLeaseCheckUrl,
+  enforceNativeChatLeases,
+  isValidNativeChatOrganization,
+  type NativeChatRevokeSelector,
+  nativeChatLeaseIdPattern,
+  nativeChatUuidPattern,
+  resolveNativeChatLeaseCheckUrl,
+  revokeNativeChatLeases,
+} from "../launchpad/native-chat-pairing";
 import type { AccessServiceLocation } from "../ssh-access/access-service";
 import {
   type EnvironmentRoute,
@@ -44,6 +54,7 @@ import {
   settleLiveLinkPairing,
   syncLiveT3Links,
 } from "../t3-links/live";
+import { toolsEnvironmentOf } from "../tools/overview";
 import { runTool } from "../tools/status";
 import { createAssignedFolderLayout, isAuthSourced } from "./assignment";
 import { machineBinding, ownerOrganizationKey } from "./binding";
@@ -196,6 +207,13 @@ machine t3-link-settle --source <node>
 Right after a source's link attempt: the session that appeared for its code
 becomes that source's, by id, and its earlier sessions are revoked. Prints
 {"kind":"t3-link-settle","result":"settled"|"pending"|"refused"}.
+machine enforce-chat-leases [--revoke-legacy]
+Reconcile and enforce native Lazurio Chat pairing leases on this Environment
+(decision 0252): refreshes active leases from the loopback helper, revokes
+expired or refused native sessions bound by lease subject via t3 auth session
+revoke (including offline-wake expiry), and reports legacy >30-day sessions.
+machine revoke-chat-sessions (--lease <id> | --subject <uuid> | --organization <id> | --all)
+Immediately revoke bound native Lazurio Chat sessions matching the selector.
 Every outcome of folder-init, folder-refresh and inspect is exactly one JSON
 object on stdout; text for people goes to stderr. A Folder whose lock another
 Lazurio operation still holds after the adoption check waited answers
@@ -219,6 +237,11 @@ const machineOptions = {
   detail: { type: "string" },
   coordination: { type: "string" },
   source: { type: "string" },
+  lease: { type: "string" },
+  subject: { type: "string" },
+  organization: { type: "string" },
+  all: { type: "boolean" },
+  "revoke-legacy": { type: "boolean" },
 } as const;
 
 function parseMachineTokens(args: string[]) {
@@ -245,17 +268,45 @@ export function parseMachineArguments(args: string[]) {
     command !== "folder-refresh" &&
     command !== "t3-links" &&
     command !== "t3-link-pair" &&
-    command !== "t3-link-settle"
+    command !== "t3-link-settle" &&
+    command !== "enforce-chat-leases" &&
+    command !== "revoke-chat-sessions"
   )
     throw new MachineUsageError("Unknown lazurio machine command");
   const parsed = parseMachineTokens(options);
   const { values, tokens } = parsed;
+  const leaseOptionsUsed =
+    values.lease !== undefined ||
+    values.subject !== undefined ||
+    values.organization !== undefined ||
+    values.all === true;
+  const revokeSelectors = [
+    values.lease !== undefined,
+    values.subject !== undefined,
+    values.organization !== undefined,
+    values.all === true,
+  ].filter(Boolean).length;
   if (
     ((command === "inspect" || command === "t3-links") &&
       tokens.length !== 0) ||
     (command === "t3-link-pair" || command === "t3-link-settle"
       ? values.source === undefined || tokens.length !== 1
       : values.source !== undefined) ||
+    (command === "enforce-chat-leases"
+      ? tokens.some(
+          (token) => token.kind === "option" && token.name !== "revoke-legacy",
+        )
+      : values["revoke-legacy"] === true) ||
+    (command === "revoke-chat-sessions"
+      ? revokeSelectors !== 1 ||
+        tokens.length !== 1 ||
+        (values.lease !== undefined &&
+          !nativeChatLeaseIdPattern.test(values.lease)) ||
+        (values.subject !== undefined &&
+          !nativeChatUuidPattern.test(values.subject)) ||
+        (values.organization !== undefined &&
+          !isValidNativeChatOrganization(values.organization))
+      : leaseOptionsUsed) ||
     (command === "folder-refresh" &&
       tokens.some(
         (token) => token.kind === "option" && token.name !== "preset",
@@ -290,6 +341,15 @@ export function parseMachineArguments(args: string[]) {
     detail: value("detail") as "concise" | "technical" | undefined,
     coordination: value("coordination") as "direct" | "coordinator" | undefined,
     ...(values.source === undefined ? {} : { source: values.source }),
+    ...(values.lease === undefined ? {} : { lease: values.lease }),
+    ...(values.subject === undefined ? {} : { subject: values.subject }),
+    ...(values.organization === undefined
+      ? {}
+      : { organization: values.organization }),
+    ...(values.all === true ? { all: true as const } : {}),
+    ...(values["revoke-legacy"] === true
+      ? { revokeLegacy: true as const }
+      : {}),
   };
 }
 
@@ -304,6 +364,11 @@ export async function runMachineCommand(
     command,
     preset: requestedPreset,
     source: pairSource,
+    lease: revokeLease,
+    subject: revokeSubject,
+    organization: revokeOrganization,
+    all: revokeAll,
+    revokeLegacy,
     ...values
   } = parseMachineArguments(args);
   try {
@@ -367,6 +432,51 @@ export async function runMachineCommand(
               reason: "reason" in answer ? answer.reason : answer.result,
             },
           };
+    }
+    if (
+      command === "enforce-chat-leases" ||
+      command === "revoke-chat-sessions"
+    ) {
+      const operator = await readLinuxOperator();
+      const tools = {
+        ...toolsEnvironmentOf(process.env, process.platform),
+        home: operator.homedir,
+      };
+      const leaseCheckUrl =
+        resolveNativeChatLeaseCheckUrl({
+          envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+          hostedNonPublic: true,
+        }) ?? defaultNativeChatLeaseCheckUrl;
+      const seams = {
+        tools,
+        now: Date.now,
+        uid: operator.uid,
+        leaseCheckUrl,
+      };
+      if (command === "enforce-chat-leases") {
+        const report = await enforceNativeChatLeases(seams, {
+          auditLegacy: true,
+          revokeLegacy: revokeLegacy === true,
+        });
+        const ok =
+          report.result === "enforced" || report.result === "closed-damaged";
+        return {
+          code: ok ? 0 : 1,
+          result: { kind: "enforce-chat-leases" as const, ...report },
+        };
+      }
+      const selector: NativeChatRevokeSelector = revokeAll
+        ? { all: true }
+        : revokeLease !== undefined
+          ? { leaseId: revokeLease }
+          : revokeSubject !== undefined
+            ? { subject: revokeSubject }
+            : { organization: revokeOrganization as string };
+      const report = await revokeNativeChatLeases(seams, selector);
+      return {
+        code: report.result === "revoked" ? 0 : 1,
+        result: { kind: "revoke-chat-sessions" as const, ...report },
+      };
     }
     // An auth-sourced handover resolves through its receipt, and only once
     // the receipt names a person (machine-assignment-pending before).
