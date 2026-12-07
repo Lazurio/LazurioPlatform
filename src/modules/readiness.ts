@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { readCheckoutJson } from "../providers/owned-json";
 import { parseModuleManifest } from "./manifest";
 import { readModuleApplication } from "./read-application";
+import { hostRuntimeRefusals } from "./readiness-host";
 
 /** Whether a Module is ready as an Application (decision 0249, issue #423):
  * the static half of the check, read from the checkout without running
@@ -229,6 +230,21 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       "blocker",
       "The app keeps records (V3 or V4) but has no server of its own: declare start_script with a Bun.serve server that holds the data port, /mcp and the page tools, and serves the built interface.",
     );
+  // What the application host refuses in the declaration beyond the start
+  // path (HumanAndMachine-ai/Machines apps-runtime.py `runtime()`, copied in
+  // readiness-host.ts). An app with no built version is already refused
+  // above, and a static build with records by data-without-server.
+  if (app.server || app.staticBuild)
+    for (const refusal of hostRuntimeRefusals(app.pkg, generation))
+      if (
+        refusal.code !== "apps-application-static-writer" ||
+        !findings.some((item) => item.id === "data-without-server")
+      )
+        add(
+          "host-refuses",
+          "blocker",
+          `The application host refuses this declaration (${refusal.code}): ${refusal.reason}.`,
+        );
   if (app.staticBuild && !app.server)
     hostConditions.push(
       Object.freeze({
