@@ -501,8 +501,8 @@ const principles: readonly Principle[] = [
           en: "DEV is an agent's change in progress",
         },
         sub: {
-          cs: "Uvidíte ji jen v prohlížeči Prostředí",
-          en: "You see it only in the Environment browser",
+          cs: "Ještě není schválená ani v STAGING",
+          en: "It is not approved or in STAGING yet",
         },
         at: "browser",
       },
