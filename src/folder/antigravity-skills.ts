@@ -381,6 +381,7 @@ type AntigravitySkillsPlan = Readonly<{
   conflicts: readonly SkillName[];
   nextDigests: Readonly<Partial<Record<SkillName, string>>>;
   recordNeedsUpdate: boolean;
+  nonConflictRecordNeedsUpdate: boolean;
 }>;
 
 async function planAntigravitySkills(
@@ -421,21 +422,29 @@ async function planAntigravitySkills(
     }
     conflicts.push(name);
   }
+  const conflictSet = new Set<SkillName>(conflicts);
   const recordNeedsUpdate = skillNames.some(
     (name) => recorded[name] !== nextDigests[name],
+  );
+  const nonConflictRecordNeedsUpdate = skillNames.some(
+    (name) => !conflictSet.has(name) && recorded[name] !== nextDigests[name],
   );
   return Object.freeze({
     toWrite: Object.freeze(toWrite),
     conflicts: Object.freeze(conflicts),
     nextDigests: Object.freeze(nextDigests),
     recordNeedsUpdate,
+    nonConflictRecordNeedsUpdate,
   });
 }
 
-/** Writes the Folder's shared skills into `<home>/.gemini/config/skills/`
- * atomically, refusing any unsafe path or collision with an unowned or
- * user-modified skill before writing anything. Replaces only files whose
- * recorded ownership digest matches their current bytes. */
+/** Writes the Folder's shared skills into `<home>/.gemini/config/skills/`.
+ * Refuses atomically before writing anything if any target path or state file
+ * is unsafe (symlink, non-directory, foreign owner, cross-filesystem mount, or
+ * corrupt ownership state). Preserves unowned or user-modified conflicting
+ * skills untouched while still projecting and updating all non-conflicting
+ * Lazurio-owned or missing skills, records updated ownership digests, and
+ * reports any skipped conflicts via `AntigravitySkillsRefused`. */
 export async function projectAntigravitySkills(
   home: string,
   skills: Readonly<Record<SkillName, string>>,
@@ -451,11 +460,6 @@ export async function projectAntigravitySkills(
       "Unsafe Antigravity skills home",
     );
   const plan = await planAntigravitySkills(home, homeStat.dev, skills, uid);
-  if (plan.conflicts.length > 0)
-    throw new AntigravitySkillsRefused(
-      "antigravity-skills-conflict",
-      `Unowned or modified Antigravity skill file: ${plan.conflicts.map((name) => `${antigravitySkillRoot}/${name}/SKILL.md`).join(", ")}`,
-    );
 
   const written: AntigravitySkillPath[] = [];
   for (const name of plan.toWrite) {
@@ -475,6 +479,11 @@ export async function projectAntigravitySkills(
       uid,
       plan.nextDigests,
       assertHeld,
+    );
+  if (plan.conflicts.length > 0)
+    throw new AntigravitySkillsRefused(
+      "antigravity-skills-conflict",
+      `Unowned or modified Antigravity skill file: ${plan.conflicts.map((name) => `${antigravitySkillRoot}/${name}/SKILL.md`).join(", ")}`,
     );
   return Object.freeze(written);
 }
@@ -512,10 +521,10 @@ export async function writeAntigravitySkillsLocked(
 
 /** Whether `<home>/.gemini/config/skills/` needs projection, update, stale
  * ownership cleanup, or unsafe-target reporting for an eligible Folder
- * (hosted, or local directly under `envHome`). Consults the ownership record
- * so a user-customized conflicting skill that `projectAntigravitySkills`
- * refuses to overwrite does not loop `refresh-needed` forever. Reading only,
- * no lock. */
+ * (hosted, or local directly under `envHome`). Conflicting user-customized
+ * skills are excluded from `toWrite` so they never loop `refresh-needed`
+ * forever, while missing or outdated Lazurio-owned skills beside them are
+ * still detected and applied on the next refresh. Reading only, no lock. */
 export async function antigravitySkillsBehind(
   folder: string,
   preferences: FolderPreferences,
@@ -534,11 +543,7 @@ export async function antigravitySkillsBehind(
       renderedSkillDocuments(preferences),
       uid,
     );
-    // Any unowned or user-modified conflict causes `projectAntigravitySkills`
-    // to refuse atomically without writing; reporting behind here would loop
-    // `refresh-needed` forever until the person resolves the conflict.
-    if (plan.conflicts.length > 0) return false;
-    return plan.toWrite.length > 0 || plan.recordNeedsUpdate;
+    return plan.toWrite.length > 0 || plan.nonConflictRecordNeedsUpdate;
   } catch {
     return true;
   }

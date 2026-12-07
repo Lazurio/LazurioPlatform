@@ -22,8 +22,12 @@ import { isLazurioUsername } from "./hosted-trust";
 //   (`GET /native-chat/lease/<leaseId>`), persists the lease record in
 //   `~/.local/state/lazurio/native-chat-leases.json` (0600, kernel `flock`)
 //   BEFORE minting, requires `nativeLeaseBinding: true` from
-//   `t3 lazurio capabilities` (failing closed without guessing), and calls:
-//     `t3 lazurio pairing --ttl 60s --lease-id <leaseId> --session-ttl <sec>s --label "..."`
+//   `t3 lazurio capabilities` (failing closed without guessing), clamps the
+//   stored local lease deadline to `<= now + 240s` (reserving a 60s
+//   enforcement & stream-closure budget within the 300s 0252 limit), computes
+//   integer-floor `--ttl` + `--session-ttl` so even delayed redemption at the
+//   final millisecond never exceeds `sessionExpiresAt`, and calls:
+//     `t3 lazurio pairing --ttl <sec>s --lease-id <leaseId> --session-ttl <sec>s --label "..."`
 // - Every T3 session created from that pairing carries the exact subject
 //   `lazurio-native-lease:<leaseId>` in `t3 auth session list --json` and a
 //   hard session TTL bounded to `sessionExpiresAt`. Concurrent pairings never
@@ -34,7 +38,8 @@ import { isLazurioUsername } from "./hosted-trust";
 //   helper refusal (`404` / inactive), local wall-clock UTC expiry
 //   (`expiresAt <= now` or `sessionExpiresAt <= now`, including during an
 //   authority/network outage or immediately upon waking from offline before
-//   serving requests), or damaged state, Launchpad revokes all unspent
+//   serving requests), or damaged state, Launchpad persists bounded revocation
+//   tombstones (`revokedLeases`) under the file lock, revokes all unspent
 //   `pairingIds` FIRST and THEN lists and revokes every session whose
 //   `subject === "lazurio-native-lease:<leaseId>"`.
 // - On empty Environments (no state file or zero active leases), the 15-second
@@ -59,11 +64,35 @@ export type NativeChatGrant = (typeof nativeChatGrants)[number];
 /** Hard ceiling for any native chat lease under decision 0252 (five minutes). */
 export const maxNativeChatLeaseSeconds = 300;
 export const maxNativeChatLeaseMs = maxNativeChatLeaseSeconds * 1_000;
+/** Reserved enforcement & stream-closure budget within the 300-second 0252
+ * limit: 15s polling tick + 15s concurrent helper/CLI revocation + 30s T3
+ * linked-thread SSE re-check window. */
+export const nativeChatEnforcementBudgetSeconds = 60;
+export const nativeChatEnforcementBudgetMs =
+  nativeChatEnforcementBudgetSeconds * 1_000;
+/** Effective local lease deadline ceiling stored and returned by Launchpad
+ * (`300s - 60s = 240s`) so end-to-end revocation stays strictly within 300s
+ * even if a push-revoke is lost immediately after renewal. */
+export const maxEffectiveNativeChatLeaseSeconds =
+  maxNativeChatLeaseSeconds - nativeChatEnforcementBudgetSeconds;
+export const maxEffectiveNativeChatLeaseMs =
+  maxEffectiveNativeChatLeaseSeconds * 1_000;
 /** Hard ceiling for any native chat session lifetime (eight hours). */
 export const maxNativeChatSessionSeconds = 28_800;
 export const maxNativeChatSessionMs = maxNativeChatSessionSeconds * 1_000;
+/** Maximum lifetime of a minted one-time native pairing credential (seconds). */
+export const maxNativeChatPairingTtlSeconds = 60;
+/** How long revocation tombstones are retained before pruning (24 hours,
+ * strictly exceeding the 8-hour session ceiling). */
+export const nativeChatRevokedTombstoneTtlMs = 24 * 60 * 60_000;
+const maxRevokedLeaseTombstones = 4_096;
 /** How often the target Environment reconciles and enforces native chat leases. */
 export const nativeChatLeaseEnforceEveryMs = 15_000;
+/** Per-request timeout for loopback helper lease checks (ms). */
+export const nativeChatHelperTimeoutMs = 2_000;
+/** Tight timeout for T3 CLI revocation calls so one stalled invocation cannot
+ * consume the 60-second enforcement budget (ms). */
+export const nativeChatCliRevokeTimeoutMs = 5_000;
 /** Legacy unowned sessions whose lifetime exceeds 30 days (e.g. 365-day TTL). */
 export const legacySessionThresholdMs = 30 * 24 * 60 * 60_000;
 /** Label prefix given to native app pairings. */
@@ -84,7 +113,7 @@ const loopbackCheckUrlPattern =
 const maxHelperBodyBytes = 4_096;
 const maxPairingBodyBytes = 4_096;
 const maxRevokeBodyBytes = 4_096;
-const helperTimeoutMs = 3_000;
+const defaultLockTimeoutMs = 10_000;
 const cliTimeoutMs = 30_000;
 
 const pairingBodyAllowedKeys = new Set([
@@ -200,11 +229,21 @@ export type NativeChatLeaseRecord = Readonly<{
 export type NativeChatLeasesState = Readonly<{
   version: 1;
   leases: Readonly<Record<string, NativeChatLeaseRecord>>;
+  /** Bounded tombstones (`leaseId -> revokedAt ISO UTC`), pruned after 24h,
+   * preventing stale in-flight or post-revoke mints from resurrecting a
+   * revoked lease. */
+  revokedLeases?: Readonly<Record<string, string>> | undefined;
+  /** Monotonic revocation sequence incremented on every revocation call so
+   * pairing requests detect concurrent `subject`/`organization`/`all`
+   * revocations that raced with helper confirmation. */
+  revocationSeq?: number | undefined;
 }>;
 
 export const emptyNativeChatLeasesState: NativeChatLeasesState = Object.freeze({
   version: 1,
-  leases: {},
+  leases: Object.freeze({}),
+  revokedLeases: Object.freeze({}),
+  revocationSeq: 0,
 });
 
 export type RecordedLeaseState =
@@ -239,6 +278,7 @@ export type NativeChatIssuanceEvent = Readonly<{
   issuedAt: string;
   expiresAt: string;
   sessionExpiresAt: string;
+  pairingTtlSeconds: number;
   sessionTtlSeconds: number;
 }>;
 
@@ -282,6 +322,7 @@ export type NativeChatPairingSeams = Readonly<{
     | ((input: string, init: RequestInit) => Promise<Response>)
     | undefined;
   onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
+  lockTimeoutMs?: number | undefined;
 }>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -330,16 +371,39 @@ export function parseUtcInstant(value: unknown): number | null {
   return parsed;
 }
 
+export type NativeChatTtlBudget = Readonly<{
+  pairingTtlSeconds: number;
+  sessionTtlSeconds: number;
+}>;
+
+/** Compute integer-floor pairing and session TTLs so
+ * `now + pairingTtlSeconds + sessionTtlSeconds <= sessionExpiresAt` even when
+ * the pairing token is redeemed at the exact final millisecond of its window.
+ * Returns null when fewer than 2 seconds remain before `sessionExpiresAt`. */
+export function computeNativeChatTtlBudget(
+  sessionExpiresAtMs: number,
+  nowMs: number,
+): NativeChatTtlBudget | null {
+  const totalRemainingSec = Math.min(
+    maxNativeChatSessionSeconds,
+    Math.floor((sessionExpiresAtMs - nowMs) / 1_000),
+  );
+  if (totalRemainingSec < 2) return null;
+  const pairingTtlSeconds = Math.min(
+    maxNativeChatPairingTtlSeconds,
+    Math.floor(totalRemainingSec / 2),
+  );
+  const sessionTtlSeconds = totalRemainingSec - pairingTtlSeconds;
+  return Object.freeze({ pairingTtlSeconds, sessionTtlSeconds });
+}
+
 export function computeNativeChatSessionTtlSeconds(
   sessionExpiresAtMs: number,
   nowMs: number,
 ): number {
-  return Math.max(
-    1,
-    Math.min(
-      maxNativeChatSessionSeconds,
-      Math.ceil((sessionExpiresAtMs - nowMs) / 1_000),
-    ),
+  return (
+    computeNativeChatTtlBudget(sessionExpiresAtMs, nowMs)?.sessionTtlSeconds ??
+    0
   );
 }
 
@@ -522,7 +586,7 @@ export async function checkLeaseAtHelper(
       method: "GET",
       headers: { accept: "application/json" },
       redirect: "manual",
-      signal: AbortSignal.timeout(helperTimeoutMs),
+      signal: AbortSignal.timeout(nativeChatHelperTimeoutMs),
     });
   } catch {
     return { kind: "unavailable" };
@@ -544,12 +608,46 @@ export async function checkLeaseAtHelper(
   });
 }
 
+const leaseStateAllowedKeys = new Set([
+  "version",
+  "leases",
+  "revokedLeases",
+  "revocationSeq",
+]);
+
+/** Prune expired revocation tombstones (`>= 24h`) and enforce a hard count cap
+ * so `native-chat-leases.json` stays bounded. */
+export function pruneRevokedLeases(
+  revoked: Readonly<Record<string, string>> | undefined,
+  nowMs: number,
+): Readonly<Record<string, string>> {
+  if (revoked === undefined) return Object.freeze({});
+  const entries: [string, string, number][] = [];
+  for (const [leaseId, revokedAt] of Object.entries(revoked)) {
+    if (!nativeChatLeaseIdPattern.test(leaseId)) continue;
+    const atMs = parseUtcInstant(revokedAt);
+    if (atMs === null) continue;
+    if (nowMs - atMs >= nativeChatRevokedTombstoneTtlMs) continue;
+    entries.push([leaseId, revokedAt, atMs]);
+  }
+  if (entries.length > maxRevokedLeaseTombstones) {
+    entries.sort((a, b) => b[2] - a[2]);
+    entries.length = maxRevokedLeaseTombstones;
+  }
+  const out: Record<string, string> = {};
+  for (const [leaseId, revokedAt] of entries) out[leaseId] = revokedAt;
+  return Object.freeze(out);
+}
+
 /** Parse `~/.local/state/lazurio/native-chat-leases.json` strictly; null on any drift. */
 export function parseNativeChatLeasesState(
   value: unknown,
 ): NativeChatLeasesState | null {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.leases))
     return null;
+  for (const key of Object.keys(value)) {
+    if (!leaseStateAllowedKeys.has(key)) return null;
+  }
   const leases: Record<string, NativeChatLeaseRecord> = {};
   for (const [key, item] of Object.entries(value.leases)) {
     if (
@@ -587,7 +685,35 @@ export function parseNativeChatLeasesState(
       revoking: item.revoking,
     });
   }
-  return Object.freeze({ version: 1, leases: Object.freeze(leases) });
+  const revokedLeases: Record<string, string> = {};
+  if (value.revokedLeases !== undefined) {
+    if (!isRecord(value.revokedLeases)) return null;
+    for (const [leaseId, revokedAt] of Object.entries(value.revokedLeases)) {
+      if (
+        !nativeChatLeaseIdPattern.test(leaseId) ||
+        typeof revokedAt !== "string" ||
+        parseUtcInstant(revokedAt) === null
+      )
+        return null;
+      revokedLeases[leaseId] = revokedAt;
+    }
+  }
+  let revocationSeq = 0;
+  if (value.revocationSeq !== undefined) {
+    if (
+      typeof value.revocationSeq !== "number" ||
+      !Number.isSafeInteger(value.revocationSeq) ||
+      value.revocationSeq < 0
+    )
+      return null;
+    revocationSeq = value.revocationSeq;
+  }
+  return Object.freeze({
+    version: 1,
+    leases: Object.freeze(leases),
+    revokedLeases: Object.freeze(revokedLeases),
+    revocationSeq,
+  });
 }
 
 export async function readNativeChatLeasesState(
@@ -629,12 +755,13 @@ export async function writeNativeChatLeasesState(
 export async function withNativeChatLeasesLock<T>(
   home: string,
   work: () => Promise<T>,
+  timeoutMs: number = defaultLockTimeoutMs,
 ): Promise<T | Readonly<{ result: "busy" }>> {
   const path = nativeChatLeasesLockPath(home);
   let lock: FileLock;
   try {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    lock = await acquireFileLock(path, { timeoutMs: 10_000 });
+    lock = await acquireFileLock(path, { timeoutMs });
   } catch {
     return { result: "busy" };
   }
@@ -663,9 +790,10 @@ async function runT3(
   tools: ToolsEnvironment,
   launcher: string,
   args: readonly string[],
+  timeoutMs: number = cliTimeoutMs,
 ) {
   const res = await tools
-    .run([launcher, ...args], cliTimeoutMs, t3Env(tools))
+    .run([launcher, ...args], timeoutMs, t3Env(tools))
     .catch(() => "timeout" as const);
   if (res === "timeout" || res.exitCode !== 0) return undefined;
   return res.stdout;
@@ -758,30 +886,42 @@ function parseMintedPairing(stdout: string): Readonly<{
 async function listSessions(
   tools: ToolsEnvironment,
   launcher: string,
+  timeoutMs: number = cliTimeoutMs,
 ): Promise<T3SessionInfo[] | undefined> {
-  const stdout = await runT3(tools, launcher, [
-    "auth",
-    "session",
-    "list",
-    "--base-dir",
-    baseDir(tools.home as string),
-    "--json",
-  ]);
+  const stdout = await runT3(
+    tools,
+    launcher,
+    [
+      "auth",
+      "session",
+      "list",
+      "--base-dir",
+      baseDir(tools.home as string),
+      "--json",
+    ],
+    timeoutMs,
+  );
   return stdout === undefined ? undefined : parseT3Sessions(stdout);
 }
 
 async function listPairings(
   tools: ToolsEnvironment,
   launcher: string,
+  timeoutMs: number = cliTimeoutMs,
 ): Promise<{ id: string; label: string | null }[] | undefined> {
-  const stdout = await runT3(tools, launcher, [
-    "auth",
-    "pairing",
-    "list",
-    "--base-dir",
-    baseDir(tools.home as string),
-    "--json",
-  ]);
+  const stdout = await runT3(
+    tools,
+    launcher,
+    [
+      "auth",
+      "pairing",
+      "list",
+      "--base-dir",
+      baseDir(tools.home as string),
+      "--json",
+    ],
+    timeoutMs,
+  );
   return stdout === undefined ? undefined : parseT3PairingList(stdout);
 }
 
@@ -789,17 +929,23 @@ async function revokePairing(
   tools: ToolsEnvironment,
   launcher: string,
   pairingId: string,
+  timeoutMs: number = nativeChatCliRevokeTimeoutMs,
 ): Promise<boolean> {
   if (!idTokenPattern.test(pairingId)) return false;
   return (
-    (await runT3(tools, launcher, [
-      "auth",
-      "pairing",
-      "revoke",
-      "--base-dir",
-      baseDir(tools.home as string),
-      pairingId,
-    ])) !== undefined
+    (await runT3(
+      tools,
+      launcher,
+      [
+        "auth",
+        "pairing",
+        "revoke",
+        "--base-dir",
+        baseDir(tools.home as string),
+        pairingId,
+      ],
+      timeoutMs,
+    )) !== undefined
   );
 }
 
@@ -807,17 +953,23 @@ async function revokeSession(
   tools: ToolsEnvironment,
   launcher: string,
   sessionId: string,
+  timeoutMs: number = nativeChatCliRevokeTimeoutMs,
 ): Promise<boolean> {
   if (!idTokenPattern.test(sessionId)) return false;
   return (
-    (await runT3(tools, launcher, [
-      "auth",
-      "session",
-      "revoke",
-      "--base-dir",
-      baseDir(tools.home as string),
-      sessionId,
-    ])) !== undefined
+    (await runT3(
+      tools,
+      launcher,
+      [
+        "auth",
+        "session",
+        "revoke",
+        "--base-dir",
+        baseDir(tools.home as string),
+        sessionId,
+      ],
+      timeoutMs,
+    )) !== undefined
   );
 }
 
@@ -865,28 +1017,56 @@ function isNativeAppLabel(label: string | null): boolean {
 async function closeDamagedState(
   tools: ToolsEnvironment,
   launcher: string,
+  revokedLeases: Readonly<Record<string, string>> = Object.freeze({}),
+  revocationSeq = 0,
 ): Promise<{ ok: boolean; revokedSessions: number }> {
-  const pairings = await listPairings(tools, launcher);
+  const pairings = await listPairings(
+    tools,
+    launcher,
+    nativeChatCliRevokeTimeoutMs,
+  );
   if (pairings === undefined) return { ok: false, revokedSessions: 0 };
-  for (const pairing of pairings) {
-    if (!isNativeAppLabel(pairing.label)) continue;
-    if (!(await revokePairing(tools, launcher, pairing.id)))
-      return { ok: false, revokedSessions: 0 };
-  }
-  const sessions = await listSessions(tools, launcher);
+  const nativePairings = pairings.filter((pairing) =>
+    isNativeAppLabel(pairing.label),
+  );
+  const pairingResults = await Promise.all(
+    nativePairings.map((pairing) =>
+      revokePairing(tools, launcher, pairing.id, nativeChatCliRevokeTimeoutMs),
+    ),
+  );
+  if (pairingResults.some((ok) => !ok))
+    return { ok: false, revokedSessions: 0 };
+  const sessions = await listSessions(
+    tools,
+    launcher,
+    nativeChatCliRevokeTimeoutMs,
+  );
   if (sessions === undefined) return { ok: false, revokedSessions: 0 };
-  let revokedSessions = 0;
-  for (const session of sessions) {
-    if (!isNativeLeaseSessionSubject(session.subject)) continue;
-    if (!(await revokeSession(tools, launcher, session.sessionId)))
-      return { ok: false, revokedSessions: 0 };
-    revokedSessions += 1;
-  }
+  const nativeSessions = sessions.filter((session) =>
+    isNativeLeaseSessionSubject(session.subject),
+  );
+  const sessionResults = await Promise.all(
+    nativeSessions.map((session) =>
+      revokeSession(
+        tools,
+        launcher,
+        session.sessionId,
+        nativeChatCliRevokeTimeoutMs,
+      ),
+    ),
+  );
+  if (sessionResults.some((ok) => !ok))
+    return { ok: false, revokedSessions: 0 };
   await writeNativeChatLeasesState(
     tools.home as string,
-    emptyNativeChatLeasesState,
+    Object.freeze({
+      version: 1,
+      leases: Object.freeze({}),
+      revokedLeases: Object.freeze({ ...revokedLeases }),
+      revocationSeq,
+    }),
   );
-  return { ok: true, revokedSessions };
+  return { ok: true, revokedSessions: nativeSessions.length };
 }
 
 type LeaseRevocationPlan = Readonly<{
@@ -898,7 +1078,9 @@ type LeaseRevocationPlan = Readonly<{
  * session whose `subject === "lazurio-native-lease:" + leaseId`. Closing the
  * pairing BEFORE listing sessions eliminates the redeem-vs-revoke race without
  * touching browser (`one-time-token`), PeerLink (`mcp-client`), or any other
- * active native lease sessions. */
+ * active native lease sessions. Pairing and session revocations run
+ * concurrently with a tight 5s CLI timeout so a stalled invocation cannot blow
+ * the 60-second enforcement budget. */
 async function executeLeaseRevocations(
   tools: ToolsEnvironment,
   launcher: string,
@@ -912,23 +1094,43 @@ async function executeLeaseRevocations(
   revokedSessions: number;
   extraFailed: boolean;
 }> {
-  // Step 1: Revoke every unspent pairingId FIRST (idempotent in T3 CLI).
-  const afterPairings: LeaseRevocationPlan[] = [];
-  for (const lease of leasesToRevoke) {
-    const remainingPairingIds: string[] = [];
-    for (const pairingId of lease.pairingIds) {
-      if (!(await revokePairing(tools, launcher, pairingId))) {
-        remainingPairingIds.push(pairingId);
-      }
+  // Step 1: Revoke every unspent pairingId FIRST (concurrently, idempotent in T3 CLI).
+  const uniquePairingIds = [
+    ...new Set(leasesToRevoke.flatMap((lease) => lease.pairingIds)),
+  ];
+  const revokedPairingSet = new Set<string>();
+  if (uniquePairingIds.length > 0) {
+    const results = await Promise.all(
+      uniquePairingIds.map(
+        async (pairingId) =>
+          [
+            pairingId,
+            await revokePairing(
+              tools,
+              launcher,
+              pairingId,
+              nativeChatCliRevokeTimeoutMs,
+            ),
+          ] as const,
+      ),
+    );
+    for (const [pairingId, ok] of results) {
+      if (ok) revokedPairingSet.add(pairingId);
     }
-    afterPairings.push({
-      lease,
-      remainingPairingIds: Object.freeze(remainingPairingIds),
-    });
   }
+  const afterPairings: LeaseRevocationPlan[] = leasesToRevoke.map((lease) => ({
+    lease,
+    remainingPairingIds: Object.freeze(
+      lease.pairingIds.filter((id) => !revokedPairingSet.has(id)),
+    ),
+  }));
 
   // Step 2: STRICTLY AFTER revoking pairings, list live sessions once.
-  const sessions = await listSessions(tools, launcher);
+  const sessions = await listSessions(
+    tools,
+    launcher,
+    nativeChatCliRevokeTimeoutMs,
+  );
   if (sessions === undefined) {
     return {
       sessions: undefined,
@@ -939,57 +1141,75 @@ async function executeLeaseRevocations(
     };
   }
 
-  const completedLeaseIds = new Set<string>();
-  const failedLeases: LeaseRevocationPlan[] = [];
-  const handledSessionIds = new Set<string>();
-  let revokedSessions = 0;
-
-  // Step 3: Revoke every session matching each revoking lease's exact subject.
+  // Step 3: Collect unique matching sessions across revoking leases + extra
+  // explicit targets (still strictly `lazurio-native-lease:*`), then revoke
+  // them concurrently under the 5s CLI revoke timeout.
+  const leaseSubjectMap = new Map<string, readonly T3SessionInfo[]>();
+  const targetSessionIds = new Set<string>();
   for (const plan of afterPairings) {
     const expectedSubject = nativeLeaseSessionSubject(plan.lease.leaseId);
     const matching = sessions.filter((s) => s.subject === expectedSubject);
-    let allSessionsRevoked = true;
-    for (const session of matching) {
-      if (handledSessionIds.has(session.sessionId)) continue;
-      if (await revokeSession(tools, launcher, session.sessionId)) {
-        handledSessionIds.add(session.sessionId);
-        revokedSessions += 1;
-      } else {
-        allSessionsRevoked = false;
+    leaseSubjectMap.set(plan.lease.leaseId, matching);
+    for (const session of matching) targetSessionIds.add(session.sessionId);
+  }
+  const extraSessionIds = new Set<string>();
+  if (extraSubjects.length > 0 || revokeAllNativeLeaseSubjects) {
+    const extraSet = new Set(extraSubjects);
+    for (const session of sessions) {
+      const matches = revokeAllNativeLeaseSubjects
+        ? isNativeLeaseSessionSubject(session.subject)
+        : extraSet.has(session.subject);
+      if (!matches) continue;
+      if (!targetSessionIds.has(session.sessionId)) {
+        extraSessionIds.add(session.sessionId);
+        targetSessionIds.add(session.sessionId);
       }
     }
+  }
+
+  const revokedSessionSet = new Set<string>();
+  if (targetSessionIds.size > 0) {
+    const results = await Promise.all(
+      [...targetSessionIds].map(
+        async (sessionId) =>
+          [
+            sessionId,
+            await revokeSession(
+              tools,
+              launcher,
+              sessionId,
+              nativeChatCliRevokeTimeoutMs,
+            ),
+          ] as const,
+      ),
+    );
+    for (const [sessionId, ok] of results) {
+      if (ok) revokedSessionSet.add(sessionId);
+    }
+  }
+
+  const completedLeaseIds = new Set<string>();
+  const failedLeases: LeaseRevocationPlan[] = [];
+  for (const plan of afterPairings) {
+    const matching = leaseSubjectMap.get(plan.lease.leaseId) ?? [];
+    const allSessionsRevoked = matching.every((session) =>
+      revokedSessionSet.has(session.sessionId),
+    );
     if (plan.remainingPairingIds.length === 0 && allSessionsRevoked) {
       completedLeaseIds.add(plan.lease.leaseId);
     } else {
       failedLeases.push(plan);
     }
   }
-
-  // Step 4: Revoke any unrecorded orphan sessions explicitly targeted by
-  // `{ leaseId }` or `{ all: true }` (still strictly `lazurio-native-lease:*`).
-  let extraFailed = false;
-  if (extraSubjects.length > 0 || revokeAllNativeLeaseSubjects) {
-    const extraSet = new Set(extraSubjects);
-    for (const session of sessions) {
-      if (handledSessionIds.has(session.sessionId)) continue;
-      const matches = revokeAllNativeLeaseSubjects
-        ? isNativeLeaseSessionSubject(session.subject)
-        : extraSet.has(session.subject);
-      if (!matches) continue;
-      if (await revokeSession(tools, launcher, session.sessionId)) {
-        handledSessionIds.add(session.sessionId);
-        revokedSessions += 1;
-      } else {
-        extraFailed = true;
-      }
-    }
-  }
+  const extraFailed = [...extraSessionIds].some(
+    (sessionId) => !revokedSessionSet.has(sessionId),
+  );
 
   return {
     sessions,
     completedLeaseIds,
     failedLeases,
-    revokedSessions,
+    revokedSessions: revokedSessionSet.size,
     extraFailed,
   };
 }
@@ -1047,34 +1267,132 @@ async function enforceUnlocked(
   const state: NativeChatLeasesState =
     recorded.kind === "recorded" ? recorded.state : emptyNativeChatLeasesState;
   const nowMs = seams.now();
+  const revocationSeq = state.revocationSeq ?? 0;
+  const nextRevoked: Record<string, string> = {
+    ...pruneRevokedLeases(state.revokedLeases, nowMs),
+  };
+  let mutated =
+    Object.keys(nextRevoked).length !==
+    Object.keys(state.revokedLeases ?? {}).length;
 
-  // Check local expiry (both <=300s lease deadline and <=28800s session wall)
-  // and helper liveness/revocation.
-  let mutated = false;
-  const kept: Record<string, NativeChatLeaseRecord> = {};
-  const toRevoke: NativeChatLeaseRecord[] = [];
+  // Phase A: Process already-expired and `revoking: true` leases FIRST so
+  // local deadline enforcement is NEVER delayed behind helper HTTP checks for
+  // other active leases (decision 0252 <= 300s end-to-end budget).
+  const locallyDue: NativeChatLeaseRecord[] = [];
+  const activeCandidates: NativeChatLeaseRecord[] = [];
   let expiredLeases = 0;
 
-  for (const [id, lease] of Object.entries(state.leases)) {
-    let currentLease = lease;
-    let shouldRevoke = currentLease.revoking;
-    let expiredLocally = false;
+  for (const lease of Object.values(state.leases)) {
+    const expiredLocally =
+      !lease.revoking &&
+      (nowMs >= Date.parse(lease.expiresAt) ||
+        nowMs >= Date.parse(lease.sessionExpiresAt));
+    if (lease.revoking || expiredLocally) {
+      if (expiredLocally) expiredLeases += 1;
+      const revokingLease = lease.revoking
+        ? lease
+        : Object.freeze({ ...lease, revoking: true });
+      if (!lease.revoking) mutated = true;
+      if (!(lease.leaseId in nextRevoked)) {
+        nextRevoked[lease.leaseId] = iso(nowMs);
+        mutated = true;
+      }
+      locallyDue.push(revokingLease);
+    } else {
+      activeCandidates.push(lease);
+    }
+  }
 
-    if (
-      !shouldRevoke &&
-      (nowMs >= Date.parse(currentLease.expiresAt) ||
-        nowMs >= Date.parse(currentLease.sessionExpiresAt))
-    ) {
-      shouldRevoke = true;
-      expiredLocally = true;
+  let launcher: string | undefined;
+  let cachedSessions: T3SessionInfo[] | undefined;
+  let revokedLeases = 0;
+  let revokedSessions = 0;
+  const failedMap: Record<string, NativeChatLeaseRecord> = {};
+
+  if (locallyDue.length > 0) {
+    const frozenRevoked = pruneRevokedLeases(nextRevoked, nowMs);
+    const pendingLeases: Record<string, NativeChatLeaseRecord> = {
+      ...Object.fromEntries(activeCandidates.map((l) => [l.leaseId, l])),
+      ...Object.fromEntries(locallyDue.map((l) => [l.leaseId, l])),
+    };
+    // Persist `revoking: true` + tombstones durably BEFORE calling `t3`.
+    if (mutated) {
+      await writeNativeChatLeasesState(
+        home,
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze(pendingLeases),
+          revokedLeases: frozenRevoked,
+          revocationSeq,
+        }),
+      );
+      mutated = false;
     }
 
-    if (
-      !shouldRevoke &&
-      !options?.skipHelperRefresh &&
-      seams.leaseCheckUrl !== null
-    ) {
-      const check = await checkLeaseAtHelper(id, seams);
+    launcher = await resolveT3(seams.tools);
+    if (launcher === undefined) {
+      return emptyEnforceReport("t3-missing", {
+        activeLeases: Object.keys(pendingLeases).length,
+        expiredLeases,
+        pendingRetries: locallyDue.length,
+      });
+    }
+
+    const outcome = await executeLeaseRevocations(
+      seams.tools,
+      launcher,
+      locallyDue,
+    );
+    cachedSessions = outcome.sessions;
+    revokedSessions += outcome.revokedSessions;
+    revokedLeases += outcome.completedLeaseIds.size;
+    for (const failed of outcome.failedLeases) {
+      failedMap[failed.lease.leaseId] = Object.freeze({
+        ...failed.lease,
+        pairingIds: failed.remainingPairingIds,
+        revoking: true,
+      });
+    }
+    // Commit Phase A revocations immediately before any helper HTTP round-trip.
+    await writeNativeChatLeasesState(
+      home,
+      Object.freeze({
+        version: 1,
+        leases: Object.freeze({
+          ...Object.fromEntries(activeCandidates.map((l) => [l.leaseId, l])),
+          ...failedMap,
+        }),
+        revokedLeases: frozenRevoked,
+        revocationSeq,
+      }),
+    );
+    mutated = false;
+  }
+
+  // Phase B: Check active leases against the loopback helper CONCURRENTLY
+  // (2s timeout per request) so multiple leases or a helper outage cannot
+  // linearly inflate the enforcement tick.
+  const kept: Record<string, NativeChatLeaseRecord> = {};
+  const helperToRevoke: NativeChatLeaseRecord[] = [];
+
+  if (
+    !options?.skipHelperRefresh &&
+    seams.leaseCheckUrl !== null &&
+    activeCandidates.length > 0
+  ) {
+    const checks = await Promise.all(
+      activeCandidates.map(
+        async (lease) =>
+          [lease, await checkLeaseAtHelper(lease.leaseId, seams)] as const,
+      ),
+    );
+    const checkNowMs = Math.max(nowMs, seams.now());
+
+    for (const [lease, check] of checks) {
+      let currentLease = lease;
+      let shouldRevoke = false;
+      let expiredNow = false;
+
       if (check.kind === "unconfirmed") {
         // Helper returned 404 or inactive: revoke NOW.
         shouldRevoke = true;
@@ -1090,15 +1408,16 @@ async function enforceUnlocked(
         ) {
           shouldRevoke = true;
         } else {
-          // Slide lease deadline strictly bounded to <= 5 minutes from now,
-          // and never extend sessionExpiresAt past the original 8h ceiling.
+          // Slide lease deadline strictly bounded to <= 240s effective local
+          // ceiling (reserving 60s enforcement & SSE budget within 300s 0252
+          // limit), and never extend sessionExpiresAt past the original 8h wall.
           const nextSessionExpiresMs = Math.min(
             Date.parse(currentLease.sessionExpiresAt),
             Date.parse(check.lease.sessionExpiresAt),
           );
           const nextExpiresMs = Math.min(
             Date.parse(check.lease.expiresAt),
-            nowMs + maxNativeChatLeaseMs,
+            checkNowMs + maxEffectiveNativeChatLeaseMs,
             nextSessionExpiresMs,
           );
           const nextExpiresAt = iso(nextExpiresMs);
@@ -1115,64 +1434,75 @@ async function enforceUnlocked(
             mutated = true;
           }
           if (
-            nowMs >= Date.parse(currentLease.expiresAt) ||
-            nowMs >= Date.parse(currentLease.sessionExpiresAt)
+            checkNowMs >= Date.parse(currentLease.expiresAt) ||
+            checkNowMs >= Date.parse(currentLease.sessionExpiresAt)
           ) {
             shouldRevoke = true;
-            expiredLocally = true;
+            expiredNow = true;
           }
         }
+      } else {
+        // On `unavailable` (helper/authority outage): NEVER extend `expiresAt`
+        // or `sessionExpiresAt`; re-check local wall-clock UTC expiry in case
+        // the deadline passed during the helper wait.
+        if (
+          checkNowMs >= Date.parse(currentLease.expiresAt) ||
+          checkNowMs >= Date.parse(currentLease.sessionExpiresAt)
+        ) {
+          shouldRevoke = true;
+          expiredNow = true;
+        }
       }
-      // On `unavailable` (helper/authority outage): NEVER extend `expiresAt`
-      // or `sessionExpiresAt`; local wall-clock UTC expiry enforces <= 5 min.
-    }
 
-    if (shouldRevoke) {
-      if (expiredLocally) expiredLeases += 1;
-      if (!currentLease.revoking) {
-        currentLease = Object.freeze({ ...currentLease, revoking: true });
+      if (shouldRevoke) {
+        if (expiredNow) expiredLeases += 1;
+        helperToRevoke.push(Object.freeze({ ...currentLease, revoking: true }));
+        nextRevoked[currentLease.leaseId] = iso(checkNowMs);
         mutated = true;
+      } else {
+        kept[currentLease.leaseId] = currentLease;
       }
-      toRevoke.push(currentLease);
-    } else {
-      kept[id] = currentLease;
     }
+  } else {
+    for (const lease of activeCandidates) kept[lease.leaseId] = lease;
   }
 
-  let cachedSessions: T3SessionInfo[] | undefined;
-  let revokedLeases = 0;
-  let revokedSessions = 0;
-  let pendingRetries = 0;
-  const remaining: Record<string, NativeChatLeaseRecord> = { ...kept };
+  // Phase C: Revoke any leases marked invalid/expired during Phase B.
+  const remaining: Record<string, NativeChatLeaseRecord> = {
+    ...kept,
+    ...failedMap,
+  };
+  const finalNowMs = Math.max(nowMs, seams.now());
+  const finalRevoked = pruneRevokedLeases(nextRevoked, finalNowMs);
 
-  if (toRevoke.length > 0) {
-    // Persist `revoking: true` durably BEFORE calling `t3`, so a crash or
-    // transient failure is always retried on the next tick.
+  if (helperToRevoke.length > 0) {
     const pendingState: NativeChatLeasesState = Object.freeze({
       version: 1,
       leases: Object.freeze({
-        ...kept,
-        ...Object.fromEntries(toRevoke.map((lease) => [lease.leaseId, lease])),
+        ...remaining,
+        ...Object.fromEntries(helperToRevoke.map((l) => [l.leaseId, l])),
       }),
+      revokedLeases: finalRevoked,
+      revocationSeq,
     });
-    if (mutated) {
-      await writeNativeChatLeasesState(home, pendingState);
-      mutated = false;
-    }
+    await writeNativeChatLeasesState(home, pendingState);
+    mutated = false;
 
-    const launcher = await resolveT3(seams.tools);
+    launcher ??= await resolveT3(seams.tools);
     if (launcher === undefined) {
       return emptyEnforceReport("t3-missing", {
         activeLeases: Object.keys(pendingState.leases).length,
         expiredLeases,
-        pendingRetries: toRevoke.length,
+        revokedLeases,
+        revokedSessions,
+        pendingRetries: Object.keys(failedMap).length + helperToRevoke.length,
       });
     }
 
     const outcome = await executeLeaseRevocations(
       seams.tools,
       launcher,
-      toRevoke,
+      helperToRevoke,
     );
     cachedSessions = outcome.sessions;
     revokedSessions += outcome.revokedSessions;
@@ -1183,14 +1513,18 @@ async function enforceUnlocked(
         pairingIds: failed.remainingPairingIds,
         revoking: true,
       });
-      pendingRetries += 1;
     }
     mutated = true;
   }
 
+  const pendingRetries = Object.values(remaining).filter(
+    (lease) => lease.revoking,
+  ).length;
   const finalState: NativeChatLeasesState = Object.freeze({
     version: 1,
     leases: Object.freeze(remaining),
+    revokedLeases: finalRevoked,
+    revocationSeq,
   });
   if (mutated) await writeNativeChatLeasesState(home, finalState);
 
@@ -1198,7 +1532,7 @@ async function enforceUnlocked(
   let revokedLegacySessions = 0;
   let auditFailed = false;
   if (auditLegacy) {
-    const launcher = await resolveT3(seams.tools);
+    launcher ??= await resolveT3(seams.tools);
     if (launcher === undefined) {
       return emptyEnforceReport("t3-missing", {
         activeLeases: Object.keys(remaining).length,
@@ -1259,11 +1593,76 @@ export async function enforceNativeChatLeases(
     }
   }
 
-  const locked = await withNativeChatLeasesLock(home, () =>
-    enforceUnlocked(seams, options),
+  const locked = await withNativeChatLeasesLock(
+    home,
+    () => enforceUnlocked(seams, options),
+    seams.lockTimeoutMs,
   );
   if ("activeLeases" in locked) return locked;
   return emptyEnforceReport("busy");
+}
+
+/** Typed startup refusal when offline-wake / startup native chat lease
+ * enforcement cannot prove expired or damaged sessions are closed. */
+export class NativeChatStartupEnforceError extends Error {
+  readonly reason: NativeChatEnforceReport["result"] | "exception";
+  readonly report: NativeChatEnforceReport | null;
+  constructor(
+    reason: NativeChatEnforceReport["result"] | "exception",
+    report: NativeChatEnforceReport | null = null,
+    cause?: unknown,
+  ) {
+    super(
+      `Native chat startup lease enforcement failed closed: ${reason}${
+        report !== null && report.pendingRetries > 0
+          ? ` (${report.pendingRetries} pending retries)`
+          : ""
+      }`,
+      cause !== undefined ? { cause } : undefined,
+    );
+    this.name = "NativeChatStartupEnforceError";
+    this.reason = reason;
+    this.report = report;
+  }
+}
+
+/** Fail-closed startup enforcement run before Launchpad binds or serves
+ * requests (decision 0252):
+ * - Missing `native-chat-leases.json` (empty Environment): returns immediately
+ *   with 0 `t3` spawns.
+ * - Persisted or damaged state: revokes offline-expired or damaged native
+ *   sessions locally (`skipHelperRefresh: true`). Throws
+ *   `NativeChatStartupEnforceError` if enforcement throws, returns `failed`,
+ *   `busy`, `t3-missing`, or leaves `pendingRetries > 0`. */
+export async function enforceNativeChatStartup(
+  seams: NativeChatPairingSeams,
+): Promise<NativeChatEnforceReport> {
+  const home = seams.tools.home;
+  if (!home) throw new NativeChatStartupEnforceError("failed", null);
+
+  let quick: RecordedLeaseState;
+  try {
+    quick = await readNativeChatLeasesState(home, seams.uid);
+  } catch (error) {
+    throw new NativeChatStartupEnforceError("exception", null, error);
+  }
+  if (quick.kind === "missing") return emptyEnforceReport("enforced");
+
+  let report: NativeChatEnforceReport;
+  try {
+    report = await enforceNativeChatLeases(seams, {
+      skipHelperRefresh: true,
+    });
+  } catch (error) {
+    throw new NativeChatStartupEnforceError("exception", null, error);
+  }
+  const closedCleanly =
+    (report.result === "enforced" || report.result === "closed-damaged") &&
+    report.pendingRetries === 0;
+  if (!closedCleanly) {
+    throw new NativeChatStartupEnforceError(report.result, report);
+  }
+  return report;
 }
 
 function matchesSelector(
@@ -1277,69 +1676,85 @@ function matchesSelector(
 }
 
 /** Actively revoke every bound T3 pairing code and T3 session matching
- * `selector` (`leaseId`, `subject`, `organization`, or `all`). */
+ * `selector` (`leaseId`, `subject`, `organization`, or `all`). Persists
+ * bounded revocation tombstones (`revokedLeases`) for every matched lease and
+ * any explicit `leaseId` selector (even when absent from `leases`) BEFORE
+ * releasing the lock. */
 export async function revokeNativeChatLeases(
   seams: NativeChatPairingSeams,
   selector: NativeChatRevokeSelector,
 ): Promise<NativeChatRevokeReport> {
   const home = seams.tools.home;
   if (!home) return { result: "failed", revokedLeases: 0, revokedSessions: 0 };
-  const locked = await withNativeChatLeasesLock(home, async () => {
-    const launcher = await resolveT3(seams.tools);
-    if (launcher === undefined)
-      return {
-        result: "t3-missing" as const,
-        revokedLeases: 0,
-        revokedSessions: 0,
-      };
-    const recorded = await readNativeChatLeasesState(home, seams.uid);
-    if (recorded.kind === "damaged") {
-      const closed = await closeDamagedState(seams.tools, launcher);
-      return {
-        result: closed.ok ? ("revoked" as const) : ("failed" as const),
-        revokedLeases: 0,
-        revokedSessions: closed.revokedSessions,
-      };
-    }
-
-    const state =
-      recorded.kind === "recorded"
-        ? recorded.state
-        : emptyNativeChatLeasesState;
-    const kept: Record<string, NativeChatLeaseRecord> = {};
-    const toRevoke: NativeChatLeaseRecord[] = [];
-    for (const [id, lease] of Object.entries(state.leases)) {
-      if (matchesSelector(lease, selector)) {
-        toRevoke.push(
-          lease.revoking ? lease : Object.freeze({ ...lease, revoking: true }),
+  const locked = await withNativeChatLeasesLock(
+    home,
+    async () => {
+      const nowMs = seams.now();
+      const revokedAt = iso(nowMs);
+      const recorded = await readNativeChatLeasesState(home, seams.uid);
+      if (recorded.kind === "damaged") {
+        const launcher = await resolveT3(seams.tools);
+        if (launcher === undefined)
+          return {
+            result: "t3-missing" as const,
+            revokedLeases: 0,
+            revokedSessions: 0,
+          };
+        const tombstones =
+          "leaseId" in selector
+            ? Object.freeze({ [selector.leaseId]: revokedAt })
+            : Object.freeze({});
+        const closed = await closeDamagedState(
+          seams.tools,
+          launcher,
+          tombstones,
+          1,
         );
-      } else {
-        kept[id] = lease;
+        return {
+          result: closed.ok ? ("revoked" as const) : ("failed" as const),
+          revokedLeases: 0,
+          revokedSessions: closed.revokedSessions,
+        };
       }
-    }
 
-    const extraSubjects =
-      "leaseId" in selector &&
-      !toRevoke.some((lease) => lease.leaseId === selector.leaseId)
-        ? [nativeLeaseSessionSubject(selector.leaseId)]
-        : [];
-    const revokeAllSubjects = "all" in selector;
+      const state =
+        recorded.kind === "recorded"
+          ? recorded.state
+          : emptyNativeChatLeasesState;
+      const kept: Record<string, NativeChatLeaseRecord> = {};
+      const toRevoke: NativeChatLeaseRecord[] = [];
+      for (const [id, lease] of Object.entries(state.leases)) {
+        if (matchesSelector(lease, selector)) {
+          toRevoke.push(
+            lease.revoking
+              ? lease
+              : Object.freeze({ ...lease, revoking: true }),
+          );
+        } else {
+          kept[id] = lease;
+        }
+      }
 
-    if (
-      toRevoke.length === 0 &&
-      extraSubjects.length === 0 &&
-      !revokeAllSubjects
-    ) {
-      return {
-        result: "revoked" as const,
-        revokedLeases: 0,
-        revokedSessions: 0,
+      const nextRevocationSeq = (state.revocationSeq ?? 0) + 1;
+      const nextRevokedMutable: Record<string, string> = {
+        ...pruneRevokedLeases(state.revokedLeases, nowMs),
       };
-    }
+      for (const lease of toRevoke)
+        nextRevokedMutable[lease.leaseId] = revokedAt;
+      if ("leaseId" in selector)
+        nextRevokedMutable[selector.leaseId] = revokedAt;
+      const frozenRevoked = pruneRevokedLeases(nextRevokedMutable, nowMs);
 
-    // Persist `revoking: true` before invoking `t3` so any crash or transient
-    // failure is durably retried by the enforcement loop.
-    if (toRevoke.length > 0) {
+      const extraSubjects =
+        "leaseId" in selector &&
+        !toRevoke.some((lease) => lease.leaseId === selector.leaseId)
+          ? [nativeLeaseSessionSubject(selector.leaseId)]
+          : [];
+      const revokeAllSubjects = "all" in selector;
+
+      // Always persist tombstones, `revocationSeq`, and `revoking: true` BEFORE
+      // invoking `t3` and BEFORE releasing the lock so no stale in-flight or
+      // future mint for a revoked lease can slip through.
       await writeNativeChatLeasesState(
         home,
         Object.freeze({
@@ -1350,40 +1765,66 @@ export async function revokeNativeChatLeases(
               toRevoke.map((lease) => [lease.leaseId, lease]),
             ),
           }),
+          revokedLeases: frozenRevoked,
+          revocationSeq: nextRevocationSeq,
         }),
       );
-    }
 
-    const outcome = await executeLeaseRevocations(
-      seams.tools,
-      launcher,
-      toRevoke,
-      extraSubjects,
-      revokeAllSubjects,
-    );
+      if (
+        toRevoke.length === 0 &&
+        extraSubjects.length === 0 &&
+        !revokeAllSubjects
+      ) {
+        return {
+          result: "revoked" as const,
+          revokedLeases: 0,
+          revokedSessions: 0,
+        };
+      }
 
-    const remaining: Record<string, NativeChatLeaseRecord> = { ...kept };
-    for (const failed of outcome.failedLeases) {
-      remaining[failed.lease.leaseId] = Object.freeze({
-        ...failed.lease,
-        pairingIds: failed.remainingPairingIds,
-        revoking: true,
-      });
-    }
-    if (recorded.kind === "recorded" || Object.keys(remaining).length > 0) {
+      const launcher = await resolveT3(seams.tools);
+      if (launcher === undefined)
+        return {
+          result: "t3-missing" as const,
+          revokedLeases: 0,
+          revokedSessions: 0,
+        };
+
+      const outcome = await executeLeaseRevocations(
+        seams.tools,
+        launcher,
+        toRevoke,
+        extraSubjects,
+        revokeAllSubjects,
+      );
+
+      const remaining: Record<string, NativeChatLeaseRecord> = { ...kept };
+      for (const failed of outcome.failedLeases) {
+        remaining[failed.lease.leaseId] = Object.freeze({
+          ...failed.lease,
+          pairingIds: failed.remainingPairingIds,
+          revoking: true,
+        });
+      }
       await writeNativeChatLeasesState(
         home,
-        Object.freeze({ version: 1, leases: Object.freeze(remaining) }),
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze(remaining),
+          revokedLeases: frozenRevoked,
+          revocationSeq: nextRevocationSeq,
+        }),
       );
-    }
 
-    const anyFailed = outcome.failedLeases.length > 0 || outcome.extraFailed;
-    return {
-      result: anyFailed ? ("failed" as const) : ("revoked" as const),
-      revokedLeases: outcome.completedLeaseIds.size,
-      revokedSessions: outcome.revokedSessions,
-    };
-  });
+      const anyFailed = outcome.failedLeases.length > 0 || outcome.extraFailed;
+      return {
+        result: anyFailed ? ("failed" as const) : ("revoked" as const),
+        revokedLeases: outcome.completedLeaseIds.size,
+        revokedSessions: outcome.revokedSessions,
+      };
+    },
+    seams.lockTimeoutMs,
+  );
   return "revokedLeases" in locked
     ? locked
     : { result: "busy", revokedLeases: 0, revokedSessions: 0 };
@@ -1402,22 +1843,31 @@ export type MintNativeChatPairingOutcome =
       status: number;
       reason:
         | "invalid-lease"
+        | "lease-unconfirmed"
+        | "lease-expired"
         | "t3-launcher-missing"
         | "t3-native-lease-unsupported"
         | "lease-state-damaged"
-        | "lease-revoked"
         | "lease-state-busy"
         | "t3-pairing-failed";
     }>;
 
+type MintInternalOptions = Readonly<{
+  expectedRevocationSeq?: number;
+  onRevocationSeqMismatch?: () => void;
+}>;
+
 /** Mint one short-lived native T3 pairing code explicitly bound to `leaseId`
- * and `sessionExpiresAt` via `t3 lazurio pairing --lease-id --session-ttl`.
+ * and `sessionExpiresAt` via `t3 lazurio pairing --ttl --lease-id --session-ttl`.
  * Requires `nativeLeaseBinding: true` from `t3 lazurio capabilities` (fails
- * closed otherwise), records the lease on disk BEFORE calling `t3`, and never
- * blocks concurrent pairings with a global pairing lock. */
+ * closed otherwise), honors revocation tombstones under the file lock both
+ * before minting and before returning, clamps local `leaseExpiresAt <= now +
+ * 240s`, and sizes `--ttl` + `--session-ttl` so delayed redemption never
+ * exceeds `sessionExpiresAt`. */
 export async function mintNativeChatPairing(
   lease: ConfirmedNativeChatLease,
   seams: NativeChatPairingSeams,
+  options?: MintInternalOptions,
 ): Promise<MintNativeChatPairingOutcome> {
   const home = seams.tools.home;
   if (!home)
@@ -1447,6 +1897,14 @@ export async function mintNativeChatPairing(
     return { kind: "refused", status: 400, reason: "invalid-lease" };
   }
 
+  const clampedSessionExpiresMs = Math.min(
+    sessionExpiresAtMs,
+    nowMs + maxNativeChatSessionMs,
+  );
+  if (computeNativeChatTtlBudget(clampedSessionExpiresMs, nowMs) === null) {
+    return { kind: "refused", status: 403, reason: "lease-expired" };
+  }
+
   const launcher = await resolveT3(seams.tools);
   if (launcher === undefined) {
     return { kind: "refused", status: 409, reason: "t3-launcher-missing" };
@@ -1467,112 +1925,137 @@ export async function mintNativeChatPairing(
     };
   }
 
-  const issuedAt = iso(nowMs);
-  const clampedSessionExpiresMs = Math.min(
-    sessionExpiresAtMs,
-    nowMs + maxNativeChatSessionMs,
-  );
-  const clampedLeaseExpiresMs = Math.min(
-    expiresAtMs,
-    nowMs + maxNativeChatLeaseMs,
-    clampedSessionExpiresMs,
-  );
-
-  // Step 1 (short lock): persist lease record BEFORE invoking `t3`, so even a
-  // crash or timeout mid-mint leaves a durable record for local expiry cleanup.
-  const preMint = await withNativeChatLeasesLock(home, async () => {
-    const recorded = await readNativeChatLeasesState(home, seams.uid);
-    if (recorded.kind === "damaged") {
-      await closeDamagedState(seams.tools, launcher);
-      return {
-        kind: "refused" as const,
-        status: 503,
-        reason: "lease-state-damaged" as const,
-      };
-    }
-    const state =
-      recorded.kind === "recorded"
-        ? recorded.state
-        : emptyNativeChatLeasesState;
-    const previous = state.leases[lease.leaseId];
-    if (previous?.revoking) {
-      return {
-        kind: "refused" as const,
-        status: 409,
-        reason: "lease-revoked" as const,
-      };
-    }
-    if (
-      previous !== undefined &&
-      (previous.subject !== lease.subject ||
-        previous.grant !== lease.grant ||
-        (previous.organization !== null &&
-          lease.organization !== null &&
-          previous.organization !== lease.organization))
-    ) {
-      return {
-        kind: "refused" as const,
-        status: 400,
-        reason: "invalid-lease" as const,
-      };
-    }
-    const effectiveSessionExpiresMs =
-      previous !== undefined
-        ? Math.min(
-            Date.parse(previous.sessionExpiresAt),
-            clampedSessionExpiresMs,
-          )
-        : clampedSessionExpiresMs;
-    if (effectiveSessionExpiresMs <= nowMs) {
-      return {
-        kind: "refused" as const,
-        status: 400,
-        reason: "invalid-lease" as const,
-      };
-    }
-    const effectiveLeaseExpiresMs = Math.min(
-      clampedLeaseExpiresMs,
-      effectiveSessionExpiresMs,
-    );
-    const nextRecord: NativeChatLeaseRecord = Object.freeze({
-      leaseId: lease.leaseId,
-      subject: lease.subject,
-      organization: previous?.organization ?? lease.organization,
-      grant: lease.grant,
-      username: lease.username ?? previous?.username ?? null,
-      issuedAt: previous?.issuedAt ?? issuedAt,
-      expiresAt: iso(effectiveLeaseExpiresMs),
-      sessionExpiresAt: iso(effectiveSessionExpiresMs),
-      pairingIds: previous?.pairingIds ?? Object.freeze([]),
-      revoking: false,
-    });
-    await writeNativeChatLeasesState(
-      home,
-      Object.freeze({
-        version: 1,
-        leases: Object.freeze({
-          ...state.leases,
-          [lease.leaseId]: nextRecord,
-        }),
-      }),
-    );
-    return {
-      kind: "ok" as const,
-      record: nextRecord,
-      sessionTtlSeconds: computeNativeChatSessionTtlSeconds(
+  // Step 1 (short lock): check tombstones, persist lease record BEFORE
+  // invoking `t3`, so a crash or timeout mid-mint leaves a durable record for
+  // local expiry cleanup and revoked leases can never be recreated.
+  const preMint = await withNativeChatLeasesLock(
+    home,
+    async () => {
+      const recorded = await readNativeChatLeasesState(home, seams.uid);
+      if (recorded.kind === "damaged") {
+        await closeDamagedState(seams.tools, launcher);
+        return {
+          kind: "refused" as const,
+          status: 503,
+          reason: "lease-state-damaged" as const,
+        };
+      }
+      const state =
+        recorded.kind === "recorded"
+          ? recorded.state
+          : emptyNativeChatLeasesState;
+      const preMintNowMs = Math.max(nowMs, seams.now());
+      const prunedRevoked = pruneRevokedLeases(
+        state.revokedLeases,
+        preMintNowMs,
+      );
+      const revocationSeq = state.revocationSeq ?? 0;
+      const previous = state.leases[lease.leaseId];
+      if (lease.leaseId in prunedRevoked || previous?.revoking) {
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-unconfirmed" as const,
+        };
+      }
+      if (
+        options?.expectedRevocationSeq !== undefined &&
+        revocationSeq !== options.expectedRevocationSeq
+      ) {
+        options.onRevocationSeqMismatch?.();
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-unconfirmed" as const,
+        };
+      }
+      if (
+        previous !== undefined &&
+        (previous.subject !== lease.subject ||
+          previous.grant !== lease.grant ||
+          (previous.organization !== null &&
+            lease.organization !== null &&
+            previous.organization !== lease.organization))
+      ) {
+        return {
+          kind: "refused" as const,
+          status: 400,
+          reason: "invalid-lease" as const,
+        };
+      }
+      const effectiveSessionExpiresMs =
+        previous !== undefined
+          ? Math.min(
+              Date.parse(previous.sessionExpiresAt),
+              clampedSessionExpiresMs,
+            )
+          : clampedSessionExpiresMs;
+      const ttlBudget = computeNativeChatTtlBudget(
         effectiveSessionExpiresMs,
-        nowMs,
-      ),
-    };
-  });
+        preMintNowMs,
+      );
+      if (ttlBudget === null) {
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-expired" as const,
+        };
+      }
+      const effectiveLeaseExpiresMs = Math.min(
+        expiresAtMs,
+        preMintNowMs + maxEffectiveNativeChatLeaseMs,
+        effectiveSessionExpiresMs,
+      );
+      if (effectiveLeaseExpiresMs <= preMintNowMs) {
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-expired" as const,
+        };
+      }
+      const issuedAt = iso(preMintNowMs);
+      const nextRecord: NativeChatLeaseRecord = Object.freeze({
+        leaseId: lease.leaseId,
+        subject: lease.subject,
+        organization: previous?.organization ?? lease.organization,
+        grant: lease.grant,
+        username: lease.username ?? previous?.username ?? null,
+        issuedAt: previous?.issuedAt ?? issuedAt,
+        expiresAt: iso(effectiveLeaseExpiresMs),
+        sessionExpiresAt: iso(effectiveSessionExpiresMs),
+        pairingIds: previous?.pairingIds ?? Object.freeze([]),
+        revoking: false,
+      });
+      await writeNativeChatLeasesState(
+        home,
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze({
+            ...state.leases,
+            [lease.leaseId]: nextRecord,
+          }),
+          revokedLeases: prunedRevoked,
+          revocationSeq,
+        }),
+      );
+      return {
+        kind: "ok" as const,
+        issuedAt,
+        record: nextRecord,
+        ttlBudget,
+      };
+    },
+    seams.lockTimeoutMs,
+  );
   if ("result" in preMint) {
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (preMint.kind === "refused") return preMint;
-  const sessionTtlSeconds = preMint.sessionTtlSeconds;
+  const { pairingTtlSeconds, sessionTtlSeconds } = preMint.ttlBudget;
 
   // Step 2 (unlocked): mint one-time pairing token explicitly bound to leaseId
-  // and bounded session TTL. Concurrent pairings proceed in parallel.
+  // and bounded pairing + session TTLs (`now + pairingTtl + sessionTtl <=
+  // sessionExpiresAt`). Concurrent pairings proceed in parallel.
   const minted = await seams.tools.run(
     [
       launcher,
@@ -1581,7 +2064,7 @@ export async function mintNativeChatPairing(
       "--base-dir",
       baseDir(home),
       "--ttl",
-      chatPairing.ttl,
+      `${pairingTtlSeconds}s`,
       "--lease-id",
       lease.leaseId,
       "--session-ttl",
@@ -1601,39 +2084,97 @@ export async function mintNativeChatPairing(
   }
 
   // Step 3 (short lock): attach pairingId or immediately revoke if this lease
-  // was revoked concurrently while `t3 lazurio pairing` was running.
-  const postMint = await withNativeChatLeasesLock(home, async () => {
-    const recorded = await readNativeChatLeasesState(home, seams.uid);
-    if (recorded.kind === "damaged") {
-      if (parsed.id !== null)
-        await revokePairing(seams.tools, launcher, parsed.id);
-      await closeDamagedState(seams.tools, launcher);
-      return {
-        kind: "refused" as const,
-        status: 503,
-        reason: "lease-state-damaged" as const,
-      };
-    }
-    const state =
-      recorded.kind === "recorded"
-        ? recorded.state
-        : emptyNativeChatLeasesState;
-    const current = state.leases[lease.leaseId];
-    if (current === undefined || current.revoking) {
-      const cleanupLease: NativeChatLeaseRecord = Object.freeze({
-        ...(current ?? preMint.record),
-        pairingIds: Object.freeze(
-          parsed.id !== null
-            ? [...new Set([...(current?.pairingIds ?? []), parsed.id])]
-            : [...(current?.pairingIds ?? [])],
-        ),
-        revoking: true,
-      });
-      const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
-        cleanupLease,
-      ]);
-      if (cleanup.failedLeases.length > 0) {
-        const failed = cleanup.failedLeases[0] as LeaseRevocationPlan;
+  // was revoked concurrently (tombstoned, removed, or marked `revoking: true`)
+  // while `t3 lazurio pairing` was running.
+  const postMint = await withNativeChatLeasesLock(
+    home,
+    async () => {
+      const recorded = await readNativeChatLeasesState(home, seams.uid);
+      if (recorded.kind === "damaged") {
+        if (parsed.id !== null)
+          await revokePairing(seams.tools, launcher, parsed.id);
+        await closeDamagedState(seams.tools, launcher);
+        return {
+          kind: "refused" as const,
+          status: 503,
+          reason: "lease-state-damaged" as const,
+        };
+      }
+      const state =
+        recorded.kind === "recorded"
+          ? recorded.state
+          : emptyNativeChatLeasesState;
+      const postMintNowMs = Math.max(nowMs, seams.now());
+      const prunedRevoked = pruneRevokedLeases(
+        state.revokedLeases,
+        postMintNowMs,
+      );
+      const revocationSeq = state.revocationSeq ?? 0;
+      const current = state.leases[lease.leaseId];
+      if (
+        lease.leaseId in prunedRevoked ||
+        current === undefined ||
+        current.revoking
+      ) {
+        const cleanupLease: NativeChatLeaseRecord = Object.freeze({
+          ...(current ?? preMint.record),
+          pairingIds: Object.freeze(
+            parsed.id !== null
+              ? [...new Set([...(current?.pairingIds ?? []), parsed.id])]
+              : [...(current?.pairingIds ?? [])],
+          ),
+          revoking: true,
+        });
+        const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
+          cleanupLease,
+        ]);
+        const nextRevoked = pruneRevokedLeases(
+          {
+            ...prunedRevoked,
+            [lease.leaseId]: prunedRevoked[lease.leaseId] ?? iso(postMintNowMs),
+          },
+          postMintNowMs,
+        );
+        if (cleanup.failedLeases.length > 0) {
+          const failed = cleanup.failedLeases[0] as LeaseRevocationPlan;
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: Object.freeze({
+                ...state.leases,
+                [lease.leaseId]: Object.freeze({
+                  ...failed.lease,
+                  pairingIds: failed.remainingPairingIds,
+                  revoking: true,
+                }),
+              }),
+              revokedLeases: nextRevoked,
+              revocationSeq,
+            }),
+          );
+        } else if (!(lease.leaseId in prunedRevoked)) {
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: state.leases,
+              revokedLeases: nextRevoked,
+              revocationSeq,
+            }),
+          );
+        }
+        return {
+          kind: "refused" as const,
+          status: 403,
+          reason: "lease-unconfirmed" as const,
+        };
+      }
+      const nextPairingIds =
+        parsed.id !== null && !current.pairingIds.includes(parsed.id)
+          ? Object.freeze([...current.pairingIds, parsed.id])
+          : current.pairingIds;
+      if (nextPairingIds !== current.pairingIds) {
         await writeNativeChatLeasesState(
           home,
           Object.freeze({
@@ -1641,42 +2182,24 @@ export async function mintNativeChatPairing(
             leases: Object.freeze({
               ...state.leases,
               [lease.leaseId]: Object.freeze({
-                ...failed.lease,
-                pairingIds: failed.remainingPairingIds,
-                revoking: true,
+                ...current,
+                pairingIds: nextPairingIds,
               }),
             }),
+            revokedLeases: prunedRevoked,
+            revocationSeq,
           }),
         );
       }
-      return {
-        kind: "refused" as const,
-        status: 409,
-        reason: "lease-revoked" as const,
-      };
-    }
-    const nextPairingIds =
-      parsed.id !== null && !current.pairingIds.includes(parsed.id)
-        ? Object.freeze([...current.pairingIds, parsed.id])
-        : current.pairingIds;
-    if (nextPairingIds !== current.pairingIds) {
-      await writeNativeChatLeasesState(
-        home,
-        Object.freeze({
-          version: 1,
-          leases: Object.freeze({
-            ...state.leases,
-            [lease.leaseId]: Object.freeze({
-              ...current,
-              pairingIds: nextPairingIds,
-            }),
-          }),
-        }),
-      );
-    }
-    return { kind: "ok" as const };
-  });
+      return { kind: "ok" as const };
+    },
+    seams.lockTimeoutMs,
+  );
   if ("result" in postMint) {
+    if (parsed.id !== null)
+      await revokePairing(seams.tools, launcher, parsed.id).catch(
+        () => undefined,
+      );
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (postMint.kind === "refused") return postMint;
@@ -1688,9 +2211,10 @@ export async function mintNativeChatPairing(
     organization: preMint.record.organization,
     grant: lease.grant,
     pairingId: parsed.id,
-    issuedAt,
+    issuedAt: preMint.issuedAt,
     expiresAt: preMint.record.expiresAt,
     sessionExpiresAt: preMint.record.sessionExpiresAt,
+    pairingTtlSeconds,
     sessionTtlSeconds,
   });
   if (seams.onIssued) seams.onIssued(issuanceEvent);
@@ -1820,53 +2344,90 @@ export function createNativeChatPairingRoutes(options: {
       )
         return json({ error: "lease-unconfirmed" }, 403);
 
-      const check = await checkLeaseAtHelper(bodyLease.leaseId, seams);
-      if (check.kind === "unavailable")
-        return json({ error: "helper-unavailable" }, 503);
-      if (check.kind !== "confirmed")
-        return json({ error: "lease-unconfirmed" }, 403);
+      // Capture revocationSeq before confirming at helper. If a concurrent
+      // subject/organization/all revocation completes between helper
+      // confirmation and acquiring the pre-mint lock (without tombstoning this
+      // leaseId directly), re-confirm once at the helper before minting.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        let expectedRevocationSeq: number | undefined;
+        if (seams.tools.home) {
+          const preCheck = await readNativeChatLeasesState(
+            seams.tools.home,
+            seams.uid,
+          );
+          if (preCheck.kind === "recorded") {
+            const revoked = pruneRevokedLeases(
+              preCheck.state.revokedLeases,
+              seams.now(),
+            );
+            if (bodyLease.leaseId in revoked)
+              return json({ error: "lease-unconfirmed" }, 403);
+            expectedRevocationSeq = preCheck.state.revocationSeq ?? 0;
+          } else if (preCheck.kind === "missing") {
+            expectedRevocationSeq = 0;
+          }
+        }
 
-      const orgMismatch =
-        bodyLease.organization !== null &&
-        check.lease.organization !== null &&
-        bodyLease.organization !== check.lease.organization;
-      if (
-        check.lease.subject !== bodyLease.subject ||
-        check.lease.grant !== bodyLease.grant ||
-        orgMismatch
-      )
-        return json({ error: "lease-unconfirmed" }, 403);
+        const check = await checkLeaseAtHelper(bodyLease.leaseId, seams);
+        if (check.kind === "unavailable")
+          return json({ error: "helper-unavailable" }, 503);
+        if (check.kind !== "confirmed")
+          return json({ error: "lease-unconfirmed" }, 403);
 
-      const verifiedLease: ConfirmedNativeChatLease = Object.freeze({
-        leaseId: bodyLease.leaseId,
-        subject: bodyLease.subject,
-        organization: check.lease.organization ?? bodyLease.organization,
-        grant: bodyLease.grant,
-        username: check.lease.username ?? bodyLease.username,
-        expiresAt: iso(
-          Math.min(
-            Date.parse(bodyLease.expiresAt),
-            Date.parse(check.lease.expiresAt),
+        const orgMismatch =
+          bodyLease.organization !== null &&
+          check.lease.organization !== null &&
+          bodyLease.organization !== check.lease.organization;
+        if (
+          check.lease.subject !== bodyLease.subject ||
+          check.lease.grant !== bodyLease.grant ||
+          orgMismatch
+        )
+          return json({ error: "lease-unconfirmed" }, 403);
+
+        const verifiedLease: ConfirmedNativeChatLease = Object.freeze({
+          leaseId: bodyLease.leaseId,
+          subject: bodyLease.subject,
+          organization: check.lease.organization ?? bodyLease.organization,
+          grant: bodyLease.grant,
+          username: check.lease.username ?? bodyLease.username,
+          expiresAt: iso(
+            Math.min(
+              Date.parse(bodyLease.expiresAt),
+              Date.parse(check.lease.expiresAt),
+            ),
           ),
-        ),
-        sessionExpiresAt: iso(
-          Math.min(
-            Date.parse(bodyLease.sessionExpiresAt),
-            Date.parse(check.lease.sessionExpiresAt),
+          sessionExpiresAt: iso(
+            Math.min(
+              Date.parse(bodyLease.sessionExpiresAt),
+              Date.parse(check.lease.sessionExpiresAt),
+            ),
           ),
-        ),
-      });
+        });
 
-      const outcome = await mintNativeChatPairing(verifiedLease, seams);
-      if (outcome.kind === "refused")
-        return json({ error: outcome.reason }, outcome.status);
-      return json({
-        kind: "native-chat-pairing",
-        credential: outcome.credential,
-        expiresAt: outcome.expiresAt,
-        leaseExpiresAt: outcome.leaseExpiresAt,
-        sessionExpiresAt: outcome.sessionExpiresAt,
-      });
+        let seqChanged = false;
+        const outcome = await mintNativeChatPairing(verifiedLease, seams, {
+          ...(expectedRevocationSeq !== undefined
+            ? {
+                expectedRevocationSeq,
+                onRevocationSeqMismatch: () => {
+                  seqChanged = true;
+                },
+              }
+            : {}),
+        });
+        if (seqChanged && attempt === 0) continue;
+        if (outcome.kind === "refused")
+          return json({ error: outcome.reason }, outcome.status);
+        return json({
+          kind: "native-chat-pairing",
+          credential: outcome.credential,
+          expiresAt: outcome.expiresAt,
+          leaseExpiresAt: outcome.leaseExpiresAt,
+          sessionExpiresAt: outcome.sessionExpiresAt,
+        });
+      }
+      return json({ error: "lease-unconfirmed" }, 403);
     },
   };
 }

@@ -17,7 +17,12 @@ Links follow the strict one-way hierarchy **`Personal → Work → Team`**:
   same-Organization Work Environments, never from Personal Environments and
   never linking outbound.
 - A **Services Environment** (`assignment.kind === "services"`) participates in
-  neither direction (`kind: "none"`).
+  neither direction (`kind: "none"`). If an Environment transitions from Work
+  or Team to `services` with recorded links, pending pairings, inbound
+  sessions, a Lazurio-owned switch, or damaged state, the next look reconciles
+  fail-closed: it unlinks owned outbound links, revokes owned inbound pairings
+  and sessions, turns off the switch where Lazurio enabled it, and resets the
+  recorded state to empty.
 
 The Organization records each edge in its Deployment Repo and its Owner
 confirms it; the gateway passes the eight link paths

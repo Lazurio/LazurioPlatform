@@ -741,9 +741,17 @@ export type T3LinksReport =
   | Readonly<{ role: "none" }>
   | Readonly<{ role: "source" | "target" | "both"; result: "idle" }>
   | Readonly<{
-      role: "source" | "target" | "both";
+      role: "source" | "target" | "both" | "none";
       result: "server-down" | "closed" | "close-failed";
       state?: "missing" | "damaged";
+    }>
+  | Readonly<{
+      role: "none";
+      result: "synced";
+      switch: SwitchResult;
+      revoked: number | "failed";
+      settling: readonly string[];
+      unlinked: readonly string[];
     }>
   | Readonly<{
       role: "source";
@@ -1275,14 +1283,104 @@ export async function syncT3Links(
   machine: MachineBinding | null | undefined,
 ): Promise<T3LinksReport> {
   const role = t3LinkRole(machine);
-  if (role.kind === "none") return { role: "none" };
+  const recorded = await readT3LinksState(seams.home, seams.uid);
+  if (role.kind === "none") {
+    // Nothing recorded (or recorded empty with switch not Lazurio's): return
+    // immediately without spawning `t3` or opening RPC.
+    if (recorded.kind === "missing") return { role: "none" };
+    if (
+      recorded.kind === "recorded" &&
+      !recorded.state.enabledByLazurio &&
+      Object.keys(recorded.state.links).length === 0 &&
+      Object.keys(recorded.state.pending).length === 0 &&
+      Object.keys(recorded.state.inbound).length === 0
+    ) {
+      if (Object.keys(recorded.state.attempts).length > 0)
+        await writeT3LinksState(seams.home, emptyT3LinksState);
+      return { role: "none" };
+    }
+    // Transition from Work or Team into a non-participating role (e.g.
+    // `services`) with recorded links, pending pairings, inbound sessions,
+    // Lazurio-owned switch, or damaged state: reconcile fail-closed so nothing
+    // previously opened remains live.
+    const rpcs = lazyRpc(seams);
+    const persist: Persist = (state) => writeT3LinksState(seams.home, state);
+    try {
+      if (recorded.kind === "damaged") {
+        const rpc = await rpcs.get();
+        const closed =
+          typeof rpc !== "string" && (await close(seams, rpc, "both"));
+        if (closed) await persist(emptyT3LinksState);
+        return {
+          role: "none",
+          result: closed ? "closed" : "close-failed",
+          state: "damaged",
+        };
+      }
+      const rpc = await rpcs.get();
+      if (typeof rpc === "string")
+        return { role: "none", result: "server-down" };
+      let state = recorded.state;
+      let unlinked: readonly string[] = [];
+      if (
+        Object.keys(state.links).length > 0 ||
+        Object.keys(state.pending).length > 0 ||
+        Object.keys(state.attempts).length > 0
+      ) {
+        const sourceRes = await reconcileSource(
+          seams,
+          rpc,
+          [],
+          state,
+          persist,
+          true,
+        );
+        state = sourceRes.state;
+        unlinked = sourceRes.report.unlinked;
+      }
+      const targetRes = await reconcileTarget(
+        seams,
+        rpc,
+        [],
+        state,
+        persist,
+        false,
+      );
+      let switched: SwitchResult = targetRes.report.switch;
+      const finalState = targetRes.state;
+      if (finalState.enabledByLazurio) {
+        const on = await linkedEnvironmentsOn(seams.home);
+        if (on !== false) {
+          switched = (await setSwitch(rpc, false)) ? "off" : "failed";
+        } else if (switched === "unknown") {
+          switched = "kept";
+        }
+      }
+      if (
+        Object.keys(finalState.links).length === 0 &&
+        Object.keys(finalState.inbound).length === 0 &&
+        switched !== "failed"
+      ) {
+        await persist(emptyT3LinksState);
+      }
+      return {
+        role: "none",
+        result: "synced",
+        switch: switched,
+        revoked: targetRes.report.revoked,
+        settling: targetRes.report.settling,
+        unlinked,
+      };
+    } finally {
+      await rpcs.close();
+    }
+  }
   const edges =
     role.kind === "source"
       ? role.targets.length
       : role.kind === "target"
         ? role.sources.length
         : role.sources.length + role.targets.length;
-  const recorded = await readT3LinksState(seams.home, seams.uid);
   // Nothing to do and, by a recorded state, nothing of Lazurio's to undo:
   // T3 Code is not asked. Only a recorded state says so; a missing one is
   // looked at first, below.

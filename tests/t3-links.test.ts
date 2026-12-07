@@ -1682,3 +1682,307 @@ test("a Work Environment reconciles inbound Personal -> Work and outbound Work -
   );
   expect((await settingsOf(teamHome)).linkedEnvironmentsEnabled).toBe(false);
 });
+
+test("Work -> services and Team -> services transitions fail closed: unlink owned outbound links, revoke owned inbound sessions, turn off switch, and persist empty state", async () => {
+  const workNode = "alice-01-example";
+  const teamNode = "team-01-example";
+  const teamEnv = "team-01.example";
+  const teamOrigin = `https://t3code.${teamEnv}.lazurio.io`;
+  const teamPeerId = "2b229ae1-ab2d-4e2b-90b9-354eb88cf499";
+  const personalSessionId = randomUUID();
+  const teamInboundSessionId = randomUUID();
+
+  let now = start;
+  const workHome = await home();
+  const teamHome = await home();
+  const freshServicesHome = await home();
+
+  let workSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+    {
+      sessionId: personalSessionId,
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}lazurio-bob` },
+    },
+  ];
+  let teamSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+    {
+      sessionId: teamInboundSessionId,
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}${workNode}` },
+    },
+  ];
+  let workLinks: Link[] = [
+    {
+      environmentId: teamPeerId,
+      label: "Team Environment",
+      urls: [teamOrigin],
+      access: "full-access",
+      linkedAt: iso(now - 60 * minute),
+      expiresAt: iso(now + 10 * day),
+      lastReachedAt: iso(now),
+      lastError: null,
+      status: "connected",
+    },
+  ];
+  let workCommands = 0;
+  let workRpcs = 0;
+  let teamCommands = 0;
+  let teamRpcs = 0;
+  let freshCommands = 0;
+  let freshRpcs = 0;
+
+  const answer = (stdout: string, exitCode = 0) => ({
+    exitCode,
+    stdout,
+    stderr: "",
+  });
+  const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+  const serverSets = async (directory: string, value: boolean) => {
+    const path = join(directory, ".t3", "userdata", "settings.json");
+    const current = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(
+      path,
+      json({ ...current, linkedEnvironmentsEnabled: value }),
+    );
+  };
+
+  // Seed recorded state on Work Environment with BOTH outbound Work -> Team link
+  // AND inbound Personal -> Work session, with switch ON by Lazurio.
+  await serverSets(workHome, true);
+  await writeT3LinksState(workHome, {
+    version: 3,
+    enabledByLazurio: true,
+    links: {
+      [teamEnv]: {
+        peerEnvironmentId: teamPeerId,
+        linkedAt: iso(now - 60 * minute),
+        expiresAt: iso(now + 10 * day),
+      },
+    },
+    pending: {},
+    attempts: {},
+    inbound: {
+      "lazurio-bob": {
+        sessions: [personalSessionId],
+        pairing: null,
+      },
+    },
+  });
+
+  // Seed recorded state on Team Environment with inbound Work -> Team session
+  // and switch ON by Lazurio.
+  await serverSets(teamHome, true);
+  await writeT3LinksState(teamHome, {
+    version: 3,
+    enabledByLazurio: true,
+    links: {},
+    pending: {},
+    attempts: {},
+    inbound: {
+      [workNode]: {
+        sessions: [teamInboundSessionId],
+        pairing: null,
+      },
+    },
+  });
+
+  const servicesBinding = binding({
+    ...organization,
+    owner: { ...organization.owner, assignment: { kind: "services" } },
+    relationships: { zone: "work", peers: [] },
+  });
+
+  const workSeams: T3LinkSeams = {
+    home: workHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: workNode,
+    run: async (command) => {
+      workCommands += 1;
+      const verb = command.slice(1, 4).join(" ");
+      const last = command.at(-1) as string;
+      if (verb === "auth session list") return answer(json(workSessions));
+      if (verb === "auth session revoke") {
+        workSessions = workSessions.filter((s) => s.sessionId !== last);
+        return answer("Revoked.\n");
+      }
+      if (verb === "auth pairing list") return answer(json([]));
+      return answer("", 1);
+    },
+    rpc: async () => {
+      workRpcs += 1;
+      return {
+        async request(tag, payload): Promise<RpcAnswer> {
+          if (tag === "server.updateSettings") {
+            const patch = (payload as { patch: Record<string, unknown> }).patch;
+            await serverSets(
+              workHome,
+              patch.linkedEnvironmentsEnabled === true,
+            );
+            return { ok: true, value: {} };
+          }
+          if (tag === "peerLinks.list")
+            return { ok: true, value: { links: workLinks } };
+          if (tag === "peerLinks.unlink") {
+            const id = (payload as { environmentId: string }).environmentId;
+            const removed = workLinks.some((l) => l.environmentId === id);
+            workLinks = workLinks.filter((l) => l.environmentId !== id);
+            return { ok: true, value: { removed } };
+          }
+          return { ok: false, error: "unexpected" };
+        },
+        async close() {},
+      };
+    },
+  };
+
+  const teamSeams: T3LinkSeams = {
+    home: teamHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: teamNode,
+    run: async (command) => {
+      teamCommands += 1;
+      const verb = command.slice(1, 4).join(" ");
+      const last = command.at(-1) as string;
+      if (verb === "auth session list") return answer(json(teamSessions));
+      if (verb === "auth session revoke") {
+        teamSessions = teamSessions.filter((s) => s.sessionId !== last);
+        return answer("Revoked.\n");
+      }
+      if (verb === "auth pairing list") return answer(json([]));
+      return answer("", 1);
+    },
+    rpc: async () => {
+      teamRpcs += 1;
+      return {
+        async request(tag, payload): Promise<RpcAnswer> {
+          if (tag === "server.updateSettings") {
+            const patch = (payload as { patch: Record<string, unknown> }).patch;
+            await serverSets(
+              teamHome,
+              patch.linkedEnvironmentsEnabled === true,
+            );
+            return { ok: true, value: {} };
+          }
+          return { ok: false, error: "unexpected" };
+        },
+        async close() {},
+      };
+    },
+  };
+
+  // 1. Work -> services: unlinks outbound Work -> Team, revokes inbound Personal -> Work,
+  //    turns switch OFF, persists emptyT3LinksState, leaves browser session intact!
+  const workToServices = await syncT3Links(workSeams, servicesBinding);
+  expect(workToServices).toEqual({
+    role: "none",
+    result: "synced",
+    switch: "off",
+    revoked: 1,
+    settling: [],
+    unlinked: [teamEnv],
+  });
+  expect(workLinks).toHaveLength(0);
+  expect(workSessions.map((s) => s.subject)).toEqual(["browser-session"]);
+  expect((await settingsOf(workHome)).linkedEnvironmentsEnabled).toBe(false);
+  expect(await readT3LinksState(workHome, uid)).toEqual({
+    kind: "recorded",
+    state: emptyT3LinksState,
+  });
+
+  // Next look on now-clean services Environment returns `{ role: "none" }` with ZERO spawns/RPCs!
+  workCommands = 0;
+  workRpcs = 0;
+  expect(await syncT3Links(workSeams, servicesBinding)).toEqual({
+    role: "none",
+  });
+  expect(workCommands).toBe(0);
+  expect(workRpcs).toBe(0);
+
+  // 2. Team -> services: revokes inbound Work -> Team session, turns switch OFF,
+  //    persists emptyT3LinksState, leaves browser session intact!
+  const teamToServices = await syncT3Links(teamSeams, servicesBinding);
+  expect(teamToServices).toEqual({
+    role: "none",
+    result: "synced",
+    switch: "off",
+    revoked: 1,
+    settling: [],
+    unlinked: [],
+  });
+  expect(teamSessions.map((s) => s.subject)).toEqual(["browser-session"]);
+  expect((await settingsOf(teamHome)).linkedEnvironmentsEnabled).toBe(false);
+  expect(await readT3LinksState(teamHome, uid)).toEqual({
+    kind: "recorded",
+    state: emptyT3LinksState,
+  });
+
+  teamCommands = 0;
+  teamRpcs = 0;
+  expect(await syncT3Links(teamSeams, servicesBinding)).toEqual({
+    role: "none",
+  });
+  expect(teamCommands).toBe(0);
+  expect(teamRpcs).toBe(0);
+
+  // 3. Fresh services Environment with missing state: returns `{ role: "none" }`
+  //    with ZERO spawns and ZERO RPC calls!
+  const freshSeams: T3LinkSeams = {
+    home: freshServicesHome,
+    uid,
+    now: () => now,
+    t3: "/bin/t3",
+    path: undefined,
+    node: "services-01-example",
+    run: async () => {
+      freshCommands += 1;
+      return answer("", 1);
+    },
+    rpc: async () => {
+      freshRpcs += 1;
+      return "server-down";
+    },
+  };
+  expect(await syncT3Links(freshSeams, servicesBinding)).toEqual({
+    role: "none",
+  });
+  expect(freshCommands).toBe(0);
+  expect(freshRpcs).toBe(0);
+
+  // 4. Damaged state on services Environment fails closed and resets to empty state!
+  await serverSets(teamHome, true);
+  teamSessions.push({
+    sessionId: randomUUID(),
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}${workNode}` },
+  });
+  await writeFile(t3LinksStatePath(teamHome), "{corrupt-state");
+  const damagedServices = await syncT3Links(teamSeams, servicesBinding);
+  expect(damagedServices).toEqual({
+    role: "none",
+    result: "closed",
+    state: "damaged",
+  });
+  expect(teamSessions.map((s) => s.subject)).toEqual(["browser-session"]);
+  expect((await settingsOf(teamHome)).linkedEnvironmentsEnabled).toBe(false);
+  expect(await readT3LinksState(teamHome, uid)).toEqual({
+    kind: "recorded",
+    state: emptyT3LinksState,
+  });
+  now += minute;
+});

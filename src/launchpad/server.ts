@@ -280,8 +280,10 @@ import { deliverModulePage, modulePageTarget } from "./module-page";
 import {
   createNativeChatPairingRoutes,
   enforceNativeChatLeases,
+  enforceNativeChatStartup,
   type NativeChatIssuanceEvent,
   type NativeChatPairingSeams,
+  NativeChatStartupEnforceError,
   nativeChatLeaseEnforceEveryMs,
   resolveNativeChatLeaseCheckUrl,
   runNativeChatLeaseEnforcer,
@@ -417,9 +419,12 @@ export type HostedOptions = Readonly<{
       | ((input: string, init: RequestInit) => Promise<Response>)
       | undefined;
     enforceEveryMs?: number | undefined;
+    lockTimeoutMs?: number | undefined;
     onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
   }>;
 }>;
+
+export { enforceNativeChatStartup, NativeChatStartupEnforceError };
 
 /** The origins of Microsoft's sign-in, whose cookies and storage hold the
  * person's Microsoft session after a company app's sign-in in the
@@ -997,6 +1002,55 @@ export async function startLaunchpad(
   const publicEnvironment = isPublicEnvironment(entry);
   if (!(await privatePage(checkBundledPage)))
     throw new LaunchpadStartRefused("asset-missing", entry);
+  // Dedicated native chat pairing and target-enforced five-minute revocation
+  // (decisions 0157, 0214 and 0252): strictly separate from browser cookie
+  // self-pairing (`GET /.lazurio/chat/pairing`), never enabled on public
+  // Environments. Startup runs one fail-closed local wall-clock UTC
+  // enforcement pass BEFORE allocating any listeners or background pollers so
+  // an Environment waking offline past a lease deadline refuses to bind/serve
+  // until expired sessions are actually closed.
+  const nativeChatLeaseCheckUrl = resolveNativeChatLeaseCheckUrl({
+    explicit: hostedOptions.nativeChatPairing?.leaseCheckUrl,
+    envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+    computersCheckUrl: computersChannel?.sessionCheckUrl,
+    hostedNonPublic: entry !== null && !publicEnvironment,
+  });
+  const nativeChatAssignedSubject = (() => {
+    if (hostedOptions.nativeChatPairing?.assignedSubject !== undefined)
+      return hostedOptions.nativeChatPairing.assignedSubject;
+    if (computersChannel !== null) return computersChannel.assignedSubject;
+    const owner = startPreferences.machine?.owner;
+    if (owner?.kind === "account") return owner.subject;
+    if (
+      owner?.kind === "organization" &&
+      owner.assignment !== undefined &&
+      "account" in owner.assignment
+    )
+      return owner.assignment.account.subject;
+    return null;
+  })();
+  const nativeChatMachineKind =
+    hostedOptions.nativeChatPairing?.machineKind !== undefined
+      ? hostedOptions.nativeChatPairing.machineKind
+      : (startPreferences.machine?.kind ?? null);
+  const nativeChatEnabled =
+    !publicEnvironment &&
+    (hostedOptions.nativeChatPairing !== undefined ||
+      (entry !== null && nativeChatLeaseCheckUrl !== null));
+  const nativeChatSeams = (): NativeChatPairingSeams => ({
+    tools: toolsEnvironment,
+    now: hostedOptions.now ?? Date.now,
+    uid: process.getuid?.(),
+    leaseCheckUrl: nativeChatLeaseCheckUrl,
+    assignedSubject: nativeChatAssignedSubject,
+    machineKind: nativeChatMachineKind,
+    fetcher: hostedOptions.nativeChatPairing?.fetcher,
+    onIssued: hostedOptions.nativeChatPairing?.onIssued,
+    lockTimeoutMs: hostedOptions.nativeChatPairing?.lockTimeoutMs,
+  });
+  if (nativeChatEnabled) {
+    await enforceNativeChatStartup(nativeChatSeams());
+  }
   const trust = entry === null ? null : createHostedTrust(entry, hostedOptions);
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
@@ -2113,60 +2167,11 @@ export async function startLaunchpad(
       return response({ error: "operation-failed" }, 503);
     }
   }
-  // Dedicated native chat pairing and target-enforced five-minute revocation
-  // (decisions 0157, 0214 and 0252): strictly separate from browser cookie
-  // self-pairing (`GET /.lazurio/chat/pairing`), never enabled on public
-  // Environments. Startup runs one local wall-clock UTC enforcement pass
-  // BEFORE listening so an Environment waking offline past a lease deadline
-  // revokes expired sessions before serving any request.
-  const nativeChatLeaseCheckUrl = resolveNativeChatLeaseCheckUrl({
-    explicit: hostedOptions.nativeChatPairing?.leaseCheckUrl,
-    envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
-    computersCheckUrl: computersChannel?.sessionCheckUrl,
-    hostedNonPublic: entry !== null && !publicEnvironment,
-  });
-  const nativeChatAssignedSubject = (() => {
-    if (hostedOptions.nativeChatPairing?.assignedSubject !== undefined)
-      return hostedOptions.nativeChatPairing.assignedSubject;
-    if (computersChannel !== null) return computersChannel.assignedSubject;
-    const owner = startPreferences.machine?.owner;
-    if (owner?.kind === "account") return owner.subject;
-    if (
-      owner?.kind === "organization" &&
-      owner.assignment !== undefined &&
-      "account" in owner.assignment
-    )
-      return owner.assignment.account.subject;
-    return null;
-  })();
-  const nativeChatMachineKind =
-    hostedOptions.nativeChatPairing?.machineKind !== undefined
-      ? hostedOptions.nativeChatPairing.machineKind
-      : (startPreferences.machine?.kind ?? null);
-  const nativeChatEnabled =
-    !publicEnvironment &&
-    (hostedOptions.nativeChatPairing !== undefined ||
-      (entry !== null && nativeChatLeaseCheckUrl !== null));
-  const nativeChatSeams = (): NativeChatPairingSeams => ({
-    tools: toolsEnvironment,
-    now: hostedOptions.now ?? Date.now,
-    uid: process.getuid?.(),
-    leaseCheckUrl: nativeChatLeaseCheckUrl,
-    assignedSubject: nativeChatAssignedSubject,
-    machineKind: nativeChatMachineKind,
-    fetcher: hostedOptions.nativeChatPairing?.fetcher,
-    onIssued: hostedOptions.nativeChatPairing?.onIssued,
-  });
   const nativeChatRoutes = createNativeChatPairingRoutes({
     seams: nativeChatSeams,
     enabled: () => nativeChatEnabled,
     isClosing: () => closing,
   });
-  if (nativeChatEnabled) {
-    await enforceNativeChatLeases(nativeChatSeams(), {
-      skipHelperRefresh: true,
-    }).catch(() => undefined);
-  }
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: entry === null ? 0 : entry.listenPort,
