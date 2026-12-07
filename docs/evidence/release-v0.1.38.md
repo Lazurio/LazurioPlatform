@@ -75,7 +75,11 @@ After the stage, at 00:35:01Z, on the Owner test account's Work Environment: a F
 
 ## The Brain transfer test
 
-0.1.38 changes Buddy's instructions (#1437) and the generated manual (#1455). The test's owner decided on 2026-12-07 at 01:56Z that the full transfer test does not run for 0.1.38: #1437 only adds two sentences about tools and touches neither the memory nor the Brain, and Buddy does not load the manual. In its place, the shortened proof of sameness used for 0.1.37, extended by reading the difference of Buddy's files, with the condition that a changed line speaking of the Brain, memory, `remember`, `recall` or gbrain stops the release and the full test runs. No such line exists.
+0.1.38 changes Buddy's instructions (#1437) and the generated manual (#1455). The transfer test between Claude Code and Codex is the gate of every version that changes Buddy (Matěj's decision of 2026-11-25), so it runs in full for this candidate; a shortened proof does not replace it.
+
+**Part A, the five points, passed** on the Owner test account's Personal Environment, 2026-12-07 02:05:58–02:06:04Z, against the reading of `0.1.37-rc.1`: the commit `328e3ebc`, the revision `base-instructions-187` in both `AGENTS.md` files, the default voice without own instructions, gbrain `0.60.733.0-lazurio.4` pinned and running with search by meaning on, and the Chat `0.1.10-lazurio.7` (the lane's pin). Of the 28 generated files, 16 differ only by the header and 12 in content; each content change is assigned to its pull request, and in Buddy's folder only `AGENTS.md` and `buddy-vlakna` change, by #1437.
+
+**Part B, the transfer itself, has not run yet:** the test account's Claude allowance was exhausted at 02:07Z until 19:00Z the same day, and the test needs Claude in both directions. Nothing was written into the Brain; the trial settings were put back and the persona signed out. The final is not tagged before part B's result is added here.
 
 **The difference of Buddy's files.** Buddy's folder was rendered from the source of each tag (`renderBuddyFolder`, both locales, both profiles, with and without the old Buddy present: 8 variants, 7 files each, 56 file pairs). Every file differs from `v0.1.37` only by these lines:
 
@@ -85,7 +89,7 @@ After the stage, at 00:35:01Z, on the Owner test account's Work Environment: a F
 
 None of the changed lines mentions the Brain, memory, `remember`, `recall` or gbrain. The skills `buddy-brain` and `buddy-control-plane` differ only by the revision in the header.
 
-**The proof of sameness on `0.1.38-rc.2`**, read on the Owner test account's Personal Environment 2026-12-07 01:57:55–01:58:25Z:
+**The release thread's own reading of `0.1.38-rc.2`**, on the Owner test account's Personal Environment 2026-12-07 01:57:55–01:58:25Z:
 
 - the CLI: `lazurio 0.1.38-rc.2 (commit 328e3ebc…)`, running and active `0.1.38-rc.2`;
 - Buddy's `AGENTS.md`: `base-instructions-187`, with the added line of #1437; the three skills of Buddy's folder are byte-identical to those rendered from the tag (sha256 `7d0e6b01…`, `91f69773…`, `0a0271fe…`), `buddy-vlakna` with the added line;
