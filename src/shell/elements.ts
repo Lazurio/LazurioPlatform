@@ -1,6 +1,7 @@
 import { browserStore, pageAccountJson, type Store } from "./account";
 import {
   type BuddyBubble,
+  type BuddyHelp,
   buddyMeeting,
   buddyName,
   createBuddyBubble,
@@ -1570,9 +1571,10 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
    * and nothing is made where there never was one. */
   follow(): void {
     const origin = this.origin();
-    if (origin === null && this.bubble === null) return;
+    if (origin === null && this.help() === null && this.bubble === null) return;
     this.bubble ??= createBuddyBubble({
       origin: () => this.origin(),
+      help: () => this.help(),
       probe: (probe) => this.view?.probe(probe),
       facts: () => {
         const shell = state.drawn();
@@ -1884,6 +1886,20 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     return lang === "cs" || lang === "en"
       ? lang
       : (state.drawn()?.locale ?? "en");
+  }
+
+  /** Help in the corner (root decision 0210, proposed addendum of
+   * 2026-12-07): while this is the page's bubble, on a page of an
+   * Environment (not your computer's, not Buddy's own) whose merged document
+   * names no Buddy. */
+  private help(): BuddyHelp | null {
+    if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
+      return null;
+    const shell = state.drawn();
+    if (shell === null || shell.buddy !== undefined) return null;
+    const current = currentEnvironment(shell);
+    if (current === null || current.kind === "workstation") return null;
+    return Object.freeze({ lang: this.pageLang() });
   }
 
   /** Buddy's origin while this is the page's bubble; none on Buddy's own

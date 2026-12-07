@@ -36,7 +36,10 @@ import { baseCss, hostTokens } from "./base-styles";
 // (`data-landed`), hops now and then while something new waits
 // (`data-calling`), and his ground is ringed in ink while his window shows.
 // The launcher's box stays 58 px, so his corner and its clearance are as
-// before. Without his picture the neutral guide's mark keeps its white disc.
+// before. Without his picture, and as help where no Buddy is named, Lazurio's
+// stone stands free the same way, without a disc: on a dark page and a
+// light one alike, on its own soft shadow (root decision 0210, proposed
+// addendum of 2026-12-07).
 // While he is out presenting the guide (decision F56's addendum (7) of
 // 2026-10-25) his place waits empty, only his ground, dashed. Less motion
 // keeps him still.
@@ -93,8 +96,9 @@ const bubbleCss = `
 .figure[data-landed] { animation: buddy-land 0.42s ease-out; }
 .launcher[data-calling] .figure { animation: buddy-call 5s ease-in-out 1.5s infinite; }
 .launcher[aria-expanded="true"]::before { background: transparent; box-shadow: 0 0 0 2px var(--lz-ink); }
-.launcher[data-fallback] .figure { width: 48px; height: 48px; place-items: center; border-radius: 50%; background: var(--lz-white); box-shadow: 0 0 0 1px var(--lz-line), var(--lz-shadow-float); }
-.launcher[data-fallback] img { width: 34px; height: 34px; filter: none; animation: none; }
+.launcher[data-fallback] .figure { width: 48px; height: 48px; place-items: end center; }
+.launcher[data-fallback] img { width: 40px; height: 40px; image-rendering: auto; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.28)); animation: none; }
+.meet-face[src^="data:"] { width: 44px; height: 44px; image-rendering: auto; }
 .launcher[data-away] .figure { opacity: 0; }
 .launcher[data-away]::before { background: transparent; box-shadow: none; outline: 1.5px dashed var(--lz-gray-300); }
 @keyframes buddy-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.015, 1.035); } }
@@ -127,6 +131,7 @@ const bubbleCss = `
 .meet-close:hover { background: var(--shell-hover); color: var(--shell-ink); }
 .meet-talk { display: grid; flex: 1; min-height: 0; align-content: safe center; justify-items: center; gap: 8px; padding: 18px 16px 12px; overflow: auto; overscroll-behavior: contain; text-align: center; }
 .meet-face { justify-self: center; width: 48px; height: 52px; margin-bottom: 6px; object-fit: contain; image-rendering: pixelated; }
+.meet-hello[hidden] { display: none; }
 .meet-line { max-width: 32ch; margin: 0; color: var(--shell-ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .meet-hello { font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: var(--lz-size-title); font-weight: var(--lz-weight-title); }
 .meet-action { display: flex; min-height: 36px; margin: 0 12px 12px; flex: none; padding: 0 14px; align-items: center; justify-content: center; border-radius: var(--lz-radius-pill); background: var(--lz-accent-button); color: var(--lz-on-accent); font-size: 14px; font-weight: var(--lz-weight-akce); text-decoration: none; touch-action: manipulation; }
