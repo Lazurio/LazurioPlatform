@@ -262,10 +262,7 @@ test("nothing installed is not broken", async () => {
 });
 
 test("R2 update-state-invalid: the path of the state, the distinct exit code", async () => {
-  for (const [file, path] of [
-    ["high-water", "update/high-water"],
-    ["pending.json", "update/pending.json"],
-  ] as const) {
+  for (const [file, path] of [["high-water", "update/high-water"]] as const) {
     const world = await createWorld();
     await writeFile(join(world.base, "update", file), "not a version\n");
     const result = await recover(world, ["--folder", world.folder, "--json"]);
@@ -287,7 +284,7 @@ test("R2 update-state-invalid: the path of the state, the distinct exit code", a
         active: "1.0.0",
         stateInvalid: path,
         versions: ["1.0.0"],
-        legacyMarker: file === "pending.json",
+        legacyMarker: false,
         legacyPrevious: false,
       },
     });
@@ -1162,7 +1159,6 @@ test("the fingerprint names one fault across releases", async () => {
   for (const [running, path] of [
     ["1.0.0", "high-water"],
     ["1.1.0", "high-water"],
-    ["1.0.0", "pending.json"],
   ] as const) {
     const world = await createWorld({ installed: running });
     await writeFile(join(world.base, "update", path), "x");
@@ -1174,9 +1170,6 @@ test("the fingerprint names one fault across releases", async () => {
   }
   expect(fingerprints.get("1.0.0 high-water")).toBe(
     fingerprints.get("1.1.0 high-water") as string,
-  );
-  expect(fingerprints.get("1.0.0 high-water")).not.toBe(
-    fingerprints.get("1.0.0 pending.json") as string,
   );
 });
 

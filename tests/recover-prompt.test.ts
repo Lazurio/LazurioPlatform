@@ -236,7 +236,7 @@ test("the largest tier-1 body stays within its bound, untrimmed", () => {
   const word = "x".repeat(64);
   const checks = [
     failed("update-state-invalid", "state-invalid", {
-      path: "update/pending.json",
+      path: "update/high-water",
     }),
     failed("folder-state", "folder-state-unrecognized"),
     failed("self-check-failed", "self-check-failed", {
@@ -271,7 +271,7 @@ test("the largest tier-1 body stays within its bound, untrimmed", () => {
       ...evidence.install,
       active: version,
       highWater: version,
-      stateInvalid: "update/pending.json",
+      stateInvalid: "update/high-water",
       versions: Array.from({ length: 12 }, () => version),
       supervised: true,
       legacyMarker: true,
@@ -412,9 +412,7 @@ test("every id literal the product writes into a context is in its list", async 
 });
 
 test("the fingerprint ignores the version and tells faults apart", () => {
-  const other = failed("update-state-invalid", "state-invalid", {
-    path: "update/pending.json",
-  });
+  const other = failed("folder-state", "folder-state-unrecognized");
   if (other.outcome !== "failed") throw new Error("fixture");
   expect(fingerprint(check, "linux-arm64")).toMatch(/^rf-[0-9a-f]{12}$/);
   expect(fingerprint(check, "linux-arm64")).toBe(

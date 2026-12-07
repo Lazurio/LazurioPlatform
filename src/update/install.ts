@@ -40,7 +40,6 @@ import {
   maxBundleBytes,
   maxManifestBytes,
 } from "./manifest";
-import { removeRollbackLeftovers } from "./migrations/remove-rollback";
 import {
   ensurePathEntry,
   entryDirectory,
@@ -52,7 +51,6 @@ import {
   detectServiceControl,
   launchpadExecStart,
   launchpadUnit,
-  serviceUnits,
   systemctl,
   systemdQuote,
   unitBelongsToBase,
@@ -383,16 +381,6 @@ async function install(input: InstallInput): Promise<InstallResult> {
         platform: input.platform,
         env: input.env,
         run: input.run,
-      });
-      // Like every mutating update command, first converge what an
-      // installation from before the first release without rollback left
-      // (the migration validates the whole update state before it touches
-      // anything; a marker without a selector stays untouched as
-      // `state-invalid`).
-      await removeRollbackLeftovers({
-        base,
-        service: control,
-        units: serviceUnits(input),
       });
       const selected = await readSelector(base);
       if (selected === null) {

@@ -155,7 +155,6 @@ test("status is what an observer reads: versions, the age of the last verified c
     active: "1.0.0",
     highWater: null,
     supervised: false,
-    legacyRollbackState: false,
     stateInvalid: null,
     lastCheck: { latest: "1.1.0" },
     updateAvailable: true,
@@ -165,15 +164,15 @@ test("status is what an observer reads: versions, the age of the last verified c
   );
   expect(Object.keys(status)).not.toContain("previous");
   const requests = world.origin.requests.length;
-  // A marker a v0.1.x updater left and no crash can produce.
-  await writeFile(join(world.base, "update", "pending.json"), "garbage");
+  // A high-water mark no crash can produce.
+  await writeFile(join(world.base, "update", "high-water"), "garbage");
   expect(await run(["status"])).toMatchObject({ code: 0 });
   expect((await run(["status"])).stdout).toContain(
-    "state-invalid: update/pending.json",
+    "state-invalid: update/high-water",
   );
   expect(await run([])).toEqual({
     code: 1,
-    stderr: "Update failed: state-invalid (update/pending.json)",
+    stderr: "Update failed: state-invalid (update/high-water)",
   });
   expect(world.origin.requests.length).toBe(requests);
 });

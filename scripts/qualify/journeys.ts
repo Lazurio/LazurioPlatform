@@ -27,7 +27,7 @@ import type { FailureDetail } from "./evidence";
 import { launchpadOnce } from "./launchpad-once";
 import { logLines, redact } from "./redact";
 
-/** The journeys J1–J5 and J7 of the release qualification (docs/release-cycle.md
+/** The journeys J1–J4 and J7 of the release qualification (docs/release-cycle.md
  * "Qualification and the canary") against the REAL release candidate: the
  * executable, manifest, Sigstore bundle and install.sh that `release.yml`
  * published for a `vX.Y.Z-rc.N` tag, through the real GitHub Release and
@@ -36,7 +36,7 @@ import { logLines, redact } from "./redact";
  * at the candidate's commit. J7 (Linux only) also needs the hosted account
  * that qualify.yml creates for it; see `kitOverSsh`.
  *
- *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/journeys.ts <verify|J1|J2|J3|J4|J5|J7> <candidate directory>
+ *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/journeys.ts <verify|J1|J2|J3|J4|J7> <candidate directory>
  *
  * `verify` holds the downloaded candidate against its manifest, its
  * attestation and the checked-out commit; run it first. HOME must be a
@@ -48,14 +48,10 @@ import { logLines, redact } from "./redact";
  * where the journeys use the REAL user manager exactly as a person's
  * installation does. They refuse without the variable above, with the
  * account's own home, and where an installation exists. `gh` (signed in)
- * downloads and verifies the older releases J2, J3 and J5 start from.
+ * downloads and verifies the older releases J2 and J3 start from.
  */
 const repository = "Lazurio/LazurioPlatform";
 const unit = "lazurio-launchpad.service";
-/** The last two final releases with program rollback: J5 starts from the
- * layout they leave. J5 is deleted together with the migration
- * (src/update/migrations/remove-rollback/README.md). */
-const legacyReleases = ["v0.1.6", "v0.1.7"] as const;
 
 const home = process.env.HOME ?? "";
 const target = nativeTarget(process.platform, process.arch);
@@ -179,11 +175,6 @@ async function waitFor(
 
 const exists = (path: string) =>
   access(path).then(
-    () => true,
-    () => false,
-  );
-const linkExists = (path: string) =>
-  readlink(path).then(
     () => true,
     () => false,
   );
@@ -434,21 +425,12 @@ async function diagnostics() {
         "-p",
         "ActiveState,SubState,Result,NRestarts,ExecMainStatus",
       ],
-      [
-        "systemctl",
-        "--user",
-        "status",
-        "lazurio-rollback.service",
-        "--no-pager",
-      ],
     ])
       await exec(command, { env, lines: 120 });
-    for (const name of [unit, "lazurio-rollback.service"]) {
-      const text = await readFile(unitFile(name), "utf8").catch(() => null);
-      console.log(`---- ${unitFile(name)} ----`);
-      for (const line of logLines(text ?? "(absent)", 120))
-        console.log(`  | ${line}`);
-    }
+    const text = await readFile(unitFile(unit), "utf8").catch(() => null);
+    console.log(`---- ${unitFile(unit)} ----`);
+    for (const line of logLines(text ?? "(absent)", 120))
+      console.log(`  | ${line}`);
   }
   await exec(["ls", "-la", base, layout(base).update, layout(base).versions], {
     env,
@@ -458,7 +440,7 @@ async function diagnostics() {
   console.log("---- end of diagnostics ----");
 }
 
-// ---- J1–J5 ----------------------------------------------------------------
+// ---- J1–J4 ----------------------------------------------------------------
 
 /** J1: first installation by install.sh in its strict form at the exact tag,
  * then --version, self-check, a Folder, and the supervised Launchpad. */
@@ -597,13 +579,8 @@ async function updateFromPrevious(candidate: Candidate) {
   const status = await json([selector, "update", "status", "--json"]);
   same(
     "update status",
-    [
-      status.active,
-      status.highWater,
-      status.legacyRollbackState,
-      status.stateInvalid,
-    ],
-    [candidate.version, candidate.version, false, null],
+    [status.active, status.highWater, status.stateInvalid],
+    [candidate.version, candidate.version, null],
   );
   same("only the active version is kept", await versions(), [
     candidate.version,
@@ -767,84 +744,6 @@ async function recoveryMode(candidate: Candidate) {
   await healthy();
 }
 
-/** J5: a layout with program rollback — v0.1.6 updated offline to v0.1.7,
- * which leaves `previous` and, supervised, the rollback unit and `OnFailure=` —
- * updated to the candidate by the last updater with rollback; the candidate's
- * first mutating command removes all of it (docs/update.md "Migration from
- * releases with rollback"). */
-async function migration(candidate: Candidate) {
-  const [first, last] = legacyReleases;
-  const older = await release(first);
-  const newer = await release(last);
-  await folderInit(older);
-  same(`${first} installed`, (await installStaged(older)).kind, "installed");
-  const offline = await json([newer, "install", "--json"]);
-  same(
-    `offline update to ${last}`,
-    [offline.kind, offline.to],
-    ["updated", versionOfTag(last)],
-  );
-  same("previous is left", await linkExists(join(base, "previous")), true);
-  const rollbackUnit = unitFile("lazurio-rollback.service");
-  if (supervised) {
-    same("the rollback unit is left", await exists(rollbackUnit), true);
-    same(
-      "the Launchpad unit has OnFailure=",
-      (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
-      true,
-    );
-    await launchpadUp(`Launchpad on ${last}`, versionOfTag(last) as string);
-  }
-  const updated = await json([
-    selector,
-    "update",
-    "--version",
-    candidate.tag,
-    "--json",
-  ]);
-  same(
-    `${last}'s updater takes the candidate`,
-    [updated.exit, updated.kind, updated.to],
-    [0, "updated", candidate.version],
-  );
-  same(
-    "legacy rollback state reported",
-    (await json([selector, "update", "status", "--json"])).legacyRollbackState,
-    true,
-  );
-  const converged = await json([selector, "update", "--json"]);
-  same(
-    "the candidate's own update",
-    [converged.exit, converged.kind],
-    [0, "up-to-date"],
-  );
-  same("previous removed", await linkExists(join(base, "previous")), false);
-  same(
-    "no activation marker",
-    await exists(join(base, "update", "pending.json")),
-    false,
-  );
-  same("only the active version is kept", await versions(), [
-    candidate.version,
-  ]);
-  if (supervised) {
-    same("the rollback unit removed", await exists(rollbackUnit), false);
-    same(
-      "the Launchpad unit rewritten without OnFailure=",
-      (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
-      false,
-    );
-    same("OnFailure (loaded)", await unitProperty("OnFailure"), "");
-    same("Restart (loaded)", await unitProperty("Restart"), "always");
-  }
-  same(
-    "legacy rollback state gone",
-    (await json([selector, "update", "status", "--json"])).legacyRollbackState,
-    false,
-  );
-  await healthy();
-}
-
 // ---- J7 ----------------------------------------------------------------------
 
 /** J7 (#1415, Linux only): the device kit's remote lines, word for word, over
@@ -998,7 +897,6 @@ const journeys = {
   J2: updateFromPrevious,
   J3: probeRefusal,
   J4: recoveryMode,
-  J5: migration,
   J7: kitOverSsh,
 } as const;
 
@@ -1010,7 +908,7 @@ if (import.meta.main) {
     !(name === "verify" || (name ?? "") in journeys)
   ) {
     console.error(
-      "Usage: journeys.ts <verify|J1|J2|J3|J4|J5|J7> <candidate directory>",
+      "Usage: journeys.ts <verify|J1|J2|J3|J4|J7> <candidate directory>",
     );
     process.exit(2);
   }

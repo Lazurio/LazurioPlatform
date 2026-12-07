@@ -1022,23 +1022,22 @@ From the first release without rollback (the change of 2026-09-28 in
 
 - **No previous version.** After `updated` only the active version is on disk;
   there is no `<base>/previous` link and `update status --json` has no `previous`
-  field (it has `legacyRollbackState` until the first `install` or `update` of a
-  release without rollback removed what an older release left).
+  field.
 - **No rollback unit.** `lazurio install --service systemd-user` writes
   `lazurio-launchpad.service` (`Restart=always`, `RestartSec=5`, no start rate
   limit, no `OnFailure=`, `PATH` with `~/.local/bin` first) and, on a hosted Machine,
-  `lazurio-codex-app-server.service` (below), and removes a
-  `lazurio-rollback.service` it wrote earlier. The role does not pass `--service`
+  `lazurio-codex-app-server.service` (below). The role does not pass `--service`
   today, so its Machines have none of these units.
 - **Never run `lazurio update rollback`.** The command no longer exists (usage
   error, exit 2), and no executable of an earlier version may be copied or
   selected by hand. "Its owner rolled back" is no longer a reason for `ahead`:
   after such a release the active version equals the floor unless the selector is
   damaged, so `ahead` means only that the user updated beyond the pin.
-- **The update TO the first release without rollback is still performed by the
-  old updater** (the installed `v0.1.x`): it records `previous` and may switch back
-  if the new release's Launchpad is unhealthy. The first `install` or `update` the
-  new release runs removes that state.
+- **No updater of a release with rollback.** `minimum_updater_version` is
+  `0.1.8`: an installed `v0.1.0`–`v0.1.7` reports `reinstall-required` to `lazurio
+  update`. The role's offline update (`<staged>/lazurio install`) is not affected:
+  the staged release is the updater. What such an installation left is inert
+  ([product update](update.md), "Installations from releases with rollback").
 
 ### The Codex app-server unit (F29)
 

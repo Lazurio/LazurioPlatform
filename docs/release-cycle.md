@@ -18,7 +18,7 @@ their separate contract versions; they are not independently drifting binaries.
 ```text
 reviewed PR + CI → main → tag vX.Y.Z-rc.N → release workflow builds and attests every target
                       → release candidate (prerelease, reached only by exact tag)
-                      → qualify.yml: journeys J1–J7 on disposable runners
+                      → qualify.yml: journeys J1–J4, J6, J7 on disposable runners
                       → canary: every hosted Machine of the pilot Organization on the candidate,
                         then the recorded smoke test's green light (no minimum window)
                       → tag vX.Y.Z at the candidate's source → final release (latest)
@@ -185,7 +185,6 @@ never a fixture origin:
 | J2 | The previous final release, running on a Folder it rendered, updates to the candidate by `lazurio update --version <tag>` through GitHub and Sigstore with its own updater; the candidate's own `update` is up to date, only it is kept | restart and health at the candidate | restart required | executable |
 | J3 | The candidate's Launchpad probe refuses before the switch (an interrupted Folder transaction): nothing switches; repaired, the same candidate goes forward | the candidate as the (offline) updater: `self-check-failed` / `launchpad-refused`, the Launchpad not restarted | the probe alone (no updater probes there) | executable |
 | J4 | A Folder the candidate cannot read (R1): Recovery mode instead of an exit, `lazurio recover` exits 3 with the repair prompt and a prepared issue naming nothing of the Machine; the repaired Folder starts normally | the unit stays active, health `503`, no automatic restarts | `launchpad` prints `recovery-mode`, the page answers `503` | executable |
-| J5 | A layout with rollback (`v0.1.6` updated offline to `v0.1.7`: `previous`, and with the service the rollback unit and `OnFailure=`) updated to the candidate by the last updater with rollback; the candidate's first command removes all of it | unit rewritten, rollback unit gone | `previous` gone | executable |
 | J6 | A kill after every activation step converges forward (`tests/update-kill.test.ts`) | yes | yes | source |
 | J7 | The device kit's remote lines run in a hosted account exactly as the agent on a person's computer runs them: each `ssh -n ALIAS "…"` command of `deviceAgentKit()` that calls `lazurio`, on a line of its own or inside a sentence (the `device` lines and the Integrations command), word for word, over a non-interactive SSH session (`-o BatchMode=yes`, no TTY, no login shell), ends 0 with its answer (`[lazurio device context]`, the position marker of `read`, JSON from `integrations list --json`). The candidate is installed by the same one command as J1 and the Folder adopted by `lazurio machine folder-init`, as the Machines role does; the counter-proof `ssh -n … "lazurio device version"` without `~/.profile` must end 127, so the account is one that would hide nothing | yes | not run: a hosted Environment is Linux | executable |
 
@@ -204,8 +203,9 @@ so).
 J6 needs a hook inside the activation that no release executable has, so it runs the
 candidate's own suite at the verified commit. A real reboot stays in the manual VM
 qualification (`scripts/qualify-update-linux.sh`): a runner cannot reboot and
-continue. J5 is deleted together with the migration it exercises
-(`src/update/migrations/remove-rollback/README.md`). Not in the gate yet, though
+continue. J5, the migration from a layout with rollback, was deleted with that
+migration when `minimum_updater_version` reached `0.1.8`; its id is not reused. Not
+in the gate yet, though
 proposed in [recovery mode G.2](recovery-mode.md#g2-proposed-gates): a Folder refresh
 journey, the Launchpad under the unit with `kill -9` and a restart loop, hosted trust
 behind a stand-in gateway, and an `ubuntu-24.04-arm` runner for `linux-arm64`.

@@ -12,9 +12,9 @@ is not the safety net ("No back doors for rollback!"); it is decision
 (root decision 0166). This contract describes the implementation: there is no
 `lazurio update rollback`, no retained previous version and no switch-back. A
 candidate proves itself before the switch, the switch is final, and a Launchpad
-that cannot start normally serves Recovery mode instead of exiting. The update
-**to** the first release without rollback is still performed by the old updater
-(see *Migration from releases with rollback*).
+that cannot start normally serves Recovery mode instead of exiting. An
+installation of a release with rollback cannot update itself (see *Installations
+from releases with rollback*).
 Nothing is deployed to real clients on this codebase yet, so it is written
 without a compatibility burden. After the first client deployment every change
 to it must be compatible.
@@ -121,9 +121,9 @@ client.
 
 `minimum_updater_version` is the oldest installed version able to perform this
 update. An older client reports `reinstall-required` and changes nothing. The
-value is a constant of the publishing script (`scripts/release-manifest.ts`): the
-first release whose updater exists, raised only with an incompatible change of
-the update protocol. Ordering is the product order, where a prerelease is below
+value is a constant of the publishing script (`scripts/release-manifest.ts`):
+`0.1.8`, the first release without rollback, raised only when an older client
+can no longer update correctly. Ordering is the product order, where a prerelease is below
 its final version, so a minimum of `X.Y.Z` would refuse every `X.Y.Z-rc.N`
 client.
 
@@ -509,8 +509,9 @@ Everything lives under the per-user install base
 | `content/content-<Folder digest>.lock` | the per-Folder lock of content installation ([content sync](content-sync.md#one-operation-at-a-time-and-its-leftovers)) |
 | `organization-settings/<Folder digest>.json` | the Folder's record of its Organization's settings: the version applied last, when, each item's outcome and the last error ([F45](decisions.md#f45--organization-settings-reach-the-environment-asked-through-its-relay-recorded-in-the-folder-reported-back)); owner-only bookkeeping, since what applies is what the Folder records |
 
-Releases up to `v0.1.x` also wrote `previous` and `update/pending.json`; the
-migration removes them (*Migration from releases with rollback*). A running
+Releases `v0.1.0`–`v0.1.7` also wrote `previous` and `update/pending.json`; no
+current release reads or writes them (*Installations from releases with
+rollback*). A running
 Launchpad of a pruned version keeps its unlinked executable (POSIX).
 
 `high-water` is written as a temporary file made durable,
@@ -832,34 +833,27 @@ restart of the Launchpad starts it normally. An executable that cannot run at al
 restarted by the unit every five seconds and picks up a fixed release on the next
 restart.
 
-### Migration from releases with rollback
+### Installations from releases with rollback
 
-Releases up to `v0.1.x` kept `previous`, wrote `update/pending.json` around a
+Releases `v0.1.0`–`v0.1.7` kept `previous`, wrote `update/pending.json` around a
 supervised activation and, with `install --service`, wrote
-`lazurio-rollback.service` and `OnFailure=` into the Launchpad unit. The migration
-`src/update/migrations/remove-rollback/` (its README names the entry points and
-the condition for deleting it) runs under the lock at the start of `lazurio
-update` and `lazurio install`, after validating the whole update state:
+`lazurio-rollback.service` and `OnFailure=` into the Launchpad unit. From `v0.1.8`
+to the release that raised `minimum_updater_version` to `0.1.8`, a migration
+(`src/update/migrations/remove-rollback/`) cleared all of it at the first `lazurio
+update` or `lazurio install`, and `update status` reported `legacyRollbackState`
+until then. Both are gone with that raise: an updater of `v0.1.0`–`v0.1.7` now
+reports `reinstall-required` and changes nothing.
 
-| Found | Outcome |
-| --- | --- |
-| marker, selector on `from` | marker deleted |
-| marker, selector on `to`, `previous` on `from` | mark raised to `to`, marker deleted; nothing is switched back. When its Launchpad is not healthy and nothing newer is available, `lazurio update` answers `activation-unhealthy` (`stage: "legacy-marker"`) |
-| marker in any other combination, or unreadable | `state-invalid`, untouched |
-| installer-written `lazurio-rollback.service` | deleted |
-| installer-written Launchpad unit of this base with `OnFailure=` | rewritten to the unit above; `daemon-reload`, no restart |
-| `previous` | deleted; every version but the active one pruned |
-
-`update status` reports `legacyRollbackState: true` until the migration ran.
-
-**The update to the first release without rollback is still performed by the old
-updater.** It writes `previous` and a marker, and it switches back if the new
-release's Launchpad is not healthy within its deadline; a leftover rollback unit
-can still run the old `previous` binary. That is the last rollback that can
-happen; it cannot be prevented without blocking the update, and it happens only
-if the new release is unhealthy, which its Recovery mode (`503` on the health
-socket) makes the correct decision. From the first mutating command the new
-release runs, the migration removes all of it.
+Such an installation is reinstalled with the current one command (`install.sh`),
+which runs a current `lazurio install` over it: the offline update above, which
+prunes every version but the active one. What rollback left is then inert and
+nothing reads it: `previous` points at a pruned version, a marker is never read,
+and the old rollback unit acts only on a switched marker, which nothing writes.
+On a supervised Linux installation, `--service systemd-user --folder` rewrites
+the Launchpad unit to the current text (`Restart=always`, no `OnFailure=`);
+without it the old unit stays as it was, and `restartLaunchpad` still resets its
+`start-limit-hit` before a restart. `lazurio recover` reports a leftover
+`previous` link or marker as `legacyPrevious` and `legacyMarker`.
 
 ## One `lazurio update`: content, tools, builds and Lazurio itself
 

@@ -1,13 +1,4 @@
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readlink,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -218,25 +209,4 @@ export function fakeService(
     },
   };
   return service;
-}
-
-/** What an installation of v0.1.x left for rollback, written by hand: the
- * `previous` link and the activation marker (migration "remove rollback"). */
-export async function writeLegacyRollbackState(
-  base: string,
-  state: Readonly<{ previous?: string; pending?: string }>,
-) {
-  if (state.previous !== undefined)
-    await symlink(`versions/${state.previous}`, join(base, "previous"));
-  if (state.pending !== undefined)
-    await writeFile(join(base, "update", "pending.json"), state.pending);
-}
-
-export async function readLegacyRollbackState(base: string) {
-  return {
-    previous: await readlink(join(base, "previous")).catch(() => null),
-    pending: await readFile(join(base, "update", "pending.json"), "utf8").catch(
-      () => null,
-    ),
-  };
 }

@@ -21,8 +21,8 @@ import { runChild } from "./fixtures/run-child";
 // is required on Linux only (#1415).
 const requiredTargets = ["linux-x64", "darwin-arm64"] as const;
 const requiredJourneys = {
-  "linux-x64": ["J1", "J2", "J3", "J4", "J5", "J6", "J7"],
-  "darwin-arm64": ["J1", "J2", "J3", "J4", "J5", "J6"],
+  "linux-x64": ["J1", "J2", "J3", "J4", "J6", "J7"],
+  "darwin-arm64": ["J1", "J2", "J3", "J4", "J6"],
 } as const;
 type RequiredJourney = (typeof requiredJourneys)["linux-x64"][number];
 
@@ -125,7 +125,7 @@ test("evidence of another candidate, commit or executable refuses", () => {
   const lines = everyLine();
   lines[0] = line("linux-x64", "J1", { tag: "v1.2.0-rc.2" });
   lines[1] = line("linux-x64", "J2", { commit: "f".repeat(40) });
-  lines[8] = line("darwin-arm64", "J2", { sha256: "0".repeat(64) });
+  lines[7] = line("darwin-arm64", "J2", { sha256: "0".repeat(64) });
   expect(qualificationFindings(manifest, parseEvidence(jsonl(lines)))).toEqual([
     "linux-x64 J1: evidence of v1.2.0-rc.2",
     "linux-x64 J2: ran at another commit",
@@ -254,6 +254,6 @@ test("the CLI: run records the command's outcome and exits with it; check reads 
   ]);
   expect([passed.exitCode, passed.stdout.trim()]).toEqual([
     0,
-    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J5 J6 J7 ok on linux-x64, J1 J2 J3 J4 J5 J6 ok on darwin-arm64.",
+    "v1.2.0-rc.1 is qualified: J1 J2 J3 J4 J6 J7 ok on linux-x64, J1 J2 J3 J4 J6 ok on darwin-arm64.",
   ]);
 });

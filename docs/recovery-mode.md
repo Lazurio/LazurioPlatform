@@ -786,10 +786,11 @@ nothing (`src/update/activation.ts:177-193`). Step 3 removes the manual back doo
 the user's next `lazurio update`, or a Machines apply whose staged pin is vN or
 later (an older staged binary runs its own code and is refused `below-floor`).
 
-`update status` reports `legacyRollbackState: true` until the migration ran, like
-"Folder refresh needed". The migration is deleted in the first release whose
-`minimum_updater_version` is at least vN (`docs/update.md:99-105`): no older updater
-can then produce the state.
+`update status` reported `legacyRollbackState: true` until the migration ran, like
+"Folder refresh needed". vN is `v0.1.8`; the migration and `legacyRollbackState` were
+deleted together with raising `minimum_updater_version` to `0.1.8`, so no older
+updater can produce the state any more ([product update](update.md), "Installations
+from releases with rollback").
 
 **What the Machines role must stop expecting** (texts in A.2): a `previous` version
 after `updated`, "its owner rolled back" as a reason for `ahead`, and "exactly the

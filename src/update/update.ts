@@ -46,12 +46,8 @@ import {
   type ReleaseManifest,
   sha256Hex,
 } from "./manifest";
-import {
-  legacyRollbackState,
-  removeRollbackLeftovers,
-} from "./migrations/remove-rollback";
 import type { ProcessRunner } from "./self-check";
-import type { ServiceControl, ServiceUnits } from "./service-control";
+import type { ServiceControl } from "./service-control";
 import { placeVersion, selfCheckStaged, stagedMatches } from "./stage";
 import {
   type Fetcher,
@@ -75,9 +71,6 @@ export type UpdateEnvironment = Readonly<{
   verify: AttestationVerifier;
   /** Null: this installation is not supervised. */
   service: ServiceControl | null;
-  /** The installer's user units, for the migration that removes what the
-   * former rollback left (`migrations/remove-rollback`). */
-  units?: ServiceUnits | null | undefined;
   /** The Folder whose generated files a run refreshes when the active
    * product renders a newer template revision than it records (decision
    * F17's addendum of 2026-10-30), and whose needed refresh `update status`
@@ -477,27 +470,11 @@ const updateOnce = (
     const { base, identity, origin, fetcher } = environment;
     await requireInstalled(base);
     return withUpdateLock(base, environment.lockTimeoutMs ?? 0, async () => {
-      const migrated = await removeRollbackLeftovers({
-        base,
-        service: environment.service,
-        units: environment.units ?? null,
-      });
       const from = await requireInstalled(base);
       const { tag, manifest, available } = await verifiedRelease(
         environment,
         exactVersion,
       );
-      // An activation an older updater switched and never finished, whose
-      // Launchpad is not healthy: it stays, and nothing newer repairs it here.
-      if (
-        !available &&
-        migrated.marker === "unhealthy" &&
-        environment.service !== null
-      )
-        throw new UpdateFailure("activation-unhealthy", {
-          to: migrated.to ?? from,
-          stage: "legacy-marker",
-        });
       // Nothing newer: a Folder that an earlier refresh left behind (blocked,
       // busy, or a version a Machines install moved) is refreshed all the
       // same.
@@ -597,10 +574,6 @@ export type UpdateStatus = Readonly<{
   active: string | null;
   highWater: string | null;
   supervised: boolean;
-  /** Something of the former rollback (a retained previous version, an
-   * activation marker, the rollback unit) is left; the next `lazurio update`
-   * or `lazurio install` removes it. */
-  legacyRollbackState: boolean;
   /** Path of update state no crash can produce; mutating commands refuse. */
   stateInvalid: string | null;
   /** Newest release a check verified and WHEN: an ageing time is how a
@@ -623,7 +596,7 @@ export type UpdateStatus = Readonly<{
 export async function readStatus(
   environment: Pick<
     UpdateEnvironment,
-    "base" | "identity" | "service" | "folder" | "units"
+    "base" | "identity" | "service" | "folder"
   >,
 ): Promise<UpdateStatus> {
   const { base, identity } = environment;
@@ -642,9 +615,6 @@ export async function readStatus(
     }
   };
   const highWater = await guarded(() => readHighWater(base));
-  const legacy = await guarded(() =>
-    legacyRollbackState(base, environment.units ?? null),
-  );
   const floor = await guarded(() => versionFloor(base));
   const lastCheck = await readLastCheck(base);
   const active = await readSelector(base);
@@ -654,7 +624,6 @@ export async function readStatus(
     active,
     highWater,
     supervised: environment.service !== null,
-    legacyRollbackState: legacy ?? true,
     stateInvalid,
     lastCheck,
     updateAvailable:

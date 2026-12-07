@@ -133,10 +133,7 @@ const absent = (error: unknown) =>
   (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 
 /** The update state a `state-invalid` failure can name, relative to the base. */
-export const updateStatePaths = [
-  "update/high-water",
-  "update/pending.json",
-] as const;
+export const updateStatePaths = ["update/high-water"] as const;
 const stateInvalid = (path: (typeof updateStatePaths)[number]) =>
   new UpdateFailure("state-invalid", { path });
 

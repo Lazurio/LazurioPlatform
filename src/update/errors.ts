@@ -113,10 +113,6 @@ export const updateErrorStages = [
   "trust-cache",
   "unit",
   "unit-argument",
-  // an activation an older updater switched and never finished (update.ts)
-  "legacy-marker",
-  // the remove-rollback migration (migrations/remove-rollback)
-  "migration",
 ] as const;
 export type UpdateErrorStage = (typeof updateErrorStages)[number];
 

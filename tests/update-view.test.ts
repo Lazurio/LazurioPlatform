@@ -129,8 +129,8 @@ test("one line, one link and one button per state, in both languages", () => {
       checked: fill(copy.updateStale, { age: "1 d" }),
     });
     expect(
-      view({ ...checked, stateInvalid: "update/pending.json" }).stateInvalid,
-    ).toBe(fill(copy.updateStateInvalid, { path: "update/pending.json" }));
+      view({ ...checked, stateInvalid: "update/high-water" }).stateInvalid,
+    ).toBe(fill(copy.updateStateInvalid, { path: "update/high-water" }));
     // Every message the view can pick exists in this language.
     for (const key of [
       "updateUnknown",

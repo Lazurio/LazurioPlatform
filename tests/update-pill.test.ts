@@ -53,7 +53,6 @@ const status = (overrides: Partial<UpdateStatus> = {}): UpdateStatus => ({
   active: "1.0.0",
   highWater: null,
   supervised: true,
-  legacyRollbackState: false,
   stateInvalid: null,
   lastCheck: null,
   updateAvailable: false,
@@ -901,17 +900,17 @@ test("the pill runs the one check use case and applies only what it showed", asy
   });
   // State a person must look at: shown with its path, and no click starts anything.
   activator.activation = { inFlight: false, failure: null };
-  // A marker a v0.1.x updater left and no crash can produce.
-  await writeFile(join(world.base, "update", "pending.json"), "garbage");
+  // A high-water mark no crash can produce.
+  await writeFile(join(world.base, "update", "high-water"), "garbage");
   expect(await pill.status()).toMatchObject({
     state: "idle",
     action: null,
-    stateInvalid: "update/pending.json",
+    stateInvalid: "update/high-water",
   });
   expect(await pill.apply("1.1.0")).toMatchObject({
     kind: "error",
     code: "state-invalid",
-    context: { path: "update/pending.json" },
+    context: { path: "update/high-water" },
   });
   expect(activator.starts).toEqual(["1.1.0", "1.1.0"]);
 });

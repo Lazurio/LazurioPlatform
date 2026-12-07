@@ -5483,8 +5483,9 @@ and 0166 are one rule, forward repair.
 **Open.** The separate Machines decision and the Machines texts that still describe
 rollback ([recovery mode](recovery-mode.md) G.4, H); the staged rings (G.5); a passing
 qualification; the start of a T3 Code thread from outside (Q3); repair of a damaged
-active executable at the same version; deletion of the remove-rollback migration once
-`minimum_updater_version` reaches the first release without rollback.
+active executable at the same version. (Closed on 2026-12-07: the remove-rollback
+migration, `legacyRollbackState` and journey J5 were deleted when
+`minimum_updater_version` was raised to `0.1.8`, the first release without rollback.)
 
 **State on the evening of 2026-09-28.** Merged in this repository: the shaping (#64);
 `lazurio recover` with its checks, tier-1 evidence, refusing sanitizer and repair

@@ -388,7 +388,6 @@
     "tests/update-manifest.test.ts": 100,
     "tests/update-path-entry.test.ts": 100,
     "tests/update-pill.test.ts": 900,
-    "tests/update-remove-rollback.test.ts": 1400,
     "tests/update-view.test.ts": 100,
     "tests/vault-cli.test.ts": 700,
     "tests/vault-connection.test.ts": 11500,

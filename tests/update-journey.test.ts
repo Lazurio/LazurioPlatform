@@ -631,7 +631,6 @@ test("supervised: a version whose Launchpad never reports healthy stays active â
   expect(await readStatus(environment)).toMatchObject({
     active: "1.1.0",
     updateAvailable: false,
-    legacyRollbackState: false,
   });
   // Nothing goes below the active version, not even by name â€¦
   await world.release("1.0.0", { latest: false });
@@ -657,7 +656,6 @@ test("status is computed from the paths: versions, the mark and the age of the l
     active: "1.0.0",
     highWater: null,
     supervised: false,
-    legacyRollbackState: false,
     stateInvalid: null,
     lastCheck: null,
     updateAvailable: false,

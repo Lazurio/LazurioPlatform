@@ -17,15 +17,18 @@ import {
  */
 
 /** The oldest installed version able to perform an update to this release:
- * the first release whose updater exists, `v0.1.0-rc.1`. A prerelease orders
- * below its final version (`0.1.0-rc.2 < 0.1.0`), so a value of `0.1.0` made
- * every release-candidate client report `reinstall-required` for `v0.1.0`
- * (evidence/release-v0.1.0-2026-09-22.md). Raise it ONLY when the update
- * protocol changes so that an older client can no longer verify or activate a
- * release; that client then reports `reinstall-required` instead of failing in
- * the middle.
+ * `v0.1.8`, the first release without program rollback. An updater of
+ * `v0.1.0`–`v0.1.7` still writes `previous`, an activation marker and the
+ * rollback unit, which only the retired remove-rollback migration cleared;
+ * such a client now reports `reinstall-required` and changes nothing, and a
+ * reinstallation runs a current `lazurio install`. A prerelease orders below
+ * its final version (`0.1.8-rc.2 < 0.1.8`), so release-candidate clients of
+ * `v0.1.8` are refused too (evidence/release-v0.1.0-2026-09-22.md shows the
+ * same effect for `0.1.0`). Raise it ONLY when an older client can no longer
+ * update correctly to a release; that client then reports
+ * `reinstall-required` instead of failing in the middle.
  */
-export const minimumUpdaterVersion = "0.1.0-rc.1";
+export const minimumUpdaterVersion = "0.1.8";
 
 if (import.meta.main) {
   const { values } = parseArgs({

@@ -108,11 +108,7 @@ import { updateNotice } from "./last-check";
 import { layout } from "./layout";
 import { entryLinked, type PathEntry } from "./path-entry";
 import { type ProcessRunner, runProcess, selfCheckReport } from "./self-check";
-import {
-  detectServiceControl,
-  type ServiceControl,
-  serviceUnits,
-} from "./service-control";
+import { detectServiceControl, type ServiceControl } from "./service-control";
 import {
   checkForUpdate,
   type FolderForeignEntries,
@@ -456,7 +452,6 @@ export async function updateEnvironment(
     fetcher: (url, init) => fetch(url, init),
     verify: releaseVerifier(layout(base).sigstore),
     service,
-    units: serviceUnits(context),
     folder: folder ?? service?.folder,
     // The active version's own refresh (decision F17's addendum of
     // 2026-10-30): from the handover for the declared operator's Folder.
@@ -1100,11 +1095,6 @@ export async function runUpdateCommand(
                   ? ` (checked ${status.lastCheck.checkedAt})`
                   : ""
               }`,
-              ...(status.legacyRollbackState
-                ? [
-                    "state of the former rollback is left; the next lazurio update or lazurio install removes it",
-                  ]
-                : []),
               ...(status.stateInvalid
                 ? [`state-invalid: ${status.stateInvalid}`]
                 : []),

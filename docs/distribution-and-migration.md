@@ -115,9 +115,9 @@ and F17. In short:
   them, and the generated text says so (F17 addendum 2026-10-02, point 4). This
   answers question Q6 of the draft.
 - **No way back.** `lazurio update rollback` is removed; a failed update stays on the
-  new version in Recovery mode and is repaired forward (F21). The one switch-back the
-  old updater may perform on the update to the first release without rollback is
-  accepted (F21 point 7).
+  new version in Recovery mode and is repaired forward (F21). An updater of a release
+  with rollback (`v0.1.0`–`v0.1.7`) is below `minimum_updater_version` and reports
+  `reinstall-required`.
 
 **Open** ([#224](https://github.com/Lazurio/LazurioPlatform/issues/224), Q5): an
 Environment whose user updated above the pin and whose installation then broke is

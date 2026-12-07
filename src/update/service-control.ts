@@ -50,28 +50,6 @@ export function userUnitDirectory(
   return config === undefined ? undefined : join(config, "systemd", "user");
 }
 
-/** The installer's user units on this Machine: where they live and how the
- * manager rereads them. Null where there is no systemd user manager to ask. */
-export type ServiceUnits = Readonly<{
-  directory: string;
-  /** `systemctl --user daemon-reload`; false when the manager refused. */
-  reload(): Promise<boolean>;
-}>;
-
-export function serviceUnits(input: {
-  platform: string;
-  env: Readonly<Record<string, string | undefined>>;
-  run?: ProcessRunner | undefined;
-}): ServiceUnits | null {
-  const directory = userUnitDirectory(input.env);
-  if (input.platform !== "linux" || directory === undefined) return null;
-  const command = { run: input.run ?? runProcess, env: input.env };
-  return Object.freeze({
-    directory,
-    reload: () => systemctl(command, "daemon-reload"),
-  });
-}
-
 export interface ServiceControl {
   /** The Folder the unit starts the Launchpad with. */
   readonly folder: string | undefined;

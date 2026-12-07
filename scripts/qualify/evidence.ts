@@ -28,10 +28,11 @@ export const qualificationSchema = "lazurio.qualification.v1";
 
 /** J1 first installation by install.sh, J2 update from the previous final
  * release, J3 the pre-switch probe refusing, J4 Recovery mode and `lazurio
- * recover`, J5 the migration from a layout with rollback, J6 a kill at every
- * activation step, J7 the device kit's remote lines over a non-interactive
- * SSH session of a hosted account (Linux only, see `journeysOf`). */
-export const journeys = ["J1", "J2", "J3", "J4", "J5", "J6", "J7"] as const;
+ * recover`, J6 a kill at every activation step, J7 the device kit's remote
+ * lines over a non-interactive SSH session of a hosted account (Linux only,
+ * see `journeysOf`). J5, the migration from a layout with rollback, was
+ * retired with that migration; its id is not reused. */
+export const journeys = ["J1", "J2", "J3", "J4", "J6", "J7"] as const;
 export type Journey = (typeof journeys)[number];
 
 /** The targets qualified on runners of their own: `ubuntu-24.04`, `macos-15`. */

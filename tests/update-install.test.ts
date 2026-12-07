@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import {
-  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -36,16 +35,9 @@ import {
   detectServiceControl,
   launchpadUnit,
   unitFolder,
-  unitMarker,
 } from "../src/update/service-control";
 import { executorWorld } from "./fixtures/fake-executor";
-import {
-  commitOf,
-  executable,
-  readLegacyRollbackState,
-  target,
-  writeLegacyRollbackState,
-} from "./fixtures/update-world";
+import { commitOf, executable, target } from "./fixtures/update-world";
 
 let root: string;
 afterEach(async () => rm(root, { recursive: true, force: true }));
@@ -535,101 +527,6 @@ test("a retained high-water mark is the floor even when the selector is missing:
     kind: "installed",
     active: "1.1.0",
   });
-  // A marker a v0.1.x updater left, with no selector, is a state no crash
-  // produces: nothing is staged or switched, the marker and the mark stay
-  // for a person to look at.
-  await writeLegacyRollbackState(base, {
-    pending: '{"from":"1.1.0","to":"1.2.0"}\n',
-  });
-  await rm(join(base, "bin", "lazurio"));
-  expect(await performInstall(await staged("1.3.0"))).toMatchObject({
-    kind: "error",
-    code: "state-invalid",
-    context: { path: "update/pending.json" },
-  });
-  expect(await readSelector(base)).toBeNull();
-  expect(await readHighWater(base)).toBe("1.1.0");
-  expect(await readFile(join(base, "update", "pending.json"), "utf8")).toBe(
-    '{"from":"1.1.0","to":"1.2.0"}\n',
-  );
-  expect((await readdir(join(base, "versions"))).sort()).toEqual(["1.1.0"]);
-});
-
-test("install over an installation with the rollback unit and a previous version converges it forward: marker finished, rollback unit deleted, Launchpad unit rewritten, previous removed", async () => {
-  const { input, commands } = await scene("1.0.0");
-  const { base } = input;
-  const folder = join(root, "Lazurio");
-  await mkdir(folder);
-  await performInstall({ ...input, service: { folder } });
-  const file = join(root, "Downloads", "lazurio-1.1.0");
-  await writeFile(file, executable("1.1.0"), { mode: 0o755 });
-  const staged = {
-    ...input,
-    executable: file,
-    identity: { version: "1.1.0", commit: commitOf("1.1.0"), target },
-  };
-  // 1.1.0 staged next to 1.0.0; then, by hand, what a v0.1.x supervised
-  // activation that crashed after its switch left: selector on `to`,
-  // `previous` on `from`, the marker, and the v0.1.x units.
-  expect(
-    await performInstall({ ...staged, healthDeadlineMs: 200 }),
-  ).toMatchObject({ code: "activation-unhealthy" });
-  await mkdir(join(base, "versions", "1.0.0"));
-  await copyFile(input.executable, join(base, "versions", "1.0.0", "lazurio"));
-  await swapSelector(base, "1.1.0");
-  await writeLegacyRollbackState(base, {
-    previous: "1.0.0",
-    pending: '{"from":"1.0.0","to":"1.1.0"}\n',
-  });
-  const units = join(root, "config/systemd/user");
-  await writeFile(
-    join(units, launchpadUnit),
-    [
-      unitMarker,
-      "[Unit]",
-      "Description=Lazurio Launchpad",
-      "StartLimitIntervalSec=60",
-      "StartLimitBurst=5",
-      "OnFailure=lazurio-rollback.service",
-      "",
-      "[Service]",
-      `ExecStart=${base}/bin/lazurio launchpad --base ${base} --folder ${folder}`,
-      "Restart=on-failure",
-      "RestartSec=2",
-      "",
-      "[Install]",
-      "WantedBy=default.target",
-      "",
-      "[X-Lazurio]",
-      `Folder=${folder}`,
-      "",
-    ].join("\n"),
-  );
-  await writeFile(
-    join(units, "lazurio-rollback.service"),
-    `${unitMarker}\n[Service]\nType=oneshot\nExecStart=${base}/previous/lazurio update rollback --auto --base ${base}\n`,
-  );
-  commands.length = 0;
-  // The same version again, without --service: nothing to install, but the
-  // leftovers are converged. No Launchpad answers, and still nothing goes
-  // back to 1.0.0.
-  expect(await performInstall(staged)).toMatchObject({
-    kind: "installed",
-    active: "1.1.0",
-  });
-  expect(await readSelector(base)).toBe("1.1.0");
-  expect(await readHighWater(base)).toBe("1.1.0");
-  expect(await readLegacyRollbackState(base)).toEqual({
-    previous: null,
-    pending: null,
-  });
-  expect((await readdir(join(base, "versions"))).sort()).toEqual(["1.1.0"]);
-  expect(await readdir(units)).toEqual([launchpadUnit]);
-  expect(await readFile(join(units, launchpadUnit), "utf8")).toBe(
-    renderLaunchpadUnit(base, folder),
-  );
-  // Reread, never restarted.
-  expect(commands).toEqual([["systemctl", "--user", "daemon-reload"]]);
 });
 
 // The operator's Codex app-server daemon at boot on a hosted Machine
@@ -741,22 +638,6 @@ test("install --service on a hosted Machine also writes, enables and starts the 
   expect(commands.filter((command) => command[2] === "restart")).toEqual([
     ["systemctl", "--user", "restart", launchpadUnit],
   ]);
-
-  // The migration of the former rollback deletes its own unit by name and
-  // leaves this one.
-  await writeFile(
-    join(units, "lazurio-rollback.service"),
-    `${unitMarker}\n[Service]\nType=oneshot\nExecStart=${input.base}/previous/lazurio update rollback --auto --base ${input.base}\n`,
-  );
-  await performInstall({
-    ...input,
-    executable: file,
-    identity: { version: "1.1.0", commit: commitOf("1.1.0"), target },
-  });
-  expect((await readdir(units)).sort()).toEqual(
-    [codexAppServerUnit, launchpadUnit].sort(),
-  );
-  expect(await readFile(join(units, codexAppServerUnit), "utf8")).toBe(text);
 });
 
 test("the Codex app-server unit is converged on a supervised base of a hosted Machine, with or without --service; an unsupervised base is left alone", async () => {

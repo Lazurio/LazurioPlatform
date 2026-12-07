@@ -174,7 +174,6 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         running: "1.1.0",
         active: "1.1.0",
         highWater: "1.1.0",
-        legacyRollbackState: false,
         updateAvailable: false,
       });
       // Only the active version is kept, and nothing names another.
