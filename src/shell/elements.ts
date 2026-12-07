@@ -1,4 +1,9 @@
-import { browserStore, pageAccountJson, type Store } from "./account";
+import {
+  browserStore,
+  pageAccountJson,
+  retryPageAccount,
+  type Store,
+} from "./account";
 import {
   type BuddyBubble,
   buddyMeeting,
@@ -193,6 +198,7 @@ const state = createShellState({
   source: () =>
     accountSourceOf(document.documentElement.dataset.lazurioAccount),
   read: pageAccountJson,
+  retry: retryPageAccount,
   report: reportLast,
   guide: registerGuide,
   tabIcon: applyTabIcon,
@@ -351,6 +357,10 @@ function rereadDocument(): void {
   if (now - rereadAt < rereadGapMs) return;
   rereadAt = now;
   readDocument();
+  // An account read that ended for a transient cause is read again, so the
+  // rail of a page open for hours does not keep this Environment only
+  // (F37's addendum of 2026-12-07).
+  state.retryAccount();
 }
 
 // The page's events that bring the theme (and the document) again: the
