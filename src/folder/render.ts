@@ -1532,6 +1532,14 @@ export const buddyPublicationRules: readonly Text[] = [
   },
 ];
 
+// Principles 1–3 of the first batch in short form for AGENTS.md, which
+// every agent loads (decided 2026-12-07); `manual/working-here.md` holds
+// their full form.
+const firstPrinciplesLine: Text = {
+  cs: "- Schválenou zprávu před odesláním ověř, že pořád platí. Nevratný krok jen na souhlas, který ho jmenoval. Po uživateli chtěj jen úkon, který sám nezvládneš, jedním odkazem; zkoušku mu nezadávej.",
+  en: "- Before sending an approved message, check it still holds. An irreversible step only on a consent that named it. Ask the user only for a step you cannot take yourself, with one link; never assign them a test.",
+};
+
 export const publicationRules: readonly Text[] = [
   ...publicationWork,
   ...buddyPublicationRules,
@@ -1725,6 +1733,9 @@ function composeInstructions(
         ? [...publicationRules, teamMergeRule, threadsRule]
         : [...publicationRules, threadsRule]
     ).map(pick),
+    // First batch of principles 1–3 in short form (decision 6 of the
+    // batch, 2026-12-07); the manual holds the full form.
+    ...(isPublic ? [] : [firstPrinciplesLine]).map(pick),
     pick(fullAccess),
     pick(sandboxNetworkLine),
     pick(documentsLine(profile.os, machine)),
