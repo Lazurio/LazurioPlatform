@@ -24,7 +24,6 @@ import {
 import { hostedEnvironmentReader } from "./github-gate";
 import type { InstallEnvironment } from "./install";
 import type { LoginEnvironment, SignInPage } from "./login";
-import { networkEnvironmentOf } from "./network-environment";
 import {
   normalizeToolNote,
   quoteToolNote,
@@ -599,7 +598,6 @@ async function runFolderToolsCommand(
             path: context.env.PATH,
             home: context.env.HOME,
             xdg: xdgOf(context.env),
-            network: networkEnvironmentOf(context.env),
             run: runTool,
           },
         )

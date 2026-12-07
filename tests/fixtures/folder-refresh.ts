@@ -80,16 +80,12 @@ export function refreshRunner(
     console.log = (line: unknown) => {
       lines.push(String(line));
     };
-    const prevHome = process.env.HOME;
-    if (env?.HOME !== undefined) process.env.HOME = env.HOME;
     let exitCode: number;
     try {
       exitCode = await runCli([...command]);
     } catch {
       exitCode = 1;
     } finally {
-      if (prevHome === undefined) delete process.env.HOME;
-      else process.env.HOME = prevHome;
       console.log = log;
     }
     return { exitCode, stdout: lines.join("\n") };

@@ -2,7 +2,6 @@ import { lstat, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectGitCheckout } from "../providers/git-checkout";
-import { networkEnvironmentOf } from "../tools/network-environment";
 import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 import { type CommitIdentity, identitySettings } from "./commit-identity";
@@ -235,13 +234,11 @@ const testOrigin = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/;
 const passed =
   /^(SSH_AUTH_SOCK|GIT_SSH|GIT_SSH_COMMAND|GIT_CONFIG_GLOBAL|GIT_CONFIG_NOSYSTEM|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_[0-9]+|GIT_CONFIG_VALUE_[0-9]+|XDG_CONFIG_HOME)$/;
 
-/** The part of a process environment git is given: SSH, the injected
- * configuration and the XDG configuration home, and the proxy and
- * certificate variables (`networkEnvironmentOf`, #479). */
+/** The part of a process environment git is given. */
 export function gitEnvironmentOf(
   env: Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
-  const value: Record<string, string> = networkEnvironmentOf(env);
+  const value: Record<string, string> = {};
   for (const [name, entry] of Object.entries(env))
     if (entry !== undefined && passed.test(name)) value[name] = entry;
   return value;

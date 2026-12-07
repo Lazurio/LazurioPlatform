@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { antigravitySkillsBehind } from "./antigravity-skills";
 import { buddyFolderBehind } from "./buddy-folder";
 import { readStateJson } from "./read-state";
 import { isOlderTemplateRevision } from "./render";
@@ -47,7 +46,6 @@ export async function neededRefresh(
   folder: string,
   productRevision: string,
   operatorFolder: string | undefined,
-  envHome: string | undefined = process.env.HOME,
 ): Promise<NeededRefresh | null> {
   try {
     const state = join(folder, ".lazurio");
@@ -58,14 +56,13 @@ export async function neededRefresh(
       await readStateJson(state, "preferences.json"),
     );
     if (!isOlderTemplateRevision(manifest.templateRevision, productRevision)) {
-      // A current Folder of the hosted operator whose Buddy GEN4 folder or
-      // Antigravity global skills lack what this product renders: its own
-      // refresh writes them again.
+      // A current Folder of the hosted operator whose Buddy GEN4 folder lacks
+      // what this product renders (a write that failed after a change, plan
+      // LZD-0033 R2): its own refresh writes it again.
       if (
         preferences.machine !== null &&
         operatorFolder === folder &&
-        ((await buddyFolderBehind(folder, preferences)) ||
-          (await antigravitySkillsBehind(folder, preferences, envHome)))
+        (await buddyFolderBehind(folder, preferences))
       )
         return Object.freeze({
           refresh: Object.freeze({
@@ -74,21 +71,6 @@ export async function neededRefresh(
             product: productRevision,
           }),
           command: Object.freeze(["machine", "folder-refresh"]),
-        });
-      // An existing local workstation Folder directly under HOME whose
-      // Antigravity global skills are missing or outdated refreshes with its
-      // unchanged profile so update projects them without bumping templates.
-      if (
-        preferences.machine === null &&
-        (await antigravitySkillsBehind(folder, preferences, envHome))
-      )
-        return Object.freeze({
-          refresh: Object.freeze({
-            folder,
-            recorded: manifest.templateRevision,
-            product: productRevision,
-          }),
-          command: commandOf(folder, preferences, operatorFolder),
         });
       return null;
     }

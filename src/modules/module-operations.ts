@@ -33,7 +33,6 @@ import {
 } from "../organizations/personalspace";
 import { observeModuleDirectory } from "../organizations/read-applications";
 import { checkoutRefusal } from "../providers/checkout-custody";
-import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
 import { resolveOnPath, runTool } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
@@ -161,13 +160,6 @@ export type ModuleHost = Readonly<{
   /** PATH of a started application. */
   path: string;
   tmpdir?: string | undefined;
-  /** The proxy and certificate variables of this process
-   * (`networkEnvironmentOf`, #479): a module's preparation and checks and
-   * the fetch of the Bun it pins reach the network the way this process
-   * does. Never the started application (F26 point 3) nor a build, whose
-   * environment `systemd-run` takes on its command line. Empty or absent:
-   * nothing of it. */
-  network?: Readonly<Record<string, string>> | undefined;
   /** The user manager's runtime directory (`XDG_RUNTIME_DIR`), on Linux. */
   runtimeDirectory: string | undefined;
   /** This executable: the session runner's process guard. */
@@ -252,7 +244,6 @@ export function processModuleHost(
     home,
     path,
     tmpdir: env.TMPDIR,
-    network: networkEnvironmentOf(env),
     runtimeDirectory,
     platformExecutable,
     runnerKind: () => {
@@ -1037,7 +1028,6 @@ export function createModuleOperations(input: {
         host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
       path: host.path,
       tmpdir: host.tmpdir,
-      network: host.network,
     });
     return resolver(pinned);
   };
@@ -1066,7 +1056,6 @@ export function createModuleOperations(input: {
         resolveBun,
         platformExecutable: host.platformExecutable,
         environment,
-        network: host.network,
         runner,
         ...(target.personalspace
           ? {

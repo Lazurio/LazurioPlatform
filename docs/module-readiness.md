@@ -85,30 +85,6 @@ the start path reads them; a built version (`start_script` or
 use, CI on the Module. A release tag is not a requirement of the Module: the
 rollout asks for the evidence the Organization's release mode needs.
 
-**What the application host accepts.** The host reads the app's
-`lazurio.runtime` before it builds or starts anything and refuses more than
-the start path does (HumanAndMachine-ai/Machines v0.12.298,
-`workloads/workspace-vm/apps-runtime.py`, `runtime()` and `static_writer()`).
-The check reports each of its refusals as the blocker `host-refuses`, with the
-host's code (`src/modules/readiness-host.ts`):
-- an own server names in `start_script` a script of `package.json` whose
-  name matches `^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$`, and declares no
-  `static_fallback`;
-- a static build (no `start_script`) declares `build_script` and
-  `build_output`, a `static_fallback` of `404` or `spa`, and no secrets;
-- a static build never writes: an app with records (V3, V4) needs its own
-  server, which `data-without-server` already reports;
-- `build_script` names a script of `package.json` like `start_script`;
-  `build_output` is a plain relative path of at most 200 characters and only
-  with `build_script`;
-- exactly one listener, the entrypoint, over `http`, with an `http` health
-  path such as `/healthz`;
-- secret names match `^[A-Z][A-Z0-9_]{0,63}$`.
-
-The host stays the authority: a change of its rules is a change of
-`readiness-host.ts`. The check run `lazurio-readiness` applies them once its
-pinned release carries them.
-
 - **V0, no app.** Nothing to deploy; the verdict is `no-application`.
 - **Any generation, relying on a person's Environment.** An app whose code that
   runs calls the person's

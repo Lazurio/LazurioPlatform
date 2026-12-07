@@ -281,9 +281,8 @@ const installTimeoutMs = 10 * 60_000;
 
 /** The app's lockfile by the operator's own toolchain: the standard Bun at
  * `~/.local/bin/bun` (as the module lifecycle runs it), or `uv` from the same
- * PATH, with the account's HOME, PATH and TMPDIR and this process's proxy
- * and certificate variables only (#479). Never this process's executable:
- * compiled, that is Lazurio itself. */
+ * PATH, with the account's HOME, PATH and TMPDIR only. Never this process's
+ * executable: compiled, that is Lazurio itself. */
 export function processModuleInstall(
   context: Pick<CliContext, "env" | "platform">,
 ): ModuleCreateRunHost["install"] {
@@ -292,11 +291,7 @@ export function processModuleInstall(
     const home = host.home;
     if (home === undefined)
       return { ok: false, detail: "the account's home (HOME) is not known" };
-    const environment: Record<string, string> = {
-      ...host.network,
-      HOME: home,
-      PATH: host.path,
-    };
+    const environment: Record<string, string> = { HOME: home, PATH: host.path };
     if (host.tmpdir) environment.TMPDIR = host.tmpdir;
     let argv: string[];
     if (toolchain === "bun") {
@@ -346,8 +341,7 @@ const dataInitTimeoutMs = 5 * 60_000;
  * with what the module's own push runs with: the operator's HOME, PATH and
  * XDG directories (gh's sign-in) and the part of the environment git takes
  * for SSH and its configuration (`gitEnvironmentOf`: the agent socket, an
- * SSH command, `GIT_CONFIG_*`, the proxy and certificate variables), plus
- * TMPDIR. Nothing else, never a token,
+ * SSH command, `GIT_CONFIG_*`), plus TMPDIR. Nothing else, never a token,
  * never this process's executable. */
 export function processDataInit(
   context: Pick<CliContext, "env" | "platform">,

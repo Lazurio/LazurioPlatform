@@ -143,7 +143,6 @@ export async function provisionDeclaredTools(
       path: tools.path,
       home: tools.home,
       xdg: tools.xdg,
-      network: tools.network,
       platform: tools.platform,
       run: tools.run,
       onStep,

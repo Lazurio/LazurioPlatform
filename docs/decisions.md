@@ -2406,8 +2406,7 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 - **The command.** `lazurio folder instructions show | add <line> | set (--file | --text) |
   clear`, in the Folder's language, reading the Folder's revision itself. On a Work Environment
   every answer of a change says whose the instructions are (`notice` in `--json`).
-- **Agents write them on the person's word, or on their own with a notice and an undo** (root
-  decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). A "zapamatuj si" never edits a generated file
+- **Agents write them only on the person's word.** A "zapamatuj si" never edits a generated file
   (F42's addendum of 2026-10-27). When the person says "zapamatuj si", the agent proposes the
   exact line and saves it with `lazurio folder instructions add`, through the same preview and
   apply; the person sees it in Settings and can remove it there. Where a person has own
@@ -6222,45 +6221,6 @@ are. The mechanism below was proposed with this addendum.
 | The variable only while the sibling runs | Start order would matter, and a sibling started later never reaches an already running caller; not chosen |
 | Start a caller whose declared sibling is missing and leave the variable out | Promises a degraded mode root 0176 point 4 does not allow and the replaced Launchpad never offered (it refuses with `required_slot_unavailable` / `planned_slot`); rejected in review |
 | The loopback origin of the sibling's default-app entrypoint, read at every start, with the start refused for a required slot that is not there (selected) | No new component, listener or credential; independent of the Launchpad process; the same in both runners and places; the same readiness rule as the replaced Launchpad |
-
-**Addendum 2026-12-06 (issue #479): a module's preparation reaches the network the
-way the Platform does.** On a cloud Environment whose only way out is an HTTP(S) proxy
-named in the process environment, with the proxy's own certificate authority, the
-operator's gh and git and a module's preparation connected directly and were refused,
-though the Launchpad and the CLI had the proxy (`lazurio organization install` stopped
-at `access` with `github-unavailable` while `gh api user` worked in the same shell).
-The question #479 left open was decided for Matěj by his Buddy on 2026-12-06: pass the
-standard variables on; a proxy URL may carry the operator's credentials, and it goes
-only to the operator's own processes.
-
-7. **The names.** `networkEnvironmentOf` (`src/tools/network-environment.ts`) takes
-   exactly `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` (in lower and upper
-   case) and the certificate variables `SSL_CERT_FILE`, `SSL_CERT_DIR` (OpenSSL and Go:
-   git, gh, curl, uv), `NODE_EXTRA_CA_CERTS` (Bun, Node), `GIT_SSL_CAINFO`,
-   `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE`, each only when the
-   Platform's own process has it, with its value unchanged. Nothing is composed:
-   without them, every environment below is exactly what it was.
-8. **Where they go.** The operator's git (`gitEnvironmentOf`: content installation,
-   module creation, the Personalspace bootstrap, `repository-db init`); gh and every
-   sign-in probe (`ToolsEnvironment.network`); an Organization tool's official
-   installer; a module's preparation (the install, the check and the prepare script)
-   and the `bun install` of `lazurio module create`; and Bun's installer fetching an
-   App's pinned Bun (F62).
-9. **Where they do not.** The started application keeps exactly point 1's
-   environment: Bun's `fetch` sends even a request to `127.0.0.1` through
-   `HTTP_PROXY` unless `no_proxy` names loopback (observed with Bun 1.4.4), so an
-   application calling its sibling's loopback origin (point 6) would break on an
-   Environment whose `no_proxy` does not. A build (F58) keeps its environment too:
-   `systemd-run` takes it on its command line, where a proxy URL's credentials would be
-   readable. The anonymous clone (F55's addendum of 2026-10-17) stays isolated from
-   everything of the operator, the proxy included (#478, closed). Whether a started
-   application should reach the network through the proxy is a separate question.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| A proxy-only Environment gets direct egress to GitHub and the package registry | Not possible on an Environment Lazurio does not run (a cloud agent's workspace); not chosen |
-| Pass the proxy to the started application too | Breaks loopback calls to siblings where `no_proxy` lacks loopback; adding loopback to `no_proxy` would compose a value; not chosen here |
-| The standard names, as the Platform's process has them, to the operator's tools and a module's preparation (selected) | Works where `gh` and `git` already work in the operator's shell; no new setting; nothing changes without a proxy |
 
 ## F27 — The Steward preset for the Automated Environment
 
@@ -15604,8 +15564,7 @@ schema, conformance `MS-03`) is the root's; this is the consumer side.
    start: the CLI's, the Launchpad's and the gateway's `ensure`, which is how an app
    that ended is started again (no unit has a restart policy of its own, F8). The
    preparation's processes (install, check and prepare scripts) keep the closed base
-   environment (with the proxy and certificate variables since F26's addendum of
-   2026-12-06) and never get one; `LAZURIO_RUNTIME_LISTENERS_JSON` never carries one.
+   environment and never get one; `LAZURIO_RUNTIME_LISTENERS_JSON` never carries one.
    Nothing else from the vault reaches any environment. A running application keeps
    the values it was started with (F26 point 5) until it is stopped and started.
 5. **Fail closed, and the finding.** When a required name has no value, the

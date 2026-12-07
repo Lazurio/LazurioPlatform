@@ -165,21 +165,6 @@ function outcomeOf(result: ProcessResult | null): FolderRefreshOutcome {
         ? buddy.reason
         : "buddy-folder-failed",
     );
-  const antigravity = answer.antigravitySkills as {
-    state?: unknown;
-    reason?: unknown;
-  };
-  if (
-    result.exitCode === 0 &&
-    typeof antigravity === "object" &&
-    antigravity !== null &&
-    antigravity.state === "failed"
-  )
-    return failedRefresh(
-      typeof antigravity.reason === "string" && code.test(antigravity.reason)
-        ? antigravity.reason
-        : "antigravity-skills-failed",
-    );
   // A restart of the Launchpad that failed after the refresh recorded its
   // entry: the refresh kept it as owed, and the next update retries it.
   if (result.exitCode === 0 && answer.launchpad === "restart-failed")
@@ -237,12 +222,7 @@ export async function refreshFolderWhenBehind(
     // A current Folder still runs the operator's refresh while a restart of
     // its Launchpad is owed (layout launchpadRestartOwed).
     const needed =
-      (await neededRefresh(
-        input.folder,
-        input.product,
-        operator,
-        input.env.HOME,
-      )) ??
+      (await neededRefresh(input.folder, input.product, operator)) ??
       (operator === input.folder &&
       (await restartOwedFor(
         layout(input.base).launchpadRestartOwed,

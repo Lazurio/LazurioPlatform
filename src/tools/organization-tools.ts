@@ -271,10 +271,6 @@ export type OrganizationToolsInput = Readonly<{
   path: string | undefined;
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
-  /** The proxy and certificate variables of this process
-   * (`networkEnvironmentOf`, #479): an official installer downloads the way
-   * this process reaches the network. */
-  network?: Readonly<Record<string, string>> | undefined;
   platform: string;
   run: ToolRunner;
   /** Called before a tool's installer or update starts (a line's step). */
@@ -345,15 +341,14 @@ async function inside(path: string, directory: string): Promise<boolean> {
 }
 
 /** The run environment of an installer and its tool: the user's own PATH
- * as it is, the home, the XDG base directories, the proxy and certificate
- * variables, and nothing else of this process. Never a PATH arranged for
- * this run: what it finds is what the user runs (review of #992). */
+ * as it is, the home, the XDG base directories, and nothing else of this
+ * process. Never a PATH arranged for this run: what it finds is what the
+ * user runs (review of #992). */
 function runEnvironment(
   input: OrganizationToolsInput,
   home: string,
 ): Record<string, string> {
   return {
-    ...input.network,
     PATH: input.path ?? "",
     HOME: home,
     ...(input.xdg ?? {}),

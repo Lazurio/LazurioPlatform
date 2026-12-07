@@ -1,7 +1,6 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { writeAntigravitySkillsLocked } from "./antigravity-skills";
 import { checkBuddyLocked, writeBuddyLocked } from "./buddy-folder";
 import {
   FolderAdoptionError,
@@ -337,20 +336,14 @@ async function initialize(
       await syncDirectory(directory);
     await assertHeld();
     if (layout) await verifyHandoverLayout(folder, layout);
-    // Buddy's Lazurio layer and Antigravity's global skills follow the
-    // initialized state, outside its journal: neither carries an ownership
-    // digest (`buddy-layer.ts`, `antigravity-skills.ts`).
+    // Buddy's Lazurio layer follows the initialized state, outside its
+    // journal: it carries no ownership proof (`buddy-layer.ts`).
     const buddy = await writeBuddyLocked(folder, assertHeld);
-    const antigravitySkills = await writeAntigravitySkillsLocked(
-      folder,
-      assertHeld,
-    );
     return {
       kind: "initialized" as const,
       revision: 1,
       preset: preferences.preset,
       ...(buddy === undefined ? {} : { buddyFolder: buddy }),
-      ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
     };
   });
 }
