@@ -237,7 +237,12 @@ export async function refreshFolderWhenBehind(
     // A current Folder still runs the operator's refresh while a restart of
     // its Launchpad is owed (layout launchpadRestartOwed).
     const needed =
-      (await neededRefresh(input.folder, input.product, operator)) ??
+      (await neededRefresh(
+        input.folder,
+        input.product,
+        operator,
+        input.env.HOME,
+      )) ??
       (operator === input.folder &&
       (await restartOwedFor(
         layout(input.base).launchpadRestartOwed,

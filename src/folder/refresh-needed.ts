@@ -47,6 +47,7 @@ export async function neededRefresh(
   folder: string,
   productRevision: string,
   operatorFolder: string | undefined,
+  envHome: string | undefined = process.env.HOME,
 ): Promise<NeededRefresh | null> {
   try {
     const state = join(folder, ".lazurio");
@@ -64,7 +65,7 @@ export async function neededRefresh(
         preferences.machine !== null &&
         operatorFolder === folder &&
         ((await buddyFolderBehind(folder, preferences)) ||
-          (await antigravitySkillsBehind(folder, preferences)))
+          (await antigravitySkillsBehind(folder, preferences, envHome)))
       )
         return Object.freeze({
           refresh: Object.freeze({
@@ -73,6 +74,21 @@ export async function neededRefresh(
             product: productRevision,
           }),
           command: Object.freeze(["machine", "folder-refresh"]),
+        });
+      // An existing local workstation Folder directly under HOME whose
+      // Antigravity global skills are missing or outdated refreshes with its
+      // unchanged profile so update projects them without bumping templates.
+      if (
+        preferences.machine === null &&
+        (await antigravitySkillsBehind(folder, preferences, envHome))
+      )
+        return Object.freeze({
+          refresh: Object.freeze({
+            folder,
+            recorded: manifest.templateRevision,
+            product: productRevision,
+          }),
+          command: commandOf(folder, preferences, operatorFolder),
         });
       return null;
     }

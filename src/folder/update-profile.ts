@@ -45,7 +45,22 @@ export async function resumeProfileUpdate(
   await inspectOwnedDirectory(folder);
   const result = await withFolderOperationLock(
     join(folder, ".lazurio"),
-    (assertHeld) => resumePreparationLocked(folder, targetRevision, assertHeld),
+    async (assertHeld) => {
+      const resumed = await resumePreparationLocked(
+        folder,
+        targetRevision,
+        assertHeld,
+      );
+      if (resumed.kind !== "recovered") return resumed;
+      const antigravitySkills = await writeAntigravitySkillsLocked(
+        folder,
+        assertHeld,
+      );
+      return {
+        ...resumed,
+        ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
+      };
+    },
   );
   return result.kind === "recovered"
     ? { ...result, ...(await withheldNote(folder)) }

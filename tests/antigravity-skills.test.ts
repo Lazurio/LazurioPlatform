@@ -244,3 +244,180 @@ posixTest(
     }
   },
 );
+
+posixTest(
+  "pre-existing same-named user skill and user-modified projection are preserved and reported as conflicts",
+  async () => {
+    const { parent, home, folder } = await tempHome(
+      "antigravity-skills-conflict-",
+    );
+    const preset = "hosted-organization-personal";
+    const profile = presetProfile(preset, executionOs(process.platform), {
+      locale: "en",
+    });
+    const ownSkillDir = join(home, antigravitySkillRoot, "new-module");
+    const ownSkillFile = join(ownSkillDir, "SKILL.md");
+    const ownContent =
+      "---\nname: new-module\n---\n# My own new-module skill\n";
+    try {
+      await mkdir(join(folder, "organizations"), {
+        recursive: true,
+        mode: 0o700,
+      });
+      // Case 1: person already has their own ~/.gemini/config/skills/new-module/SKILL.md before init.
+      await mkdir(ownSkillDir, { recursive: true, mode: 0o700 });
+      await writeFile(ownSkillFile, ownContent);
+
+      const initialized = await initializeHandoverFolder(folder, {
+        preset,
+        machine: organizationWithEntry(),
+        profile,
+      });
+      expect(initialized.kind).toBe("initialized");
+      if (initialized.kind !== "initialized")
+        throw new Error("Expected initialized result");
+      expect(initialized.antigravitySkills).toEqual({
+        state: "failed",
+        reason: "antigravity-skills-conflict",
+        error:
+          "Unowned or modified Antigravity skill file: .gemini/config/skills/new-module/SKILL.md",
+      });
+      // Person's existing file is untouched, and no partial projection was written.
+      expect(await readFile(ownSkillFile, "utf8")).toBe(ownContent);
+      await expect(
+        readFile(
+          join(home, antigravitySkillRoot, skillNames[1], "SKILL.md"),
+          "utf8",
+        ),
+      ).rejects.toThrow();
+
+      // Once the person moves their conflicting skill away, refresh projects all shared skills cleanly.
+      await rm(ownSkillFile);
+      const adopted = await updateProfile(folder, 1, { profile });
+      expect(adopted).toEqual({ kind: "unchanged" });
+      const projectedBeforeEdit = await readFile(ownSkillFile, "utf8");
+      expect(projectedBeforeEdit).toBe(
+        await readFile(
+          join(folder, ".agents", "skills", "new-module", "SKILL.md"),
+          "utf8",
+        ),
+      );
+
+      // Case 2: person edits a Lazurio-projected skill, then a profile change refreshes the Folder.
+      const modifiedContent = `${projectedBeforeEdit}\n<!-- person edit -->\n`;
+      await writeFile(ownSkillFile, modifiedContent);
+      const updated = await updateProfile(folder, 1, {
+        profile: { ...profile, locale: "cs" },
+      });
+      expect(updated.kind).toBe("updated");
+      if (updated.kind !== "updated")
+        throw new Error("Expected updated result");
+      expect(updated.antigravitySkills).toEqual({
+        state: "failed",
+        reason: "antigravity-skills-conflict",
+        error:
+          "Unowned or modified Antigravity skill file: .gemini/config/skills/new-module/SKILL.md",
+      });
+      // Modified file stays byte-identical; untouched skills are not half-overwritten either.
+      expect(await readFile(ownSkillFile, "utf8")).toBe(modifiedContent);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+posixTest(
+  "existing local workstation Folder at current template revision refreshes on update when ~/.gemini/config/skills is missing",
+  async () => {
+    const { parent, home, folder } = await tempHome(
+      "antigravity-skills-local-update-",
+    );
+    const profile = presetProfile("local", executionOs(process.platform), {
+      locale: "cs",
+    });
+    const prevHome = process.env.HOME;
+    try {
+      // Simulate an existing local Folder initialized before Antigravity projection existed.
+      await initializeFolder(folder, profile);
+      await expect(
+        readFile(
+          join(home, antigravitySkillRoot, skillNames[0], "SKILL.md"),
+          "utf8",
+        ),
+      ).rejects.toThrow();
+
+      // Unrelated HOME sees nothing needed; the workstation's real HOME sees the missing projection.
+      expect(
+        await neededRefresh(
+          folder,
+          instructionTemplateRevision,
+          undefined,
+          parent,
+        ),
+      ).toBeNull();
+      const needed = await neededRefresh(
+        folder,
+        instructionTemplateRevision,
+        undefined,
+        home,
+      );
+      expect(needed?.command[0]).toBe("profile-update");
+
+      // lazurio update runs the returned refresh command with the workstation HOME and projects all skills.
+      const commands: (readonly string[])[] = [];
+      const outcome = await refreshFolderWhenBehind({
+        base: parent,
+        folder,
+        product: instructionTemplateRevision,
+        env: { HOME: home },
+        operatorFolder: async () => undefined,
+        run: async (command, _timeout, env) => {
+          commands.push(command);
+          process.env.HOME = env?.HOME;
+          try {
+            const result = await updateProfile(folder, 1, { profile });
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify(result),
+              stderr: "",
+            };
+          } finally {
+            process.env.HOME = prevHome;
+          }
+        },
+      });
+      expect(outcome).toEqual({ state: "unchanged" });
+      expect(commands).toHaveLength(1);
+      expect(commands[0]?.slice(1, 4)).toEqual([
+        "profile-update",
+        "--folder",
+        folder,
+      ]);
+      for (const name of skillNames) {
+        expect(
+          await readFile(
+            join(home, antigravitySkillRoot, name, "SKILL.md"),
+            "utf8",
+          ),
+        ).toBe(
+          await readFile(
+            join(folder, ".agents", "skills", name, "SKILL.md"),
+            "utf8",
+          ),
+        );
+      }
+      // Once projected, update needs no further refresh.
+      expect(
+        await neededRefresh(
+          folder,
+          instructionTemplateRevision,
+          undefined,
+          home,
+        ),
+      ).toBeNull();
+    } finally {
+      process.env.HOME = prevHome;
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
