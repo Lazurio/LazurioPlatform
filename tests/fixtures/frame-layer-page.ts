@@ -5,7 +5,14 @@
 import { versionFrame } from "../../src/shell/env-frame";
 import { createFrameLayer } from "../../src/shell/frame-element";
 
-const layer = createFrameLayer(document);
+// Whether the page's guide plays the explanation, as the test says, and how
+// often the "?" asked it.
+let guidePlays = false;
+let asked = 0;
+const layer = createFrameLayer(document, () => {
+  asked += 1;
+  return guidePlays;
+});
 const hit = (x: number, y: number): string => {
   const outer = document.elementFromPoint(x, y);
   const inner = outer?.shadowRoot?.elementFromPoint(x, y) ?? outer;
@@ -44,6 +51,24 @@ Object.assign(window, {
       );
     },
     help,
+    /** Clicks the "?" with the guide playing or not: whether the link was
+     * kept from opening the documentation, and how often the guide was
+     * asked. The test's own listener keeps the browser from leaving. */
+    clickHelp(plays: boolean) {
+      guidePlays = plays;
+      const host = document.querySelector("[data-lazurio-page-frame]");
+      const link = host?.shadowRoot?.querySelector("a.help");
+      if (link === null || link === undefined) return null;
+      let opens = false;
+      const after = (event: Event) => {
+        opens = !event.defaultPrevented;
+        event.preventDefault();
+      };
+      link.addEventListener("click", after);
+      (link as HTMLElement).click();
+      link.removeEventListener("click", after);
+      return { opens, asked };
+    },
     middle: () => hit(innerWidth / 2, innerHeight / 2),
   },
 });

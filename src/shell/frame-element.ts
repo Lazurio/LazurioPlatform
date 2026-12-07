@@ -16,7 +16,15 @@ import { placeVersionLabel } from "./version-label";
 // 2026-10-25), the frame never is. It never takes a click and does not move.
 
 /** What the layer draws: the frame's box with its label, or nothing. */
-export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
+/** What a click on the label's "?" does first: plays Lazurio's own
+ * explanation of the versions, from `link`, and says true when it did, so
+ * that the link does not open the documentation as well. */
+export type FrameHelp = (link: HTMLAnchorElement) => boolean;
+
+export function frameNodes(
+  frame: VersionFrame | null,
+  onHelp: FrameHelp | null = null,
+): HTMLElement[] {
   if (frame === null) return [];
   const box = document.createElement("div");
   box.className = "frame";
@@ -37,8 +45,10 @@ export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
     label.append(environment);
   }
   // The one part of the frame that takes a click: a "?" at the label's end
-  // that opens the explanation of DEV, STAGING and PROD in a new tab
-  // (Matěj, 2026-12-07). The label's version stays whatever it is.
+  // (Matěj, 2026-12-07). It plays Lazurio's explanation of DEV, STAGING and
+  // PROD where the page has the guide, whose last step leads on to the
+  // documentation; elsewhere it is a plain link that opens the
+  // documentation in a new tab. The label's version stays whatever it is.
   if (frame.help !== null) {
     const help = document.createElement("a");
     help.className = "help";
@@ -48,6 +58,10 @@ export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
     help.title = frame.help.label;
     help.setAttribute("aria-label", frame.help.label);
     help.textContent = "?";
+    if (onHelp !== null)
+      help.addEventListener("click", (event) => {
+        if (onHelp(help)) event.preventDefault();
+      });
     label.append(help);
   }
   box.append(label);
@@ -56,7 +70,10 @@ export function frameNodes(frame: VersionFrame | null): HTMLElement[] {
 
 /** The one frame layer of a document: drawn again only when the frame
  * changes, removed when nothing is framed. */
-export function createFrameLayer(target: Document) {
+export function createFrameLayer(
+  target: Document,
+  onHelp: FrameHelp | null = null,
+) {
   let host: HTMLElement | null = null;
   let root: ShadowRoot | null = null;
   let drawn: string | undefined;
@@ -89,7 +106,7 @@ export function createFrameLayer(target: Document) {
         "aria-label",
         [frame.version, frame.environment].filter(Boolean).join(" · "),
       );
-      root.replaceChildren(...frameNodes(frame));
+      root.replaceChildren(...frameNodes(frame, onHelp));
       const label = root.querySelector<HTMLElement>(".label");
       if (frame.version && label && target.body)
         stopPlacement = placeVersionLabel(target, label);
