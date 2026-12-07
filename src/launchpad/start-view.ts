@@ -6,6 +6,7 @@ import {
   aiProviderName,
   aiServicesReady,
   chatModelReady,
+  isAiProvider,
 } from "../tools/ai";
 import { type AiSignIn, type AiSignInPlace, idleAiSignIn } from "./ai-sign-in";
 import { moduleName } from "./apps-view";
@@ -172,9 +173,11 @@ function accountLabel(reading: AiProviderReading, copy: Copy): string | null {
   const name =
     reading.provider === "claude"
       ? "Claude"
-      : reading.method === "api-key"
-        ? copy.startAiApiKey
-        : "ChatGPT";
+      : reading.provider === "antigravity"
+        ? "Antigravity"
+        : reading.method === "api-key"
+          ? copy.startAiApiKey
+          : "ChatGPT";
   return reading.account === undefined ? name : `${name}, ${reading.account}`;
 }
 
@@ -255,8 +258,11 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
   const mark: StartMark = ready ? "done" : "now";
   // A CLI that is not installed cannot sign in: its button is left out,
   // and so is the one whose click just said so.
-  const absent = (facts.aiReading?.providers ?? [])
-    .filter((reading) => reading.state === "not-installed")
+  const absent: AiProvider[] = (facts.aiReading?.providers ?? [])
+    .filter(
+      (reading): reading is AiProviderReading & { provider: AiProvider } =>
+        isAiProvider(reading.provider) && reading.state === "not-installed",
+    )
     .map((reading) => reading.provider);
   if (
     signIn.kind === "failed" &&
