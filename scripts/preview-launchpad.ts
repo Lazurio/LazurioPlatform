@@ -408,6 +408,163 @@ const role =
     : "owner";
 const host =
   mode === "personal" ? "example.lazurio.io" : "vm-01.example.lazurio.io";
+// Release from Apps (decision 0249 point 7): with `release`, the example
+// Organization's Deployment Repo declares Deals on its release branch, so
+// its tile offers "Povolit vydání" (an Owner or a Steward) or "Požádat o
+// vydání" (a member). The stand-in gh answers the declaration, the line of
+// main above the branch with its checks, and moves the branch in memory;
+// `release-refused` has GitHub refuse the move as a branch rule would.
+const releaseMode = process.argv.slice(3).includes("release");
+const releaseRefused = process.argv.slice(3).includes("release-refused");
+const releaseHash = (n: number) =>
+  new Bun.CryptoHasher("sha1").update(`example/deals ${n}`).digest("hex");
+const releaseLine = [
+  [
+    releaseHash(0xd5),
+    "Deals: export obchodních případů do CSV (#45)",
+    "success",
+  ],
+  [releaseHash(0xd4), "Deals: oprava řazení podle částky (#44)", "in_progress"],
+  [releaseHash(0xd3), "Deals: nový filtr Moje případy (#43)", "success"],
+  [
+    releaseHash(0xd2),
+    "Deals: přehled vážené pipeline po měsících (#42)",
+    "failure",
+  ],
+  [
+    releaseHash(0xd1),
+    "Deals: rychlejší načtení seznamu firem (#41)",
+    "success",
+  ],
+] as const;
+let releaseHead = releaseHash(0xd0);
+const releaseDates = [
+  "2026-12-06T10:40:00Z",
+  "2026-12-05T15:05:00Z",
+  "2026-12-05T09:20:00Z",
+  "2026-12-04T14:30:00Z",
+  "2026-12-04T08:10:00Z",
+];
+const releaseCommit = (sha: string, title: string, parent: string) => ({
+  sha,
+  parents: [{ sha: parent }],
+  commit: {
+    message: title,
+    committer: {
+      date: releaseDates[releaseLine.findIndex(([line]) => line === sha)],
+    },
+  },
+});
+function releasePreview(
+  command: readonly string[],
+): { exitCode: number; stdout: string; stderr: string } | null {
+  if (!releaseMode || !command[0]?.endsWith("/gh") || command[1] !== "api")
+    return null;
+  const args = command.slice(2);
+  const path = args[0] === "--method" ? (args[2] ?? "") : (args[0] ?? "");
+  const json = (value: unknown) => ({
+    exitCode: 0,
+    stdout: JSON.stringify(value),
+    stderr: "",
+  });
+  if (path === "repos/example/infra/git/ref/heads/main")
+    return json({ object: { sha: releaseHash(0xe0) } });
+  if (path.startsWith("repos/example/infra/git/trees/"))
+    return json({
+      tree: [
+        { path: "machines/example-host-01/owner-overlay.json", type: "blob" },
+      ],
+    });
+  if (path.startsWith("repos/example/infra/contents/machines/"))
+    return json({
+      encoding: "base64",
+      content: Buffer.from(
+        JSON.stringify({
+          workspace_fleet: {
+            guests: [
+              {
+                applications: [
+                  {
+                    slug: "deals",
+                    module: "example/deals",
+                    release: {
+                      mode: "on-merge",
+                      branch: "release",
+                      required_checks: ["check"],
+                    },
+                    data: { repository: "example/deals-data", writer: true },
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ).toString("base64"),
+    });
+  if (path === "repos/example/deals/compare/release...main") {
+    const at = releaseLine.findIndex(([sha]) => sha === releaseHead);
+    const above = at < 0 ? releaseLine : releaseLine.slice(0, at);
+    const base = {
+      sha: releaseHead,
+      parents: [],
+      commit: {
+        message: "Deals: verze, kterou lidé mají",
+        committer: {
+          date:
+            releaseDates[
+              releaseLine.findIndex(([sha]) => sha === releaseHead)
+            ] ?? "2026-12-03T09:12:00Z",
+        },
+      },
+    };
+    return json({
+      status: above.length === 0 ? "identical" : "ahead",
+      total_commits: above.length,
+      base_commit: base,
+      commits: [...above]
+        .reverse()
+        .map(([sha, title], index, list) =>
+          releaseCommit(
+            sha,
+            title,
+            index === 0 ? releaseHead : (list[index - 1]?.[0] ?? ""),
+          ),
+        ),
+    });
+  }
+  const checks =
+    /^repos\/example\/deals\/commits\/([0-9a-f]{40})\/check-runs/.exec(path);
+  if (checks !== null) {
+    const state =
+      releaseLine.find(([sha]) => sha === checks[1])?.[2] ?? "success";
+    return json({
+      total_count: 1,
+      check_runs: [
+        {
+          name: "check",
+          status: state === "in_progress" ? "in_progress" : "completed",
+          conclusion: state === "in_progress" ? null : state,
+          html_url: `https://github.com/example/deals/actions/runs/${checks[1]?.slice(-6)}`,
+        },
+      ],
+    });
+  }
+  if (
+    args[0] === "--method" &&
+    path === "repos/example/deals/git/refs/heads/release"
+  ) {
+    if (releaseRefused)
+      return {
+        exitCode: 1,
+        stdout: "",
+        stderr:
+          "gh: Repository rule violations found\n\nCannot update this protected ref. (HTTP 422)",
+      };
+    releaseHead = (args[4] ?? "").slice("sha=".length);
+    return json({ object: { sha: releaseHead } });
+  }
+  return null;
+}
 const browserOrigin = `https://browser.${host}`;
 const buddyOrigin = withBuddy ? `https://buddy.${host}` : null;
 /** A personal binding whose entry routes Buddy's frame, with `buddy`. */
@@ -1567,10 +1724,11 @@ const app = await startLaunchpad(
     },
     process.platform,
     async (command, timeoutMs, env) =>
+      releasePreview(command) ??
       // With `personal-tabs`, the stand-in gh is the handover's Owner and
       // its own private example/example_GEN3, so the Personalspace is held
       // (#186) and its modules and tabs show.
-      personalTabs !== null &&
+      (personalTabs !== null &&
       command[0]?.endsWith("/gh") &&
       command[1] === "api" &&
       (command[2] === "user" || command[2] === "repos/example/example_GEN3")
@@ -1665,7 +1823,7 @@ const app = await startLaunchpad(
                           stderr:
                             "Hi example-user! You've successfully authenticated, but GitHub does not provide shell access.\n",
                         }
-                      : runTool(command, timeoutMs, env),
+                      : runTool(command, timeoutMs, env)),
   ),
   {},
   undefined,

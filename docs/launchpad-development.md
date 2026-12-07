@@ -225,6 +225,29 @@ information page is reached only from its tile's menu.
   reach it. GitHub stays the only authority: the Dashboard grants the Team access to the
   module's repository with the rights of whoever changes it, and the module then shows
   in Apps of the Environments whose GitHub identity reaches it.
+- **"Povolit vydání" and "Požádat o vydání"** (decision 0249 point 7, the first step of
+  release from Apps; `src/launchpad/module-release.ts`, `release-dialog.ts`). Only where
+  the Application's deployment declaration follows a release branch other than `main`
+  (Machines' on-merge trigger with `release.branch`). The Launchpad reads that
+  declaration with the person's own `gh` from `main` of the Organization's Deployment
+  Repo, the `infra` slot its `modules.manifest.json` names, and only the applications of
+  its owner overlays; whoever may not read that repository gets no item at all, and any
+  failure is no item. This is a named interim step: once the Organization's Dashboard
+  gives every person with a role in the Application its release branch, the read of the
+  Deployment Repo goes away. The item asks when the person reaches for the menu.
+  Whoever GitHub lets `maintain` the Module's repository gets "Povolit vydání", everyone
+  else (and a Team Environment always) "Požádat o vydání". The dialog lists the commits
+  of `main` above the release branch along first parents, newest first, with their check
+  runs judged by the trigger's own rule, and offers only green ones; it lists the changes
+  a release brings, says the Application stops for a few seconds (and that its data are
+  backed up where it writes data) and that nobody knows here whether the version changes
+  data. "Povolit vydání" moves the release branch forward to exactly that commit under
+  the person's account (`PATCH git/refs/heads/<branch>` with `force=false`), only while
+  the branch still stands where the dialog read it; GitHub's branch rule decides who may
+  move it, and a refusal is explained. Afterwards it says only "Vydání povoleno.
+  Nasazení zatím nepotvrzeno.": nothing here sees what the Application runs. "Požádat o
+  vydání" opens a new issue in the Module's repository on GitHub, filled in, under the
+  person's own account.
 - **"+ Nový modul"** (new module) is the last tile of Workspace. It opens Chat of the
   same Environment with a prepared prompt in the composer, not sent. The prompt has the
   agent first ask what the module is for, its name, whether it has an app (and which
@@ -529,7 +552,11 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   an Organization with root-level and workspace modules in Workspace, two production
   repositories in Productionspace and an `infra` that is not listed, a synthetic home
   for Files and Tools whose `gh` answers for the example Organization as the role says
-  (an Organization Owner by default; `steward` a Module Maintainer, with `maintain` on its workspace modules' repositories), and
+  (an Organization Owner by default; `steward` a Module Maintainer, with `maintain` on its workspace modules' repositories);
+  with `release` its `infra` declares Deals on a release branch, so Deals' menu offers
+  "Povolit vydání" (or, for `member`, "Požádat o vydání") over five commits of `main`
+  with green, running and failed checks, and the branch moves in memory
+  (`release-refused`: GitHub refuses the move as a branch rule would); and
   with `hosted` a recorded entry plus a loopback proxy that adds the gateway's Host and
   cookie. The entry names the user's sign-out (Machines#358), so the account at the
   foot of the rail opens its menu; the preview has no gateway, so its "Odhlásit"
