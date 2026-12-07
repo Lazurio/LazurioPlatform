@@ -75,4 +75,22 @@ After the stage, at 00:35:01Z, on the Owner test account's Work Environment: a F
 
 ## The Brain transfer test
 
-0.1.38 changes Buddy's instructions (#1437: the section on what Buddy reaches and the skill `buddy-vlakna`) and the generated manual (#1455), so the shortened proof of sameness used for 0.1.37 does not cover it. Whether the test runs for 0.1.38, and in which form, is its owner's decision; the answer and its result will be added to this pull request before the final is tagged.
+0.1.38 changes Buddy's instructions (#1437) and the generated manual (#1455). The test's owner decided on 2026-12-07 at 01:56Z that the full transfer test does not run for 0.1.38: #1437 only adds two sentences about tools and touches neither the memory nor the Brain, and Buddy does not load the manual. In its place, the shortened proof of sameness used for 0.1.37, extended by reading the difference of Buddy's files, with the condition that a changed line speaking of the Brain, memory, `remember`, `recall` or gbrain stops the release and the full test runs. No such line exists.
+
+**The difference of Buddy's files.** Buddy's folder was rendered from the source of each tag (`renderBuddyFolder`, both locales, both profiles, with and without the old Buddy present: 8 variants, 7 files each, 56 file pairs). Every file differs from `v0.1.37` only by these lines:
+
+- the template revision in the header, `base-instructions-177` → `base-instructions-187`, in all 56 files;
+- one added line in `AGENTS.md`, in "What you reach": "**All the Environment's tools:** everything this Environment has is yours to use, its command lines too: `t3` …, `openmausbot` … and `lazurio`. `--help` says what each can do. Reach is not consent: Publication still waits for the user's instruction." (and its Czech form);
+- one added line in the skill `buddy-vlakna`: "When a tool of the `t3-code` server is missing, you read threads, write to them and answer their questions with the command line `t3` here too (`t3 thread --help`, `t3 request --help`)." (and its Czech form).
+
+None of the changed lines mentions the Brain, memory, `remember`, `recall` or gbrain. The skills `buddy-brain` and `buddy-control-plane` differ only by the revision in the header.
+
+**The proof of sameness on `0.1.38-rc.2`**, read on the Owner test account's Personal Environment 2026-12-07 01:57:55–01:58:25Z:
+
+- the CLI: `lazurio 0.1.38-rc.2 (commit 328e3ebc…)`, running and active `0.1.38-rc.2`;
+- Buddy's `AGENTS.md`: `base-instructions-187`, with the added line of #1437; the three skills of Buddy's folder are byte-identical to those rendered from the tag (sha256 `7d0e6b01…`, `91f69773…`, `0a0271fe…`), `buddy-vlakna` with the added line;
+- the voice: the same in the Environment's and in Buddy's `AGENTS.md` (sha256 of the block `e0ca95e1…`);
+- gbrain: `0.60.733.0-lazurio.4`, as for 0.1.37, the Brain service active;
+- the Chat: `0.1.10-lazurio.7`; the lane pins `0.1.10-lazurio.4` as a minimum.
+
+The next change of Buddy's instructions that touches his own instructions (#1472, after this candidate) gets the full transfer test with its release.
