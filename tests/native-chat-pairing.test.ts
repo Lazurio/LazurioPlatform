@@ -44,8 +44,10 @@ import {
   nativeChatRevokedTombstoneTtlMs,
   nativeChatRevokePath,
   nativeLeaseSessionSubject,
+  pairingSubjectMatchesLease,
   parseNativeChatLeasesState,
   parseNativeChatPairingBody,
+  parseT3PairingList,
   parseT3PairingOutput,
   pruneRevokedLeases,
   readLeaseCheckAnswer,
@@ -160,6 +162,7 @@ async function createFakeWorld(options?: {
       extended: number;
     }>[],
     pairingListFails: false,
+    pairingListIncludesSubject: false,
     pairingRevokeFails: false,
     sessionRevokeFails: false,
     sessionListFails: false,
@@ -171,10 +174,18 @@ async function createFakeWorld(options?: {
           credential: string;
           label: string;
           expiresAt: string;
+          leaseId: string | null;
         }) => string),
     onBeforeMint: null as
       | null
       | ((command: readonly string[]) => Promise<void>),
+    onAfterMint: null as
+      | null
+      | ((info: {
+          id: string;
+          leaseId: string | null;
+          command: readonly string[];
+        }) => Promise<void>),
     onPairingRevoke: null as null | ((pairingId: string) => void),
   };
 
@@ -261,6 +272,16 @@ async function createFakeWorld(options?: {
           [...state.pairings.values()].map((p) => ({
             id: p.id,
             label: p.label,
+            ...(state.pairingListIncludesSubject
+              ? {
+                  subject:
+                    p.leaseId !== null
+                      ? p.sessionExpiresAt !== null
+                        ? `${nativeLeaseSessionSubject(p.leaseId)};exp=${Date.parse(p.sessionExpiresAt)}`
+                        : nativeLeaseSessionSubject(p.leaseId)
+                      : "one-time-token",
+                }
+              : {}),
           })),
         ),
       );
@@ -303,9 +324,16 @@ async function createFakeWorld(options?: {
         sessionExpiresAt,
         expiresAt,
       });
+      if (state.onAfterMint) await state.onAfterMint({ id, leaseId, command });
       if (state.overrideMintStdout) {
         return ok(
-          state.overrideMintStdout({ id, credential, label, expiresAt }),
+          state.overrideMintStdout({
+            id,
+            credential,
+            label,
+            expiresAt,
+            leaseId,
+          }),
         );
       }
       return ok(json({ id, credential, label, expiresAt }));
@@ -3122,4 +3150,617 @@ test("minting requires a valid revocable pairingId, cleans up fail-closed on mis
   expect(
     state.sessions.find((s) => s.sessionId === "should-never-exist"),
   ).toBeUndefined();
+});
+
+test("cross-lease malformed-output cleanup never sweeps another lease's in-flight mint (both without and with pairing subject)", async () => {
+  // Unit checks for strict lease-scoped pairing subject matching and parsing.
+  expect(
+    pairingSubjectMatchesLease(`lazurio-native-lease:${leaseA}`, leaseA),
+  ).toBe(true);
+  expect(
+    pairingSubjectMatchesLease(
+      `lazurio-native-lease:${leaseA};exp=1796645040000`,
+      leaseA,
+    ),
+  ).toBe(true);
+  expect(
+    pairingSubjectMatchesLease(
+      `lazurio-native-lease:${leaseA}_extra;exp=1796645040000`,
+      leaseA,
+    ),
+  ).toBe(false);
+  expect(
+    pairingSubjectMatchesLease(
+      `lazurio-native-lease:${leaseB};exp=1796645040000`,
+      leaseA,
+    ),
+  ).toBe(false);
+  expect(
+    parseT3PairingList(
+      JSON.stringify([
+        {
+          id: "pair_1",
+          label: "Lazurio App",
+          subject: `lazurio-native-lease:${leaseA};exp=1796645040000`,
+        },
+        { id: "pair_2", label: "Lazurio App" },
+      ]),
+    ),
+  ).toEqual([
+    {
+      id: "pair_1",
+      label: "Lazurio App",
+      subject: `lazurio-native-lease:${leaseA};exp=1796645040000`,
+    },
+    { id: "pair_2", label: "Lazurio App", subject: null },
+  ]);
+
+  // Part 1: Current T3 `auth pairing list --json` (omits `subject`).
+  // Lease B creates a valid pairing outside the lock and pauses BEFORE Step 3;
+  // Lease A suffers malformed output and runs cleanup while Lease B is still
+  // in-flight. Lease A MUST NOT revoke Lease B's pairing; once Lease B records
+  // its pairing ID, enforcement sweeps ONLY Lease A's unindexed pairing and
+  // Lease B's credential remains redeemable!
+  const worldNoSubj = await createFakeWorld();
+  const seamsNoSubj: NativeChatPairingSeams = {
+    tools: worldNoSubj.tools,
+    now: () => worldNoSubj.state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+  };
+  let leaseBMinted: () => void = () => undefined;
+  let releaseLeaseB: () => void = () => undefined;
+  let pairBId = "";
+  let pairAId = "";
+  const leaseBMintedPromise = new Promise<void>((resolve) => {
+    leaseBMinted = resolve;
+  });
+  const leaseBGate = new Promise<void>((resolve) => {
+    releaseLeaseB = resolve;
+  });
+
+  worldNoSubj.state.onAfterMint = async ({ id, leaseId }) => {
+    if (leaseId === leaseB) {
+      pairBId = id;
+      leaseBMinted();
+      await leaseBGate;
+    } else if (leaseId === leaseA) {
+      pairAId = id;
+    }
+  };
+  worldNoSubj.state.overrideMintStdout = ({
+    id,
+    credential,
+    label,
+    expiresAt,
+    leaseId,
+  }) => {
+    if (leaseId === leaseA) return "{malformed-leaseA-output";
+    return JSON.stringify({ id, credential, label, expiresAt });
+  };
+
+  const mintBPromise = mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectBob,
+      organization: orgExample,
+      grant: "service",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seamsNoSubj,
+  );
+  await leaseBMintedPromise;
+
+  // Lease A fails with malformed output BEFORE Lease B acquires Step 3 lock!
+  const mintARes = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seamsNoSubj,
+  );
+  expect(mintARes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  // Lease B's in-flight pairing was NOT revoked!
+  expect(worldNoSubj.state.pairings.has(pairBId)).toBe(true);
+  expect(worldNoSubj.state.revokedPairingIds).not.toContain(pairBId);
+  // Lease A durably recorded `revoking: true, pairingSweepPending: true`.
+  const midState = await readNativeChatLeasesState(worldNoSubj.state.home, uid);
+  if (midState.kind !== "recorded") throw new Error("expected recorded");
+  expect(midState.state.leases[leaseA]?.revoking).toBe(true);
+  expect(midState.state.leases[leaseA]?.pairingSweepPending).toBe(true);
+  expect(
+    Object.keys(midState.state.leases[leaseB]?.inFlightMints ?? {}),
+  ).toHaveLength(1);
+
+  // Lease B resumes, acquires Step 3 lock, records pairBId, clears inFlightMints.
+  releaseLeaseB();
+  const mintBRes = await mintBPromise;
+  worldNoSubj.state.onAfterMint = null;
+  worldNoSubj.state.overrideMintStdout = null;
+  expect(mintBRes.kind).toBe("issued");
+  const afterBState = await readNativeChatLeasesState(
+    worldNoSubj.state.home,
+    uid,
+  );
+  if (afterBState.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterBState.state.leases[leaseB]?.pairingIds).toEqual([pairBId]);
+  expect(afterBState.state.leases[leaseB]?.inFlightMints).toBeUndefined();
+
+  // Enforcement now sweeps ONLY Lease A's unindexed pairing (`pairAId`), leaving
+  // Lease B's unspent indexed pairing (`pairBId`) intact and redeemable!
+  const sweepReport = await enforceNativeChatLeases(seamsNoSubj, {
+    skipHelperRefresh: true,
+  });
+  expect(sweepReport).toMatchObject({
+    result: "enforced",
+    revokedLeases: 1,
+    pendingRetries: 0,
+    activeLeases: 1,
+  });
+  expect(worldNoSubj.state.revokedPairingIds).toContain(pairAId);
+  expect(worldNoSubj.state.revokedPairingIds).not.toContain(pairBId);
+  expect([...worldNoSubj.state.pairings.keys()]).toEqual([pairBId]);
+  worldNoSubj.redeemPairing(pairBId, ["sess-leaseB-redeemed"]);
+  expect(
+    worldNoSubj.state.sessions.find(
+      (s) => s.sessionId === "sess-leaseB-redeemed",
+    )?.subject,
+  ).toBe(nativeLeaseSessionSubject(leaseB));
+
+  // Part 2: When T3 `auth pairing list --json` includes `subject`, Lease A
+  // revokes ONLY Lease A's pairing immediately even while Lease B is still
+  // paused mid-mint, and Lease B still returns a redeemable credential!
+  const worldWithSubj = await createFakeWorld();
+  worldWithSubj.state.pairingListIncludesSubject = true;
+  const seamsWithSubj: NativeChatPairingSeams = {
+    tools: worldWithSubj.tools,
+    now: () => worldWithSubj.state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+  };
+  let leaseBSubjMinted: () => void = () => undefined;
+  let releaseLeaseBSubj: () => void = () => undefined;
+  let pairBSubjId = "";
+  let pairASubjId = "";
+  const leaseBSubjMintedPromise = new Promise<void>((resolve) => {
+    leaseBSubjMinted = resolve;
+  });
+  const leaseBSubjGate = new Promise<void>((resolve) => {
+    releaseLeaseBSubj = resolve;
+  });
+  worldWithSubj.state.onAfterMint = async ({ id, leaseId }) => {
+    if (leaseId === leaseB) {
+      pairBSubjId = id;
+      leaseBSubjMinted();
+      await leaseBSubjGate;
+    } else if (leaseId === leaseA) {
+      pairASubjId = id;
+    }
+  };
+  worldWithSubj.state.overrideMintStdout = ({
+    id,
+    credential,
+    label,
+    expiresAt,
+    leaseId,
+  }) => {
+    if (leaseId === leaseA) return "{malformed-leaseA-subj";
+    return JSON.stringify({ id, credential, label, expiresAt });
+  };
+
+  const mintBSubjPromise = mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectBob,
+      organization: orgExample,
+      grant: "service",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seamsWithSubj,
+  );
+  await leaseBSubjMintedPromise;
+
+  const mintASubjRes = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seamsWithSubj,
+  );
+  expect(mintASubjRes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  // Lease A revoked ONLY `pairASubjId` immediately and left `pairBSubjId` live!
+  expect(worldWithSubj.state.revokedPairingIds).toEqual([pairASubjId]);
+  expect([...worldWithSubj.state.pairings.keys()]).toEqual([pairBSubjId]);
+  const midSubjState = await readNativeChatLeasesState(
+    worldWithSubj.state.home,
+    uid,
+  );
+  if (midSubjState.kind !== "recorded") throw new Error("expected recorded");
+  expect(midSubjState.state.leases[leaseA]).toBeUndefined();
+
+  releaseLeaseBSubj();
+  const mintBSubjRes = await mintBSubjPromise;
+  expect(mintBSubjRes.kind).toBe("issued");
+  worldWithSubj.redeemPairing(pairBSubjId, ["sess-leaseB-subj-redeemed"]);
+  expect(
+    worldWithSubj.state.sessions.find(
+      (s) => s.sessionId === "sess-leaseB-subj-redeemed",
+    )?.subject,
+  ).toBe(nativeLeaseSessionSubject(leaseB));
+});
+
+test("pairingSweepPending persists across listPairings failures, lock-busy malformed cleanup, and crash recovery until discovery + revocation succeed", async () => {
+  const { state, tools } = await createFakeWorld();
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+  };
+
+  // (a) `listPairings` fails during malformed-output cleanup -> lease MUST
+  //     persist `revoking: true, pairingSweepPending: true`, NEVER delete while
+  //     listing continues to fail, and then discover + revoke the unindexed
+  //     pairing once `listPairings` recovers!
+  const leaseListFail = "lease_list_fail_sweep_012345678";
+  state.pairingListFails = true;
+  state.overrideMintStdout = () => "{corrupt-list-fail";
+  const listFailRes = await mintNativeChatPairing(
+    {
+      leaseId: leaseListFail,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: null,
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  state.overrideMintStdout = null;
+  expect(listFailRes).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  expect(state.pairings.size).toBe(1);
+  const unindexedId = [...state.pairings.keys()][0] as string;
+
+  const afterListFail = await readNativeChatLeasesState(state.home, uid);
+  if (afterListFail.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterListFail.state.leases[leaseListFail]).toMatchObject({
+    revoking: true,
+    pairingSweepPending: true,
+    pairingIds: [],
+  });
+
+  // First retry while `listPairings` is STILL failing MUST NOT delete the lease!
+  const retryStillFailing = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(retryStillFailing).toMatchObject({
+    result: "failed",
+    activeLeases: 1,
+    revokedLeases: 0,
+    pendingRetries: 1,
+  });
+  expect(state.pairings.has(unindexedId)).toBe(true);
+  const stillPending = await readNativeChatLeasesState(state.home, uid);
+  if (stillPending.kind !== "recorded") throw new Error("expected recorded");
+  expect(stillPending.state.leases[leaseListFail]?.pairingSweepPending).toBe(
+    true,
+  );
+
+  // Now `listPairings` recovers -> retry discovers & revokes `unindexedId` and
+  // removes the lease cleanly!
+  state.pairingListFails = false;
+  const recovered = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(recovered).toMatchObject({
+    result: "enforced",
+    activeLeases: 0,
+    revokedLeases: 1,
+    pendingRetries: 0,
+  });
+  expect(state.pairings.size).toBe(0);
+  expect(state.revokedPairingIds).toContain(unindexedId);
+  const afterRecovery = await readNativeChatLeasesState(state.home, uid);
+  if (afterRecovery.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterRecovery.state.leases[leaseListFail]).toBeUndefined();
+
+  // (b) Lock-busy path during malformed-output cleanup -> deferred recovery
+  //     persists `pairingSweepPending: true` and sweeps the unindexed pairing
+  //     immediately once the lock is released!
+  const leaseBusyCleanup = "lease_busy_cleanup_0123456789ab";
+  const lockPath = join(
+    state.home,
+    ".local",
+    "state",
+    "lazurio",
+    "native-chat-leases.lock",
+  );
+  const heldLocks: Awaited<ReturnType<typeof acquireFileLock>>[] = [];
+  let busyPairingId = "";
+  state.onAfterMint = async ({ id, leaseId }) => {
+    if (leaseId === leaseBusyCleanup) {
+      busyPairingId = id;
+      // Hold lock BEFORE `cleanupUnindexedMint` attempts to acquire it.
+      heldLocks.push(await acquireFileLock(lockPath, { timeoutMs: 1_000 }));
+    }
+  };
+  state.overrideMintStdout = () => "{corrupt-lock-busy";
+  try {
+    const busyRes = await mintNativeChatPairing(
+      {
+        leaseId: leaseBusyCleanup,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: null,
+        expiresAt: iso(startMs + 240 * second),
+        sessionExpiresAt: iso(startMs + 4 * hour),
+      },
+      { ...seams, lockTimeoutMs: 50 },
+    );
+    expect(busyRes).toEqual({
+      kind: "refused",
+      status: 503,
+      reason: "t3-pairing-failed",
+    });
+    expect(state.pairings.has(busyPairingId)).toBe(true);
+  } finally {
+    state.onAfterMint = null;
+    state.overrideMintStdout = null;
+    for (const lock of heldLocks.splice(0)) await lock.release();
+  }
+
+  // Immediately after lock release (t + 0ms), enforcement drains deferred
+  // lock-busy cleanup, sweeps `busyPairingId`, and clears `leaseBusyCleanup`!
+  const afterBusyEnforce = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(afterBusyEnforce).toMatchObject({
+    result: "enforced",
+    activeLeases: 0,
+    revokedLeases: 1,
+    pendingRetries: 0,
+  });
+  expect(state.pairings.size).toBe(0);
+  expect(state.revokedPairingIds).toContain(busyPairingId);
+
+  // (c) Simulated process crash leaving an abandoned `inFlightMints` marker on
+  //     disk (no in-memory deferred queue): startup enforcement sweeps the
+  //     orphaned unindexed pairing fail-closed!
+  const leaseCrashed = "lease_crashed_mint_0123456789ab";
+  state.pairings.set("pair-orphaned-crash", {
+    id: "pair-orphaned-crash",
+    credential: "OrphanedCrashToken_0123456789",
+    label: "Lazurio App",
+    leaseId: leaseCrashed,
+    pairingTtlSeconds: 60,
+    sessionExpiresAt: iso(startMs + 240 * second),
+    expiresAt: iso(startMs + 60 * second),
+  });
+  await writeNativeChatLeasesState(state.home, {
+    version: 1,
+    leases: {
+      [leaseCrashed]: {
+        leaseId: leaseCrashed,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: null,
+        issuedAt: iso(startMs),
+        expiresAt: iso(startMs + 240 * second),
+        sessionExpiresAt: iso(startMs + 4 * hour),
+        pairingIds: [],
+        revoking: false,
+        inFlightMints: { mint_abandoned_crash: iso(startMs + 60 * second) },
+      },
+    },
+  });
+  const startupCrashSweep = await enforceNativeChatStartup(seams);
+  expect(startupCrashSweep).toMatchObject({
+    result: "enforced",
+    activeLeases: 0,
+    revokedLeases: 1,
+    pendingRetries: 0,
+  });
+  expect(state.pairings.size).toBe(0);
+  expect(state.revokedPairingIds).toContain("pair-orphaned-crash");
+});
+
+test("same-lease remint extends live T3 sessions before advancing stored expiresAt, and keeps previous bound on extend failure so enforcement retries at the same helper deadline", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld();
+  const helperDeadlines = new Map<string, string>();
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const exp = helperDeadlines.get(id);
+      if (!exp) return new Response("", { status: 404 });
+      return Response.json({
+        active: true,
+        leaseId: id,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        expiresAt: exp,
+        sessionExpiresAt: iso(startMs + 4 * hour),
+      });
+    },
+  };
+
+  // --- Case A: Live session at T+240s, remint arrives at T+60s with helper
+  //     deadline T+360s (clamped T+300s) -> stored expiresAt stays T+240s until
+  //     `lease-extend` succeeds, then both live session and stored lease move
+  //     to T+300s!
+  const firstMintA = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 300 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(firstMintA.kind).toBe("issued");
+  const pairA1 = [...state.pairings.values()].find((p) => p.leaseId === leaseA);
+  if (!pairA1) throw new Error("expected first pairing for leaseA");
+  redeemPairing(pairA1.id, ["live-remint-sess-A"]);
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-A")?.expiresAt,
+  ).toBe(iso(startMs + 240 * second));
+
+  state.now = startMs + 60 * second;
+  const helperDeadline = iso(startMs + 360 * second);
+  const clampedNewDeadline = iso(startMs + 300 * second);
+  helperDeadlines.set(leaseA, helperDeadline);
+
+  let storedExpiresMidMint: string | undefined;
+  state.onBeforeMint = async () => {
+    const mid = await readNativeChatLeasesState(state.home, uid);
+    if (mid.kind === "recorded") {
+      storedExpiresMidMint = mid.state.leases[leaseA]?.expiresAt;
+    }
+  };
+  const remintA = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: helperDeadline,
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  state.onBeforeMint = null;
+
+  // Step 1 did NOT prematurely advance stored `expiresAt` before `lease-extend`!
+  expect(storedExpiresMidMint).toBe(iso(startMs + 240 * second));
+  expect(remintA.kind).toBe("issued");
+  if (remintA.kind !== "issued") throw new Error("expected issued");
+  expect(remintA.leaseExpiresAt).toBe(clampedNewDeadline);
+  // Existing live session WAS extended via `t3 lazurio lease-extend`!
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-A")?.expiresAt,
+  ).toBe(clampedNewDeadline);
+  expect(
+    state.leaseExtendCalls.some(
+      (c) =>
+        c.leaseId === leaseA &&
+        c.expiresAt === clampedNewDeadline &&
+        c.extended === 1,
+    ),
+  ).toBe(true);
+  // Enforcement at the exact same helper deadline keeps the live session valid!
+  const enforceA = await enforceNativeChatLeases(seams);
+  expect(enforceA.result).toBe("enforced");
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-A")?.expiresAt,
+  ).toBe(clampedNewDeadline);
+
+  // --- Case B: Same-lease remint when `lease-extend` FAILS during remint ->
+  //     stored `expiresAt` stays at T+240s, so enforcement at the EXACT SAME
+  //     helper deadline T+360s sees `targetExpiresMs (T+300s) > storedExpiresMs (T+240s)`
+  //     and extends the live session once `lease-extend` recovers!
+  state.now = startMs;
+  const firstMintB = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 300 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(firstMintB.kind).toBe("issued");
+  const pairB1 = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB1) throw new Error("expected first pairing for leaseB");
+  redeemPairing(pairB1.id, ["live-remint-sess-B"]);
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-B")?.expiresAt,
+  ).toBe(iso(startMs + 240 * second));
+
+  state.now = startMs + 60 * second;
+  helperDeadlines.set(leaseB, helperDeadline);
+  state.leaseExtendFails = true;
+  const remintB = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: helperDeadline,
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    seams,
+  );
+  expect(remintB.kind).toBe("issued");
+  if (remintB.kind !== "issued") throw new Error("expected issued");
+  // Stored `expiresAt` did NOT advance past `T+240s` while `lease-extend` failed!
+  expect(remintB.leaseExpiresAt).toBe(iso(startMs + 240 * second));
+  const stateAfterFailRemint = await readNativeChatLeasesState(state.home, uid);
+  if (stateAfterFailRemint.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(stateAfterFailRemint.state.leases[leaseB]?.expiresAt).toBe(
+    iso(startMs + 240 * second),
+  );
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-B")?.expiresAt,
+  ).toBe(iso(startMs + 240 * second));
+
+  // Now `lease-extend` recovers and enforcement runs at the EXACT SAME helper
+  // deadline (`T+360s`, clamped `T+300s`): enforcer MUST extend `live-remint-sess-B`!
+  state.leaseExtendFails = false;
+  const enforceB = await enforceNativeChatLeases(seams);
+  expect(enforceB.result).toBe("enforced");
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-remint-sess-B")?.expiresAt,
+  ).toBe(clampedNewDeadline);
+  const stateAfterEnforceB = await readNativeChatLeasesState(state.home, uid);
+  if (stateAfterEnforceB.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(stateAfterEnforceB.state.leases[leaseB]?.expiresAt).toBe(
+    clampedNewDeadline,
+  );
 });

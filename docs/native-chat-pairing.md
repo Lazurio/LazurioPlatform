@@ -144,29 +144,44 @@ if pairingTtlSeconds < 1 -> refuse with 403 { "error": "lease-expired" }
    `leaseExpiresAt`. Neither subprocess startup delay nor redemption at the
    final millisecond of `--ttl` can push session expiry 1 ms past
    `leaseExpiresAt` or the 8-hour `sessionExpiresAt` ceiling.
-2. **Post-mint clock & revocable `pairingId` check:** Launchpad strictly
-   requires a valid revocable `id` matching `^[A-Za-z0-9_-]{1,128}$` in the
-   pairing JSON output and never returns an unindexed credential. If
-   `t3 lazurio pairing` times out or exits `0` with a missing/invalid `id` or
-   malformed JSON, Launchpad fails closed with
-   `503 { "error": "t3-pairing-failed" }`, sweeps any unindexed native-app
-   pairings and matching `lazurio-native-lease:<leaseId>` sessions under the
-   lock, and keeps `revoking: true` on disk if cleanup cannot be confirmed. If
+2. **Post-mint clock, in-flight isolation & revocable `pairingId` check:**
+   Before spawning `t3 lazurio pairing`, Launchpad records an in-flight mint
+   marker (`inFlightMints`, bounded to 60 s) on the lease under the state lock
+   and clears it on post-mint completion. Launchpad strictly requires a valid
+   revocable `id` matching `^[A-Za-z0-9_-]{1,128}$` in the pairing JSON output
+   and never returns an unindexed credential. If `t3 lazurio pairing` times out
+   or exits `0` with a missing/invalid `id` or malformed JSON, Launchpad fails
+   closed with `503 { "error": "t3-pairing-failed" }`, marks the lease
+   `revoking: true` and `pairingSweepPending: true`, runs lease-scoped pairing
+   discovery (matching `subject` strictly to `lazurio-native-lease:<leaseId>`
+   when present, and deferring unindexed label-only sweeps whenever another
+   non-revoking lease has an active in-flight mint so another lease's pairing
+   is never swept mid-mint), and sweeps every `lazurio-native-lease:<leaseId>`
+   session. If pairing listing, pairing revocation, or lock acquisition fails,
+   Launchpad retains `pairingSweepPending: true` (including via deferred
+   recovery on lock-busy and startup/TTL recovery after a crash) and never
+   deletes the lease until discovery and every revocation succeed. If
    subprocess execution delayed past `leaseExpiresAt`, Launchpad immediately
    revokes the minted pairing ID and refuses with
    `403 { "error": "lease-expired" }`.
-3. **Bounded extension (`t3 lazurio lease-extend`):** During periodic
-   enforcement, when the gateway helper confirms an active lease whose clamped
-   deadline `nextLeaseExpiresAt = min(helper.expiresAt, lease.sessionExpiresAt, now + 240s)`
-   advances past the stored `lease.expiresAt` (while `now < lease.sessionExpiresAt`),
-   Launchpad invokes
+3. **Bounded extension (`t3 lazurio lease-extend`) & same-lease remints:**
+   During periodic enforcement, when the gateway helper confirms an active
+   lease whose clamped deadline
+   `nextLeaseExpiresAt = min(helper.expiresAt, lease.sessionExpiresAt, now + 240s)`
+   advances past the stored `lease.expiresAt` (while
+   `now < lease.sessionExpiresAt`), Launchpad invokes
    `t3 lazurio lease-extend --base-dir <dir> --lease-id <leaseId> --expires-at <nextLeaseExpiresAt> --json`
-   (5 s CLI timeout, concurrent across advancing leases). T3 updates
-   `auth_sessions.expires_at` in place only for active
+   (5 s CLI timeout, concurrent across advancing leases). Likewise, when a
+   second pairing mint arrives for an existing active `leaseId` with a later
+   clamped deadline, Launchpad keeps the stored `lease.expiresAt` at its
+   previous bound until `t3 lazurio lease-extend` confirms existing live
+   sessions moved forward too; if `lease-extend` fails during the remint,
+   stored `lease.expiresAt` remains at the shorter bound so the next
+   enforcement pass at the same helper deadline retries `lease-extend`. T3
+   updates `auth_sessions.expires_at` in place only for active
    (`revoked_at IS NULL AND expires_at > now`) sessions within `<= now + 300 s`,
    keeping live WebSockets connected smoothly up to the 8-hour
-   `sessionExpiresAt` wall. Launchpad updates stored `lease.expiresAt` **only**
-   when `lease-extend` succeeds; on failure it retains the shorter bound.
+   `sessionExpiresAt` wall.
 
 ### Error Responses
 

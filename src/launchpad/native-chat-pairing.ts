@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { acquireFileLock, type FileLock } from "../platform/flock";
@@ -90,6 +91,11 @@ export const maxNativeChatSessionSeconds = 28_800;
 export const maxNativeChatSessionMs = maxNativeChatSessionSeconds * 1_000;
 /** Maximum lifetime of a minted one-time native pairing credential (seconds). */
 export const maxNativeChatPairingTtlSeconds = 60;
+/** How long an in-flight `t3 lazurio pairing` marker stays active before being
+ * treated as abandoned/crashed during enforcement (matches the 60s max pairing
+ * credential lifetime). */
+export const nativeChatInFlightMintTtlMs =
+  maxNativeChatPairingTtlSeconds * 1_000;
 /** How long revocation tombstones are retained before pruning (24 hours,
  * strictly exceeding the 8-hour session ceiling). */
 export const nativeChatRevokedTombstoneTtlMs = 24 * 60 * 60_000;
@@ -168,6 +174,25 @@ export function leaseIdFromSessionSubject(subject: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** True when a T3 pairing subject (`lazurio-native-lease:<leaseId>` or
+ * `lazurio-native-lease:<leaseId>;exp=...` / `;ttl=...`) belongs strictly to
+ * `leaseId`. */
+export function pairingSubjectMatchesLease(
+  subject: string,
+  leaseId: string,
+): boolean {
+  const prefix = nativeLeaseSessionSubject(leaseId);
+  return subject === prefix || subject.startsWith(`${prefix};`);
+}
+
+function isNativeLeasePairingSubject(subject: string): boolean {
+  if (!subject.startsWith(nativeLeaseSubjectPrefix)) return false;
+  const rest = subject.slice(nativeLeaseSubjectPrefix.length);
+  const semi = rest.indexOf(";");
+  const leaseId = semi === -1 ? rest : rest.slice(0, semi);
+  return nativeChatLeaseIdPattern.test(leaseId);
+}
+
 export function isValidNativeChatLeaseCheckUrl(value: string): boolean {
   return value.length <= 128 && loopbackCheckUrlPattern.test(value);
 }
@@ -232,6 +257,14 @@ export type NativeChatLeaseRecord = Readonly<{
   sessionExpiresAt: string;
   pairingIds: readonly string[];
   revoking: boolean;
+  /** True when a failed/timed-out/busy mint may have left an unindexed pairing
+   * in T3 and lease-scoped pairing discovery + revocation has not yet been
+   * confirmed. */
+  pairingSweepPending?: boolean | undefined;
+  /** Active in-flight `t3 lazurio pairing` calls (`mintId -> expiry ISO UTC`)
+   * recorded before spawning T3 so concurrent malformed-output cleanup on
+   * another lease never revokes this lease's unindexed pairing. */
+  inFlightMints?: Readonly<Record<string, string>> | undefined;
 }>;
 
 export type NativeChatLeasesState = Readonly<{
@@ -265,6 +298,12 @@ export type T3SessionInfo = Readonly<{
   label: string | null;
   issuedAt: string | null;
   expiresAt: string | null;
+}>;
+
+export type T3PairingInfo = Readonly<{
+  id: string;
+  label: string | null;
+  subject: string | null;
 }>;
 
 export type LegacyChatSession = Readonly<{
@@ -597,6 +636,230 @@ const leaseStateAllowedKeys = new Set([
   "revokedLeases",
   "revocationSeq",
 ]);
+const leaseRecordAllowedKeys = new Set([
+  "leaseId",
+  "subject",
+  "organization",
+  "grant",
+  "username",
+  "issuedAt",
+  "expiresAt",
+  "sessionExpiresAt",
+  "pairingIds",
+  "revoking",
+  "pairingSweepPending",
+  "inFlightMints",
+]);
+
+function freezeInFlightMints(
+  inFlightMints: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined {
+  if (inFlightMints === undefined) return undefined;
+  const entries = Object.entries(inFlightMints);
+  if (entries.length === 0) return undefined;
+  return Object.freeze(Object.fromEntries(entries));
+}
+
+function buildLeaseRecord(
+  record: NativeChatLeaseRecord,
+): NativeChatLeaseRecord {
+  const inFlightMints = freezeInFlightMints(record.inFlightMints);
+  return Object.freeze({
+    leaseId: record.leaseId,
+    subject: record.subject,
+    organization: record.organization,
+    grant: record.grant,
+    username: record.username,
+    issuedAt: record.issuedAt,
+    expiresAt: record.expiresAt,
+    sessionExpiresAt: record.sessionExpiresAt,
+    pairingIds: Object.freeze([...record.pairingIds]),
+    revoking: record.revoking,
+    ...(record.pairingSweepPending === true
+      ? { pairingSweepPending: true }
+      : {}),
+    ...(inFlightMints !== undefined ? { inFlightMints } : {}),
+  });
+}
+
+function partitionInFlightMints(
+  inFlightMints: Readonly<Record<string, string>> | undefined,
+  nowMs: number,
+  treatAllAsAbandoned = false,
+): {
+  active: Readonly<Record<string, string>> | undefined;
+  hadExpired: boolean;
+} {
+  if (inFlightMints === undefined) {
+    return { active: undefined, hadExpired: false };
+  }
+  const active: Record<string, string> = {};
+  let hadExpired = false;
+  for (const [mintId, until] of Object.entries(inFlightMints)) {
+    const untilMs = parseUtcInstant(until);
+    if (treatAllAsAbandoned || untilMs === null || nowMs >= untilMs) {
+      hadExpired = true;
+    } else {
+      active[mintId] = until;
+    }
+  }
+  return {
+    active: freezeInFlightMints(active),
+    hadExpired,
+  };
+}
+
+function hasActiveInFlightMints(
+  inFlightMints: Readonly<Record<string, string>> | undefined,
+  nowMs: number,
+): boolean {
+  if (inFlightMints === undefined) return false;
+  for (const until of Object.values(inFlightMints)) {
+    const untilMs = parseUtcInstant(until);
+    if (untilMs !== null && nowMs < untilMs) return true;
+  }
+  return false;
+}
+
+function removeInFlightMint(
+  inFlightMints: Readonly<Record<string, string>> | undefined,
+  mintId: string,
+): Readonly<Record<string, string>> | undefined {
+  if (inFlightMints === undefined || !(mintId in inFlightMints))
+    return freezeInFlightMints(inFlightMints);
+  const next: Record<string, string> = {};
+  for (const [id, until] of Object.entries(inFlightMints)) {
+    if (id !== mintId) next[id] = until;
+  }
+  return freezeInFlightMints(next);
+}
+
+type DeferredMintAction =
+  | Readonly<{
+      kind: "cleanup-unindexed";
+      leaseId: string;
+      mintId: string;
+      fallbackRecord: NativeChatLeaseRecord;
+    }>
+  | Readonly<{
+      kind: "clear-in-flight";
+      leaseId: string;
+      mintId: string;
+    }>
+  | Readonly<{
+      kind: "revoke-pairing";
+      leaseId: string;
+      mintId: string;
+      pairingId: string;
+      fallbackRecord: NativeChatLeaseRecord;
+    }>;
+
+// Process-local fallback queue for lock-busy post-mint/cleanup paths so the
+// very next locked state transition persists `pairingSweepPending: true` or
+// removes abandoned `inFlightMints` without waiting for the 60s in-flight TTL.
+const deferredMintActions = new Map<string, DeferredMintAction[]>();
+
+function hasDeferredMintActions(home: string): boolean {
+  const queue = deferredMintActions.get(nativeChatLeasesStatePath(home));
+  return queue !== undefined && queue.length > 0;
+}
+
+function enqueueDeferredMintAction(
+  home: string,
+  action: DeferredMintAction,
+): void {
+  const key = nativeChatLeasesStatePath(home);
+  const queue = deferredMintActions.get(key);
+  if (queue === undefined) {
+    deferredMintActions.set(key, [action]);
+  } else {
+    queue.push(action);
+  }
+}
+
+function applyDeferredMintActions(
+  home: string,
+  state: NativeChatLeasesState,
+): { state: NativeChatLeasesState; appliedCount: number; mutated: boolean } {
+  const queue = deferredMintActions.get(nativeChatLeasesStatePath(home));
+  if (queue === undefined || queue.length === 0) {
+    return { state, appliedCount: 0, mutated: false };
+  }
+  const snapshot = queue.slice();
+  const nextLeases: Record<string, NativeChatLeaseRecord> = {
+    ...state.leases,
+  };
+  let mutated = false;
+  for (const action of snapshot) {
+    if (action.kind === "clear-in-flight") {
+      const existing = nextLeases[action.leaseId];
+      if (
+        existing !== undefined &&
+        existing.inFlightMints !== undefined &&
+        action.mintId in existing.inFlightMints
+      ) {
+        nextLeases[action.leaseId] = buildLeaseRecord({
+          ...existing,
+          inFlightMints: removeInFlightMint(
+            existing.inFlightMints,
+            action.mintId,
+          ),
+        });
+        mutated = true;
+      }
+      continue;
+    }
+    if (action.kind === "cleanup-unindexed") {
+      const base = nextLeases[action.leaseId] ?? action.fallbackRecord;
+      nextLeases[action.leaseId] = buildLeaseRecord({
+        ...base,
+        revoking: true,
+        pairingSweepPending: true,
+        inFlightMints: removeInFlightMint(base.inFlightMints, action.mintId),
+      });
+      mutated = true;
+      continue;
+    }
+    const base = nextLeases[action.leaseId] ?? action.fallbackRecord;
+    nextLeases[action.leaseId] = buildLeaseRecord({
+      ...base,
+      pairingIds: Object.freeze([
+        ...new Set([...base.pairingIds, action.pairingId]),
+      ]),
+      revoking: true,
+      inFlightMints: removeInFlightMint(base.inFlightMints, action.mintId),
+    });
+    mutated = true;
+  }
+  return {
+    state: mutated
+      ? Object.freeze({
+          version: 1,
+          leases: Object.freeze(nextLeases),
+          revokedLeases: state.revokedLeases,
+          revocationSeq: state.revocationSeq,
+        })
+      : state,
+    appliedCount: snapshot.length,
+    mutated,
+  };
+}
+
+function clearAppliedDeferredMintActions(
+  home: string,
+  appliedCount: number,
+): void {
+  if (appliedCount <= 0) return;
+  const key = nativeChatLeasesStatePath(home);
+  const queue = deferredMintActions.get(key);
+  if (queue === undefined) return;
+  queue.splice(0, appliedCount);
+  if (queue.length === 0) deferredMintActions.delete(key);
+}
+
+function clearAllDeferredMintActions(home: string): void {
+  deferredMintActions.delete(nativeChatLeasesStatePath(home));
+}
 
 /** Prune expired revocation tombstones (`>= 24h`) and enforce a hard count cap
  * so `native-chat-leases.json` stays bounded. */
@@ -636,6 +899,7 @@ export function parseNativeChatLeasesState(
     if (
       !nativeChatLeaseIdPattern.test(key) ||
       !isRecord(item) ||
+      Object.keys(item).some((k) => !leaseRecordAllowedKeys.has(k)) ||
       item.leaseId !== key ||
       typeof item.subject !== "string" ||
       !nativeChatUuidPattern.test(item.subject) ||
@@ -652,10 +916,29 @@ export function parseNativeChatLeasesState(
       parseUtcInstant(item.expiresAt) === null ||
       parseUtcInstant(item.sessionExpiresAt) === null ||
       !isIdList(item.pairingIds) ||
-      typeof item.revoking !== "boolean"
+      typeof item.revoking !== "boolean" ||
+      !(
+        item.pairingSweepPending === undefined ||
+        typeof item.pairingSweepPending === "boolean"
+      )
     )
       return null;
-    leases[key] = Object.freeze({
+    let inFlightMints: Readonly<Record<string, string>> | undefined;
+    if (item.inFlightMints !== undefined) {
+      if (!isRecord(item.inFlightMints)) return null;
+      const parsedInFlight: Record<string, string> = {};
+      for (const [mintId, until] of Object.entries(item.inFlightMints)) {
+        if (
+          !idTokenPattern.test(mintId) ||
+          typeof until !== "string" ||
+          parseUtcInstant(until) === null
+        )
+          return null;
+        parsedInFlight[mintId] = until;
+      }
+      inFlightMints = freezeInFlightMints(parsedInFlight);
+    }
+    leases[key] = buildLeaseRecord({
       leaseId: key,
       subject: item.subject,
       organization: item.organization,
@@ -666,6 +949,10 @@ export function parseNativeChatLeasesState(
       sessionExpiresAt: item.sessionExpiresAt as string,
       pairingIds: Object.freeze([...item.pairingIds]),
       revoking: item.revoking,
+      ...(item.pairingSweepPending === true
+        ? { pairingSweepPending: true }
+        : {}),
+      ...(inFlightMints !== undefined ? { inFlightMints } : {}),
     });
   }
   const revokedLeases: Record<string, string> = {};
@@ -827,10 +1114,10 @@ export function parseT3Sessions(stdout: string): T3SessionInfo[] | undefined {
 
 export function parseT3PairingList(
   stdout: string,
-): { id: string; label: string | null }[] | undefined {
+): T3PairingInfo[] | undefined {
   const value = jsonFrom(stdout, "[");
   if (!Array.isArray(value)) return undefined;
-  const out: { id: string; label: string | null }[] = [];
+  const out: T3PairingInfo[] = [];
   for (const item of value) {
     if (
       !isRecord(item) ||
@@ -838,10 +1125,13 @@ export function parseT3PairingList(
       !idTokenPattern.test(item.id)
     )
       return undefined;
-    out.push({
-      id: item.id,
-      label: typeof item.label === "string" ? item.label : null,
-    });
+    out.push(
+      Object.freeze({
+        id: item.id,
+        label: typeof item.label === "string" ? item.label : null,
+        subject: typeof item.subject === "string" ? item.subject : null,
+      }),
+    );
   }
   return out;
 }
@@ -895,7 +1185,7 @@ async function listPairings(
   tools: ToolsEnvironment,
   launcher: string,
   timeoutMs: number = cliTimeoutMs,
-): Promise<{ id: string; label: string | null }[] | undefined> {
+): Promise<T3PairingInfo[] | undefined> {
   const stdout = await runT3(
     tools,
     launcher,
@@ -1055,7 +1345,9 @@ async function closeDamagedState(
   );
   if (pairings === undefined) return { ok: false, revokedSessions: 0 };
   const nativePairings = pairings.filter((pairing) =>
-    isNativeAppLabel(pairing.label),
+    pairing.subject !== null
+      ? isNativeLeasePairingSubject(pairing.subject)
+      : isNativeAppLabel(pairing.label),
   );
   const pairingResults = await Promise.all(
     nativePairings.map((pairing) =>
@@ -1097,14 +1389,53 @@ async function closeDamagedState(
   return { ok: true, revokedSessions: nativeSessions.length };
 }
 
+type LeaseRevocationContext = Readonly<{
+  otherIndexedPairingIds: ReadonlySet<string>;
+  hasOtherInFlightMints: boolean;
+}>;
+
+const emptyRevocationContext: LeaseRevocationContext = Object.freeze({
+  otherIndexedPairingIds: new Set<string>(),
+  hasOtherInFlightMints: false,
+});
+
+function buildRevocationContext(
+  allLeases: Readonly<Record<string, NativeChatLeaseRecord>>,
+  revokingLeaseIds: ReadonlySet<string>,
+  nowMs: number,
+  ignoreInFlight = false,
+): LeaseRevocationContext {
+  const otherIndexedPairingIds = new Set<string>();
+  let hasOtherInFlightMints = false;
+  for (const [id, lease] of Object.entries(allLeases)) {
+    if (revokingLeaseIds.has(id)) continue;
+    for (const pairingId of lease.pairingIds) {
+      otherIndexedPairingIds.add(pairingId);
+    }
+    if (!ignoreInFlight && hasActiveInFlightMints(lease.inFlightMints, nowMs)) {
+      hasOtherInFlightMints = true;
+    }
+  }
+  return { otherIndexedPairingIds, hasOtherInFlightMints };
+}
+
 type LeaseRevocationPlan = Readonly<{
   lease: NativeChatLeaseRecord;
   remainingPairingIds: readonly string[];
+  pairingSweepPending: boolean;
 }>;
 
-/** Revoke all unspent `pairingIds` FIRST and THEN list & revoke every live T3
- * session whose `subject === "lazurio-native-lease:" + leaseId`. Closing the
- * pairing BEFORE listing sessions eliminates the redeem-vs-revoke race without
+type ExecuteLeaseRevocationsOptions = Readonly<{
+  extraSubjects?: readonly string[];
+  revokeAllNativeLeaseSubjects?: boolean;
+  context?: LeaseRevocationContext;
+}>;
+
+/** Revoke all unspent `pairingIds` FIRST (performing lease-scoped pairing
+ * discovery for any lease with `pairingSweepPending: true`, never sweeping
+ * another lease's in-flight mint) and THEN list & revoke every live T3 session
+ * whose `subject === "lazurio-native-lease:" + leaseId`. Closing the pairing
+ * BEFORE listing sessions eliminates the redeem-vs-revoke race without
  * touching browser (`one-time-token`), PeerLink (`mcp-client`), or any other
  * active native lease sessions. Pairing and session revocations run
  * concurrently with a tight 5s CLI timeout so a stalled invocation cannot blow
@@ -1113,8 +1444,7 @@ async function executeLeaseRevocations(
   tools: ToolsEnvironment,
   launcher: string,
   leasesToRevoke: readonly NativeChatLeaseRecord[],
-  extraSubjects: readonly string[] = [],
-  revokeAllNativeLeaseSubjects = false,
+  options?: ExecuteLeaseRevocationsOptions,
 ): Promise<{
   sessions: T3SessionInfo[] | undefined;
   completedLeaseIds: ReadonlySet<string>;
@@ -1122,9 +1452,98 @@ async function executeLeaseRevocations(
   revokedSessions: number;
   extraFailed: boolean;
 }> {
+  const extraSubjects = options?.extraSubjects ?? [];
+  const revokeAllNativeLeaseSubjects =
+    options?.revokeAllNativeLeaseSubjects === true;
+  const context = options?.context ?? emptyRevocationContext;
+
+  // Step 0: For any revoking lease with `pairingSweepPending: true`, discover
+  // unindexed pairings strictly scoped to that lease. When T3 includes
+  // `subject` on pairing list items, match strictly by
+  // `pairingSubjectMatchesLease(subject, leaseId)`. When T3 omits `subject`,
+  // defer unindexed native-app pairing sweeps whenever any other non-revoking
+  // lease has an active in-flight mint so another lease's pairing is never
+  // revoked mid-mint; never mark discovery resolved until listing + revokes
+  // confirm cleanly.
+  const needsDiscovery = leasesToRevoke.some(
+    (lease) => lease.pairingSweepPending === true,
+  );
+  const listedPairings = needsDiscovery
+    ? await listPairings(tools, launcher, nativeChatCliRevokeTimeoutMs)
+    : undefined;
+
+  const unindexedNoSubjectIds =
+    listedPairings === undefined
+      ? []
+      : listedPairings
+          .filter(
+            (pairing) =>
+              pairing.subject === null &&
+              isNativeAppLabel(pairing.label) &&
+              !context.otherIndexedPairingIds.has(pairing.id),
+          )
+          .map((pairing) => pairing.id);
+
+  const leaseTargetPairings = new Map<
+    string,
+    Readonly<{ pairingIds: readonly string[]; sweepResolved: boolean }>
+  >();
+  for (const lease of leasesToRevoke) {
+    if (lease.pairingSweepPending !== true) {
+      leaseTargetPairings.set(lease.leaseId, {
+        pairingIds: lease.pairingIds,
+        sweepResolved: true,
+      });
+      continue;
+    }
+    if (listedPairings === undefined) {
+      leaseTargetPairings.set(lease.leaseId, {
+        pairingIds: lease.pairingIds,
+        sweepResolved: false,
+      });
+      continue;
+    }
+    const subjectMatchedIds = listedPairings
+      .filter(
+        (pairing) =>
+          pairing.subject !== null &&
+          pairingSubjectMatchesLease(pairing.subject, lease.leaseId),
+      )
+      .map((pairing) => pairing.id);
+    if (unindexedNoSubjectIds.length > 0 && context.hasOtherInFlightMints) {
+      // Another active lease has an in-flight mint and T3 did not return
+      // pairing subjects: revoke only known + subject-matched pairings now and
+      // keep `pairingSweepPending: true` so the retry sweeps after the other
+      // lease records its pairing ID.
+      leaseTargetPairings.set(lease.leaseId, {
+        pairingIds: Object.freeze([
+          ...new Set([...lease.pairingIds, ...subjectMatchedIds]),
+        ]),
+        sweepResolved: false,
+      });
+    } else {
+      leaseTargetPairings.set(lease.leaseId, {
+        pairingIds: Object.freeze([
+          ...new Set([
+            ...lease.pairingIds,
+            ...subjectMatchedIds,
+            ...unindexedNoSubjectIds,
+          ]),
+        ]),
+        sweepResolved: true,
+      });
+    }
+  }
+
   // Step 1: Revoke every unspent pairingId FIRST (concurrently, idempotent in T3 CLI).
   const uniquePairingIds = [
-    ...new Set(leasesToRevoke.flatMap((lease) => lease.pairingIds)),
+    ...new Set(
+      leasesToRevoke.flatMap(
+        (lease) =>
+          leaseTargetPairings.get(lease.leaseId)?.pairingIds ??
+          lease.pairingIds,
+      ),
+    ),
   ];
   const revokedPairingSet = new Set<string>();
   if (uniquePairingIds.length > 0) {
@@ -1146,12 +1565,22 @@ async function executeLeaseRevocations(
       if (ok) revokedPairingSet.add(pairingId);
     }
   }
-  const afterPairings: LeaseRevocationPlan[] = leasesToRevoke.map((lease) => ({
-    lease,
-    remainingPairingIds: Object.freeze(
-      lease.pairingIds.filter((id) => !revokedPairingSet.has(id)),
-    ),
-  }));
+  const afterPairings: LeaseRevocationPlan[] = leasesToRevoke.map((lease) => {
+    const target = leaseTargetPairings.get(lease.leaseId);
+    const allIds = target?.pairingIds ?? lease.pairingIds;
+    const remainingPairingIds = Object.freeze(
+      allIds.filter((id) => !revokedPairingSet.has(id)),
+    );
+    const pairingSweepPending =
+      lease.pairingSweepPending === true
+        ? !(target?.sweepResolved === true) || remainingPairingIds.length > 0
+        : false;
+    return {
+      lease,
+      remainingPairingIds,
+      pairingSweepPending,
+    };
+  });
 
   // Step 2: STRICTLY AFTER revoking pairings, list live sessions once.
   const sessions = await listSessions(
@@ -1223,7 +1652,11 @@ async function executeLeaseRevocations(
     const allSessionsRevoked = matching.every((session) =>
       revokedSessionSet.has(session.sessionId),
     );
-    if (plan.remainingPairingIds.length === 0 && allSessionsRevoked) {
+    if (
+      plan.remainingPairingIds.length === 0 &&
+      !plan.pairingSweepPending &&
+      allSessionsRevoked
+    ) {
       completedLeaseIds.add(plan.lease.leaseId);
     } else {
       failedLeases.push(plan);
@@ -1242,17 +1675,77 @@ async function executeLeaseRevocations(
   };
 }
 
+/** Clear an in-flight mint marker after `t3 lazurio pairing` exited non-zero
+ * (no pairing created). If the state lock is busy, queues a deferred removal
+ * so the next locked pass clears it immediately. */
+async function clearInFlightMint(
+  home: string,
+  seams: NativeChatPairingSeams,
+  leaseId: string,
+  mintId: string,
+): Promise<void> {
+  const locked = await withNativeChatLeasesLock(
+    home,
+    async () => {
+      const recorded = await readNativeChatLeasesState(home, seams.uid);
+      if (recorded.kind !== "recorded") return;
+      const deferred = applyDeferredMintActions(home, recorded.state);
+      const state = deferred.state;
+      const current = state.leases[leaseId];
+      if (
+        current === undefined ||
+        current.inFlightMints === undefined ||
+        !(mintId in current.inFlightMints)
+      ) {
+        if (deferred.mutated) {
+          await writeNativeChatLeasesState(home, state);
+        }
+        clearAppliedDeferredMintActions(home, deferred.appliedCount);
+        return;
+      }
+      const nextLeases: Record<string, NativeChatLeaseRecord> = {
+        ...state.leases,
+        [leaseId]: buildLeaseRecord({
+          ...current,
+          inFlightMints: removeInFlightMint(current.inFlightMints, mintId),
+        }),
+      };
+      await writeNativeChatLeasesState(
+        home,
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze(nextLeases),
+          revokedLeases: state.revokedLeases,
+          revocationSeq: state.revocationSeq,
+        }),
+      );
+      clearAppliedDeferredMintActions(home, deferred.appliedCount);
+    },
+    seams.lockTimeoutMs,
+  );
+  if (locked !== undefined && "result" in locked) {
+    enqueueDeferredMintAction(home, {
+      kind: "clear-in-flight",
+      leaseId,
+      mintId,
+    });
+  }
+}
+
 /** Fail-closed cleanup when `t3 lazurio pairing` timed out or exited 0 with
- * missing/invalid `id` or malformed output. Under the state lock, discovers
- * any unindexed native-app pairings (not recorded under another active lease),
- * revokes them FIRST, then sweeps every session with
- * `subject === "lazurio-native-lease:" + leaseId`. If listing or revoking
- * fails, keeps the lease durably marked `revoking: true` for retry. */
+ * missing/invalid `id` or malformed output. Under the state lock, removes
+ * `mintId`, marks the lease `revoking: true, pairingSweepPending: true`, runs
+ * lease-scoped pairing discovery & revocation FIRST (never sweeping another
+ * lease's in-flight mint), and then sweeps every session with
+ * `subject === "lazurio-native-lease:" + leaseId`. If listing, revoking, or
+ * lock acquisition fails, keeps `pairingSweepPending: true` durably (or queued
+ * for the next locked pass on lock-busy) until discovery + revokes succeed. */
 async function cleanupUnindexedMint(
   home: string,
   seams: NativeChatPairingSeams,
   launcher: string,
   leaseId: string,
+  mintId: string,
   preMintRecord: NativeChatLeaseRecord,
 ): Promise<void> {
   const locked = await withNativeChatLeasesLock(
@@ -1261,59 +1754,47 @@ async function cleanupUnindexedMint(
       const recorded = await readNativeChatLeasesState(home, seams.uid);
       if (recorded.kind === "damaged") {
         await closeDamagedState(seams.tools, launcher);
+        clearAllDeferredMintActions(home);
         return;
       }
-      const state =
+      const rawState =
         recorded.kind === "recorded"
           ? recorded.state
           : emptyNativeChatLeasesState;
+      const deferred = applyDeferredMintActions(home, rawState);
+      const state = deferred.state;
       const nowMs = seams.now();
       const prunedRevoked = pruneRevokedLeases(state.revokedLeases, nowMs);
       const revocationSeq = state.revocationSeq ?? 0;
       const current = state.leases[leaseId];
-      const otherIndexedIds = new Set<string>();
-      for (const [id, lease] of Object.entries(state.leases)) {
-        if (id === leaseId) continue;
-        for (const pairingId of lease.pairingIds)
-          otherIndexedIds.add(pairingId);
-      }
-      const pairings = await listPairings(
+      const baseLease = current ?? preMintRecord;
+      const cleanupLease = buildLeaseRecord({
+        ...baseLease,
+        revoking: true,
+        pairingSweepPending: true,
+        inFlightMints: removeInFlightMint(baseLease.inFlightMints, mintId),
+      });
+      const context = buildRevocationContext(
+        state.leases,
+        new Set([leaseId]),
+        nowMs,
+      );
+      const outcome = await executeLeaseRevocations(
         seams.tools,
         launcher,
-        nativeChatCliRevokeTimeoutMs,
+        [cleanupLease],
+        { context },
       );
-      const discoveredIds =
-        pairings === undefined
-          ? []
-          : pairings
-              .filter(
-                (pairing) =>
-                  isNativeAppLabel(pairing.label) &&
-                  !otherIndexedIds.has(pairing.id),
-              )
-              .map((pairing) => pairing.id);
-      const baseLease = current ?? preMintRecord;
-      const cleanupLease: NativeChatLeaseRecord = Object.freeze({
-        ...baseLease,
-        pairingIds: Object.freeze([
-          ...new Set([...baseLease.pairingIds, ...discoveredIds]),
-        ]),
-        revoking: true,
-      });
-      const outcome = await executeLeaseRevocations(seams.tools, launcher, [
-        cleanupLease,
-      ]);
       const nextLeases: Record<string, NativeChatLeaseRecord> = {
         ...state.leases,
       };
-      if (pairings === undefined || outcome.failedLeases.length > 0) {
-        const failed = outcome.failedLeases[0];
-        nextLeases[leaseId] = Object.freeze({
-          ...cleanupLease,
-          pairingIds: failed
-            ? failed.remainingPairingIds
-            : cleanupLease.pairingIds,
+      if (outcome.failedLeases.length > 0) {
+        const failed = outcome.failedLeases[0] as LeaseRevocationPlan;
+        nextLeases[leaseId] = buildLeaseRecord({
+          ...failed.lease,
+          pairingIds: failed.remainingPairingIds,
           revoking: true,
+          pairingSweepPending: failed.pairingSweepPending,
         });
       } else {
         delete nextLeases[leaseId];
@@ -1327,17 +1808,47 @@ async function cleanupUnindexedMint(
           revocationSeq,
         }),
       );
+      clearAppliedDeferredMintActions(home, deferred.appliedCount);
     },
     seams.lockTimeoutMs,
   );
   if (locked !== undefined && "result" in locked) {
-    // Lock busy: still run a best-effort session sweep for this exact leaseId.
-    await executeLeaseRevocations(
+    // Lock busy: queue a deferred discovery-needed cleanup so the very next
+    // locked pass persists `revoking: true, pairingSweepPending: true` and
+    // sweeps unindexed pairings safely. Also run a strictly lease-scoped
+    // best-effort sweep right now without touching pairings lacking a matching
+    // subject.
+    enqueueDeferredMintAction(home, {
+      kind: "cleanup-unindexed",
+      leaseId,
+      mintId,
+      fallbackRecord: preMintRecord,
+    });
+    const listed = await listPairings(
       seams.tools,
       launcher,
-      [],
-      [nativeLeaseSessionSubject(leaseId)],
+      nativeChatCliRevokeTimeoutMs,
     ).catch(() => undefined);
+    if (listed !== undefined) {
+      const subjectMatched = listed.filter(
+        (pairing) =>
+          pairing.subject !== null &&
+          pairingSubjectMatchesLease(pairing.subject, leaseId),
+      );
+      await Promise.all(
+        subjectMatched.map((pairing) =>
+          revokePairing(
+            seams.tools,
+            launcher,
+            pairing.id,
+            nativeChatCliRevokeTimeoutMs,
+          ).catch(() => false),
+        ),
+      );
+    }
+    await executeLeaseRevocations(seams.tools, launcher, [], {
+      extraSubjects: [nativeLeaseSessionSubject(leaseId)],
+    }).catch(() => undefined);
   }
 }
 
@@ -1360,6 +1871,7 @@ const emptyEnforceReport = (
 async function enforceUnlocked(
   seams: NativeChatPairingSeams,
   options?: EnforceNativeChatLeasesOptions,
+  isStartup = false,
 ): Promise<NativeChatEnforceReport> {
   const home = seams.tools.home;
   if (!home) return emptyEnforceReport("failed");
@@ -1368,11 +1880,12 @@ async function enforceUnlocked(
     options?.auditLegacy === true || options?.revokeLegacy === true;
   const recorded = await readNativeChatLeasesState(home, seams.uid);
 
-  // Zero-spawn fast path: when there is no state file or zero active leases
-  // and legacy audit was not explicitly requested, return immediately without
-  // spawning `t3` at all.
+  // Zero-spawn fast path: when there is no state file or zero active leases,
+  // no deferred lock-busy actions, and legacy audit was not explicitly
+  // requested, return immediately without spawning `t3` at all.
   if (
     !auditLegacy &&
+    !hasDeferredMintActions(home) &&
     (recorded.kind === "missing" ||
       (recorded.kind === "recorded" &&
         Object.keys(recorded.state.leases).length === 0))
@@ -1385,41 +1898,58 @@ async function enforceUnlocked(
     if (launcher === undefined)
       return emptyEnforceReport("t3-missing", { pendingRetries: 1 });
     const closed = await closeDamagedState(seams.tools, launcher);
+    if (closed.ok) clearAllDeferredMintActions(home);
     return emptyEnforceReport(closed.ok ? "closed-damaged" : "failed", {
       revokedSessions: closed.revokedSessions,
       pendingRetries: closed.ok ? 0 : 1,
     });
   }
 
-  const state: NativeChatLeasesState =
+  const rawState: NativeChatLeasesState =
     recorded.kind === "recorded" ? recorded.state : emptyNativeChatLeasesState;
+  const deferred = applyDeferredMintActions(home, rawState);
+  let deferredAppliedCount = deferred.appliedCount;
+  const state = deferred.state;
   const nowMs = seams.now();
   const revocationSeq = state.revocationSeq ?? 0;
   const nextRevoked: Record<string, string> = {
     ...pruneRevokedLeases(state.revokedLeases, nowMs),
   };
   let mutated =
+    deferred.mutated ||
     Object.keys(nextRevoked).length !==
-    Object.keys(state.revokedLeases ?? {}).length;
+      Object.keys(state.revokedLeases ?? {}).length;
 
-  // Phase A: Process already-expired and `revoking: true` leases FIRST so
-  // local deadline enforcement is NEVER delayed behind helper HTTP checks for
-  // other active leases (decision 0252 <= 300s end-to-end budget).
+  // Phase A: Process already-expired, abandoned-mint, and `revoking: true`
+  // leases FIRST so local deadline enforcement is NEVER delayed behind helper
+  // HTTP checks for other active leases (decision 0252 <= 300s end-to-end budget).
   const locallyDue: NativeChatLeaseRecord[] = [];
   const activeCandidates: NativeChatLeaseRecord[] = [];
   let expiredLeases = 0;
 
   for (const lease of Object.values(state.leases)) {
+    const { active: activeMints, hadExpired: hasAbandonedMint } =
+      partitionInFlightMints(lease.inFlightMints, nowMs, isStartup);
     const expiredLocally =
       !lease.revoking &&
       (nowMs >= Date.parse(lease.expiresAt) ||
         nowMs >= Date.parse(lease.sessionExpiresAt));
-    if (lease.revoking || expiredLocally) {
+    if (lease.revoking || expiredLocally || hasAbandonedMint) {
       if (expiredLocally) expiredLeases += 1;
-      const revokingLease = lease.revoking
-        ? lease
-        : Object.freeze({ ...lease, revoking: true });
-      if (!lease.revoking) mutated = true;
+      const revokingLease = buildLeaseRecord({
+        ...lease,
+        revoking: true,
+        pairingSweepPending:
+          lease.pairingSweepPending === true || hasAbandonedMint,
+        inFlightMints: activeMints,
+      });
+      if (
+        !lease.revoking ||
+        hasAbandonedMint ||
+        revokingLease.pairingSweepPending !== lease.pairingSweepPending
+      ) {
+        mutated = true;
+      }
       if (!(lease.leaseId in nextRevoked)) {
         nextRevoked[lease.leaseId] = iso(nowMs);
         mutated = true;
@@ -1442,7 +1972,8 @@ async function enforceUnlocked(
       ...Object.fromEntries(activeCandidates.map((l) => [l.leaseId, l])),
       ...Object.fromEntries(locallyDue.map((l) => [l.leaseId, l])),
     };
-    // Persist `revoking: true` + tombstones durably BEFORE calling `t3`.
+    // Persist `revoking: true`, `pairingSweepPending`, and tombstones durably
+    // BEFORE calling `t3`.
     if (mutated) {
       await writeNativeChatLeasesState(
         home,
@@ -1453,6 +1984,8 @@ async function enforceUnlocked(
           revocationSeq,
         }),
       );
+      clearAppliedDeferredMintActions(home, deferredAppliedCount);
+      deferredAppliedCount = 0;
       mutated = false;
     }
 
@@ -1465,19 +1998,27 @@ async function enforceUnlocked(
       });
     }
 
+    const phaseAContext = buildRevocationContext(
+      pendingLeases,
+      new Set(locallyDue.map((l) => l.leaseId)),
+      nowMs,
+      isStartup,
+    );
     const outcome = await executeLeaseRevocations(
       seams.tools,
       launcher,
       locallyDue,
+      { context: phaseAContext },
     );
     cachedSessions = outcome.sessions;
     revokedSessions += outcome.revokedSessions;
     revokedLeases += outcome.completedLeaseIds.size;
     for (const failed of outcome.failedLeases) {
-      failedMap[failed.lease.leaseId] = Object.freeze({
+      failedMap[failed.lease.leaseId] = buildLeaseRecord({
         ...failed.lease,
         pairingIds: failed.remainingPairingIds,
         revoking: true,
+        pairingSweepPending: failed.pairingSweepPending,
       });
     }
     // Commit Phase A revocations immediately before any helper HTTP round-trip.
@@ -1493,6 +2034,8 @@ async function enforceUnlocked(
         revocationSeq,
       }),
     );
+    clearAppliedDeferredMintActions(home, deferredAppliedCount);
+    deferredAppliedCount = 0;
     mutated = false;
   }
 
@@ -1689,6 +2232,8 @@ async function enforceUnlocked(
       revocationSeq,
     });
     await writeNativeChatLeasesState(home, pendingState);
+    clearAppliedDeferredMintActions(home, deferredAppliedCount);
+    deferredAppliedCount = 0;
     mutated = false;
 
     launcher ??= await resolveT3(seams.tools);
@@ -1702,19 +2247,27 @@ async function enforceUnlocked(
       });
     }
 
+    const phaseCContext = buildRevocationContext(
+      pendingState.leases,
+      new Set(helperToRevoke.map((l) => l.leaseId)),
+      finalNowMs,
+      isStartup,
+    );
     const outcome = await executeLeaseRevocations(
       seams.tools,
       launcher,
       helperToRevoke,
+      { context: phaseCContext },
     );
     cachedSessions = outcome.sessions;
     revokedSessions += outcome.revokedSessions;
     revokedLeases += outcome.completedLeaseIds.size;
     for (const failed of outcome.failedLeases) {
-      remaining[failed.lease.leaseId] = Object.freeze({
+      remaining[failed.lease.leaseId] = buildLeaseRecord({
         ...failed.lease,
         pairingIds: failed.remainingPairingIds,
         revoking: true,
+        pairingSweepPending: failed.pairingSweepPending,
       });
     }
     mutated = true;
@@ -1729,7 +2282,11 @@ async function enforceUnlocked(
     revokedLeases: finalRevoked,
     revocationSeq,
   });
-  if (mutated) await writeNativeChatLeasesState(home, finalState);
+  if (mutated) {
+    await writeNativeChatLeasesState(home, finalState);
+  }
+  clearAppliedDeferredMintActions(home, deferredAppliedCount);
+  deferredAppliedCount = 0;
 
   let legacySessions: readonly LegacyChatSession[] = Object.freeze([]);
   let revokedLegacySessions = 0;
@@ -1773,19 +2330,17 @@ async function enforceUnlocked(
   });
 }
 
-/** Run one enforcement pass over all native chat leases. On idle Environments
- * (state file absent or zero active leases) and without `auditLegacy` /
- * `revokeLegacy`, returns immediately with zero `t3` process spawns. */
-export async function enforceNativeChatLeases(
+async function enforceNativeChatLeasesWithMode(
   seams: NativeChatPairingSeams,
-  options?: EnforceNativeChatLeasesOptions,
+  options: EnforceNativeChatLeasesOptions | undefined,
+  isStartup: boolean,
 ): Promise<NativeChatEnforceReport> {
   const home = seams.tools.home;
   if (!home) return emptyEnforceReport("failed");
 
   const auditLegacy =
     options?.auditLegacy === true || options?.revokeLegacy === true;
-  if (!auditLegacy) {
+  if (!auditLegacy && !hasDeferredMintActions(home)) {
     const quick = await readNativeChatLeasesState(home, seams.uid);
     if (
       quick.kind === "missing" ||
@@ -1798,11 +2353,21 @@ export async function enforceNativeChatLeases(
 
   const locked = await withNativeChatLeasesLock(
     home,
-    () => enforceUnlocked(seams, options),
+    () => enforceUnlocked(seams, options, isStartup),
     seams.lockTimeoutMs,
   );
   if ("activeLeases" in locked) return locked;
   return emptyEnforceReport("busy");
+}
+
+/** Run one enforcement pass over all native chat leases. On idle Environments
+ * (state file absent or zero active leases) and without `auditLegacy` /
+ * `revokeLegacy`, returns immediately with zero `t3` process spawns. */
+export async function enforceNativeChatLeases(
+  seams: NativeChatPairingSeams,
+  options?: EnforceNativeChatLeasesOptions,
+): Promise<NativeChatEnforceReport> {
+  return enforceNativeChatLeasesWithMode(seams, options, false);
 }
 
 /** Typed startup refusal when offline-wake / startup native chat lease
@@ -1849,13 +2414,16 @@ export async function enforceNativeChatStartup(
   } catch (error) {
     throw new NativeChatStartupEnforceError("exception", null, error);
   }
-  if (quick.kind === "missing") return emptyEnforceReport("enforced");
+  if (quick.kind === "missing" && !hasDeferredMintActions(home))
+    return emptyEnforceReport("enforced");
 
   let report: NativeChatEnforceReport;
   try {
-    report = await enforceNativeChatLeases(seams, {
-      skipHelperRefresh: true,
-    });
+    report = await enforceNativeChatLeasesWithMode(
+      seams,
+      { skipHelperRefresh: true },
+      true,
+    );
   } catch (error) {
     throw new NativeChatStartupEnforceError("exception", null, error);
   }
@@ -1913,6 +2481,7 @@ export async function revokeNativeChatLeases(
           tombstones,
           1,
         );
+        if (closed.ok) clearAllDeferredMintActions(home);
         return {
           result: closed.ok ? ("revoked" as const) : ("failed" as const),
           revokedLeases: 0,
@@ -1920,18 +2489,29 @@ export async function revokeNativeChatLeases(
         };
       }
 
-      const state =
+      const rawState =
         recorded.kind === "recorded"
           ? recorded.state
           : emptyNativeChatLeasesState;
+      const deferred = applyDeferredMintActions(home, rawState);
+      const state = deferred.state;
       const kept: Record<string, NativeChatLeaseRecord> = {};
       const toRevoke: NativeChatLeaseRecord[] = [];
       for (const [id, lease] of Object.entries(state.leases)) {
         if (matchesSelector(lease, selector)) {
+          const { active: activeMints, hadExpired } = partitionInFlightMints(
+            lease.inFlightMints,
+            nowMs,
+            false,
+          );
           toRevoke.push(
-            lease.revoking
-              ? lease
-              : Object.freeze({ ...lease, revoking: true }),
+            buildLeaseRecord({
+              ...lease,
+              revoking: true,
+              pairingSweepPending:
+                lease.pairingSweepPending === true || hadExpired,
+              inFlightMints: activeMints,
+            }),
           );
         } else {
           kept[id] = lease;
@@ -1955,6 +2535,11 @@ export async function revokeNativeChatLeases(
           : [];
       const revokeAllSubjects = "all" in selector;
 
+      const preRevokeLeases: Record<string, NativeChatLeaseRecord> = {
+        ...kept,
+        ...Object.fromEntries(toRevoke.map((lease) => [lease.leaseId, lease])),
+      };
+
       // Always persist tombstones, `revocationSeq`, and `revoking: true` BEFORE
       // invoking `t3` and BEFORE releasing the lock so no stale in-flight or
       // future mint for a revoked lease can slip through.
@@ -1962,16 +2547,12 @@ export async function revokeNativeChatLeases(
         home,
         Object.freeze({
           version: 1,
-          leases: Object.freeze({
-            ...kept,
-            ...Object.fromEntries(
-              toRevoke.map((lease) => [lease.leaseId, lease]),
-            ),
-          }),
+          leases: Object.freeze(preRevokeLeases),
           revokedLeases: frozenRevoked,
           revocationSeq: nextRevocationSeq,
         }),
       );
+      clearAppliedDeferredMintActions(home, deferred.appliedCount);
 
       if (
         toRevoke.length === 0 &&
@@ -1993,20 +2574,29 @@ export async function revokeNativeChatLeases(
           revokedSessions: 0,
         };
 
+      const context = buildRevocationContext(
+        preRevokeLeases,
+        new Set(toRevoke.map((lease) => lease.leaseId)),
+        nowMs,
+      );
       const outcome = await executeLeaseRevocations(
         seams.tools,
         launcher,
         toRevoke,
-        extraSubjects,
-        revokeAllSubjects,
+        {
+          extraSubjects,
+          revokeAllNativeLeaseSubjects: revokeAllSubjects,
+          context,
+        },
       );
 
       const remaining: Record<string, NativeChatLeaseRecord> = { ...kept };
       for (const failed of outcome.failedLeases) {
-        remaining[failed.lease.leaseId] = Object.freeze({
+        remaining[failed.lease.leaseId] = buildLeaseRecord({
           ...failed.lease,
           pairingIds: failed.remainingPairingIds,
           revoking: true,
+          pairingSweepPending: failed.pairingSweepPending,
         });
       }
       await writeNativeChatLeasesState(
@@ -2137,25 +2727,33 @@ export async function mintNativeChatPairing(
     };
   }
 
-  // Step 1 (short lock): check tombstones, persist lease record BEFORE
-  // invoking `t3`, so a crash or timeout mid-mint leaves a durable record for
-  // local expiry cleanup and revoked leases can never be recreated.
+  // Step 1 (short lock): check tombstones, persist lease record + in-flight
+  // mint marker BEFORE invoking `t3`, so a crash or timeout mid-mint leaves a
+  // durable record for local expiry cleanup, concurrent malformed-output
+  // cleanup on another lease never sweeps this mint, and revoked leases can
+  // never be recreated. On a same-lease remint, never advance stored
+  // `expiresAt` past `previous.expiresAt` before existing live T3 sessions are
+  // extended via `t3 lazurio lease-extend`.
+  const mintId = `mint_${randomUUID().replaceAll("-", "")}`;
   const preMint = await withNativeChatLeasesLock(
     home,
     async () => {
       const recorded = await readNativeChatLeasesState(home, seams.uid);
       if (recorded.kind === "damaged") {
         await closeDamagedState(seams.tools, launcher);
+        clearAllDeferredMintActions(home);
         return {
           kind: "refused" as const,
           status: 503,
           reason: "lease-state-damaged" as const,
         };
       }
-      const state =
+      const rawState =
         recorded.kind === "recorded"
           ? recorded.state
           : emptyNativeChatLeasesState;
+      const deferred = applyDeferredMintActions(home, rawState);
+      const state = deferred.state;
       const preMintNowMs = Math.max(nowMs, seams.now());
       const prunedRevoked = pruneRevokedLeases(
         state.revokedLeases,
@@ -2164,6 +2762,18 @@ export async function mintNativeChatPairing(
       const revocationSeq = state.revocationSeq ?? 0;
       const previous = state.leases[lease.leaseId];
       if (lease.leaseId in prunedRevoked || previous?.revoking) {
+        if (deferred.mutated) {
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: state.leases,
+              revokedLeases: prunedRevoked,
+              revocationSeq,
+            }),
+          );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
+        }
         return {
           kind: "refused" as const,
           status: 403,
@@ -2222,17 +2832,29 @@ export async function mintNativeChatPairing(
         };
       }
       const issuedAt = iso(preMintNowMs);
-      const nextRecord: NativeChatLeaseRecord = Object.freeze({
+      // On same-lease remint, keep stored `expiresAt` <= `previous.expiresAt`
+      // until `t3 lazurio lease-extend` confirms existing live sessions moved
+      // forward too (still allow shortening if helper/wall moved earlier).
+      const storedLeaseExpiresMs =
+        previous !== undefined
+          ? Math.min(Date.parse(previous.expiresAt), effectiveLeaseExpiresMs)
+          : effectiveLeaseExpiresMs;
+      const nextInFlightMints: Record<string, string> = {
+        ...(previous?.inFlightMints ?? {}),
+        [mintId]: iso(preMintNowMs + nativeChatInFlightMintTtlMs),
+      };
+      const nextRecord = buildLeaseRecord({
         leaseId: lease.leaseId,
         subject: lease.subject,
         organization: previous?.organization ?? lease.organization,
         grant: lease.grant,
         username: lease.username ?? previous?.username ?? null,
         issuedAt: previous?.issuedAt ?? issuedAt,
-        expiresAt: iso(effectiveLeaseExpiresMs),
+        expiresAt: iso(storedLeaseExpiresMs),
         sessionExpiresAt: iso(effectiveSessionExpiresMs),
         pairingIds: previous?.pairingIds ?? Object.freeze([]),
         revoking: false,
+        inFlightMints: nextInFlightMints,
       });
       await writeNativeChatLeasesState(
         home,
@@ -2246,6 +2868,7 @@ export async function mintNativeChatPairing(
           revocationSeq,
         }),
       );
+      clearAppliedDeferredMintActions(home, deferred.appliedCount);
       return {
         kind: "ok" as const,
         issuedAt,
@@ -2261,6 +2884,7 @@ export async function mintNativeChatPairing(
   }
   if (preMint.kind === "refused") return preMint;
   const { pairingTtlSeconds, effectiveLeaseExpiresMs } = preMint;
+  const targetSessionExpiresAt = iso(effectiveLeaseExpiresMs);
 
   // Step 2 (unlocked): mint one-time pairing token explicitly bound to leaseId
   // and the exact target-side absolute session deadline (`<= 240s`, `<= 8h`
@@ -2278,7 +2902,7 @@ export async function mintNativeChatPairing(
       "--lease-id",
       lease.leaseId,
       "--session-expires-at",
-      preMint.record.expiresAt,
+      targetSessionExpiresAt,
       "--label",
       nativeChatPairingLabel(lease.username),
       "--json",
@@ -2293,23 +2917,30 @@ export async function mintNativeChatPairing(
   if (parsed === null) {
     // Fail closed: if `t3 lazurio pairing` timed out or exited 0 with
     // missing/invalid `id` or malformed JSON, a pairing may still exist
-    // unindexed in T3. Clean up any unindexed native pairings and matching
-    // lease sessions immediately, and never return an unindexed credential.
+    // unindexed in T3. Clean up any lease-scoped unindexed pairings and
+    // matching lease sessions immediately, and never return an unindexed
+    // credential. On non-zero exit, still clear our in-flight marker so other
+    // leases are not blocked by it.
     if (minted === "timeout" || minted.exitCode === 0) {
       await cleanupUnindexedMint(
         home,
         seams,
         launcher,
         lease.leaseId,
+        mintId,
         preMint.record,
       );
+    } else {
+      await clearInFlightMint(home, seams, lease.leaseId, mintId);
     }
     return { kind: "refused", status: 503, reason: "t3-pairing-failed" };
   }
 
-  // Step 3 (short lock): attach the required revocable `pairingId`, or
-  // immediately revoke if this lease was revoked concurrently or if subprocess
-  // execution delayed past `effectiveLeaseExpiresMs`.
+  // Step 3 (short lock): attach the required revocable `pairingId`, clear
+  // `mintId`, extend existing live T3 sessions on same-lease remint before
+  // advancing stored `expiresAt`, or immediately revoke if this lease was
+  // revoked concurrently or if subprocess execution delayed past
+  // `effectiveLeaseExpiresMs`.
   const postMint = await withNativeChatLeasesLock(
     home,
     async () => {
@@ -2317,16 +2948,19 @@ export async function mintNativeChatPairing(
       if (recorded.kind === "damaged") {
         await revokePairing(seams.tools, launcher, parsed.id);
         await closeDamagedState(seams.tools, launcher);
+        clearAllDeferredMintActions(home);
         return {
           kind: "refused" as const,
           status: 503,
           reason: "lease-state-damaged" as const,
         };
       }
-      const state =
+      const rawState =
         recorded.kind === "recorded"
           ? recorded.state
           : emptyNativeChatLeasesState;
+      const deferred = applyDeferredMintActions(home, rawState);
+      const state = deferred.state;
       const postMintNowMs = Math.max(nowMs, seams.now());
       const prunedRevoked = pruneRevokedLeases(
         state.revokedLeases,
@@ -2339,16 +2973,26 @@ export async function mintNativeChatPairing(
         current === undefined ||
         current.revoking
       ) {
-        const cleanupLease: NativeChatLeaseRecord = Object.freeze({
-          ...(current ?? preMint.record),
+        const base = current ?? preMint.record;
+        const cleanupLease = buildLeaseRecord({
+          ...base,
           pairingIds: Object.freeze([
             ...new Set([...(current?.pairingIds ?? []), parsed.id]),
           ]),
           revoking: true,
+          inFlightMints: removeInFlightMint(base.inFlightMints, mintId),
         });
-        const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
-          cleanupLease,
-        ]);
+        const context = buildRevocationContext(
+          state.leases,
+          new Set([lease.leaseId]),
+          postMintNowMs,
+        );
+        const cleanup = await executeLeaseRevocations(
+          seams.tools,
+          launcher,
+          [cleanupLease],
+          { context },
+        );
         const nextRevoked = pruneRevokedLeases(
           {
             ...prunedRevoked,
@@ -2364,26 +3008,37 @@ export async function mintNativeChatPairing(
               version: 1,
               leases: Object.freeze({
                 ...state.leases,
-                [lease.leaseId]: Object.freeze({
+                [lease.leaseId]: buildLeaseRecord({
                   ...failed.lease,
                   pairingIds: failed.remainingPairingIds,
                   revoking: true,
+                  pairingSweepPending: failed.pairingSweepPending,
                 }),
               }),
               revokedLeases: nextRevoked,
               revocationSeq,
             }),
           );
-        } else if (!(lease.leaseId in prunedRevoked)) {
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
+        } else if (
+          !(lease.leaseId in prunedRevoked) ||
+          current !== undefined ||
+          deferred.mutated
+        ) {
+          const nextLeases: Record<string, NativeChatLeaseRecord> = {
+            ...state.leases,
+          };
+          delete nextLeases[lease.leaseId];
           await writeNativeChatLeasesState(
             home,
             Object.freeze({
               version: 1,
-              leases: state.leases,
+              leases: Object.freeze(nextLeases),
               revokedLeases: nextRevoked,
               revocationSeq,
             }),
           );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
         }
         return {
           kind: "refused" as const,
@@ -2392,17 +3047,27 @@ export async function mintNativeChatPairing(
         };
       }
       if (postMintNowMs >= effectiveLeaseExpiresMs) {
+        const nextInFlight = removeInFlightMint(current.inFlightMints, mintId);
         if (postMintNowMs >= Date.parse(current.expiresAt)) {
-          const cleanupLease: NativeChatLeaseRecord = Object.freeze({
+          const cleanupLease = buildLeaseRecord({
             ...current,
             pairingIds: Object.freeze([
               ...new Set([...current.pairingIds, parsed.id]),
             ]),
             revoking: true,
+            inFlightMints: nextInFlight,
           });
-          const cleanup = await executeLeaseRevocations(seams.tools, launcher, [
-            cleanupLease,
-          ]);
+          const context = buildRevocationContext(
+            state.leases,
+            new Set([lease.leaseId]),
+            postMintNowMs,
+          );
+          const cleanup = await executeLeaseRevocations(
+            seams.tools,
+            launcher,
+            [cleanupLease],
+            { context },
+          );
           const nextRevoked = pruneRevokedLeases(
             {
               ...prunedRevoked,
@@ -2416,10 +3081,11 @@ export async function mintNativeChatPairing(
           };
           if (cleanup.failedLeases.length > 0) {
             const failed = cleanup.failedLeases[0] as LeaseRevocationPlan;
-            nextLeases[lease.leaseId] = Object.freeze({
+            nextLeases[lease.leaseId] = buildLeaseRecord({
               ...failed.lease,
               pairingIds: failed.remainingPairingIds,
               revoking: true,
+              pairingSweepPending: failed.pairingSweepPending,
             });
           } else {
             delete nextLeases[lease.leaseId];
@@ -2433,28 +3099,30 @@ export async function mintNativeChatPairing(
               revocationSeq,
             }),
           );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
         } else {
           const revoked = await revokePairing(seams.tools, launcher, parsed.id);
-          if (!revoked && !current.pairingIds.includes(parsed.id)) {
-            await writeNativeChatLeasesState(
-              home,
-              Object.freeze({
-                version: 1,
-                leases: Object.freeze({
-                  ...state.leases,
-                  [lease.leaseId]: Object.freeze({
-                    ...current,
-                    pairingIds: Object.freeze([
-                      ...current.pairingIds,
-                      parsed.id,
-                    ]),
-                  }),
+          const updatedPairingIds =
+            !revoked && !current.pairingIds.includes(parsed.id)
+              ? Object.freeze([...current.pairingIds, parsed.id])
+              : current.pairingIds;
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: Object.freeze({
+                ...state.leases,
+                [lease.leaseId]: buildLeaseRecord({
+                  ...current,
+                  pairingIds: updatedPairingIds,
+                  inFlightMints: nextInFlight,
                 }),
-                revokedLeases: prunedRevoked,
-                revocationSeq,
               }),
-            );
-          }
+              revokedLeases: prunedRevoked,
+              revocationSeq,
+            }),
+          );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
         }
         return {
           kind: "refused" as const,
@@ -2462,38 +3130,76 @@ export async function mintNativeChatPairing(
           reason: "lease-expired" as const,
         };
       }
+      const nextInFlight = removeInFlightMint(current.inFlightMints, mintId);
       const nextPairingIds = !current.pairingIds.includes(parsed.id)
         ? Object.freeze([...current.pairingIds, parsed.id])
         : current.pairingIds;
-      if (nextPairingIds !== current.pairingIds) {
-        await writeNativeChatLeasesState(
-          home,
-          Object.freeze({
-            version: 1,
-            leases: Object.freeze({
-              ...state.leases,
-              [lease.leaseId]: Object.freeze({
-                ...current,
-                pairingIds: nextPairingIds,
-              }),
-            }),
-            revokedLeases: prunedRevoked,
-            revocationSeq,
-          }),
+      const currentExpiresMs = Date.parse(current.expiresAt);
+      const currentSessionExpiresMs = Date.parse(current.sessionExpiresAt);
+      const desiredExtendExpiresMs = Math.min(
+        effectiveLeaseExpiresMs,
+        currentSessionExpiresMs,
+      );
+      let nextExpiresAt = current.expiresAt;
+      if (desiredExtendExpiresMs > currentExpiresMs) {
+        const extended = await extendLeaseInT3(
+          seams.tools,
+          launcher,
+          lease.leaseId,
+          iso(desiredExtendExpiresMs),
+          nativeChatCliRevokeTimeoutMs,
         );
+        if (extended) {
+          nextExpiresAt = iso(desiredExtendExpiresMs);
+        }
       }
-      return { kind: "ok" as const };
+      const updatedRecord = buildLeaseRecord({
+        ...current,
+        expiresAt: nextExpiresAt,
+        pairingIds: nextPairingIds,
+        inFlightMints: nextInFlight,
+      });
+      await writeNativeChatLeasesState(
+        home,
+        Object.freeze({
+          version: 1,
+          leases: Object.freeze({
+            ...state.leases,
+            [lease.leaseId]: updatedRecord,
+          }),
+          revokedLeases: prunedRevoked,
+          revocationSeq,
+        }),
+      );
+      clearAppliedDeferredMintActions(home, deferred.appliedCount);
+      return { kind: "ok" as const, record: updatedRecord };
     },
     seams.lockTimeoutMs,
   );
   if ("result" in postMint) {
-    await revokePairing(seams.tools, launcher, parsed.id).catch(
-      () => undefined,
+    const revoked = await revokePairing(seams.tools, launcher, parsed.id).catch(
+      () => false,
     );
+    if (revoked) {
+      enqueueDeferredMintAction(home, {
+        kind: "clear-in-flight",
+        leaseId: lease.leaseId,
+        mintId,
+      });
+    } else {
+      enqueueDeferredMintAction(home, {
+        kind: "revoke-pairing",
+        leaseId: lease.leaseId,
+        mintId,
+        pairingId: parsed.id,
+        fallbackRecord: preMint.record,
+      });
+    }
     return { kind: "refused", status: 503, reason: "lease-state-busy" };
   }
   if (postMint.kind === "refused") return postMint;
 
+  const finalRecord = postMint.record;
   const clampedPairingExpiresAt = iso(
     Math.min(Date.parse(parsed.expiresAt), effectiveLeaseExpiresMs),
   );
@@ -2501,12 +3207,12 @@ export async function mintNativeChatPairing(
     event: "lazurio.native_chat_pairing.issued",
     leaseId: lease.leaseId,
     subject: lease.subject,
-    organization: preMint.record.organization,
+    organization: finalRecord.organization,
     grant: lease.grant,
     pairingId: parsed.id,
     issuedAt: preMint.issuedAt,
-    expiresAt: preMint.record.expiresAt,
-    sessionExpiresAt: preMint.record.sessionExpiresAt,
+    expiresAt: finalRecord.expiresAt,
+    sessionExpiresAt: finalRecord.sessionExpiresAt,
     pairingTtlSeconds,
   });
   if (seams.onIssued) seams.onIssued(issuanceEvent);
@@ -2516,8 +3222,8 @@ export async function mintNativeChatPairing(
     kind: "issued",
     credential: parsed.credential,
     expiresAt: clampedPairingExpiresAt,
-    leaseExpiresAt: preMint.record.expiresAt,
-    sessionExpiresAt: preMint.record.sessionExpiresAt,
+    leaseExpiresAt: finalRecord.expiresAt,
+    sessionExpiresAt: finalRecord.sessionExpiresAt,
   };
 }
 
