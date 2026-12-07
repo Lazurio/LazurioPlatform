@@ -27,10 +27,10 @@ has leaked, tell us where it is, not its value.
 
 ## Who answers
 
-Reports go to Lazurio's product owner. A deputy receives every report as well,
-so that one is not missed while either of them is away. One of them answers in
-the private report, confirms the problem with you and agrees the fix and its
-public disclosure with you.
+Reports go to Lazurio's product owner. As soon as a report arrives, a deputy
+is added to that report as well, so that it is not missed while either of them
+is away. One of them answers in the private report, confirms the problem with
+you and agrees the fix and its public disclosure with you.
 
 ## Forks of other projects
 
