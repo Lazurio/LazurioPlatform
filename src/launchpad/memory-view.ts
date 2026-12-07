@@ -106,6 +106,86 @@ export function parseMemoryMap(value: unknown): MemoryMapModel {
   return { state: "ready", nodes, links, truncated: input.truncated === true };
 }
 
+/** What a shown map does with a new reading of the brain: a reading with
+ * the same memories and links keeps the map as it stands (it does not stir),
+ * and a quiet reading the brain did not answer keeps the last map rather
+ * than replacing it with the fault; a reading the person asked for (first
+ * open, Refresh, Retry) always shows what it found. */
+export function memoryAfterRead(
+  current: MemoryMapModel | null,
+  next: MemoryMapModel,
+  quiet: boolean,
+): "keep" | "replace" {
+  if (current?.state !== "ready") return "replace";
+  // An empty brain is an answer; only a fault is kept away quietly.
+  if (next.state !== "ready")
+    return quiet && next.state !== "empty" ? "keep" : "replace";
+  const same =
+    current.truncated === next.truncated &&
+    current.nodes.length === next.nodes.length &&
+    current.links.length === next.links.length &&
+    current.nodes.every((node, index) => {
+      const other = next.nodes[index];
+      return (
+        other !== undefined &&
+        node.id === other.id &&
+        node.title === other.title &&
+        node.type === other.type &&
+        node.born === other.born
+      );
+    }) &&
+    current.links.every((link, index) => {
+      const other = next.links[index];
+      return (
+        other !== undefined &&
+        link.source === other.source &&
+        link.target === other.target
+      );
+    });
+  return same ? "keep" : "replace";
+}
+
+/** One reading of the map at a time. A quiet reading asked for while
+ * another runs is left out: the running one serves. A reading the person
+ * asked for is never left out: unless a loud reading at least as fresh is
+ * already running, it runs right after the running one, also when that one
+ * failed, so Refresh always reads and always shows what it found. Loud
+ * requests that wait together run once, fresh if any of them was. */
+export function memoryReading(
+  read: (fresh: boolean, quiet: boolean) => Promise<void>,
+): (fresh: boolean, quiet: boolean) => Promise<void> {
+  let running: { fresh: boolean; quiet: boolean; done: Promise<void> } | null =
+    null;
+  let waiting: { fresh: boolean; done: Promise<void> } | null = null;
+  const start = (fresh: boolean, quiet: boolean): Promise<void> => {
+    const done = read(fresh, quiet)
+      .catch(() => {})
+      .finally(() => {
+        running = null;
+      });
+    running = { fresh, quiet, done };
+    return done;
+  };
+  return (fresh, quiet) => {
+    if (running === null) return start(fresh, quiet);
+    if (quiet || (!running.quiet && (running.fresh || !fresh)))
+      return running.done;
+    if (waiting !== null) {
+      waiting.fresh ||= fresh;
+      return waiting.done;
+    }
+    const next: { fresh: boolean; done: Promise<void> } = {
+      fresh,
+      done: running.done.then(() => {
+        waiting = null;
+        return start(next.fresh, false);
+      }),
+    };
+    waiting = next;
+    return next.done;
+  };
+}
+
 /** `GET /api/memory/page`. */
 export function parseMemoryPage(value: unknown): MemoryPageModel {
   const input =

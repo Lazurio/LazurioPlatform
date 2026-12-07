@@ -24,8 +24,10 @@ import {
   type MemoryPageModel,
   markdownBlocks,
   markdownRuns,
+  memoryAfterRead,
   memoryCount,
   memoryDate,
+  memoryReading,
   memoryRetries,
   memoryStateLine,
   memoryTruncatedLine,
@@ -91,7 +93,6 @@ export function createMemoryPanel(
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
   let loaded = false;
-  let reading = false;
   let model: MemoryMapModel | null = null;
   let nodes: LayoutNode[] = [];
   let links: LayoutLink[] = [];
@@ -122,11 +123,21 @@ export function createMemoryPanel(
 
   // ---- reading -----------------------------------------------------------
 
-  async function refresh(fresh = false) {
-    if (reading) return;
-    reading = true;
+  /** Reads the brain again. `quiet` is a reading nobody asked for (the map
+   * shown again, the tab back, the minute while it shows): it never shows
+   * the busy state, a fault or an unchanged map (memoryAfterRead). One
+   * reading runs at a time; Refresh during a quiet one is never dropped
+   * (memoryReading) and shows it is busy at once. */
+  const reads = memoryReading(read);
+  function refresh(fresh = false, quiet = false): Promise<void> {
+    if (!quiet) refreshButton?.setAttribute("aria-busy", "true");
+    return reads(fresh, quiet);
+  }
+
+  async function read(fresh: boolean, quiet: boolean) {
     if (!loaded) drawState(null);
-    refreshButton?.setAttribute("aria-busy", "true");
+    // A loud reading that waited behind another is still busy when it runs.
+    if (!quiet) refreshButton?.setAttribute("aria-busy", "true");
     let next: MemoryMapModel;
     try {
       const { value } = await input.get(
@@ -136,9 +147,10 @@ export function createMemoryPanel(
     } catch {
       next = { state: "failed" };
     }
-    reading = false;
+    const first = !loaded;
     loaded = true;
-    refreshButton?.removeAttribute("aria-busy");
+    if (!quiet) refreshButton?.removeAttribute("aria-busy");
+    if (!first && memoryAfterRead(model, next, quiet) === "keep") return;
     model = next;
     if (next.state === "ready") setGraph(next);
     else {
@@ -1580,11 +1592,43 @@ export function createMemoryPanel(
     localButton.classList.toggle("is-on", on);
   }
 
+  // ---- staying current ---------------------------------------------------
+  // What an agent saves appears without a reload (Machines#1839): the map
+  // reads the brain again when it shows again, when its tab comes back and
+  // once a minute while it shows; never while hidden. The server keeps one
+  // reading for 15 s, so a new memory shows within about 75 s.
+  const watchMs = 60_000;
+  let watching: ReturnType<typeof setInterval> | undefined;
+  const visible = () => input.shown() && document.visibilityState !== "hidden";
+  // Started on every show and checked on every tick: the first show of the
+  // page comes before the page counts as shown, so it must not stop here.
+  function watch() {
+    watching ??= setInterval(() => {
+      if (!input.shown()) {
+        clearInterval(watching);
+        watching = undefined;
+      } else if (visible()) void refresh(false, true);
+    }, watchMs);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (loaded && visible()) void refresh(false, true);
+  });
+
   return Object.freeze({
     get loaded() {
       return loaded;
     },
     refresh,
+    /** The map is shown (again): read it the first time, otherwise draw
+     * what it has at once and read it again quietly. */
+    show() {
+      if (!loaded) void refresh();
+      else {
+        render();
+        void refresh(false, true);
+      }
+      watch();
+    },
     /** The page shows again (a route or a language change). */
     render() {
       if (input.shown() && model !== null) render();
