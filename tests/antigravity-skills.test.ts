@@ -14,6 +14,7 @@ import {
   AntigravitySkillsRefused,
   antigravitySkillRoot,
   antigravitySkillsBehind,
+  antigravitySkillsStatePath,
   projectAntigravitySkills,
   writeAntigravitySkillsLocked,
 } from "../src/folder/antigravity-skills";
@@ -27,6 +28,7 @@ import { presetProfile } from "../src/folder/presets";
 import { readFolderState } from "../src/folder/read-state";
 import { neededRefresh } from "../src/folder/refresh-needed";
 import { instructionTemplateRevision } from "../src/folder/render";
+import { renderSkills } from "../src/folder/skills";
 import { updateProfile } from "../src/folder/update-profile";
 import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
@@ -320,6 +322,71 @@ posixTest(
       });
       // Modified file stays byte-identical; untouched skills are not half-overwritten either.
       expect(await readFile(ownSkillFile, "utf8")).toBe(modifiedContent);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+posixTest(
+  "pre-existing unowned skill with identical bytes is never adopted and is preserved on subsequent refreshes",
+  async () => {
+    const { parent, home, folder } = await tempHome(
+      "antigravity-skills-unowned-same-bytes-",
+    );
+    const preset = "hosted-organization-personal";
+    const machine = organizationWithEntry();
+    const profile = presetProfile(preset, executionOs(process.platform), {
+      locale: "en",
+    });
+    const identicalSkillDir = join(home, antigravitySkillRoot, "new-module");
+    const identicalSkillFile = join(identicalSkillDir, "SKILL.md");
+    const renderedEnglish = renderSkills({
+      preset,
+      machine,
+      profile,
+    })[".agents/skills/new-module/SKILL.md"];
+    try {
+      await mkdir(join(folder, "organizations"), {
+        recursive: true,
+        mode: 0o700,
+      });
+      await mkdir(identicalSkillDir, { recursive: true, mode: 0o700 });
+      await writeFile(identicalSkillFile, renderedEnglish);
+
+      const initialized = await initializeHandoverFolder(folder, {
+        preset,
+        machine,
+        profile,
+      });
+      expect(initialized).toEqual({
+        kind: "initialized",
+        revision: 1,
+        preset: { name: preset, version: 1, selection: "derived" },
+      });
+
+      // Ownership record must NOT adopt the pre-existing file even though its bytes matched.
+      const state = JSON.parse(
+        await readFile(antigravitySkillsStatePath(home), "utf8"),
+      ) as { version: number; skills: Record<string, string> };
+      expect(state.version).toBe(1);
+      expect(state.skills["new-module"]).toBeUndefined();
+      expect(state.skills["henry-review"]).toBeDefined();
+
+      // Subsequent profile change renders different bytes: the pre-existing file is still unowned and preserved.
+      const updated = await updateProfile(folder, 1, {
+        profile: { ...profile, locale: "cs" },
+      });
+      expect(updated.kind).toBe("updated");
+      if (updated.kind !== "updated")
+        throw new Error("Expected updated result");
+      expect(updated.antigravitySkills).toEqual({
+        state: "failed",
+        reason: "antigravity-skills-conflict",
+        error:
+          "Unowned or modified Antigravity skill file: .gemini/config/skills/new-module/SKILL.md",
+      });
+      expect(await readFile(identicalSkillFile, "utf8")).toBe(renderedEnglish);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

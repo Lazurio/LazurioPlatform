@@ -293,7 +293,7 @@ async function writeOwnershipRecord(
   home: string,
   homeDev: number,
   uid: number,
-  digests: Readonly<Record<SkillName, string>>,
+  digests: Readonly<Partial<Record<SkillName, string>>>,
   assertHeld: () => Promise<void>,
 ): Promise<void> {
   const directory = await ensureOwnedDirectories(
@@ -400,7 +400,6 @@ export async function projectAntigravitySkills(
   const nextDigests: Partial<Record<SkillName, string>> = {};
   for (const name of skillNames) {
     const expectedDigest = sha256(skills[name]);
-    nextDigests[name] = expectedDigest;
     const observed = await inspectAntigravitySkill(
       home,
       homeStat.dev,
@@ -414,11 +413,20 @@ export async function projectAntigravitySkills(
       );
     if (observed.kind === "absent") {
       toWrite.push(name);
+      nextDigests[name] = expectedDigest;
       continue;
     }
-    if (observed.digest === expectedDigest) continue;
-    if (recorded[name] === observed.digest) {
+    const owned = recorded[name] === observed.digest;
+    if (observed.digest === expectedDigest) {
+      // Never adopt a pre-existing unowned file merely because its bytes match
+      // today: keep its ownership unrecorded so later template/profile changes
+      // still preserve the person's file instead of overwriting it.
+      if (owned) nextDigests[name] = expectedDigest;
+      continue;
+    }
+    if (owned) {
       toWrite.push(name);
+      nextDigests[name] = expectedDigest;
       continue;
     }
     conflicts.push(name);
@@ -448,7 +456,7 @@ export async function projectAntigravitySkills(
       home,
       homeStat.dev,
       uid,
-      nextDigests as Readonly<Record<SkillName, string>>,
+      nextDigests,
       assertHeld,
     );
   return Object.freeze(written);
