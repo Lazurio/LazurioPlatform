@@ -1994,7 +1994,7 @@ test("the personal Folder shows a work Environment's browser by its link and nev
     expect(personal).toContain(heading);
     expect(personal).toContain(never);
     expect(personal).toContain("lazurio browser window --session");
-    expect(personal).toContain("0.0.45-lazurio.6");
+    expect(personal).toContain("`preview_open`");
     expect(work).not.toContain(heading);
   }
 });

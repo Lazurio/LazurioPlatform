@@ -1637,7 +1637,7 @@ const app = await startLaunchpad(
                 command[1] === "--version" &&
                   !command[0]?.endsWith("/composio") &&
                   !(ghFake !== null && command[0]?.endsWith("/gh"))
-                ? { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" }
+                ? { exitCode: 0, stdout: "t3 v0.1.2-lazurio.3\n", stderr: "" }
                 : command[1] === "auth" && command[2] === "pairing"
                   ? {
                       exitCode: 0,

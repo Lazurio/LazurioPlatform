@@ -918,10 +918,9 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   Environment's Chat takes it. `GET /api/chat/prompt-handoff` answers
   `{"kind": "chat-prompt-handoff", "accepted": true|false}`: the server asks the T3 Code
   installed here, through the same `t3` launcher the pairing runs (`t3 --version`), and
-  says yes only for a Lazurio fork release not older than the first one with the
-  hand-off on its channel (`chatPromptsSince` in `chat.ts`: stable
-  `0.0.45-lazurio.2`, released on 2026-10-04 with the overlay of Lazurio/t3code#36,
-  preview `0.0.45-preview.20261004.1`). A vanilla upstream
+  says yes for a Lazurio fork release, stable or preview (`chatTakesPromptsAt` in
+  `chat.ts`): every fork release an Environment runs carries the hand-off, which came
+  with the overlay of Lazurio/t3code#36. A vanilla upstream
   build, another shape, a missing launcher, a failure or a workstation (no Chat origin,
   nothing run) is no. The answer is kept five minutes. The page reads it once with the
   entry. Yes: the click opens Chat with the link and copies nothing. No: the click writes
@@ -935,7 +934,7 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   fetch or a wrong answer insert nothing.
 - **Tests.** `tests/launchpad-prompts.test.ts`: the prompt registry and its audience,
   the Organization a login names (case-insensitive, exactly one), the document, the
-  version rule and the cached `t3 --version` check (every failure no), the link's shape,
+  fork-release rule and the cached `t3 --version` check (every failure no), the link's shape,
   and HTTP: hosted behind the admission (401 without the session), the Organization Owner's document
   with `no-store`, GitHub asked for the bound login, 405 for POST, the same 404 for
   another id, Organization, query or someone who is no Organization Owner, an Organization Member's request and the Organization Owner's
@@ -2074,12 +2073,10 @@ way it enters:
 The Launchpad's click used to mint a pairing on the way, `POST /api/chat/pair`, and
 follow `<t3codeOrigin>/pair#token=…`: a round trip to the Launchpad and T3 Code's own
 pairing page before the app, so the switch took long and the page flashed three times
-(the Organization Admin's report). A T3 Code from `v0.1.0-lazurio.3` on pairs
-itself, so the click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
+(the Organization Admin's report). T3 Code pairs itself (Lazurio/t3code#84), so the
+click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
 `GET /.lazurio/chat/pairing`, a paired one (a session lasts 365 days) opens at once. The
-route `POST /api/chat/pair` is gone. A T3 Code older than `0.1.0-lazurio.3` would show
-its own pairing page instead, so this Platform must not reach an Environment below that
-floor.
+route `POST /api/chat/pair` is gone.
 
 **What the resident did, and what is left.** The resident's button is hidden until
 `GET /api/chat` says Chat is configured (only behind a gateway); a click posts
@@ -2104,11 +2101,9 @@ T3 Code without the command included, selects `t3 auth pairing create`. Both tak
 `--base-dir ~/.t3 --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
 the admission names no Lazurio username. The standard call
 adds `--json`; `t3 lazurio pairing` always prints the same JSON and takes no `--json`,
-which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). Before the
-standard call the launcher is asked `t3 --version`: from T3 Code v0.1.0 on, which takes
-`--scope`, the call adds one `--scope` for each of `standardPairingScopes`, which replaces
-T3's default set; an older T3 Code refuses the flag and pairs as before; with no version
-to read nobody is paired (`t3-pairing-failed`). The
+which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). The
+standard call adds one `--scope` for each of `standardPairingScopes`, which replaces
+T3's default set; a T3 Code that refuses the flag pairs nobody (`t3-pairing-failed`). The
 username counts only by its own rule, so the label stays short plain text. The answer
 (`id`, `credential`, `label`, `scopes`, `expiresAt`) is read for `credential` and
 `expiresAt`, and nothing else of it is passed on. One function mints, for the

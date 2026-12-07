@@ -115,17 +115,6 @@ export const standardPairingScopes = Object.freeze([
   "relay:read",
 ] as const);
 
-/** Whether the T3 Code of `t3 --version` takes `--scope` on `t3 auth pairing
- * create`: upstream v0.1.0 and later. An older one refuses the flag and has
- * no scopes to narrow, so its pairing stays as it was. Null when there is no
- * version to read: the caller then pairs nobody. */
-export function takesPairingScopes(version: string | null): boolean | null {
-  const parts = version && /^(\d+)\.(\d+)\.(\d+)/.exec(version);
-  if (!parts) return null;
-  const [major, minor] = [Number(parts[1]), Number(parts[2])];
-  return major > 0 || minor >= 1;
-}
-
 /** One browser's pairing, minted on this Machine: the answer of
  * `GET /.lazurio/chat/pairing` exactly. */
 export type ChatPairing = Readonly<{
@@ -183,10 +172,9 @@ export function isOwnScriptFetch(headers: Headers): boolean {
  * capabilities`, read as the provider refresh reads it), that is `t3 lazurio
  * pairing`, Team Environments included; on a public Environment, and with a
  * T3 Code that does not say so, it is the standard `t3 auth pairing create`,
- * and a public Environment does not even ask. The standard one first reads
- * `t3 --version`: from T3 Code v0.1.0 on it grants `standardPairingScopes`
- * only, an older T3 Code its own default, and with no version to read
- * nobody is paired. Both print the same JSON: the standard one with
+ * and a public Environment does not even ask. The standard one grants
+ * `standardPairingScopes` only (a T3 Code that refuses `--scope` pairs
+ * nobody). Both print the same JSON: the standard one with
  * `--json`, the operator one always, and it takes no `--json`
  * (Lazurio/t3code#84; T3's CLI refuses a flag it does not know). Any failure
  * is `t3-pairing-failed`: the output can hold the credential and is never
@@ -214,18 +202,6 @@ export async function mintChatPairing(
     const operator =
       !isPublicEnvironment(entry) &&
       (await t3Offers(launcher, env, environment.run, "operatorPairing"));
-    let scopes: readonly string[] = [];
-    if (!operator) {
-      const version = await environment.run(
-        [launcher, "--version"],
-        chatPairing.timeoutMs,
-        env,
-      );
-      if (version === "timeout" || version.exitCode !== 0) return failed;
-      const takesScopes = takesPairingScopes(t3Version(version.stdout));
-      if (takesScopes === null) return failed;
-      if (takesScopes) scopes = standardPairingScopes;
-    }
     const result = await environment.run(
       [
         launcher,
@@ -238,7 +214,10 @@ export async function mintChatPairing(
         chatPairingLabel(person),
         ...(operator
           ? []
-          : ["--json", ...scopes.flatMap((scope) => ["--scope", scope])]),
+          : [
+              "--json",
+              ...standardPairingScopes.flatMap((scope) => ["--scope", scope]),
+            ]),
       ],
       chatPairing.timeoutMs,
       env,
@@ -365,55 +344,26 @@ export async function mintBuddyPairing(
 // (Lazurio/t3code#35): "+ Nový modul" then opens Chat with the prompt's id
 // in the link and copies nothing; otherwise the prompt goes to the clipboard
 // as before. The one honest source is the T3 Code installed here: the
-// Launchpad asks its own `t3` launcher for the version, as the pairing
-// does, and only a Lazurio fork release from the first one with the
-// hand-off on its channel says yes. Any failure, a vanilla upstream build or
-// an unknown shape is no, so the clipboard is the fallback, never the guess.
+// Launchpad asks the `t3` launcher the pairing runs for its version, and
+// only a Lazurio fork release says yes: the hand-off is in every fork
+// release from stable 0.0.45-lazurio.2 and preview 0.0.45-preview.20261004.1,
+// older than any T3 Code an Environment runs. Any
+// failure, a vanilla upstream build or an unknown shape is no, so the
+// clipboard is the fallback, never the guess.
 
-/** The first releases of the Lazurio T3 Code fork whose Chat takes a
- * prepared prompt by link, per channel (`X.Y.Z-lazurio.N` stable,
- * `X.Y.Z-preview.YYYYMMDD.N` preview, the fork's release runbook). Set to the
- * first release that carries Lazurio/t3code#35: stable `v0.0.45-lazurio.2`,
- * released on 2026-10-04 from source 1e4cf23d, which contains the overlay of
- * Lazurio/t3code#36. No preview has carried it yet; the first one will be dated
- * 2026-10-04 or later. */
-export const chatPromptsSince = Object.freeze({
-  stable: "0.0.45-lazurio.2",
-  preview: "0.0.45-preview.20261004.1",
-});
-
+/** A Lazurio T3 Code fork release, per channel (`X.Y.Z-lazurio.N` stable,
+ * `X.Y.Z-preview.YYYYMMDD.N` preview, the fork's release runbook). */
 const forkVersion =
-  /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})-(?:lazurio\.(\d{1,6})|preview\.(\d{8})\.(\d{1,6}))$/;
+  /^v?\d{1,6}\.\d{1,6}\.\d{1,6}-(?:lazurio\.\d{1,6}|preview\.\d{8}\.\d{1,6})$/;
 
-function forkRelease(
-  version: string,
-): Readonly<{ channel: "stable" | "preview"; parts: number[] }> | null {
-  const match = forkVersion.exec(version);
-  if (match === null) return null;
-  const base = [match[1], match[2], match[3]].map(Number);
-  return match[4] !== undefined
-    ? { channel: "stable", parts: [...base, Number(match[4])] }
-    : {
-        channel: "preview",
-        parts: [...base, Number(match[5]), Number(match[6])],
-      };
-}
-
-/** Whether a T3 Code version is a Lazurio fork release whose Chat takes a
- * prepared prompt by link: on its channel, not older than `chatPromptsSince`.
- * A vanilla upstream version and any other shape are no. */
+/** Whether a T3 Code version is a Lazurio fork release, whose Chat takes a
+ * prepared prompt by link. A vanilla upstream version and any other shape
+ * are no. */
 export function chatTakesPromptsAt(version: string): boolean {
-  const release = forkRelease(version);
-  const since = release && forkRelease(chatPromptsSince[release.channel]);
-  if (release === null || since === null) return false;
-  for (const [index, part] of release.parts.entries()) {
-    const floor = since.parts[index] ?? 0;
-    if (part !== floor) return part > floor;
-  }
-  return true;
+  return forkVersion.test(version);
 }
 
-/** The version `t3 --version` prints (`t3 v0.0.45-lazurio.1`): its one token
+/** The version `t3 --version` prints (`t3 v0.1.2-lazurio.3`): its one token
  * of a fork release's shape, or null. */
 export function t3Version(stdout: string): string | null {
   const tokens = stdout
