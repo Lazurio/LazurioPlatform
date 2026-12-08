@@ -2115,13 +2115,15 @@ async function enforceUnlocked(
           } else if (targetExpiresMs < storedExpiresMs) {
             // Helper shortened the lease wall below T3's target-side
             // `auth_sessions.expires_at` (`lease-extend` never shortens).
-            // Fail closed by revoking all existing unspent pairings and live
-            // T3 sessions immediately rather than recording a shorter wall
-            // that target-side expiry cannot enforce on revoke failure.
+            // Fail closed identically to an immediate 404 revocation: keep the
+            // actual committed target-side deadline on the record (never record
+            // an unenforced shorter wall), mark `revoking: true` +
+            // `pairingSweepPending: true`, tombstone the lease, stop all
+            // extensions, and revoke all existing unspent pairings and live
+            // sessions immediately (retrying durably if T3 revoke fails while
+            // target-side `expires_at <= 240s` enforces the <= 300s 0252 cap).
             currentLease = buildLeaseRecord({
               ...currentLease,
-              expiresAt: iso(targetExpiresMs),
-              sessionExpiresAt: iso(nextSessionExpiresMs),
               revoking: true,
               pairingSweepPending: true,
             });
@@ -2890,8 +2892,6 @@ export async function mintNativeChatPairing(
           );
           const failedRecord = buildLeaseRecord({
             ...previous,
-            expiresAt: iso(effectiveLeaseExpiresMs),
-            sessionExpiresAt: iso(effectiveSessionExpiresMs),
             pairingIds: failed.remainingPairingIds,
             revoking: true,
             pairingSweepPending: failed.pairingSweepPending,

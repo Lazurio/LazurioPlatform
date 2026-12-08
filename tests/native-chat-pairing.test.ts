@@ -4218,13 +4218,59 @@ test("shortening an existing lease revokes prior live sessions and unspent pairi
   );
   if (!unspentD2) throw new Error("expected unspentD2");
 
-  // Helper suddenly shortens leaseD from T+240s to T+120s.
+  // Helper suddenly shortens leaseD from T+240s to T+120s while T3 revocation
+  // fails repeatedly: enforcer MUST NOT record an unenforced T+120s deadline,
+  // MUST transition to `revoking: true` + tombstone (blocking any new mints),
+  // MUST NOT call `lease-extend`, and MUST keep retrying until recovery closes
+  // both the unspent pairing and the live session!
   helperResponses.set(leaseD, {
     expiresAt: iso(startMs + 120 * second),
     sessionExpiresAt: iso(startMs + 120 * second),
   });
+  state.pairingRevokeFails = true;
+  state.sessionRevokeFails = true;
+  const enforceDFail1 = await enforceNativeChatLeases(seams);
+  expect(enforceDFail1.result).toBe("failed");
+  expect(enforceDFail1.pendingRetries).toBe(1);
+  const stateDFailing = await readNativeChatLeasesState(state.home, uid);
+  if (stateDFailing.kind !== "recorded") throw new Error("expected recorded");
+  expect(stateDFailing.state.leases[leaseD]?.revoking).toBe(true);
+  expect(stateDFailing.state.leases[leaseD]?.expiresAt).toBe(
+    iso(startMs + 240 * second),
+  );
+  expect(stateDFailing.state.leases[leaseD]?.sessionExpiresAt).toBe(
+    iso(startMs + 240 * second),
+  );
+  // Further mints for leaseD are blocked fail-closed while revoking.
+  expect(
+    await mintNativeChatPairing(
+      {
+        leaseId: leaseD,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: iso(startMs + 120 * second),
+        sessionExpiresAt: iso(startMs + 120 * second),
+      },
+      seams,
+    ),
+  ).toEqual({
+    kind: "refused",
+    status: 403,
+    reason: "lease-unconfirmed",
+  });
+  // Repeated tick while still failing keeps retrying with zero extensions.
+  const enforceDFail2 = await enforceNativeChatLeases(seams);
+  expect(enforceDFail2.result).toBe("failed");
+  expect(enforceDFail2.pendingRetries).toBe(1);
+  expect(state.leaseExtendCalls).toHaveLength(0);
+  // Once T3 revocations recover, enforcement closes BOTH unspent pairing and live session!
+  state.pairingRevokeFails = false;
+  state.sessionRevokeFails = false;
   const enforceD = await enforceNativeChatLeases(seams);
   expect(enforceD.result).toBe("enforced");
+  expect(enforceD.pendingRetries).toBe(0);
   expect(enforceD.revokedLeases).toBe(1);
   expect(state.pairings.has(unspentD2.id)).toBe(false);
   expect(
