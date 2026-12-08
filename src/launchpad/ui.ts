@@ -380,6 +380,9 @@ function drawGuide(route: PageRoute) {
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
+// The update card, once it exists: drawn again when the Environment's kind
+// becomes known, so its words never change under a person's eyes.
+let drawUpdate: (() => void) | undefined;
 // The page shows once it is drawn (F36's addendum of 2026-10-08, the
 // stylesheet's `data-ready`): its language known, the shell document drawn
 // or known to be missing, and what its frame shows first read (Apps the
@@ -429,6 +432,7 @@ async function readShell() {
     if (named !== copy) {
       copy = named;
       if (labelled) relabel();
+      drawUpdate?.();
     }
     catalog.render();
     // A theme changed elsewhere (`lazurio theme`, another tab) is shown in
@@ -438,6 +442,7 @@ async function readShell() {
     // The rail stays empty; the page itself works without it.
   } finally {
     shellRead = true;
+    drawUpdate?.();
     // The kind the explanations are chosen by may be known only now.
     if (framed) drawGuide(shell.route());
     drawMachine();
@@ -2669,6 +2674,10 @@ function updateShown(): boolean {
   return (
     updateReadable &&
     updateStatus !== null &&
+    // Its words name this Environment's kind ("tomuto počítači"): shown
+    // once the kind is known, never first in the Environment's words (QA
+    // of #1532).
+    (shellDocument !== null || shellRead) &&
     recoveryMode === null &&
     !isPublicEnvironment(entry)
   );
@@ -2835,6 +2844,7 @@ function dismissUpdate() {
   }
   renderUpdate();
 }
+drawUpdate = renderUpdate;
 updateDismiss.addEventListener("click", dismissUpdate);
 updateX.addEventListener("click", dismissUpdate);
 // The column shown or hidden moves the card; so does the viewport's width.
