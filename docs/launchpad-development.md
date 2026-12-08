@@ -1134,8 +1134,9 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   MausBot of an Environment or a Module's app there, `https://<app>.<base>.lazurio.io` with
   any one label but `buddy`, `browser` and the gateway's own names (`buddyHostEnvironment`,
   F60's addendum of 2026-12-08). Nová karta's `frame-ancestors` stays the Osobní Prostředí's
-  own apps, so on a Module's page Buddy's window explains instead of framing it
-  (Lazurio/t3code#315, #338).
+  own apps, so on any Module's page it is refused. Buddy's window is to explain there instead of
+  framing it once T3 Code's port of the rule ships (Lazurio/t3code#339, pending; until then the
+  browser's error shows).
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
 - **A page may make room for it** where its own controls reach the corner: MausBot's

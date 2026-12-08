@@ -23178,9 +23178,15 @@ its addendum of 2026-11-20 (who may frame Nová karta) stays unchanged.
   label but `buddy`, `browser` and the gateway's own names (`oauth2`, `api`, `well-known`); the
   rest of point 2 stays: lower case, no port, path or trailing slash, the context only about the
   host's own Environment. An Application on `lazurio.app` is no host: it is no Environment, and
-  naming it in a context is the protocol's v2. T3 Code mirrors the rule in its `HOST_APPS`
-  (Lazurio/t3code#338); with it, Buddy's window on a Module's page shows #315's explanation and
-  „Otevřít Buddyho v nové kartě“ in the right panel instead of the browser's error.
+  naming it in a context is the protocol's v2.
+- **What T3 Code must do, pending.** T3 Code's port of the rule (`HOST_APPS`) still knows only
+  `launchpad`, `t3code` and `mausbot`; its change is Lazurio/t3code#339 (for #338), not merged
+  yet. Only with it does Buddy's window on a Module's page show #315's explanation and
+  „Otevřít Buddyho v nové kartě“ in the right panel instead of the browser's error: on another
+  Environment's Module page as #315 decided, and on a Module's page of the Osobní Prostředí
+  itself, whose Environment equals Buddy's, by its own reason („protože jste na stránce
+  modulu“), since Nová karta's unchanged `frame-ancestors` refuses that page too. Until both
+  are released, the browser's error stays.
 - **Why the boundary holds.** Nová karta's `frame-ancestors` does not change, so no new page
   may frame it. What opens: a Module's page runs the Module's scripts, which may post a context
   to Buddy's frame; it says only facts of that page within the caps, about the page's own
@@ -23203,8 +23209,8 @@ names, an Application, another depth, capitals, a port, a path, a trailing slash
 and http refused).
 
 **Honest limits.** Not checked in a browser against a live Environment. The explanation in the
-panel is T3 Code's, through its port of the host rule (Lazurio/t3code#338), which does not take
-this change by itself.
+panel is T3 Code's (Lazurio/t3code#339, pending), which does not take this change by itself; the
+reported case is fixed only when both are released.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
