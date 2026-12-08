@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import {
   type DeviceFolder,
   deviceSectionOf,
+  filledKit,
   headingIndex,
   runDeviceCommand,
 } from "../src/device/cli";
@@ -370,4 +371,86 @@ test("every remote line of the kit reads ~/.profile first, since SSH runs no log
   expect(agents).toContain(`| ssh ALIAS "tr -d '\\r' | bash -lse"`);
   expect(agents).not.toMatch(/bash -se/);
   expect(loginPath).not.toContain("$");
+});
+
+// The computer copies the kit with scp instead of retyping it: Windows
+// PowerShell cannot hold the kit in a here-string, which a line of the kit
+// starting with '@ ends (AMDEN onboarding, 8. 12.).
+test("lazurio device kit --alias fills the alias and the root, byte for byte as the rendered kit", async () => {
+  const f = { ...folder(""), locale: "cs" as const };
+  const out = await runDeviceCommand(
+    ["kit", "--alias", "lazurio.org.example.workspace"],
+    context(f),
+  );
+  expect(out.code).toBe(exitOk);
+  expect(out.stdout).toBe(
+    deviceAgentKit("cs")
+      ["AGENTS.md"].replaceAll("KOREN", "/home/example/Lazurio")
+      .replaceAll("ALIAS", "lazurio.org.example.workspace"),
+  );
+  expect(out.stdout).not.toMatch(/`(ALIAS|KOREN)`/);
+  expect(out.stdout?.endsWith("\n") && !out.stdout.endsWith("\n\n")).toBe(true);
+  expect(filledKit(f, null)).toContain("`ALIAS`");
+  expect(filledKit(f, null)).not.toContain("`KOREN`");
+});
+
+test("lazurio device kit --file writes the filled kit to Lazurio's data folder and prints only its path", async () => {
+  const { mkdtemp, readFile, rm, stat } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "lazurio-kit-home-"));
+  try {
+    const f = folder("");
+    const out = await runDeviceCommand(
+      ["kit", "--file", "--alias", "prostredi"],
+      { ...context(f), env: { HOME: home } } as never,
+    );
+    const path = join(home, ".local/share/lazurio/device-kit/AGENTS.md");
+    expect(out.code).toBe(exitOk);
+    expect(out.stdout).toBe(`${path}\n`);
+    expect(await readFile(path, "utf8")).toBe(filledKit(f, "prostredi"));
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    // A second run replaces it in place.
+    await runDeviceCommand(["kit", "--file", "--alias", "jine"], {
+      ...context(f),
+      env: { HOME: home },
+    } as never);
+    expect(await readFile(path, "utf8")).toBe(filledKit(f, "jine"));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+  const failing = await runDeviceCommand(["kit", "--file"], {
+    ...context(folder("")),
+    writeKit: async () => {
+      throw new Error("disk");
+    },
+  } as never);
+  expect(failing.code).toBe(exitFailure);
+  expect(failing.stdout).toBeUndefined();
+});
+
+test("lazurio device kit refuses an alias that is not one SSH word and unknown or repeated options", async () => {
+  const f = folder("");
+  for (const args of [
+    ["kit", "--alias"],
+    ["kit", "--alias", "a b"],
+    ["kit", "--alias", "A;rm"],
+    ["kit", "--alias", "-x"],
+    ["kit", "--file", "--file"],
+    ["kit", "--alias", "a", "--alias", "b"],
+    ["kit", "--stdout"],
+  ])
+    expect((await runDeviceCommand(args, context(f))).code).toBe(exitUsage);
+});
+
+test("the CLI prints lazurio device output exactly, without an extra trailing newline (#1419)", () => {
+  const run = Bun.spawnSync(
+    [process.execPath, "src/cli.ts", "device", "version"],
+    {
+      env: { ...process.env, LAZURIO_NO_UPDATE_NOTICE: "1" },
+    },
+  );
+  const out = run.stdout.toString();
+  expect(run.exitCode).toBe(0);
+  expect(out).toMatch(/^Lazurio .+; device kit revision \d+\n$/);
 });

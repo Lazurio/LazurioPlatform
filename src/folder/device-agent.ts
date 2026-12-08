@@ -398,6 +398,10 @@ const setup: readonly Text[] = [
     "- V `AGENTS.md` nahraď každé slovo `ALIAS` aliasem z kroku 2 a každé slovo `KOREN` cestou z kroku 3. Jiný text neměň. Soubor ulož v UTF-8.",
     "- In `AGENTS.md`, replace every word `ALIAS` with the alias from step 2 and every word `KOREN` with the path from step 3. Change no other text. Save the file as UTF-8.",
   ),
+  t(
+    "- **Text nepřepisuj, když to jde jinak.** Ve Windows ho do PowerShellu nevkládej vůbec: řádek začínající `'@` by here-string ukončil. Když Prostředí zná `lazurio device kit --file`, vezmi z něj hotový `AGENTS.md` s aliasem i kořenem a zkopíruj ho po bajtech: nejdřív `ssh -n <alias> '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias <alias> --file'`, pak `scp <alias>:.local/share/lazurio/device-kit/AGENTS.md <složka>/AGENTS.md`. Jinak ulož text svým nástrojem pro zápis souborů, ne příkazem shellu.",
+    "- **Do not retype the text when you can avoid it.** On Windows never paste it into PowerShell: a line starting with `'@` would end the here-string. When the Environment knows `lazurio device kit --file`, take the finished `AGENTS.md` with alias and root from it and copy its bytes: first `ssh -n <alias> '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias <alias> --file'`, then `scp <alias>:.local/share/lazurio/device-kit/AGENTS.md <folder>/AGENTS.md`. Otherwise save the text with your file-writing tool, not a shell command.",
+  ),
   blank,
   t("## 5. Projekt v ChatGPT Desktopu", "## 5. The project in ChatGPT Desktop"),
   blank,

@@ -151,6 +151,14 @@ import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 
 // Update commands return their own typed output and stable exit status.
+/** A command whose output is a file's exact bytes (`lazurio device`): written
+ * as it is, without the newline console.log would add (#1419). */
+function emitExact(output: CommandOutput): number {
+  if (output.stdout) process.stdout.write(output.stdout);
+  if (output.stderr) process.stderr.write(output.stderr);
+  return output.code;
+}
+
 function emit(output: CommandOutput): number {
   if (output.stdout) console.log(output.stdout);
   if (output.stderr) console.error(output.stderr);
@@ -437,7 +445,7 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The agent on the user's own computer (LZD-0067): read-only context over
   // SSH, the tool that every release updates.
   if (args[0] === "device")
-    return emit(await runDeviceCommand(args.slice(1), processContext()));
+    return emitExact(await runDeviceCommand(args.slice(1), processContext()));
   // People's computers for agents (decision F75): the list and removal.
   if (args[0] === "computer")
     return emit(await runComputerCommand(args.slice(1), processContext()));
