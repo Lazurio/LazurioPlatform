@@ -723,8 +723,9 @@ document names the origin
 ([F60](decisions.md#f60--buddys-bubble-in-the-shell-his-origin-in-the-documents-the-protocol-lazuriobuddy-v1-and-lazurio-buddys-launcher-panel-and-full-screen)),
 and a pairing asked there is the Chat's, by the same rules
 ([Chat entry](launchpad-development.md#chat-entry)). The schema's older form of the
-member, an origin and a `listen_port`, is still admitted until the last step of Buddy
-GEN3's removal; the binding reads only its origin. Absent, the Osobní Prostředí's own
+member, an origin and a `listen_port`, is still admitted: it is part of the versioned
+contract with Machines, and only a change of that contract removes it; the binding reads
+only its origin. Absent, the Osobní Prostředí's own
 documents name no Buddy.
 
 On a personal VM the Machine hostname has no Organization label
