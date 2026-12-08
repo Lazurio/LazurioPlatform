@@ -126,9 +126,9 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
 // owned `.agents/`, so the Folder's top level is unchanged. Nobody but
 // Lazurio owned these files: they are no output of the digest manifest.
 // Buddy GEN3 is gone (plan LZD-0033 R9), so Lazurio writes them no more:
-// every change of the Folder removes them (`buddy-layer.ts`), and the removal
-// of Buddy GEN3 removes them too (`src/buddy/gen3-remove.ts`). The list stays
-// for both removals.
+// every change of the Folder removes them (`buddy-layer.ts`). The list stays
+// for that removal, the only reader of these paths, until no Folder an older
+// Lazurio wrote them into is left.
 export const buddyDirectory = ".agents/buddy" as const;
 export const buddySkillNames = Object.freeze([
   "lazurio-t3-orchestration",
