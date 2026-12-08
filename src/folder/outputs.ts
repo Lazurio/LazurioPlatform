@@ -122,10 +122,11 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
 // agent/prompt_builder.py and agent/skill_utils.py). No harness discovers
 // this directory (Codex reads `.agents/skills/`), and it stays inside the
 // owned `.agents/`, so the Folder's top level is unchanged. Nobody but
-// Lazurio owns these files: they are no output of the digest manifest, and
-// every change of the Folder writes them over whatever is there
-// (`buddy-layer.ts`). A name never leaves this list without a removal step:
-// a dropped file would stay and Hermes would keep loading it.
+// Lazurio owned these files: they are no output of the digest manifest.
+// Buddy GEN3 is gone (plan LZD-0033 R9), so Lazurio writes them no more:
+// every change of the Folder removes them (`buddy-layer.ts`), and the removal
+// of Buddy GEN3 removes them too (`src/buddy/gen3-remove.ts`). The list stays
+// for both removals.
 export const buddyDirectory = ".agents/buddy" as const;
 export const buddySkillNames = Object.freeze([
   "lazurio-t3-orchestration",
