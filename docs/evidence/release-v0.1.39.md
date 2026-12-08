@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.39, 2026-12-08
 
-**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 21:09:42Z–21:22:54Z; the main path and R2 were repeated until 22:07:23Z, and the stage is green.
+**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 21:09:42Z–22:15:31Z, the green light of the Owner test account's main path inside a closing window watched on every Machine, and is green.
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.39` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `d149801f`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -31,8 +31,7 @@
 The stage read the CLI `lazurio recover --json` on all five Machines continuously: the three hosted work Machines through the host's guest agent, as each Machine's own user, and the Owner test account's Work and Personal Environments over their operator paths. Every Machine already ran the candidate when the watches started.
 
 - **The start edge, 21:09:42Z:** the first reading of the last Machine, every Machine on `0.1.39-rc.1`, `recover` healthy with every check `ok`.
-- **The end edge, 21:22:54Z.**
-- **Per Machine, CLI `recover` at both edges:**
+- **The first window, 21:09:37–21:22:54Z:** the steps below. Per Machine, CLI `recover`:
 
   | Machine | Kind | At the start edge | At the end edge | Readings between | Not ok |
   | --- | --- | --- | --- | --- | --- |
@@ -60,6 +59,20 @@ The stage read the CLI `lazurio recover --json` on all five Machines continuousl
   - **The repetitions.** The first main path also failed to open the module "Design system" (a browser error page) and read no state from the Services Environment's connections; the first R2 got no answer from GitHub to the password. Another thread's short read-only runs as the same accounts overlapped the stage's start. Run again from 21:26Z, R2 passed 12/12, and both main-path steps passed.
   - **The chat on the Owner test account's Work Environment failed twice on the check, not on the Environment.** That Environment ran T3 Code `0.1.14-preview.20261208.1`, installed outside its lane by another thread's trial, which shows its interface in the browser's language (`cs-CZ`); the check looked only for the English button name "Submit message", and the button is named "Odeslat zprávu". The screenshot shows the message typed and the send button in place, with no error. With the check accepting both names, the main path run again at 22:05–22:07Z passed 19/19 required steps: the Owner's chat answered in 3 s, the member's in 3 s.
   - **The first-run tour** (#1519, #1520) was checked as the Owner test account on its Personal Environment on the candidate: 11/11 required steps.
+
+- **The closing window, 22:13:24–22:17:46Z, and the end edge, 22:15:31Z.** Asked by the review, the watches ran again on all five Machines around a fresh main path, so the green light falls inside a watched window. The Owner test account's main path passed every required step (sign-in, Apps, the modules Knowledgebase and "Design system" started and opened, the chat answered, the connections, sign-out) and gave the green light at 22:15:31Z. The member's sign-in stopped at a browser error page this time; the member had passed the whole main path at 22:05–22:07Z.
+
+  | Machine | `update status` at both window edges | `recover` 22:13Z / 22:17Z | Readings | Not ok | Launchpad unit `NRestarts` and start, at 21:09Z, 21:22Z, 22:13Z and 22:17Z |
+  | --- | --- | --- | --- | --- | --- |
+  | `4cb47f16810a7edb` | running and active `0.1.39-rc.1` | healthy / healthy | 103 | 0 | 0; 20:51:24Z, then 21:15:06Z (the real work's deliberate restart) |
+  | `7d3f2189170e39ea` | running and active `0.1.39-rc.1` | healthy / healthy | 43 | 0 | 0; 20:41:19Z throughout |
+  | `9289bc065828421b` | running and active `0.1.39-rc.1` | healthy / healthy | 44 | 0 | 0; 20:39:34Z throughout |
+  | `c04fe553256c9e52` | running and active `0.1.39-rc.1` | healthy / healthy | 43 | 0 | 0; 20:51:58Z throughout |
+  | `bce5a5489ecd7010` | running and active `0.1.39-rc.1` | healthy / healthy | 81 | 0 | 0; 19:44:42Z throughout |
+
+- **No Recovery mode from the start edge to the end edge.** Every reading of both windows is `healthy` with every check `ok` and the candidate active. Between the windows (21:22:54–22:13:24Z) no unit restarted: each Launchpad unit kept its start time and `NRestarts` 0 from 21:09Z to 22:17Z, apart from the deliberate restart at 21:15:06Z inside the first window. Of the five Recovery checks (`docs/recovery-mode.md`, C.1), R1, R3 and R4 come with a start or a crash of the unit, which did not happen; R2 (`update-state-invalid`) and R5 (`self-check-failed`) read `ok` in every reading of both windows, at the edges of the gap included. The gap itself is not read continuously.
+- **Recovery issues:** a search of the public repository for issues naming `0.1.39-rc.1`, and of the label `recovery`, found none (2026-12-08 22:14Z).
+- **Module starts:** the modules users work with started and opened under the candidate: Knowledgebase and "Design system" on the Owner's Work Environment (both windows) and Knowledgebase on the member's; the same modules started before the candidate.
 
 ## SSH host keys
 
