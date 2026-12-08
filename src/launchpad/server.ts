@@ -28,7 +28,6 @@ import {
   resolveBrowserView,
 } from "../browser/view";
 import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
-import { createFirstMeeting } from "../buddy/first-meeting";
 import type { ServiceRun } from "../buddy/gateway-refresh";
 import { createHermesGateway } from "../buddy/hermes-gateway";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
@@ -1797,29 +1796,6 @@ export async function startLaunchpad(
     ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
-    // His first meeting (decision F60's addendum of 2026-10-26): one turn in
-    // his conversation in Lazurio after the person's first confirmation,
-    // hidden from the person, in the Folder's language. Only where the entry
-    // names him; its journal never names a name, the text or the key.
-    // Buddy GEN4's first meeting is no Hermes turn (plan LZD-0033, R3).
-    ...(buddyGeneration(entry ?? undefined) !== 3 ||
-    toolsEnvironment.home === undefined
-      ? {}
-      : {
-          firstMeeting: {
-            meeting: createFirstMeeting({
-              home: toolsEnvironment.home,
-              path: toolsEnvironment.path,
-              xdg: toolsEnvironment.xdg,
-              run: toolsEnvironment.run,
-              journal: (line) =>
-                console.log(
-                  JSON.stringify({ scope: "buddy-first-meeting", ...line }),
-                ),
-            }),
-            locale: folderLocale,
-          },
-        }),
   });
   const buddy = createBuddyRoutes({
     present: () => entry?.buddyOrigin !== undefined,
