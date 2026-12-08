@@ -2053,8 +2053,10 @@ way it enters:
 - A public Environment's visitors (root decision 0204,
   [F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to))
   always get the standard pairing.
-- Buddy GEN4's window on his own origin is a thread of the shared T3 Code and
-  gets the Chat's standard pairing. Buddy GEN3's own T3 Code, which paired apart
+- Buddy GEN4's window on his own origin is a thread of the shared T3 Code, so a
+  pairing asked there is the Chat's, by the same rules: the operator pairing
+  where the installed T3 Code offers it, the standard one elsewhere and on a
+  public Environment. Buddy GEN3's own T3 Code, which paired apart
   ([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)),
   is gone with him (plan LZD-0033 R9).
 - Each pairing is labelled with the admitted user's Lazurio username, `Lazurio ·
