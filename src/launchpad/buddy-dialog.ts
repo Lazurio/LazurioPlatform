@@ -5,9 +5,6 @@ import {
   beatsOf,
   beatView,
   buddyNoticesView,
-  buddyOwnSignIn,
-  type Countdown,
-  countdownText,
   draftOf,
   type GuideNoticesState,
   type IntroduceScreen,
@@ -15,48 +12,29 @@ import {
   introduceScreen,
   keepTogether,
   type MeetScreen,
-  meetScreens,
   type PersonaDraft,
   type PersonaSaveResult,
-  type SignInScreen,
   saveLine,
-  signInScreen,
   withForm,
   withYourName,
 } from "./buddy-view";
-import { codeBox } from "./device-code-block";
 import type { MessageKey } from "./messages";
-import { fill } from "./update-view";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
 // "Seznamte se s Buddym" (decision F65; the wireframe's BuddyMeet.tsx,
-// prototypes-lazurio #90): the first step of an Osobní Prostředí with Buddy,
-// one dialog in three screens, as Propojit Bitwarden has them.
-//
-//   1. The ChatGPT sign-in, just its steps (the onboarding of 2026-10-28):
-//      the person signs in with their own account with a subscription on
-//      OpenAI's page, then enters the code with Kopírovat; a quiet line says
-//      what to do where ChatGPT does not take the code, one calm line waits
-//      with the time the code holds (no spinner), Nový kód, then Připojeno
-//      alone and prominent. The person signs in in their own browser; nobody
-//      copies a command and no agent is involved.
-//   2. He introduces himself, now that he can speak (decision F60's
-//      addendum of 2026-10-26; prototypes-lazurio #92): five short beats in
-//      his own words, each with his figure and one small drawing (he waves
-//      on the first; on the last, where he is, the real launcher of his
-//      bubble rises over this dialog with a ring), then his questions: what
-//      to call him, what to call the person and how he will write their
-//      name, with Opravit, and ty or vy, which nobody chooses for the
-//      person. Pokračovat waits for that choice and saves it all with the
-//      person's confirmation.
-//      The confirmation ends the meeting: the dialog closes and his window
-//      opens, where his first message comes.
-//
-// Nastavení → Buddy opens the first screen alone to sign him in again. Every
-// value is drawn with textContent; the code reaches the clipboard only by
-// its button. Also the part rows of his step and the countdowns, which a
-// timer fills in place each second, so nothing is drawn again for them.
+// prototypes-lazurio #90): the first step of an Osobní Prostředí with Buddy.
+// He introduces himself (decision F60's addendum of 2026-10-26;
+// prototypes-lazurio #92): short beats in his own words, each with his
+// figure and one small drawing (he waves on the first; on the one that shows
+// where he is, the real launcher of his bubble rises over this dialog with a
+// ring), then his questions: what to call him, what to call the person and
+// how he will write their name, with Opravit, and ty or vy, which nobody
+// chooses for the person. Pokračovat waits for that choice and saves it all
+// with the person's confirmation, which ends the meeting: the dialog closes
+// and his window opens. Buddy GEN4 needs no sign-in of his own, so the
+// sign-in screen of Buddy GEN3 is gone with him (plan LZD-0033 R9). Every
+// value is drawn with textContent.
 
 const element = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -84,25 +62,6 @@ const spinner = () => {
   node.setAttribute("aria-hidden", "true");
   return node;
 };
-
-/** A text that counts down: the ticker fills it again each second. */
-function countdownNode(countdown: Countdown, text: string): HTMLSpanElement {
-  const node = element("span", "", text);
-  node.dataset.countdown = countdown.template;
-  node.dataset.expiresAt = String(countdown.expiresAt);
-  return node;
-}
-
-/** Every countdown under `root`, filled for `now`. */
-export function tickCountdowns(root: ParentNode, now: number) {
-  for (const node of root.querySelectorAll<HTMLElement>("[data-countdown]")) {
-    const template = node.dataset.countdown ?? "";
-    const expiresAt = Number(node.dataset.expiresAt);
-    if (!Number.isFinite(expiresAt)) continue;
-    const text = countdownText({ template, expiresAt }, now);
-    if (node.textContent !== text) node.textContent = text;
-  }
-}
 
 /** His waving figure, the design system's own frames of him (one strip of
  * three, bundled with the page): it waves twice and stays; without motion
@@ -175,29 +134,7 @@ export function faceNode(
   return face;
 }
 
-let helpIds = 0;
-
-/** A "?" that shows what to do, under the line it explains. */
-function helpNodes(help: string, copy: Copy): HTMLElement[] {
-  const id = `buddy-help-${++helpIds}`;
-  const toggle = element("button", "buddy-help-toggle", "?");
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.setAttribute("aria-controls", id);
-  toggle.setAttribute("aria-label", copy.buddyRefusedHelpLabel);
-  toggle.title = copy.buddyRefusedHelpLabel;
-  const text = element("p", "buddy-help", help);
-  text.id = id;
-  text.hidden = true;
-  toggle.addEventListener("click", () => {
-    text.hidden = !text.hidden;
-    toggle.setAttribute("aria-expanded", String(!text.hidden));
-  });
-  return [toggle, text];
-}
-
-/** One quiet part of Buddy's step (and Přihlášení k ChatGPT in Nastavení →
- * Buddy): its mark, its name, its state. */
+/** One quiet part of Buddy's step: its mark, its name, its state. */
 export function buddyPartNode(part: BuddyPart, copy: Copy): HTMLLIElement {
   const node = element("li", "buddy-part");
   node.dataset.part = part.id;
@@ -210,34 +147,14 @@ export function buddyPartNode(part: BuddyPart, copy: Copy): HTMLLIElement {
   if (part.mark === "done")
     title.append(element("span", "sr-only", ` ${copy.startDoneMark}`));
   const status = element("span", "buddy-part-status");
-  if (part.busy === true) status.append(spinner());
-  status.append(
-    part.countdown === undefined
-      ? element("span", "", part.status)
-      : countdownNode(part.countdown, part.status),
-  );
+  status.append(element("span", "", part.status));
   node.append(mark, title, status);
-  if (part.help !== undefined) {
-    const [toggle, text] = helpNodes(part.help, copy);
-    if (toggle !== undefined) status.append(toggle);
-    if (text !== undefined) node.append(text);
-  }
   return node;
 }
 
-/** What a view draws, without the seconds of its countdowns (a status that
- * counts down keys by its template): drawn again only when it says
- * something else, so a focused button keeps its focus. */
-export const drawnKey = (value: unknown): string =>
-  JSON.stringify(value, function (this: unknown, key, item) {
-    const holder = this as { countdown?: Countdown } | null;
-    return key === "status" &&
-      holder !== null &&
-      typeof holder === "object" &&
-      holder.countdown !== undefined
-      ? holder.countdown.template
-      : item;
-  });
+/** What a view draws: drawn again only when it says something else, so a
+ * focused button keeps its focus. */
+export const drawnKey = (value: unknown): string => JSON.stringify(value);
 
 export function createBuddyDialog(
   options: Readonly<{
@@ -246,8 +163,6 @@ export function createBuddyDialog(
     facts: () => BuddyStepFacts;
     /** His picture (`<origin>/assets/avatar.webp`); null without it. */
     avatar: () => string | null;
-    /** A new code ("Přihlásit se", "Nový kód", "Přihlásit jiný účet"). */
-    signIn: () => void;
     /** The names, with the person's confirmation from the introduction. */
     save: (draft: PersonaDraft, confirm: boolean) => Promise<PersonaSaveResult>;
     /** The Environment's apps as its switch names them, the ones it has,
@@ -289,15 +204,14 @@ export function createBuddyDialog(
   const nav = find<HTMLElement>("#buddy-meet-nav");
   const close = find<HTMLButtonElement>("#buddy-meet-close");
 
-  let screen: MeetScreen = "sign-in";
-  // `sign-in`: Nastavení → Buddy's "Přihlásit", the first screen alone.
-  let only = false;
+  let screen: MeetScreen = "introduce";
   // `tour`: Buddy GEN4's beats alone, for a person who already met him
   // (moved over from the older Buddy, or Nastavení → Buddy), ending in his
   // window.
   let tour = false;
-  /** Buddy GEN4: his own beats; the older Buddy's while not read. */
-  const gen4 = () => !buddyOwnSignIn(options.facts().reading);
+  /** Buddy GEN4's beats: the older Buddy's are for Buddy GEN3, who is gone
+   * (plan LZD-0033 R9). */
+  const gen4 = () => true;
   /** Where his questions stand: after the beats; a tour has none. */
   const host = () => options.buddyHost?.() ?? null;
   const questionsAt = () => beatsOf(gen4(), host() !== null).length;
@@ -320,22 +234,6 @@ export function createBuddyDialog(
     return node;
   };
 
-  function move(next: MeetScreen) {
-    screen = next;
-    line = null;
-    fixing = false;
-    if (next === "introduce") {
-      beat = 0;
-      draft = draftOf(
-        options.facts().reading?.persona ?? null,
-        options.locale(),
-      );
-    }
-    drawn = null;
-    render();
-    title.focus({ preventScroll: true });
-  }
-
   /** Another beat of his introduction, or his questions: drawn anew, the
    * focus on what goes on (his questions' first field, else Další). */
   function toBeat(next: number) {
@@ -350,119 +248,6 @@ export function createBuddyDialog(
     target?.focus({ preventScroll: true });
   }
 
-  // ---- 1. The sign-in ----
-
-  // Just the steps (the onboarding of 2026-10-28): no line above them, and
-  // nothing about the agents' own sign-ins, which this person does not need
-  // here.
-  function signInBody(view: SignInScreen, copy: Copy): HTMLElement[] {
-    switch (view.kind) {
-      case "checking":
-        return [element("p", "buddy-status", copy.startChecking)];
-      case "start": {
-        // The person signs in, with an account that has a subscription.
-        const act = element("div", "buddy-act");
-        act.append(button(copy.buddySignIn, options.signIn, true));
-        return [element("p", "buddy-say", copy.buddySignInWith), act];
-      }
-      case "starting": {
-        const status = element("p", "buddy-status");
-        status.append(spinner(), copy.buddySignInStarting);
-        return [status];
-      }
-      case "code": {
-        const steps = element("ol", "buddy-steps");
-        const open = element("li");
-        const link = element("a", "button primary", copy.buddyOpenButton);
-        link.href = view.url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.append(icon("external"));
-        open.append(
-          element("span", "buddy-steps-n", "1"),
-          element("span", "buddy-steps-text", copy.buddySignInWith),
-          link,
-        );
-        const enter = element("li");
-        const code = element("span", "buddy-code");
-        const copyButton = button(copy.buddyCopy, () => {
-          void navigator.clipboard.writeText(view.code).then(
-            () => {
-              copyButton.textContent = copy.buddyCopied;
-            },
-            () => undefined,
-          );
-        });
-        code.append(codeBox(view.code, copy.buddyCodeLabel), copyButton);
-        enter.append(
-          element("span", "buddy-steps-n", "2"),
-          element("span", "buddy-steps-text", copy.buddyEnterCode),
-          code,
-        );
-        steps.append(open, enter);
-        // Before ChatGPT may refuse the code: where to allow it, and that
-        // the same page opens again with its button.
-        const setting = element(
-          "p",
-          "buddy-note",
-          fill(copy.buddyCodeSetting, { open: copy.buddyOpenButton }),
-        );
-        // One calm line while the person signs in: no spinner, and the time
-        // the code holds after it, outside the announced status so a reader
-        // does not hear every second.
-        const waiting = element("p", "buddy-wait");
-        const words = element("span", "", copy.buddyWaiting);
-        words.setAttribute("role", "status");
-        waiting.append(
-          words,
-          " ",
-          countdownNode(view.holds, countdownText(view.holds, Date.now())),
-        );
-        const again = element("div", "buddy-again");
-        again.append(button(copy.buddyNewCode, options.signIn));
-        return [steps, setting, waiting, again];
-      }
-      case "expired": {
-        const status = element("p", "buddy-status buddy-warn");
-        status.setAttribute("role", "status");
-        status.append(icon("warning"), copy.buddyCodeExpired);
-        const again = element("div", "buddy-again");
-        again.append(button(copy.buddyNewCode, options.signIn, true));
-        return [status, again];
-      }
-      case "connected": {
-        // Done: Připojeno alone, prominent, and no step's line with it.
-        const status = element("p", "buddy-connected");
-        status.setAttribute("role", "status");
-        status.append(icon("check"), copy.startConnected);
-        return [status];
-      }
-      case "failed": {
-        const status = element("p", "buddy-status buddy-warn");
-        status.setAttribute("role", "status");
-        status.append(icon("warning"), view.line);
-        const nodes: HTMLElement[] = [status];
-        if (view.help !== undefined) {
-          const [toggle, text] = helpNodes(view.help, copy);
-          if (toggle !== undefined) status.append(toggle);
-          if (text !== undefined) nodes.push(text);
-        }
-        if (view.retry) {
-          const again = element("div", "buddy-again");
-          again.append(
-            button(
-              view.otherAccount ? copy.buddySignInOther : copy.buddyNewCode,
-              options.signIn,
-              true,
-            ),
-          );
-          nodes.push(again);
-        }
-        return nodes;
-      }
-    }
-  }
-
   // ---- 2. He introduces himself ----
 
   /** One beat: his figure and one or two of his speech bubbles, which come
@@ -475,8 +260,8 @@ export function createBuddyDialog(
         buddyName: draft.buddyName,
         address: draft.address,
         ...options.apps(),
-        // Buddy GEN4 has no sign-in and no Telegram of his own (#1137).
-        telegram: buddyOwnSignIn(options.facts().reading),
+        // Buddy GEN4 has no Telegram of his own (#1137).
+        telegram: false,
         buddyHost: host(),
       },
       copy,
@@ -986,15 +771,6 @@ export function createBuddyDialog(
   function drawNav() {
     const copy = options.copy();
     const items: HTMLElement[] = [];
-    if (screen === "sign-in") {
-      const view = signInScreen(options.facts(), copy);
-      if (view.kind === "connected")
-        items.push(
-          only
-            ? button(copy.buddyDone, () => hide(), true)
-            : button(copy.buddyContinue, () => move("introduce"), true),
-        );
-    }
     // Zpět from the second beat on; Další through the beats, then
     // Pokračovat, which waits for the names and for ty or vy.
     const way =
@@ -1022,42 +798,16 @@ export function createBuddyDialog(
     nav.replaceChildren(...items);
     // The launcher rises over this dialog while it shows where he is.
     options.spotlight(dialog.open && way?.spotlight === true);
-    // The steps of the guide, as Propojit Bitwarden shows them.
     // Buddy GEN4's meeting is his names alone: no steps to count.
-    dots.hidden = only || !buddyOwnSignIn(options.facts().reading);
-    const index = meetScreens.indexOf(screen);
-    dots.setAttribute(
-      "aria-label",
-      fill(copy.buddyDialogStep, {
-        n: String(index + 1),
-        total: String(meetScreens.length),
-      }),
-    );
-    dots.replaceChildren(
-      ...meetScreens.map((_, n) => {
-        const dot = element("i");
-        if (n === index) dot.dataset.state = "on";
-        else if (n < index) dot.dataset.state = "done";
-        return dot;
-      }),
-    );
+    dots.hidden = true;
   }
 
   function render() {
     if (!dialog.open) return;
     const copy = options.copy();
-    // Nastavení → Buddy's Přihlásit names what it opens as its row does,
-    // "Přihlášení k ChatGPT"; "Přihlásit se" is the action, not a title.
-    title.textContent = only ? copy.buddyPartSignIn : copy.buddyStepTitle;
+    title.textContent = copy.buddyStepTitle;
     close.setAttribute("aria-label", copy.toolsClose);
-    if (screen === "sign-in") {
-      const view = signInScreen(options.facts(), copy);
-      const key = drawnKey(["sign-in", view, only, options.locale()]);
-      if (key !== drawn) {
-        drawn = key;
-        body.replaceChildren(...signInBody(view, copy));
-      }
-    } else if (drawn === null) {
+    if (drawn === null) {
       drawn = screen;
       body.replaceChildren(
         ...(tour || beat < questionsAt()
@@ -1087,13 +837,11 @@ export function createBuddyDialog(
   });
 
   return Object.freeze({
-    /** Opens at `start`; `sign-in` only (Nastavení → Buddy) keeps it to
-     * the first screen; `tour` plays Buddy GEN4's beats alone and ends in
+    /** Opens at `start`; `tour` plays Buddy GEN4's beats alone and ends in
      * his window. */
-    open(start: MeetScreen, mode: "meet" | "sign-in" | "tour" = "meet") {
-      only = mode === "sign-in";
+    open(start: MeetScreen, mode: "meet" | "tour" = "meet") {
       tour = mode === "tour";
-      screen = only ? "sign-in" : tour ? "introduce" : start;
+      screen = start;
       line = null;
       fixing = false;
       beat = 0;

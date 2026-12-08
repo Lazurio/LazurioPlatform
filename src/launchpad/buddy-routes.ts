@@ -3,7 +3,6 @@ import type {
   PersonaSave,
   PersonaSaveAnswer,
 } from "../buddy/persona-save";
-import { type BuddySignIn, isBuddySignInHandle } from "../buddy/sign-in";
 import {
   type BuddyFacts,
   type BuddyStatus,
@@ -14,23 +13,16 @@ import { stateFields } from "../folder/state-fields";
 import { buddyRoutePaths } from "./buddy-paths";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 
-// Buddy in the Launchpad (decision F63): his state, and his ChatGPT sign-in
-// through his own Hermes gateway, over the one core `lazurio buddy` uses
-// (src/buddy/sign-in.ts, src/buddy/status.ts), behind the admission of every
-// `/api/*` route: the gateway's session revalidated and, for every POST, the
-// hosted same-origin rule (Sec-Fetch-Site and Origin, hosted-trust.ts), the
-// poll included, since it changes what this process holds. Only where the
-// recorded entry names Buddy's origin (`buddyOrigin`, a personal VM, decision
-// F60); elsewhere every route answers 404 `buddy-absent`.
+// Buddy in the Launchpad (decision F63): his state and his persona, behind
+// the admission of every `/api/*` route: the gateway's session revalidated
+// and, for the POST, the hosted same-origin rule (Sec-Fetch-Site and Origin,
+// hosted-trust.ts). Only where the recorded entry names Buddy's origin
+// (`buddyOrigin`, a personal VM, decision F60); elsewhere every route answers
+// 404 `buddy-absent`. Buddy GEN4 has no sign-in of his own; the sign-in
+// routes of Buddy GEN3's Hermes are gone with him (plan LZD-0033 R9).
 //
 //   GET  /api/buddy                 {kind: "buddy", state, reason?,
 //                                   signIn: {state}, locale}
-//   POST /api/buddy/sign-in/start   {} → pending {session, code, url,
-//                                   expiresAt, pollMs} | failed {reason}
-//   POST /api/buddy/sign-in/poll    {session} → pending | signed-in |
-//                                   failed {reason} | none
-//   POST /api/buddy/sign-in/cancel  {session} → cancelled | none
-//   POST /api/buddy/sign-out        {} → signed-out | failed
 //   POST /api/buddy/persona         {buddyName, address, user: {nominative,
 //                                   accusative, dative}, revision, confirm?}
 //                                   → persona {outcome, persona, applied}
@@ -48,21 +40,9 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 // brings it to Buddy, as `lazurio buddy persona --apply` does: `applied` is
 // what it did within a moment (`waiting` while Buddy is busy, which the
 // Launchpad finishes once he is idle).
-// A start where Buddy's Hermes does not advertise its OAuth cancellation
-// contract (Lazurio/hermes-agent#17) starts nothing: 409 `blocked`
-// `hermes-outdated` (Buddy needs an update before he can be signed in here).
-// A start, a cancel and a sign-out that need a held sign-in to end change
-// nothing while it may still complete: 409 `blocked` with `sign-in-running`
-// (Hermes did not confirm the cancel) or `hermes-outdated` (a Hermes without
-// the contract no longer holds it); without Buddy's gateway 503
-// `buddy-unavailable` with its reason. Status and a sign-out without a held
-// sign-in need no contract.
-// Each POST takes exactly its fields, as JSON of at most 16 KiB (413),
-// only as `application/json` (415); another method is 405 and any query 400.
-// The code and the page go only to the holder of the session's handle. The
-// core journals each operation, its outcome and its reason, never a code, a
-// handle, a ticket or Hermes's session, and never a name or a revision of the
-// persona.
+// The POST takes exactly its fields, as JSON of at most 16 KiB (413), only
+// as `application/json` (415); another method is 405 and any query 400. The
+// core never journals a name or a revision of the persona.
 
 export { buddyRoutePaths };
 
@@ -87,10 +67,6 @@ const optionalFields: Readonly<Record<string, string>> = {
 };
 
 const postFields: Readonly<Record<string, readonly string[]>> = {
-  [buddyRoutePaths.start]: [],
-  [buddyRoutePaths.poll]: ["session"],
-  [buddyRoutePaths.cancel]: ["session"],
-  [buddyRoutePaths.signOut]: [],
   [buddyRoutePaths.persona]: ["buddyName", "address", "user", "revision"],
 };
 
@@ -153,19 +129,13 @@ export function createBuddyRoutes(
   input: Readonly<{
     /** Whether the recorded entry names Buddy's origin. */
     present: () => boolean;
-    /** Buddy GEN4 (plan LZD-0033): a thread of the shared T3 Code, with no
-     * Hermes of his own, so no sign-in of his; absent is
-     * Buddy GEN3. */
-    shared?: (() => boolean) | undefined;
-    signIn: BuddySignIn;
     facts: () => Promise<BuddyFacts>;
     /** His persona: read and changed (F65, `persona-save.ts`). */
     persona: Pick<PersonaSave, "read" | "save">;
     /** The Folder's profile locale. */
     locale: () => Promise<BuddyLocale>;
     headers: Readonly<Record<string, string>>;
-    /** His step changed: a sign-in finished, he was signed out, or his
-     * names were written. The shell document's `setup` is read anew, so his
+    /** His step changed: his names were written. The shell document's `setup` is read anew, so his
      * bubble in Chat and Automate follows (decision F60's addendum of
      * 2026-10-26). */
     changed?: (() => void) | undefined;
@@ -225,40 +195,14 @@ export function createBuddyRoutes(
           return response({ error: "body-too-large" }, 413);
         return response({ error: "invalid-request" }, 400);
       }
-      // Buddy GEN4 has no sign-in of his own.
-      if (input.shared?.() === true && url.pathname !== buddyRoutePaths.persona)
-        return response({ kind: "blocked", reason: "not-needed" }, 409);
-      if (url.pathname === buddyRoutePaths.persona) {
-        const asked = personaRequest(value);
-        if ("error" in asked) return response({ error: asked.error }, 400);
-        const answer = await input.persona.save(asked.update, asked.revision);
-        if (answer.kind === "persona" && answer.outcome === "written")
-          input.changed?.();
-        return answer.kind === "invalid"
-          ? response({ error: answer.reason }, 400)
-          : response(answer, personaStatus(answer));
-      }
-      const signIn = input.signIn;
-      const answered = (
-        answer: Readonly<{ kind: string; reason?: string }>,
-      ) => {
-        if (answer.kind === "signed-in" || answer.kind === "signed-out")
-          input.changed?.();
-        return answer.kind === "unavailable"
-          ? response({ error: "buddy-unavailable", reason: answer.reason }, 503)
-          : response(answer, answer.kind === "blocked" ? 409 : 200);
-      };
-      if (url.pathname === buddyRoutePaths.start)
-        return answered(await signIn.start());
-      if (url.pathname === buddyRoutePaths.signOut)
-        return answered(await signIn.signOut());
-      if (!isBuddySignInHandle(value.session))
-        return response({ error: "invalid-session" }, 400);
-      return answered(
-        url.pathname === buddyRoutePaths.poll
-          ? await signIn.poll(value.session)
-          : await signIn.cancel(value.session),
-      );
+      const asked = personaRequest(value);
+      if ("error" in asked) return response({ error: asked.error }, 400);
+      const answer = await input.persona.save(asked.update, asked.revision);
+      if (answer.kind === "persona" && answer.outcome === "written")
+        input.changed?.();
+      return answer.kind === "invalid"
+        ? response({ error: answer.reason }, 400)
+        : response(answer, personaStatus(answer));
     },
   });
 }

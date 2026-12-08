@@ -24,21 +24,13 @@ import { type ArchiveVerify, verifyArchive } from "./archive/verify";
 import { type BuddyChat, buddyChat } from "./chat";
 import type { ActiveWork } from "./gateway-refresh";
 import { type Gen3Remove, removeBuddyGen3 } from "./gen3-remove";
-import { createHermesGateway, type HermesGateway } from "./hermes-gateway";
 import { type BuddyPersona, buddyPersona } from "./persona-apply";
-import {
-  type BuddySignInAnswer,
-  type BuddySignOutAnswer,
-  buddySignInPollMs,
-  createBuddySignIn,
-} from "./sign-in";
 import { buddyStatus } from "./status";
 
 /** `lazurio buddy chat` (decision F61): what Machines run after they install
  * Buddy's T3 Code, as they run `lazurio chat defaults --apply` for Chat.
- * `lazurio buddy status`, `sign-in start` and `sign-out` (decision F63): the
- * Launchpad's Buddy routes on the same core, for an operator on the
- * Environment. `lazurio buddy persona` (decision F64): Buddy's persona and
+ * `lazurio buddy status` (decision F63): the Launchpad's Buddy reading on
+ * the same core, for an operator on the Environment. `lazurio buddy persona` (decision F64): Buddy's persona and
  * what the Platform derives from it, which the installer and Machines run
  * where they rendered it themselves. */
 export const buddyHelp = `buddy chat [--apply] [--folder <absolute Folder>] [--json]
@@ -67,35 +59,15 @@ export const buddyHelp = `buddy chat [--apply] [--folder <absolute Folder>] [--j
   lazurio doctor.
   Exit status: 0 managed, 10 outdated or not personal, 1 unavailable, 2 usage.
 buddy status [--folder <absolute Folder>] [--json]
-buddy sign-in start [--folder <absolute Folder>] [--json]
-buddy sign-out [--folder <absolute Folder>] [--json]
-  Buddy's state and his own ChatGPT sign-in (decision F63), on the user's
-  Osobní Prostředí whose Machine binding records Buddy's origin, through his
-  running Hermes gateway (hermes-gateway.service, its control socket in
-  ~/.hermes and its loopback API), exactly as the Launchpad's Začínáme and
-  Nastavení → Buddy do. Hermes's own sign-in worker saves the sign-in into
-  Buddy's auth store; never hermes auth add, and nothing here reads or writes
-  that store. status: {kind: "buddy", state: works|waits|unknown,
-  reason?: not-running, signIn: {state: connected|none|unknown}, locale}.
-  sign-in start: starts a sign-in by code and holds it, as lazurio tools
-  login does: the first line is {kind: "pending", session, code, url,
-  expiresAt, pollMs} with OpenAI's page and the one-time code for the person,
-  then each change on its own line until it ends: signed-in, or failed with
-  expired, refused (OpenAI refused a sign-in by code), lost (Buddy's gateway
-  restarted) or failed. It starts only where Buddy's Hermes advertises its
-  OAuth cancellation contract (Lazurio/hermes-agent#17); otherwise
-  {kind: "blocked", reason: "hermes-outdated"}: Buddy needs an update before
-  he can be signed in here. Ctrl-C cancels it on Hermes ({kind: "cancelled"}
-  once it can no longer complete); when Hermes did not confirm the cancel,
-  {kind: "blocked", reason: "sign-in-running"}, and the sign-in may still
-  complete. A line on stderr says each refusal in words. Buddy keeps working
-  on his sign-in until a new one replaces it. sign-out: Hermes forgets
-  Buddy's sign-in ({kind: "signed-out"}); Buddy stops answering until he is
-  signed in again. Without Buddy's gateway {kind: "unavailable", reason};
-  without Buddy here {kind: "blocked", reason: "buddy-absent"}. JSON on
-  stdout. The Folder is found as for lazurio doctor.
-  Exit status: 0 works, signed in or signed out; 10 waits or no Buddy here;
-  1 unknown, failed, cancelled, blocked or unavailable; 2 usage.
+  Buddy's state (decision F63) on the user's Osobní Prostředí, exactly as
+  the Launchpad's Začínáme and Nastavení → Buddy read it: Buddy GEN4 works
+  while the shared T3 Code's unit (t3code.service) is active, and needs no
+  sign-in of his own. {kind: "buddy", state: works|unknown, reason?:
+  not-running, signIn: {state: not-needed|unknown}, locale}; without Buddy
+  here {kind: "blocked", reason: "buddy-absent"}. JSON on stdout. The Folder
+  is found as for lazurio doctor. Buddy GEN3's sign-in start and sign-out
+  are gone with him (plan LZD-0033 R9).
+  Exit status: 0 works; 10 no Buddy here; 1 unknown; 2 usage.
 buddy persona [--apply] [--confirm] [--folder <absolute Folder>] [--json]
   Buddy's persona (decision F64): his name, how he addresses the user, the
   user's name in three cases and an optional tone, in
@@ -231,14 +203,6 @@ export type BuddyContext = CliContext &
   Readonly<{
     /** Tests only: the runner of `hermes` and `systemctl`. */
     toolRun?: ToolRunner | undefined;
-    /** Tests only: Buddy's gateway; this account's own otherwise. */
-    gateway?: HermesGateway | undefined;
-    /** Where a running sign-in writes each state as it changes: stdout. */
-    write?: ((line: string) => void) | undefined;
-    /** Ctrl-C: cancels a running sign-in. */
-    signal?: AbortSignal | undefined;
-    /** Tests only: the wait between two questions of a running sign-in. */
-    pollMs?: number | undefined;
     /** Tests only: Hermes's `active-work` verb. */
     activeWork?: ((hermesHome: string) => Promise<ActiveWork>) | undefined;
     /** Tests only: the clock of `confirmed_at`. */
@@ -246,7 +210,7 @@ export type BuddyContext = CliContext &
   }>;
 
 const usageText =
-  "Usage: buddy chat [--apply] | buddy status | buddy sign-in start | buddy sign-out | buddy persona [--apply] [--confirm], each with [--folder <absolute Folder>] [--json] | buddy archive export [--output <absolute dir>] [--json] | buddy archive verify <absolute dir> [--json] | buddy gen3 remove [--folder <absolute Folder>] [--json]";
+  "Usage: buddy chat [--apply] | buddy status | buddy persona [--apply] [--confirm], each with [--folder <absolute Folder>] [--json] | buddy archive export [--output <absolute dir>] [--json] | buddy archive verify <absolute dir> [--json] | buddy gen3 remove [--folder <absolute Folder>] [--json]";
 const usage = Object.freeze({ code: exitUsage, stderr: usageText });
 
 const exitOf = (answer: BuddyChat): number =>
@@ -266,8 +230,6 @@ const personaExitOf = (answer: BuddyPersona): number =>
 const commands: Readonly<Record<string, readonly string[]>> = {
   chat: ["apply", "json", "folder"],
   status: ["json", "folder"],
-  "sign-in start": ["json", "folder"],
-  "sign-out": ["json", "folder"],
   persona: ["apply", "confirm", "json", "folder"],
   "archive export": ["output", "json"],
   "archive verify": ["json"],
@@ -291,15 +253,6 @@ async function buddyHere(
     ? undefined
     : { locale: preferences.profile.locale, entry };
 }
-
-/** Buddy GEN4 has no sign-in of his own: his window is the shared T3 Code,
- * whose providers are the Environment's. */
-const signInNotNeeded = Object.freeze({
-  code: exitUpdateAvailable,
-  stdout: JSON.stringify({ kind: "blocked", reason: "not-needed" }),
-  stderr:
-    "Buddy here is a thread of this Environment's T3 Code and needs no sign-in of his own.",
-});
 
 export async function runBuddyCommand(
   args: readonly string[],
@@ -425,51 +378,23 @@ export async function runBuddyCommand(
     };
   }
   if (here === undefined) return absent;
-  const gateway =
-    context.gateway ??
-    createHermesGateway({
-      home: toolsEnvironmentOf(context.env, context.platform).home,
-    });
-  if (command === "status") {
-    const tools = toolsEnvironmentOf(
-      context.env,
-      context.platform,
-      context.toolRun,
-    );
-    const answer = buddyAnswer(
-      buddyStatus(
-        await buddyFactsOf(here.entry, gateway, {
-          run: tools.run,
-          env: serviceEnvironment(context.env),
-        }),
-      ),
-      here.locale,
-    );
-    return {
-      code:
-        answer.state === "works"
-          ? exitOk
-          : answer.state === "waits"
-            ? exitUpdateAvailable
-            : exitFailure,
-      stdout: JSON.stringify(answer),
-    };
-  }
-  if (buddyGeneration(here.entry) === 4) return signInNotNeeded;
-  const signIn = createBuddySignIn({ gateway });
-  if (command === "sign-out") {
-    const answer = await signIn.signOut();
-    return {
-      code: answer.kind === "signed-out" ? exitOk : exitFailure,
-      stdout: JSON.stringify(answer),
-      ...blockedWords(answer),
-    };
-  }
-  const answer = await holdSignIn(signIn, context);
+  const tools = toolsEnvironmentOf(
+    context.env,
+    context.platform,
+    context.toolRun,
+  );
+  const answer = buddyAnswer(
+    buddyStatus(
+      await buddyFactsOf(here.entry, {
+        run: tools.run,
+        env: serviceEnvironment(context.env),
+      }),
+    ),
+    here.locale,
+  );
   return {
-    code: answer.kind === "signed-in" ? exitOk : exitFailure,
-    stdout: "",
-    ...blockedWords(answer),
+    code: answer.state === "works" ? exitOk : exitFailure,
+    stdout: JSON.stringify(answer),
   };
 }
 
@@ -600,70 +525,4 @@ function archiveVerifyOutput(answer: ArchiveVerify): CommandOutput {
               : `The archive does not match: ${(answer.failed ?? []).join(", ")}.`,
         }),
   };
-}
-
-/** A blocked answer, or an account that cannot run Buddy, in words, on
- * stderr. */
-function blockedWords(
-  answer: BuddySignInAnswer | BuddySignOutAnswer,
-): Readonly<{ stderr?: string }> {
-  if (answer.kind === "unusable") {
-    const why =
-      answer.reason === "no-subscription"
-        ? "This ChatGPT account has no subscription, and Buddy needs one."
-        : "This ChatGPT account's subscription is not enough for Buddy.";
-    // Only a sign-out that happened is claimed.
-    return {
-      stderr: !answer.signedOut
-        ? `${why} Signing him out failed, so he is still signed in with it: run \`lazurio buddy sign-out\`, then sign him in with another account.`
-        : answer.reason === "no-subscription"
-          ? `${why} He was signed out again; sign him in with an account that has a ChatGPT subscription.`
-          : `${why} He was signed out again; sign him in with another account.`,
-    };
-  }
-  if (answer.kind !== "blocked") return {};
-  return {
-    stderr:
-      answer.reason === "hermes-outdated"
-        ? "Buddy needs an update before he can be signed in here."
-        : "Buddy's sign-in could not be cancelled and may still finish. Try again.",
-  };
-}
-
-/** `sign-in start`: the terminal holds the sign-in for as long as it runs,
- * as `lazurio tools login` does, and writes each state as it changes. */
-async function holdSignIn(
-  signIn: ReturnType<typeof createBuddySignIn>,
-  context: BuddyContext,
-): Promise<BuddySignInAnswer> {
-  const write = context.write ?? ((line: string) => console.log(line));
-  const pollMs = context.pollMs ?? buddySignInPollMs;
-  const aborted = new Promise<"aborted">((resolve) => {
-    if (context.signal?.aborted) resolve("aborted");
-    context.signal?.addEventListener("abort", () => resolve("aborted"), {
-      once: true,
-    });
-  });
-  let state: BuddySignInAnswer = await signIn.start();
-  write(JSON.stringify(state));
-  let shown = JSON.stringify(state);
-  while (state.kind === "pending") {
-    const session = state.session;
-    let wait: ReturnType<typeof setTimeout> | undefined;
-    const outcome = await Promise.race([
-      aborted,
-      new Promise<"poll">((resolve) => {
-        wait = setTimeout(() => resolve("poll"), pollMs);
-      }),
-    ]);
-    clearTimeout(wait);
-    state =
-      outcome === "aborted"
-        ? await signIn.cancel(session)
-        : await signIn.poll(session);
-    const next = JSON.stringify(state);
-    if (next !== shown) write(next);
-    shown = next;
-  }
-  return state;
 }

@@ -341,14 +341,15 @@ export function createComposioOrganizationReader(
 export type AiFact = AiState | "loading";
 
 /** Buddy's basic (decision F65; root decision 0210's night addendum point
- * 10), only where the Environment has him: his own ChatGPT sign-in as
- * Hermes's card says it, and whether the person confirmed his names in
- * "Seznamte se s Buddym". `loading` until `GET /api/buddy` answered. */
+ * 10), only where the Environment has him: whether he is Buddy GEN4, and
+ * whether the person confirmed his names in "Seznamte se s Buddym".
+ * `loading` until `GET /api/buddy` answered. */
 export type BuddyFact =
   | "loading"
   | Readonly<{
-      /** `not-needed` for Buddy GEN4, who has no sign-in of his own. */
-      signIn: "connected" | "none" | "unknown" | "not-needed";
+      /** `not-needed` for Buddy GEN4, who has no sign-in of his own;
+       * `unknown` where the reading names no Buddy GEN4. */
+      signIn: "unknown" | "not-needed";
       /** Null where his reading failed, or while confirmed names wait for
        * `~/Buddy` (`namesStep`): not known either way. */
       confirmed: boolean | null;
@@ -443,28 +444,21 @@ export function aiHeldByBuddy(
   );
 }
 
-/** Buddy's basic: done only when he is signed in and the person confirmed
- * his names; missing when either is known not to be; not known while it
- * is read, or while his sign-in cannot be read with the names confirmed. */
+/** Buddy's basic: done when he is Buddy GEN4 and the person confirmed his
+ * names; missing when the names are known not to be; not known otherwise. */
 function buddyState(fact: BuddyFact): "done" | "missing" | "unknown" {
   if (fact === "loading") return "unknown";
-  const signedIn = fact.signIn === "connected" || fact.signIn === "not-needed";
-  if (signedIn && fact.confirmed === true) return "done";
-  if (fact.signIn === "none" || fact.confirmed === false) return "missing";
+  if (fact.signIn === "not-needed" && fact.confirmed === true) return "done";
+  if (fact.confirmed === false) return "missing";
   return "unknown";
 }
 
 /** What Buddy's step needs next before the person met him (decision F60's
- * addendum of 2026-10-26): `sign-in` until he is signed in, then
- * `introduce`; none once his names are confirmed (a later sign-out
- * included: his own window says that) or while that is not known. */
-export function buddyNextOf(
-  fact: BuddyFact,
-): "sign-in" | "introduce" | undefined {
+ * addendum of 2026-10-26): `introduce` while his names are not confirmed;
+ * none once they are, or while that is not known. */
+export function buddyNextOf(fact: BuddyFact): "introduce" | undefined {
   if (fact === "loading" || fact.confirmed !== false) return undefined;
-  return fact.signIn === "connected" || fact.signIn === "not-needed"
-    ? "introduce"
-    : "sign-in";
+  return "introduce";
 }
 
 /** One basic: done (provided ahead counts), missing, or not known. */

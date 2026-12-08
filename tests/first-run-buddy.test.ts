@@ -60,7 +60,7 @@ const missing: ContentFact = { state: "missing", item: personalspace };
 const list: ContentList = { allowed: true, items: [personalspace] };
 
 const fact = (
-  signIn: "connected" | "none" | "unknown" | "not-needed",
+  signIn: "unknown" | "not-needed",
   confirmed: boolean,
 ): BuddyFact => ({ signIn, confirmed });
 
@@ -90,14 +90,14 @@ test("four basics with Buddy, three elsewhere; the count follows", () => {
     "content",
   ]);
   expect(startCount(tour())).toBe("0/3");
-  expect(startCount(tour({ buddy: fact("none", false) }))).toBe("0/4");
+  expect(startCount(tour({ buddy: fact("unknown", false) }))).toBe("0/4");
   expect(
-    startCount(tour({ buddy: fact("connected", true), ai: "connected" })),
+    startCount(tour({ buddy: fact("not-needed", true), ai: "connected" })),
   ).toBe("2/4");
   expect(
     basicsDone(
       tour({
-        buddy: fact("connected", true),
+        buddy: fact("not-needed", true),
         ai: "connected",
         github: "connected",
         content: { state: "ready" },
@@ -108,16 +108,14 @@ test("four basics with Buddy, three elsewhere; the count follows", () => {
   expect(basicState(tour(), "buddy")).toBe("done");
 });
 
-test("Buddy's basic is done only when he is signed in and his names are confirmed", () => {
+test("Buddy's basic is done only for Buddy GEN4 with his names confirmed", () => {
   const state = (buddy: BuddyFact) => basicState(tour({ buddy }), "buddy");
-  expect(state(fact("connected", true))).toBe("done");
-  expect(state(fact("connected", false))).toBe("missing");
-  expect(state(fact("none", true))).toBe("missing");
-  expect(state(fact("none", false))).toBe("missing");
-  // Not confirmed is known, whatever his sign-in reads.
+  expect(state(fact("not-needed", true))).toBe("done");
+  expect(state(fact("not-needed", false))).toBe("missing");
+  // Not confirmed is known, whatever the reading says of him.
   expect(state(fact("unknown", false))).toBe("missing");
-  // Confirmed while his sign-in cannot be read: not known, no claim; and a
-  // reading that failed knows nothing of his names either.
+  // Confirmed while the reading names no Buddy GEN4: not known, no claim;
+  // and a reading that failed knows nothing of his names either.
   expect(state(fact("unknown", true))).toBe("unknown");
   expect(state({ signIn: "unknown", confirmed: null })).toBe("unknown");
   expect(
@@ -132,14 +130,14 @@ test("Buddy's basic is done only when he is signed in and his names are confirme
 });
 
 test("the order: Buddy first, then the AI, GitHub and the content; not known yet waits; a Buddy that cannot be read holds nothing", () => {
-  expect(nextBasic(tour({ buddy: fact("none", false) }))).toBe("buddy");
+  expect(nextBasic(tour({ buddy: fact("unknown", false) }))).toBe("buddy");
   expect(nextBasic(tour({ buddy: "loading" }))).toBeUndefined();
-  expect(nextBasic(tour({ buddy: fact("connected", true) }))).toBe("ai");
+  expect(nextBasic(tour({ buddy: fact("not-needed", true) }))).toBe("ai");
   expect(nextBasic(tour({ buddy: fact("unknown", true) }))).toBe("ai");
   expect(
     nextBasic(
       tour({
-        buddy: fact("connected", false),
+        buddy: fact("not-needed", false),
         ai: "connected",
         github: "connected",
         content: { state: "ready" },
@@ -152,18 +150,18 @@ test("the order: Buddy first, then the AI, GitHub and the content; not known yet
     "ai",
   );
   expect(firstProgress(tour({ buddy: "loading" }))).toBeNull();
-  expect(firstProgress(tour({ buddy: fact("none", false) }))).toEqual(
+  expect(firstProgress(tour({ buddy: fact("unknown", false) }))).toEqual(
     freshTourProgress,
   );
 });
 
 test("the agents' AI is not locked behind Buddy: offered beside his step, the content's turn as before; the gate is one place", () => {
   expect(buddyGate).toEqual({ ai: "offered" });
-  const facts = tour({ buddy: fact("none", false) });
+  const facts = tour({ buddy: fact("unknown", false) });
   expect(aiHeldByBuddy(facts)).toBe(false);
   expect(aiHeldByBuddy(facts, { ai: "after-buddy" })).toBe(true);
   expect(
-    aiHeldByBuddy(tour({ buddy: fact("connected", true) }), {
+    aiHeldByBuddy(tour({ buddy: fact("not-needed", true) }), {
       ai: "after-buddy",
     }),
   ).toBe(false);
@@ -179,12 +177,10 @@ test("the agents' AI is not locked behind Buddy: offered beside his step, the co
     list,
     buddyStep: {
       reading: {
-        state: "waits",
-        signIn: "none",
+        state: "works",
+        signIn: "not-needed",
         persona: persona(false),
       } satisfies BuddyReading,
-      signIn: { kind: "idle" },
-      now: 0,
     },
   };
   const view = startView(start, cs);
@@ -199,7 +195,7 @@ test("the agents' AI is not locked behind Buddy: offered beside his step, the co
   expect(view?.intro).toBe("Hotovo 0 ze 4 kroků.");
   expect(view?.total).toBe(4);
   expect(view?.steps[0]?.title).toBe("Seznamte se s Buddym");
-  expect(view?.buddy?.action).toBe("sign-in");
+  expect(view?.buddy?.action).toBe("introduce");
   // Without Buddy: three steps, no Buddy view.
   const { buddy: _buddy, buddyStep: _step, ...elsewhere } = start;
   const without = startView(elsewhere, cs);
@@ -213,7 +209,7 @@ test("the agents' AI is not locked behind Buddy: offered beside his step, the co
 });
 
 test("the tour and the line in Apps lead to Buddy first; each stop at most a dozen words", () => {
-  const facts = tour({ buddy: fact("none", false) });
+  const facts = tour({ buddy: fact("unknown", false) });
   expect(tourStep(facts, freshTourProgress, null)).toBe("gear");
   expect(tourStep(facts, freshTourProgress, "start")).toBe("buddy");
   const apps = { chat: true, automate: true };
@@ -261,7 +257,7 @@ test("the tour's stop at Buddy GEN4's step asks only for his names, no sign-in",
   );
   // Buddy GEN3 is still asked to be signed in.
   expect(
-    tourStop("buddy", tour({ buddy: fact("none", false) }), apps, cs).text,
+    tourStop("buddy", tour({ buddy: fact("unknown", false) }), apps, cs).text,
   ).toBe("Přihlaste ho a řekněte, jak vám má říkat.");
 });
 
@@ -273,12 +269,12 @@ test("the shell's prompt counts four with Buddy: his step in its document, addit
     list,
     job: null,
   };
-  expect(shellSetup({ ...read, buddy: fact("none", false) })).toMatchObject({
+  expect(shellSetup({ ...read, buddy: fact("unknown", false) })).toMatchObject({
     buddy: "missing",
   });
-  expect(shellSetup({ ...read, buddy: fact("connected", true) })).toMatchObject(
-    { buddy: "ready" },
-  );
+  expect(
+    shellSetup({ ...read, buddy: fact("not-needed", true) }),
+  ).toMatchObject({ buddy: "ready" });
   expect(shellSetup({ ...read, buddy: fact("unknown", true) })).toMatchObject({
     buddy: "unknown",
   });
@@ -360,14 +356,12 @@ test("the guide of Začínáme with Buddy has four stops, his step among them; N
 // 2026-10-26): what his step needs next in the shell document, and the
 // request of his bubble that opens his dialog in Začínáme. ----
 
-test("what Buddy's step needs next, for his bubble: his sign-in, then his introduction, and nothing once his names are confirmed or not known", () => {
-  expect(buddyNextOf(fact("none", false))).toBe("sign-in");
-  expect(buddyNextOf(fact("unknown", false))).toBe("sign-in");
-  expect(buddyNextOf(fact("connected", false))).toBe("introduce");
-  // After the meeting a sign-out is his own window's to say.
-  expect(buddyNextOf(fact("none", true))).toBeUndefined();
-  expect(buddyNextOf(fact("connected", true))).toBeUndefined();
-  expect(buddyNextOf({ signIn: "none", confirmed: null })).toBeUndefined();
+test("what Buddy's step needs next, for his bubble: his introduction, and nothing once his names are confirmed or not known", () => {
+  expect(buddyNextOf(fact("unknown", false))).toBe("introduce");
+  expect(buddyNextOf(fact("not-needed", false))).toBe("introduce");
+  expect(buddyNextOf(fact("unknown", true))).toBeUndefined();
+  expect(buddyNextOf(fact("not-needed", true))).toBeUndefined();
+  expect(buddyNextOf({ signIn: "unknown", confirmed: null })).toBeUndefined();
   expect(buddyNextOf("loading")).toBeUndefined();
   const setupOf = (buddy: BuddyFact) =>
     shellSetup({
@@ -378,35 +372,36 @@ test("what Buddy's step needs next, for his bubble: his sign-in, then his introd
       job: null,
       buddy,
     });
-  expect(setupOf(fact("none", false))).toMatchObject({
-    buddy: "missing",
-    buddyNext: "sign-in",
-  });
-  expect(setupOf(fact("connected", false))).toMatchObject({
+  expect(setupOf(fact("unknown", false))).toMatchObject({
     buddy: "missing",
     buddyNext: "introduce",
   });
-  // Signed out after the meeting: missing, and nothing next for the bubble.
-  const after = setupOf(fact("none", true));
-  expect(after?.buddy).toBe("missing");
+  expect(setupOf(fact("not-needed", false))).toMatchObject({
+    buddy: "missing",
+    buddyNext: "introduce",
+  });
+  // Confirmed names while the reading names no Buddy GEN4: not known, and
+  // nothing next for the bubble.
+  const after = setupOf(fact("unknown", true));
+  expect(after?.buddy).toBe("unknown");
   expect(Object.hasOwn(after ?? {}, "buddyNext")).toBe(false);
   expect(
-    Object.hasOwn(setupOf(fact("connected", true)) ?? {}, "buddyNext"),
+    Object.hasOwn(setupOf(fact("not-needed", true)) ?? {}, "buddyNext"),
   ).toBe(false);
   // What the document carries, its parser takes.
-  expect(parseShellSetup(setupOf(fact("connected", false)))).toEqual(
-    setupOf(fact("connected", false)),
+  expect(parseShellSetup(setupOf(fact("not-needed", false)))).toEqual(
+    setupOf(fact("not-needed", false)),
   );
   // While GitHub is not known here, the server's setup stays, with Buddy's
   // members from this page's own reading.
-  const server = setupOf(fact("none", false));
+  const server = setupOf(fact("unknown", false));
   if (server === undefined) throw new Error("a setup");
-  expect(withBuddySetup(server, fact("connected", false))).toEqual({
+  expect(withBuddySetup(server, fact("not-needed", false))).toEqual({
     ...server,
     buddy: "missing",
     buddyNext: "introduce",
   });
-  const met = withBuddySetup(server, fact("connected", true));
+  const met = withBuddySetup(server, fact("not-needed", true));
   const { buddyNext: _next, ...rest } = server;
   expect(met).toEqual({ ...rest, buddy: "ready" });
   expect(Object.hasOwn(met, "buddyNext")).toBe(false);
@@ -441,8 +436,8 @@ test("his bubble's request opens his dialog where his step stands, only where he
   // Where Buddy is, until his names are confirmed: his dialog.
   const asked = (overrides: Partial<TourFacts>) =>
     startDecision("meet-buddy", tour(overrides));
-  expect(asked({ buddy: fact("none", false) })).toBe("meet-buddy");
-  expect(asked({ buddy: fact("connected", false) })).toBe("meet-buddy");
+  expect(asked({ buddy: fact("unknown", false) })).toBe("meet-buddy");
+  expect(asked({ buddy: fact("not-needed", false) })).toBe("meet-buddy");
   // A reading that failed: the dialog says what it knows.
   expect(asked({ buddy: { signIn: "unknown", confirmed: null } })).toBe(
     "meet-buddy",
@@ -450,18 +445,21 @@ test("his bubble's request opens his dialog where his step stands, only where he
   // Not read yet: it waits.
   expect(asked({ buddy: "loading" })).toBe("wait");
   // Met already, or no Buddy here, or no person's first run: nothing.
-  expect(asked({ buddy: fact("none", true) })).toBe("drop");
-  expect(asked({ buddy: fact("connected", true) })).toBe("drop");
+  expect(asked({ buddy: fact("unknown", true) })).toBe("drop");
+  expect(asked({ buddy: fact("not-needed", true) })).toBe("drop");
   expect(asked({})).toBe("drop");
   expect(
-    asked({ buddy: fact("none", false), preset: "hosted-organization-team" }),
+    asked({
+      buddy: fact("unknown", false),
+      preset: "hosted-organization-team",
+    }),
   ).toBe("drop");
-  expect(asked({ buddy: fact("none", false), audience: "public" })).toBe(
+  expect(asked({ buddy: fact("unknown", false), audience: "public" })).toBe(
     "drop",
   );
   // Nothing of GitHub, the AI or the content decides it.
   expect(
-    asked({ buddy: fact("none", false), ai: "loading", github: "unknown" }),
+    asked({ buddy: fact("unknown", false), ai: "loading", github: "unknown" }),
   ).toBe("meet-buddy");
 });
 
@@ -577,7 +575,7 @@ test("only a stop that leads to Buddy's step puts it off, and only once; elsewhe
   );
   expect(putsOffBuddy(tour(), "gear")).toBe(false);
   // Buddy GEN3, whose step has a sign-in too, the same.
-  expect(putsOffBuddy(tour({ buddy: fact("none", false) }), "buddy")).toBe(
+  expect(putsOffBuddy(tour({ buddy: fact("unknown", false) }), "buddy")).toBe(
     true,
   );
 });
