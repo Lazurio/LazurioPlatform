@@ -122,8 +122,36 @@ The three timestamps are distinct and MUST NOT be conflated:
   `--session-expires-at <leaseExpiresAt>` (`<= now + 240 s`, never 8 hours) so
   the T3 session itself carries a target-side fail-closed deadline well inside
   the 300 s decision 0252 ceiling.
-- **`sessionExpiresAt`**: Absolute **hard session wall** (`<= now + 8 h`, never
-  extended beyond the earliest recorded wall for that `leaseId`).
+- **`sessionExpiresAt`**: Absolute **hard session wall** (`<= now + 8 h`,
+  immutable for the lifetime of a given `leaseId`).
+
+### No-Shortening & Immutable Session Wall Authority Contract
+
+For any active `leaseId`, the lease authority MUST uphold two strict invariants:
+
+1. **`sessionExpiresAt` is immutable** once initially accepted for `leaseId`
+   (it is never extended and never shortened in place).
+2. **`expiresAt` is monotonically non-decreasing** for `leaseId` (it advances
+   only on confirmed renewals up to `min(now + 300 s, sessionExpiresAt)`, which
+   Launchpad clamps to `<= min(now + 240 s, sessionExpiresAt)`).
+
+Early termination of an active lease is **always** an explicit revocation
+(`404 Not Found` / `active: false` on `GET /native-chat/lease/<leaseId>` and
+`POST /api/internal/native-chat/revoke`), **never** an in-place shortening of
+`expiresAt` or `sessionExpiresAt` on an active `leaseId`.
+
+If any incoming `POST /api/internal/native-chat/pairing` request or
+`GET /native-chat/lease/<leaseId>` response violates this invariant by
+reporting a shorter `expiresAt` or shorter `sessionExpiresAt` for an existing
+`leaseId`, Launchpad treats it identically to an immediate `404` revocation:
+it refuses issuance (`403 { "error": "lease-unconfirmed" }`), preserves the
+committed target-side deadline on the `revoking: true` retry record (never
+recording or promising an unenforced shorter wall), persists a `revokedLeases`
+tombstone and increments `revocationSeq`, stops all `lease-extend` calls, and
+immediately revokes all unspent pairings and live T3 sessions (retrying durably
+on every enforcement tick if T3 revocation fails while target-side
+`auth_sessions.expires_at <= 240 s` enforces the `<= 300 s` decision `0252`
+ceiling).
 
 ### Target-Side Absolute Deadline, Delayed Creation/Redemption & Lease Extension
 
@@ -318,10 +346,13 @@ Strict JSON object (`<= 4096` bytes, no unknown keys):
 ### `404` & Failure Semantics
 
 - **`404 Not Found`** (or any non-`200` `4xx`, `active !== true`, malformed
-  JSON, unknown keys, field mismatch, or expired/out-of-range instants):
-  classified as `unconfirmed`. Pairing requests fail closed with
-  `403 { "error": "lease-unconfirmed" }`; background enforcement immediately
-  tombstones and revokes the lease's pairings and sessions.
+  JSON, unknown keys, field mismatch, expired/out-of-range instants, or a
+  no-shortening contract violation where `expiresAt` or `sessionExpiresAt`
+  moves earlier than the recorded bound for that `leaseId`): classified as
+  `unconfirmed`. Pairing requests fail closed with
+  `403 { "error": "lease-unconfirmed" }` and revoke the lease; background
+  enforcement immediately tombstones and revokes the lease's pairings and
+  sessions while preserving the committed target-side deadline on retry.
 - **`5xx`, network error, or `2 s` timeout:** classified as `unavailable`.
   Pairing requests fail closed with `503 { "error": "helper-unavailable" }`.
   During background enforcement, Launchpad **never** extends `expiresAt` or
