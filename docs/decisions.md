@@ -23179,9 +23179,9 @@ its addendum of 2026-11-20 (who may frame Nová karta) stays unchanged.
   rest of point 2 stays: lower case, no port, path or trailing slash, the context only about the
   host's own Environment. An Application on `lazurio.app` is no host: it is no Environment, and
   naming it in a context is the protocol's v2.
-- **What T3 Code must do, pending.** T3 Code's port of the rule (`HOST_APPS`) still knows only
-  `launchpad`, `t3code` and `mausbot`; its change is Lazurio/t3code#339 (for #338), not merged
-  yet. Only with it does Buddy's window on a Module's page show #315's explanation and
+- **What T3 Code does, pending its release.** T3 Code's port of the rule (`HOST_APPS`) knew only
+  `launchpad`, `t3code` and `mausbot`; its change is Lazurio/t3code#339 (for #338), merged on
+  2026-12-08 and not yet in a release. Only with it does Buddy's window on a Module's page show #315's explanation and
   „Otevřít Buddyho v nové kartě“ in the right panel instead of the browser's error: on another
   Environment's Module page as #315 decided, and on a Module's page of the Osobní Prostředí
   itself, whose Environment equals Buddy's, by its own reason („protože jste na stránce
@@ -23209,7 +23209,7 @@ names, an Application, another depth, capitals, a port, a path, a trailing slash
 and http refused).
 
 **Honest limits.** Not checked in a browser against a live Environment. The explanation in the
-panel is T3 Code's (Lazurio/t3code#339, pending), which does not take this change by itself; the
+panel is T3 Code's (Lazurio/t3code#339, merged, not yet released), which does not take this change by itself; the
 reported case is fixed only when both are released.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
