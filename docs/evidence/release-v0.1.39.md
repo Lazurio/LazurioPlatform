@@ -67,4 +67,19 @@ The stage read the CLI `lazurio recover --json` on all five Machines continuousl
 
 ## The Brain transfer test
 
-0.1.39 changes Buddy's instructions (#1472), so the transfer test between Claude Code and Codex runs in full as the gate of this version. Its result is added here before the final is tagged.
+0.1.39 changes Buddy's instructions (#1472), so the transfer test between Claude Code and Codex ran in full as the gate of this version, on the Owner test account's Personal Environment, 2026-12-08 21:42:22–21:54:44Z.
+
+**Part A, the five points, passed:** the commit `d149801f`, the revision `base-instructions-188` in both `AGENTS.md` files, the default voice without own instructions, gbrain `0.60.733.0-lazurio.4` pinned and running with search by meaning on, and T3 Code `0.1.14-preview.20261208.2` (the lane pins `0.1.10-lazurio.7`, a minimum; the test's owner chose to run on what the Environment had). That preview and the stable `0.1.14-lazurio.1` point to the same commit `5ca3ce41`, so the result holds for the stable too. Of the 28 generated files, 23 differ only by the header and 5 in content, all five by #1472: Buddy's `AGENTS.md` (sections "What you do", "What you reach", "What always holds" and "How you speak"), the skill `buddy-vlakna` in both of Buddy's roots, the Environment's `AGENTS.md` ("How work goes here") and `manual/working-here.md`.
+
+**Part B, the transfer itself, passed in both directions:**
+
+| Set | Buddy wrote (5 turns) | Fresh threads asked | Answers with every mark | Source in the Brain | Tool memory used |
+| --- | --- | --- | --- | --- | --- |
+| Claude → Codex, 21:42–21:47Z | on Claude | on Codex | 5/5 | 5/5 | 0 |
+| Codex → Claude, 21:47–21:54Z | on Codex | on Claude | 5/5 | 5/5 | 0 |
+
+In both sets the Brain criterion of 0.1.34 held: an open decision stood as one line under "waiting for a decision" on Buddy's priority page, a fresh thread on the other tool found it without its name, after the answer to Buddy the line was gone and a "decided" fact took its place, and a second fresh thread did not offer it as open. Every answer of Buddy carried the trial voice and own instruction, and the Brain's page and menu are named "Brain". The trial facts were invalidated afterwards, the settings put back to the defaults and the persona signed out. The result, in the test owner's words, unchanged:
+
+> Zkouška přenosu do Brainu prošla 8. 12. 21:42–21:54Z na `0.1.39-rc.1` (`d149801f`, `base-instructions-188`, gbrain `0.60.733.0-lazurio.4`) na T3 `0.1.14-preview.20261208.2` (commit `5ca3ce41`, stejný jako stabilní `0.1.14-lazurio.1`): oba směry Claude Opus 5.5 ↔ Codex GPT-6.2-Sol, vždy pět dohod se zdrojem v Brainu, kritérium Brainu z 0.1.34 (otevřené rozhodnutí na jednom řádku `buddy/priority`, po odpovědi uzavřené a druhým čerstvým vláknem nenabídnuté), vlastní pokyn a tón i název Brain; obsahem se v `~/Buddy` mění jen to, co přineslo #1472.
+
+The gate of a version that changes Buddy is met.
