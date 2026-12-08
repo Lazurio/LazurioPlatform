@@ -5929,3 +5929,168 @@ test("in-flight pairing creation cannot escape out-of-band enforcement when leas
     true,
   );
 });
+
+test("issueLinkPairing rechecks existing session committed deadline right before carrying sessions across local pairing/session CLI awaits", async () => {
+  const lw = await leaseWorld({ targetKind: "work" });
+  const aliceNode = "lazurio-alice";
+
+  // Healthy authority always returns a fresh 210 s lease at `lw.state.now`.
+  lw.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { kind: "work", assignmentGeneration: 1 },
+          [
+            {
+              sourceNodeId: "node-p-alice",
+              sourceNodeName: aliceNode,
+              sourceEnvironment: "personal.alice",
+              sourceKind: "personal",
+              assignmentGeneration: 1,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+
+  // 1. Existing session 1 s from expiry; clock advances 2 s during
+  //    `auth session list` while authority stays healthy: MUST revoke the
+  //    expired old session first rather than carrying it under a fresh deadline.
+  const seedExpiringSession = async (sessionId: string) => {
+    lw.state.targetSessions.length = 0;
+    lw.state.targetPairings.clear();
+    lw.state.targetSessions.push({
+      sessionId,
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}Alice` },
+    });
+    const oldDeadline = utcSec(lw.state.now + 1_000);
+    await writeT3LinksState(lw.targetHome, {
+      ...emptyT3LinksState,
+      enabledByLazurio: true,
+      inbound: {
+        [aliceNode]: {
+          sessions: [sessionId],
+          pairing: null,
+          validUntil: oldDeadline,
+          sourceNodeId: "node-p-alice",
+          sourceEnvironment: "personal.alice",
+          assignmentGeneration: 1,
+          targetAssignmentGeneration: 1,
+          leaseManaged: true,
+        },
+      },
+    });
+    return oldDeadline;
+  };
+
+  await seedExpiringSession("sess-alice-expiring-list");
+  let advancedDuringSessionList = false;
+  const baseSeams1 = lw.targetSeams();
+  const seamsAdvanceSessionList: T3LinkSeams = {
+    ...baseSeams1,
+    run: async (command, timeout, env, opts) => {
+      if (
+        !advancedDuringSessionList &&
+        command.includes("session") &&
+        command.includes("list")
+      ) {
+        advancedDuringSessionList = true;
+        lw.state.now += 2_000; // crosses committed +1 s deadline mid-issue!
+      }
+      return baseSeams1.run(command, timeout, env, opts);
+    },
+  };
+
+  const issued1 = await issueLinkPairing(
+    seamsAdvanceSessionList,
+    lw.state.targetBinding,
+    aliceNode,
+  );
+  expect(advancedDuringSessionList).toBe(true);
+  expect(issued1.kind).toBe("issued");
+  // Old expired session was revoked in T3 Code and NOT carried into the new entry!
+  expect(
+    lw.state.targetSessions.some(
+      (s) => s.sessionId === "sess-alice-expiring-list",
+    ),
+  ).toBe(false);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]?.sessions).toEqual(
+    [],
+  );
+
+  // 2. Same interleaving when revoking the expired session fails: MUST refuse
+  //    `pairing-failed`, persist `revoking: true` without refreshing `validUntil`,
+  //    and issue zero pairing codes!
+  const oldDeadline2 = await seedExpiringSession("sess-alice-expiring-fail");
+  let advancedDuringSessionList2 = false;
+  lw.state.revokeSessionFails = true;
+  const baseSeams2 = lw.targetSeams();
+  const seamsAdvanceAndFail: T3LinkSeams = {
+    ...baseSeams2,
+    run: async (command, timeout, env, opts) => {
+      if (
+        !advancedDuringSessionList2 &&
+        command.includes("session") &&
+        command.includes("list")
+      ) {
+        advancedDuringSessionList2 = true;
+        lw.state.now += 2_000;
+      }
+      return baseSeams2.run(command, timeout, env, opts);
+    },
+  };
+
+  const failedRes = await issueLinkPairing(
+    seamsAdvanceAndFail,
+    lw.state.targetBinding,
+    aliceNode,
+  );
+  expect(advancedDuringSessionList2).toBe(true);
+  expect(failedRes).toEqual({ kind: "refused", reason: "pairing-failed" });
+  expect(lw.state.targetPairings.size).toBe(0);
+  const failedState = (await stateOf(lw.targetHome)).inbound[aliceNode];
+  expect(failedState?.revoking).toBe(true);
+  expect(failedState?.validUntil).toBe(oldDeadline2);
+  expect(failedState?.sessions).toEqual(["sess-alice-expiring-fail"]);
+  lw.state.revokeSessionFails = false;
+
+  // 3. Same interleaving when clock advances during `auth pairing list`:
+  //    expired old session is revoked first and never carried into the new entry.
+  await seedExpiringSession("sess-alice-expiring-plist");
+  let advancedDuringPairingList = false;
+  const baseSeams3 = lw.targetSeams();
+  const seamsAdvancePairingList: T3LinkSeams = {
+    ...baseSeams3,
+    run: async (command, timeout, env, opts) => {
+      if (
+        !advancedDuringPairingList &&
+        command.includes("pairing") &&
+        command.includes("list")
+      ) {
+        advancedDuringPairingList = true;
+        lw.state.now += 2_000;
+      }
+      return baseSeams3.run(command, timeout, env, opts);
+    },
+  };
+
+  const issued3 = await issueLinkPairing(
+    seamsAdvancePairingList,
+    lw.state.targetBinding,
+    aliceNode,
+  );
+  expect(advancedDuringPairingList).toBe(true);
+  expect(issued3.kind).toBe("issued");
+  expect(
+    lw.state.targetSessions.some(
+      (s) => s.sessionId === "sess-alice-expiring-plist",
+    ),
+  ).toBe(false);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]?.sessions).toEqual(
+    [],
+  );
+});

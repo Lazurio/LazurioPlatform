@@ -3744,6 +3744,7 @@ export async function issueLinkPairing(
   let liveLease: Readonly<{
     source: T3LinkSource;
     target: T3LinkSourceTarget;
+    validUntil: string;
   }> | null = null;
 
   if (service !== null) {
@@ -3773,11 +3774,28 @@ export async function issueLinkPairing(
     const matched = answer.sources.find((src) => src.sourceNodeName === source);
     const matchedUntil =
       matched === undefined ? null : utcInstant(matched.validUntil);
-    if (matched === undefined || matchedUntil === null || matchedUntil <= now) {
+    const matchedClamped =
+      matched === undefined
+        ? null
+        : clampT3LinkValidUntil(matched.validUntil, now);
+    const matchedClampedMs =
+      matchedClamped === null ? null : utcInstant(matchedClamped);
+    if (
+      matched === undefined ||
+      matchedUntil === null ||
+      matchedUntil <= now ||
+      matchedClamped === null ||
+      matchedClampedMs === null ||
+      matchedClampedMs <= now
+    ) {
       await revokeOnPrePairRefusal(seams, source, false);
       return { kind: "refused", reason: "source-not-authorized" };
     }
-    liveLease = { source: matched, target: answer.target };
+    liveLease = {
+      source: matched,
+      target: answer.target,
+      validUntil: matchedClamped,
+    };
   } else if (!role.sources.includes(source)) {
     return { kind: "refused", reason: "not-a-source" };
   }
@@ -3792,28 +3810,34 @@ export async function issueLinkPairing(
     if (typeof found === "string") return { kind: "refused", reason: found };
     state = stateUpdater(found, (next) => writeT3LinksState(seams.home, next));
 
-    if (liveLease !== null) {
-      const existing = state.get().inbound[source];
+    const ensurePriorEntryValidOrRevoked = async (
+      checkNow: number,
+    ): Promise<PairingAnswer | null> => {
+      if (liveLease === null) return null;
+      const prior = state.get().inbound[source];
       const priorNeedsRevocation =
-        existing !== undefined &&
-        (existing.revoking === true ||
-          ((existing.sessions.length > 0 || existing.pairing !== null) &&
-            (!isRecordedLeaseLocallyValid(existing, seams.now()) ||
+        prior !== undefined &&
+        (prior.revoking === true ||
+          ((prior.sessions.length > 0 || prior.pairing !== null) &&
+            (!isRecordedLeaseLocallyValid(prior, checkNow) ||
               !inboundIdentityMatches(
-                existing,
+                prior,
                 liveLease.source,
                 liveLease.target,
               ))));
-      if (priorNeedsRevocation) {
-        const outcome = await revokeInboundEntry(seams, state, source);
-        if (!outcome.removed) {
-          return {
-            kind: "refused",
-            reason: outcome.failed ? "pairing-failed" : "busy",
-          };
-        }
+      if (!priorNeedsRevocation) return null;
+      const outcome = await revokeInboundEntry(seams, state, source);
+      if (!outcome.removed) {
+        return {
+          kind: "refused",
+          reason: outcome.failed ? "pairing-failed" : "busy",
+        };
       }
-    }
+      return null;
+    };
+
+    const initialRefusal = await ensurePriorEntryValidOrRevoked(seams.now());
+    if (initialRefusal !== null) return initialRefusal;
 
     // This source's own code still out is revoked: a new one replaces it.
     const own = state.get().inbound[source]?.pairing;
@@ -3840,7 +3864,19 @@ export async function issueLinkPairing(
     const on = await linkedEnvironmentsOn(seams.home);
     if (sessions === undefined || on === null)
       return { kind: "refused", reason: "switch-failed" };
-    const now = seams.now();
+
+    // Re-check the existing entry's committed local deadline immediately
+    // before carrying its sessions into a new lease so a session that expired
+    // during `pairing revoke`, `settlePairings`, `localPairings`,
+    // `localSessions`, or `linkedEnvironmentsOn` is revoked first and never
+    // revived under a fresh `validUntil`.
+    let now = seams.now();
+    const hadPrior = state.get().inbound[source] !== undefined;
+    const preCarryRefusal = await ensurePriorEntryValidOrRevoked(now);
+    if (preCarryRefusal !== null) return preCarryRefusal;
+    if (hadPrior && state.get().inbound[source] === undefined) {
+      now = seams.now();
+    }
     const existing = state.get().inbound[source];
     const baseEntry = {
       sessions:
@@ -3857,19 +3893,22 @@ export async function issueLinkPairing(
     };
     let nextEntry: Inbound = baseEntry;
     if (liveLease !== null) {
-      const clampedValidUntil = clampT3LinkValidUntil(
-        liveLease.source.validUntil,
-        now,
-      );
-      const clampedMs =
-        clampedValidUntil === null ? null : utcInstant(clampedValidUntil);
-      if (clampedValidUntil === null || clampedMs === null || clampedMs <= now)
+      const clampedMs = utcInstant(liveLease.validUntil);
+      if (
+        clampedMs === null ||
+        clampedMs <= now ||
+        clampedMs > now + t3LinkLeaseMaxTtlMs
+      ) {
+        if (state.get().inbound[source] !== undefined) {
+          await revokeInboundEntry(seams, state, source);
+        }
         return { kind: "refused", reason: "source-not-authorized" };
+      }
       nextEntry = inboundEntryWithLease(
         baseEntry,
         liveLease.source,
         liveLease.target,
-        clampedValidUntil,
+        liveLease.validUntil,
       );
     }
     await state.set({
