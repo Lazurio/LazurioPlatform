@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import {
   deviceAgentHeading,
@@ -27,10 +35,13 @@ device read <from> <to>
 device resume
   After a context compaction: the SHA-256 of AGENTS.md and of the
   instructions for the agent on the computer, and the index. Read-only.
-device kit
+device kit [--alias <alias>] [--file]
   The AGENTS.md of the local project on the user's computer, with this
-  Environment's Lazurio root filled in; the agent there replaces the word
-  ALIAS with its SSH alias. Read-only.
+  Environment's Lazurio root filled in, and with --alias also the SSH alias
+  that computer uses for this Environment. With --file it is written to a
+  new folder of its own under ~/.local/share/lazurio/device-kit/ and only its
+  path is printed, so the computer copies the exact bytes with scp instead of
+  retyping text: scp <alias>:<printed path> <its folder>/AGENTS.md
 device version
   The Lazurio version and the revision of the computer's setup kit.`;
 
@@ -171,13 +182,76 @@ export function renderRead(
   return `${body}\n${marker}\n`;
 }
 
+/** An SSH alias as the page Settings → SSH from your devices writes it: one
+ * OpenSSH word of lowercase letters, digits, dots and hyphens. */
+const aliasPattern = /^[a-z0-9](?:[a-z0-9.-]{0,198}[a-z0-9])?$/;
+
+function kitOptions(
+  rest: readonly string[],
+): Readonly<{ alias: string | null; file: boolean }> | null {
+  let alias: string | null = null;
+  let file = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === "--file" && !file) file = true;
+    else if (arg === "--alias" && alias === null) {
+      const value = rest[++i];
+      if (value === undefined || !aliasPattern.test(value)) return null;
+      alias = value;
+    } else return null;
+  }
+  return { alias, file };
+}
+
+/** The kit's AGENTS.md for this Environment: its root, and the alias when the
+ * computer gave it. Exactly the rendered kit's bytes otherwise. */
+export function filledKit(folder: DeviceFolder, alias: string | null): string {
+  // One pass, so a root or alias that itself contains ALIAS or KOREN stays
+  // exactly as given.
+  return deviceAgentKit(folder.locale)["AGENTS.md"].replace(
+    /ALIAS|KOREN/g,
+    (word) => (word === "KOREN" ? folder.root : (alias ?? word)),
+  );
+}
+
+/** The kit file the computer copies with scp: in a new folder of its own under
+ * Lazurio's data folder, so two computers setting up at once never copy each
+ * other's alias. Folders older than a day are removed. Its absolute path. */
+const kitBase = ".local/share/lazurio/device-kit";
+const kitMaxAge = 24 * 60 * 60 * 1000;
+function writeKitFile(context: CliContext): (text: string) => Promise<string> {
+  return async (text) => {
+    const home = context.env.HOME;
+    if (home === undefined || !home.startsWith("/")) throw new Error("home");
+    const base = join(home, kitBase);
+    await mkdir(base, { recursive: true, mode: 0o700 });
+    for (const entry of await readdir(base, { withFileTypes: true }))
+      if (entry.isDirectory() && entry.name.startsWith("k-")) {
+        const old = join(base, entry.name);
+        // Best effort: another call may be removing the same folder.
+        try {
+          if (Date.now() - (await stat(old)).mtimeMs > kitMaxAge)
+            await rm(old, { recursive: true, force: true });
+        } catch {}
+      }
+    const own = await mkdtemp(join(base, "k-"));
+    const path = join(own, "AGENTS.md");
+    await writeFile(path, text, { mode: 0o600, flag: "wx" });
+    return path;
+  };
+}
+
 export async function runDeviceCommand(
   args: readonly string[],
-  context: CliContext & Readonly<{ folder?: () => Promise<DeviceFolder> }>,
+  context: CliContext &
+    Readonly<{
+      folder?: () => Promise<DeviceFolder>;
+      writeKit?: (text: string) => Promise<string>;
+    }>,
 ): Promise<CommandOutput> {
   const usage: CommandOutput = {
     code: exitUsage,
-    stderr: `Usage: device context|read <from> <to>|resume|kit|version\n${deviceHelp}\n`,
+    stderr: `Usage: device context|read <from> <to>|resume|kit [--alias <alias>] [--file]|version\n${deviceHelp}\n`,
   };
   const [sub, ...rest] = args;
   if (sub === "version" && rest.length === 0)
@@ -185,9 +259,10 @@ export async function runDeviceCommand(
       code: exitOk,
       stdout: `Lazurio ${context.identity.version}; device kit revision ${deviceAgentKitRevision}\n`,
     };
+  const kit = sub === "kit" ? kitOptions(rest) : null;
   const valid =
-    ((sub === "context" || sub === "resume" || sub === "kit") &&
-      rest.length === 0) ||
+    ((sub === "context" || sub === "resume") && rest.length === 0) ||
+    (sub === "kit" && kit !== null) ||
     (sub === "read" &&
       rest.length === 2 &&
       rest.every((x) => /^[1-9][0-9]{0,5}$/.test(x)) &&
@@ -206,14 +281,20 @@ export async function runDeviceCommand(
   }
   if (sub === "context") return { code: exitOk, stdout: renderContext(folder) };
   if (sub === "resume") return { code: exitOk, stdout: renderResume(folder) };
-  if (sub === "kit")
-    return {
-      code: exitOk,
-      stdout: deviceAgentKit(folder.locale)["AGENTS.md"].replaceAll(
-        "KOREN",
-        folder.root,
-      ),
-    };
+  if (sub === "kit" && kit !== null) {
+    const text = filledKit(folder, kit.alias);
+    if (!kit.file) return { code: exitOk, stdout: text };
+    try {
+      const path = await (context.writeKit ?? writeKitFile(context))(text);
+      return { code: exitOk, stdout: `${path}\n` };
+    } catch {
+      return {
+        code: exitFailure,
+        stderr:
+          "lazurio device: the kit file could not be written. Stop and report this error.\n",
+      };
+    }
+  }
   return {
     code: exitOk,
     stdout: renderRead(folder, Number(rest[0]), Number(rest[1])),
