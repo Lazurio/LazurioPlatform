@@ -11,7 +11,7 @@ import {
 import { resolveOnPath, runTool } from "../tools/status";
 import {
   createT3LinkLeaseTickerState,
-  enforceT3LinkLeases,
+  enforceT3LinkLeasesBounded,
   issueLinkPairing,
   type PairingAnswer,
   probeSourceT3LinkRecovery,
@@ -26,6 +26,7 @@ import {
   t3LinkRevokeCliTimeoutMs,
   withT3LinksLock,
   withT3LinksSourceLock,
+  withT3LinksTargetOperationLock,
 } from "./links";
 import { type OpenT3Rpc, openChatT3Rpc } from "./rpc";
 
@@ -135,7 +136,9 @@ export async function syncLiveT3Links(
   });
 }
 
-/** The target's half of a pairing, under the fast state/target lock. */
+/** The target's half of a pairing, yielding immediately to active lease
+ * enforcement (`t3-links-enforce.lock`) so sustained requests cannot starve
+ * expiry revocation. */
 export async function issueLiveLinkPairing(
   home: string,
   uid: number | undefined,
@@ -145,12 +148,13 @@ export async function issueLiveLinkPairing(
   const machine = await liveMachine(source);
   const seams = await liveSeams(home, uid, machine, { boundedRpc: true });
   if (seams === undefined) return { result: "t3-missing" };
-  return withT3LinksLock(home, () =>
+  return withT3LinksTargetOperationLock(home, () =>
     issueLinkPairing(seams, machine, sourceNode),
   );
 }
 
-/** The target's settling of a source's code, under the fast state/target lock. */
+/** The target's settling of a source's code, yielding immediately to active
+ * lease enforcement (`t3-links-enforce.lock`). */
 export async function settleLiveLinkPairing(
   home: string,
   uid: number | undefined,
@@ -165,16 +169,21 @@ export async function settleLiveLinkPairing(
   const machine = await liveMachine(source);
   const seams = await liveSeams(home, uid, machine, { boundedRpc: true });
   if (seams === undefined) return { result: "t3-missing" };
-  return withT3LinksLock(home, () =>
+  return withT3LinksTargetOperationLock(home, () =>
     settleLinkPairing(seams, machine, sourceNode),
   );
 }
 
-/** Independent bounded lease enforcement under `t3-links.lock` (never blocked
- * by slow outbound source sync holding `t3-links-source.lock`). Fast-paths
- * immediately with zero `t3` or access-service calls when state is absent or
- * `inbound` is empty. If the handover cannot be read while inbound leases
- * exist, enforces their committed local deadlines fail-closed (`machine = null`). */
+/** Independent bounded lease enforcement (`enforceT3LinkLeasesBounded`):
+ * holds `t3-links-enforce.lock` so overlapping target pairing/settlement calls
+ * yield immediately, waits at most `2 s` for `t3-links.lock` (never stalling
+ * the 15-second timer or blocked by slow outbound source sync holding
+ * `t3-links-source.lock`), and falls back immediately to lock-free out-of-band
+ * revocation if an in-flight pairing/settlement still holds `t3-links.lock`.
+ * Fast-paths immediately with zero `t3` or access-service calls when state is
+ * absent or `inbound` is empty. If the handover cannot be read while inbound
+ * leases exist, enforces their committed local deadlines fail-closed
+ * (`machine = null`). */
 export async function enforceLiveT3LinkLeases(
   home: string,
   uid: number | undefined,
@@ -198,7 +207,7 @@ export async function enforceLiveT3LinkLeases(
   const machine = await liveMachine(source).catch(() => null);
   const seams = await liveSeams(home, uid, machine, { boundedRpc: true });
   if (seams === undefined) return { result: "t3-missing" };
-  return withT3LinksLock(home, () => enforceT3LinkLeases(seams, machine));
+  return enforceT3LinkLeasesBounded(seams, machine);
 }
 
 async function boundedLoopbackRpc(

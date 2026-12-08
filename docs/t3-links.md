@@ -95,15 +95,25 @@ enforcement:
      during the pairing window, the newly settled session is revoked
      immediately fail-closed.
   3. **Independent 15-second enforcement (`enforceT3LinkLeases` /
-     `t3LinkLeaseEveryMs`):** runs immediately at Launchpad startup and every
-     15 seconds under `t3-links.lock` (never blocked by slow outbound source
-     syncs or source recovery tasks). When `inbound` is empty and state is
-     undamaged, it returns immediately with zero `t3` or access-service calls.
-     Otherwise it checks every governed entry's committed local deadline BEFORE
-     calling `GET /v1/t3-link-sources`: any already-expired, unmanaged, skewed,
-     or `revoking: true` entry transitions to `revoking: true` and closes
-     immediately first, so offline-wake or expired sessions are never revived
-     by a fresh `200 OK` answer and must perform a fresh pairing. Only
+     `enforceT3LinkLeasesBounded` / `t3LinkLeaseEveryMs`):** runs immediately at
+     Launchpad startup and every 15 seconds. It holds `t3-links-enforce.lock` so
+     overlapping target `t3-link-pair` and `t3-link-settle` requests yield
+     immediately as `busy` instead of starving expiry enforcement, waits at most
+     `2 s` (`t3LinkEnforceLockTimeoutMs`) for `t3-links.lock` (never stalling
+     the 15-second timer or blocked by slow outbound source syncs holding
+     `t3-links-source.lock`), and if an already-in-flight target pairing or
+     settlement call still holds `t3-links.lock` past `2 s`, immediately runs
+     lock-free out-of-band revocation (`enforceT3LinkLeasesOutOfBand`) against
+     the atomic `t3-links.json` snapshot to kill every expired, `revoking`,
+     withdrawn, or generation-changed entry's recorded pairings and sessions in
+     T3 Code (`<= 2 s` HTTP + `<= 5 s` concurrent CLI) without writing
+     `t3-links.json` until the lock is acquired. When `inbound` is empty and
+     state is undamaged, it returns immediately with zero `t3` or access-service
+     calls. Otherwise it checks every governed entry's committed local deadline
+     BEFORE calling `GET /v1/t3-link-sources`: any already-expired, unmanaged,
+     skewed, or `revoking: true` entry transitions to `revoking: true` and
+     closes immediately first, so offline-wake or expired sessions are never
+     revived by a fresh `200 OK` answer and must perform a fresh pairing. Only
      locally valid surviving entries query `GET /v1/t3-link-sources` (`2 s`
      timeout), re-checking committed local deadlines again after HTTP returns,
      refreshing still-matching live leases (clamped `<= now + 210 s`),

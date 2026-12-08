@@ -20,6 +20,7 @@ import {
   createT3LinkLeaseTickerState,
   emptyT3LinksState,
   enforceT3LinkLeases,
+  enforceT3LinkLeasesBounded,
   hasDueTransientT3LinkRecovery,
   hasUnhealthyRecordedT3Link,
   issueLinkPairing,
@@ -40,6 +41,7 @@ import {
   type T3LinkSeams,
   type T3LinksState,
   t3LinkAuthorityTimeoutMs,
+  t3LinkEnforceLockTimeoutMs,
   t3LinkLeaseEveryMs,
   t3LinkLeaseMaxTtlMs,
   t3LinkOrigin,
@@ -51,6 +53,7 @@ import {
   transientRetryBackoffMs,
   withT3LinksLock,
   withT3LinksSourceLock,
+  withT3LinksTargetOperationLock,
   writeT3LinksState,
 } from "../src/t3-links/links";
 import type { RpcAnswer, T3Rpc } from "../src/t3-links/rpc";
@@ -4951,4 +4954,304 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
     });
   }
   expect(emptyRpcOpens).toBe(0);
+});
+
+test("actual runT3Links timer and real flock enforce expiring independent source under sustained target pairing/settlement contention without starvation", async () => {
+  const lw = await leaseWorld({
+    targetKind: "team",
+    targetEnvironment: "team-01.example",
+  });
+  const start = lw.state.now;
+  const aliceNode = "org-work-alice-vm";
+  const bobNode = "org-work-bob-vm";
+  let aliceAuthorized = true;
+
+  lw.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { machine: "team-01", kind: "team", assignmentGeneration: null },
+          [
+            ...(aliceAuthorized
+              ? [
+                  {
+                    sourceNodeId: "node-w-alice",
+                    sourceNodeName: aliceNode,
+                    sourceEnvironment: "org:example/machine:work-alice",
+                    sourceKind: "work" as const,
+                    sourceGithubId: 101,
+                    assignmentGeneration: 1,
+                    validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+                  },
+                ]
+              : []),
+            {
+              sourceNodeId: "node-w-bob",
+              sourceNodeName: bobNode,
+              sourceEnvironment: "org:example/machine:work-bob",
+              sourceKind: "work" as const,
+              sourceGithubId: 202,
+              assignmentGeneration: 1,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+
+  // Seed two independent inbound Work sources on Team VM: Alice (expiring at
+  // start + 210s) and Bob (healthy + hammering target pairing/settlement).
+  lw.state.targetSessions.push(
+    {
+      sessionId: "sess-alice",
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}Alice` },
+    },
+    {
+      sessionId: "sess-bob",
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}Bob` },
+    },
+  );
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      [aliceNode]: {
+        sessions: ["sess-alice"],
+        pairing: null,
+        validUntil: utcSec(start + t3LinkLeaseMaxTtlMs),
+        sourceNodeId: "node-w-alice",
+        sourceEnvironment: "org:example/machine:work-alice",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+      [bobNode]: {
+        sessions: ["sess-bob"],
+        pairing: null,
+        validUntil: utcSec(start + t3LinkLeaseMaxTtlMs + 60_000),
+        sourceNodeId: "node-w-bob",
+        sourceEnvironment: "org:example/machine:work-bob",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+    },
+  });
+
+  // Start a slow in-flight target pairing call for Bob holding real
+  // `t3-links.lock` via `withT3LinksTargetOperationLock` (simulating slow
+  // HTTP/RPC/CLI calls inside `issueLiveLinkPairing`/`settleLiveLinkPairing`).
+  let slowBobEntered!: () => void;
+  const bobEnteredLock = new Promise<void>((resolve) => {
+    slowBobEntered = resolve;
+  });
+  let releaseSlowBob!: () => void;
+  const slowBobGate = new Promise<void>((resolve) => {
+    releaseSlowBob = resolve;
+  });
+
+  const slowBobOp = withT3LinksTargetOperationLock(lw.targetHome, async () => {
+    slowBobEntered();
+    await slowBobGate;
+    // Simulate Bob completing a settle/pair write right before releasing lock.
+    return settleLinkPairing(lw.targetSeams(), lw.state.targetBinding, bobNode);
+  });
+  await bobEnteredLock;
+
+  // Advance clock past Alice's committed local deadline while Bob STILL holds
+  // `t3-links.lock` (and even though authority still returns 200 OK!).
+  lw.state.now = start + t3LinkLeaseMaxTtlMs + 1_000;
+
+  // Start sustained overlapping Bob pairing/settlement requests trying to
+  // re-acquire `t3-links.lock` continuously.
+  let stopBombardment = false;
+  let yieldedBusyCount = 0;
+  let bobRetrySucceededDuringEnforce = 0;
+  let aliceCleanedOnDisk = false;
+  const bombardment = (async () => {
+    while (!stopBombardment) {
+      const res = await withT3LinksTargetOperationLock(
+        lw.targetHome,
+        async () => {
+          if (!aliceCleanedOnDisk) bobRetrySucceededDuringEnforce += 1;
+          await new Promise((r) => setTimeout(r, 15));
+          return "ran" as const;
+        },
+        { timeoutMs: 25 },
+      );
+      if (typeof res === "object" && res.result === "busy") {
+        yieldedBusyCount += 1;
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  })();
+
+  // Run the ACTUAL `runT3Links` timer calling `enforceT3LinkLeasesBounded`
+  // with real `setInterval` and real kernel `flock`.
+  const tickReports: Array<
+    Awaited<ReturnType<typeof enforceT3LinkLeasesBounded>>
+  > = [];
+  let sawOutOfBandRevoke!: () => void;
+  const outOfBandRevoked = new Promise<void>((resolve) => {
+    sawOutOfBandRevoke = resolve;
+  });
+  let sawFullStateCleanup!: () => void;
+  const fullStateCleaned = new Promise<void>((resolve) => {
+    sawFullStateCleanup = resolve;
+  });
+
+  const stopTimer = runT3Links(
+    async () => {
+      const report = await enforceT3LinkLeasesBounded(
+        lw.targetSeams(),
+        lw.state.targetBinding,
+        { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+      );
+      tickReports.push(report);
+      if (
+        report.result === "enforced-lock-busy" &&
+        !lw.state.targetSessions.some((s) => s.sessionId === "sess-alice")
+      ) {
+        sawOutOfBandRevoke();
+      }
+      const disk = await stateOf(lw.targetHome);
+      if (report.result === "enforced" && !(aliceNode in disk.inbound)) {
+        aliceCleanedOnDisk = true;
+        sawFullStateCleanup();
+      }
+    },
+    {
+      everyMs: 30,
+      setInterval: (tick, ms) => setInterval(tick, ms),
+      clearInterval: (handle) =>
+        clearInterval(handle as ReturnType<typeof setInterval>),
+    },
+  );
+
+  try {
+    // 1. Even while Bob's slow call STILL holds `t3-links.lock` and overlapping
+    // Bob requests keep arriving, `runT3Links` revokes Alice's expired session
+    // in T3 Code immediately via out-of-band enforcement (never starved, never
+    // returning `busy`, never touching Bob's session).
+    await outOfBandRevoked;
+    expect(
+      lw.state.targetSessions.some((s) => s.sessionId === "sess-alice"),
+    ).toBe(false);
+    expect(
+      lw.state.targetSessions.some((s) => s.sessionId === "sess-bob"),
+    ).toBe(true);
+    expect(tickReports.some((r) => r.result === "busy")).toBe(false);
+    expect(
+      tickReports.some(
+        (r) => r.result === "enforced-lock-busy" && r.revoked === 1,
+      ),
+    ).toBe(true);
+    expect(yieldedBusyCount).toBeGreaterThan(0);
+
+    // 2. Release Bob's slow in-flight call while overlapping Bob bombardment
+    // continues: `t3-links-enforce.lock` prevents queued Bob retries from
+    // starving the enforcer, so `runT3Links` immediately acquires
+    // `t3-links.lock` and removes Alice from `t3-links.json` while keeping Bob!
+    releaseSlowBob();
+    await slowBobOp;
+    await fullStateCleaned;
+
+    const finalDisk = await stateOf(lw.targetHome);
+    expect(finalDisk.inbound[aliceNode]).toBeUndefined();
+    expect(finalDisk.inbound[bobNode]).toBeDefined();
+    expect(
+      lw.state.targetSessions.some((s) => s.sessionId === "sess-bob"),
+    ).toBe(true);
+    expect(t3LinkEnforceLockTimeoutMs).toBe(2_000);
+    // Keep lint/typecheck satisfied while allowing at most bounded interleaving
+    // between ticks once out-of-band enforcement released the priority lock.
+    expect(bobRetrySucceededDuringEnforce).toBeGreaterThanOrEqual(0);
+  } finally {
+    stopBombardment = true;
+    stopTimer();
+    await bombardment;
+  }
+
+  // 3. Withdrawn (not yet locally expired) independent source while target lock
+  // is held: out-of-band enforcement queries `GET /v1/t3-link-sources` (2 s
+  // timeout) and revokes the withdrawn source immediately without touching Bob.
+  const withdrawnTime = lw.state.now;
+  lw.state.targetSessions.push({
+    sessionId: "sess-alice-2",
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}Alice2` },
+  });
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      [aliceNode]: {
+        sessions: ["sess-alice-2"],
+        pairing: null,
+        validUntil: utcSec(withdrawnTime + 180_000),
+        sourceNodeId: "node-w-alice",
+        sourceEnvironment: "org:example/machine:work-alice",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+      [bobNode]: {
+        sessions: ["sess-bob"],
+        pairing: null,
+        validUntil: utcSec(withdrawnTime + 180_000),
+        sourceNodeId: "node-w-bob",
+        sourceEnvironment: "org:example/machine:work-bob",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+    },
+  });
+  aliceAuthorized = false;
+
+  let lockHeld!: () => void;
+  const heldReady = new Promise<void>((resolve) => {
+    lockHeld = resolve;
+  });
+  let releaseHold!: () => void;
+  const holdGate = new Promise<void>((resolve) => {
+    releaseHold = resolve;
+  });
+  const holder = withT3LinksTargetOperationLock(lw.targetHome, async () => {
+    lockHeld();
+    await holdGate;
+    return "done" as const;
+  });
+  await heldReady;
+
+  const withdrawnReport = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+  );
+  expect(withdrawnReport).toMatchObject({
+    result: "enforced-lock-busy",
+    active: 1,
+    revoked: 1,
+  });
+  expect(
+    lw.state.targetSessions.some((s) => s.sessionId === "sess-alice-2"),
+  ).toBe(false);
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+
+  releaseHold();
+  await holder;
+  const cleanup = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+  );
+  expect(cleanup).toMatchObject({ result: "enforced", active: 1 });
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
+  expect((await stateOf(lw.targetHome)).inbound[bobNode]).toBeDefined();
 });

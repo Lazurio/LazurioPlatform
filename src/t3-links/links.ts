@@ -5,7 +5,11 @@ import {
   isEnvironmentId,
   type MachineBinding,
 } from "../folder/machine-binding";
-import { acquireFileLock, type FileLock } from "../platform/flock";
+import {
+  acquireFileLock,
+  type FileLock,
+  FileLockError,
+} from "../platform/flock";
 import {
   type AccessServiceFetch,
   accessServiceOf,
@@ -99,6 +103,11 @@ export const t3LinkAuthorityTimeoutMs = 2_000;
 /** Max timeout per local `t3` CLI call during lease enforcement, pairing
  * settlement, and session/pairing revocation (never the 60 s default). */
 export const t3LinkRevokeCliTimeoutMs = 5_000;
+/** Max wait for `t3-links.lock` during 15-second lease enforcement before
+ * falling back to lock-free out-of-band revocation so slow or sustained target
+ * pairing/settlement requests can never starve expiry revocation or stall the
+ * 15-second timer. */
+export const t3LinkEnforceLockTimeoutMs = 2_000;
 /** How often the 15-second lease tick probes local `peerLinks.list` over
  * loopback on a source with recorded links so target-revoked sessions are
  * detected and re-paired promptly even when source discovery stays healthy. */
@@ -476,6 +485,8 @@ const t3LinksLockPath = (home: string) =>
   join(home, ".local", "state", "lazurio", "t3-links.lock");
 const t3LinksSourceLockPath = (home: string) =>
   join(home, ".local", "state", "lazurio", "t3-links-source.lock");
+const t3LinksEnforceLockPath = (home: string) =>
+  join(home, ".local", "state", "lazurio", "t3-links-enforce.lock");
 
 const failures: readonly LinkFailure[] = [
   "node-unknown",
@@ -1767,7 +1778,7 @@ export type T3LinkLeaseEnforceReport =
       pendingRetries: 0;
     }>
   | Readonly<{
-      result: "enforced";
+      result: "enforced" | "enforced-lock-busy";
       active: number;
       revoked: number;
       settling: readonly string[];
@@ -2550,6 +2561,269 @@ export async function enforceT3LinkLeases(
   } finally {
     await rpcs.close();
   }
+}
+
+/** Lock-free out-of-band lease enforcement fallback when `t3-links.lock` is
+ * still held past `t3LinkEnforceLockTimeoutMs` by an in-flight target pairing
+ * or settlement call. Reads the atomic on-disk `t3-links.json` snapshot, never
+ * writes `t3-links.json` without the lock, and immediately revokes explicitly
+ * recorded `pairingId` and `sessions` of every expired, `revoking`, withdrawn,
+ * or generation-changed entry concurrently within bounded timeouts (`2 s` HTTP,
+ * `5 s` CLI) without touching unrelated sources. */
+export async function enforceT3LinkLeasesOutOfBand(
+  seams: T3LinkSeams,
+  machine: MachineBinding | null | undefined,
+): Promise<T3LinkLeaseEnforceReport> {
+  const recorded = await readT3LinksState(seams.home, seams.uid);
+  if (recorded.kind === "missing")
+    return {
+      result: "idle",
+      active: 0,
+      revoked: 0,
+      settling: [],
+      pendingRetries: 0,
+    };
+
+  if (recorded.kind === "damaged") {
+    const [pairings, sessions] = await Promise.all([
+      localPairings(seams, t3LinkRevokeCliTimeoutMs),
+      localSessions(seams, t3LinkRevokeCliTimeoutMs),
+    ]);
+    const pairingIds = (pairings ?? [])
+      .filter((code) => code.label === lazurioCodeLabel)
+      .map((code) => code.id);
+    const linkSessionIds = (sessions ?? [])
+      .filter(isLinkSession)
+      .map((session) => session.sessionId);
+    const [, remainingSessions] = await Promise.all([
+      Promise.all(
+        pairingIds.map((id) =>
+          local(
+            seams,
+            ["auth", "pairing", "revoke", "--base-dir", base(seams), id],
+            t3LinkRevokeCliTimeoutMs,
+          ),
+        ),
+      ),
+      revokeSessionsProgress(seams, linkSessionIds, t3LinkRevokeCliTimeoutMs),
+    ]);
+    return {
+      result: "enforced-lock-busy",
+      active: 0,
+      revoked: linkSessionIds.length - remainingSessions.length,
+      settling: [],
+      pendingRetries: 1,
+      switch: "kept",
+    };
+  }
+
+  const inboundEntries = Object.entries(recorded.state.inbound);
+  if (inboundEntries.length === 0)
+    return {
+      result: "idle",
+      active: 0,
+      revoked: 0,
+      settling: [],
+      pendingRetries: 0,
+    };
+
+  const service = accessServiceOf(machine);
+  const targetKind = expectedTargetKind(machine);
+  const explicitNonTarget =
+    machine !== null && machine !== undefined && targetKind === null;
+  const hasGoverned =
+    service !== null ||
+    inboundEntries.some(
+      ([, entry]) => entry.leaseManaged === true || entry.revoking === true,
+    );
+  if (!hasGoverned)
+    return {
+      result: "idle",
+      active: 0,
+      revoked: 0,
+      settling: [],
+      pendingRetries: 0,
+    };
+
+  const revokeExplicitEntries = async (
+    entries: readonly Inbound[],
+  ): Promise<Readonly<{ revoked: number; failed: number }>> => {
+    const pairingIds = [
+      ...new Set(
+        entries
+          .map((entry) => entry.pairing?.pairingId)
+          .filter((id): id is string => typeof id === "string"),
+      ),
+    ];
+    const sessionIds = [...new Set(entries.flatMap((entry) => entry.sessions))];
+    if (pairingIds.length === 0 && sessionIds.length === 0)
+      return { revoked: 0, failed: 0 };
+    const [pairingResults, remainingSessions] = await Promise.all([
+      Promise.all(
+        pairingIds.map((id) =>
+          local(
+            seams,
+            ["auth", "pairing", "revoke", "--base-dir", base(seams), id],
+            t3LinkRevokeCliTimeoutMs,
+          ),
+        ),
+      ),
+      revokeSessionsProgress(seams, sessionIds, t3LinkRevokeCliTimeoutMs),
+    ]);
+    const failedPairings = pairingResults.filter(
+      (res) => res === undefined,
+    ).length;
+    return {
+      revoked: sessionIds.length - remainingSessions.length,
+      failed: failedPairings + remainingSessions.length,
+    };
+  };
+
+  // Phase A (BEFORE HTTP): immediately revoke already-expired, unmanaged,
+  // skewed, `explicitNonTarget`, or `revoking: true` entries.
+  const nowBeforeHttp = seams.now();
+  const preRevokeEntries: Inbound[] = [];
+  const surviving: [string, Inbound][] = [];
+  for (const [name, entry] of inboundEntries) {
+    const governed =
+      service !== null ||
+      entry.leaseManaged === true ||
+      entry.revoking === true;
+    if (!governed) continue;
+    if (
+      entry.revoking === true ||
+      explicitNonTarget ||
+      !isRecordedLeaseLocallyValid(entry, nowBeforeHttp)
+    ) {
+      preRevokeEntries.push(entry);
+      continue;
+    }
+    surviving.push([name, entry]);
+  }
+
+  let totalRevoked = 0;
+  let totalTargetCount = preRevokeEntries.length;
+  let totalFailures = 0;
+
+  if (preRevokeEntries.length > 0) {
+    const preOutcome = await revokeExplicitEntries(preRevokeEntries);
+    totalRevoked += preOutcome.revoked;
+    totalFailures += preOutcome.failed;
+  }
+
+  // Phase B & C: check `GET /v1/t3-link-sources` (`2 s` timeout) for any
+  // surviving entries and immediately revoke withdrawn / 403 / kind-mismatched
+  // / generation-changed / mid-HTTP-expired entries out-of-band as well.
+  let remainingActive = surviving.length;
+  if (surviving.length > 0) {
+    const answer =
+      service !== null && targetKind !== null
+        ? await askT3LinkSources(
+            service,
+            seams.now,
+            seams.accessServiceFetch,
+            t3LinkAuthorityTimeoutMs,
+          )
+        : null;
+    const nowAfterHttp = seams.now();
+    const postRevokeEntries: Inbound[] = [];
+    for (const [name, entry] of surviving) {
+      if (!isRecordedLeaseLocallyValid(entry, nowAfterHttp)) {
+        postRevokeEntries.push(entry);
+        continue;
+      }
+      if (service !== null && answer !== null) {
+        if (answer.kind === "not-recognized") {
+          postRevokeEntries.push(entry);
+          continue;
+        }
+        if (answer.kind === "answered") {
+          if (answer.target.kind !== targetKind) {
+            postRevokeEntries.push(entry);
+            continue;
+          }
+          const liveSource = answer.sources.find(
+            (src) => src.sourceNodeName === name,
+          );
+          const liveUntil =
+            liveSource === undefined ? null : utcInstant(liveSource.validUntil);
+          if (
+            liveSource === undefined ||
+            liveUntil === null ||
+            liveUntil <= nowAfterHttp ||
+            !inboundIdentityMatches(entry, liveSource, answer.target)
+          ) {
+            postRevokeEntries.push(entry);
+          }
+        }
+      }
+    }
+    remainingActive = surviving.length - postRevokeEntries.length;
+    totalTargetCount += postRevokeEntries.length;
+    if (postRevokeEntries.length > 0) {
+      const postOutcome = await revokeExplicitEntries(postRevokeEntries);
+      totalRevoked += postOutcome.revoked;
+      totalFailures += postOutcome.failed;
+    }
+  }
+
+  return {
+    result: "enforced-lock-busy",
+    active: remainingActive,
+    revoked: totalRevoked,
+    settling: [],
+    pendingRetries: totalTargetCount + totalFailures,
+    switch: "kept",
+  };
+}
+
+/** Bounded priority lease enforcement used by the 15-second live tick:
+ * 1. Holds `t3-links-enforce.lock` so repeated/overlapping target pairing and
+ *    settlement requests immediately yield (`busy`) instead of starving expiry
+ *    enforcement.
+ * 2. Waits at most `t3LinkEnforceLockTimeoutMs` (`2 s`) for `t3-links.lock` so
+ *    the 15-second timer never stalls or skips ticks.
+ * 3. If an already-in-flight slow target pairing/settlement still holds
+ *    `t3-links.lock` past `2 s`, immediately revokes expired, `revoking`,
+ *    withdrawn, or generation-changed sessions out-of-band (`<= 2 s` HTTP +
+ *    `<= 5 s` concurrent CLI) without waiting on the lock, then attempts one
+ *    brief follow-up lock check to persist state cleanup if the lock cleared. */
+export async function enforceT3LinkLeasesBounded(
+  seams: T3LinkSeams,
+  machine: MachineBinding | null | undefined,
+  options?: Readonly<{
+    lockTimeoutMs?: number;
+    followUpLockTimeoutMs?: number;
+  }>,
+): Promise<T3LinkLeaseEnforceReport | Readonly<{ result: "busy" }>> {
+  const lockTimeoutMs = options?.lockTimeoutMs ?? t3LinkEnforceLockTimeoutMs;
+  const followUpLockTimeoutMs = options?.followUpLockTimeoutMs ?? 250;
+  return withT3LinksEnforcePriorityLock(
+    seams.home,
+    async () => {
+      const locked = await withT3LinksLock(
+        seams.home,
+        () => enforceT3LinkLeases(seams, machine),
+        { timeoutMs: lockTimeoutMs },
+      );
+      if (locked.result !== "busy") return locked;
+
+      const outOfBand = await enforceT3LinkLeasesOutOfBand(seams, machine);
+      if (outOfBand.result === "idle") return outOfBand;
+
+      // If the slow target operation released `t3-links.lock` while out-of-band
+      // revocation ran, persist state cleanup immediately (while still holding
+      // `t3-links-enforce.lock` so no queued pairing call can cut ahead).
+      const followUp = await withT3LinksLock(
+        seams.home,
+        () => enforceT3LinkLeases(seams, machine),
+        { timeoutMs: followUpLockTimeoutMs },
+      );
+      if (followUp.result !== "busy") return followUp;
+      return outOfBand;
+    },
+    { timeoutMs: lockTimeoutMs },
+  );
 }
 
 // ---- Closing ------------------------------------------------------------------
@@ -3836,6 +4110,62 @@ export async function withT3LinksSourceLock<T>(
   options?: Readonly<{ timeoutMs?: number }>,
 ): Promise<T | Readonly<{ result: "busy" }>> {
   return withNamedLock(t3LinksSourceLockPath(home), work, options?.timeoutMs);
+}
+
+/** Non-blocking probe of `t3-links-enforce.lock`: true while bounded 15-second
+ * lease enforcement is actively running or waiting for `t3-links.lock`. */
+async function isT3LinksEnforcePriorityActive(home: string): Promise<boolean> {
+  const path = t3LinksEnforceLockPath(home);
+  try {
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    const lock = await acquireFileLock(path, { timeoutMs: 0 });
+    await lock.release();
+    return false;
+  } catch (error) {
+    return error instanceof FileLockError && error.reason === "busy";
+  }
+}
+
+/** Priority lock held only by bounded lease enforcement (`t3-links-enforce.lock`),
+ * causing overlapping target pairing/settlement calls to yield immediately as
+ * `busy` instead of starving expiry revocation. */
+export async function withT3LinksEnforcePriorityLock<T>(
+  home: string,
+  work: () => Promise<T>,
+  options?: Readonly<{ timeoutMs?: number }>,
+): Promise<T | Readonly<{ result: "busy" }>> {
+  return withNamedLock(
+    t3LinksEnforceLockPath(home),
+    work,
+    options?.timeoutMs ?? t3LinkEnforceLockTimeoutMs,
+  );
+}
+
+const enforcePriorityYielded = Symbol("enforcePriorityYielded");
+
+/** `work` under `t3-links.lock` for target pairing/settlement (`t3-link-pair`
+ * and `t3-link-settle`): checks `t3-links-enforce.lock` non-blockingly both
+ * before and immediately after acquiring `t3-links.lock`, releasing and
+ * returning `busy` if lease enforcement is waiting so repeated/overlapping
+ * target requests can never starve expiry revocation (zero deadlock: never
+ * waits on `t3-links-enforce.lock`). */
+export async function withT3LinksTargetOperationLock<T>(
+  home: string,
+  work: () => Promise<T>,
+  options?: Readonly<{ timeoutMs?: number }>,
+): Promise<T | Readonly<{ result: "busy" }>> {
+  if (await isT3LinksEnforcePriorityActive(home)) return { result: "busy" };
+  const result = await withT3LinksLock(
+    home,
+    async () => {
+      if (await isT3LinksEnforcePriorityActive(home))
+        return enforcePriorityYielded;
+      return work();
+    },
+    options,
+  );
+  if (result === enforcePriorityYielded) return { result: "busy" };
+  return result;
 }
 
 /** The live loop of the links: every tick reads the handover again, so an
