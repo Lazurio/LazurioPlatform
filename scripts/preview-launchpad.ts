@@ -77,7 +77,13 @@
 // the 0197 way (the tests' `personalPilot`, a pilot the fake bw cannot sign
 // in, as one that no longer syncs): Apps → Trezor shows the pilot and the
 // section that switches it to the person's own Bitwarden on their
-// confirmation (F53's proposed addendum of 2026-12-03). With `public`
+// confirmation (F53's proposed addendum of 2026-12-03). With
+// `update-card=<file>` anywhere after the mode, the Launchpad is an installed
+// one whose update pill reads its status from that JSON file on every ask
+// (fields of a pill status; the rest as Lazurio 0.1.38-rc.2 up to date), so
+// Apps' one update card shows each of its states (#1530): edit the file and
+// the page follows within ten seconds. Its Update answers "started" and sets
+// the file's `state` to `downloading`; nothing is downloaded. With `public`
 // anywhere after the mode, a hosted preview's work Environment is a public
 // Environment (root decision 0204, decision F55): its entry carries
 // `audience: "public"`, so the Launchpad runs the demo onboarding, the
@@ -192,6 +198,7 @@ import {
 import { microsoft365Description } from "../src/integrations/microsoft365-executor";
 import type { NewTabHost } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
+import type { PillStatus, UpdatePill } from "../src/launchpad/update-pill";
 import { parseMachineContext } from "../src/machine/context";
 import { processMemoryHost } from "../src/memory/gbrain-reader";
 import { unixSocketTransport } from "../src/organization-settings/relay";
@@ -1452,29 +1459,94 @@ const signalFile = buddySignalFile;
 const signalBase = join(parent, "base");
 if (signalFile !== null)
   await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
+const updateCardFile =
+  process.argv
+    .slice(3)
+    .find((value) => value.startsWith("update-card="))
+    ?.slice("update-card=".length) ?? null;
+const previewStatus = async (): Promise<PillStatus> => {
+  const written = JSON.parse(
+    await readFile(updateCardFile ?? "", "utf8").catch(() => "{}"),
+  ) as Partial<PillStatus>;
+  return Object.freeze({
+    kind: "update-pill" as const,
+    state: "idle" as const,
+    running: "0.1.38-rc.2",
+    active: "0.1.38-rc.2",
+    latest: "0.1.38-rc.2",
+    target: null,
+    notesUrl: null,
+    checkedAt: new Date().toISOString(),
+    stale: false,
+    supervised: true,
+    restartRequired: false,
+    action: null,
+    error: null,
+    errorSource: null,
+    stateInvalid: null,
+    ...written,
+  });
+};
+// A stand-in pill: the file is the whole state, Update only marks it.
+const previewPill: UpdatePill | undefined =
+  updateCardFile === null
+    ? undefined
+    : Object.freeze({
+        start: () => undefined,
+        stop: () => undefined,
+        status: previewStatus,
+        async apply(version: string) {
+          const current = await previewStatus();
+          await writeFile(
+            updateCardFile,
+            JSON.stringify({
+              ...current,
+              state: "downloading",
+              target: version,
+              action: null,
+              error: null,
+              errorSource: null,
+            }),
+          );
+          return Object.freeze({ kind: "started" as const, version });
+        },
+        updateNow: async () =>
+          Object.freeze({
+            part: "product" as const,
+            result: "current" as const,
+            version: "0.1.38-rc.2",
+          }),
+      });
+if (signalFile === null && previewPill !== undefined)
+  await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
 const app = await startLaunchpad(
   folder,
   undefined,
   undefined,
-  signalFile === null
+  signalFile === null && previewPill === undefined
     ? undefined
     : {
         base: signalBase,
         version: "0.0.0-preview",
+        pill: previewPill,
         // The follower reads the file's lines as they come.
-        buddySignalAtStart: async (onLine) => {
-          let read = 0;
-          const timer = setInterval(async () => {
-            const text = await Bun.file(signalFile).text();
-            const lines = text.split("\n").filter((line) => line !== "");
-            for (const line of lines.slice(read)) onLine(line);
-            read = lines.length;
-          }, 300);
-          return {
-            exited: new Promise(() => {}),
-            stop: () => clearInterval(timer),
-          };
-        },
+        ...(signalFile === null
+          ? {}
+          : {
+              buddySignalAtStart: async (onLine: (line: string) => void) => {
+                let read = 0;
+                const timer = setInterval(async () => {
+                  const text = await Bun.file(signalFile).text();
+                  const lines = text.split("\n").filter((line) => line !== "");
+                  for (const line of lines.slice(read)) onLine(line);
+                  read = lines.length;
+                }, 300);
+                return {
+                  exited: new Promise<never>(() => {}),
+                  stop: () => clearInterval(timer),
+                };
+              },
+            }),
       },
   mode === "local"
     ? {}

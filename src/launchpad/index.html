@@ -244,13 +244,14 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 .update-body { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
 .update-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--lz-accent); }
 .update-words { display: grid; gap: 2px; min-width: 0; }
-.update-words p { margin: 0; overflow-wrap: anywhere; }
+.update-words p { margin: 0; overflow-wrap: break-word; }
 .update-title { font-size: 14px; font-weight: var(--lz-weight-akce); text-wrap: balance; }
 .update-detail, .update-meta { color: var(--muted-fg); text-wrap: pretty; }
 .update-meta { font-variant-numeric: tabular-nums; }
 .update-meta a { color: var(--link); }
 .update-meta[data-stale] > span { color: var(--warning-fg); }
 .update-sep { padding: 0 4px; }
+.update-version { white-space: nowrap; }
 .update-code { font-family: var(--font-mono); font-size: 12px; }
 .update-x { width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; color: var(--muted-fg); }
 .update-x .icon { width: 14px; height: 14px; }
@@ -274,9 +275,8 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 /* At the top of the page: as wide as the content, clear of the fixed
    column toggle of a narrow viewport and of a phone's edges. */
 .update-slot { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
-.update-slot > .update { max-width: 40rem; margin: 56px auto 0; }
-.topbar ~ .update-slot > .update { margin-top: 12px; }
-@media (min-width: 768px) { .update-slot > .update { margin-top: 52px; } }
+.update-slot > .update { max-width: 40rem; margin: 52px auto 0; }
+.topbar:not([hidden]) ~ .update-slot > .update { margin-top: 12px; }
 @media (pointer: coarse) { .update-actions button { min-height: 44px; } .update-x { width: 44px; height: 44px; margin: -12px -12px 0 0; } .update[data-quiet] .update-actions button { min-height: 36px; } }
 @media (hover: hover) and (pointer: fine) { .update-x:hover { background: var(--hover); color: var(--fg); } }
 @media (max-width: 767px) { .update-slot > .update:not([data-quiet]) .update-actions button { flex: 1 1 0; } }

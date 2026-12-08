@@ -2673,6 +2673,19 @@ function updateShown(): boolean {
     !isPublicEnvironment(entry)
   );
 }
+// A version never breaks at its hyphen ("0.1.39-" / "rc.12"): each one is
+// its own unbreakable run; the text copies as it reads.
+function withVersions(element: HTMLElement, text: string) {
+  element.replaceChildren(
+    ...text.split(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/).map((part, index) => {
+      if (index % 2 === 0) return document.createTextNode(part);
+      const version = document.createElement("span");
+      version.className = "update-version";
+      version.textContent = part;
+      return version;
+    }),
+  );
+}
 function renderUpdate() {
   if (
     !updateSection ||
@@ -2717,14 +2730,14 @@ function renderUpdate() {
     updateSlot.append(updateSection);
   updateSection.dataset.state = view.state;
   updateSection.toggleAttribute("data-quiet", view.quiet);
-  updateTitle.textContent = view.title;
+  withVersions(updateTitle, view.title);
   updateDetail.hidden = view.detail === null;
-  updateDetail.textContent = view.detail ?? "";
+  withVersions(updateDetail, view.detail ?? "");
   updateCode.hidden = view.code === null;
   updateCode.textContent = view.code ?? "";
   updateMeta.hidden = view.meta === null && view.notesUrl === null;
   updateMeta.toggleAttribute("data-stale", view.stale);
-  updateMetaText.textContent = view.meta ?? "";
+  withVersions(updateMetaText, view.meta ?? "");
   updateSep.hidden = view.meta === null || view.notesUrl === null;
   updateNotes.hidden = view.notesUrl === null;
   if (view.notesUrl === null) updateNotes.removeAttribute("href");
