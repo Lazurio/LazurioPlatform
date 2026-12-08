@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.39, 2026-12-08
 
-**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 21:09:42Z–22:15:31Z, the green light of the Owner test account's main path inside a closing window watched on every Machine, and is green.
+**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 22:23:49Z–22:25:40Z inside one window watched continuously on every Machine, and is green.
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.39` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `d149801f`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -28,51 +28,31 @@
 
 ## The stage
 
-The stage read the CLI `lazurio recover --json` on all five Machines continuously: the three hosted work Machines through the host's guest agent, as each Machine's own user, and the Owner test account's Work and Personal Environments over their operator paths. Every Machine already ran the candidate when the watches started.
+The record's stage is **stage 2, 2026-12-08 22:23:49Z–22:25:40Z**, inside one window watched continuously on every Machine, 22:23:44–22:27:21Z. The review of this record asked for a stage whose start and green light both fall inside one continuously observed window; the earlier windows below are supporting observations, not the stage. The watches read the CLI (`lazurio update status --json`, `lazurio recover --json`) and the Launchpad unit on all five Machines every few seconds: the three hosted work Machines through the host's guest agent, as each Machine's own user, and the Owner test account's Work and Personal Environments over their operator paths. Every Machine already ran the candidate when the watches started.
 
-- **The start edge, 21:09:42Z:** the first reading of the last Machine, every Machine on `0.1.39-rc.1`, `recover` healthy with every check `ok`.
-- **The first window, 21:09:37–21:22:54Z:** the steps below. Per Machine, CLI `recover`:
+- **The start edge, 22:23:49Z:** the first reading of the last Machine, every Machine on `0.1.39-rc.1`, `recover` healthy with every check `ok`.
+- **Real work, 22:24:29–22:24:38Z,** on the Owner's Work Environment: `lazurio machine folder-refresh` answered `unchanged`; the Launchpad was restarted on purpose; `recover` stayed `healthy` with every check `ok` and no user unit failed.
+- **The smoke test, 22:24:38–22:26:36Z:** the main path as the Owner test account and a member, each in a clean browser signed in from zero: 19/19 required steps (sign-in, Apps, the modules Knowledgebase and "Design system" started and opened, the chat answered, the connections, sign-out); not passed only the optional marketplace step, for both, as in 0.1.38. **The Owner's green light: 22:25:40Z, the end edge.**
+- **Per Machine, both window edges:**
 
-  | Machine | Kind | At the start edge | At the end edge | Readings between | Not ok |
-  | --- | --- | --- | --- | --- | --- |
-  | `4cb47f16810a7edb` | work | 21:09:37Z healthy | 21:22:51Z healthy | 314 | 0 |
-  | `7d3f2189170e39ea` | work | 21:09:42Z healthy | 21:22:50Z healthy | 131 | 0 |
-  | `9289bc065828421b` | work | 21:09:39Z healthy | 21:22:52Z healthy | 132 | 0 |
-  | `c04fe553256c9e52` | work | 21:09:40Z healthy | 21:22:48Z healthy | 131 | 0 |
-  | `bce5a5489ecd7010` | personal | 21:09:39Z healthy | 21:22:51Z healthy | 252 | 0 |
+  | Machine | Kind | `update status` at both edges | `recover` 22:23Z / 22:27Z | Readings | Not ok | Launchpad unit at both edges |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `4cb47f16810a7edb` | work | running and active `0.1.39-rc.1` | healthy / healthy | 86 | 0 | `NRestarts` 0; started 21:15:06Z, then 22:24:29Z (the real work's deliberate restart) |
+  | `7d3f2189170e39ea` | work | running and active `0.1.39-rc.1` | healthy / healthy | 35 | 0 | `NRestarts` 0; started 20:41:19Z |
+  | `9289bc065828421b` | work | running and active `0.1.39-rc.1` | healthy / healthy | 36 | 0 | `NRestarts` 0; started 20:39:34Z |
+  | `c04fe553256c9e52` | work | running and active `0.1.39-rc.1` | healthy / healthy | 35 | 0 | `NRestarts` 0; started 20:51:58Z |
+  | `bce5a5489ecd7010` | personal | running and active `0.1.39-rc.1` | healthy / healthy | 67 | 0 | `NRestarts` 0; started 19:44:42Z |
 
-- **The steps**, as the Owner test account and a member, each in a clean browser signed in from zero:
+- **No Recovery mode between the edges:** every reading of the window is `healthy` with every check `ok` (R2 `update-state-invalid` and R5 `self-check-failed` among them) and the candidate running and active; no unit restarted except the deliberate one.
+- **Recovery issues:** a search of the public repository for issues naming `0.1.39-rc.1`, and of the label `recovery`, found none (2026-12-08 22:14Z and again 22:28Z, after the stage).
+- **Module starts:** Knowledgebase and "Design system" on the Owner's Work Environment and Knowledgebase on the member's started and opened under the candidate, as they did before it.
 
-  | Step | Required | Optional not passed |
-  | --- | --- | --- |
-  | The persona watch | 12/12 | none |
-  | R1 | 12/12 | the member's reading of a personal Environment outside Ring 0 (on 0.1.34) |
-  | Real work on the Work Environment | passed | none |
-  | The kit over a non-interactive SSH session | 8/8 runs exit 0 | none |
-  | The account suite | 17/17 | none (two optional steps inconclusive) |
-  | The main path, repeated | 19/19 | the marketplace step, for both accounts |
-  | Tiles | 12/12 | none |
-  | Buddy's window | 12/12 | none |
-  | R2, repeated | 12/12 | as in R1 |
+### Supporting observations before stage 2
 
-  - **Real work:** `lazurio machine folder-refresh` answered `unchanged`; the Launchpad was restarted on purpose; `recover` stayed `healthy` and no user unit failed.
-  - **The repetitions.** The first main path also failed to open the module "Design system" (a browser error page) and read no state from the Services Environment's connections; the first R2 got no answer from GitHub to the password. Another thread's short read-only runs as the same accounts overlapped the stage's start. Run again from 21:26Z, R2 passed 12/12, and both main-path steps passed.
-  - **The chat on the Owner test account's Work Environment failed twice on the check, not on the Environment.** That Environment ran T3 Code `0.1.14-preview.20261208.1`, installed outside its lane by another thread's trial, which shows its interface in the browser's language (`cs-CZ`); the check looked only for the English button name "Submit message", and the button is named "Odeslat zprávu". The screenshot shows the message typed and the send button in place, with no error. With the check accepting both names, the main path run again at 22:05–22:07Z passed 19/19 required steps: the Owner's chat answered in 3 s, the member's in 3 s.
-  - **The first-run tour** (#1519, #1520) was checked as the Owner test account on its Personal Environment on the candidate: 11/11 required steps.
-
-- **The closing window, 22:13:24–22:17:46Z, and the end edge, 22:15:31Z.** Asked by the review, the watches ran again on all five Machines around a fresh main path, so the green light falls inside a watched window. The Owner test account's main path passed every required step (sign-in, Apps, the modules Knowledgebase and "Design system" started and opened, the chat answered, the connections, sign-out) and gave the green light at 22:15:31Z. The member's sign-in stopped at a browser error page this time; the member had passed the whole main path at 22:05–22:07Z.
-
-  | Machine | `update status` at both window edges | `recover` 22:13Z / 22:17Z | Readings | Not ok | Launchpad unit `NRestarts` and start, at 21:09Z, 21:22Z, 22:13Z and 22:17Z |
-  | --- | --- | --- | --- | --- | --- |
-  | `4cb47f16810a7edb` | running and active `0.1.39-rc.1` | healthy / healthy | 103 | 0 | 0; 20:51:24Z, then 21:15:06Z (the real work's deliberate restart) |
-  | `7d3f2189170e39ea` | running and active `0.1.39-rc.1` | healthy / healthy | 43 | 0 | 0; 20:41:19Z throughout |
-  | `9289bc065828421b` | running and active `0.1.39-rc.1` | healthy / healthy | 44 | 0 | 0; 20:39:34Z throughout |
-  | `c04fe553256c9e52` | running and active `0.1.39-rc.1` | healthy / healthy | 43 | 0 | 0; 20:51:58Z throughout |
-  | `bce5a5489ecd7010` | running and active `0.1.39-rc.1` | healthy / healthy | 81 | 0 | 0; 19:44:42Z throughout |
-
-- **No Recovery mode from the start edge to the end edge.** Every reading of both windows is `healthy` with every check `ok` and the candidate active. Between the windows (21:22:54–22:13:24Z) no unit restarted: each Launchpad unit kept its start time and `NRestarts` 0 from 21:09Z to 22:17Z, apart from the deliberate restart at 21:15:06Z inside the first window. Of the five Recovery checks (`docs/recovery-mode.md`, C.1), R1, R3 and R4 come with a start or a crash of the unit, which did not happen; R2 (`update-state-invalid`) and R5 (`self-check-failed`) read `ok` in every reading of both windows, at the edges of the gap included. The gap itself is not read continuously.
-- **Recovery issues:** a search of the public repository for issues naming `0.1.39-rc.1`, and of the label `recovery`, found none (2026-12-08 22:14Z).
-- **Module starts:** the modules users work with started and opened under the candidate: Knowledgebase and "Design system" on the Owner's Work Environment (both windows) and Knowledgebase on the member's; the same modules started before the candidate.
+- **The first window, 21:09:37–21:22:54Z,** with the same watches: every reading `healthy`, 0 not ok (314, 131, 132, 131 and 252 readings in the order of the table). Its steps: the persona watch 12/12, R1 12/12, real work, the kit over a non-interactive SSH session 8/8 runs exit 0, the account suite 17/17, tiles 12/12, Buddy's window 12/12. R1 and R2 again leave only the member's reading of a personal Environment outside Ring 0 (on 0.1.34). The first main path and R2 had transient failures (a browser error page for "Design system", no state from the Services Environment's connections, GitHub not answering the password while another thread's short read-only runs used the same accounts); run again at 21:26–21:29Z, R2 passed 12/12 and those steps passed.
+- **The chat check.** On the Owner's Work Environment the chat step failed twice in that window on the check, not on the Environment: that Environment ran T3 Code `0.1.14-preview.20261208.1` (installed outside its lane by another thread's trial), which shows its interface in the browser's language (`cs-CZ`), and the check looked only for the English button name "Submit message" while the button is named "Odeslat zprávu"; the screenshot shows the message typed and the send button in place, with no error. With the check accepting both names, the chat answered in every later run.
+- **A closing window, 22:13:24–22:17:46Z,** watched the same way: every reading `healthy`, 0 not ok; the Owner's main path passed every required step, the member's sign-in stopped once at a browser error page.
+- **The first-run tour** (#1519, #1520) was checked as the Owner test account on its Personal Environment on the candidate: 11/11 required steps.
 
 ## SSH host keys
 
