@@ -17028,7 +17028,7 @@ and hands control between bot and person by a lease (`server/browser-runtime.ts:
 | C12 | **The Launchpad's view routes.** `GET /.lazurio/browser.json[?session=]` → `{available, view, session}` or `{available: false, reason}`; `GET /.lazurio/browser` → 302. | P Launchpad (F38 point 5, F39 point 11) | P `src/browser/view.ts:14-66`, `src/launchpad/server.ts:272-273,964-997`, the path again in `src/launchpad/browser-panel-view.ts:40-44`, `src/browser/cli.ts:102-110`. T3 0.0.45-lazurio.7 asked `?session=`; lazurio.8 does not (`docs/operations/lazurio-fork-release.md`, "Vazba na vydání Platformy"). | Kept for lazurio.7 until lazurio.8 is everywhere. The path is defined twice. |
 | C13 | **`lazurio browser … --json`.** `window` → `{kind: "browser-window", session, targetId, created, link, command}`; `link` → `{kind: "browser-link", session, link}`, with `targetId` for `--url` (#348); `done` → `{kind: "browser-done", session, outcome}`, outcome `stopped`, `none`, `refused` or `unconfirmed` (#348). Without a browser: exit 10 and `{kind: "browser-window", available: false}`. Exits 0, 10, 2, 1; stderr's first line is the reason in the Operator's language. | P CLI | P `src/browser/cli.ts:31-48,176-188,195-203,212-223`; tests `tests/environment-browser.test.ts:975-1033` and #348's. T3 `apps/server/src/lazurio/environmentBrowser.ts:92-115,226-244,452-492`: the Environment declares its browser when `link --json` exits 0 with `kind: "browser-link"`; the window is decoded from `kind`, `targetId` and `created`; stderr's first line becomes the tool's error. | The answer without a browser names `browser-window` also for `link` and `done` (`cli.ts:176-188`). `link --json` without `--url`, the shape T3 depends on, and the JSON answers without a browser are untested. |
 | C14 | **Times and bounds.** | P hub; typed by hand elsewhere | Hub: last hold 8 s, last viewer 30 s, never viewed or held 10 min, holds read every 30 s, reconnect 2 s, changes joined in 100 ms, snapshots in 50 ms, a new tab awaited 2 s (`hub.ts:297-301,383,1585-1590,1608-1619`). Launchpad: Vrátit until 8 s after the request (`src/launchpad/new-tab-view.ts:245`, `src/launchpad/browser-panel.ts:544`), beat 30 s and 100 ms (`src/launchpad/new-tab/holder.ts:92-93`), Přehled and strip every 5 s, standalone after 1.5 s (`new-tab-view.ts:242-252`, `browser-panel-view.ts:58`). T3: Vrátit 7 s "within the hub's 8 s grace" (`apps/web/src/lazurio/threadTabs.ts:660-686`), beat 30 s and 100 ms (`apps/server/src/lazurio/threadTabs.ts:204-205`), another Environment's view must name its tab 4 s after loading or within 15 s (`apps/web/src/lazurio/LazurioEnvironmentBrowser.tsx:218-219`). View: identity asked at 0, 1 and 4 s (`client.ts:192`). agent-browser: 1 h (`src/browser/agent-browser-config.ts:33`). DevTools port 9222 and a 1280×800 page in a 1280×900 window (`src/browser/units.ts:51,62,144`, `src/browser/window.ts:203-210`). | Vrátit is 8 s in the Launchpad and 7 s in T3, each typed from the hub's 8 s. T3 repeats 9222 and 1280×900 (`apps/server/src/lazurio/environmentBrowserConnection.ts:40,43`). |
-| C15 | **Framing.** The frame: `allow="clipboard-read; clipboard-write; fullscreen"`, sandbox `allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals`, never on the page's own origin. The view: `frame-ancestors 'self' https://*.<base>.lazurio.io`, plus the `t3code.` or `launchpad.` of another Environment named by `Referer`. Nová karta's page: `frame-ancestors 'self'` and the Environment's own `apps`, `chat` and `automate` origins (F47 point 1), and its own Buddy GEN4's window (F47's addendum of 2026-11-20), with it the exact origins of the Environment's Module apps (F60's addendum of 2026-12-08). | P view (F39 point 8 and its addendum of 2026-10-09); P Launchpad for Nová karta | P `src/browser/people/service.ts:85-140`; the Launchpad's frame `src/launchpad/browser-panel-view.ts:50-55`; Nová karta's frame `src/shell/new-tab-element.ts:42-47,174-175` and page `src/launchpad/new-tab-routes.ts:134`. T3 `apps/web/src/lazurio/LazurioEnvironmentBrowser.tsx:525-536`. | The Launchpad frames with `referrerpolicy="no-referrer"`, T3 with `origin`. Another Environment's view admits only T3, so the Launchpad cannot show such a tab, which 0191 point 31 asks for. |
+| C15 | **Framing.** The frame: `allow="clipboard-read; clipboard-write; fullscreen"`, sandbox `allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals`, never on the page's own origin. The view: `frame-ancestors 'self' https://*.<base>.lazurio.io`, plus the `t3code.` or `launchpad.` of another Environment named by `Referer`. Nová karta's page: `frame-ancestors 'self'` and the Environment's own `apps`, `chat` and `automate` origins (F47 point 1), and its own Buddy GEN4's window (F47's addendum of 2026-11-20). | P view (F39 point 8 and its addendum of 2026-10-09); P Launchpad for Nová karta | P `src/browser/people/service.ts:85-140`; the Launchpad's frame `src/launchpad/browser-panel-view.ts:50-55`; Nová karta's frame `src/shell/new-tab-element.ts:42-47,174-175` and page `src/launchpad/new-tab-routes.ts:134`. T3 `apps/web/src/lazurio/LazurioEnvironmentBrowser.tsx:525-536`. | The Launchpad frames with `referrerpolicy="no-referrer"`, T3 with `origin`. Another Environment's view admits only T3, so the Launchpad cannot show such a tab, which 0191 point 31 asks for. |
 | C16 | **Address-bar input.** What a typed text opens in the view's bar and in Nová karta; the hub navigates only to http(s) and `about:blank`. | P | P `src/browser/people/protocol.ts:303-321` (`addressOf`), `src/launchpad/new-tab-view.ts:505-563` (`resolveAddress`), `src/browser/people/hub.ts:240-250` (`navigableAddress`), `src/browser/cli.ts:153-154` (`--url`, by a prefix check of its own). | Probed: `localhost:3000` opens `http://localhost:3000/` in the view's bar and searches in Nová karta; `192.168.1.10` searches in the view's bar and opens over https in Nová karta; `user@example.cz` opens `https://user@example.cz/` in the view's bar and searches in Nová karta; this Environment's bare view origin is a page for Nová karta, which loads the view inside the Environment browser. |
 | C17 | **Language.** 0191 point 33: the shell's language everywhere; the browser's only for a view opened on its own. | P shell | P: the view `client.ts:108` (the browser's, framed too); Nová karta, framed, the element's `lang` or the shell's language (`src/shell/new-tab-element.ts:143-144`), standalone the boot document's, else the browser's (`src/launchpad/new-tab-page.ts:87-89`). T3: the overlay's words (`apps/web/src/lazurio/threadTabs.ts:228`), also for `<lazurio-environment lang>`. | A framed view and T3's overlay speak the browser's language. T3 sets no `lang` on `<lazurio-new-tab>`, so Nová karta already follows the shell there. |
 
@@ -23156,11 +23156,12 @@ message from the host to the frame.
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
 
-### F60 addendum of 2026-12-08: a Module's app hosts the bubble, and Nová karta follows on the Osobní Prostředí
+### F60 addendum of 2026-12-08: a Module's app hosts the bubble, and Nová karta stays as it is
 
-**Proposed on 2026-12-08 by the agent after a customer's report against v0.1.38; awaiting review
-in its pull request.** It amends point 2 (the hosts the frame takes a context from) and F47
-point 1 with its addendum of 2026-11-20 (who may frame Nová karta).
+**Proposed on 2026-12-08 by the agent after a customer's report against v0.1.38; the coordinating
+thread chose this variant over opening Nová karta's `frame-ancestors`; awaiting review in its
+pull request.** It amends point 2 (the hosts the frame takes a context from). F47 point 1 with
+its addendum of 2026-11-20 (who may frame Nová karta) stays unchanged.
 
 - **What happens.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
   `<lazurio-buddy>` from the Launchpad's delivery (`module-page.ts`, 0249's addendum of
@@ -23171,49 +23172,39 @@ point 1 with its addendum of 2026-11-20 (who may frame Nová karta).
     included;
   - the host rule (`buddyHostEnvironment`) knows only `launchpad`, `t3code` and `mausbot`, so
     the frame learns no host on a Module's page: it hears no context, and T3 Code's check that
-    its window sits on another Environment's page (Lazurio/t3code#315, which then explains
-    instead of framing) cannot fire.
-- **What changes.**
-  - A host of the bubble is `https://<app>.<base>.lazurio.io` with any one label but
-    `buddy`, `browser` and the gateway's own names (`oauth2`, `api`, `well-known`); the rest
-    of point 2 stays: lower case, no port, path or trailing slash, the context only about the
-    host's own Environment. An Application on `lazurio.app` is no host: it is no Environment,
-    and naming it in a context is the protocol's v2.
-  - With Buddy GEN4, `/new-tab` of the Osobní Prostředí also names the exact origin of each
-    of its Module apps (every Module of its catalog with a default app, by the entry's module
-    origin rule, `moduleAppOrigins`). Never a wildcard: `https://*.<slug>.lazurio.io` would
-    admit names at any depth, an Organization's Environment whose label equals the slug
-    included. Buddy GEN3, an Environment without Buddy and every work Environment are as
-    before.
-- **Why the boundary holds.** The Module's app is served by the same gateway on the same
-  Environment's base host, behind its admission, as the apps F47 names; the page's writes stay
-  same-origin on the Launchpad, and it still takes host messages only from its apps and
-  Buddy's window (`newTabHostOrigins`, unchanged). What opens: a Module's page of the Osobní
-  Prostředí may frame Nová karta, so its scripts could overlay it, and its scripts may post
-  a context to Buddy's frame, which says only facts of that page within the caps and is data
-  to Buddy.
-- **What does not change.** Another Environment's page, a work Environment's Module included,
-  still cannot frame the Osobní Prostředí's Nová karta; T3 Code explains it there
-  (Lazurio/t3code#315), which needs its port of the host rule to follow this one.
+    its window sits on a page outside the Osobní Prostředí's own apps (Lazurio/t3code#315,
+    which then explains instead of framing) cannot fire.
+- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one
+  label but `buddy`, `browser` and the gateway's own names (`oauth2`, `api`, `well-known`); the
+  rest of point 2 stays: lower case, no port, path or trailing slash, the context only about the
+  host's own Environment. An Application on `lazurio.app` is no host: it is no Environment, and
+  naming it in a context is the protocol's v2. T3 Code mirrors the rule in its `HOST_APPS`
+  (Lazurio/t3code#338); with it, Buddy's window on a Module's page shows #315's explanation and
+  „Otevřít Buddyho v nové kartě“ in the right panel instead of the browser's error.
+- **Why the boundary holds.** Nová karta's `frame-ancestors` does not change, so no new page
+  may frame it. What opens: a Module's page runs the Module's scripts, which may post a context
+  to Buddy's frame; it says only facts of that page within the caps, about the page's own
+  Environment, and is data to Buddy.
+- **What the person loses.** Nová karta inside the panel on a Module's page. For work in the
+  browser they open Buddy in a new tab, where Nová karta frames as before.
 
 **Considered and set aside:**
 
 | Option | Why not |
 | --- | --- |
-| `https://*.<org>.lazurio.io` for the Organizations of the person's Conglomerate, as Buddy's window admits (Machines `buddyFrameAncestors`) | The Platform's entry does not carry that list, and Nová karta writes; T3 Code's explanation already answers that case |
-| `https://*.<slug>.lazurio.io` | CSP matches it at any depth |
-| Buddy's window frames no Nová karta on a Module's page | T3 Code's change (Lazurio/t3code), not this one; on the Osobní Prostředí the panel would lose the browser the person asked for |
+| Nová karta names the exact origins of the Osobní Prostředí's own Module apps | It does not fix the reported case (a work Environment's Module), and Nová karta writes, so every origin that may frame it can lead a click inside it; may come later as its own decision |
+| `https://*.<org>.lazurio.io` for the Organizations the person is a member of | The Platform's entry does not carry that list, and it would let other people's Modules in those Organizations frame a page that writes |
+| `https://*.lazurio.io` and `https://*.lazurio.app` | CSP matches it at any depth: any page in Lazurio could frame Nová karta |
 
 **Verified by** `tests/shell-buddy.test.ts` through the vectors (a Module's app of a work
 Environment and of the Osobní Prostředí as hosts, with a context about its own Environment
 accepted and about another refused; Buddy's origin, the Environment browser, the gateway's
 names, an Application, another depth, capitals, a port, a path, a trailing slash, a lookalike
-and http refused) and `tests/launchpad-hosted.test.ts` (the headers with and without Buddy GEN4,
-the Module origins from the catalog, and the chain of frames, Buddy's window inside a page,
-decided by the header as CSP matches it).
+and http refused).
 
-**Honest limits.** Not checked in a browser against a live Environment. The frame's side is
-T3 Code's port of the host rule, which does not take this change by itself.
+**Honest limits.** Not checked in a browser against a live Environment. The explanation in the
+panel is T3 Code's, through its port of the host rule (Lazurio/t3code#338), which does not take
+this change by itself.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 

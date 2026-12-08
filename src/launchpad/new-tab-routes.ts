@@ -4,7 +4,6 @@ import type { TabFacts, TabOpener } from "../browser/contract/platform";
 import {
   type BootTime,
   browserViewUrl,
-  environmentIdOf,
   isStrip,
   launchpadStrip,
   navigableAddress,
@@ -19,8 +18,6 @@ import {
   createServiceManagerProcess,
   type ServiceManagerProcess,
 } from "../modules/service-manager-process";
-import type { Catalog } from "../organizations/catalog";
-import { isHttpsOrigin, moduleOrigin } from "./hosted-entry";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import {
   HolderFull,
@@ -158,44 +155,12 @@ export type NewTabOverview = Readonly<{
   modules: readonly OverviewModule[] | null;
 }>;
 
-/** The origins of this Environment's Module apps, each exactly as the
- * gateway serves it (`moduleOrigin` of the entry's module origin rule), for
- * every Module of `catalog` with a default app, the Personalspace's
- * included; only origins of the Launchpad's own base host, each once. An
- * id the gateway serves nothing for is left out. Never a wildcard: CSP's
- * `https://*.<base>.lazurio.io` admits names at any depth below `<base>`,
- * an Organization's Environment whose label equals a personal slug
- * included. */
-export function moduleAppOrigins(
-  catalog: Catalog,
-  entry: Pick<MachineEntry, "externalOrigin" | "moduleOriginTemplate">,
-): readonly string[] {
-  const own = environmentIdOf(entry.externalOrigin);
-  if (own === null) return [];
-  const origins = new Set<string>();
-  for (const group of [
-    ...catalog.organizations,
-    ...(catalog.personalspace === undefined ? [] : [catalog.personalspace]),
-  ])
-    for (const module of group.modules) {
-      if (module.defaultApp === null) continue;
-      try {
-        const origin = moduleOrigin(entry.moduleOriginTemplate, module.module);
-        if (environmentIdOf(origin) === own) origins.add(origin);
-      } catch {}
-    }
-  return Object.freeze([...origins].sort());
-}
-
 /** The headers the page `/new-tab` adds behind the gateway (F47 point 1):
  * only the Environment's own apps may frame Nová karta, `apps` (the
  * Launchpad itself, also `'self'`), `chat` and `automate`, from the recorded
  * entry, as present, and Buddy GEN4's window, whose shared T3 Code places
  * Nová karta in its right panel there (Lazurio/LazurioPlatform#1128); and
- * its type is not sniffed. With Buddy GEN4, also this Environment's Module
- * apps (`modules`, from `moduleAppOrigins`): they host Buddy's bubble too,
- * and `frame-ancestors` checks every ancestor, the Module's page at the top
- * of Buddy's window included. No other page of the Launchpad changes its
+ * its type is not sniffed. No other page of the Launchpad changes its
  * headers. */
 export function newTabPageHeaders(
   entry: Pick<
@@ -206,25 +171,15 @@ export function newTabPageHeaders(
     | "buddyOrigin"
     | "buddyFolder"
   >,
-  modules: readonly string[] = [],
 ): Readonly<Record<string, string>> {
-  // Buddy GEN4 records his folder (`buddyGeneration`).
-  const buddy =
-    entry.buddyFolder !== undefined && entry.buddyOrigin !== undefined
-      ? entry.buddyOrigin
-      : null;
-  const own = environmentIdOf(entry.externalOrigin);
   const origins = [
     entry.externalOrigin,
     entry.t3codeOrigin,
     ...(entry.mausbotOrigin === undefined ? [] : [entry.mausbotOrigin]),
-    ...(buddy === null ? [] : [buddy]),
-    // Only exact origins of this Environment, whatever a caller passes.
-    ...(buddy === null || own === null
-      ? []
-      : modules.filter(
-          (origin) => isHttpsOrigin(origin) && environmentIdOf(origin) === own,
-        )),
+    // Buddy GEN4 records his folder (`buddyGeneration`).
+    ...(entry.buddyFolder !== undefined && entry.buddyOrigin !== undefined
+      ? [entry.buddyOrigin]
+      : []),
   ];
   return Object.freeze({
     "Content-Security-Policy": `frame-ancestors ${newTabFrameAncestors(origins)}`,
