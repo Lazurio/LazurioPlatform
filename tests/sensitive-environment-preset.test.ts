@@ -24,7 +24,11 @@ import {
   MachineContextError,
   parseMachineContext,
 } from "../src/machine/context";
-import { activatableTools } from "../src/tools/catalog";
+import {
+  activatableTools,
+  sensitiveTools,
+  toolOffered,
+} from "../src/tools/catalog";
 import {
   assignments,
   binding,
@@ -172,9 +176,14 @@ describe("the Sensitive Environment's generated instructions", () => {
     "with the user's own account",
     "Vlastní MCP server",
     "A custom MCP server",
-    // The required Integrations gateway and Composio as tools.
+    // The tools that reach Integrations or external services.
     "`executor`",
     "`composio`",
+    "`wacli`",
+    "`gogcli`",
+    "`neon`",
+    "WhatsApp CLI",
+    "Neon CLI",
     "Integrace přes Executor",
     "Integrations through Executor",
     // The Launchpad's Integrations page with a hosted entry.
@@ -215,4 +224,20 @@ describe("the Sensitive Environment's generated instructions", () => {
     for (const line of sensitiveIntegrations)
       expect(all).not.toContain(line.cs);
   });
+});
+
+test("a Sensitive Environment offers of the catalog only GitHub and its own vault, whatever was selected", () => {
+  const sensitive = {
+    preset: "hosted-organization-sensitive",
+    linux: true,
+  } as const;
+  const work = { preset: "hosted-organization-personal", linux: true } as const;
+  expect([...sensitiveTools]).toEqual(["gh", "bitwarden"]);
+  for (const tool of activatableTools()) {
+    expect(toolOffered(tool, sensitive)).toBe(
+      sensitiveTools.includes(tool.name),
+    );
+    // Every other Environment's offer is the catalog's own.
+    if (tool.name !== "gogcli") expect(toolOffered(tool, work)).toBe(true);
+  }
 });
