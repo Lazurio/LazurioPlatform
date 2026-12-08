@@ -31,6 +31,7 @@
     "tests/buddy-hermes-gateway.test.ts": 1400,
     "tests/buddy-persona-save.test.ts": 400,
     "tests/buddy-persona.test.ts": 9400,
+    "tests/buddy-routes-changed.test.ts": 100,
     "tests/buddy-sign-in.test.ts": 3000,
     "tests/buddy-t3-runtime.test.ts": 100,
     "tests/buddy-view.test.ts": 100,
