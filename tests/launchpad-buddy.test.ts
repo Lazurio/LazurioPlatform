@@ -7,21 +7,14 @@ import {
   readFile,
   realpath,
   rm,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import {
-  promptRefreshMarked,
-  readPromptInputs,
-  recordPromptInputs,
-} from "../src/buddy/gateway-refresh";
-import { personaPath, soulPath, writePersona } from "../src/buddy/persona";
+import { personaPath, writePersona } from "../src/buddy/persona";
 import {
   initializeFolder,
   initializeHandoverFolder,
 } from "../src/folder/initialize-folder";
-import { buddyRulesPath } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { buddyRoutePaths } from "../src/launchpad/buddy-routes";
@@ -85,9 +78,6 @@ async function hosted(
       locale: "cs",
     }),
   });
-  // Buddy's prompts were last refreshed from the Folder's Lazurio layer
-  // (F64's addendum of 2026-10-25), as an installed Buddy's.
-  await recordPromptInputs(fake.userHome, await readPromptInputs(folder));
   await before?.(fake.userHome, folder);
   const fetcher: AuthFetcher = async (_url, init) =>
     new Headers(init.headers).get("cookie") ===
@@ -419,9 +409,9 @@ posix(
         user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
         confirmed: true,
         revision: written,
-        // Hermes is not installed here, so his stored prompts could not be
-        // cleared yet: the change stays on its way and is retried.
-        pending: true,
+        // The fixture's entry names no Buddy GEN4: nothing derives from the
+        // names here, and nothing stays on its way.
+        pending: false,
       };
       expect(saved).toEqual({
         status: 200,
@@ -429,18 +419,9 @@ posix(
           kind: "persona",
           outcome: "written",
           persona: shown,
-          applied: {
-            state: "failed",
-            reason: "prompts-incomplete",
-            restart: "unavailable",
-          },
+          applied: { state: "skipped", reason: "not-gen4" },
         },
       });
-      // F64's apply derived his SOUL.md from it, and owes the refresh.
-      expect(await readFile(soulPath(app.fake.userHome), "utf8")).toContain(
-        "Mattyčus",
-      );
-      expect(await promptRefreshMarked(app.fake.userHome)).toBe(true);
       expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual(shown);
       const personaLines = lines.lines
         .filter((line) => line.includes('"buddy-persona"'))
@@ -449,14 +430,14 @@ posix(
         {
           scope: "buddy-persona",
           operation: "apply",
-          outcome: "failed",
-          reason: "prompts-incomplete",
+          outcome: "skipped",
+          reason: "not-gen4",
         },
         {
           scope: "buddy-persona",
           operation: "save",
           outcome: "written",
-          applied: "failed",
+          applied: "skipped",
         },
       ]);
       const everything = lines.lines.join("\n");
@@ -555,70 +536,3 @@ posix(
 );
 
 // ---- His stored prompts after a release (F64's addendum of 2026-10-25) ----
-
-/** The journal lines of Buddy's persona this process wrote. */
-const personaLinesOf = (lines: readonly string[]) =>
-  lines
-    .filter((line) => line.includes('"buddy-persona"'))
-    .map((line) => JSON.parse(line) as Json);
-
-posix(
-  "the Launchpad reads Buddy's persona once at its start: a refresh his changed Lazurio layer owes starts F64's apply without any request; nothing owed, or no Buddy in the entry, starts none",
-  async () => {
-    const lines = journal();
-    // A Platform update wrote his new rules while no Launchpad ran.
-    const rulesChanged = async (home: string, folder: string) => {
-      await withPersona(home);
-      await writeFile(
-        join(folder, buddyRulesPath),
-        "Buddy's rules of the previous release\n",
-      );
-    };
-    try {
-      const app = await hosted("buddy", rulesChanged);
-      try {
-        await app.settled();
-        // One apply, F64's: SOUL.md derived, and the refresh it could not
-        // finish here (Hermes is not installed) owed and retried.
-        expect(personaLinesOf(lines.lines)).toEqual([
-          {
-            scope: "buddy-persona",
-            operation: "apply",
-            outcome: "failed",
-            reason: "prompts-incomplete",
-          },
-        ]);
-        expect(await readFile(soulPath(app.fake.userHome), "utf8")).toContain(
-          "Rex",
-        );
-        expect(await promptRefreshMarked(app.fake.userHome)).toBe(true);
-      } finally {
-        await app.close();
-      }
-      lines.lines.length = 0;
-      // Nothing owed: the start applies nothing.
-      const quiet = await hosted("buddy", async (home) => {
-        await withPersona(home);
-      });
-      try {
-        await quiet.settled();
-        expect(personaLinesOf(lines.lines)).toEqual([]);
-        await expect(lstat(soulPath(quiet.fake.userHome))).rejects.toThrow();
-      } finally {
-        await quiet.close();
-      }
-      // No Buddy in the entry: nothing of his is read, whatever changed.
-      const personal = await hosted("personal", rulesChanged);
-      try {
-        await personal.settled();
-        expect(personaLinesOf(lines.lines)).toEqual([]);
-        await expect(lstat(soulPath(personal.fake.userHome))).rejects.toThrow();
-        expect(await promptRefreshMarked(personal.fake.userHome)).toBe(false);
-      } finally {
-        await personal.close();
-      }
-    } finally {
-      lines.restore();
-    }
-  },
-);

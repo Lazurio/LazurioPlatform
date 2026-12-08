@@ -58,7 +58,7 @@ test("Buddy is open only as Buddy GEN4, with his names confirmed and his T3 Code
     }).toEqual({ facts, confirmed, t3, open: false });
 });
 
-test("his T3 Code counts as running only when systemd says its unit is active", async () => {
+test("Buddy GEN4 counts as running only when systemd says the shared T3 Code's unit is active; another entry asks nothing", async () => {
   const calls: (readonly string[])[] = [];
   const runner =
     (answer: "active" | "inactive" | "timeout" | "throws"): ToolRunner =>
@@ -76,16 +76,21 @@ test("his T3 Code counts as running only when systemd says its unit is active", 
     run: runner(answer),
     env: { HOME: "/home/person" },
   });
-  expect(await buddyT3Active(service("active"))).toBe(true);
+  const gen4 = { ...personalEntry.entry, buddyFolder: "/home/person/Buddy" };
+  expect(await buddyT3Active(service("active"), gen4)).toBe(true);
   expect(calls[0]).toEqual([
     "systemctl",
     "--user",
     "is-active",
     "--quiet",
-    "lazurio-t3-buddy.service",
+    "t3code.service",
   ]);
   for (const answer of ["inactive", "timeout", "throws"] as const)
-    expect(await buddyT3Active(service(answer))).toBe(false);
+    expect(await buddyT3Active(service(answer), gen4)).toBe(false);
+  const asked = calls.length;
+  expect(await buddyT3Active(service("active"), recorded.entry)).toBe(false);
+  expect(await buddyT3Active(service("active"))).toBe(false);
+  expect(calls.length).toBe(asked);
 });
 
 test("the gate lets a navigation through while Buddy is open, and sends it to Začínáme otherwise", async () => {

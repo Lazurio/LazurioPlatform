@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { readSettings } from "../buddy/chat";
+import { readSettings } from "../tools/t3-settings";
 
 // The Chat's beta switch of linked environments, `linkedEnvironmentsEnabled`
 // (T3 Code's default: off). The links read it from `settings.json` and never

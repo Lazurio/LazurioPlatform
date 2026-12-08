@@ -2053,15 +2053,12 @@ way it enters:
 - A public Environment's visitors (root decision 0204,
   [F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to))
   always get the standard pairing.
-- Buddy's own T3 Code on the Osobní Prostředí asks the same path on his origin
-  ([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).
-  A request the gateway forwarded from exactly the recorded `buddyOrigin` (its
-  `X-Forwarded-Host` and `X-Forwarded-Proto`, [hosted entry](hosted-entry.md#the-t3-code-link-chat))
-  gets the standard pairing of his T3 Code: `t3 auth pairing create --base-dir
-  ~/.t3-buddy` with the same `standardPairingScopes`, never the operator pairing, run by
-  the runtime the unit `lazurio-t3-buddy.service` names in its `ExecStart`
-  (`src/buddy/t3-runtime.ts`), never the `t3` on PATH, which follows the Chat. Every
-  other request pairs the Chat as before.
+- Buddy GEN4's window on his own origin is a thread of the shared T3 Code, so a
+  pairing asked there is the Chat's, by the same rules: the operator pairing
+  where the installed T3 Code offers it, the standard one elsewhere and on a
+  public Environment. Buddy GEN3's own T3 Code, which paired apart
+  ([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)),
+  is gone with him (plan LZD-0033 R9).
 - Each pairing is labelled with the admitted user's Lazurio username, `Lazurio ·
   <username>`, so T3 Code's Settings → Connections shows whose browser each session is.
 - T3 Code's desktop and mobile apps pair with device tokens from T3's Settings →

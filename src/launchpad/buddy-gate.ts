@@ -1,9 +1,8 @@
-import { type ServiceRun, systemctl } from "../buddy/gateway-refresh";
 import type { BuddyFacts } from "../buddy/status";
 import { buddyStatus } from "../buddy/status";
-import { buddyT3Unit } from "../buddy/t3-runtime";
 import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
 import { buddyMeetHref } from "../shell/view";
+import { type ServiceRun, systemctl } from "../update/systemctl-user";
 import { t3codeUnit } from "./new-tab/memory";
 
 // When Buddy is open to the person (decision F60's addendum of 2026-11-09,
@@ -33,22 +32,16 @@ export function buddyOpenOf(
   );
 }
 
-/** Whether the unit of Buddy's T3 Code is active (`systemctl --user
- * is-active`): his own (`lazurio-t3-buddy.service`) for Buddy GEN3, the
- * shared Chat T3 Code (`t3code.service`) for Buddy GEN4, whose thread his
- * window opens. False when it is not, systemd cannot say, or does not answer
- * in time. */
-export const buddyT3Active = (
+/** Whether the shared Chat T3 Code (`t3code.service`) is active
+ * (`systemctl --user is-active`): Buddy GEN4's window opens a thread of it.
+ * False where the entry names no Buddy GEN4, the unit is not active,
+ * systemd cannot say, or does not answer in time. */
+export const buddyT3Active = async (
   service: ServiceRun,
   entry?: MachineEntry | null,
 ): Promise<boolean> =>
-  systemctl(
-    service,
-    10_000,
-    "is-active",
-    "--quiet",
-    buddyGeneration(entry ?? undefined) === 4 ? t3codeUnit : buddyT3Unit,
-  );
+  buddyGeneration(entry ?? undefined) === 4 &&
+  systemctl(service, 10_000, "is-active", "--quiet", t3codeUnit);
 
 /** Buddy's facts: Buddy GEN4's from the shared T3 Code's unit; for any
  * other entry no claim (Buddy GEN3 is retired, plan LZD-0033 R9). */

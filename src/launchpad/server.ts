@@ -28,7 +28,6 @@ import {
   resolveBrowserView,
 } from "../browser/view";
 import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
-import type { ServiceRun } from "../buddy/gateway-refresh";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
@@ -212,6 +211,7 @@ import {
 import { embeddedIdentity } from "../update/identity";
 import { runProcess } from "../update/self-check";
 import { serviceEnvironment } from "../update/service-control";
+import type { ServiceRun } from "../update/systemctl-user";
 import type { VaultHost } from "../vault/flow";
 import { enableVaultForAgents, processVaultHost } from "../vault/host";
 import { accessCheckAnswer, accessCheckFailed } from "./access-check";
@@ -232,9 +232,7 @@ import {
   chatPairingPath,
   createChatPromptCheck,
   isOwnScriptFetch,
-  mintBuddyPairing,
   mintChatPairing,
-  pairsBuddysOwnT3,
   publicEntry,
 } from "./chat";
 import { createComputersRoutes } from "./computers-routes";
@@ -2596,9 +2594,8 @@ export async function startLaunchpad(
         // a page's own fetch (chat.ts), only where Chat is T3 Code behind
         // this Launchpad, minted for the admitted person. Since the addendum
         // of 2026-10-31 the only way a browser is paired: the Launchpad's
-        // click follows the plain origin. On exactly Buddy's recorded origin
-        // it is his own T3 Code's pairing instead (F61's addendum of
-        // 2026-10-22). A HEAD mints nothing.
+        // click follows the plain origin; Buddy GEN4's window on his origin
+        // pairs the same way. A HEAD mints nothing.
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
@@ -2610,9 +2607,11 @@ export async function startLaunchpad(
         // `t3 lazurio capabilities`, then the pairing call: 15 s each.
         server.timeout(request, 45);
         try {
-          const pairing = pairsBuddysOwnT3(entry, request.headers)
-            ? await mintBuddyPairing(toolsEnvironment, person)
-            : await mintChatPairing(entry, toolsEnvironment, person);
+          const pairing = await mintChatPairing(
+            entry,
+            toolsEnvironment,
+            person,
+          );
           return response(pairing, pairing.kind === "blocked" ? 409 : 200);
         } catch {
           return response({ error: "operation-failed" }, 500);
