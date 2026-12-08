@@ -145,9 +145,7 @@
 // (`https://buddy.example.lazurio.io`, decision F60), so its shell document
 // names Buddy and `<lazurio-buddy>` draws his bubble; nothing serves that
 // origin, which a browser automation stands in for (the JSON line's
-// `buddy`). His Hermes gateway is then the tests' stand-in
-// (tests/fixtures/fake-hermes-gateway.ts), signed in, with a persona to
-// confirm, so Nastavení → Buddy and his step read live. With `shared-apps` anywhere after the mode, a hosted
+// `buddy`), with a persona to confirm. With `shared-apps` anywhere after the mode, a hosted
 // preview's work Environment is assigned to its person, `example` (root
 // decision 0216), and the proxy stands in for the gateway's relay of the
 // person's Lazurio account (`/.lazurio/account/environments`, F37): a
@@ -214,10 +212,6 @@ import {
 } from "../tests/fixtures/fake-bitwarden-cloud";
 import { executorWorld } from "../tests/fixtures/fake-executor";
 import { startFakeExecutor } from "../tests/fixtures/fake-executor-api";
-import {
-  type FakeHermesGateway,
-  fakeHermesGateway,
-} from "../tests/fixtures/fake-hermes-gateway";
 import {
   fakeLoginTools,
   githubHostKeys,
@@ -708,30 +702,10 @@ if (withBuddyGen4) {
     `${JSON.stringify({ version: 1, state: "quiet", threadId: "preview", since: null, request: null, startedBy: null })}\n`,
   );
 }
-// Buddy's own Hermes gateway (decisions F63 to F66): the tests' stand-in,
-// signed in, behind the home's `~/.hermes`, and his persona as the installer
-// leaves it, for the person to confirm in "Seznamte se s Buddym".
-let buddyHermes: FakeHermesGateway | null = null;
+// Buddy's persona as the installer leaves it, for the person to confirm in
+// "Seznamte se s Buddym". Buddy GEN3's Hermes stand-in went with him (plan
+// LZD-0033 R9).
 if (withBuddy && !withBuddyGen4) {
-  // A Hermes that takes Buddy's own words for a pairing reply
-  // (Lazurio/hermes-agent#19).
-  buddyHermes = await fakeHermesGateway({
-    signedIn: true,
-  });
-  await symlink(buddyHermes.home, join(home, ".hermes"));
-  // A user manager with no unit of his gateway, ahead of the process's own
-  // PATH. His T3 Code's unit is active while
-  // the home holds `buddyT3Running` (F60's addendum of 2026-11-09: his
-  // bubble shows only then). Every other systemctl call fails, as on a
-  // computer without systemd.
-  const systemd = join(parent, "systemd-bin");
-  await mkdir(systemd, { recursive: true });
-  await writeFile(
-    join(systemd, "systemctl"),
-    `#!/bin/sh\n[ "$2" = show ] && [ "$3" = hermes-gateway.service ] && { printf "LoadState=not-found\\nActiveState=inactive\\n"; exit 0; }\n[ "$2" = is-active ] && [ "$4" = lazurio-t3-buddy.service ] && [ -f ${JSON.stringify(join(home, "buddyT3Running"))} ] && exit 0\nexit 1\n`,
-    { mode: 0o755 },
-  );
-  process.env.PATH = `${systemd}:${process.env.PATH ?? ""}`;
   await writePersona(
     home,
     {

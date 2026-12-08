@@ -15,7 +15,6 @@ import { writePersona } from "../src/buddy/persona";
 import { buddyPersona } from "../src/buddy/persona-apply";
 import { buddyFolderOwed } from "../src/buddy/persona-folder";
 import { createPersonaSave } from "../src/buddy/persona-save";
-import type { BuddySignIn } from "../src/buddy/sign-in";
 import { type BuddyFacts, buddyStatus } from "../src/buddy/status";
 import { buddyGeneration } from "../src/folder/machine-binding";
 import {
@@ -29,7 +28,6 @@ import {
 } from "../src/launchpad/buddy-routes";
 import {
   buddyFact,
-  buddyOwnSignIn,
   parseBuddyReading,
   saveLine,
 } from "../src/launchpad/buddy-view";
@@ -99,15 +97,10 @@ test("Buddy GEN4's facts come from the shared T3 Code's unit, never from a Herme
     calls.push(command);
     return { exitCode: 0, stdout: "", stderr: "" };
   };
-  const gateway = {
-    request: async () => {
-      throw new Error("no Hermes for Buddy GEN4");
-    },
-  } as unknown as Parameters<typeof buddyFactsOf>[1];
   const service = { run, env: {} };
-  expect(
-    await buddyFactsOf(converted().entry ?? null, gateway, service),
-  ).toEqual(shared(true));
+  expect(await buddyFactsOf(converted().entry ?? null, service)).toEqual(
+    shared(true),
+  );
   expect(calls.at(-1)?.at(-1)).toBe("t3code.service");
   // Buddy GEN3's own unit stays his.
   expect(await buddyT3Active(service, gen3.entry)).toBe(true);
@@ -123,33 +116,24 @@ test("the page reads Buddy GEN4 as signed in, with no sign-in of his own", () =>
     persona: null,
   });
   expect(reading?.signIn).toBe("not-needed");
-  expect(buddyOwnSignIn(reading)).toBe(false);
+  // Buddy GEN3's sign-in states are no reading any more.
   expect(
-    buddyOwnSignIn(
-      parseBuddyReading({
-        kind: "buddy",
-        state: "works",
-        signIn: { state: "connected" },
-        locale: "cs",
-        persona: null,
-      }),
-    ),
-  ).toBe(true);
+    parseBuddyReading({
+      kind: "buddy",
+      state: "works",
+      signIn: { state: "connected" },
+      locale: "cs",
+      persona: null,
+    }),
+  ).toBeNull();
 });
 
-test("Buddy GEN4's routes answer without Hermes: sign-in changes refused as not needed", async () => {
+test("Buddy GEN4's routes answer without Hermes, and Buddy GEN3's sign-in routes are gone", async () => {
   const asked = () => {
     throw new Error("not asked for Buddy GEN4");
   };
   const routes = createBuddyRoutes({
     present: () => true,
-    shared: () => true,
-    signIn: {
-      start: asked,
-      poll: asked,
-      cancel: asked,
-      signOut: asked,
-    } as unknown as BuddySignIn,
     facts: async () => shared(true),
     persona: { read: async () => null, save: asked },
     locale: async () => "cs",
@@ -164,25 +148,13 @@ test("Buddy GEN4's routes answer without Hermes: sign-in changes refused as not 
   expect(read.status).toBe(200);
   const body = await read.json();
   expect(body.signIn).toEqual({ state: "not-needed" });
-  for (const [path, payload] of [
-    [buddyRoutePaths.start, {}],
-    [buddyRoutePaths.signOut, {}],
-  ] as const) {
-    const answer = await routes.handle(
-      new Request(at(path), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      }),
-      new URL(at(path)),
-      () => undefined,
-    );
-    expect({ path, status: answer.status, body: await answer.json() }).toEqual({
-      path,
-      status: 409,
-      body: { kind: "blocked", reason: "not-needed" },
-    });
-  }
+  for (const path of [
+    "/api/buddy/sign-in/start",
+    "/api/buddy/sign-in/poll",
+    "/api/buddy/sign-in/cancel",
+    "/api/buddy/sign-out",
+  ])
+    expect(routes.handles(path)).toBe(false);
 });
 
 test("Buddy GEN4's window pairs as the Chat; only Buddy GEN3's origin pairs his own T3 Code", () => {

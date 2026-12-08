@@ -29,7 +29,6 @@ import {
 } from "../browser/view";
 import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
 import type { ServiceRun } from "../buddy/gateway-refresh";
-import { createHermesGateway } from "../buddy/hermes-gateway";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
@@ -38,7 +37,6 @@ import {
 import { buddyPersona as applyBuddyPersona } from "../buddy/persona-apply";
 import { buddyFolderOwed } from "../buddy/persona-folder";
 import { createPersonaSave } from "../buddy/persona-save";
-import { createBuddySignIn } from "../buddy/sign-in";
 import {
   type BuddySignalFollowerSeams,
   buddySignalFollowerFor,
@@ -1749,14 +1747,6 @@ export async function startLaunchpad(
     fixed: () => publicEnvironment,
     journal: (line) => console.log(JSON.stringify(line)),
   });
-  // Buddy's state and his ChatGPT sign-in (decision F63): only where the
-  // recorded entry names his origin (a personal VM, F60), through his own
-  // Hermes gateway, this account's `~/.hermes`. One sign-in at a time, in this
-  // process's memory; a restart loses only its handle, as Hermes's worker
-  // still saves the sign-in the person finishes. Its journal names the
-  // operation, the outcome and the reason, never a code, a handle, a ticket
-  // or Hermes's session.
-  const buddyGateway = createHermesGateway({ home: toolsEnvironment.home });
   // The sign by Buddy GEN4's avatar (plan LZD-0033): one follower of the
   // shared T3 Code for the whole Launchpad, and the streams that pass it on.
   const buddySignal = buddySignalFollowerFor(
@@ -1799,13 +1789,7 @@ export async function startLaunchpad(
   });
   const buddy = createBuddyRoutes({
     present: () => entry?.buddyOrigin !== undefined,
-    shared: () => buddyGeneration(entry ?? undefined) === 4,
-    signIn: createBuddySignIn({
-      gateway: buddyGateway,
-      journal: (line) =>
-        console.log(JSON.stringify({ scope: "buddy-sign-in", ...line })),
-    }),
-    facts: () => buddyFactsOf(entry, buddyGateway, buddyService),
+    facts: () => buddyFactsOf(entry, buddyService),
     persona: buddyPersona,
     locale: folderLocale,
     headers,
@@ -1877,7 +1861,7 @@ export async function startLaunchpad(
       entry?.buddyOrigin === undefined
         ? undefined
         : Promise.all([
-            buddyFactsOf(entry, buddyGateway, buddyService),
+            buddyFactsOf(entry, buddyService),
             buddyPersona.read(),
             buddyT3Active(buddyService, entry),
           ]).then(([facts, persona, t3]) => ({
@@ -2595,7 +2579,7 @@ export async function startLaunchpad(
           return buddyGateAnswer(entry, false);
         server.timeout(request, 30);
         const open = await Promise.all([
-          buddyFactsOf(entry, buddyGateway, buddyService),
+          buddyFactsOf(entry, buddyService),
           buddyPersona.read(),
           buddyT3Active(buddyService, entry),
         ])

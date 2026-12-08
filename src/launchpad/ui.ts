@@ -46,12 +46,11 @@ import { bootElementId, parseBoot } from "./boot";
 import { createBrowserPanel } from "./browser-panel";
 import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
-import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
+import { createBuddyDialog } from "./buddy-dialog";
 import { createBuddyPanel } from "./buddy-panel";
 import {
   type BuddyStepFacts,
   buddyFact,
-  meetStart,
   readGuideNoticesState,
 } from "./buddy-view";
 import { createCatalogPanel, type NewModuleOutcome } from "./catalog-panel";
@@ -599,15 +598,7 @@ let buddyAsked = false;
 // before that.
 const buddyHere = (): boolean =>
   entry?.buddyOrigin !== undefined && !buddyClient.absent();
-const buddyFacts = (): BuddyStepFacts => {
-  const refused = buddyClient.refused();
-  return {
-    reading: buddyClient.reading(),
-    signIn: buddyClient.signIn(),
-    now: Date.now(),
-    ...(refused === undefined ? {} : { refused }),
-  };
-};
+const buddyFacts = (): BuddyStepFacts => ({ reading: buddyClient.reading() });
 /** Reads Buddy once the page knows he is here, and again when asked. */
 function readBuddy(again = false) {
   if (!buddyHere() || (buddyAsked && !again)) return;
@@ -644,7 +635,7 @@ function firstRunFacts(): TourFacts | null {
     githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
       ? {
-          buddy: buddyFact(buddyClient.reading(), buddyClient.refused()),
+          buddy: buddyFact(buddyClient.reading()),
           buddyLater: buddyLaterHere(),
         }
       : {}),
@@ -1012,14 +1003,8 @@ const startPanel = createStartPanel({
   sendAiCode: (code) => void aiSignIn.sendCode(code),
   restartTour: () => tour.restart(),
   navigate: (path) => shell.navigate(path),
-  // "Seznamte se s Buddym" (decision F65): a new code opens the dialog on
-  // it; "Pokračovat" opens it where the step stands.
+  // "Seznamte se s Buddym" (decision F65): "Pokračovat" opens the dialog.
   buddy: {
-    signIn: () => {
-      void buddyClient.start();
-      buddyDialog.open("sign-in");
-    },
-    cancel: () => void buddyClient.cancel(),
     open: (screen) => buddyDialog.open(screen),
   },
 });
@@ -1047,7 +1032,6 @@ const buddyDialog = createBuddyDialog({
   locale: () => locale,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => void buddyClient.start(),
   save: (draft, confirm) => buddyClient.savePersona(draft, confirm, locale),
   // The beats that show his bots and where he is name this Environment's
   // apps as its switch does (decision F60's addendum of 2026-10-26).
@@ -1158,21 +1142,12 @@ const buddyPanel = createBuddyPanel({
   here: buddyHere,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => {
-    void buddyClient.start();
-    buddyDialog.open("sign-in", "sign-in");
-  },
-  cancel: () => void buddyClient.cancel(),
-  resume: () => buddyDialog.open("sign-in", "sign-in"),
-  signOut: () => buddyClient.signOut(),
   save: (draft) => buddyClient.savePersona(draft, false, locale),
   introduce: () => buddyDialog.open("introduce", "tour"),
 });
 // Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
 // person plays it from Nastavení → Buddy, and meets him in Začínáme's step.
 const buddyNav = document.querySelector<HTMLElement>("#buddy-nav");
-// The codes' countdowns, filled in place each second while one waits.
-let buddyTicker: ReturnType<typeof setInterval> | undefined;
 /** Draws what shows Buddy: Začínáme (and with it the count, the line, the
  * shell's prompt and the tour), the dialog and Nastavení → Buddy. */
 function drawBuddy() {
@@ -1180,13 +1155,6 @@ function drawBuddy() {
   buddyPanel.render();
   buddyDialog.render();
   firstRun();
-  const waiting = buddyClient.signIn().kind === "pending";
-  if (waiting && buddyTicker === undefined)
-    buddyTicker = setInterval(() => tickCountdowns(document, Date.now()), 1000);
-  if (!waiting && buddyTicker !== undefined) {
-    clearInterval(buddyTicker);
-    buddyTicker = undefined;
-  }
 }
 /** Reads what only Začínáme shows: the vault's state and the devices with
  * SSH, where the Environment has them (not this computer). */
@@ -1394,7 +1362,7 @@ function takeStart() {
   if (decision === "meet-buddy") {
     // His dialog where his step stands: his sign-in or his introduction.
     pendingStart = null;
-    buddyDialog.open(meetStart(buddyFacts()));
+    buddyDialog.open("introduce");
     return;
   }
   if (decision === "sign-in-gh") {

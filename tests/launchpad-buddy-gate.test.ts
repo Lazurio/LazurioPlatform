@@ -37,16 +37,12 @@ const recorded = parseMachineBinding(
   ),
 ) as MachineBinding & { entry: NonNullable<MachineBinding["entry"]> };
 
-const signedIn: BuddyFacts = { runtime: "ready", loggedIn: true };
+const signedIn: BuddyFacts = { runtime: "shared-t3", active: true };
 
-test("Buddy is open only signed in, with his names confirmed and his T3 Code running", () => {
+test("Buddy is open only as Buddy GEN4, with his names confirmed and his T3 Code running", () => {
   expect(buddyOpenOf(signedIn, true, true)).toBe(true);
   const closed: [BuddyFacts, boolean, boolean][] = [
-    // Not signed in to the person's ChatGPT, or the card not readable.
-    [{ runtime: "ready", loggedIn: false }, true, true],
-    [{ runtime: "ready", loggedIn: undefined }, true, true],
-    // His gateway does not run, or cannot be asked.
-    [{ runtime: "not-running" }, true, true],
+    // No Buddy GEN4 named here.
     [{ runtime: "unknown" }, true, true],
     // No persona confirmed yet.
     [signedIn, false, true],

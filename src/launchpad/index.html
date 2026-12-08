@@ -1671,13 +1671,7 @@ button:not(.primary) .provider-openai { color: #000000; }
 .buddy-part-title { font-weight: var(--lz-weight-akce); }
 .buddy-part-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted-fg); }
 .buddy-part[data-mark="warn"] .buddy-part-status { color: var(--warning-fg); }
-/* His sign-in once it is done says Připojeno in the success colour, as a
-   tool's sign-in in Nástroje does (the onboarding of 2026-10-28). */
-.buddy-part[data-part="sign-in"][data-mark="done"] .buddy-part-status { color: var(--success-fg); }
-.buddy-part > .buddy-help { grid-column: 2 / -1; }
 @container (max-width: 520px) { .buddy-part { grid-template-columns: 16px 1fr; } .buddy-part-status { grid-column: 2; } }
-button.buddy-help-toggle { width: 20px; height: 20px; padding: 0; border-radius: 50%; color: var(--muted-fg); font-size: 12px; }
-.buddy-help { max-width: 34rem; margin: 2px 0 0; color: var(--muted-fg); font-size: 13px; line-height: 1.45; }
 dialog.buddy-meet { width: min(36rem, calc(100vw - 2rem)); }
 /* "+ Nový modul" (decision F36's addendum of 2026-11-05), the frame of
    "Seznamte se s Buddym": the three parts of a module, the person's words,
@@ -1700,25 +1694,7 @@ button.new-module-example { height: 28px; padding: 0 10px; font-size: 13px; }
 .new-module-status:empty { display: none; }
 .buddy-meet-body { display: grid; gap: 14px; }
 .buddy-meet-body > p { margin: 0; }
-.buddy-say { font-size: 15px; }
-.buddy-own { color: var(--muted-fg); font-size: 13px; }
 .buddy-act { display: flex; flex-wrap: wrap; gap: 8px; }
-.buddy-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-fg); font-size: 13.5px; }
-.buddy-status .icon { width: 16px; height: 16px; }
-.buddy-ok { color: var(--success-fg); font-weight: var(--lz-weight-akce); }
-.buddy-warn { color: var(--warning-fg); }
-.buddy-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.buddy-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.buddy-steps-n { display: grid; width: 22px; height: 22px; flex: none; place-items: center; border: 1px solid var(--lz-line); border-radius: 50%; color: var(--muted-fg); font-size: 12px; font-weight: var(--lz-weight-akce); }
-.buddy-steps-text { flex: 1 1 12rem; }
-.buddy-steps .button .icon { width: 13px; height: 13px; }
-.buddy-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.buddy-code .tools-code { margin: 0; padding: 2px 10px; border: 1px solid var(--lz-line); border-radius: var(--radius-control); font-size: 1.25rem; letter-spacing: 0.08em; }
-/* The sign-in's code step (the onboarding of 2026-10-28): what to do where
-   ChatGPT does not take the code, quiet; one calm line that waits, with the
-   time the code holds and no spinner; Připojeno alone and prominent. */
-.buddy-note { max-width: 34rem; color: var(--muted-fg); font-size: 13px; line-height: 1.45; }
-.buddy-wait { color: var(--muted-fg); font-size: 13px; }
 .buddy-connected { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--success-border); border-radius: var(--radius-card); background: var(--success-bg); color: var(--success-fg); font-size: 17px; font-weight: var(--lz-weight-title); }
 .buddy-connected .icon { width: 22px; height: 22px; flex: none; }
 .buddy-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-top: 12px; border-top: 1px solid var(--lz-gray-100); }
@@ -1757,8 +1733,6 @@ button.buddy-fix { font-size: 13px; }
 .buddy-state[data-tone="ok"] { color: var(--fg); }
 .buddy-state[data-tone="ok"] .buddy-dot { background: var(--success); }
 .buddy-state[data-tone="warn"] .buddy-dot { background: var(--lz-warning); }
-.buddy-menu { position: relative; top: auto; right: auto; }
-.buddy-menu .tile-menu-list { top: 34px; min-width: 200px; }
 .tile-menu-item.danger { color: var(--destructive); }
 .buddy-row-main { align-items: start; }
 .buddy-row-main > .row-title { padding-top: 5px; }
@@ -2588,12 +2562,6 @@ button.buddy-fix { font-size: 13px; }
 <div class="dialog-head"><h2 id="buddy-meet-title" tabindex="-1"></h2><button type="button" class="dialog-x" id="buddy-meet-close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="sr-only" data-message="toolsClose">Close</span></button></div>
 <div id="buddy-meet-body" class="buddy-meet-body"></div>
 <div class="dialog-foot buddy-meet-foot"><span class="buddy-dots" id="buddy-meet-dots" role="img"></span><span class="buddy-meet-nav" id="buddy-meet-nav"></span></div>
-</dialog>
-<dialog id="buddy-confirm" aria-labelledby="buddy-confirm-title">
-<h2 id="buddy-confirm-title" tabindex="-1"></h2>
-<p id="buddy-confirm-text"></p>
-<p id="buddy-confirm-status" role="status" aria-live="polite"></p>
-<div class="dialog-foot"><button type="button" class="destructive" id="buddy-confirm-ok"></button><button type="button" id="buddy-confirm-cancel"></button></div>
 </dialog>
 <dialog id="integrations-confirm" aria-labelledby="integrations-confirm-title">
 <h2 id="integrations-confirm-title" tabindex="-1"></h2>

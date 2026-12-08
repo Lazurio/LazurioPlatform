@@ -9,26 +9,13 @@ import {
 } from "../src/launchpad/buddy-client";
 import { buddyRoutePaths } from "../src/launchpad/buddy-paths";
 import { buddyRoutePaths as serverPaths } from "../src/launchpad/buddy-routes";
-import {
-  type BuddyStepFacts,
-  buddyFact,
-  buddySignInRow,
-  buddyStateView,
-  buddyStep,
-  draftOf,
-  withYourName,
-} from "../src/launchpad/buddy-view";
-import { messages } from "../src/launchpad/messages";
-import { codexDevicePage } from "../src/tools/ai";
+import { draftOf, withYourName } from "../src/launchpad/buddy-view";
 
-// Decision F65 in the page (buddy-client.ts): Buddy's reading, the one
-// sign-in the page holds, and a change of his persona, over the routes of
-// F63 and F65. A start Hermes refuses while a sign-in still runs keeps the
-// code on screen; a cancel Hermes does not confirm keeps it too.
+// Decision F65 in the page (buddy-client.ts): Buddy's reading and a change of
+// his persona, over the routes of F63 and F65. Buddy GEN3's sign-in went
+// with him (plan LZD-0033 R9).
 
 const revision = "c".repeat(64);
-const session = "0123456789abcdef0123456789abcdef";
-const at = Date.UTC(2026, 9, 25, 6, 0, 0);
 
 const persona = (
   overrides: Partial<BuddyPersonaShown> = {},
@@ -43,21 +30,12 @@ const persona = (
 });
 const answer = (overrides: Record<string, unknown> = {}) => ({
   kind: "buddy",
-  state: "waits",
-  signIn: { state: "none" },
+  state: "works",
+  signIn: { state: "not-needed" },
   locale: "cs",
   persona: persona(),
   ...overrides,
 });
-const pending = (code = "ABCD-12EF3") => ({
-  kind: "pending" as const,
-  session,
-  code,
-  url: codexDevicePage,
-  expiresAt: new Date(at + 15 * 60_000).toISOString(),
-  pollMs: 2000,
-});
-
 type Reply = Readonly<{ ok: boolean; value: unknown }>;
 
 /** The routes, answering what the test lines up per path. */
@@ -123,7 +101,6 @@ function client(fake = routes(), clock = timers()) {
       changes += 1;
     },
     timers: clock.hand,
-    now: () => at,
     visible: () => true,
   });
   return { buddy, fake, clock, changes: () => changes };
@@ -138,8 +115,8 @@ test("a reading: his state and persona; 404 buddy-absent is no Buddy; a first re
   fake.reply(buddyRoutePaths.read, { ok: true, value: answer() });
   await buddy.read();
   expect(buddy.reading()).toEqual({
-    state: "waits",
-    signIn: "none",
+    state: "works",
+    signIn: "not-needed",
     persona: persona(),
   });
   expect(buddy.absent()).toBe(false);
@@ -161,393 +138,6 @@ test("a reading: his state and persona; 404 buddy-absent is no Buddy; a first re
     signIn: "unknown",
     persona: null,
   });
-});
-
-test("a sign-in: the code, asked every two seconds, signed in once Hermes saved it, then read again", async () => {
-  const { buddy, fake, clock } = client();
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  fake.reply(
-    buddyRoutePaths.poll,
-    { ok: true, value: pending() },
-    { ok: true, value: { kind: "signed-in" } },
-  );
-  fake.reply(buddyRoutePaths.read, {
-    ok: true,
-    value: answer({ state: "works", signIn: { state: "connected" } }),
-  });
-  await buddy.start();
-  expect(buddy.signIn()).toEqual({
-    kind: "pending",
-    session,
-    code: "ABCD-12EF3",
-    url: codexDevicePage,
-    expiresAt: at + 15 * 60_000,
-    pollMs: 2000,
-  });
-  await clock.run(2000);
-  expect(buddy.signIn().kind).toBe("pending");
-  await clock.run(2000);
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  // The reading says he is signed in: "Připojeno" is its.
-  expect(buddy.reading()?.signIn).toBe("connected");
-  expect(buddy.signIn()).toEqual({ kind: "idle" });
-  expect(fake.sent.map((call) => call.path)).toEqual([
-    buddyRoutePaths.start,
-    buddyRoutePaths.poll,
-    buddyRoutePaths.poll,
-  ]);
-  expect(fake.sent[1]?.body).toEqual({ session });
-});
-
-test("Nový kód while Hermes still holds a sign-in keeps the code on screen; a first start says it runs", async () => {
-  const { buddy, fake } = client();
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  await buddy.start();
-  fake.reply(buddyRoutePaths.start, {
-    ok: false,
-    value: { kind: "blocked", reason: "sign-in-running" },
-  });
-  await buddy.start();
-  expect(buddy.signIn()).toMatchObject({ kind: "pending", code: "ABCD-12EF3" });
-  const other = client();
-  other.fake.reply(buddyRoutePaths.start, {
-    ok: false,
-    value: { kind: "blocked", reason: "sign-in-running" },
-  });
-  await other.buddy.start();
-  expect(other.buddy.signIn()).toEqual({
-    kind: "failed",
-    reason: "sign-in-running",
-  });
-});
-
-test("a start that cannot happen: Buddy needs an update, his gateway does not run, no answer", async () => {
-  const outcome = async (reply: Reply | "throws") => {
-    const fake = routes();
-    const transport: BuddyTransport =
-      reply === "throws"
-        ? {
-            get: fake.transport.get,
-            post: async () => {
-              throw new Error("network");
-            },
-          }
-        : fake.transport;
-    if (reply !== "throws") fake.reply(buddyRoutePaths.start, reply);
-    const { buddy } = client({ ...fake, transport });
-    await buddy.start();
-    return buddy.signIn();
-  };
-  expect(
-    await outcome({
-      ok: false,
-      value: { kind: "blocked", reason: "hermes-outdated" },
-    }),
-  ).toEqual({ kind: "failed", reason: "hermes-outdated" });
-  expect(
-    await outcome({
-      ok: false,
-      value: { error: "buddy-unavailable", reason: "no-socket" },
-    }),
-  ).toEqual({ kind: "failed", reason: "unavailable" });
-  expect(await outcome("throws")).toEqual({
-    kind: "failed",
-    reason: "no-answer",
-  });
-  expect(
-    await outcome({ ok: true, value: { kind: "failed", reason: "refused" } }),
-  ).toEqual({ kind: "failed", reason: "refused" });
-  // A code not on OpenAI's exact page is no code.
-  expect(
-    await outcome({
-      ok: true,
-      value: { ...pending(), url: "https://evil.example/" },
-    }),
-  ).toEqual({ kind: "failed", reason: "failed" });
-});
-
-test("a poll that ends it: expired, refused, or a Launchpad that holds it no more (the reading says the rest)", async () => {
-  const run = async (reply: Reply) => {
-    const { buddy, fake, clock } = client();
-    fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-    fake.reply(buddyRoutePaths.poll, reply);
-    fake.reply(buddyRoutePaths.read, { ok: true, value: answer() });
-    await buddy.start();
-    await clock.run(2000);
-    return { buddy, fake };
-  };
-  expect(
-    (
-      await run({ ok: true, value: { kind: "failed", reason: "expired" } })
-    ).buddy.signIn(),
-  ).toEqual({ kind: "failed", reason: "expired" });
-  const none = await run({ ok: true, value: { kind: "none" } });
-  expect(none.buddy.signIn()).toEqual({ kind: "idle" });
-  expect(none.fake.sent.map((call) => call.path)).toEqual([
-    buddyRoutePaths.start,
-    buddyRoutePaths.poll,
-  ]);
-  // No answer this time: asked again, the code kept.
-  const silent = await run({
-    ok: false,
-    value: { error: "buddy-unavailable", reason: "draining" },
-  });
-  expect(silent.buddy.signIn().kind).toBe("pending");
-  // An account the core refused: signed out again, or still held where its
-  // sign-out failed, which the page keeps as `refused`.
-  const out = await run({
-    ok: true,
-    value: { kind: "unusable", reason: "model-missing", signedOut: true },
-  });
-  expect(out.buddy.signIn()).toEqual({
-    kind: "failed",
-    reason: "model-missing",
-  });
-  expect(out.buddy.refused()).toBeUndefined();
-  const held = await run({
-    ok: true,
-    value: { kind: "unusable", reason: "no-subscription", signedOut: false },
-  });
-  expect(held.buddy.signIn()).toEqual({
-    kind: "failed",
-    reason: "no-subscription",
-  });
-  expect(held.buddy.refused()).toBe("no-subscription");
-});
-
-test("a refused account Hermes still holds stays known across later sign-ins that fail, until a sign-out or one the core keeps", async () => {
-  const refuseHeld = async () => {
-    const made = client();
-    made.fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-    made.fake.reply(buddyRoutePaths.poll, {
-      ok: true,
-      value: { kind: "unusable", reason: "no-subscription", signedOut: false },
-    });
-    made.fake.reply(buddyRoutePaths.read, { ok: true, value: answer() });
-    await made.buddy.start();
-    await made.clock.run(2000);
-    expect(made.buddy.refused()).toBe("no-subscription");
-    return made;
-  };
-  // „Přihlásit jiný účet“ refused before its code: still held.
-  for (const reply of [
-    { ok: false, value: { kind: "blocked", reason: "hermes-outdated" } },
-    { ok: false, value: { error: "buddy-unavailable", reason: "no-socket" } },
-    { ok: true, value: { kind: "failed", reason: "failed" } },
-  ] as const) {
-    const { buddy, fake } = await refuseHeld();
-    fake.reply(buddyRoutePaths.start, reply);
-    await buddy.start();
-    expect(buddy.signIn().kind).toBe("failed");
-    expect(buddy.refused()).toBe("no-subscription");
-  }
-  // A new code: held while it waits, and after it expires or is lost.
-  for (const ending of ["expired", "lost"] as const) {
-    const { buddy, fake, clock } = await refuseHeld();
-    fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-    await buddy.start();
-    expect(buddy.signIn().kind).toBe("pending");
-    expect(buddy.refused()).toBe("no-subscription");
-    fake.reply(buddyRoutePaths.poll, {
-      ok: true,
-      value: { kind: "failed", reason: ending },
-    });
-    await clock.run(2000);
-    expect(buddy.signIn()).toEqual({ kind: "failed", reason: ending });
-    expect(buddy.refused()).toBe("no-subscription");
-  }
-  // Another refused account, still held: the newer reason.
-  {
-    const { buddy, fake, clock } = await refuseHeld();
-    fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-    fake.reply(buddyRoutePaths.poll, {
-      ok: true,
-      value: { kind: "unusable", reason: "model-missing", signedOut: false },
-    });
-    await buddy.start();
-    await clock.run(2000);
-    expect(buddy.refused()).toBe("model-missing");
-  }
-  // Ended: a sign-in the core keeps, a refused one it signed out (his whole
-  // sign-in goes), or „Odhlásit“.
-  for (const value of [
-    { kind: "signed-in" },
-    { kind: "unusable", reason: "model-missing", signedOut: true },
-  ] as const) {
-    const { buddy, fake, clock } = await refuseHeld();
-    fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-    fake.reply(buddyRoutePaths.poll, { ok: true, value });
-    await buddy.start();
-    await clock.run(2000);
-    expect(buddy.refused()).toBeUndefined();
-  }
-  const { buddy, fake } = await refuseHeld();
-  fake.reply(buddyRoutePaths.signOut, {
-    ok: true,
-    value: { kind: "signed-out" },
-  });
-  expect(await buddy.signOut()).toBe(true);
-  expect(buddy.refused()).toBeUndefined();
-  // A sign-out that failed keeps it.
-  const kept = await refuseHeld();
-  kept.fake.reply(buddyRoutePaths.signOut, {
-    ok: true,
-    value: { kind: "failed", reason: "failed" },
-  });
-  expect(await kept.buddy.signOut()).toBe(false);
-  expect(kept.buddy.refused()).toBe("no-subscription");
-});
-
-test("a later account the core refused and signed out: the page's views never say Připojeno on the reading from before, and a fresh one follows (client and views together)", async () => {
-  const cs = messages("cs");
-  const works = answer({ state: "works", signIn: { state: "connected" } });
-  const none = answer({ state: "waits", signIn: { state: "none" } });
-  // Reads the test holds until it lets them go.
-  const fake = routes();
-  let release = () => {};
-  let held: Promise<void> | null = null;
-  const transport: BuddyTransport = {
-    get: async (path) => {
-      if (path === buddyRoutePaths.read && held !== null) await held;
-      return fake.transport.get(path);
-    },
-    post: fake.transport.post,
-  };
-  const { buddy, clock } = client({ ...fake, transport });
-  const facts = (): BuddyStepFacts => {
-    const refused = buddy.refused();
-    return {
-      reading: buddy.reading(),
-      signIn: buddy.signIn(),
-      now: at,
-      ...(refused === undefined ? {} : { refused }),
-    };
-  };
-  const says = () => {
-    const now = facts();
-    return {
-      done: buddyStep(now, cs).done,
-      part: buddyStep(now, cs).parts[0]?.status,
-      row: buddySignInRow(now, cs).controls,
-      stav: buddyStateView(now.reading, cs, now.refused).word,
-      firstRun: buddyFact(now.reading, now.refused),
-    };
-  };
-  const refusedLine =
-    "Předplatné tohoto účtu ChatGPT Buddymu nestačí. Přihlaste ho jiným účtem.";
-  // A refused account Hermes still holds; the reading says he works.
-  fake.reply(buddyRoutePaths.read, { ok: true, value: works });
-  await buddy.read();
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  fake.reply(buddyRoutePaths.poll, {
-    ok: true,
-    value: { kind: "unusable", reason: "no-subscription", signedOut: false },
-  });
-  await buddy.start();
-  await clock.run(2000);
-  expect(says()).toMatchObject({ done: false, stav: "Čeká na přihlášení" });
-  // „Přihlásit jiný účet“: refused too, and this time signed out, so Hermes
-  // holds nothing. A reading that began before answers what was true then.
-  held = new Promise<void>((go) => {
-    release = go;
-  });
-  fake.reply(
-    buddyRoutePaths.read,
-    { ok: true, value: works },
-    { ok: true, value: none },
-  );
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  await buddy.start();
-  const before = buddy.read();
-  fake.reply(buddyRoutePaths.poll, {
-    ok: true,
-    value: { kind: "unusable", reason: "model-missing", signedOut: true },
-  });
-  await clock.run(2000);
-  expect(buddy.refused()).toBeUndefined();
-  // Before any reading arrives the page already says what it learned.
-  const meanwhile = {
-    done: false,
-    part: refusedLine,
-    row: "sign-in-other",
-    stav: "Čeká na přihlášení",
-    firstRun: { signIn: "none", confirmed: false },
-  } as const;
-  expect(says()).toEqual(meanwhile);
-  // The reading begun before is overtaken and asked again: the fresh one
-  // is installed, never the stale one.
-  release();
-  await before;
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(buddy.reading()).toMatchObject({ state: "waits", signIn: "none" });
-  expect(says()).toEqual(meanwhile);
-});
-
-test("„Přihlásit znovu“ over a working account with one the core refuses and signs out: the reading says he is not signed in at once, since his whole sign-in went", async () => {
-  const { buddy, fake, clock } = client();
-  fake.reply(buddyRoutePaths.read, {
-    ok: true,
-    value: answer({ state: "works", signIn: { state: "connected" } }),
-  });
-  await buddy.read();
-  expect(buddy.reading()).toMatchObject({
-    state: "works",
-    signIn: "connected",
-  });
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  fake.reply(buddyRoutePaths.poll, {
-    ok: true,
-    value: { kind: "unusable", reason: "no-subscription", signedOut: true },
-  });
-  fake.reply(buddyRoutePaths.read, { ok: true, value: answer() });
-  await buddy.start();
-  await clock.run(2000);
-  expect(buddy.refused()).toBeUndefined();
-  expect(buddy.reading()).toMatchObject({ state: "waits", signIn: "none" });
-  expect(
-    buddyStep(
-      { reading: buddy.reading(), signIn: buddy.signIn(), now: at },
-      messages("cs"),
-    ),
-  ).toMatchObject({ done: false, action: "sign-in-other" });
-});
-
-test("Zrušit ends the code on Hermes; one Hermes did not confirm ending stays on screen", async () => {
-  const { buddy, fake } = client();
-  fake.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  await buddy.start();
-  fake.reply(buddyRoutePaths.cancel, {
-    ok: false,
-    value: { kind: "blocked", reason: "sign-in-running" },
-  });
-  await buddy.cancel();
-  expect(buddy.signIn()).toMatchObject({ kind: "pending", code: "ABCD-12EF3" });
-  fake.reply(buddyRoutePaths.cancel, {
-    ok: true,
-    value: { kind: "cancelled" },
-  });
-  await buddy.cancel();
-  expect(buddy.signIn()).toEqual({ kind: "idle" });
-  expect(fake.sent.at(-1)).toEqual({
-    path: buddyRoutePaths.cancel,
-    body: { session },
-  });
-});
-
-test("Odhlásit: true once Hermes forgot his sign-in, and the reading follows", async () => {
-  const { buddy, fake } = client();
-  fake.reply(buddyRoutePaths.signOut, {
-    ok: true,
-    value: { kind: "signed-out" },
-  });
-  fake.reply(buddyRoutePaths.read, { ok: true, value: answer() });
-  expect(await buddy.signOut()).toBe(true);
-  expect(buddy.reading()?.signIn).toBe("none");
-  fake.reply(buddyRoutePaths.signOut, {
-    ok: false,
-    value: { kind: "blocked", reason: "sign-in-running" },
-  });
-  expect(await buddy.signOut()).toBe(false);
 });
 
 test("a change of the persona: the revision read and the confirmation sent; saved, refused members, changed meanwhile", async () => {
@@ -708,7 +298,6 @@ function heldClient() {
     transport: routes.transport,
     changed: () => undefined,
     timers: clock.hand,
-    now: () => at,
     visible: () => true,
   });
   return { buddy, routes };
@@ -789,77 +378,6 @@ test("a reading begun before a 409 installed the persona there now is dropped to
   routes.reply(buddyRoutePaths.persona, savedAs(revB));
   await buddy.savePersona(draft, false, "cs");
   expect(routes.sent.at(-1)?.body).toMatchObject({ revision: revC });
-});
-
-test("a reading begun before a sign-out Hermes confirmed does not bring the sign-in back; the sign-out waits for the fresh one", async () => {
-  const { buddy, routes } = heldClient();
-  const signedIn = readingOf(revA, {
-    state: "works",
-    signIn: { state: "connected" },
-  });
-  const first = buddy.read();
-  await routes.release(0, signedIn);
-  await first;
-  expect(buddy.reading()?.signIn).toBe("connected");
-  const overtaken = buddy.read();
-  routes.reply(buddyRoutePaths.signOut, {
-    ok: true,
-    value: { kind: "signed-out" },
-  });
-  let out: boolean | undefined;
-  const signingOut = buddy.signOut().then((done) => {
-    out = done;
-  });
-  await tick();
-  // The earlier reading answers: still signed in, as before the sign-out.
-  await routes.release(1, signedIn);
-  expect(buddy.reading()?.signIn).toBe("connected");
-  expect(out).toBeUndefined();
-  await routes.release(2, readingOf(revA));
-  await Promise.all([overtaken, signingOut]);
-  expect(out).toBe(true);
-  expect(buddy.reading()?.signIn).toBe("none");
-});
-
-test("a reading begun before a sign-in finished does not take back Připojeno", async () => {
-  const { buddy, routes } = heldClient();
-  const first = buddy.read();
-  await routes.release(0, readingOf(revA));
-  await first;
-  routes.reply(buddyRoutePaths.start, { ok: true, value: pending() });
-  routes.reply(buddyRoutePaths.poll, {
-    ok: true,
-    value: { kind: "signed-in" },
-  });
-  const clock = timers();
-  const own = createBuddyClient({
-    transport: routes.transport,
-    changed: () => undefined,
-    timers: clock.hand,
-    now: () => at,
-    visible: () => true,
-  });
-  // A client of its own, so the poll's timer is in the test's hand.
-  const ownFirst = own.read();
-  await routes.release(1, readingOf(revA));
-  await ownFirst;
-  await own.start();
-  const overtaken = own.read();
-  await clock.run(2000);
-  expect(own.signIn()).toEqual({ kind: "signed-in" });
-  // The reading begun before it answers: not signed in.
-  await routes.release(2, readingOf(revA));
-  expect(own.signIn()).toEqual({ kind: "signed-in" });
-  expect(own.reading()?.signIn).toBe("none");
-  await routes.release(
-    3,
-    readingOf(revA, { state: "works", signIn: { state: "connected" } }),
-  );
-  await overtaken;
-  expect(own.reading()?.signIn).toBe("connected");
-  expect(own.signIn()).toEqual({ kind: "idle" });
-  // The first client was never asked to sign in.
-  expect(buddy.signIn()).toEqual({ kind: "idle" });
 });
 
 test("an older save's answer that arrives after a newer one's is not installed", async () => {

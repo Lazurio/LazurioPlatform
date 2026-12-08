@@ -6,7 +6,6 @@ import {
   buddyNoticesState,
 } from "../shell/buddy-notice";
 import { keepTogether } from "../shell/messages";
-import { codexDeviceCode, codexDevicePage } from "../tools/ai";
 import { namesFromInput, type PersonNames } from "./buddy-names";
 import type { BuddyFact } from "./first-run";
 import type { MessageKey } from "./messages";
@@ -16,8 +15,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 
 // Buddy in the Launchpad's page (decisions F65 and F66; the wireframe of
 // prototypes-lazurio #90): what Začínáme's step "Seznamte se s Buddym", its
-// dialog and Nastavení → Buddy say, from
-// `GET /api/buddy` and the sign-in this page holds. Lazurio's own lines say vy (root decision 0199); the
+// dialog and Nastavení → Buddy say, from `GET /api/buddy`. Lazurio's own
+// lines say vy (root decision 0199); the
 // lines Buddy says himself in the dialog (his introduction and his
 // questions) follow how he addresses the person, and change at
 // once with "Tykej mi". No line names a model, Hermes, a code name or a
@@ -45,11 +44,11 @@ export const defaultBuddyName = "Buddy";
 
 /** What `GET /api/buddy` answers, as the page reads it. */
 export type BuddyReading = Readonly<{
-  state: "works" | "waits" | "unknown";
+  state: "works" | "unknown";
   reason?: "not-running";
   /** `not-needed`: Buddy GEN4, a thread of the shared T3 Code, who has no
-   * sign-in of his own. */
-  signIn: "connected" | "none" | "unknown" | "not-needed";
+   * sign-in of his own; `unknown` where the reading names no Buddy GEN4. */
+  signIn: "unknown" | "not-needed";
   persona: BuddyPersonaShown | null;
 }>;
 
@@ -93,11 +92,8 @@ export function parseBuddyReading(value: unknown): BuddyReading | null {
   const { state, reason } = value;
   const signIn = value.signIn.state;
   if (
-    (state !== "works" && state !== "waits" && state !== "unknown") ||
-    (signIn !== "connected" &&
-      signIn !== "none" &&
-      signIn !== "unknown" &&
-      signIn !== "not-needed") ||
+    (state !== "works" && state !== "unknown") ||
+    (signIn !== "unknown" && signIn !== "not-needed") ||
     !(reason === undefined || reason === "not-running")
   )
     return null;
@@ -121,17 +117,10 @@ export const unknownBuddyReading: BuddyReading = Object.freeze({
 /** The first run's fact of Buddy (first-run.ts): `loading` until read; a
  * reading that failed claims nothing of his names, as an AI that could not
  * be read is never claimed missing. */
-export function buddyFact(
-  reading: BuddyReading | null,
-  refused?: BuddyRefusedAccount,
-): BuddyFact {
+export function buddyFact(reading: BuddyReading | null): BuddyFact {
   if (reading === null) return "loading";
   return {
-    // A refused account Hermes still holds is no sign-in of his.
-    signIn:
-      reading.signIn === "connected" && refused !== undefined
-        ? "none"
-        : reading.signIn,
+    signIn: reading.signIn,
     // Buddy GEN4's names count once ~/Buddy holds them; confirmed names
     // still owed there are neither (names-confirmed.ts).
     confirmed:
@@ -143,227 +132,9 @@ export function buddyFact(
   };
 }
 
-// ---- The sign-in this page holds ------------------------------------------
-
-/** Why a sign-in did not go on, as the page says it: the core's reasons
- * (`expired`, `refused`, `lost`, `failed`), an account the core signed out
- * again because it cannot run Buddy (`no-subscription`, `model-missing`;
- * Lazurio/LazurioPlatform#694), no gateway (`unavailable`), no answer from
- * the Launchpad (`no-answer`), a Hermes without the cancellation contract
- * (`hermes-outdated`), or another sign-in still running
- * (`sign-in-running`). */
-export type BuddySignInFailure =
-  | "expired"
-  | "refused"
-  | "lost"
-  | "failed"
-  | "no-subscription"
-  | "model-missing"
-  | "unavailable"
-  | "no-answer"
-  | "hermes-outdated"
-  | "sign-in-running";
-
-export type BuddySignInState =
-  | Readonly<{ kind: "idle" }>
-  | Readonly<{ kind: "starting" }>
-  /** The code is on its way to the person: OpenAI's page, the code, when it
-   * stops working (ms since 1970) and how often the page asks. */
-  | Readonly<{
-      kind: "pending";
-      session: string;
-      code: string;
-      url: string;
-      expiresAt: number;
-      pollMs: number;
-    }>
-  /** The person finished it here: Připojeno, until the next reading. */
-  | Readonly<{ kind: "signed-in" }>
-  | Readonly<{ kind: "failed"; reason: BuddySignInFailure }>;
-
-/** An account this page's sign-in refused and the core could not sign out:
- * Hermes still holds it, and a reading cannot tell it from one that works.
- * The page keeps it across its later sign-ins, until a sign-out or a new
- * sign-in that the core keeps; a reload forgets it. */
-export type BuddyRefusedAccount = "no-subscription" | "model-missing";
-
-export const idleBuddySignIn: BuddySignInState = Object.freeze({
-  kind: "idle",
-});
-
-/** One answer of the sign-in routes, normalized. */
-export type BuddySignInStep =
-  | Extract<BuddySignInState, { kind: "pending" }>
-  | Readonly<{ kind: "signed-in" }>
-  | Readonly<{
-      kind: "failed";
-      reason:
-        | "expired"
-        | "refused"
-        | "lost"
-        | "failed"
-        | "no-subscription"
-        | "model-missing";
-      stored?: true;
-    }>
-  /** No sign-in by this handle (any more), or one cancelled. */
-  | Readonly<{ kind: "none" }>
-  | Readonly<{ kind: "blocked"; reason: "hermes-outdated" | "sign-in-running" }>
-  | Readonly<{ kind: "unavailable" }>
-  | Readonly<{ kind: "absent" }>;
-
-const sessionShape = /^[0-9a-f]{32}$/;
-
-/** A sign-in route's answer; null for any other shape. A code is taken only
- * as OpenAI's exact page and a whole code, as the core passes them. */
-export function buddySignInStep(value: unknown): BuddySignInStep | null {
-  if (!isRecord(value)) return null;
-  if (value.error === "buddy-unavailable") return { kind: "unavailable" };
-  if (value.error === "buddy-absent") return { kind: "absent" };
-  switch (value.kind) {
-    case "pending": {
-      const { session, code, url, expiresAt, pollMs } = value;
-      const expires =
-        typeof expiresAt === "string" ? Date.parse(expiresAt) : NaN;
-      if (
-        typeof session !== "string" ||
-        !sessionShape.test(session) ||
-        typeof code !== "string" ||
-        !codexDeviceCode.test(code) ||
-        url !== codexDevicePage ||
-        Number.isNaN(expires) ||
-        typeof pollMs !== "number" ||
-        !Number.isSafeInteger(pollMs) ||
-        pollMs < 500
-      )
-        return null;
-      return {
-        kind: "pending",
-        session,
-        code,
-        url: codexDevicePage,
-        expiresAt: expires,
-        pollMs,
-      };
-    }
-    case "signed-in":
-      return { kind: "signed-in" };
-    // The core signed out an account that cannot run Buddy, or could not
-    // (`stored`); the page says why, as a failure of this sign-in.
-    case "unusable":
-      return {
-        kind: "failed",
-        reason:
-          value.reason === "model-missing"
-            ? "model-missing"
-            : "no-subscription",
-        ...(value.signedOut === false ? { stored: true as const } : {}),
-      };
-    case "failed":
-      return {
-        kind: "failed",
-        reason:
-          value.reason === "expired" ||
-          value.reason === "refused" ||
-          value.reason === "lost"
-            ? value.reason
-            : "failed",
-      };
-    case "none":
-    case "cancelled":
-      return { kind: "none" };
-    case "blocked":
-      return value.reason === "hermes-outdated" ||
-        value.reason === "sign-in-running"
-        ? { kind: "blocked", reason: value.reason }
-        : null;
-    case "unavailable":
-      return { kind: "unavailable" };
-    default:
-      return null;
-  }
-}
-
-/** Whole seconds a code still holds; 0 once it expired. */
-export function secondsLeft(expiresAt: number, now: number): number {
-  return Math.max(0, Math.ceil((expiresAt - now) / 1000));
-}
-
-/** "14:05", the time a code still holds. */
-export function clock(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-/** A line that counts down: the DOM fills `{left}` again each second. */
-export type Countdown = Readonly<{ template: string; expiresAt: number }>;
-
-export const countdownText = (countdown: Countdown, now: number): string =>
-  fill(countdown.template, {
-    left: clock(secondsLeft(countdown.expiresAt, now)),
-  });
-
-/** A failure in one plain line, and for a refused sign-in by code what to
- * do about it (the "?"). */
-function failureLine(
-  reason: BuddySignInFailure,
-  copy: Copy,
-): Readonly<{ line: string; help?: string }> {
-  switch (reason) {
-    case "expired":
-      return { line: copy.buddyCodeExpired };
-    case "refused":
-      return { line: copy.buddyRefused, help: copy.buddyRefusedHelp };
-    case "lost":
-      return { line: copy.buddyLost };
-    case "no-subscription":
-      return {
-        line: copy.buddyNoSubscription,
-        help: copy.buddyNoSubscriptionHelp,
-      };
-    case "model-missing":
-      return { line: copy.buddyModelMissing, help: copy.buddyModelMissingHelp };
-    case "unavailable":
-      return { line: copy.buddyNotRunning };
-    case "no-answer":
-      return { line: copy.buddyNoAnswer };
-    case "hermes-outdated":
-      return { line: copy.buddyOutdated };
-    case "sign-in-running":
-      return { line: copy.buddyRunning };
-    case "failed":
-      return { line: copy.buddyFailed };
-  }
-}
-
-/** Whether a new code can help after this failure: not where Buddy needs
- * an update first. */
-const retryable = (reason: BuddySignInFailure) => reason !== "hermes-outdated";
-
-/** Whether a code shown now is past its time. */
-const expired = (
-  signIn: Extract<BuddySignInState, { kind: "pending" }>,
-  now: number,
-) => now >= signIn.expiresAt;
-
-/** Buddy is signed in, by the reading or by the sign-in this page saw
- * finish before the reading followed. */
-/** Signed in, as this page's sign-in says, or as a reading does, except
- * while Hermes holds an account this page refused: a reading cannot tell it
- * from one that works. */
-const connectedOf = (
-  reading: BuddyReading | null,
-  signIn: BuddySignInState,
-  refused: BuddyRefusedAccount | undefined,
-) =>
-  signIn.kind === "signed-in" ||
-  reading?.signIn === "not-needed" ||
-  (reading?.signIn === "connected" && refused === undefined);
-
-/** Whether Buddy has a sign-in of his own to show (Buddy GEN3); Buddy GEN4
- * has none. Unknown while not read. */
-export const buddyOwnSignIn = (reading: BuddyReading | null): boolean =>
-  reading?.signIn !== "not-needed";
+/** Buddy GEN4 is here: the reading names him. Not while unread. */
+const available = (reading: BuddyReading | null): boolean =>
+  reading?.signIn === "not-needed";
 
 // ---- Začínáme: the step -----------------------------------------------------
 
@@ -371,35 +142,18 @@ export type BuddyPartMark = "done" | "open" | "warn";
 
 /** One quiet part of the step, with its state. */
 export type BuddyPart = Readonly<{
-  id: "sign-in" | "persona";
+  id: "persona";
   mark: BuddyPartMark;
   title: string;
   status: string;
-  /** The status counts down (a code on its way): one calm line, no
-   * spinner. */
-  countdown?: Countdown;
-  /** Something runs for a moment: a spinner before the status. */
-  busy?: boolean;
-  /** What to do about it, behind a "?". */
-  help?: string;
 }>;
 
-/** The step's one action: "Přihlásit se" (starts the sign-in and opens
- * the dialog), "Přihlásit jiný účet" (the same, after an account that
- * cannot run Buddy), "Zrušit" and "Pokračovat" while a code is on its way,
- * "Nový kód", "Pokračovat" to his introduction once he is signed in, or
- * "Upravit" (Nastavení → Buddy) once the step is done. */
-export type BuddyStepAction =
-  | "sign-in"
-  | "sign-in-other"
-  | "resume"
-  | "new-code"
-  | "introduce"
-  | "edit"
-  | "none";
+/** The step's one action: "Pokračovat" to his introduction, or "Upravit"
+ * (Nastavení → Buddy) once the step is done. */
+export type BuddyStepAction = "introduce" | "edit" | "none";
 
 export type BuddyStepView = Readonly<{
-  /** Done only when he is signed in and the person confirmed the names. */
+  /** Done only when Buddy GEN4 is here and the person confirmed the names. */
   done: boolean;
   /** A part needs attention: the step's mark says so. */
   failed: boolean;
@@ -410,102 +164,14 @@ export type BuddyStepView = Readonly<{
 export type BuddyStepFacts = Readonly<{
   /** `GET /api/buddy`; null until it answered. */
   reading: BuddyReading | null;
-  signIn: BuddySignInState;
-  now: number;
-  /** A refused account Hermes still holds (`BuddyRefusedAccount`). */
-  refused?: BuddyRefusedAccount;
 }>;
 
-/** The sign-in part of the step and of Nastavení → Buddy. */
-function signInPart(facts: BuddyStepFacts, copy: Copy): BuddyPart {
-  const { reading, signIn, now, refused } = facts;
-  const base = { id: "sign-in" as const, title: copy.buddyPartSignIn };
-  if (reading === null)
-    return { ...base, mark: "open", status: copy.startChecking };
-  if (signIn.kind === "pending") {
-    if (expired(signIn, now))
-      return { ...base, mark: "warn", status: copy.buddyCodeExpired };
-    // A code that waits for the person is one calm line with its time, no
-    // spinner (the onboarding of 2026-10-28: the two together stressed).
-    const countdown = {
-      template: copy.buddySignInWaiting,
-      expiresAt: signIn.expiresAt,
-    };
-    return {
-      ...base,
-      mark: "open",
-      status: countdownText(countdown, now),
-      countdown,
-    };
-  }
-  if (signIn.kind === "starting")
-    return {
-      ...base,
-      mark: "open",
-      status: copy.buddySignInStarting,
-      busy: true,
-    };
-  if (connectedOf(reading, signIn, refused))
-    return { ...base, mark: "done", status: copy.startConnected };
-  const failed = (reason: BuddySignInFailure): BuddyPart => {
-    const { line, help } = failureLine(reason, copy);
-    return {
-      ...base,
-      mark: "warn",
-      status: line,
-      ...(help === undefined ? {} : { help }),
-    };
-  };
-  if (signIn.kind === "failed") return failed(signIn.reason);
-  if (reading.signIn === "unknown")
-    return reading.reason === "not-running"
-      ? { ...base, mark: "warn", status: copy.buddyNotRunning }
-      : { ...base, mark: "open", status: copy.buddyUnknown };
-  // No sign-in of this page says more: the refused account Hermes holds.
-  if (refused !== undefined) return failed(refused);
-  return { ...base, mark: "open", status: copy.startNotConnected };
-}
-
-/** What a sign-in that is not under way offers next. */
-function nextSignIn(
-  facts: BuddyStepFacts,
-): "resume" | "new-code" | "sign-in" | "sign-in-other" | "none" {
-  const next = nextAction(facts);
-  // While Hermes holds a refused account, any new sign-in is with another.
-  return next === "sign-in" && facts.refused !== undefined
-    ? "sign-in-other"
-    : next;
-}
-
-function nextAction(
-  facts: BuddyStepFacts,
-): "resume" | "new-code" | "sign-in" | "sign-in-other" | "none" {
-  const { reading, signIn, now } = facts;
-  if (reading === null) return "none";
-  if (signIn.kind === "pending")
-    return expired(signIn, now) ? "new-code" : "resume";
-  if (signIn.kind === "starting") return "none";
-  if (signIn.kind === "failed")
-    return !retryable(signIn.reason)
-      ? "none"
-      : // A new sign-in, with another account: no code of this one helps.
-        signIn.reason === "no-subscription" || signIn.reason === "model-missing"
-        ? "sign-in-other"
-        : signIn.reason === "unavailable" || signIn.reason === "sign-in-running"
-          ? "sign-in"
-          : "new-code";
-  // A gateway that does not run, or a reading that failed, cannot start one.
-  return reading.signIn === "unknown" ? "none" : "sign-in";
-}
-
 /** Začínáme's step "Seznamte se s Buddym" (the wireframe's `BuddyStep`):
- * the sign-in and the names as quiet parts, one action at a time. */
+ * his names as its one quiet part, one action at a time. */
 export function buddyStep(facts: BuddyStepFacts, copy: Copy): BuddyStepView {
-  const { reading, signIn } = facts;
+  const { reading } = facts;
   const persona = reading?.persona ?? null;
   const confirmed = persona?.confirmed === true;
-  const connected = connectedOf(reading, signIn, facts.refused);
-  const sign = signInPart(facts, copy);
   const names: BuddyPart = {
     id: "persona",
     mark: confirmed ? "done" : "open",
@@ -522,124 +188,20 @@ export function buddyStep(facts: BuddyStepFacts, copy: Copy): BuddyStepView {
             )
           : copy.buddyNotYet,
   };
-  // Signing in again leaves him working on the sign-in he has until the new
-  // one replaces it: the step stays done meanwhile.
-  const done = connected && confirmed;
-  const next = nextSignIn(facts);
-  const action: BuddyStepAction = done
-    ? "edit"
-    : next === "resume" || signIn.kind === "starting"
-      ? next
-      : connected
-        ? "introduce"
-        : next;
+  const here = available(reading);
+  const done = here && confirmed;
   return {
     done,
-    failed: !done && sign.mark === "warn",
-    // Buddy GEN4 has no sign-in of his own: his step is getting to know his
-    // names, as in Nastavení → Buddy.
-    parts: buddyOwnSignIn(reading) ? [sign, names] : [names],
-    action,
+    failed: false,
+    parts: [names],
+    action: done ? "edit" : here ? "introduce" : "none",
   };
 }
 
 // ---- The dialog "Seznamte se s Buddym" --------------------------------------
 
-export type MeetScreen = "sign-in" | "introduce";
-export const meetScreens: readonly MeetScreen[] = ["sign-in", "introduce"];
-
-/** Where the dialog opens: the sign-in until he is signed in, then his
- * introduction. */
-export function meetStart(facts: BuddyStepFacts): MeetScreen {
-  return connectedOf(facts.reading, facts.signIn, facts.refused) &&
-    facts.signIn.kind !== "pending"
-    ? "introduce"
-    : "sign-in";
-}
-
-/** The dialog's first screen: just the steps, no line above them (the
- * onboarding of 2026-10-28). */
-export type SignInScreen =
-  | Readonly<{ kind: "checking" }>
-  /** Step 1's line, that the account needs a subscription, and "Přihlásit
-   * se": the person signs in. */
-  | Readonly<{ kind: "start" }>
-  | Readonly<{ kind: "starting" }>
-  /** Step 1, the sign-in on OpenAI's page with "Otevřít ChatGPT"; step 2,
-   * the code with Kopírovat; what to do where ChatGPT does not take the
-   * code; one calm line that waits, with the time the code holds; and
-   * "Nový kód" as a quiet second action. */
-  | Readonly<{
-      kind: "code";
-      code: string;
-      url: string;
-      holds: Countdown;
-    }>
-  /** "Kód vypršel." with "Nový kód" as the main action. */
-  | Readonly<{ kind: "expired" }>
-  /** "Připojeno", alone and prominent. */
-  | Readonly<{ kind: "connected" }>
-  /** A line, what to do about it where it says, and whether a new code
-   * may help; `otherAccount`: the new sign-in is with another account
-   * („Přihlásit jiný účet“ instead of „Nový kód“). */
-  | Readonly<{
-      kind: "failed";
-      line: string;
-      help?: string;
-      retry: boolean;
-      otherAccount?: true;
-    }>;
-
-export function signInScreen(facts: BuddyStepFacts, copy: Copy): SignInScreen {
-  const { reading, signIn, now, refused } = facts;
-  if (signIn.kind === "pending")
-    return expired(signIn, now)
-      ? { kind: "expired" }
-      : {
-          kind: "code",
-          code: signIn.code,
-          url: signIn.url,
-          holds: { template: copy.buddyHolds, expiresAt: signIn.expiresAt },
-        };
-  if (signIn.kind === "starting") return { kind: "starting" };
-  if (connectedOf(reading, signIn, refused)) return { kind: "connected" };
-  if (signIn.kind === "failed") {
-    if (signIn.reason === "expired") return { kind: "expired" };
-    const { line, help } = failureLine(signIn.reason, copy);
-    return {
-      kind: "failed",
-      line,
-      ...(help === undefined ? {} : { help }),
-      retry: retryable(signIn.reason),
-      ...(signIn.reason === "no-subscription" ||
-      signIn.reason === "model-missing"
-        ? { otherAccount: true as const }
-        : {}),
-    };
-  }
-  if (reading === null) return { kind: "checking" };
-  if (reading.signIn === "unknown")
-    return {
-      kind: "failed",
-      line:
-        reading.reason === "not-running"
-          ? copy.buddyNotRunning
-          : copy.buddyUnknown,
-      retry: false,
-    };
-  // No sign-in of this page says more: the refused account Hermes holds.
-  if (refused !== undefined) {
-    const { line, help } = failureLine(refused, copy);
-    return {
-      kind: "failed",
-      line,
-      ...(help === undefined ? {} : { help }),
-      retry: true,
-      otherAccount: true,
-    };
-  }
-  return { kind: "start" };
-}
+export type MeetScreen = "introduce";
+export const meetScreens: readonly MeetScreen[] = ["introduce"];
 
 /** What the person fills in on the second screen: his name, their own name
  * in its three forms, and ty or vy, null until they choose. */
@@ -1272,60 +834,17 @@ export function saveLine(result: PersonaSaveResult, copy: Copy): string | null {
 
 // ---- Nastavení → Buddy --------------------------------------------------------
 
-/** His state in a dot and a word: Pracuje, Čeká na přihlášení, or Buddy teď
- * neběží; nothing claimed while it is not known. A refused account Hermes
- * still holds does not make him work: he waits for a sign-in with another
- * account. */
+/** His state in a dot and a word: Pracuje, or Buddy teď neběží; nothing
+ * claimed while it is not known. */
 export function buddyStateView(
   reading: BuddyReading | null,
   copy: Copy,
-  refused?: BuddyRefusedAccount,
 ): Readonly<{ tone: "ok" | "off" | "warn"; word: string }> {
   if (reading === null) return { tone: "off", word: copy.startChecking };
-  if (reading.state === "works")
-    return refused !== undefined
-      ? { tone: "off", word: copy.buddyWaits }
-      : { tone: "ok", word: copy.buddyWorks };
-  if (reading.state === "waits") return { tone: "off", word: copy.buddyWaits };
+  if (reading.state === "works") return { tone: "ok", word: copy.buddyWorks };
   return reading.reason === "not-running"
     ? { tone: "warn", word: copy.buddyStateNotRunning }
     : { tone: "off", word: copy.buddyStateUnknown };
-}
-
-/** Přihlášení k ChatGPT in Nastavení → Buddy: the part's state, and its
- * controls: ⋯ with Přihlásit znovu and Odhlásit once he is signed in,
- * "Přihlásit" before, "Přihlásit jiný účet" after an account that cannot
- * run Buddy, "Zrušit" and "Pokračovat" while a code is on its way, "Nový
- * kód" after one that did not finish. */
-export type BuddySignInRow = Readonly<{
-  part: BuddyPart;
-  controls:
-    | "menu"
-    | "sign-in"
-    | "sign-in-other"
-    | "resume"
-    | "new-code"
-    | "none";
-}>;
-
-export function buddySignInRow(
-  facts: BuddyStepFacts,
-  copy: Copy,
-): BuddySignInRow {
-  const part = signInPart(facts, copy);
-  const next = nextSignIn(facts);
-  const connected = connectedOf(facts.reading, facts.signIn, facts.refused);
-  return {
-    part,
-    controls:
-      next === "resume"
-        ? "resume"
-        : facts.signIn.kind === "starting"
-          ? "none"
-          : connected
-            ? "menu"
-            : next,
-  };
 }
 
 /** His name as the page shows it. */
