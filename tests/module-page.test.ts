@@ -4,6 +4,7 @@ import {
   appRequestHeaders,
   deliverModulePage,
   modulePageTarget,
+  viewTurnAnswer,
 } from "../src/launchpad/module-page";
 
 // Plan LZD-0039 `task-2026-11-25-101`, part A: the Launchpad delivers a
@@ -143,7 +144,7 @@ test("the page comes from the app's loopback address and is delivered with the e
   expect(asked[0]?.url).toBe("http://127.0.0.1:4310/r?x=1");
   expect(asked[0]?.init.redirect).toBe("manual");
   expect(await page.text()).toContain(
-    '<lazurio-buddy version="staging"></lazurio-buddy></body>',
+    '<lazurio-buddy version="staging" view="admin"></lazurio-buddy></body>',
   );
 
   const redirect = await deliverModulePage({
@@ -176,4 +177,58 @@ test("the page comes from the app's loopback address and is delivered with the e
     },
   });
   expect(down.status).toBe(502);
+});
+
+test("the view preview: a page asked for with a view is turned before the app is asked; a page is delivered with the view it was served with", async () => {
+  let asked = 0;
+  const fetcher = async () => {
+    asked++;
+    return new Response("<html><body>App</body></html>", {
+      headers: { "content-type": "text/html" },
+    });
+  };
+  const base = {
+    origin: "https://notes.gamma.example",
+    entry: { host: "127.0.0.1", port: 4310 },
+    cookieName: cookie,
+    person,
+    fetcher,
+  };
+  const turned = await deliverModulePage({
+    ...base,
+    request: new Request(
+      "https://launchpad.example/api/internal/hosted/module-page/notes/r?x=1&lazurio-view=user",
+    ),
+    target: { id: "notes", path: "/r?x=1&lazurio-view=user" },
+  });
+  expect(asked).toBe(0);
+  expect(turned.status).toBe(303);
+  expect(turned.headers.get("location")).toBe("/r?x=1");
+  expect(turned.headers.get("cache-control")).toBe("no-store");
+  expect(turned.headers.getSetCookie()).toEqual([
+    "lazurio-view=user; Path=/; SameSite=Lax; Secure",
+  ]);
+  // The view the app got with the page, without the session's cookie.
+  const served = await deliverModulePage({
+    ...base,
+    request: new Request(
+      "https://launchpad.example/api/internal/hosted/module-page/notes/r",
+      { headers: { cookie: `${cookie}=s; lazurio-view=user` } },
+    ),
+    target: { id: "notes", path: "/r" },
+  });
+  expect(asked).toBe(1);
+  expect(await served.text()).toContain(
+    '<lazurio-buddy version="staging" view="user"></lazurio-buddy>',
+  );
+});
+
+test("the view's turn keeps the app's address, and a HEAD changes no cookie", async () => {
+  const back = viewTurnAnswer("/r?a=x%20y&lazurio-view=admin", "GET");
+  expect(back?.status).toBe(303);
+  expect(back?.headers.get("location")).toBe("/r?a=x%20y");
+  const head = viewTurnAnswer("/r?lazurio-view=user", "HEAD");
+  expect(head?.headers.get("location")).toBe("/r");
+  expect(head?.headers.getSetCookie()).toEqual([]);
+  expect(viewTurnAnswer("/r?x=1", "GET")).toBe(null);
 });

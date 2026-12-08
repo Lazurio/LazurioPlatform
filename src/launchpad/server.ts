@@ -271,7 +271,11 @@ import { mausbotPairingPath, mintMausbotPairing } from "./mausbot";
 import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
-import { deliverModulePage, modulePageTarget } from "./module-page";
+import {
+  deliverModulePage,
+  modulePageTarget,
+  viewTurnAnswer,
+} from "./module-page";
 import {
   createNativeChatPairingRoutes,
   enforceNativeChatLeases,
@@ -2184,6 +2188,11 @@ export async function startLaunchpad(
         if (page !== null) {
           if (request.method !== "GET" && request.method !== "HEAD")
             return response({ error: "method-not-allowed" }, 405);
+          // A page asked for with a view turns first, before a closing
+          // Launchpad or the Module's readiness can answer it, so the
+          // parameter never stays on the address.
+          const turned = viewTurnAnswer(page.path, request.method);
+          if (turned !== null) return turned;
           if (closing) return response({ error: "closing" }, 503);
           return answerModulePage(request, server, page, person);
         }

@@ -662,7 +662,7 @@ change meaning or disappear, and new information comes as new fields.
 
 | `entry` | `appRole` | `person` | `source` | `reason` | When |
 | --- | --- | --- | --- | --- | --- |
-| `environment` | `admin` | subject and username | `gateway` | `null` | the person has the whole Environment where the App runs |
+| `environment` | `admin` | subject and username | `gateway` | `null` | the person has the whole Environment where the App runs; in the view preview of a Module version they come as `app` and `user` with `preview: "user"` instead (below) |
 | `app` | `admin` or `user` | subject and username | `gateway` | `null` | the person has this App only, with the role the Organization gave them |
 | `local` | `admin` | `null` | `null` | `not-hosted`, `not-through-gateway` or `local-entry` | from inside the Environment: no external origin (a person's own computer), a request to a loopback address (a sibling, a script, an agent), or the Environment browser's local entry |
 | `unknown` | `null` | `null` | `null` | `no-identity` | through the gateway without a valid statement (for example a gateway release without this capability), or a `Host` that is neither the App's hostname nor loopback |
@@ -676,6 +676,80 @@ hostname, in any letter case, with any port or a trailing dot, as the gateway
 matches it, counts only by the gateway's statement, and a missing, repeated or
 malformed statement is `unknown`. The headers that carry the statement are
 transport, not this contract; read them only through the module kit.
+
+**The view preview of a Module version** (Matěj, 2026-12-06: „Přepínač
+pohledu: postavit teď.“ and „Přepínač pohledu: A, ve štítku STAGING“). In
+STAGING and DEV, whoever has the whole Environment is an Application Admin, so
+they cannot see the App as anyone else. The label of the version's frame,
+which Lazurio's overlay draws, offers "Zobrazit jako": Application Admin (their
+own access), Application User, or No access, with a way back in one click.
+It is a view, never access control: the person keeps the whole Environment,
+its source and its data, and the preview proves nothing about the roles a
+production Application enforces.
+
+- **Application User** is the cookie `lazurio-view=user` on the App's own
+  origin. With `@lazurio/module-kit` 0.10.0 and later, `appAccess` then
+  answers `entry: "app"`, `appRole: "user"`, the same person and
+  `preview: "user"`, and `dataWriter` still decides by the real entry, the
+  whole Environment. The App therefore shows what an Application User of a
+  production Application that writes may do.
+- **Nothing is written before the page that shows it.** Choosing the
+  Application User, or going back from it, is an ordinary navigation to the
+  same address with `?lazurio-view=user` or `admin`, in place of the current
+  history entry, so the App's own guard of unsaved work ("leave the page?")
+  applies, the overlay asks nothing itself, and a person who stays changes
+  nothing, now or later. The Launchpad, which serves every STAGING page of a
+  person with the whole Environment, answers that page before the App runs:
+  it sets or removes the cookie and sends the browser to the same address
+  without the parameter (303), so neither the address nor the history keeps
+  it, and the address it sends to never carries it, so it never turns twice.
+  The Launchpad answers it before it asks whether the Module is ready, so an
+  App that is away never leaves the parameter on the address; a `HEAD` only
+  cleans the address. A browser that keeps no cookie gets the page as before.
+- **The label shows what the page shows.** The Launchpad delivers each page
+  with the view it served that page with (`<lazurio-buddy view>`, from the
+  cookie the App got), and the label shows that, never the cookie. It shows
+  the Application User only once the App confirms it through
+  `get_app_context` (`preview_supported`, `preview`), and marks no choice
+  while that answer is on its way; an App on an older kit, or one that does
+  not answer within 3 s, gets "Tato aplikace to zatím neumí.". A page
+  served as the Application User that the App does not confirm stays as it
+  is: the label claims nothing and marks no view, the menu opens to say
+  why, and the person's own view is one choice away, by the same turn.
+  Nothing goes back by itself, so nothing can stay behind on the address.
+- **The App's address stays as it was written.** The Launchpad and the
+  overlay remove and add only their own parameter and keep every other
+  query entry byte for byte, an empty one too, and the fragment.
+- **The Application User holds for the whole App in this browser**, in every
+  tab of it, because the cookie is the App's. A tab that comes back into view
+  (shown again, or from the back-forward cache) and finds the view changed
+  since it last looked loads again, the same ordinary way, once; when the
+  person stays, it does not ask again, and its label says what it was
+  served with, while the App's later requests from that tab already carry the
+  new view; it is a view, and binding it to each tab would need an address of
+  its own for the preview. An App derives nothing lasting from a preview:
+  what it writes follows the real entry (`dataWriter`), never `preview`.
+- **No access is the page's own.** It draws the gateway's "no access" card
+  over the page, with the gateway's words, keeps nothing (no cookie, no
+  storage, so no other page or tab inherits it): a person
+  without a role never reaches the App, so the App takes no part and every App
+  has this view. The preview shows how the refusal looks; the refusal itself
+  is the gateway's, and only the gateway decides it.
+- **Application User only in STAGING.** DEV runs on loopback as the
+  Environment's local entry, which names no person, and no Launchpad serves
+  its pages, so in DEV the label offers it greyed with "V DEV to nejde, jen ve
+  STAGING." and No access works as in STAGING.
+- **Within reach of every person.** A closed menu takes no focus and is not
+  read out. While the card covers the page, the App under it takes no focus and
+  no input (`inert`), the card's button has the focus, and the label's way back
+  stays reachable by the keyboard.
+- **It only narrows and never happens in production.** Only the `environment`
+  entry becomes a preview; in production the cookie means nothing, and a
+  production Application is never framed, so it has no switch.
+- **Nothing to build in the Module.** An App that reads the person only through
+  `appAccess` and offers its tools through the module kit's registry gets the
+  preview with the kit. It checks the Application User's view in its own tests
+  with `gatewayRequest(path, { caller: { role: "environment", preview: "user" } })`.
 
 The rules:
 
