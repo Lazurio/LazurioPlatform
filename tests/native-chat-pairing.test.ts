@@ -3923,3 +3923,313 @@ test("concurrent same-lease mint that shortens the session wall refuses and revo
     iso(startMs + 120 * second),
   );
 });
+
+test("shortening an existing lease revokes prior live sessions and unspent pairings before promising the shorter wall, and fails closed under repeated revocation failures", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld();
+  const helperResponses = new Map<
+    string,
+    { expiresAt: string; sessionExpiresAt: string }
+  >();
+  const seams: NativeChatPairingSeams = {
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    onIssued: () => undefined,
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const entry = helperResponses.get(id);
+      if (!entry) return new Response("", { status: 404 });
+      return Response.json({
+        active: true,
+        leaseId: id,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        expiresAt: entry.expiresAt,
+        sessionExpiresAt: entry.sessionExpiresAt,
+      });
+    },
+  };
+
+  // --- Case A: Existing lease has BOTH a live T3 session (T+240s) AND an
+  //     unspent pairing (T+240s); same-lease remint shortens wall to T+120s.
+  //     Both prior credentials MUST be revoked BEFORE the new T+120s pairing
+  //     is issued, leaving zero T+240s sessions or pairings in T3!
+  const mintA1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintA1.kind).toBe("issued");
+  const pairA1 = [...state.pairings.values()].find((p) => p.leaseId === leaseA);
+  if (!pairA1) throw new Error("expected first pairing for leaseA");
+  redeemPairing(pairA1.id, ["live-240-sess-A"]);
+
+  const mintA2 = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintA2.kind).toBe("issued");
+  const unspentA2 = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseA,
+  );
+  if (!unspentA2) throw new Error("expected unspent 240s pairing for leaseA");
+  expect(
+    state.sessions.find((s) => s.sessionId === "live-240-sess-A")?.expiresAt,
+  ).toBe(iso(startMs + 240 * second));
+
+  const shortenedA = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(shortenedA.kind).toBe("issued");
+  if (shortenedA.kind !== "issued") throw new Error("expected issued");
+  expect(shortenedA.leaseExpiresAt).toBe(iso(startMs + 120 * second));
+  expect(shortenedA.sessionExpiresAt).toBe(iso(startMs + 120 * second));
+  // Live 240s session and unspent 240s pairing were BOTH revoked!
+  expect(
+    state.sessions.filter(
+      (s) => s.subject === `lazurio-native-lease:${leaseA}`,
+    ),
+  ).toHaveLength(0);
+  expect(state.pairings.has(unspentA2.id)).toBe(false);
+  const survivingA = [...state.pairings.values()].filter(
+    (p) => p.leaseId === leaseA,
+  );
+  expect(survivingA).toHaveLength(1);
+  expect(survivingA[0]?.sessionExpiresAt).toBe(iso(startMs + 120 * second));
+
+  // --- Case B: Repeated session-revocation failure during shortening remint ->
+  //     refuses to promise T+120s, persists `revoking: true` + tombstone,
+  //     blocks further mints, and retries on every enforcement tick until
+  //     revocation succeeds!
+  const mintB1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintB1.kind).toBe("issued");
+  const pairB1 = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB1) throw new Error("expected pairB1");
+  redeemPairing(pairB1.id, ["live-240-sess-B"]);
+
+  state.sessionRevokeFails = true;
+  const shortenedBFail = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(shortenedBFail).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  // No new 120s pairing was minted while the 240s session stayed alive.
+  expect(
+    [...state.pairings.values()].filter((p) => p.leaseId === leaseB),
+  ).toHaveLength(0);
+  // Subsequent mint attempts on leaseB are refused fail-closed.
+  const retryMintB = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(retryMintB).toEqual({
+    kind: "refused",
+    status: 403,
+    reason: "lease-unconfirmed",
+  });
+  // Repeated enforcement ticks keep failing and retrying revocation (no extend!).
+  const enforceBFail1 = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  const enforceBFail2 = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(enforceBFail1.result).toBe("failed");
+  expect(enforceBFail1.pendingRetries).toBe(1);
+  expect(enforceBFail2.result).toBe("failed");
+  expect(enforceBFail2.pendingRetries).toBe(1);
+  expect(state.leaseExtendCalls).toHaveLength(0);
+  // Once revocation recovers, enforcement closes the 240s session cleanly.
+  state.sessionRevokeFails = false;
+  const enforceBRecover = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(enforceBRecover.result).toBe("enforced");
+  expect(enforceBRecover.pendingRetries).toBe(0);
+  expect(
+    state.sessions.filter(
+      (s) => s.subject === `lazurio-native-lease:${leaseB}`,
+    ),
+  ).toHaveLength(0);
+
+  // --- Case C: Repeated pairing-revocation failure on an UNSPENT 240s pairing
+  //     during shortening remint -> refuses to promise T+120s, retains the
+  //     unrevoked pairing ID on `revoking: true`, retries across ticks, and
+  //     revokes both the pairing and any redeemed session once recovery occurs!
+  const leaseC = "lease_shorten_unspent_0123456789";
+  const mintC1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseC,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintC1.kind).toBe("issued");
+  const unspentC1 = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseC,
+  );
+  if (!unspentC1) throw new Error("expected unspentC1");
+
+  state.pairingRevokeFails = true;
+  const shortenedCFail = await mintNativeChatPairing(
+    {
+      leaseId: leaseC,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 120 * second),
+      sessionExpiresAt: iso(startMs + 120 * second),
+    },
+    seams,
+  );
+  expect(shortenedCFail).toEqual({
+    kind: "refused",
+    status: 503,
+    reason: "t3-pairing-failed",
+  });
+  // Repeated enforcement ticks keep pending retry while pairing revoke fails.
+  const enforceCFail1 = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  const enforceCFail2 = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(enforceCFail1.result).toBe("failed");
+  expect(enforceCFail1.pendingRetries).toBe(1);
+  expect(enforceCFail2.result).toBe("failed");
+  expect(enforceCFail2.pendingRetries).toBe(1);
+  // Even if the unspent pairing gets redeemed during the revoke outage, once
+  // revocation recovers enforcement closes BOTH pairing and redeemed session!
+  redeemPairing(unspentC1.id, ["late-redeemed-240-sess-C"]);
+  state.pairingRevokeFails = false;
+  const enforceCRecover = await enforceNativeChatLeases(seams, {
+    skipHelperRefresh: true,
+  });
+  expect(enforceCRecover.result).toBe("enforced");
+  expect(enforceCRecover.pendingRetries).toBe(0);
+  expect(
+    state.sessions.filter(
+      (s) => s.subject === `lazurio-native-lease:${leaseC}`,
+    ),
+  ).toHaveLength(0);
+
+  // --- Case D: Periodic `enforceNativeChatLeases` sees helper shorten the wall
+  //     below stored `expiresAt` -> revokes live session and unspent pairing
+  //     immediately instead of recording a shorter wall without closing them!
+  const leaseD = "lease_enforce_shorten_0123456789";
+  helperResponses.set(leaseA, {
+    expiresAt: iso(startMs + 120 * second),
+    sessionExpiresAt: iso(startMs + 120 * second),
+  });
+  const mintD1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseD,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintD1.kind).toBe("issued");
+  const pairD1 = [...state.pairings.values()].find((p) => p.leaseId === leaseD);
+  if (!pairD1) throw new Error("expected pairD1");
+  redeemPairing(pairD1.id, ["live-240-sess-D"]);
+  const mintD2 = await mintNativeChatPairing(
+    {
+      leaseId: leaseD,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 240 * second),
+    },
+    seams,
+  );
+  expect(mintD2.kind).toBe("issued");
+  const unspentD2 = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseD,
+  );
+  if (!unspentD2) throw new Error("expected unspentD2");
+
+  // Helper suddenly shortens leaseD from T+240s to T+120s.
+  helperResponses.set(leaseD, {
+    expiresAt: iso(startMs + 120 * second),
+    sessionExpiresAt: iso(startMs + 120 * second),
+  });
+  const enforceD = await enforceNativeChatLeases(seams);
+  expect(enforceD.result).toBe("enforced");
+  expect(enforceD.revokedLeases).toBe(1);
+  expect(state.pairings.has(unspentD2.id)).toBe(false);
+  expect(
+    state.sessions.filter(
+      (s) => s.subject === `lazurio-native-lease:${leaseD}`,
+    ),
+  ).toHaveLength(0);
+});

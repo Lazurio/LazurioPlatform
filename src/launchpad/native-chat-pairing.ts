@@ -2112,6 +2112,20 @@ async function enforceUnlocked(
               nextSessionExpiresMs,
             });
             continue;
+          } else if (targetExpiresMs < storedExpiresMs) {
+            // Helper shortened the lease wall below T3's target-side
+            // `auth_sessions.expires_at` (`lease-extend` never shortens).
+            // Fail closed by revoking all existing unspent pairings and live
+            // T3 sessions immediately rather than recording a shorter wall
+            // that target-side expiry cannot enforce on revoke failure.
+            currentLease = buildLeaseRecord({
+              ...currentLease,
+              expiresAt: iso(targetExpiresMs),
+              sessionExpiresAt: iso(nextSessionExpiresMs),
+              revoking: true,
+              pairingSweepPending: true,
+            });
+            shouldRevoke = true;
           } else {
             const nextExpiresAt = iso(targetExpiresMs);
             const nextSessionExpiresAt = iso(nextSessionExpiresMs);
@@ -2817,13 +2831,14 @@ export async function mintNativeChatPairing(
         nowMs + maxEffectiveNativeChatLeaseMs,
         effectiveSessionExpiresMs,
       );
-      const pairingTtlSeconds = computeNativeChatPairingTtlSeconds(
+      let effectiveNowMs = preMintNowMs;
+      let pairingTtlSeconds = computeNativeChatPairingTtlSeconds(
         effectiveLeaseExpiresMs,
-        preMintNowMs,
+        effectiveNowMs,
       );
       if (
         pairingTtlSeconds === null ||
-        effectiveLeaseExpiresMs <= preMintNowMs
+        effectiveLeaseExpiresMs <= effectiveNowMs
       ) {
         return {
           kind: "refused" as const,
@@ -2831,17 +2846,116 @@ export async function mintNativeChatPairing(
           reason: "lease-expired" as const,
         };
       }
-      const issuedAt = iso(preMintNowMs);
+      const previousExpiresMs =
+        previous !== undefined ? Date.parse(previous.expiresAt) : null;
+      const previousSessionExpiresMs =
+        previous !== undefined ? Date.parse(previous.sessionExpiresAt) : null;
+      const shortensExisting =
+        previous !== undefined &&
+        (effectiveLeaseExpiresMs < (previousExpiresMs as number) ||
+          effectiveSessionExpiresMs < (previousSessionExpiresMs as number));
+      let basePairingIds: readonly string[] =
+        previous?.pairingIds ?? Object.freeze([]);
+      let basePairingSweepPending = previous?.pairingSweepPending === true;
+      if (shortensExisting && previous !== undefined) {
+        // Reconcile ALL previously issued unspent pairings (tracked and
+        // lease-scoped) and live T3 sessions BEFORE recording or promising a
+        // shorter wall, since `t3 lazurio lease-extend` never shortens
+        // target-side `auth_sessions.expires_at`. If revocation fails, fail
+        // closed into durable `revoking: true` + tombstone retry and refuse
+        // instead of issuing or promising the shorter wall.
+        const reconcileTarget = buildLeaseRecord({
+          ...previous,
+          revoking: true,
+          pairingSweepPending: true,
+        });
+        const reconcileContext = buildRevocationContext(
+          state.leases,
+          new Set([lease.leaseId]),
+          preMintNowMs,
+        );
+        const reconcileOutcome = await executeLeaseRevocations(
+          seams.tools,
+          launcher,
+          [reconcileTarget],
+          { context: reconcileContext },
+        );
+        effectiveNowMs = Math.max(preMintNowMs, seams.now());
+        const failed = reconcileOutcome.failedLeases[0];
+        if (failed !== undefined) {
+          const failedAt = iso(effectiveNowMs);
+          const nextRevoked = pruneRevokedLeases(
+            { ...prunedRevoked, [lease.leaseId]: failedAt },
+            effectiveNowMs,
+          );
+          const failedRecord = buildLeaseRecord({
+            ...previous,
+            expiresAt: iso(effectiveLeaseExpiresMs),
+            sessionExpiresAt: iso(effectiveSessionExpiresMs),
+            pairingIds: failed.remainingPairingIds,
+            revoking: true,
+            pairingSweepPending: failed.pairingSweepPending,
+          });
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: Object.freeze({
+                ...state.leases,
+                [lease.leaseId]: failedRecord,
+              }),
+              revokedLeases: nextRevoked,
+              revocationSeq: revocationSeq + 1,
+            }),
+          );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
+          return {
+            kind: "refused" as const,
+            status: 503,
+            reason: "t3-pairing-failed" as const,
+          };
+        }
+        basePairingIds = Object.freeze([]);
+        basePairingSweepPending = false;
+        pairingTtlSeconds = computeNativeChatPairingTtlSeconds(
+          effectiveLeaseExpiresMs,
+          effectiveNowMs,
+        );
+        if (
+          pairingTtlSeconds === null ||
+          effectiveLeaseExpiresMs <= effectiveNowMs
+        ) {
+          const nextLeases = { ...state.leases };
+          delete nextLeases[lease.leaseId];
+          await writeNativeChatLeasesState(
+            home,
+            Object.freeze({
+              version: 1,
+              leases: Object.freeze(nextLeases),
+              revokedLeases: prunedRevoked,
+              revocationSeq,
+            }),
+          );
+          clearAppliedDeferredMintActions(home, deferred.appliedCount);
+          return {
+            kind: "refused" as const,
+            status: 403,
+            reason: "lease-expired" as const,
+          };
+        }
+      }
+      const issuedAt = iso(effectiveNowMs);
       // On same-lease remint, keep stored `expiresAt` <= `previous.expiresAt`
       // until `t3 lazurio lease-extend` confirms existing live sessions moved
-      // forward too (still allow shortening if helper/wall moved earlier).
+      // forward too (after shortening reconciliation above, all prior
+      // credentials are closed so the shortened bound is safe to store).
       const storedLeaseExpiresMs =
         previous !== undefined
           ? Math.min(Date.parse(previous.expiresAt), effectiveLeaseExpiresMs)
           : effectiveLeaseExpiresMs;
       const nextInFlightMints: Record<string, string> = {
         ...(previous?.inFlightMints ?? {}),
-        [mintId]: iso(preMintNowMs + nativeChatInFlightMintTtlMs),
+        [mintId]: iso(effectiveNowMs + nativeChatInFlightMintTtlMs),
       };
       const nextRecord = buildLeaseRecord({
         leaseId: lease.leaseId,
@@ -2852,8 +2966,9 @@ export async function mintNativeChatPairing(
         issuedAt: previous?.issuedAt ?? issuedAt,
         expiresAt: iso(storedLeaseExpiresMs),
         sessionExpiresAt: iso(effectiveSessionExpiresMs),
-        pairingIds: previous?.pairingIds ?? Object.freeze([]),
+        pairingIds: basePairingIds,
         revoking: false,
+        pairingSweepPending: basePairingSweepPending,
         inFlightMints: nextInFlightMints,
       });
       await writeNativeChatLeasesState(
