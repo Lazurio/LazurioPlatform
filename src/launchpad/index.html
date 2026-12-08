@@ -1587,7 +1587,8 @@ button.browser-toast-action { flex: none; margin-left: 4px; height: 28px; paddin
 @keyframes cs-marker-3 { 0%, 32.27%, 50.91%, 100% { opacity: 0; } 32.73%, 50% { opacity: 1; } }
 @keyframes cs-marker-4 { 0%, 41.36%, 50.91%, 100% { opacity: 0; } 41.82%, 50% { opacity: 1; } }
 @keyframes cs-marker-5 { 0%, 51.36%, 97.27%, 100% { opacity: 0; } 52.27%, 96.36% { opacity: 1; } }
-.tour { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+/* `contain: paint` makes the layer the box its ring and bubble stand in, so beside the open right panel (tour.ts `fit`, #1519) the ring's dimming ends at the panel's edge. */
+.tour { position: fixed; inset: 0; z-index: 80; pointer-events: none; contain: paint; }
 .tour-ring { position: fixed; border-radius: var(--lz-radius-md); box-shadow: 0 0 0 2px var(--lz-accent), 0 0 0 6px color-mix(in oklab, var(--lz-accent) 25%, transparent), 0 0 0 9999px rgb(0 0 0 / 0.18); transition: left 160ms ease, top 160ms ease, width 160ms ease, height 160ms ease; }
 .tour-bubble { position: fixed; display: flex; flex-direction: column; gap: 8px; width: 300px; max-width: calc(100vw - 24px); padding: 16px 18px; border: 1px solid var(--lz-line); border-radius: var(--lz-radius-md); background: var(--lz-surface); box-shadow: 0 12px 32px rgb(0 0 0 / 0.16); color: var(--lz-ink); pointer-events: auto; }
 .tour-bubble[data-side]::before { position: absolute; width: 10px; height: 10px; border-bottom: 1px solid var(--lz-line); border-left: 1px solid var(--lz-line); background: var(--lz-surface); content: ""; }

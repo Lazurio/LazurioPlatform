@@ -4,6 +4,7 @@ import {
   workspacePreset,
 } from "../folder/presets";
 import type { ShellSetup } from "../shell/contract";
+import type { TourBox } from "../shell/guide-placement";
 import type { AiState } from "../tools/ai";
 import type {
   ComposioHeld,
@@ -1387,4 +1388,61 @@ export function readFragment(hash: string): Readonly<{
     if (part !== "") rest.push(part);
   }
   return { token: rest.join("&"), start };
+}
+
+// ---- Where the tour stands beside the right panel (#1519) -------------------
+
+/** A size in the window's pixels. */
+export type TourArea = Readonly<{ width: number; height: number }>;
+
+/** The part of the window the tour stands in: the window's visible area, or
+ * while the right panel (the Environment browser) is open the part left of
+ * its edge, where the rail, the column and the page stay in sight. The
+ * panel no longer puts the tour away (#1519: a new person signing in there
+ * lost the tour until they closed the panel); it only takes its room. */
+export function tourArea(
+  visible: TourArea,
+  panelEdge: number | null,
+): TourArea {
+  if (panelEdge === null || !Number.isFinite(panelEdge)) return visible;
+  return {
+    width: Math.max(0, Math.min(visible.width, Math.floor(panelEdge))),
+    height: visible.height,
+  };
+}
+
+/** The part of a ringed element's box that shows in `area`, below the
+ * page's sticky head when one stands over it (`head`, its bottom; 0
+ * without), or null when none of it does. The ring stands 5 px off the
+ * element, so a part cut by the head starts that far under it. */
+export function tourAnchor(
+  box: TourBox,
+  area: TourArea,
+  head: number,
+): TourBox | null {
+  const top = Math.max(box.top, head > 0 ? head + 5 : 0);
+  if (
+    box.right <= box.left ||
+    box.bottom <= box.top ||
+    box.right <= 0 ||
+    box.bottom <= top ||
+    box.left >= area.width ||
+    top >= area.height
+  )
+    return null;
+  return { left: box.left, top, right: box.right, bottom: box.bottom };
+}
+
+/** Whether the tour draws its stop now. Its element must be on the page; an
+ * element off screen otherwise keeps the bubble in the corner (a narrow
+ * window's column). While the right panel is open the tour draws only at an
+ * element beside the panel: one the panel covers (the sheet of a narrow
+ * window, the panel across all of the room) waits, and the bubble never
+ * stands over what the person does in the panel. */
+export function tourDrawn(
+  found: boolean,
+  anchor: TourBox | null,
+  panelOpen: boolean,
+): boolean {
+  return found && (!panelOpen || anchor !== null);
 }

@@ -868,9 +868,11 @@ const tour = createTour({
     automate: entry?.mausbotOrigin !== undefined,
   }),
   columnHead: () => columnHead,
-  // Recovery mode has no tour, and it steps aside while the person looks at
-  // the Environment browser in the right panel.
-  off: () => recoveryMode !== null || browser.isOpen(),
+  // Recovery mode has no tour. The Environment browser in the right panel
+  // no longer puts it away (#1519): the tour stands left of the panel's
+  // edge, and waits only while the panel covers what it points at.
+  off: () => recoveryMode !== null,
+  panelEdge: () => browser.edge(),
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,

@@ -13,6 +13,9 @@ import {
   type TourProgress,
   type TourTarget,
   tourAdvance,
+  tourAnchor,
+  tourArea,
+  tourDrawn,
   tourStep,
   tourStop,
   tourStorageKey,
@@ -29,6 +32,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // explains in a few words and, where a step needs no click, moves on. While
 // a basic is missing it points at the next one on Začínáme; then the
 // introduction runs. It steps aside while a dialog (a sign-in) is open.
+// Beside the open right panel it stays, in the room the panel leaves, and
+// waits only while the panel covers its element (#1519).
 // "Dokončím později" puts it away for this view only: until the basics
 // exist it is back on the next page load, and Začínáme starts the
 // introduction again. On a stop that leads to Buddy's step it also puts his
@@ -55,6 +60,9 @@ export function createTour(
     columnHead: () => HTMLElement | null;
     /** Recovery mode: no tour. */
     off: () => boolean;
+    /** The right panel's left edge in the window while it is open, null
+     * while it is closed: the tour stands left of it (#1519). */
+    panelEdge?: () => number | null;
     /** The person moved the introduction on (Další, Hotovo): what waits for
      * its end (Buddy GEN4's introduction) looks again. */
     advanced?: () => void;
@@ -150,10 +158,16 @@ export function createTour(
   // The window's visible area: without a scrollbar, which a classic one
   // (Windows, a Mac with a mouse) takes from the page and would cover the
   // bubble at the window's edge.
-  const visible = () => ({
-    width: document.documentElement.clientWidth,
-    height: document.documentElement.clientHeight,
-  });
+  // With the right panel open, only the part left of it (#1519).
+  const panelEdge = () => options.panelEdge?.() ?? null;
+  const visible = () =>
+    tourArea(
+      {
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+      },
+      panelEdge(),
+    );
 
   // Where the page's own head ends above the element: the sticky head of
   // the page (`.topbar`, "Nastavení / Začínáme") stays on top while the page
@@ -178,21 +192,7 @@ export function createTour(
     const found = element(name);
     if (found === null) return null;
     const box = found.getBoundingClientRect();
-    const area = visible();
-    // The ring stands 5 px off the element: a cut part starts that far
-    // under the head, so the ring's edge meets the head and never crosses it.
-    const head = headBottom(found, box);
-    const top = Math.max(box.top, head > 0 ? head + 5 : 0);
-    if (
-      box.width === 0 ||
-      box.height === 0 ||
-      box.right <= 0 ||
-      box.bottom <= top ||
-      box.left >= area.width ||
-      top >= area.height
-    )
-      return null;
-    return { left: box.left, top, right: box.right, bottom: box.bottom };
+    return tourAnchor(box, visible(), headBottom(found, box));
   }
 
   // One rule for every stop (tour-placement.ts): beside the element when
@@ -222,6 +222,15 @@ export function createTour(
     if (at.arrow === null) bubble.style.removeProperty("--tour-arrow");
     else bubble.style.setProperty("--tour-arrow", `${at.arrow}px`);
     Object.assign(bubble.style, { left: `${at.left}px`, top: `${at.top}px` });
+  }
+
+  // The layer, and the dimming of its ring, end at the open panel's edge:
+  // what the person does in the panel stays undimmed (#1519).
+  function fit() {
+    const edge = panelEdge();
+    const width = document.documentElement.clientWidth;
+    if (edge === null) layer.style.removeProperty("right");
+    else layer.style.right = `${Math.max(0, width - Math.floor(edge))}px`;
   }
 
   function hide() {
@@ -310,9 +319,17 @@ export function createTour(
     // An element that is not on the page now (the action of a preparation
     // that runs, a row not drawn yet): the tour waits for it. One that is
     // there but off screen (the column of a narrow window) keeps the bubble
-    // in the corner.
-    layer.hidden = element(stop.target) === null;
-    if (!layer.hidden) place();
+    // in the corner; with the right panel open, one the panel covers waits
+    // too (`tourDrawn`).
+    layer.hidden = !tourDrawn(
+      element(stop.target) !== null,
+      rect(stop.target),
+      panelEdge() !== null,
+    );
+    if (!layer.hidden) {
+      fit();
+      place();
+    }
     // The page and its layout change under the tour: keep the ring on it.
     if (timer === undefined) timer = setInterval(update, 250);
   }
@@ -337,7 +354,10 @@ export function createTour(
     return value === null ? null : value.intro >= finishedTourProgress.intro;
   }
 
-  window.addEventListener("resize", () => place());
+  window.addEventListener("resize", () => {
+    fit();
+    place();
+  });
   options.attention?.listen(() => update());
   // A "?" asked while the tour comes first: its bubble says where to go.
   let nudged: ReturnType<typeof setTimeout> | undefined;
