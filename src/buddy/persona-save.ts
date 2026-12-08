@@ -1,5 +1,4 @@
 import { isAbsolute } from "node:path";
-import { promptRefreshOwed } from "./gateway-refresh";
 import {
   type Persona,
   type PersonaAddress,
@@ -12,7 +11,6 @@ import {
 import {
   type BuddyPersona,
   type BuddyPersonaReason,
-  type GatewayRestart,
   invalidReason,
 } from "./persona-apply";
 
@@ -21,16 +19,13 @@ import {
 // change the person makes there. A change is written as `lazurio buddy
 // persona` writes it (`writePersona`: the person's values checked as the
 // installer checks them, only while the file is still the one the page read,
-// under the writers' lock) and then brought to Buddy by F64's apply, the one
-// `lazurio buddy persona --apply` runs. The apply waits for Buddy to be idle
-// before it restarts his gateway, so what it could not finish yet the
-// Launchpad finishes: it applies again while Buddy is busy, and whenever a
-// reading finds a refresh of his stored prompts still owed (the record F64's
-// apply keeps until a complete refresh and the restart after it, or his
-// Lazurio layer in the Folder no longer the one his last complete refresh was
-// built from), so a Launchpad that restarted takes it up again. Nothing of
-// this is stored beside F64's own records. The journal names the operation,
-// its outcome and its reason, never a name, a value or a revision.
+// under the writers' lock) and then brought to Buddy GEN4's folder `~/Buddy`
+// by F64's apply, the one `lazurio buddy persona --apply` runs. What it could
+// not finish the Launchpad finishes: it applies again after a failure, and
+// whenever a reading finds `~/Buddy` not what the persona renders (`owed`),
+// so a Launchpad that restarted takes it up again. The journal names the
+// operation, its outcome and its reason, never a name, a value or a
+// revision.
 
 /** The persona as the page shows it: `revision` names the file a change
  * must still find (null-free: a page that has none sends null); `pending`
@@ -44,15 +39,12 @@ export type BuddyPersonaShown = Readonly<{
   pending: boolean;
 }>;
 
-/** What F64's apply did with a change: `waiting` until Buddy is idle (the
- * Launchpad goes on applying), `failed` with its reason (retried), or
- * `unavailable` or `skipped` where nothing can be applied. `restart` and
- * `prompts`, the stored prompts it cleared now, where the apply says. */
+/** What F64's apply did with a change: `waiting` while it is still on its
+ * way, `failed` with its reason (retried), or `unavailable` or `skipped`
+ * where nothing can be applied. */
 export type PersonaApplied = Readonly<{
   state: "applied" | "waiting" | "failed" | "unavailable" | "skipped";
   reason?: BuddyPersonaReason;
-  restart?: GatewayRestart;
-  prompts?: number;
 }>;
 
 /** A refused member, as `lazurio buddy persona` names it. */
@@ -157,15 +149,9 @@ export function appliedOf(answer: BuddyPersona | "running"): PersonaApplied {
       : answer.state === "outdated"
         ? "waiting"
         : answer.state;
-  const prompts = answer.prompts;
   return Object.freeze({
     state,
     ...(answer.reason === undefined ? {} : { reason: answer.reason }),
-    ...(answer.restart === undefined ? {} : { restart: answer.restart }),
-    ...(prompts !== undefined &&
-    (prompts.state === "refreshed" || prompts.state === "incomplete")
-      ? { prompts: prompts.refreshed }
-      : {}),
   });
 }
 
@@ -175,14 +161,13 @@ export function createPersonaSave(
   input: Readonly<{
     /** The account's home; none known reads no persona and writes none. */
     home: string | undefined;
-    /** The Folder whose Lazurio layer Buddy's prompts are built from. */
+    /** The Folder it serves. */
     folder: string;
     apply: () => Promise<BuddyPersona>;
-    /** Whether what derives from the persona is still owed: by default F64's
-     * marker of Buddy GEN3's stored prompts (`promptRefreshOwed`); Buddy GEN4
+    /** Whether what derives from the persona is still owed: Buddy GEN4
      * (plan LZD-0033) passes whether `~/Buddy` is not what the Folder and the
      * persona render now (`buddyFolderInPlace`), so a write that failed is
-     * pending and retried, also after a restart. */
+     * pending and retried, also after a restart. By default nothing. */
     owed?: (() => Promise<boolean>) | undefined;
     journal?: ((entry: PersonaJournalEntry) => void) | undefined;
     /** Tests only: the clock of `confirmed_at` and of the retries. */
@@ -198,7 +183,7 @@ export function createPersonaSave(
   const journal = (entry: PersonaJournalEntry) => input.journal?.(entry);
   const home = input.home ?? "";
   const homeKnown = home !== "" && isAbsolute(home);
-  const owedNow = input.owed ?? (() => promptRefreshOwed(home, input.folder));
+  const owedNow = input.owed ?? (async () => false);
 
   // One apply at a time in this process (F64's own lock orders it against
   // the command): a save joins the one that runs, which reads the persona

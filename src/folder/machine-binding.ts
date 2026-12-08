@@ -281,8 +281,8 @@ export type MachineEntry = HostedEntry &
 /** Which Buddy an entry names (plan LZD-0033): 4 where it records Buddy
  * GEN4's folder (`buddyFolder`, the handover's `entry.buddy.generation: 4`),
  * 3 where it records only Buddy's origin (`buddyOrigin`), and undefined where
- * it names no Buddy. The one rule every reader branches on: the gate, the
- * pairing, onboarding and `lazurio buddy chat`. */
+ * it names no Buddy. The one rule every reader branches on: the gate,
+ * onboarding, the persona's apply and the brain's idle check. */
 export function buddyGeneration(
   entry: MachineEntry | undefined,
 ): 3 | 4 | undefined {

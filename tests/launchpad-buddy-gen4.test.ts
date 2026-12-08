@@ -9,7 +9,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buddyChat } from "../src/buddy/chat";
 import { namesConfirmed } from "../src/buddy/names-confirmed";
 import { writePersona } from "../src/buddy/persona";
 import { buddyPersona } from "../src/buddy/persona-apply";
@@ -31,7 +30,6 @@ import {
   parseBuddyReading,
   saveLine,
 } from "../src/launchpad/buddy-view";
-import { pairsBuddysOwnT3 } from "../src/launchpad/chat";
 import { startDecision } from "../src/launchpad/first-run";
 import { initializeMachineFolder } from "../src/machine/cli";
 import type { ToolRunner } from "../src/tools/status";
@@ -102,9 +100,10 @@ test("Buddy GEN4's facts come from the shared T3 Code's unit, never from a Herme
     shared(true),
   );
   expect(calls.at(-1)?.at(-1)).toBe("t3code.service");
-  // Buddy GEN3's own unit stays his.
-  expect(await buddyT3Active(service, gen3.entry)).toBe(true);
-  expect(calls.at(-1)?.at(-1)).toBe("lazurio-t3-buddy.service");
+  // An entry that names no Buddy GEN4 has no T3 Code of Buddy's to ask.
+  const asked = calls.length;
+  expect(await buddyT3Active(service, gen3.entry)).toBe(false);
+  expect(calls.length).toBe(asked);
 });
 
 test("the page reads Buddy GEN4 as signed in, with no sign-in of his own", () => {
@@ -157,27 +156,10 @@ test("Buddy GEN4's routes answer without Hermes, and Buddy GEN3's sign-in routes
     expect(routes.handles(path)).toBe(false);
 });
 
-test("Buddy GEN4's window pairs as the Chat; only Buddy GEN3's origin pairs his own T3 Code", () => {
-  const fromBuddy = new Headers({
-    "x-forwarded-proto": "https",
-    "x-forwarded-host": "buddy.example.lazurio.io",
-  });
-  const fromChat = new Headers({
-    "x-forwarded-proto": "https",
-    "x-forwarded-host": "t3code.example.lazurio.io",
-  });
-  const own = (entry: typeof gen3.entry, headers: Headers) =>
-    pairsBuddysOwnT3(entry as NonNullable<typeof entry>, headers);
-  expect(own(gen3.entry, fromBuddy)).toBe(true);
-  expect(own(gen3.entry, fromChat)).toBe(false);
-  expect(own(converted().entry, fromBuddy)).toBe(false);
-  expect(own(converted().entry, fromChat)).toBe(false);
-});
-
 const posix = test.skipIf(process.platform === "win32");
 
 posix(
-  "Buddy GEN4's names go to ~/Buddy without Hermes, and `lazurio buddy chat` has nothing to set up",
+  "Buddy GEN4's names go to ~/Buddy without Hermes",
   async () => {
     const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
     try {
@@ -274,9 +256,6 @@ posix(
       expect(
         await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
       ).toContain("Jsi Bertík, Buddy");
-      expect(
-        await buddyChat(environment.tools, { folder, apply: true }),
-      ).toEqual({ kind: "buddy-chat", state: "skipped", reason: "shared-t3" });
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
