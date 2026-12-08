@@ -12,10 +12,12 @@ import { parseMachineContext } from "../src/machine/context";
 import type { Store } from "../src/shell/account";
 import {
   type BuddyBubbleModel,
+  type BuddyHelp,
   type BuddyMeeting,
   buddyLayoutKey,
   buddyMeeting,
   createBuddyBubble,
+  helpDocsHref,
 } from "../src/shell/buddy-bubble";
 import {
   buddyClearanceProperty,
@@ -735,6 +737,7 @@ function memory(): Store & { items: Map<string, string> } {
 function fakeBubble(
   options: Readonly<{
     origin?: string | null;
+    help?: () => BuddyHelp | null;
     session?: Store;
     known?: readonly string[];
     tour?: boolean;
@@ -765,6 +768,7 @@ function fakeBubble(
   const session = options.session ?? memory();
   const bubble = createBuddyBubble({
     ...(options.probe === undefined ? {} : { probe: options.probe }),
+    ...(options.help === undefined ? {} : { help: options.help }),
     origin: () => page.origin,
     facts: () => ({
       shell: page.shell,
@@ -1768,6 +1772,7 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
   });
   expect(last()?.meeting).toEqual({
     step: "sign-in",
+    name: "Buddy",
     hello: "Ahoj, já jsem váš Buddy.",
     // A one-letter word never ends a line ("k ChatGPT").
     line: "Abych vám mohl odpovídat, přihlaste mě k\u00a0ChatGPT.",
@@ -2050,7 +2055,9 @@ test("not reached: the launcher stays, his window names both causes and offers h
   expect(off?.frame).toBeNull();
   expect(off?.meeting).toEqual({
     step: "unreached",
-    hello: expect.any(String),
+    // The stone in the launcher is not Buddy, so it does not greet as him.
+    name: "Buddy",
+    hello: "",
     line: "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
     action: "Otevřít Buddyho",
     href: `${page.origin}/`,
@@ -2239,4 +2246,91 @@ test("closing his window before the return's probe answers keeps it closed, what
 
 test("the card's missing action is hidden by the stylesheet too", () => {
   expect(buddyBubbleCss).toContain(".meet-action[hidden] { display: none; }");
+});
+
+// Root decision 0210, proposed addendum of 2026-12-07: where the page names
+// no Buddy, the corner holds Lazurio's stone as help. Its window is help's,
+// never Buddy's: no hello of his, no word that he did not load, no link to
+// him, no frame and no probe, only Lazurio's documentation in a new tab.
+test("without Buddy the stone is help: its own window, the documentation, nothing of Buddy", () => {
+  const probes: number[] = [];
+  let lang: "cs" | "en" | null = "cs";
+  const { bubble, last, page, log } = fakeBubble({
+    origin: null,
+    help: () => (lang === null ? null : { lang }),
+    probe: (probe) => probes.push(probe),
+  });
+  bubble.update();
+  expect(last()?.origin).toBeNull();
+  expect(last()?.launcher).toEqual({
+    avatar: "",
+    label: "Nápověda Lazuria",
+    expanded: false,
+    away: false,
+    badge: null,
+    sign: null,
+    spot: false,
+  });
+  bubble.toggle();
+  const open = last();
+  expect(open?.layout).toBe("panel");
+  expect(open?.frame).toBeNull();
+  expect(open?.meeting).toEqual({
+    step: "help",
+    name: "Nápověda",
+    hello: "Nápověda k\u00a0Lazuriu",
+    line: "Návody k\u00a0Prostředí, aplikacím a\u00a0vašim datům najdete v\u00a0dokumentaci Lazuria.",
+    action: "Otevřít dokumentaci",
+    href: helpDocsHref("cs"),
+    newTab: true,
+    close: "Zavřít",
+  });
+  expect(log.focus.at(-1)).toBe("frame");
+  // Nothing of Buddy: no probe of his origin, no frame, no Buddy in words.
+  expect(probes).toEqual([]);
+  const words = JSON.stringify(open);
+  expect(words).not.toContain("Buddy");
+  expect(words).not.toContain("tailnet");
+  // Escape and the launcher close it.
+  expect(bubble.escape()).toBe(true);
+  expect(last()?.layout).toBe("closed");
+  bubble.toggle();
+  bubble.toggle();
+  expect(last()?.layout).toBe("closed");
+  // English where the page is English.
+  lang = "en";
+  bubble.changed();
+  bubble.toggle();
+  expect(last()?.meeting?.name).toBe("Help");
+  expect(last()?.meeting?.href).toBe(helpDocsHref("en"));
+  // Where no help is wanted either, nothing is drawn.
+  lang = null;
+  bubble.changed();
+  expect(last()).toBeNull();
+  // Buddy named later: his bubble as before, help gone.
+  lang = "cs";
+  page.origin = buddy;
+  bubble.update();
+  expect(last()?.origin).toBe(buddy);
+  expect(last()?.meeting).toBeNull();
+});
+
+test("help leads to Lazurio's documentation in both languages", () => {
+  expect(helpDocsHref("cs")).toStartWith(
+    "https://documentation.lazurio.ai/cs/",
+  );
+  expect(helpDocsHref("en")).toStartWith(
+    "https://documentation.lazurio.ai/en/",
+  );
+  for (const lang of ["cs", "en"] as const) {
+    const words = shellMessages(lang);
+    for (const text of [
+      words.helpLabel,
+      words.helpName,
+      words.helpTitle,
+      words.helpLine,
+      words.helpDocs,
+    ])
+      expect(text).not.toMatch(/Buddy|Launchpad|Dashboard|Mašin|VM/);
+  }
 });

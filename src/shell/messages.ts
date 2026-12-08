@@ -131,6 +131,15 @@ export type ShellCopy = Readonly<{
   buddyUnreached: string;
   /** The one step from there: his own page, where his gateway signs in. */
   buddyOpen: string;
+  /** The corner's Lazurio stone for a person without Buddy: help, never
+   * Buddy (root decision 0210, proposed addendum of 2026-12-07). Its name for
+   * assistive technology, its window's name, the window's heading, its line
+   * and its one action, Lazurio's documentation in a new tab. */
+  helpLabel: string;
+  helpName: string;
+  helpTitle: string;
+  helpLine: string;
+  helpDocs: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -217,6 +226,12 @@ const en: ShellCopy = {
   buddyUnreached:
     "Buddy did not load here. You may not be signed in to Buddy, or your tailnet may be off.",
   buddyOpen: "Open Buddy",
+  helpLabel: "Lazurio help",
+  helpName: "Help",
+  helpTitle: "Lazurio help",
+  helpLine:
+    "Guides to Environments, applications and your data are in the Lazurio documentation.",
+  helpDocs: "Open the documentation",
 };
 
 const cs: ShellCopy = {
@@ -293,6 +308,12 @@ const cs: ShellCopy = {
   buddyUnreached:
     "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
   buddyOpen: "Otevřít Buddyho",
+  helpLabel: "Nápověda Lazuria",
+  helpName: "Nápověda",
+  helpTitle: "Nápověda k Lazuriu",
+  helpLine:
+    "Návody k Prostředí, aplikacím a vašim datům najdete v dokumentaci Lazuria.",
+  helpDocs: "Otevřít dokumentaci",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

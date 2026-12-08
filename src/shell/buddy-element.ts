@@ -46,6 +46,9 @@ import { icon } from "./icons";
 // Buddy is, the launcher itself rises over that dialog's top layer as a
 // manual popover with a ring around it: inert, as the page behind a modal
 // dialog is, so the dialog keeps the focus and its Escape.
+// Where no Buddy is named (root decision 0210, proposed addendum of
+// 2026-12-07) the same launcher holds Lazurio's stone as help: no picture
+// of his is asked for, and its window is the same short window, help's.
 //
 // The person moves him (F60's addendum of 2026-11-14, buddy-place.ts): a
 // drag puts him anywhere on the window, and this app remembers the place; a
@@ -607,7 +610,7 @@ export function createBuddyBubbleView(
       figure,
       picture,
       badge,
-      meet: { section: meet, close, face, hello, line, action },
+      meet: { section: meet, name, close, face, hello, line, action },
     };
   }
 
@@ -705,7 +708,15 @@ export function createBuddyBubbleView(
       }
       parts ??= build();
       const { dialog, launcher, figure, picture, badge, meet } = parts;
-      if (avatar !== model.launcher.avatar) {
+      if (avatar !== model.launcher.avatar && model.launcher.avatar === "") {
+        // Help: the stone at once, and no picture of Buddy to wait for.
+        avatar = "";
+        told = null;
+        clearTimeout(reachTimer);
+        launcher.dataset.fallback = "";
+        picture.src = logoUrl;
+        meet.face.src = logoUrl;
+      } else if (avatar !== model.launcher.avatar) {
         avatar = model.launcher.avatar;
         delete launcher.dataset.fallback;
         picture.src = avatar;
@@ -738,13 +749,20 @@ export function createBuddyBubbleView(
         else launcher.dataset.sign = sign;
       }
       lift(launcher, model.launcher.spot);
-      dialog.setAttribute("aria-label", buddyWindowName);
+      dialog.setAttribute(
+        "aria-label",
+        model.origin === null && model.meeting !== null
+          ? model.meeting.name
+          : buddyWindowName,
+      );
       // Before the meeting: his hello in place of the frame, which stays
       // hidden where it exists.
       meet.section.hidden = model.meeting === null;
       dialog.dataset.meeting = model.meeting === null ? "" : "shown";
       if (model.meeting !== null) {
+        meet.name.textContent = model.meeting.name;
         meet.hello.textContent = model.meeting.hello;
+        meet.hello.hidden = model.meeting.hello === "";
         meet.line.textContent = model.meeting.line;
         meet.action.textContent = model.meeting.action;
         meet.action.href = model.meeting.href;

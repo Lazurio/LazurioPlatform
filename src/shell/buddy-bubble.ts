@@ -71,6 +71,11 @@ import { buddyMeetHref } from "./view";
 // - The Launchpad, which hosts the meeting's dialog, opens his window at its
 //   end (`open`) and lifts the launcher over its dialog while the dialog
 //   shows where he is (`spotlight`). The frame still never opens it.
+// - Without Buddy (root decision 0210, proposed addendum of 2026-12-07): on
+//   a page of an Environment whose documents name no Buddy, the corner holds
+//   Lazurio's stone as help, never as Buddy (`help`): its window is called
+//   help, says what it is and offers Lazurio's documentation in a new tab.
+//   No frame, no probe and no word of Buddy: the person has none.
 
 /** The size of the window this tab remembers, in `sessionStorage`. */
 export const buddyLayoutKey = "lazurio.buddy.layout";
@@ -133,8 +138,13 @@ export type BuddyMeetingModel = Readonly<{
   /** `unreached`: his picture did not load here, for no session at his
    * origin or no tailnet, which the page cannot tell apart (#1382); his
    * window says both and offers his own page in a new tab, where his
-   * gateway shows him or its sign-in. */
-  step: BuddyMeeting["step"] | "unreached";
+   * gateway shows him or its sign-in. It has no hello: the stone in the
+   * launcher then is not Buddy, so it does not speak as him. `help`: no
+   * Buddy here at all; the stone is Lazurio's help. */
+  step: BuddyMeeting["step"] | "unreached" | "help";
+  /** The window's name in its head: Buddy's, or help's. */
+  name: string;
+  /** The heading; empty for none. */
   hello: string;
   line: string;
   action: string;
@@ -144,9 +154,18 @@ export type BuddyMeetingModel = Readonly<{
   close: string;
 }>;
 
+/** Help in the corner where the page names no Buddy (root decision 0210,
+ * proposed addendum of 2026-12-07): the page's language. */
+export type BuddyHelp = Readonly<{ lang: "cs" | "en" }>;
+
+/** Lazurio's documentation, where help leads. */
+export const helpDocsHref = (lang: "cs" | "en"): string =>
+  `https://documentation.lazurio.ai/${lang}/?utm_source=help&utm_medium=product&utm_campaign=corner`;
+
 /** What the view draws. */
 export type BuddyBubbleModel = Readonly<{
-  origin: string;
+  /** Buddy's origin; null where the corner holds help instead. */
+  origin: string | null;
   /** Buddy's picture, its name for assistive technology, whether the
    * window shows, whether Buddy is out presenting the guide, the launcher
    * waiting empty, the "1" before the meeting (none while the window shows
@@ -179,6 +198,9 @@ export type BuddyBubbleSeams = Readonly<{
   facts: () => Omit<BuddyContextFacts, "guide"> | null;
   /** Buddy's step before the meeting (`buddyMeeting`); null otherwise. */
   meeting: () => BuddyMeeting | null;
+  /** Help in the corner where no Buddy is named (`BuddyHelp`); null, or
+   * absent, for nothing there. Asked only while `origin` is null. */
+  help?: () => BuddyHelp | null;
   /** The sign by Buddy GEN4's avatar as the page follows it; null for
    * Buddy GEN3 and wherever none is followed. */
   signal?: () => ShellBuddySignal | null;
@@ -246,6 +268,8 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   // the view: null while it is not known, false where it failed or took too
   // long (root decision 0210, addendum of 2026-11-25). Never the frame's.
   let reachable: boolean | null = null;
+  // Help in the corner while no Buddy is named; null otherwise.
+  let help: BuddyHelp | null = null;
   // The probe an open waits for (0: none). Every open asks afresh (review
   // of #1253), so a tailnet turned on or lost is noticed there; only the
   // answer to that very probe opens the window, never an earlier probe's,
@@ -285,8 +309,38 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     } catch {}
   };
 
+  /** The corner as help: the stone, its window with Lazurio's
+   * documentation, nothing of Buddy. */
+  function helpModel(at: BuddyHelp): BuddyBubbleModel {
+    const words = shellMessages(at.lang);
+    return Object.freeze({
+      origin: null,
+      launcher: Object.freeze({
+        avatar: "",
+        label: words.helpLabel,
+        expanded: layout !== "closed",
+        away,
+        badge: null,
+        sign: null,
+        spot: false,
+      }),
+      frame: null,
+      meeting: Object.freeze({
+        step: "help" as const,
+        name: words.helpName,
+        hello: keepTogether(words.helpTitle),
+        line: keepTogether(words.helpLine),
+        action: words.helpDocs,
+        href: helpDocsHref(at.lang),
+        newTab: true,
+        close: words.buddyClose,
+      }),
+      layout,
+    });
+  }
+
   function model(): BuddyBubbleModel | null {
-    if (origin === null) return null;
+    if (origin === null) return help === null ? null : helpModel(help);
     const copy = meeting === null ? null : shellMessages(meeting.lang);
     const shown = layout === "closed" && !away;
     const signal = meeting === null ? (seams.signal?.() ?? null) : null;
@@ -318,7 +372,8 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
             const words = shellMessages(pageLang());
             return Object.freeze({
               step: "unreached" as const,
-              hello: keepTogether(words.buddyHello),
+              name: buddyName,
+              hello: "",
               line: keepTogether(words.buddyUnreached),
               action: words.buddyOpen,
               href: buddyFrameSource(origin) ?? "",
@@ -330,6 +385,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
           ? null
           : Object.freeze({
               step: meeting.step,
+              name: buddyName,
               hello: keepTogether(copy.buddyHello),
               line: keepTogether(
                 meeting.step === "sign-in"
@@ -353,6 +409,10 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     const was = meeting;
     meeting = origin === null ? null : seams.meeting();
     if ((was === null) !== (meeting === null) && layout !== "closed")
+      layout = "closed";
+    const helped = help;
+    help = origin === null ? (seams.help?.() ?? null) : null;
+    if ((helped === null) !== (help === null) && layout !== "closed")
       layout = "closed";
   }
 
@@ -501,7 +561,15 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     /** The launcher's click: opens the window in the remembered size, the
      * frame made the first time, or closes it. */
     toggle(): void {
-      if (origin === null) return;
+      if (origin === null) {
+        // Help: its window opens and closes, nothing else.
+        if (help === null) return;
+        show(
+          layout === "closed" ? "panel" : "closed",
+          layout === "closed" ? "frame" : "launcher",
+        );
+        return;
+      }
       // The person decides now: an explanation the frame asked for still
       // answers it, but the window no longer returns by itself.
       if (asked !== null)
