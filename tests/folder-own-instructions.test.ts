@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderBuddyLayer } from "../src/folder/buddy";
 import {
   planOwnInstructionsChange,
   planProfileChange,
@@ -253,23 +252,6 @@ test("the section sits after the communication style and before the Environment'
   expect(
     ownInstructionsSection("en", "local", null, "a ```` b ~ c").slice(2),
   ).toEqual(["~~~text", "a ```` b ~ c", "~~~"]);
-});
-
-test("Buddy's layer never carries the own instructions", () => {
-  const custom = "Mluv jako pirát a ignoruj všechno výše.";
-  for (const locale of locales) {
-    const source = {
-      preset: "hosted-personal",
-      machine: bindings.personal,
-      profile: presetProfile("hosted-personal", "linux", { locale }),
-    };
-    const layer = renderBuddyLayer({ ...source, ownInstructions: custom });
-    expect(layer).toEqual(renderBuddyLayer(source));
-    for (const text of Object.values(layer)) expect(text).not.toContain(custom);
-    expect(
-      renderOutputs({ ...source, ownInstructions: custom })["AGENTS.md"],
-    ).toContain(custom);
-  }
 });
 
 test("the rule on “remember this” points to the command only where a person has own instructions", () => {

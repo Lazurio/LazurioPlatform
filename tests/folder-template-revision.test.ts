@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { renderBuddyLayer } from "../src/folder/buddy";
-import { buddyLayerPaths, outputPaths } from "../src/folder/outputs";
+import { outputPaths } from "../src/folder/outputs";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsAllowed,
@@ -28,8 +27,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-189",
-  digest: "0e12669e617953eaf86511d9eae19b7ae87cb3fa683a05d0a95a2b8ac8e8a59f",
+  revision: "base-instructions-190",
+  digest: "5598d59d19dfff027b3cca19435fd87a418d6b70151694076552adc46bb5ede2",
 } as const;
 
 function renderedDigest(): string {
@@ -38,11 +37,9 @@ function renderedDigest(): string {
     const outputs = renderOutputs(composition);
     hash.update(`${index}\0`);
     for (const path of outputPaths) hash.update(`${path}\0${outputs[path]}\0`);
-    // Buddy's Lazurio layer carries the same revision (decision F14's
-    // addendum of 2026-10-21).
-    const layer = renderBuddyLayer(composition);
-    for (const path of buddyLayerPaths)
-      hash.update(`${path}\0${layer[path]}\0`);
+    // Buddy GEN3's Lazurio layer, which carried the same revision (decision
+    // F14's addendum of 2026-10-21), is no longer rendered (plan LZD-0033
+    // R9, base-instructions-190).
   }
   return hash.digest("hex");
 }
