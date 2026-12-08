@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
-import { tourAnchor, tourArea, tourDrawn } from "../src/launchpad/first-run";
+import { tourAnchor, tourArea, tourDraw } from "../src/launchpad/first-run";
 import { type TourBox, tourPlacement } from "../src/shell/guide-placement";
 
 // Lazurio/LazurioPlatform#1519: with the right panel (the Environment
 // browser) open, the first-run tour ("Dokončit nastavení (0 ze 3)", "Nejdřív
 // připojte AI") disappeared and came back only once the person closed the
 // panel; a new person had no way to know that. The tour now stands in the
-// room the panel leaves, its dimming ends at the panel's edge, and it waits
-// only while the panel covers what it points at. The boxes are the page's
+// room the panel leaves and its dimming ends at the panel's edge; where the
+// panel covers what it points at (the sheet below 1100 px, the panel across
+// all of the room), its bubble stays over the panel, says the guide goes on
+// under it and offers the way back (Pablo's review of #1521; the drawn page
+// is tour-panel-dom.test.ts). The boxes are the page's
 // own, read in Chrome from a preview of the hosted Launchpad at a laptop's
 // widths, with the panel open at its default width.
 
@@ -45,12 +48,16 @@ function tour(
 ) {
   const area = tourArea(window, edge);
   const anchor = element === null ? null : tourAnchor(element, area, 0);
-  const drawn = tourDrawn(element !== null, anchor, edge !== null);
+  const mode = tourDraw(element !== null, anchor, edge !== null);
   return {
     area,
     anchor,
-    drawn,
-    at: drawn ? tourPlacement({ anchor, height, viewport: area }) : null,
+    mode,
+    drawn: mode === "ring",
+    at:
+      mode === "ring"
+        ? tourPlacement({ anchor, height, viewport: area })
+        : null,
   };
 }
 
@@ -84,12 +91,12 @@ test("the gear's bubble stands where it stood without the panel", () => {
   }
 });
 
-test("an element the open panel covers waits; closed, the tour is as before", () => {
+test("an element the open panel covers keeps the bubble over the panel; closed, the tour is as before", () => {
   const window = { width: 1366, height: 768 };
   // The panel across all of the room: Začínáme is under it.
   const wide = tour(window, 328, box(353, 157, 814, 334), heights[0]);
   expect(wide.anchor).toBeNull();
-  expect(wide.drawn).toBe(false);
+  expect(wide.mode).toBe("behind-panel");
   // The gear in the column stays in sight left of it, and the tour there.
   expect(tour(window, 328, box(269, 52, 317, 100), heights[0]).drawn).toBe(
     true,
@@ -102,13 +109,14 @@ test("an element the open panel covers waits; closed, the tour is as before", ()
     82,
   );
   expect(sheet.area.width).toBe(0);
-  expect(sheet.drawn).toBe(false);
+  expect(sheet.mode).toBe("behind-panel");
   // Without the panel an element off screen keeps the bubble in the corner,
   // and one not on the page waits, as before.
   const off = tour(window, null, box(-300, 52, -250, 100), heights[0]);
   expect(off.drawn).toBe(true);
   expect(off.at?.side).toBeNull();
-  expect(tour(window, null, null, heights[0]).drawn).toBe(false);
+  expect(tour(window, null, null, heights[0]).mode).toBeNull();
+  expect(tour(window, 0, null, heights[0]).mode).toBeNull();
 });
 
 test("the area is the window's without the panel, and never wider with it", () => {

@@ -1462,16 +1462,22 @@ export function tourAnchor(
   return { left: box.left, top, right: box.right, bottom: box.bottom };
 }
 
-/** Whether the tour draws its stop now. Its element must be on the page; an
- * element off screen otherwise keeps the bubble in the corner (a narrow
- * window's column). While the right panel is open the tour draws only at an
- * element beside the panel: one the panel covers (the sheet of a narrow
- * window, the panel across all of the room) waits, and the bubble never
- * stands over what the person does in the panel. */
-export function tourDrawn(
+/** How the tour draws its stop now: at its element (`ring`; an element off
+ * screen keeps the bubble in the corner, as in a narrow window's column),
+ * or nothing while its element is not on the page. While the right panel is
+ * open it rings only an element beside the panel. One the panel covers (the
+ * sheet of a narrow window, the panel across all of the room) is
+ * `behind-panel`: the bubble stays in sight over the panel and says the
+ * guide goes on on the page under it, with a way back there, so the person
+ * never has to guess that the panel hides it (#1519, Pablo's review of
+ * #1521). */
+export type TourDraw = "ring" | "behind-panel";
+
+export function tourDraw(
   found: boolean,
   anchor: TourBox | null,
   panelOpen: boolean,
-): boolean {
-  return found && (!panelOpen || anchor !== null);
+): TourDraw | null {
+  if (!found) return null;
+  return !panelOpen || anchor !== null ? "ring" : "behind-panel";
 }

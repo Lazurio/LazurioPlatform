@@ -1064,6 +1064,9 @@ export function createBrowserPanel(
      * narrow window's sheet it is the window's left edge. */
     edge: (): number | null =>
       open ? panel.getBoundingClientRect().left : null,
+    /** Closes the panel as its × does, the focus back to the page's
+     * toggle: the tour's "Zpět na stránku" (#1519). */
+    close: () => hide(true),
     showView,
   };
 }

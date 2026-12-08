@@ -872,9 +872,11 @@ const tour = createTour({
   columnHead: () => columnHead,
   // Recovery mode has no tour. The Environment browser in the right panel
   // no longer puts it away (#1519): the tour stands left of the panel's
-  // edge, and waits only while the panel covers what it points at.
+  // edge, and where the panel covers what it points at, its bubble stays
+  // over the panel with "Zpět na stránku", which closes the panel.
   off: () => recoveryMode !== null,
   panelEdge: () => browser.edge(),
+  closePanel: () => browser.close(),
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,
