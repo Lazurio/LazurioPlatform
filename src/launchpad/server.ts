@@ -161,8 +161,12 @@ import {
   runEnvironmentRoutes,
   syncEnvironmentRoutes,
 } from "../ssh-access/routes";
-import { runT3Links, t3LinksEveryMs } from "../t3-links/links";
-import { syncLiveT3Links } from "../t3-links/live";
+import {
+  runT3Links,
+  t3LinkLeaseEveryMs,
+  t3LinksEveryMs,
+} from "../t3-links/links";
+import { syncLiveT3Links, tickLiveT3LinkLeases } from "../t3-links/live";
 import { shellThemeOf } from "../theme/palettes";
 import {
   fileThemeStore,
@@ -876,6 +880,16 @@ export async function startLaunchpad(
      * `src/t3-links/`): exactly where it sets Executor up. Absent: it never
      * does. */
     t3LinksAtStart?: (() => Promise<boolean>) | undefined;
+    /** Tests only: override the T3 links sync and 15-second lease enforcement
+     * ticks and intervals (`src/t3-links/`). */
+    t3LinksOptions?:
+      | Readonly<{
+          sync?: (() => Promise<unknown>) | undefined;
+          syncEveryMs?: number | undefined;
+          leaseTick?: (() => Promise<unknown>) | undefined;
+          leaseEveryMs?: number | undefined;
+        }>
+      | undefined;
     /** How this Launchpad starts following the sign by Buddy GEN4's avatar
      * (plan LZD-0033, `src/buddy/signal.ts`): only where the entry names
      * Buddy GEN4. Absent: it never follows it. */
@@ -4245,26 +4259,56 @@ export async function startLaunchpad(
       },
     );
   }
-  // The links between T3 Code servers (root decision 0157, amended
-  // 2026-11-17): once the Launchpad listens and then every five minutes, one
-  // look at a time, never awaited and never a reason for the start to fail.
-  // Each look reads the live handover again, so an edge the Organization
-  // records or removes takes effect within five minutes (`src/t3-links/`).
+  // The links between T3 Code servers (root decisions 0157 and 0252):
+  // once the Launchpad listens, a five-minute full look keeps links paired
+  // and synced, while an independent 15-second tick enforces bounded target
+  // PeerLink leases (`<= 210 s`) and drives fast transient-outage recovery on
+  // sources (`30 s -> 60 s -> 120 s`). Both run one tick at a time, never
+  // awaited at start, and stop cleanly on `close()`.
   const t3LinksAtStart = installed?.t3LinksAtStart;
+  const t3LinksOptions = installed?.t3LinksOptions;
   let stopT3Links: (() => void) | undefined;
-  if (t3LinksAtStart !== undefined)
+  let stopT3LinkLeases: (() => void) | undefined;
+  if (t3LinksAtStart !== undefined) {
     stopT3Links = runT3Links(
       async () => {
         if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.sync !== undefined) {
+          await t3LinksOptions.sync();
+          return;
+        }
         await syncLiveT3Links(homedir(), process.getuid?.());
       },
       {
-        everyMs: t3LinksEveryMs,
+        everyMs: t3LinksOptions?.syncEveryMs ?? t3LinksEveryMs,
         setInterval: (tick, ms) => setInterval(tick, ms),
         clearInterval: (handle) =>
           clearInterval(handle as ReturnType<typeof setInterval>),
       },
     );
+    stopT3LinkLeases = runT3Links(
+      async () => {
+        if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.leaseTick !== undefined) {
+          await t3LinksOptions.leaseTick();
+          return;
+        }
+        await tickLiveT3LinkLeases(
+          homedir(),
+          process.getuid?.(),
+          undefined,
+          undefined,
+          { backgroundSourceRecovery: true },
+        );
+      },
+      {
+        everyMs: t3LinksOptions?.leaseEveryMs ?? t3LinkLeaseEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
+  }
   let stopNativeChatEnforcer: (() => void) | undefined;
   if (nativeChatEnabled)
     stopNativeChatEnforcer = runNativeChatLeaseEnforcer(
@@ -4312,6 +4356,7 @@ export async function startLaunchpad(
       clearInterval(audienceTimer);
       stopRoutes?.();
       stopT3Links?.();
+      stopT3LinkLeases?.();
       stopNativeChatEnforcer?.();
       catalog.close();
       buddyPersona.close();

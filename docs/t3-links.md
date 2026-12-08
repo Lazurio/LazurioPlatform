@@ -31,9 +31,136 @@ confirms it; the gateway passes the eight link paths
 only from the declared source's tailnet address. Lazurio never creates or
 removes an edge. Inside one, it pairs, renews and ends the link itself.
 
-Each end acts only on its own handover. The Launchpad looks every five
-minutes, where it sets Executor up; `lazurio machine t3-links` looks once.
-Both take the same lock.
+Each end acts only on its own handover and, where `access_service` is
+declared in the handover, on live answers from its home Conglomerate Host
+access service. The Launchpad runs a full look every five minutes where it sets
+Executor up, plus an independent 15-second tick for bounded target lease
+enforcement and prompt source recovery; `lazurio machine t3-links` runs one
+full look. Target-side operations and brief atomic state commits share
+`t3-links.lock`, while full outbound source syncs serialize on a separate
+`t3-links-source.lock` so slow outbound SSH calls never block 15-second target
+lease enforcement.
+
+## Live leases and five-minute revocation (decision 0252)
+
+When an Environment's handover declares `access_service`, live access-service
+leases replace static handover peer lists for PeerLink admission and
+enforcement:
+
+- **Sole inbound authority on targets (zero handover fallback).** On a Work or
+  Team Environment with `access_service`, `GET /v1/t3-link-sources`
+  (`machines.t3-link-sources.v1`) is the only inbound authorization source.
+  Static `relationships.peers` entries are never used as a fail-open fallback.
+  The target validates the entire response strictly (unique `source_node_name`
+  and `source_node_id`, `/32` IPv4 CIDRs, RFC 3339 UTC instants, and
+  direction consistency: `work` admits only `personal` sources, `team` admits
+  only `work` sources) and cross-checks `target.kind` against its own local
+  assignment. Any pre-existing non-lease-managed inbound entry left from before
+  `access_service` was enabled fails closed and is revoked.
+- **210-second local lease ceiling, lock isolation, and 300-second revocation
+  budget.** Every accepted `valid_until` is locally clamped to at most
+  `now + 210 s` (`t3LinkLeaseMaxTtlMs`), so a skewed authority clock can never
+  push local enforcement past the lease window. Full outbound source syncs hold
+  `t3-links-source.lock` and run `GET /v1/targets`, outbound RPC, and SSH
+  pairing outside `t3-links.lock`, acquiring `t3-links.lock` only for brief
+  atomic read-merge-write commits that preserve the freshest on-disk `inbound`
+  map. Target lease enforcement, pre-pair, and settle run under `t3-links.lock`
+  with a `2 s` authority HTTP timeout (`t3LinkAuthorityTimeoutMs`), a `5 s`
+  local `t3` CLI revocation timeout (`t3LinkRevokeCliTimeoutMs`), shared
+  pairing/session snapshots, and concurrent revocations across both multiple
+  sources and multiple sessions. Combined with the 15-second enforcement tick
+  (`<= 15 s` tick + `<= 12 s` bounded enforcement `<= 30 s`), T3 Code's stream
+  re-check (`<= 30 s`), and `30 s` of headroom, worst-case revocation across
+  both `Personal -> Work` and `Work -> Team` stays within decision 0252's
+  `<= 300 s` bound (`210 + 30 + 30 + 30 <= 300 s`) even during slow outbound
+  SSH syncs or simultaneous multi-source revocations.
+- **Enforced at all three lifecycle points under `t3-links.lock`:**
+  1. **Pre-pair (`t3-link-pair`):** calls a fresh `GET /v1/t3-link-sources`
+     (`2 s` timeout) before issuing any code. `503` / unreachable refuses with
+     `authority-unavailable`; `403`, malformed data, target-kind mismatch, or
+     an absent/expired source refuses with `source-not-authorized` and
+     initiates fail-closed concurrent revocation of any recorded
+     sessions/pairings for that source. If an existing inbound entry has
+     expired locally, has `revoking: true`, or has a different `sourceNodeId`,
+     `sourceEnvironment`, `assignmentGeneration`, or
+     `targetAssignmentGeneration`, its old pairing and sessions must be revoked
+     first before any new code is issued. Immediately after `t3 auth pairing
+     create` succeeds and `pairingId` is persisted to `t3-links.json`,
+     `issueLinkPairing` re-checks both the committed local `validUntil`
+     deadline and live `GET /v1/t3-link-sources` BEFORE returning the
+     credential to the caller: if the lease expired, was withdrawn, returned
+     `403`/`503`, or changed generation while pairing creation was in flight
+     (including across an out-of-band enforcement pass), the newly created code
+     is revoked immediately in T3 Code and never returned.
+  2. **Settle (`t3-link-settle`):** checks the committed local `validUntil`
+     deadline before settling (persisting `revoking: true` even if local
+     settlement fails on an already-expired entry), settles the spent pairing
+     into `inbound[source].sessions`, and checks the committed local deadline
+     both BEFORE and AFTER querying `GET /v1/t3-link-sources` (`2 s` timeout).
+     An expired lease is never revived by a fresh `200 OK` authority answer; if
+     the lease expired, was withdrawn, returned `403`, or changed generation
+     during the pairing window, the newly settled session is revoked
+     immediately fail-closed.
+  3. **Independent 15-second enforcement (`enforceT3LinkLeases` /
+     `enforceT3LinkLeasesBounded` / `t3LinkLeaseEveryMs`):** runs immediately at
+     Launchpad startup and every 15 seconds. It holds `t3-links-enforce.lock` so
+     overlapping target `t3-link-pair` and `t3-link-settle` requests yield
+     immediately as `busy` instead of starving expiry enforcement, waits at most
+     `2 s` (`t3LinkEnforceLockTimeoutMs`) for `t3-links.lock` (never stalling
+     the 15-second timer or blocked by slow outbound source syncs holding
+     `t3-links-source.lock`), and if an already-in-flight target pairing or
+     settlement call still holds `t3-links.lock` past `2 s`, immediately runs
+     lock-free out-of-band revocation (`enforceT3LinkLeasesOutOfBand`) against
+     the atomic `t3-links.json` snapshot to kill every expired, `revoking`,
+     withdrawn, or generation-changed entry's pairings, recorded sessions, and
+     (after an atomic post-listing recheck of `t3-links.json` confirming no
+     other source holds a pairing) any sessions created by a spent unsettled
+     pairing in T3 Code (`<= 2 s` HTTP + `<= 5 s` concurrent CLI) without
+     touching unrelated sources or writing `t3-links.json` until the lock is
+     acquired. When `inbound` is empty and
+     state is undamaged, it returns immediately with zero `t3` or access-service
+     calls. Otherwise it checks every governed entry's committed local deadline
+     BEFORE calling `GET /v1/t3-link-sources`: any already-expired, unmanaged,
+     skewed, or `revoking: true` entry transitions to `revoking: true` and
+     closes immediately first, so offline-wake or expired sessions are never
+     revived by a fresh `200 OK` answer and must perform a fresh pairing. Only
+     locally valid surviving entries query `GET /v1/t3-link-sources` (`2 s`
+     timeout), re-checking committed local deadlines again after HTTP returns,
+     refreshing still-matching live leases (clamped `<= now + 210 s`),
+     revoking withdrawn / `403` / kind-mismatched / generation-changed entries
+     concurrently (`5 s` CLI timeout), and never extending `validUntil` during
+     `503` / unreachable / malformed outages.
+- **Durable revocation and Team colleague isolation.** Before invoking `t3`,
+  Launchpad persists `revoking: true` to `t3-links.json`. A `revoking: true`
+  entry is never un-revoked silently even if the source later reappears; its
+  old pairing and sessions must finish revoking and the entry is removed first
+  so a fresh pairing starts clean. If `t3 auth pairing revoke` or `t3 auth
+  session revoke` fails, remaining pairings/sessions stay persisted with
+  `revoking: true` and are retried on every 15-second tick (and across
+  Launchpad restarts) until closed. On a Team Environment, revoking one
+  colleague's Work source revokes only that source's pairing and sessions,
+  leaving other colleagues' PeerLinks and unrelated manual MCP sessions intact.
+- **Live source discovery, 60-second loopback link health probe, and fast
+  transient-outage auto-recovery.** On Personal and Work sources with
+  `access_service`, `syncT3Links` queries `GET /v1/targets` to discover live
+  `Personal -> Work` targets (including dynamically assigned Environments
+  absent from static handover `peers`) and same-Organization `Work -> Team`
+  targets (`403` fails closed and unlinks Lazurio's recorded links; `503` /
+  unreachable / malformed preserves recorded links while targets enforce their
+  `<= 210 s` leases independently). Transient pairing and outage causes
+  (`target-unreachable`, `authority-unavailable`, `pairing-busy`, and failed
+  `GET /v1/targets` discovery) use short bounded exponential backoff
+  (`30 s -> 60 s -> 120 s`, capped at 2 minutes) driven by the 15-second tick.
+  In addition, when a source has recorded links that are neither `pending` nor
+  inside an unelapsed retry backoff, the 15-second tick performs a lightweight
+  loopback `peerLinks.list` probe every 60 seconds (`t3LinkSourceHealthEveryMs`,
+  with zero SSH calls, zero `t3-links.lock` acquisitions, and zero RPC calls
+  when `links` is empty) so links revoked silently on a target—even while the
+  source's own `GET /v1/targets` stayed `200 OK` healthy—are detected and
+  re-paired within roughly one to two minutes of recovery without waiting for
+  the five-minute full sync or manual intervention. Hard refusals
+  (`pairing-refused`, `link-refused`, `node-unknown`) keep the 15-minute
+  `retryAfterMs` wait.
 
 | | Personal Environment (source) | Work Environment (target) |
 |---|---|---|
@@ -161,8 +288,11 @@ linked Environments listed by `t3_environment_links` with their
 ## Known limits
 
 - The source names itself to the target by its handover's
-  `network.headscale_hostname`; the target accepts it only when its own
-  handover names that node as an inbound personal peer.
+  `network.headscale_hostname`; when `access_service` is declared, the target
+  accepts that node only when live `GET /v1/t3-link-sources` lists it with an
+  unexpired lease and matching direction (`personal` into `work`, `work` into
+  `team`); without `access_service`, the target accepts it only when its own
+  handover names that node as an inbound peer of the permitted direction.
 - An accepted limit, in the safe direction: every new session of a linked
   T3 Code that appears on the target while Lazurio's code for a source is out
   (until the code is spent, at most five minutes) is counted as that pairing's
