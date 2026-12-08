@@ -5693,3 +5693,239 @@ test("out-of-band bounded enforcement revokes spent unsettled pairings under sus
   releaseHold3();
   await hold3;
 });
+
+test("in-flight pairing creation cannot escape out-of-band enforcement when lease expires, is withdrawn, changes generation, or authority goes unavailable", async () => {
+  const lw = await leaseWorld({ targetKind: "team" });
+  const aliceNode = "lazurio-work-alice";
+  const bobNode = "lazurio-work-bob";
+  let aliceAuthorized = true;
+  let aliceGen = 1;
+  let aliceTtlMs = 60_000;
+  let authorityOutage = false;
+
+  lw.state.t3LinkSourcesResponse = async () => {
+    if (authorityOutage) return new Response("", { status: 503 });
+    return new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { kind: "team", assignmentGeneration: null },
+          [
+            ...(aliceAuthorized
+              ? [
+                  {
+                    sourceNodeId: "node-w-alice",
+                    sourceNodeName: aliceNode,
+                    sourceEnvironment: "org:example/machine:work-alice",
+                    sourceKind: "work" as const,
+                    assignmentGeneration: aliceGen,
+                    validUntil: utcSec(lw.state.now + aliceTtlMs),
+                  },
+                ]
+              : []),
+            {
+              sourceNodeId: "node-w-bob",
+              sourceNodeName: bobNode,
+              sourceEnvironment: "org:example/machine:work-bob",
+              sourceKind: "work" as const,
+              assignmentGeneration: 1,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+  };
+
+  // Seed Bob with an active session and unexpired lease that must remain untouched.
+  lw.state.targetSessions.push({
+    sessionId: "sess-bob",
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}Bob` },
+  });
+  const seedBobState = async () => {
+    await writeT3LinksState(lw.targetHome, {
+      ...emptyT3LinksState,
+      enabledByLazurio: true,
+      inbound: {
+        [bobNode]: {
+          sessions: ["sess-bob"],
+          pairing: null,
+          validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+          sourceNodeId: "node-w-bob",
+          sourceEnvironment: "org:example/machine:work-bob",
+          assignmentGeneration: 1,
+          targetAssignmentGeneration: null,
+          leaseManaged: true,
+        },
+      },
+    });
+  };
+
+  // Helper that pauses `t3 auth pairing create` inside a real `t3-links.lock`
+  // target operation right after `pairingId: null` is persisted on disk.
+  const startHeldPairingCreate = () => {
+    let enteredCreate!: () => void;
+    const inCreate = new Promise<void>((resolve) => {
+      enteredCreate = resolve;
+    });
+    let releaseCreate!: () => void;
+    const createGate = new Promise<void>((resolve) => {
+      releaseCreate = resolve;
+    });
+    const baseSeams = lw.targetSeams();
+    const heldSeams: T3LinkSeams = {
+      ...baseSeams,
+      run: async (command, timeout, env, opts) => {
+        if (command.includes("pairing") && command.includes("create")) {
+          enteredCreate();
+          await createGate;
+        }
+        return baseSeams.run(command, timeout, env, opts);
+      },
+    };
+    const issuing = withT3LinksTargetOperationLock(lw.targetHome, () =>
+      issueLinkPairing(heldSeams, lw.state.targetBinding, aliceNode),
+    );
+    return { inCreate, releaseCreate, issuing };
+  };
+
+  // 1. Expired lease while `auth pairing create` is in flight + bounded
+  //    out-of-band enforcement runs under the held lock: releasing create MUST
+  //    revoke the newly created code and refuse (even though authority answers
+  //    200 OK at the newer clock), leaving zero usable codes and Bob intact.
+  await seedBobState();
+  const expRun = startHeldPairingCreate();
+  await expRun.inCreate;
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]?.pairing).toEqual(
+    expect.objectContaining({ pairingId: null }),
+  );
+
+  // Advance past Alice's committed 60 s local deadline while Bob remains valid.
+  lw.state.now += 61_000;
+  const oobExpired = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+  );
+  expect(oobExpired.result).toBe("enforced-lock-busy");
+
+  // Release `auth pairing create` after enforcement finished its fallback!
+  expRun.releaseCreate();
+  const expResult = await expRun.issuing;
+  expect(expResult).toEqual({
+    kind: "refused",
+    reason: "source-not-authorized",
+  });
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+  aliceTtlMs = t3LinkLeaseMaxTtlMs;
+
+  // 2. Withdrawn (NOT yet expired) lease while `auth pairing create` is in
+  //    flight + bounded out-of-band enforcement runs under the held lock:
+  //    releasing create rechecks authority, revokes the newly created code,
+  //    refuses `source-not-authorized`, and keeps Bob untouched.
+  await seedBobState();
+  aliceAuthorized = true;
+  const wdRun = startHeldPairingCreate();
+  await wdRun.inCreate;
+
+  lw.state.now += 5_000; // still well inside Alice's 210s committed deadline
+  aliceAuthorized = false;
+  const oobWithdrawn = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+  );
+  expect(oobWithdrawn.result).toBe("enforced-lock-busy");
+
+  wdRun.releaseCreate();
+  const wdResult = await wdRun.issuing;
+  expect(wdResult).toEqual({
+    kind: "refused",
+    reason: "source-not-authorized",
+  });
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+
+  // 3. Generation change while `auth pairing create` is in flight: revokes the
+  //    created code immediately and refuses `source-not-authorized`.
+  await seedBobState();
+  aliceAuthorized = true;
+  aliceGen = 1;
+  const genRun = startHeldPairingCreate();
+  await genRun.inCreate;
+
+  aliceGen = 2;
+  genRun.releaseCreate();
+  const genResult = await genRun.issuing;
+  expect(genResult).toEqual({
+    kind: "refused",
+    reason: "source-not-authorized",
+  });
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+
+  // 4. Authority `503` while `auth pairing create` is in flight: revokes the
+  //    created code immediately and refuses `authority-unavailable` (fail-closed
+  //    for new issuance) while keeping Bob intact.
+  await seedBobState();
+  const outageRun = startHeldPairingCreate();
+  await outageRun.inCreate;
+
+  authorityOutage = true;
+  outageRun.releaseCreate();
+  const outageResult = await outageRun.issuing;
+  expect(outageResult).toEqual({
+    kind: "refused",
+    reason: "authority-unavailable",
+  });
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+  authorityOutage = false;
+
+  // 5. CLI revoke failure while aborting an expired in-flight pairing: the
+  //    credential is STILL withheld (`source-not-authorized`), `pairingId` +
+  //    `revoking: true` stay durably persisted on disk, and the next tick
+  //    revokes the pairing once CLI recovers.
+  await seedBobState();
+  const failRevokeRun = startHeldPairingCreate();
+  await failRevokeRun.inCreate;
+
+  aliceAuthorized = false;
+  lw.state.revokePairingFails = true;
+  failRevokeRun.releaseCreate();
+  const failRevokeResult = await failRevokeRun.issuing;
+  expect(failRevokeResult).toEqual({
+    kind: "refused",
+    reason: "source-not-authorized",
+  });
+  expect(lw.state.targetPairings.size).toBe(1);
+  const persistedFailed = (await stateOf(lw.targetHome)).inbound[aliceNode];
+  expect(persistedFailed?.revoking).toBe(true);
+  expect(persistedFailed?.pairing?.pairingId).toBeTruthy();
+
+  lw.state.revokePairingFails = false;
+  const recoveryTick = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+  );
+  expect(recoveryTick.result).toBe("enforced");
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+});

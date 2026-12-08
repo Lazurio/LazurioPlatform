@@ -84,7 +84,14 @@ enforcement:
      expired locally, has `revoking: true`, or has a different `sourceNodeId`,
      `sourceEnvironment`, `assignmentGeneration`, or
      `targetAssignmentGeneration`, its old pairing and sessions must be revoked
-     first before any new code is issued.
+     first before any new code is issued. Immediately after `t3 auth pairing
+     create` succeeds and `pairingId` is persisted to `t3-links.json`,
+     `issueLinkPairing` re-checks both the committed local `validUntil`
+     deadline and live `GET /v1/t3-link-sources` BEFORE returning the
+     credential to the caller: if the lease expired, was withdrawn, returned
+     `403`/`503`, or changed generation while pairing creation was in flight
+     (including across an out-of-band enforcement pass), the newly created code
+     is revoked immediately in T3 Code and never returned.
   2. **Settle (`t3-link-settle`):** checks the committed local `validUntil`
      deadline before settling (persisting `revoking: true` even if local
      settlement fails on an already-expired entry), settles the spent pairing

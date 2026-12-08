@@ -2677,28 +2677,46 @@ export async function enforceT3LinkLeasesOutOfBand(
     let failedPairings = 0;
     const unindexedRevokeWork = async (): Promise<void> => {
       if (!hasUnindexedPairing) return;
-      const soleUnindexedHolder =
-        pairingEntries.length === 1 &&
-        inboundEntries.every(
-          ([otherName, otherEntry]) =>
-            otherName === pairingEntries[0]?.[0] || otherEntry.pairing === null,
-        );
-      if (!soleUnindexedHolder) return;
       const active = await localPairings(seams, t3LinkRevokeCliTimeoutMs);
       if (active === undefined) {
         failedPairings += 1;
         return;
       }
+      const recheck = await readT3LinksState(seams.home, seams.uid);
+      if (recheck.kind !== "recorded") {
+        failedPairings += 1;
+        return;
+      }
+      const toRevoke = new Set<string>();
+      const recheckEntries = Object.entries(recheck.state.inbound);
+      for (const [name, originalEntry] of pairingEntries) {
+        if (originalEntry.pairing?.pairingId !== null) continue;
+        const latest = recheck.state.inbound[name];
+        if (latest === undefined || latest.pairing === null) continue;
+        if (latest.pairing.pairingId !== null) {
+          if (active.some((code) => code.id === latest.pairing?.pairingId)) {
+            toRevoke.add(latest.pairing.pairingId);
+          }
+          continue;
+        }
+        const soleUnindexedHolder = recheckEntries.every(
+          ([otherName, otherEntry]) =>
+            otherName === name || otherEntry.pairing === null,
+        );
+        if (!soleUnindexedHolder) continue;
+        for (const code of active) {
+          if (code.label === lazurioCodeLabel) toRevoke.add(code.id);
+        }
+      }
+      if (toRevoke.size === 0) return;
       const results = await Promise.all(
-        active
-          .filter((code) => code.label === lazurioCodeLabel)
-          .map((code) =>
-            local(
-              seams,
-              ["auth", "pairing", "revoke", "--base-dir", base(seams), code.id],
-              t3LinkRevokeCliTimeoutMs,
-            ),
+        [...toRevoke].map((id) =>
+          local(
+            seams,
+            ["auth", "pairing", "revoke", "--base-dir", base(seams), id],
+            t3LinkRevokeCliTimeoutMs,
           ),
+        ),
       );
       failedPairings += results.filter((res) => res === undefined).length;
     };
@@ -3867,6 +3885,23 @@ export async function issueLinkPairing(
   } finally {
     await rpcs.close();
   }
+  if (liveLease !== null) {
+    const preCreateEntry = state.get().inbound[source];
+    if (
+      preCreateEntry !== undefined &&
+      !isRecordedLeaseLocallyValid(preCreateEntry, seams.now())
+    ) {
+      await state.set({
+        ...state.get(),
+        inbound: {
+          ...state.get().inbound,
+          [source]: { ...preCreateEntry, pairing: null, revoking: true },
+        },
+      });
+      await revokeInboundEntry(seams, state, source);
+      return { kind: "refused", reason: "source-not-authorized" };
+    }
+  }
   const issued = await local(
     seams,
     [
@@ -3885,19 +3920,168 @@ export async function issueLinkPairing(
   );
   const pairing =
     issued === undefined ? undefined : parsePairing(issued.stdout);
-  if (pairing === undefined)
+  if (pairing === undefined) {
+    if (liveLease !== null) {
+      const failedEntry = state.get().inbound[source];
+      if (
+        failedEntry !== undefined &&
+        !isRecordedLeaseLocallyValid(failedEntry, seams.now())
+      ) {
+        await revokeInboundEntry(seams, state, source);
+      }
+    }
     return { kind: "refused", reason: "pairing-failed" };
+  }
   const entry = state.get().inbound[source] as Inbound;
+  const persistedEntry: Inbound = {
+    ...entry,
+    pairing: { ...(entry.pairing as IssuedPairing), pairingId: pairing.id },
+  };
   await state.set({
     ...state.get(),
     inbound: {
       ...state.get().inbound,
-      [source]: {
-        ...entry,
-        pairing: { ...(entry.pairing as IssuedPairing), pairingId: pairing.id },
-      },
+      [source]: persistedEntry,
     },
   });
+
+  if (service !== null && liveLease !== null) {
+    const targetKind = expectedTargetKind(machine);
+
+    const abortIssuedPairing = async (
+      reason: "source-not-authorized" | "authority-unavailable",
+      revokeAll: boolean,
+    ): Promise<PairingAnswer> => {
+      const revokedCode =
+        (await local(
+          seams,
+          ["auth", "pairing", "revoke", "--base-dir", base(seams), pairing.id],
+          t3LinkRevokeCliTimeoutMs,
+        )) !== undefined;
+      const latest = state.get().inbound[source];
+      if (reason === "authority-unavailable") {
+        if (latest !== undefined) {
+          if (revokedCode) {
+            await state.set({
+              ...state.get(),
+              inbound:
+                latest.sessions.length === 0
+                  ? without(state.get().inbound, source)
+                  : {
+                      ...state.get().inbound,
+                      [source]: { ...latest, pairing: null },
+                    },
+            });
+          } else if (latest.sessions.length === 0) {
+            await state.set({
+              ...state.get(),
+              inbound: {
+                ...state.get().inbound,
+                [source]: { ...latest, revoking: true },
+              },
+            });
+          }
+        }
+        return { kind: "refused", reason: "authority-unavailable" };
+      }
+
+      if (latest !== undefined) {
+        await state.set({
+          ...state.get(),
+          inbound: {
+            ...state.get().inbound,
+            [source]: {
+              ...latest,
+              ...(revokedCode ? { pairing: null } : {}),
+              revoking: true,
+            },
+          },
+        });
+      }
+      if (revokeAll) {
+        await revokeOnPrePairRefusal(seams, source, true);
+      } else {
+        await revokeInboundEntry(seams, state, source);
+      }
+      return { kind: "refused", reason: "source-not-authorized" };
+    };
+
+    // Re-check the committed local deadline BEFORE calling the authority so an
+    // in-flight pairing whose lease expired while `auth pairing create` ran is
+    // revoked immediately and NEVER revived by a fresh `200 OK` answer.
+    if (
+      targetKind === null ||
+      !isRecordedLeaseLocallyValid(persistedEntry, seams.now())
+    ) {
+      return abortIssuedPairing("source-not-authorized", false);
+    }
+
+    // Re-verify live authority (`2 s` timeout) BEFORE returning the credential
+    // so a lease withdrawn, `403`, kind-mismatched, or generation-changed while
+    // `auth pairing create` was in flight cannot escape an out-of-band pass.
+    const recheckAnswer = await askT3LinkSources(
+      service,
+      seams.now,
+      seams.accessServiceFetch,
+      t3LinkAuthorityTimeoutMs,
+    );
+    const nowAfterRecheck = seams.now();
+
+    if (!isRecordedLeaseLocallyValid(persistedEntry, nowAfterRecheck)) {
+      return abortIssuedPairing("source-not-authorized", false);
+    }
+    if (
+      recheckAnswer.kind === "unavailable" ||
+      recheckAnswer.kind === "unreachable"
+    ) {
+      return abortIssuedPairing("authority-unavailable", false);
+    }
+    if (recheckAnswer.kind === "not-recognized") {
+      return abortIssuedPairing("source-not-authorized", true);
+    }
+    if (recheckAnswer.kind === "malformed") {
+      return abortIssuedPairing("source-not-authorized", false);
+    }
+    if (recheckAnswer.target.kind !== targetKind) {
+      return abortIssuedPairing("source-not-authorized", true);
+    }
+    const recheckSource = recheckAnswer.sources.find(
+      (src) => src.sourceNodeName === source,
+    );
+    const recheckUntil =
+      recheckSource === undefined ? null : utcInstant(recheckSource.validUntil);
+    const recheckClamped =
+      recheckSource === undefined
+        ? null
+        : clampT3LinkValidUntil(recheckSource.validUntil, nowAfterRecheck);
+    const recheckClampedMs =
+      recheckClamped === null ? null : utcInstant(recheckClamped);
+    if (
+      recheckSource === undefined ||
+      recheckUntil === null ||
+      recheckUntil <= nowAfterRecheck ||
+      recheckClamped === null ||
+      recheckClampedMs === null ||
+      recheckClampedMs <= nowAfterRecheck ||
+      !inboundIdentityMatches(
+        persistedEntry,
+        recheckSource,
+        recheckAnswer.target,
+      )
+    ) {
+      return abortIssuedPairing("source-not-authorized", false);
+    }
+    const committedUntilMs = utcInstant(persistedEntry.validUntil);
+    if (committedUntilMs !== null && recheckClampedMs < committedUntilMs) {
+      await state.set({
+        ...state.get(),
+        inbound: {
+          ...state.get().inbound,
+          [source]: { ...persistedEntry, validUntil: recheckClamped },
+        },
+      });
+    }
+  }
   return { kind: "issued", ...pairing };
 }
 
