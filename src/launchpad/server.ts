@@ -289,6 +289,7 @@ import { openTab } from "./new-tab/hub-client";
 import { runningModules } from "./new-tab/modules";
 import {
   createNewTabRoutes,
+  moduleAppOrigins,
   type NewTabHost,
   newTabPageHeaders,
   processNewTabHost,
@@ -2238,9 +2239,20 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1).
+            // point 1), with Buddy GEN4 also by its Module apps, which host
+            // his bubble (`moduleAppOrigins`); a catalog that cannot be read
+            // names none of them.
             url.pathname === newTabPagePath && entry !== null
-              ? newTabPageHeaders(entry)
+              ? newTabPageHeaders(
+                  entry,
+                  entry.buddyFolder !== undefined &&
+                    entry.buddyOrigin !== undefined
+                    ? await catalog
+                        .read()
+                        .then((read) => moduleAppOrigins(read, entry))
+                        .catch(() => [])
+                    : [],
+                )
               : {},
           );
         }

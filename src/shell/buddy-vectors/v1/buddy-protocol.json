@@ -318,18 +318,146 @@
       "expect": "example"
     },
     {
-      "name": "no host: a Module's app",
-      "call": "isBuddyHostOrigin",
+      "name": "a Module's app of a work Environment",
+      "call": "buddyHostEnvironment",
       "args": [
         "https://deals.vm-01.example.lazurio.io"
       ],
-      "expect": false
+      "expect": "vm-01.example"
+    },
+    {
+      "name": "a Module's app of the Osobní Prostředí",
+      "call": "buddyHostEnvironment",
+      "args": [
+        "https://notes.example.lazurio.io"
+      ],
+      "expect": "example"
+    },
+    {
+      "name": "a Module's app whose label has a dash",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://my-notes.vm-01.example.lazurio.io"
+      ],
+      "expect": true
     },
     {
       "name": "no host: the Environment browser",
       "call": "isBuddyHostOrigin",
       "args": [
         "https://browser.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: the Environment browser of the Osobní Prostředí",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://browser.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: Buddy's own origin at an Organization's depth",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://buddy.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: the gateway's own name oauth2",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://oauth2.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: the gateway's own name api",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://api.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: the gateway's own name well-known",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://well-known.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: an Application on lazurio.app",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app a base three labels deep",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.a.b.c.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: the zone itself",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app with capitals",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://Deals.vm-01.example.lazurio.io"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app with a port",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io:443"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app with a trailing slash",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io/"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app with a path",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io/app"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app on a lookalike domain",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io.evil.example"
+      ],
+      "expect": false
+    },
+    {
+      "name": "no host: a Module's app over http",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "http://deals.vm-01.example.lazurio.io"
       ],
       "expect": false
     },
@@ -453,6 +581,24 @@
         ""
       ],
       "expect": "https://t3code.vm-01.example.lazurio.io"
+    },
+    {
+      "name": "a Module's app the browser names as the ancestor",
+      "call": "buddyHostOriginOf",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io",
+        ""
+      ],
+      "expect": "https://deals.vm-01.example.lazurio.io"
+    },
+    {
+      "name": "a Module's app from the referrer",
+      "call": "buddyHostOriginOf",
+      "args": [
+        null,
+        "https://deals.vm-01.example.lazurio.io/"
+      ],
+      "expect": "https://deals.vm-01.example.lazurio.io"
     },
     {
       "name": "the ancestor wins over the referrer",
@@ -1379,7 +1525,90 @@
       "expect": null
     },
     {
-      "name": "a host that is no host of the bubble (a Module)",
+      "name": "a Module's app of a work Environment",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": {
+              "id": "vm-01.example",
+              "kind": "work",
+              "name": "Pracovní"
+            },
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals/42"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.vm-01.example.lazurio.io",
+          "fromParent": true
+        },
+        "https://deals.vm-01.example.lazurio.io"
+      ],
+      "expect": {
+        "type": "lazurio.buddy.context",
+        "v": 1,
+        "lang": "cs",
+        "theme": "light",
+        "environment": {
+          "id": "vm-01.example",
+          "kind": "work",
+          "name": "Pracovní"
+        },
+        "organization": {
+          "slug": "example",
+          "name": "Example Company"
+        },
+        "app": null,
+        "page": {
+          "path": "/deals/42"
+        },
+        "guide": null
+      }
+    },
+    {
+      "name": "a Module's app about another Environment",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": {
+              "id": "vm-01.example",
+              "kind": "work",
+              "name": "Pracovní"
+            },
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals/42"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.vm-02.example.lazurio.io",
+          "fromParent": true
+        },
+        "https://deals.vm-02.example.lazurio.io"
+      ],
+      "expect": null
+    },
+    {
+      "name": "a host that is no host of the bubble (the Environment browser)",
       "call": "acceptBuddyContext",
       "args": [
         {
@@ -1403,10 +1632,10 @@
             },
             "guide": null
           },
-          "origin": "https://deals.vm-01.example.lazurio.io",
+          "origin": "https://browser.vm-01.example.lazurio.io",
           "fromParent": true
         },
-        "https://deals.vm-01.example.lazurio.io"
+        "https://browser.vm-01.example.lazurio.io"
       ],
       "expect": null
     },

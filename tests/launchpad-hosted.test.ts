@@ -7,10 +7,12 @@ import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import {
+  moduleAppOrigins,
   type NewTabHost,
   newTabPageHeaders,
 } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
+import type { Catalog, CatalogModule } from "../src/organizations/catalog";
 import {
   binding,
   bindings,
@@ -220,6 +222,175 @@ test("frame-ancestors of /new-tab: the entry's app origins as present, each once
   expect(newTabPageHeaders(personal)["Content-Security-Policy"]).toBe(
     "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io",
   );
+});
+
+// A Module's app of the Osobní Prostředí hosts Buddy's bubble too (F60
+// point 2, as amended by F47's addendum of 2026-12-08): Buddy GEN4's window
+// on it places Nová karta in its right panel, and `frame-ancestors` checks
+// every ancestor, the Module's page at the top included. So with Buddy GEN4,
+// and only there, the page also names this Environment's Module apps,
+// exactly; never another Environment's origin, never a wildcard.
+const personalEntry = {
+  externalOrigin: "https://launchpad.example.lazurio.io",
+  t3codeOrigin: "https://t3code.example.lazurio.io",
+  buddyOrigin: "https://buddy.example.lazurio.io",
+  buddyFolder: "/home/example/Buddy",
+  moduleOriginTemplate: "https://{module}.example.lazurio.io",
+};
+const personalModules = [
+  "https://notes.example.lazurio.io",
+  "https://deals.example.lazurio.io",
+];
+
+test("frame-ancestors of /new-tab: with Buddy GEN4 also this Environment's Module apps, exactly", () => {
+  expect(
+    newTabPageHeaders(personalEntry, personalModules)[
+      "Content-Security-Policy"
+    ],
+  ).toBe(
+    "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io https://buddy.example.lazurio.io https://notes.example.lazurio.io https://deals.example.lazurio.io",
+  );
+  // Whatever a caller passes, only exact https origins of this Environment.
+  expect(
+    newTabPageHeaders(personalEntry, [
+      "https://notes.example.lazurio.io",
+      "https://deals.vm-01.example.lazurio.io",
+      "https://notes.someone.lazurio.io",
+      "https://*.example.lazurio.io",
+      "https://notes.example.lazurio.io/",
+      "http://notes.example.lazurio.io",
+      "https://notes.example.lazurio.app",
+      "*",
+    ])["Content-Security-Policy"],
+  ).toBe(
+    "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io https://buddy.example.lazurio.io https://notes.example.lazurio.io",
+  );
+  // Buddy GEN3 (no right panel) and an Environment without Buddy: as before.
+  const { buddyFolder: _folder, ...gen3 } = personalEntry;
+  expect(
+    newTabPageHeaders(gen3, personalModules)["Content-Security-Policy"],
+  ).toBe(
+    "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io",
+  );
+  const { buddyOrigin: _buddy, ...none } = gen3;
+  expect(
+    newTabPageHeaders(none, personalModules)["Content-Security-Policy"],
+  ).toBe(
+    "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io",
+  );
+  // A work Environment (no Buddy is recorded there): as before.
+  expect(
+    newTabPageHeaders(
+      {
+        externalOrigin: "https://launchpad.vm-01.example.lazurio.io",
+        t3codeOrigin: "https://t3code.vm-01.example.lazurio.io",
+      },
+      ["https://deals.vm-01.example.lazurio.io"],
+    )["Content-Security-Policy"],
+  ).toBe(
+    "frame-ancestors 'self' https://launchpad.vm-01.example.lazurio.io https://t3code.vm-01.example.lazurio.io",
+  );
+});
+
+test("moduleAppOrigins: each Module with a default app, by the gateway's label, of this Environment only", () => {
+  const module = (id: string, defaultApp: string | null) =>
+    ({ module: id, defaultApp }) as unknown as CatalogModule;
+  const catalog = {
+    kind: "catalog",
+    organizations: [
+      {
+        modules: [
+          module("deals", "web"),
+          module("no-app", null),
+          module("my--notes", "web"),
+          // The gateway serves nothing for a reserved name.
+          module("api", "web"),
+        ],
+      },
+    ],
+    personalspace: {
+      modules: [module("deals", "web"), module("diary", "app")],
+    },
+  } as unknown as Catalog;
+  expect(moduleAppOrigins(catalog, personalEntry)).toEqual([
+    "https://deals.example.lazurio.io",
+    "https://diary.example.lazurio.io",
+    "https://my-notes.example.lazurio.io",
+  ]);
+  // A module rule of another base host names nothing.
+  expect(
+    moduleAppOrigins(catalog, {
+      ...personalEntry,
+      moduleOriginTemplate: "https://{module}.vm-01.example.lazurio.io",
+    }),
+  ).toEqual([]);
+});
+
+// The chain of frames at the level of headers: whether a browser shows
+// Nová karta of the Osobní Prostředí's Launchpad inside Buddy's window
+// (`buddy.<slug>`) inside a page, as CSP's `frame-ancestors` decides it:
+// every ancestor must match a source of the page's header, `'self'`, an
+// exact origin, or `https://*.<host>` for any name below `<host>` at any
+// depth (CSP's host-source matching).
+function framedBy(header: string, ancestors: readonly string[]): boolean {
+  const sources = header.replace(/^frame-ancestors /, "").split(" ");
+  const page = "https://launchpad.example.lazurio.io";
+  return ancestors.every((ancestor) =>
+    sources.some((source) => {
+      if (source === "'self'") return ancestor === page;
+      const wildcard = /^https:\/\/\*\.(.+)$/.exec(source);
+      if (wildcard === null) return source === ancestor;
+      const url = new URL(ancestor);
+      return (
+        url.origin === ancestor &&
+        url.protocol === "https:" &&
+        url.hostname.endsWith(`.${wildcard[1]}`)
+      );
+    }),
+  );
+}
+
+test("the chain of frames: Nová karta in Buddy's window on a Module's app of the Osobní Prostředí", () => {
+  const gen4 =
+    newTabPageHeaders(personalEntry, personalModules)[
+      "Content-Security-Policy"
+    ] ?? "";
+  // On main before this change: Buddy's origin, but no Module app.
+  const before =
+    newTabPageHeaders(personalEntry)["Content-Security-Policy"] ?? "";
+  const buddy = "https://buddy.example.lazurio.io";
+  // Parent first, top last.
+  const chain = (top: string) => [buddy, top];
+  // The Launchpad and Chat of the Osobní Prostředí: as before.
+  for (const header of [gen4, before]) {
+    expect(
+      framedBy(header, chain("https://launchpad.example.lazurio.io")),
+    ).toBe(true);
+    expect(framedBy(header, chain("https://t3code.example.lazurio.io"))).toBe(
+      true,
+    );
+  }
+  // The reported defect: a Module's app at the top refused Nová karta.
+  expect(framedBy(before, chain("https://notes.example.lazurio.io"))).toBe(
+    false,
+  );
+  expect(framedBy(gen4, chain("https://notes.example.lazurio.io"))).toBe(true);
+  // Another page stays refused: a Module this Environment does not run,
+  // the Environment browser's view, a work Environment's page (its T3 Code
+  // explains it there, Lazurio/t3code#315) even where its Organization's
+  // label equals the personal slug, another person's Osobní Prostředí, an
+  // Application, a lookalike, plain http.
+  for (const top of [
+    "https://other.example.lazurio.io",
+    "https://browser.example.lazurio.io",
+    "https://deals.vm-01.example.lazurio.io",
+    "https://launchpad.vm-01.example.lazurio.io",
+    "https://notes.someone.lazurio.io",
+    "https://notes.example.lazurio.app",
+    "https://notes.example.lazurio.io.evil.example",
+    "http://notes.example.lazurio.io",
+  ])
+    expect([top, framedBy(gen4, chain(top))]).toEqual([top, false]);
 });
 
 test.skipIf(process.platform === "win32")(

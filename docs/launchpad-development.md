@@ -1130,6 +1130,12 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   edge, and removes it while he stands anywhere else. `elements.ts` wires it: the bubble only in the last connected
   `<lazurio-buddy>`, the page's message, path and colour-scheme listeners only while the
   frame exists.
+- **Which pages host it.** The frame takes a context only from the Launchpad, T3 Code or
+  MausBot of an Environment or a Module's app there, `https://<app>.<base>.lazurio.io` with
+  any one label but `buddy`, `browser` and the gateway's own names (`buddyHostEnvironment`,
+  F60's addendum of 2026-12-08). With Buddy GEN4 the Osobní Prostředí's Nová karta names its
+  Module apps' exact origins in `frame-ancestors`, so the right panel of his window shows it
+  on a Module's page too (`moduleAppOrigins`, `newTabPageHeaders`).
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
 - **A page may make room for it** where its own controls reach the corner: MausBot's
