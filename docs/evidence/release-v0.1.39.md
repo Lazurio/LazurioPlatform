@@ -31,7 +31,7 @@
 **The stage runs from 20:51:58Z, when the last in-scope Machine started the candidate, to the Owner test account's green light at 22:25:40Z.** It is established by two kinds of evidence together: the CLI read continuously in three windows, and the Launchpad unit's journal on every Machine over the whole span.
 
 - **The start, 20:51:58Z:** the push run of #593 restarted each guest's Launchpad on `0.1.39-rc.1` (105 at 20:39:34Z, 152 at 20:41:19Z, 107 at 20:51:24Z, 106 at 20:51:58Z); the Personal Environment had started it at 19:44:42Z (#589). The apply's readback at 21:04Z found every `vm-*-release` and `vm-*-launchpad-platform` check `pass`. No CLI `recover` was read at 20:51:58Z itself; the first CLI reading of every Machine is at 21:09:37–21:09:42Z, healthy, with no unit start in between (below).
-- **The journal of `lazurio-launchpad.service`, read on every Machine for 20:30–22:30Z (the Personal Environment from 19:30Z), read on 2026-12-08 between 22:33Z and 22:37Z:** the only starts are the candidate's activations above and two deliberate restarts on the Owner's Work Environment (21:15:06Z and 22:24:29Z, the real work); no crash, no other start, no line about Recovery mode.
+- **The journal of `lazurio-launchpad.service`, read on every Machine for 20:30–22:30Z (the Personal Environment from 19:30Z), read on 2026-12-08 between 22:31Z and 22:34Z:** the only starts are the candidate's activations above and two deliberate restarts on the Owner's Work Environment (21:15:06Z and 22:24:29Z, the real work); no crash, no other start, no line about Recovery mode.
 
   | Machine | Starts of the unit in the span |
   | --- | --- |
