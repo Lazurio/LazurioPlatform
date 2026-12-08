@@ -158,109 +158,106 @@ test("Buddy GEN4's routes answer without Hermes, and Buddy GEN3's sign-in routes
 
 const posix = test.skipIf(process.platform === "win32");
 
-posix(
-  "Buddy GEN4's names go to ~/Buddy without Hermes",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
-    try {
-      const folder = join(parent, "Lazurio");
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      // The handover names the operator's home; here the Folder's temporary
-      // home stands for it, as Buddy's folder must be exactly `<home>/Buddy`.
-      const recorded = converted();
-      const machine = {
-        ...recorded,
-        entry: {
-          ...(recorded.entry as NonNullable<typeof recorded.entry>),
-          buddyFolder: join(parent, "Buddy"),
-        },
-      };
-      expect(
-        (
-          await initializeMachineFolder(folder, machine, {
-            preset: undefined,
-            locale: "cs",
-            detail: undefined,
-            coordination: undefined,
-          })
-        ).code,
-      ).toBe(0);
-      expect(
-        (
-          await writePersona(
-            parent,
-            {
-              buddyName: "Bertík",
-              address: "ty",
-              user: {
-                nominative: "Alena",
-                accusative: "Alenu",
-                dative: "Aleně",
-              },
+posix("Buddy GEN4's names go to ~/Buddy without Hermes", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
+  try {
+    const folder = join(parent, "Lazurio");
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    // The handover names the operator's home; here the Folder's temporary
+    // home stands for it, as Buddy's folder must be exactly `<home>/Buddy`.
+    const recorded = converted();
+    const machine = {
+      ...recorded,
+      entry: {
+        ...(recorded.entry as NonNullable<typeof recorded.entry>),
+        buddyFolder: join(parent, "Buddy"),
+      },
+    };
+    expect(
+      (
+        await initializeMachineFolder(folder, machine, {
+          preset: undefined,
+          locale: "cs",
+          detail: undefined,
+          coordination: undefined,
+        })
+      ).code,
+    ).toBe(0);
+    expect(
+      (
+        await writePersona(
+          parent,
+          {
+            buddyName: "Bertík",
+            address: "ty",
+            user: {
+              nominative: "Alena",
+              accusative: "Alenu",
+              dative: "Aleně",
             },
-            null,
-          )
-        ).kind,
-      ).toBe("written");
-      const run: ToolRunner = async () => {
-        throw new Error("no tool runs for Buddy GEN4's persona");
-      };
-      const environment = {
-        tools: { home: parent, path: "", platform: process.platform, run },
-        env: {},
-      } as unknown as Parameters<typeof buddyPersona>[0];
-      // There is no `~/.hermes`: Buddy GEN4 needs none.
-      const before = await buddyPersona(environment, { folder });
-      expect(before.state).toBe("outdated");
-      const applied = await buddyPersona(environment, {
-        folder,
-        apply: true,
-        confirm: true,
-      });
-      expect(applied.state).toBe("applied");
-      expect(applied.persona?.confirmed).toBe(true);
-      const agents = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
-      expect(agents).toContain("Jsi Bertík, Buddy");
-      expect((await buddyPersona(environment, { folder })).state).toBe(
-        "in-place",
-      );
-      // A CLAUDE.md in ~/Buddy refuses the write: the names stay saved, his
-      // instructions keep the last ones, and the apply says it failed.
-      await writeFile(join(parent, "Buddy", "CLAUDE.md"), "# mine\n");
-      const current = await buddyPersona(environment, { folder });
-      expect(
-        (
-          await writePersona(
-            parent,
-            {
-              buddyName: "Rexík",
-              address: "ty",
-              user: {
-                nominative: "Alena",
-                accusative: "Alenu",
-                dative: "Aleně",
-              },
+          },
+          null,
+        )
+      ).kind,
+    ).toBe("written");
+    const run: ToolRunner = async () => {
+      throw new Error("no tool runs for Buddy GEN4's persona");
+    };
+    const environment = {
+      tools: { home: parent, path: "", platform: process.platform, run },
+      env: {},
+    } as unknown as Parameters<typeof buddyPersona>[0];
+    // There is no `~/.hermes`: Buddy GEN4 needs none.
+    const before = await buddyPersona(environment, { folder });
+    expect(before.state).toBe("outdated");
+    const applied = await buddyPersona(environment, {
+      folder,
+      apply: true,
+      confirm: true,
+    });
+    expect(applied.state).toBe("applied");
+    expect(applied.persona?.confirmed).toBe(true);
+    const agents = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
+    expect(agents).toContain("Jsi Bertík, Buddy");
+    expect((await buddyPersona(environment, { folder })).state).toBe(
+      "in-place",
+    );
+    // A CLAUDE.md in ~/Buddy refuses the write: the names stay saved, his
+    // instructions keep the last ones, and the apply says it failed.
+    await writeFile(join(parent, "Buddy", "CLAUDE.md"), "# mine\n");
+    const current = await buddyPersona(environment, { folder });
+    expect(
+      (
+        await writePersona(
+          parent,
+          {
+            buddyName: "Rexík",
+            address: "ty",
+            user: {
+              nominative: "Alena",
+              accusative: "Alenu",
+              dative: "Aleně",
             },
-            current.persona?.revision ?? null,
-          )
-        ).kind,
-      ).toBe("written");
-      const refused = await buddyPersona(environment, { folder, apply: true });
-      expect([refused.state, refused.reason]).toEqual([
-        "failed",
-        "files-unwritable",
-      ]);
-      expect(refused.persona?.buddyName).toBe("Rexík");
-      expect(
-        await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
-      ).toContain("Jsi Bertík, Buddy");
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+          },
+          current.persona?.revision ?? null,
+        )
+      ).kind,
+    ).toBe("written");
+    const refused = await buddyPersona(environment, { folder, apply: true });
+    expect([refused.state, refused.reason]).toEqual([
+      "failed",
+      "files-unwritable",
+    ]);
+    expect(refused.persona?.buddyName).toBe("Rexík");
+    expect(
+      await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
+    ).toContain("Jsi Bertík, Buddy");
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("a save whose names did not reach Buddy says so, never that it waits for him", () => {
   const copy = {
