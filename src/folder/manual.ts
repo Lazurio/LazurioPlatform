@@ -3456,6 +3456,10 @@ function environmentBrowser(
   // A public Environment (the Try overlay, decision F55), whatever preset it
   // recorded, is a Team one to people and acts for nobody.
   publicEnvironment: boolean,
+  // The handover names the Environment's relay to Lazurio
+  // (`entry.environment_relay`), which `lazurio apps` needs
+  // (LazurioPlatform#1536).
+  relay: boolean,
 ): readonly Text[] {
   const team = preset === "hosted-organization-team";
   const personal = workspacePreset(preset).personalspace === "present";
@@ -3578,14 +3582,24 @@ function environmentBrowser(
     // plan LZD-0009 M9): the contract's rule word for word, on the person's
     // own Work or Personal Environment, the only ones that act for a person
     // in a colleague's application; a Team or public Environment does not.
-    ...(acting
+    // Only where the handover names the relay the commands need; without it
+    // they answer `relay-absent`, so the agent is told not to try them
+    // (LazurioPlatform#1536).
+    ...(acting && relay
       ? [
           t(
             "- **Aplikace kolegů.** `lazurio apps shared --json` vypíše aplikace, které kolegové uživateli zpřístupnili. Otevírej je jen příkazem `lazurio apps open <modul> --org <organizace>`: otevře tuto jednu aplikaci v okně tvého prohlížeče jednorázovým předáním, jako uživatele s jeho rolí aplikace. Adresu takové aplikace nikdy neskládej ani nepiš sám a nikdy se v ní nepřihlašuj. Kde stránka nabízí nástroje WebMCP, používej je. Jednáš s rolí uživatele: Publikaci (odeslání, schválení, smazání nebo cokoli, co uvidí ostatní a nejde snadno vrátit) nikdy nedokončíš bez jeho výslovného pokynu v tomto vlákně. Odpověď `agent_entry_off` znamená, že uživatel tuto možnost pro toto Prostředí vypnul: řekni mu, kde ji zapne (jeho Prostředí v Lazuriu, Nastavení), a nikdy ji neobcházej.",
             "- **Colleagues' applications.** `lazurio apps shared --json` lists the applications colleagues share with the user. Open one only with `lazurio apps open <module> --org <organization>`: it opens that one application in your browser window through a one-time hand-over, as the user with their application role. Never compose or type such an address yourself and never sign in there. Use the page's WebMCP tools where it offers them. You act with the user's role: never complete a Publication (sending, submitting, approving, deleting or anything others will see and cannot easily undo) without the user's explicit word in this thread. `agent_entry_off` means the user switched this off for this Environment: tell them where to switch it on (their Environment in Lazurio, Settings) and never get around it.",
           ),
         ]
-      : []),
+      : acting
+        ? [
+            t(
+              "- **Aplikace kolegů.** Agenti tohoto Prostředí aplikace kolegů zatím otevřít nemohou: jeho předání neuvádí relay do Lazuria. Příkazy `lazurio apps` tady nespouštěj, odpověděly by `relay-absent`. Aplikace, které kolegové uživateli zpřístupnili, otevře uživatel ve svém prohlížeči v Apps; jinou cestu dovnitř nehledej a nikdy se v nich nepřihlašuj.",
+              "- **Colleagues' applications.** Agents of this Environment cannot open colleagues' applications yet: its handover names no relay to Lazurio. Do not run `lazurio apps` here; it would answer `relay-absent`. The user opens the applications colleagues share with them in their own browser from Apps; do not look for another way in and never sign in there.",
+            ),
+          ]
+        : []),
     // A development preview (F22 addendum of 2026-10-20) opens in a new tab or
     // a new session's window: `lazurio browser window --url` never moves the
     // window a session already has (`ensureThreadWindowLocked`), so the thread
@@ -3745,7 +3759,11 @@ function thisMachine(source: InstructionSource): string {
         ? []
         : [
             blank,
-            ...environmentBrowser(preset, visitorPreset(machine) !== null),
+            ...environmentBrowser(
+              preset,
+              visitorPreset(machine) !== null,
+              entry.environmentRelaySocket !== undefined,
+            ),
           ]),
       blank,
       ...enabledToolsSection(
