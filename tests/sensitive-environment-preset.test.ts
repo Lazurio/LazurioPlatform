@@ -5,19 +5,26 @@
 // absent on every other Environment, and the type never changes.
 import { describe, expect, test } from "bun:test";
 import { parseMachineBinding } from "../src/folder/machine-binding";
+import { renderManual } from "../src/folder/manual";
 import {
   allowedPresets,
   derivePreset,
   isSensitiveMachine,
+  presetProfile,
   presetReference,
   selectablePresets,
   workspacePreset,
 } from "../src/folder/presets";
+import {
+  renderInstructions,
+  sensitiveIntegrations,
+} from "../src/folder/render";
 import { machineBinding } from "../src/machine/binding";
 import {
   MachineContextError,
   parseMachineContext,
 } from "../src/machine/context";
+import { activatableTools } from "../src/tools/catalog";
 import { assignments, binding, bindings } from "./fixtures/machine-bindings";
 import fixture from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
@@ -128,5 +135,59 @@ describe("the Sensitive preset", () => {
       surfaces: ["launchpad", "hosted-entry"],
       botTeam: null,
     });
+  });
+});
+
+describe("the Sensitive Environment's generated instructions", () => {
+  const tools = activatableTools()
+    .filter((tool) => tool.activation.tier !== "required")
+    .map((tool) => tool.name)
+    .sort();
+  const render = (
+    preset: "hosted-organization-sensitive" | "hosted-organization-personal",
+    machine: ReturnType<typeof binding>,
+    locale: "cs" | "en",
+  ) => {
+    const source = {
+      preset,
+      machine,
+      profile: presetProfile(preset, "linux", { locale }),
+      tools,
+    };
+    return [renderInstructions(source), ...Object.values(renderManual(source))];
+  };
+  // What the Integrations passages of every other Environment tell an agent
+  // to do; none of it may reach a Sensitive Environment's agent.
+  const integrationsInstructions = [
+    "lazurio integrations list",
+    "Apps → Integrace",
+    "Apps → Integrations",
+    "s vlastním účtem uživatele",
+    "with the user's own account",
+    "Vlastní MCP server",
+    "A custom MCP server",
+  ];
+
+  test("say in both locales that it has no Integrations, never how to use one, in AGENTS.md and the whole manual", () => {
+    const sensitive = binding(sensitiveHandover());
+    for (const locale of ["cs", "en"] as const) {
+      const texts = render("hosted-organization-sensitive", sensitive, locale);
+      const all = texts.join("\n");
+      for (const instruction of integrationsInstructions)
+        expect(all).not.toContain(instruction);
+      for (const line of sensitiveIntegrations)
+        expect(texts[0]).toContain(line[locale]);
+    }
+  });
+
+  test("leave every other Environment's Integrations passages as they are", () => {
+    const all = render(
+      "hosted-organization-personal",
+      bindings.assignedOperator,
+      "cs",
+    ).join("\n");
+    expect(all).toContain("lazurio integrations list");
+    for (const line of sensitiveIntegrations)
+      expect(all).not.toContain(line.cs);
   });
 });

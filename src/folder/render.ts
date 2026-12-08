@@ -216,17 +216,22 @@ export function agentTools(
   source: Pick<
     InstructionSource,
     "tools" | "toolNotes" | "organizationSettings"
-  >,
+  > & { preset?: PresetName },
 ): Readonly<{
   tools: readonly string[];
   notes: ToolNotes;
   forbidden: readonly string[];
 }> {
   const settings = source.organizationSettings;
+  // A Sensitive Environment never offers Composio, whatever was selected:
+  // it has no Integrations (sensitiveIntegrations), and no line says why.
+  const sensitive = source.preset === "hosted-organization-sensitive";
+  const kept = (tools: readonly string[]) =>
+    sensitive ? tools.filter((tool) => tool !== "composio") : tools;
   return Object.freeze({
-    tools: effectiveTools(source.tools, settings),
+    tools: kept(effectiveTools(source.tools, settings)),
     notes: effectiveNotes(source.toolNotes, settings),
-    forbidden: forbiddenTools(settings),
+    forbidden: kept(forbiddenTools(settings)),
   });
 }
 
@@ -1176,6 +1181,21 @@ export const integrationsPointer: Text = {
   en: "The Integrations (connected apps) and custom MCP servers of this Environment are held by the Environment's Executor and by Composio with the user's account; `lazurio integrations list --json` prints what is connected and which way, and the rules are in `manual/working-here.md` (section Integrations). Integrations are never recorded in the Folder, and neither a connected app nor an available MCP server is consent to Publication.",
 };
 
+// A Sensitive Environment (preset hosted-organization-sensitive, Machines plan
+// LZD-0059) has no Integrations: its agents never use Executor or Composio
+// and never ask for a connection. One text for AGENTS.md and the manual, in
+// place of every Integrations passage there.
+export const sensitiveIntegrations: readonly Text[] = [
+  {
+    cs: "- Toto Citlivé Prostředí Integrace nemá. Executor ani Composio tu nepoužívej, ani když je nějaký nainstalovaný; Integraci ani vlastní MCP server nepřipojuj, nepřidávej a uživateli je nenabízej.",
+    en: "- This Sensitive Environment has no Integrations. Do not use Executor or Composio here, even where one is installed; never connect or add an Integration or a custom MCP server, and do not offer them to the user.",
+  },
+  {
+    cs: "- Z Aplikací smíš jen na produkční Aplikace Organizace na jejím hostiteli Aplikací, cestou, kterou Prostředí nabízí. Soubory nahrává a stahuje uživatel v prohlížeči.",
+    en: "- Of Apps you may reach only the Organization's production Apps on its Apps host, by the route the Environment offers. The user uploads and downloads files in the browser.",
+  },
+];
+
 // On an Environment shared by several operators (the Team preset) a sign-in
 // of a tool belongs to the whole Environment, not to the person who made it.
 export const sharedSignInWarning: Text = {
@@ -1274,7 +1294,7 @@ const gitLine: Text = {
 function toolsSection(
   source: Pick<
     InstructionSource,
-    "tools" | "toolNotes" | "organizationSettings"
+    "tools" | "toolNotes" | "organizationSettings" | "preset"
   >,
   environment: ToolEnvironment,
   locale: FolderProfile["locale"],
@@ -1481,10 +1501,15 @@ function contextRouting(preset: PresetName): readonly Text[] {
           cs: "- Urči Organizaci ze zadání a kontextu vlákna. `lazurio organization list --json` ukáže, co je tady dostupné; název složky ani Owner Environmentu sám neurčuje, pro kterou firmu je úkol. V její cestě načti `AGENTS.md`, mapu a slovník, pokud je má, a pokračuj podle její kaskády. Pak použij `lazurio module list <Org> --json` a projdi dokumentaci příslušných modulů. Když samotný název nestačí, hledej i uvnitř těchto checkoutů: hledání z rootu je může kvůli gitignore úplně minout. Moduly jiné Organizace: `manual/working-here.md`.",
           en: "- Identify the Organization from the request and thread context. `lazurio organization list --json` shows what is available here; neither a directory name nor the Environment's Owner alone decides which company the task is for. At its path, read `AGENTS.md`, its map and glossary if present, and follow its instruction cascade. Then use `lazurio module list <Org> --json` and read the relevant modules' documentation. When the name is not enough, search inside those checkouts too: a root search can miss them entirely because of gitignore. Another Organization's Modules: `manual/working-here.md`.",
         },
-    {
-      cs: "- Připojené služby ověř přes `lazurio integrations list --json`. Tenhle seznam není katalog interních modulů; chybějící název neznamená, že aplikace neexistuje. Teprve po rozpoznání aplikace vybírej nástroj, kterým s ní budeš pracovat.",
-      en: "- Check connected services with `lazurio integrations list --json`. This list is not the internal module catalog; a missing name does not mean the application does not exist. Choose the tool you will use only after identifying the application.",
-    },
+    // A Sensitive Environment has no Integrations to check.
+    ...(preset === "hosted-organization-sensitive"
+      ? []
+      : [
+          {
+            cs: "- Připojené služby ověř přes `lazurio integrations list --json`. Tenhle seznam není katalog interních modulů; chybějící název neznamená, že aplikace neexistuje. Teprve po rozpoznání aplikace vybírej nástroj, kterým s ní budeš pracovat.",
+            en: "- Check connected services with `lazurio integrations list --json`. This list is not the internal module catalog; a missing name does not mean the application does not exist. Choose the tool you will use only after identifying the application.",
+          },
+        ]),
     {
       cs: "- Odkaz musí mít zdroj. U aplikace modulu v Prostředí (STAGING) vezmi přesné `runtime.url` z jeho zdravého stavu nebo odkaz z Launchpadu; postup spuštění je v `manual/troubleshooting.md`. U jiné služby použij ověřený odkaz její Integrace, dokumentace nebo od uživatele. Z názvu nevymýšlej doménu ani cestu a neotevírej stejnojmenný veřejný produkt jen proto, že ho znáš. Když kontext chybí nebo sedí víc možností, zeptej se krátce a řekni, co se podařilo najít. Když máš aplikaci otevřít, otevři ověřený cíl a ověř, že se opravdu zobrazil.",
       en: "- A link needs a source. For a module's app in an Environment (its STAGING), take the exact `runtime.url` from its healthy status or the link from the Launchpad; startup is described in `manual/troubleshooting.md`. For another service use a verified link from its Integration, documentation or the user. Never invent a domain or path from a name, or open a public product with the same name just because you know it. If context is missing or several options fit, ask the user a short question that mentions what you found. When asked to open the application, open the verified destination and check that it actually appeared.",
@@ -1761,7 +1786,16 @@ function composeInstructions(
       profile.locale,
       sharedEnvironment(preset),
     ),
-    ...integrationsSection(machine, profile.locale, sourceChatgptApps(source)),
+    ...(preset === "hosted-organization-sensitive"
+      ? [
+          pick({ cs: "## Integrace", en: "## Integrations" }),
+          ...sensitiveIntegrations.map(pick),
+        ]
+      : integrationsSection(
+          machine,
+          profile.locale,
+          sourceChatgptApps(source),
+        )),
     ...manualSection(profile.locale),
     "",
   ].join("\n");
