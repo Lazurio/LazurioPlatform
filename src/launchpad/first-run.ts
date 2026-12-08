@@ -4,6 +4,7 @@ import {
   workspacePreset,
 } from "../folder/presets";
 import type { ShellSetup } from "../shell/contract";
+import type { TourBox } from "../shell/guide-placement";
 import type { AiState } from "../tools/ai";
 import type {
   ComposioHeld,
@@ -215,6 +216,35 @@ export function githubRefused(overview: ToolsReading): boolean {
     github.signIn.ssh?.state === "unknown" &&
     github.signIn.ssh.reason === "refused"
   );
+}
+
+/** Whether a reading of the tools left GitHub's state unknown for a while
+ * only (#1520): gh there and signed in or about to be, but the reading
+ * could not tell (gh's check of its token or the SSH proof did not reach
+ * GitHub, or the reading failed), while no sign-in of this page runs.
+ * Začínáme says "Ověřuji…" then, and nothing else reads the tools again on
+ * a page left open, so the page reads GitHub again by itself
+ * (`createGithubRecheck`). Not where it stays unknown by design: a shared
+ * Environment's gh, a gh not installed, the key GitHub refuses
+ * (`githubRefused`), a reading of another Folder revision. */
+export function githubUnsettled(
+  overview: ToolsReading,
+  currentRevision: number | null,
+  responsible: string | null,
+  running: boolean,
+): boolean {
+  if (running || currentRevision === null) return false;
+  // The reading itself failed: read again.
+  if (overview === null) return true;
+  if (
+    overview.sharedEnvironment !== false ||
+    overview.revision !== currentRevision
+  )
+    return false;
+  const github = overview.tools.find((tool) => tool.name === "gh");
+  if (github === undefined || !github.installed || githubRefused(overview))
+    return false;
+  return githubFact(overview, currentRevision, responsible) === "unknown";
 }
 
 /** The GitHub account gh is signed in with, as the same reading names it. */
@@ -1387,4 +1417,67 @@ export function readFragment(hash: string): Readonly<{
     if (part !== "") rest.push(part);
   }
   return { token: rest.join("&"), start };
+}
+
+// ---- Where the tour stands beside the right panel (#1519) -------------------
+
+/** A size in the window's pixels. */
+export type TourArea = Readonly<{ width: number; height: number }>;
+
+/** The part of the window the tour stands in: the window's visible area, or
+ * while the right panel (the Environment browser) is open the part left of
+ * its edge, where the rail, the column and the page stay in sight. The
+ * panel no longer puts the tour away (#1519: a new person signing in there
+ * lost the tour until they closed the panel); it only takes its room. */
+export function tourArea(
+  visible: TourArea,
+  panelEdge: number | null,
+): TourArea {
+  if (panelEdge === null || !Number.isFinite(panelEdge)) return visible;
+  return {
+    width: Math.max(0, Math.min(visible.width, Math.floor(panelEdge))),
+    height: visible.height,
+  };
+}
+
+/** The part of a ringed element's box that shows in `area`, below the
+ * page's sticky head when one stands over it (`head`, its bottom; 0
+ * without), or null when none of it does. The ring stands 5 px off the
+ * element, so a part cut by the head starts that far under it. */
+export function tourAnchor(
+  box: TourBox,
+  area: TourArea,
+  head: number,
+): TourBox | null {
+  const top = Math.max(box.top, head > 0 ? head + 5 : 0);
+  if (
+    box.right <= box.left ||
+    box.bottom <= box.top ||
+    box.right <= 0 ||
+    box.bottom <= top ||
+    box.left >= area.width ||
+    top >= area.height
+  )
+    return null;
+  return { left: box.left, top, right: box.right, bottom: box.bottom };
+}
+
+/** How the tour draws its stop now: at its element (`ring`; an element off
+ * screen keeps the bubble in the corner, as in a narrow window's column),
+ * or nothing while its element is not on the page. While the right panel is
+ * open it rings only an element beside the panel. One the panel covers (the
+ * sheet of a narrow window, the panel across all of the room) is
+ * `behind-panel`: the bubble stays in sight over the panel and says the
+ * guide goes on on the page under it, with a way back there, so the person
+ * never has to guess that the panel hides it (#1519, Pablo's review of
+ * #1521). */
+export type TourDraw = "ring" | "behind-panel";
+
+export function tourDraw(
+  found: boolean,
+  anchor: TourBox | null,
+  panelOpen: boolean,
+): TourDraw | null {
+  if (!found) return null;
+  return !panelOpen || anchor !== null ? "ring" : "behind-panel";
 }

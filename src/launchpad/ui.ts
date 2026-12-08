@@ -98,6 +98,7 @@ import {
   githubLimitKind,
   githubLimitReset,
   githubRefused,
+  githubUnsettled,
   hasOnboarding,
   idleAutoStart,
   keepBuddyLater,
@@ -154,6 +155,7 @@ import { withAppsTheme } from "./theme-view";
 import { createToolsPanel } from "./tools-panel";
 import {
   clockTime,
+  createGithubRecheck,
   createLimitRefresh,
   organizationChoices,
   organizationRule,
@@ -868,9 +870,13 @@ const tour = createTour({
     automate: entry?.mausbotOrigin !== undefined,
   }),
   columnHead: () => columnHead,
-  // Recovery mode has no tour, and it steps aside while the person looks at
-  // the Environment browser in the right panel.
-  off: () => recoveryMode !== null || browser.isOpen(),
+  // Recovery mode has no tour. The Environment browser in the right panel
+  // no longer puts it away (#1519): the tour stands left of the panel's
+  // edge, and where the panel covers what it points at, its bubble stays
+  // over the panel with "Zpět na stránku", which closes the panel.
+  off: () => recoveryMode !== null,
+  panelEdge: () => browser.edge(),
+  closePanel: () => browser.close(),
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,
@@ -2215,6 +2221,11 @@ function whenIdle(task: () => void) {
 const limitRefresh = createLimitRefresh({
   refresh: () => void tools.refresh({ signIn: true }),
 });
+// GitHub read again while a reading left it unknown (#1520): Začínáme's
+// "Ověřuji…" after a sign-in settles by itself, without a page load.
+const githubRecheck = createGithubRecheck({
+  refresh: () => void tools.refresh({ signIn: true }),
+});
 // The tools section (decision F18). A change recorded there moves the Folder
 // revision, so a profile preview made before it is no longer valid.
 const tools = createToolsPanel({
@@ -2246,6 +2257,15 @@ const tools = createToolsPanel({
           profileState.revision,
           profileState.responsible,
         ) !== "unknown",
+    );
+    githubRecheck.observe(
+      profileState !== null &&
+        githubUnsettled(
+          overview,
+          profileState.revision,
+          profileState.responsible,
+          tools.running("gh") !== null,
+        ),
     );
     // Začínáme shown: Composio's organization for its sign-in as it is now.
     const route = shell.route();
