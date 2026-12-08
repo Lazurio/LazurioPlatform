@@ -4293,7 +4293,13 @@ export async function startLaunchpad(
           await t3LinksOptions.leaseTick();
           return;
         }
-        await tickLiveT3LinkLeases(homedir(), process.getuid?.());
+        await tickLiveT3LinkLeases(
+          homedir(),
+          process.getuid?.(),
+          undefined,
+          undefined,
+          { backgroundSourceRecovery: true },
+        );
       },
       {
         everyMs: t3LinksOptions?.leaseEveryMs ?? t3LinkLeaseEveryMs,

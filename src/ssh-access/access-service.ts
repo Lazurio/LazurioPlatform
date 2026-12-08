@@ -436,6 +436,7 @@ async function exchange(
   path: string,
   init: Readonly<{ method: "GET" | "PUT"; body?: string }>,
   fetchImpl: AccessServiceFetch,
+  timeoutMs = accessServiceTimeoutMs,
 ): Promise<Exchange> {
   if (!isAccessServiceOrigin(location.origin)) return { kind: "unreachable" };
   let response: Response;
@@ -448,7 +449,7 @@ async function exchange(
             headers: { "content-type": "application/json" },
             body: init.body,
           }),
-      signal: AbortSignal.timeout(accessServiceTimeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: "error",
     });
   } catch {
@@ -499,12 +500,14 @@ export async function askT3LinkSources(
   location: AccessServiceLocation,
   now: () => number,
   fetchImpl: AccessServiceFetch = fetch,
+  timeoutMs = accessServiceTimeoutMs,
 ): Promise<T3LinkSourcesAnswer> {
   const answer = await exchange(
     location,
     "/v1/t3-link-sources",
     { method: "GET" },
     fetchImpl,
+    timeoutMs,
   );
   if (answer.kind === "unreachable") return answer;
   if (answer.status === 403) return { kind: "not-recognized" };

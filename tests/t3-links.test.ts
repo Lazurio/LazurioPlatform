@@ -17,9 +17,11 @@ import { startLaunchpad } from "../src/launchpad/server";
 import { MachineUsageError, parseMachineArguments } from "../src/machine/cli";
 import type { AccessServiceFetch } from "../src/ssh-access/access-service";
 import {
+  createT3LinkLeaseTickerState,
   emptyT3LinksState,
   enforceT3LinkLeases,
   hasDueTransientT3LinkRecovery,
+  hasUnhealthyRecordedT3Link,
   issueLinkPairing,
   linkClientPrefix,
   pairingSettledAfterMs,
@@ -37,12 +39,18 @@ import {
   syncT3Links,
   type T3LinkSeams,
   type T3LinksState,
+  t3LinkAuthorityTimeoutMs,
   t3LinkLeaseEveryMs,
   t3LinkLeaseMaxTtlMs,
   t3LinkOrigin,
+  t3LinkRevokeCliTimeoutMs,
   t3LinkRole,
+  t3LinkSourceHealthEveryMs,
   t3LinksStatePath,
+  tickT3LinkLeases,
   transientRetryBackoffMs,
+  withT3LinksLock,
+  withT3LinksSourceLock,
   writeT3LinksState,
 } from "../src/t3-links/links";
 import type { RpcAnswer, T3Rpc } from "../src/t3-links/rpc";
@@ -3910,4 +3918,1037 @@ test("Work VM with access_service discovers same-Org Work -> Team targets, ignor
     kind: "recorded",
     state: emptyT3LinksState,
   });
+});
+
+test("committed local deadline is checked BEFORE accepting a fresh 200 OK authority answer on both tick and settle paths (including expiry mid-HTTP)", async () => {
+  // 1. Offline wake on tick (`enforceT3LinkLeases`): `now = old validUntil + 1s`
+  //    while `access_service` returns a live 200 OK with a brand-new future
+  //    `valid_until` matching identity & generation. Old session MUST be revoked
+  //    first (`active: 0, revoked: 1`) and require a fresh pairing!
+  const lwTick = await leaseWorld({ targetKind: "work" });
+  let tickSources: LiveSourceSpec[] = [
+    {
+      sourceNodeId: "node-p-alice",
+      sourceNodeName: "lazurio-alice",
+      sourceEnvironment: "personal.alice",
+      sourceKind: "personal",
+      assignmentGeneration: 1,
+      validUntil: utcSec(lwTick.state.now + t3LinkLeaseMaxTtlMs),
+    },
+  ];
+  lwTick.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lwTick.state.now,
+          { kind: "work", assignmentGeneration: 1 },
+          tickSources.map((src) => ({
+            ...src,
+            validUntil: utcSec(lwTick.state.now + t3LinkLeaseMaxTtlMs),
+          })),
+        ),
+      ),
+      { status: 200 },
+    );
+
+  const issued = await issueLinkPairing(
+    lwTick.targetSeams(),
+    lwTick.state.targetBinding,
+    "lazurio-alice",
+  );
+  if (issued.kind !== "issued") throw new Error("expected issued");
+  expect(
+    lwTick.spendPairing(issued.credential, "lazurio-alice"),
+  ).not.toBeNull();
+  expect(
+    await settleLinkPairing(
+      lwTick.targetSeams(),
+      lwTick.state.targetBinding,
+      "lazurio-alice",
+    ),
+  ).toBe("settled");
+  const oldSessionId = linkSessions(lwTick.state.targetSessions)[0]
+    ?.sessionId as string;
+  const oldValidUntilMs = Date.parse(
+    (await stateOf(lwTick.targetHome)).inbound["lazurio-alice"]
+      ?.validUntil as string,
+  );
+
+  // Advance clock to `old validUntil + 1s` (offline wake) while authority is
+  // healthy and returning 200 OK with a fresh future `valid_until`.
+  lwTick.state.now = oldValidUntilMs + 1_000;
+  lwTick.state.accessCalls.length = 0;
+  const wakeTick = await enforceT3LinkLeases(
+    lwTick.targetSeams(),
+    lwTick.state.targetBinding,
+  );
+  expect(wakeTick).toEqual({
+    result: "enforced",
+    active: 0,
+    revoked: 1,
+    settling: [],
+    pendingRetries: 0,
+    switch: "off",
+  });
+  expect(linkSessions(lwTick.state.targetSessions)).toHaveLength(0);
+  expect((await stateOf(lwTick.targetHome)).inbound).toEqual({});
+  // Step A revoked without even needing an HTTP call when no surviving entries remain.
+  expect(lwTick.state.accessCalls).toHaveLength(0);
+
+  // A fresh pairing afterwards works cleanly and issues a distinct session.
+  const reissued = await issueLinkPairing(
+    lwTick.targetSeams(),
+    lwTick.state.targetBinding,
+    "lazurio-alice",
+  );
+  expect(reissued.kind).toBe("issued");
+  if (reissued.kind !== "issued") throw new Error("expected reissued");
+  expect(
+    lwTick.spendPairing(reissued.credential, "lazurio-alice"),
+  ).not.toBeNull();
+  expect(
+    await settleLinkPairing(
+      lwTick.targetSeams(),
+      lwTick.state.targetBinding,
+      "lazurio-alice",
+    ),
+  ).toBe("settled");
+  const freshSessionId = linkSessions(lwTick.state.targetSessions)[0]
+    ?.sessionId as string;
+  expect(freshSessionId).not.toBe(oldSessionId);
+
+  // 2. Mixed valid + expired sources on the same tick with live 200 OK for both:
+  //    expired source closes first and is NEVER revived by 200 OK, while valid
+  //    source refreshes cleanly.
+  const lwMixed = await leaseWorld({ targetKind: "team" });
+  tickSources = [
+    {
+      sourceNodeId: "node-w-alice",
+      sourceNodeName: "alice-01-example",
+      sourceEnvironment: "alice-01.example",
+      sourceKind: "work",
+      assignmentGeneration: 1,
+      validUntil: utcSec(lwMixed.state.now + t3LinkLeaseMaxTtlMs),
+    },
+    {
+      sourceNodeId: "node-w-bob",
+      sourceNodeName: "bob-01-example",
+      sourceEnvironment: "bob-01.example",
+      sourceKind: "work",
+      assignmentGeneration: 2,
+      validUntil: utcSec(lwMixed.state.now + t3LinkLeaseMaxTtlMs),
+    },
+  ];
+  lwMixed.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lwMixed.state.now,
+          { machine: "team-01", kind: "team", assignmentGeneration: null },
+          tickSources.map((src) => ({
+            ...src,
+            validUntil: utcSec(lwMixed.state.now + t3LinkLeaseMaxTtlMs),
+          })),
+        ),
+      ),
+      { status: 200 },
+    );
+  for (const node of ["alice-01-example", "bob-01-example"]) {
+    const p = await issueLinkPairing(
+      lwMixed.targetSeams(),
+      lwMixed.state.targetBinding,
+      node,
+    );
+    if (p.kind !== "issued") throw new Error("expected issued");
+    lwMixed.spendPairing(p.credential, node);
+    await settleLinkPairing(
+      lwMixed.targetSeams(),
+      lwMixed.state.targetBinding,
+      node,
+    );
+  }
+  // Age Alice's validUntil past `now` while Bob remains locally valid.
+  const mixedState = await stateOf(lwMixed.targetHome);
+  const aliceMixed = mixedState.inbound["alice-01-example"];
+  if (aliceMixed === undefined) throw new Error("expected alice entry");
+  await writeT3LinksState(lwMixed.targetHome, {
+    ...mixedState,
+    inbound: {
+      ...mixedState.inbound,
+      "alice-01-example": {
+        ...aliceMixed,
+        validUntil: utcSec(lwMixed.state.now - 1_000),
+      },
+    },
+  });
+  const mixedTick = await enforceT3LinkLeases(
+    lwMixed.targetSeams(),
+    lwMixed.state.targetBinding,
+  );
+  expect(mixedTick).toEqual({
+    result: "enforced",
+    active: 1,
+    revoked: 1,
+    settling: [],
+    pendingRetries: 0,
+    switch: "kept",
+  });
+  expect(Object.keys((await stateOf(lwMixed.targetHome)).inbound)).toEqual([
+    "bob-01-example",
+  ]);
+
+  // 3. `settleLinkPairing` at `now = old validUntil + 1s` while authority
+  //    returns a live 200 OK with a fresh future `valid_until`: MUST revoke
+  //    the newly settled session fail-closed and return `"refused"`.
+  const lwSettle = await leaseWorld({ targetKind: "work" });
+  lwSettle.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lwSettle.state.now,
+          { kind: "work", assignmentGeneration: 1 },
+          [
+            {
+              sourceNodeId: "node-p-alice",
+              sourceNodeName: "lazurio-alice",
+              sourceEnvironment: "personal.alice",
+              sourceKind: "personal",
+              assignmentGeneration: 1,
+              validUntil: utcSec(lwSettle.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+  const settleIssued = await issueLinkPairing(
+    lwSettle.targetSeams(),
+    lwSettle.state.targetBinding,
+    "lazurio-alice",
+  );
+  if (settleIssued.kind !== "issued") throw new Error("expected issued");
+  expect(
+    lwSettle.spendPairing(settleIssued.credential, "lazurio-alice"),
+  ).not.toBeNull();
+  const settleDeadline = Date.parse(
+    (await stateOf(lwSettle.targetHome)).inbound["lazurio-alice"]
+      ?.validUntil as string,
+  );
+  lwSettle.state.now = settleDeadline + 1_000;
+  expect(
+    await settleLinkPairing(
+      lwSettle.targetSeams(),
+      lwSettle.state.targetBinding,
+      "lazurio-alice",
+    ),
+  ).toBe("refused");
+  expect(linkSessions(lwSettle.state.targetSessions)).toHaveLength(0);
+  expect((await stateOf(lwSettle.targetHome)).inbound).toEqual({});
+
+  // Also verify: if `entry` is ALREADY expired before `settlePairings` runs and
+  // `settlePairings` fails, `revoking: true` is durably persisted so the next
+  // tick closes it fail-closed!
+  const lwSettleFail = await leaseWorld({ targetKind: "work" });
+  lwSettleFail.state.t3LinkSourcesResponse =
+    lwSettle.state.t3LinkSourcesResponse;
+  const sfIssued = await issueLinkPairing(
+    lwSettleFail.targetSeams(),
+    lwSettleFail.state.targetBinding,
+    "lazurio-alice",
+  );
+  if (sfIssued.kind !== "issued") throw new Error("expected issued");
+  lwSettleFail.spendPairing(sfIssued.credential, "lazurio-alice");
+  const sfDeadline = Date.parse(
+    (await stateOf(lwSettleFail.targetHome)).inbound["lazurio-alice"]
+      ?.validUntil as string,
+  );
+  lwSettleFail.state.now = sfDeadline + 1_000;
+  const failingListSeams: T3LinkSeams = {
+    ...lwSettleFail.targetSeams(),
+    run: async (command, timeout, env) => {
+      if (command.slice(1, 4).join(" ") === "auth session list") {
+        return { exitCode: 1, stdout: "", stderr: "transient cli error" };
+      }
+      return lwSettleFail.targetSeams().run(command, timeout, env);
+    },
+  };
+  expect(
+    await settleLinkPairing(
+      failingListSeams,
+      lwSettleFail.state.targetBinding,
+      "lazurio-alice",
+    ),
+  ).toBe("refused");
+  expect(
+    (await stateOf(lwSettleFail.targetHome)).inbound["lazurio-alice"]?.revoking,
+  ).toBe(true);
+  const closedNextTick = await enforceT3LinkLeases(
+    lwSettleFail.targetSeams(),
+    lwSettleFail.state.targetBinding,
+  );
+  expect(closedNextTick).toMatchObject({
+    result: "enforced",
+    active: 0,
+    revoked: 1,
+  });
+  expect(linkSessions(lwSettleFail.state.targetSessions)).toHaveLength(0);
+
+  // 4. Lease crossing its committed local deadline DURING the `askT3LinkSources`
+  //    HTTP round-trip MUST revoke (never revive) on BOTH tick and settle!
+  for (const pathKind of ["tick", "settle"] as const) {
+    const lwMid = await leaseWorld({ targetKind: "work" });
+    let advanceDuringHttp = false;
+    lwMid.state.t3LinkSourcesResponse = async () => {
+      if (advanceDuringHttp) {
+        lwMid.state.now += 2_000; // crosses committed validUntil mid-HTTP!
+      }
+      return new Response(
+        JSON.stringify(
+          t3LinkSourcesPayload(
+            lwMid.state.now,
+            { kind: "work", assignmentGeneration: 1 },
+            [
+              {
+                sourceNodeId: "node-p-alice",
+                sourceNodeName: "lazurio-alice",
+                sourceEnvironment: "personal.alice",
+                sourceKind: "personal",
+                assignmentGeneration: 1,
+                validUntil: utcSec(lwMid.state.now + t3LinkLeaseMaxTtlMs),
+              },
+            ],
+          ),
+        ),
+        { status: 200 },
+      );
+    };
+    const p = await issueLinkPairing(
+      lwMid.targetSeams(),
+      lwMid.state.targetBinding,
+      "lazurio-alice",
+    );
+    if (p.kind !== "issued") throw new Error("expected issued");
+    lwMid.spendPairing(p.credential, "lazurio-alice");
+    const deadlineMs = Date.parse(
+      (await stateOf(lwMid.targetHome)).inbound["lazurio-alice"]
+        ?.validUntil as string,
+    );
+    if (pathKind === "tick") {
+      expect(
+        await settleLinkPairing(
+          lwMid.targetSeams(),
+          lwMid.state.targetBinding,
+          "lazurio-alice",
+        ),
+      ).toBe("settled");
+      // 1s before expiry before HTTP; crosses expiry while HTTP is in flight!
+      lwMid.state.now = deadlineMs - 1_000;
+      advanceDuringHttp = true;
+      const midTick = await enforceT3LinkLeases(
+        lwMid.targetSeams(),
+        lwMid.state.targetBinding,
+      );
+      expect(midTick).toEqual({
+        result: "enforced",
+        active: 0,
+        revoked: 1,
+        settling: [],
+        pendingRetries: 0,
+        switch: "kept",
+      });
+    } else {
+      lwMid.state.now = deadlineMs - 1_000;
+      advanceDuringHttp = true;
+      expect(
+        await settleLinkPairing(
+          lwMid.targetSeams(),
+          lwMid.state.targetBinding,
+          "lazurio-alice",
+        ),
+      ).toBe("refused");
+    }
+    expect(linkSessions(lwMid.state.targetSessions)).toHaveLength(0);
+    expect((await stateOf(lwMid.targetHome)).inbound).toEqual({});
+  }
+});
+
+test("slow Work -> Team outbound SSH sync never blocks 15s inbound lease enforcement on t3-links.lock and never clobbers concurrent revocations", async () => {
+  const team1 = "team-01.example";
+  const team2 = "team-02.example";
+  const lw = await leaseWorld({
+    targetKind: "team",
+    targetEnvironment: team1,
+    sourceMachine: workWithAccessService({ kind: "work" }),
+    sourceNode: "alice-01-example",
+  });
+  const workHome = lw.sourceHome;
+  const workBinding = lw.state.sourceBinding;
+
+  // Seed an active inbound `Personal -> Work` lease on the dual-role Work VM.
+  const aliceSessionId = randomUUID();
+  let workInboundSessions: Session[] = [
+    {
+      sessionId: randomUUID(),
+      subject: "browser-session",
+      client: { label: "Chrome" },
+    },
+    {
+      sessionId: aliceSessionId,
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}lazurio-alice` },
+    },
+  ];
+  await writeFile(
+    join(workHome, ".t3", "userdata", "settings.json"),
+    '{"linkedEnvironmentsEnabled":true}\n',
+  );
+  await writeT3LinksState(workHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      "lazurio-alice": {
+        sessions: [aliceSessionId],
+        pairing: null,
+        validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+        sourceNodeId: "node-p-alice",
+        sourceEnvironment: "personal.alice",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: 1,
+        leaseManaged: true,
+      },
+    },
+  });
+
+  // Work VM discovers TWO Team targets (`team-01.example` slow SSH, `team-02.example` unreachable).
+  lw.state.targetsResponse = async () =>
+    new Response(
+      JSON.stringify(
+        accessTargetsPayload([
+          {
+            environment: team1,
+            validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+          },
+          {
+            environment: team2,
+            validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+          },
+        ]),
+      ),
+      { status: 200 },
+    );
+
+  // Target Team VM accepts Work VM `alice-01-example`.
+  lw.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { machine: "team-01", kind: "team", assignmentGeneration: null },
+          [
+            {
+              sourceNodeId: "node-w-alice",
+              sourceNodeName: "alice-01-example",
+              sourceEnvironment: "alice-01.example",
+              sourceKind: "work",
+              assignmentGeneration: 1,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+
+  // Work VM's own inbound authority initially authorizes `lazurio-alice`, then withdraws her!
+  let aliceInboundAllowed = true;
+  lw.state.sourceT3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { machine: "workspace", kind: "work", assignmentGeneration: 1 },
+          aliceInboundAllowed
+            ? [
+                {
+                  sourceNodeId: "node-p-alice",
+                  sourceNodeName: "lazurio-alice",
+                  sourceEnvironment: "personal.alice",
+                  sourceKind: "personal",
+                  assignmentGeneration: 1,
+                  validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+                },
+              ]
+            : [],
+        ),
+      ),
+      { status: 200 },
+    );
+
+  // Deferred barrier simulating a slow 45s+ outbound SSH call on `team-01.example`.
+  let resolveSshStarted!: () => void;
+  const sshStarted = new Promise<void>((resolve) => {
+    resolveSshStarted = resolve;
+  });
+  let releaseSlowSsh!: () => void;
+  const slowSshGate = new Promise<void>((resolve) => {
+    releaseSlowSsh = resolve;
+  });
+
+  const baseSourceSeams = lw.sourceSeams();
+  const workRun: ToolRunner = async (command, timeout, env) => {
+    if (command[0] === "/opt/t3") {
+      const verb = command.slice(1, 4).join(" ");
+      const last = command.at(-1) as string;
+      if (verb === "auth session list")
+        return {
+          exitCode: 0,
+          stdout: `${JSON.stringify(workInboundSessions)}\n`,
+          stderr: "",
+        };
+      if (verb === "auth session revoke") {
+        workInboundSessions = workInboundSessions.filter(
+          (s) => s.sessionId !== last,
+        );
+        return { exitCode: 0, stdout: "Revoked.\n", stderr: "" };
+      }
+      if (verb === "auth pairing list")
+        return { exitCode: 0, stdout: "[]\n", stderr: "" };
+      return { exitCode: 0, stdout: "Revoked.\n", stderr: "" };
+    }
+    if (command[0] === "ssh") {
+      const targetArg = command[command.indexOf("--") + 1];
+      if (targetArg === team1) {
+        resolveSshStarted();
+        await slowSshGate;
+      }
+      if (targetArg === team2) {
+        return { exitCode: 255, stdout: "", stderr: "Connection timed out" };
+      }
+    }
+    return baseSourceSeams.run(command, timeout, env);
+  };
+
+  const syncSeams: T3LinkSeams = {
+    ...baseSourceSeams,
+    run: workRun,
+    withStateLock: (work) => withT3LinksLock(workHome, work),
+  };
+  const enforceSeams: T3LinkSeams = {
+    ...baseSourceSeams,
+    run: workRun,
+  };
+
+  // Launch full Work sync serialized by REAL `t3-links-source.lock`.
+  const syncPromise = withT3LinksSourceLock(workHome, () =>
+    syncT3Links(syncSeams, workBinding),
+  );
+  await sshStarted;
+
+  // Outbound source lock IS actively held (second full sync sees `busy`).
+  expect(
+    await withT3LinksSourceLock(workHome, async () => "unexpected", {
+      timeoutMs: 0,
+    }),
+  ).toEqual({ result: "busy" });
+
+  // While outbound SSH is stalled, withdraw Alice's inbound lease and run
+  // `enforceT3LinkLeases` under the SAME REAL `t3-links.lock` with a tight
+  // timeout: MUST acquire immediately (never `busy`) and revoke cleanly!
+  aliceInboundAllowed = false;
+  const enforced = await withT3LinksLock(
+    workHome,
+    () => enforceT3LinkLeases(enforceSeams, workBinding),
+    { timeoutMs: 250 },
+  );
+  expect(enforced).toEqual({
+    result: "enforced",
+    active: 0,
+    revoked: 1,
+    settling: [],
+    pendingRetries: 0,
+    switch: "kept",
+  });
+  expect(linkSessions(workInboundSessions)).toHaveLength(0);
+  expect((await stateOf(workHome)).inbound).toEqual({});
+
+  // Unblock the slow outbound SSH calls and verify outbound sync completes
+  // cleanly WITHOUT clobbering or resurrecting the revoked `inbound` entry!
+  releaseSlowSsh();
+  const syncReport = await syncPromise;
+  expect(syncReport).toMatchObject({
+    role: "both",
+    result: "synced",
+    links: [
+      { environment: team1, result: "linked" },
+      { environment: team2, result: "failed", cause: "target-unreachable" },
+    ],
+  });
+  const finalState = await stateOf(workHome);
+  expect(finalState.inbound).toEqual({});
+  expect(finalState.links[team1]).toBeDefined();
+  expect(finalState.attempts[team2]?.cause).toBe("target-unreachable");
+  expect(finalState.enabledByLazurio).toBe(true);
+});
+
+test("multi-source and multi-session revocations run concurrently with strictly bounded 2s authority HTTP and 5s CLI timeouts", async () => {
+  const lw = await leaseWorld({ targetKind: "team" });
+  const sources = ["alice-01-example", "bob-01-example", "carol-01-example"];
+  const seededInbound: Record<string, T3LinksState["inbound"][string]> = {};
+  const seededSessionIds: string[] = [];
+
+  for (const [idx, name] of sources.entries()) {
+    const s1 = randomUUID();
+    const s2 = randomUUID();
+    seededSessionIds.push(s1, s2);
+    lw.state.targetSessions.push(
+      {
+        sessionId: s1,
+        subject: "mcp-client",
+        client: { label: `${linkClientPrefix}${name}` },
+      },
+      {
+        sessionId: s2,
+        subject: "mcp-client",
+        client: { label: `${linkClientPrefix}${name}` },
+      },
+    );
+    let pairing: T3LinksState["inbound"][string]["pairing"] = null;
+    if (idx === 0) {
+      // Active unspent pairing on source 1
+      const activePairingId = randomUUID();
+      lw.state.targetPairings.set(activePairingId, `pc-${activePairingId}`);
+      lw.state.targetPairingLabels.set(activePairingId, "lazurio-link");
+      pairing = {
+        pairingId: activePairingId,
+        issuedAt: iso(lw.state.now - pairingSettledAfterMs),
+        before: [s1, s2],
+      };
+    } else if (idx === 1) {
+      // Already-spent pairing on source 2 (not in targetPairings)
+      pairing = {
+        pairingId: randomUUID(),
+        issuedAt: iso(lw.state.now - pairingSettledAfterMs),
+        before: [s1, s2],
+      };
+    }
+    seededInbound[name] = {
+      sessions: [s1, s2],
+      pairing,
+      validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+      sourceNodeId: `node-w-${idx + 1}`,
+      sourceEnvironment: `${name.replace("-example", ".example")}`,
+      assignmentGeneration: idx + 1,
+      targetAssignmentGeneration: null,
+      leaseManaged: true,
+    };
+  }
+  await writeFile(
+    join(lw.targetHome, ".t3", "userdata", "settings.json"),
+    '{"linkedEnvironmentsEnabled":true}\n',
+  );
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: seededInbound,
+  });
+
+  // Authority withdraws ALL 3 sources at once (`200 OK` with empty sources).
+  let seenSignal: AbortSignal | undefined;
+  const observedTimeouts: number[] = [];
+  let inFlightSessionRevokes = 0;
+  let maxConcurrentSessionRevokes = 0;
+  let pairingListCount = 0;
+  let sessionListCount = 0;
+  const baseTargetSeams = lw.targetSeams();
+
+  const instrumentedSeams: T3LinkSeams = {
+    ...baseTargetSeams,
+    accessServiceFetch: async (_url, init) => {
+      seenSignal = init.signal;
+      return new Response(
+        JSON.stringify(
+          t3LinkSourcesPayload(
+            lw.state.now,
+            { machine: "team-01", kind: "team", assignmentGeneration: null },
+            [],
+          ),
+        ),
+        { status: 200 },
+      );
+    },
+    run: async (command, timeout, env) => {
+      observedTimeouts.push(timeout);
+      const verb = command.slice(1, 4).join(" ");
+      if (verb === "auth pairing list") pairingListCount += 1;
+      if (verb === "auth session list") sessionListCount += 1;
+      if (verb === "auth session revoke") {
+        inFlightSessionRevokes += 1;
+        maxConcurrentSessionRevokes = Math.max(
+          maxConcurrentSessionRevokes,
+          inFlightSessionRevokes,
+        );
+        await Bun.sleep(40);
+        inFlightSessionRevokes -= 1;
+      }
+      return baseTargetSeams.run(command, timeout, env);
+    },
+  };
+
+  const startedAt = performance.now();
+  const report = await enforceT3LinkLeases(
+    instrumentedSeams,
+    lw.state.targetBinding,
+  );
+  const elapsedMs = performance.now() - startedAt;
+
+  expect(report).toEqual({
+    result: "enforced",
+    active: 0,
+    revoked: 6,
+    settling: [],
+    pendingRetries: 0,
+    switch: "off",
+  });
+  expect(seenSignal).toBeInstanceOf(AbortSignal);
+  // Every local `t3` CLI invocation MUST use `t3LinkRevokeCliTimeoutMs` (5s), NEVER 60s!
+  expect(observedTimeouts.length).toBeGreaterThan(0);
+  expect(observedTimeouts.every((t) => t === t3LinkRevokeCliTimeoutMs)).toBe(
+    true,
+  );
+  // All 6 sessions across all 3 sources ran concurrently in one wave!
+  expect(maxConcurrentSessionRevokes).toBe(6);
+  // Shared snapshots instead of calling list N times per source (1 initial + 1 post-revoke settle).
+  expect(pairingListCount).toBeLessThanOrEqual(2);
+  expect(sessionListCount).toBeLessThanOrEqual(2);
+  // Well below 6 * 40ms sequential minimum + strictly within 15s enforcement budget.
+  expect(elapsedMs).toBeLessThan(1_000);
+  expect(linkSessions(lw.state.targetSessions)).toHaveLength(0);
+  expect(lw.state.targetPairings.size).toBe(0);
+  expect((await stateOf(lw.targetHome)).inbound).toEqual({});
+
+  // Also verify hanging `GET /v1/t3-link-sources` aborts at `t3LinkAuthorityTimeoutMs` (2s)!
+  const lwHang = await leaseWorld({ targetKind: "work" });
+  const validSessionId = randomUUID();
+  lwHang.state.targetSessions.push({
+    sessionId: validSessionId,
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}lazurio-alice` },
+  });
+  await writeT3LinksState(lwHang.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      "lazurio-alice": {
+        sessions: [validSessionId],
+        pairing: null,
+        validUntil: utcSec(lwHang.state.now + t3LinkLeaseMaxTtlMs),
+        sourceNodeId: "node-p-alice",
+        sourceEnvironment: "personal.alice",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: 1,
+        leaseManaged: true,
+      },
+    },
+  });
+  const hangStart = performance.now();
+  const hangReport = await enforceT3LinkLeases(
+    {
+      ...lwHang.targetSeams(),
+      accessServiceFetch: async (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => {
+            reject(init.signal.reason ?? new Error("aborted"));
+          });
+        }),
+    },
+    lwHang.state.targetBinding,
+  );
+  const hangElapsed = performance.now() - hangStart;
+  expect(hangReport).toEqual({
+    result: "enforced",
+    active: 1,
+    revoked: 0,
+    settling: [],
+    pendingRetries: 0,
+    switch: "kept",
+  });
+  expect(hangElapsed).toBeGreaterThanOrEqual(t3LinkAuthorityTimeoutMs - 100);
+  expect(hangElapsed).toBeLessThan(t3LinkAuthorityTimeoutMs + 1_500);
+});
+
+test("15s fast-path tick detects silently target-revoked link via 60s loopback health probe even when source discovery stays 200 OK, and auto-recovers with ZERO manual sync", async () => {
+  // Pure unit checks for `hasUnhealthyRecordedT3Link`.
+  const baseRecordedLink = {
+    peerEnvironmentId: "3c339ae1-ab2d-4e2b-90b9-354eb88cf499",
+    linkedAt: iso(start),
+    expiresAt: iso(start + 30 * day),
+  };
+  const baseState: T3LinksState = {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    links: { [target]: baseRecordedLink },
+  };
+  const healthySummary = {
+    environmentId: baseRecordedLink.peerEnvironmentId,
+    urls: [t3LinkOrigin(target) as string],
+    linkedAt: start,
+    expiresAt: start + 30 * day,
+    status: "reachable",
+    lastError: null,
+  };
+  expect(hasUnhealthyRecordedT3Link(baseState, [healthySummary], start)).toBe(
+    false,
+  );
+  expect(hasUnhealthyRecordedT3Link(baseState, [], start)).toBe(true);
+  expect(
+    hasUnhealthyRecordedT3Link(
+      baseState,
+      [{ ...healthySummary, status: "expired" }],
+      start,
+    ),
+  ).toBe(true);
+  expect(
+    hasUnhealthyRecordedT3Link(
+      baseState,
+      [{ ...healthySummary, lastError: "401 Unauthorized" }],
+      start,
+    ),
+  ).toBe(true);
+  // Replaced by person's own link -> ignored.
+  expect(
+    hasUnhealthyRecordedT3Link(
+      baseState,
+      [{ ...healthySummary, linkedAt: start + 5_000, lastError: "401" }],
+      start,
+    ),
+  ).toBe(false);
+  // Pending or waiting inside unelapsed backoff -> ignored.
+  expect(
+    hasUnhealthyRecordedT3Link(
+      { ...baseState, pending: { [target]: iso(start) } },
+      [{ ...healthySummary, lastError: "401" }],
+      start + 1_000,
+    ),
+  ).toBe(false);
+  expect(
+    hasUnhealthyRecordedT3Link(
+      {
+        ...baseState,
+        attempts: {
+          [target]: {
+            at: iso(start),
+            cause: "authority-unavailable",
+            count: 1,
+          },
+        },
+      },
+      [{ ...healthySummary, lastError: "401" }],
+      start + 15_000,
+    ),
+  ).toBe(false);
+  // Once backoff elapsed -> detected.
+  expect(
+    hasUnhealthyRecordedT3Link(
+      {
+        ...baseState,
+        attempts: {
+          [target]: {
+            at: iso(start),
+            cause: "authority-unavailable",
+            count: 1,
+          },
+        },
+      },
+      [{ ...healthySummary, lastError: "401" }],
+      start + 30_000,
+    ),
+  ).toBe(true);
+
+  // Full end-to-end real-tick simulation for BOTH recovery timings:
+  // - Case A (`recoverAtMs = 240_000`): target authority recovers right after
+  //   revocation; 60s health probe detects `lastError` and re-pairs immediately.
+  // - Case B (`recoverAtMs = 270_000`): target authority is STILL down when the
+  //   60s probe triggers sync (`authority-unavailable` -> 30s backoff), then
+  //   subsequent 15s tick drives `transient-recovery` after authority returns!
+  for (const recoverAtMs of [240_000, 270_000] as const) {
+    const lw = await leaseWorld({
+      targetKind: "work",
+      targetEnvironment: "stock-01.example",
+    });
+    let targetAuthorityDown = false;
+    // Source `GET /v1/targets` stays 200 OK healthy the ENTIRE time!
+    lw.state.targetsResponse = async () =>
+      new Response(
+        JSON.stringify(
+          accessTargetsPayload([
+            {
+              environment: lw.targetEnv,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ]),
+        ),
+        { status: 200 },
+      );
+    lw.state.t3LinkSourcesResponse = async () =>
+      targetAuthorityDown
+        ? new Response("", { status: 503 })
+        : new Response(
+            JSON.stringify(
+              t3LinkSourcesPayload(
+                lw.state.now,
+                { machine: "stock-01", kind: "work", assignmentGeneration: 4 },
+                [
+                  {
+                    sourceNodeId: "node-p-alice",
+                    sourceNodeName: lw.sourceNode,
+                    sourceEnvironment: "personal.alice",
+                    sourceKind: "personal",
+                    assignmentGeneration: 1,
+                    validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+                  },
+                ],
+              ),
+            ),
+            { status: 200 },
+          );
+
+    // T = 0: establish initial link (zero `attempts`, zero `targetsRetry`).
+    const initial = await syncT3Links(lw.sourceSeams(), lw.state.sourceBinding);
+    expect(initial).toMatchObject({
+      role: "source",
+      result: "synced",
+      links: [{ environment: lw.targetEnv, result: "linked" }],
+    });
+    expect((await stateOf(lw.sourceHome)).attempts).toEqual({});
+    expect((await stateOf(lw.sourceHome)).targetsRetry).toBeUndefined();
+
+    // T = 0..recoverAtMs: ONLY the target's authority is down (503).
+    // Source discovery remains healthy; 5-minute full sync NEVER fires!
+    targetAuthorityDown = true;
+
+    let sourceRpcOpenCount = 0;
+    let sourceSyncTriggerCount = 0;
+    const baseSrcSeams = lw.sourceSeams();
+    const countedSourceSeams = (): T3LinkSeams => ({
+      ...baseSrcSeams,
+      rpc: async () => {
+        sourceRpcOpenCount += 1;
+        return baseSrcSeams.rpc();
+      },
+    });
+
+    const sourceTickerState = createT3LinkLeaseTickerState();
+    const targetTickerState = createT3LinkLeaseTickerState();
+    let revokedAtMs: number | null = null;
+    let detectedByProbeAtMs: number | null = null;
+    let healedAtMs: number | null = null;
+    let sawHealthyNonProbeTick = false;
+
+    // Drive ONLY the real 15-second `tickT3LinkLeases` loop on target & source!
+    for (
+      let elapsed = t3LinkLeaseEveryMs;
+      elapsed <= recoverAtMs + 120_000;
+      elapsed += t3LinkLeaseEveryMs
+    ) {
+      lw.state.now = start + elapsed;
+      if (elapsed >= recoverAtMs) {
+        targetAuthorityDown = false;
+      }
+
+      const targetTick = await tickT3LinkLeases(
+        lw.targetSeams(),
+        lw.state.targetBinding,
+        { tickerState: targetTickerState },
+      );
+      if (
+        revokedAtMs === null &&
+        targetTick.enforced !== null &&
+        "revoked" in targetTick.enforced &&
+        targetTick.enforced.revoked === 1
+      ) {
+        revokedAtMs = elapsed;
+        // Source's T3 Code observes revoked target session, while source's
+        // `t3-links.json` STILL has empty `attempts` and no `targetsRetry`!
+        (lw.state.sourceLinks[0] as Link).lastError = "401 Unauthorized";
+        const srcBeforeProbe = await stateOf(lw.sourceHome);
+        expect(srcBeforeProbe.attempts).toEqual({});
+        expect(srcBeforeProbe.targetsRetry).toBeUndefined();
+      }
+
+      const sourceTick = await tickT3LinkLeases(
+        countedSourceSeams(),
+        lw.state.sourceBinding,
+        { tickerState: sourceTickerState },
+      );
+      if (
+        revokedAtMs === null &&
+        !sourceTick.healthProbed &&
+        sourceTick.synced === null
+      ) {
+        sawHealthyNonProbeTick = true;
+      }
+      if (revokedAtMs === null) {
+        // While link is healthy, 60s probe MUST NEVER trigger unnecessary sync!
+        expect(sourceTick.synced).toBeNull();
+      }
+      if (sourceTick.synced !== null) {
+        sourceSyncTriggerCount += 1;
+      }
+      if (sourceTick.syncReason === "unhealthy-link") {
+        detectedByProbeAtMs = elapsed;
+      }
+      if (
+        revokedAtMs !== null &&
+        lw.state.sourceLinks[0]?.lastError === null &&
+        linkSessions(lw.state.targetSessions).length === 1
+      ) {
+        healedAtMs = elapsed;
+        break;
+      }
+    }
+
+    expect(sawHealthyNonProbeTick).toBe(true);
+    expect(revokedAtMs).toBe(t3LinkLeaseMaxTtlMs);
+    expect(detectedByProbeAtMs).not.toBeNull();
+    expect(
+      (detectedByProbeAtMs as number) - (revokedAtMs as number),
+    ).toBeLessThanOrEqual(t3LinkSourceHealthEveryMs);
+    expect(healedAtMs).not.toBeNull();
+    expect((healedAtMs as number) - recoverAtMs).toBeLessThanOrEqual(120_000);
+    expect(sourceSyncTriggerCount).toBeGreaterThanOrEqual(1);
+    if (recoverAtMs === 270_000) {
+      // Probe fired while target was still down -> transient backoff -> recovered on due tick!
+      expect(sourceSyncTriggerCount).toBe(2);
+    }
+    expect(sourceRpcOpenCount).toBeGreaterThan(0);
+    expect((await stateOf(lw.sourceHome)).attempts).toEqual({});
+    expect((await stateOf(lw.sourceHome)).targetsRetry).toBeUndefined();
+  }
+
+  // Empty `links`: 15s tick opens ZERO RPC connections on every tick.
+  const lwEmpty = await leaseWorld({ targetKind: "work" });
+  await writeT3LinksState(lwEmpty.sourceHome, emptyT3LinksState);
+  let emptyRpcOpens = 0;
+  const emptyTickerState = createT3LinkLeaseTickerState();
+  for (let i = 0; i < 6; i += 1) {
+    lwEmpty.state.now = start + i * t3LinkLeaseEveryMs;
+    const tick = await tickT3LinkLeases(
+      {
+        ...lwEmpty.sourceSeams(),
+        rpc: async () => {
+          emptyRpcOpens += 1;
+          return lwEmpty.sourceSeams().rpc();
+        },
+      },
+      lwEmpty.state.sourceBinding,
+      { tickerState: emptyTickerState },
+    );
+    expect(tick).toEqual({
+      enforced: null,
+      healthProbed: false,
+      syncReason: null,
+      synced: null,
+    });
+  }
+  expect(emptyRpcOpens).toBe(0);
 });
