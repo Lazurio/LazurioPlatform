@@ -188,16 +188,15 @@ export type ShellSetupItem = Readonly<
  * whenever the Launchpad cannot tell GitHub's state. */
 export type ShellSetup = Readonly<{
   /** Buddy's step where the Environment has him (decision F65, additive in
-   * v1): `ready` when he is signed in and the person confirmed his names,
-   * `unknown` while that cannot be read. Absent: no Buddy here. */
+   * v1): `ready` when the person confirmed his names, `unknown` while that
+   * cannot be read. Absent: no Buddy here. */
   buddy?: "ready" | "missing" | "unknown";
   /** What Buddy's step needs next before the person met him (decision F60's
    * addendum of 2026-10-26, additive in v1), only with `buddy` `missing`
-   * while his names are not confirmed: `sign-in` until he is signed in, then
-   * `introduce`. Absent once the names are confirmed, a later sign-out
-   * included, whenever it is not known, and without Buddy. Never a name or a
-   * code. */
-  buddyNext?: "sign-in" | "introduce";
+   * while his names are not confirmed: `introduce`, his meeting. Absent
+   * once the names are confirmed, whenever it is not known, and without
+   * Buddy. Never a name or a code. */
+  buddyNext?: "introduce";
   /** Absent: not known. `ready`: an agent can work here (the person's
    * sign-in or the Organization's AI); additive in v1 (root decision 0201). */
   ai?: "ready" | "missing";
@@ -659,8 +658,7 @@ export function parseShellSetup(
     // Buddy's next part only beside his step that is missing.
     !(
       buddyNext === undefined ||
-      (buddy === "missing" &&
-        (buddyNext === "sign-in" || buddyNext === "introduce"))
+      (buddy === "missing" && buddyNext === "introduce")
     ) ||
     !(ai === undefined || ai === "ready" || ai === "missing") ||
     (github !== "connected" && github !== "missing") ||

@@ -7,9 +7,8 @@ import type {
 import { messages } from "../src/launchpad/messages";
 import { FakeNode } from "./fixtures/fake-dialog-dom";
 
-// "Seznamte se s Buddym" for Buddy GEN4 (decision F65, plan LZD-0033), on the
-// small stand-in for the page's DOM. Buddy GEN3's sign-in screen went with
-// him (plan LZD-0033 R9).
+// "Seznamte se s Buddym" (decision F65, plan LZD-0033), on the small
+// stand-in for the page's DOM.
 
 const hadDocument = "document" in globalThis;
 const original = globalThis.document;
@@ -65,7 +64,7 @@ test("Buddy GEN4's meeting whose names did not reach him stays open and says so,
       saves.push(confirm);
       return { kind: "saved", pending: true, unapplied: true };
     },
-    apps: () => ({ apps: [], automate: "Automate" }),
+    apps: () => [],
     spotlight: () => undefined,
     finished: () => finished.push("finished"),
     closed: () => undefined,
@@ -133,7 +132,7 @@ test("Buddy GEN4's introduction as a tour plays his beats alone, links his recor
     }),
     avatar: () => null,
     save: async () => ({ kind: "saved" }) as unknown as PersonaSaveResult,
-    apps: () => ({ apps: ["Chat", "Aplikace"], automate: "Automatizace" }),
+    apps: () => ["Chat", "Aplikace"],
     spotlight: (on) => spotlights.push(on),
     finished: () => events.push("finished"),
     closed: () => undefined,
@@ -217,7 +216,7 @@ test("his signs beat: Zapnout oznámení asks right in the click and the row the
     }),
     avatar: () => null,
     save: async () => ({ kind: "saved" }) as unknown as PersonaSaveResult,
-    apps: () => ({ apps: ["Chat"], automate: "Automatizace" }),
+    apps: () => ["Chat"],
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
@@ -297,7 +296,7 @@ test("his signs beat with an unreadable choice: no claim that notices are on, an
     }),
     avatar: () => null,
     save: async () => ({ kind: "saved" }) as unknown as PersonaSaveResult,
-    apps: () => ({ apps: ["Chat"], automate: "Automatizace" }),
+    apps: () => ["Chat"],
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,

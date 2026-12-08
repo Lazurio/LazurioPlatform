@@ -1044,22 +1044,16 @@ const buddyDialog = createBuddyDialog({
   facts: buddyFacts,
   avatar: buddyAvatar,
   save: (draft, confirm) => buddyClient.savePersona(draft, confirm, locale),
-  // The beats that show his bots and where he is name this Environment's
-  // apps as its switch does (decision F60's addendum of 2026-10-26).
-  apps: () => {
-    const words = shellMessages(locale);
-    return {
-      apps:
-        shellDocument === null
-          ? []
-          : switchTabs(shellDocument, words, "apps")
-              .filter((tab) => tab.href !== null)
-              .map((tab) => tab.label),
-      automate: words.automate,
-    };
-  },
+  // The beat that shows him on every page names this Environment's apps as
+  // its switch does (decision F60's addendum of 2026-10-26).
+  apps: () =>
+    shellDocument === null
+      ? []
+      : switchTabs(shellDocument, shellMessages(locale), "apps")
+          .filter((tab) => tab.href !== null)
+          .map((tab) => tab.label),
   // His bubble is this page's own `<lazurio-buddy>`: its launcher rises over
-  // the dialog while it shows where he is, and his window opens once the
+  // the dialog while it shows his signs, and his window opens once the
   // meeting is over, as the person's own click would open it.
   spotlight: (on) => buddyElement()?.spotlight(on),
   finished: () => meetingFinished(),

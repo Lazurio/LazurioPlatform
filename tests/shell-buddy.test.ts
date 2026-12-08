@@ -1639,7 +1639,7 @@ test("the launcher's corner follows the host's `hidden` too: hidden, the clearan
 // Prostředí, until his step needs nothing before the meeting, the launcher
 // shows "1" and his window his hello and one action to Začínáme; no frame of
 // his chat is made then. The Launchpad opens his window at the meeting's end
-// and lifts the launcher over its dialog while the dialog shows where he is.
+// and lifts the launcher over its dialog while the dialog shows his signs.
 
 const meetHref =
   "https://launchpad.ada.lazurio.io/settings/start#lazurio-start=meet-buddy";
@@ -1647,11 +1647,11 @@ const meetHref =
 test("the shell document says what Buddy's step needs next only beside his missing step; anything else is no document", () => {
   const own = shellOf("personal", {
     buddy: { origin: buddy },
-    setup: { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+    setup: { buddy: "missing", buddyNext: "introduce", github: "missing" },
   });
   expect(own.setup).toEqual({
     buddy: "missing",
-    buddyNext: "sign-in",
+    buddyNext: "introduce",
     github: "missing",
   });
   // Absent: as every document before it.
@@ -1660,11 +1660,12 @@ test("the shell document says what Buddy's step needs next only beside his missi
   });
   expect(Object.hasOwn(before.setup ?? {}, "buddyNext")).toBe(false);
   for (const setup of [
-    { buddy: "ready", buddyNext: "sign-in", github: "missing" },
+    { buddy: "ready", buddyNext: "introduce", github: "missing" },
     { buddy: "unknown", buddyNext: "introduce", github: "missing" },
-    { buddyNext: "sign-in", github: "missing" },
-    { buddy: "missing", buddyNext: "telegram", github: "missing" },
-    { buddy: "missing", buddyNext: "Sign-in", github: "missing" },
+    { buddyNext: "introduce", github: "missing" },
+    // Buddy's own sign-in is gone: no document asks for it.
+    { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+    { buddy: "missing", buddyNext: "Introduce", github: "missing" },
     { buddy: "missing", buddyNext: null, github: "missing" },
     { buddy: "missing", buddyNext: 1, github: "missing" },
   ])
@@ -1677,25 +1678,18 @@ test("the shell document says what Buddy's step needs next only beside his missi
 test("Buddy's step before the meeting counts only on a page of his own Osobní Prostředí, with Začínáme on the Apps address the document names", () => {
   const ownWith = (setup: Record<string, unknown>) =>
     shellOf("personal", { buddy: { origin: buddy }, setup });
-  const signIn = ownWith({
+  const meet = ownWith({
     buddy: "missing",
-    buddyNext: "sign-in",
+    buddyNext: "introduce",
     github: "missing",
   });
-  expect(buddyMeeting(signIn, buddy, null)).toEqual({
-    step: "sign-in",
+  expect(buddyMeeting(meet, buddy, null)).toEqual({
+    step: "introduce",
     href: meetHref,
     lang: "cs",
   });
-  expect(buddyMeeting(signIn, buddy, "en")?.lang).toBe("en");
-  expect(buddyMeeting(signIn, buddy, "de")?.lang).toBe("cs");
-  expect(
-    buddyMeeting(
-      ownWith({ buddy: "missing", buddyNext: "introduce", github: "missing" }),
-      buddy,
-      null,
-    )?.step,
-  ).toBe("introduce");
+  expect(buddyMeeting(meet, buddy, "en")?.lang).toBe("en");
+  expect(buddyMeeting(meet, buddy, "de")?.lang).toBe("cs");
   // Met, or nothing said: the bubble is as before.
   for (const setup of [
     { buddy: "ready", github: "missing" },
@@ -1714,37 +1708,40 @@ test("Buddy's step before the meeting counts only on a page of his own Osobní P
   // a work page, whatever its own document says.
   const work = mergeAccount(
     shellOf("work", {
-      setup: { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+      setup: { buddy: "missing", buddyNext: "introduce", github: "missing" },
     }),
     accountOf({ buddy: { origin: buddy } }),
   );
   expect(buddyMeeting(work, buddy, null)).toBeNull();
   // Another person's Buddy, or none: nothing.
-  expect(buddyMeeting(signIn, "https://buddy.bob.lazurio.io", null)).toBeNull();
-  expect(buddyMeeting(signIn, null, null)).toBeNull();
+  expect(buddyMeeting(meet, "https://buddy.bob.lazurio.io", null)).toBeNull();
+  expect(buddyMeeting(meet, null, null)).toBeNull();
   expect(buddyMeeting(null, buddy, null)).toBeNull();
   // A document a page drew itself is read by the same rules: his next part
   // only beside his missing step, and Začínáme only at an https Apps
   // address, never a path the page would resolve against another origin.
   const drawn = (setup: object, apps = "https://launchpad.ada.lazurio.io/") =>
     ({
-      ...signIn,
+      ...meet,
       setup,
-      environments: signIn.environments.map((entry) => ({
+      environments: meet.environments.map((entry) => ({
         ...entry,
         apps: { ...entry.apps, apps },
       })),
     }) as Shell;
   expect(
     buddyMeeting(
-      drawn({ buddy: "ready", buddyNext: "sign-in", github: "missing" }),
+      drawn({ buddy: "ready", buddyNext: "introduce", github: "missing" }),
       buddy,
       null,
     ),
   ).toBeNull();
   expect(
     buddyMeeting(
-      drawn({ buddy: "missing", buddyNext: "sign-in", github: "missing" }, "/"),
+      drawn(
+        { buddy: "missing", buddyNext: "introduce", github: "missing" },
+        "/",
+      ),
       buddy,
       null,
     ),
@@ -1755,7 +1752,7 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
   const session = memory();
   session.setItem(buddyLayoutKey, "fullscreen");
   const { bubble, page, last, log, fromFrame } = fakeBubble({ session });
-  page.meeting = { step: "sign-in", href: meetHref, lang: "cs" };
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
   bubble.update();
   expect(last()?.launcher).toEqual({
     avatar: `${buddy}/assets/avatar.webp`,
@@ -1767,11 +1764,10 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
     spot: false,
   });
   expect(last()?.meeting).toEqual({
-    step: "sign-in",
+    step: "introduce",
     hello: "Ahoj, já jsem váš Buddy.",
-    // A one-letter word never ends a line ("k ChatGPT").
-    line: "Abych vám mohl odpovídat, přihlaste mě k\u00a0ChatGPT.",
-    action: "Přihlásit Buddyho",
+    line: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
+    action: "Seznámit se",
     href: meetHref,
     newTab: false,
     close: "Zavřít",
@@ -1793,13 +1789,6 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
   expect(bubble.escape()).toBe(true);
   expect(last()?.layout).toBe("closed");
   expect(last()?.launcher.badge).toBe("1");
-  // Signed in, not introduced: the meeting.
-  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
-  bubble.changed();
-  expect(last()?.meeting).toMatchObject({
-    line: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-    action: "Seznámit se",
-  });
   // In English.
   page.meeting = { step: "introduce", href: meetHref, lang: "en" };
   bubble.changed();

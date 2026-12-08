@@ -537,7 +537,7 @@ The addendum makes SSH from an Osobní Prostředí into every Pracovní Prostře
 assigned to its owner in the same tailnet always on. The Osobní Prostředí knows each
 target's host key from the records of the Organization that owns it, never from a
 first connection (point (d)), and Lazurio writes these Environments' names into it
-for agents, Buddy and Delegace (point (e)). Machines #948 (released in v0.12.211, see
+for agents and Buddy (point (e)). Machines #948 (released in v0.12.211, see
 [above](#one-upstream-contract)) carries what that needs in the peers of the
 personal VM's `relationships`: three optional members that come only together.
 
@@ -626,8 +626,8 @@ peers with all three members (`assignedEnvironments` in
 
 Nothing else depends on them: no other generated file and no line of the Launchpad.
 The SSH config's three files belong to the person's account, outside the Folder, so
-the Folder's digests, drift check and recovery do not cover them. Delegace's `--env`
-and the read-only list in Nastavení are the plan's later work (P3, P4).
+the Folder's digests, drift check and recovery do not cover them. The read-only list
+in Nastavení is the plan's later work (P4).
 
 ## The hosted entry (decision F16)
 
@@ -711,18 +711,21 @@ reference Organization's shared visitors' Environment is retired (root decision 
 and goes with it (issue #944).
 
 `buddy` is optional and present only on a personal VM that declares Buddy (root
-decision 0210, Machines #811), as its last member: `{"external_origin":
-"https://buddy.<login>.lazurio.io", "listen_port": 3774}`, the origin and loopback port
-of Buddy's own T3 Code on the Osobní Prostředí. The Organization branch of the schema
-forbids it. The binding records the origin only (`buddyOrigin`, of the Launchpad's own
-base host, which the binding's parser checks); the port is the gateway's, and nothing
-of the Platform talks to it. The shell document names the origin
+decision 0210, Machines #811), as its last member. Buddy is a thread of the shared
+T3 Code (plan LZD-0033, Machines#1398): `{"generation": 4, "folder": …, "profile":
+"buddy" | "employee", "external_origin": "https://buddy.<login>.lazurio.io"}`, his
+folder, which the Platform writes for that profile, and the origin of his window where
+the lane keeps it; the gateway sends that origin to the shared T3 Code, so he has no
+port of his own. The Organization branch of the schema forbids it. The binding records
+the folder and profile (`buddyFolder`, `buddyProfile`) and the origin (`buddyOrigin`,
+of the Launchpad's own base host, which the binding's parser checks). The shell
+document names the origin
 ([F60](decisions.md#f60--buddys-bubble-in-the-shell-his-origin-in-the-documents-the-protocol-lazuriobuddy-v1-and-lazurio-buddys-launcher-panel-and-full-screen)),
-and the Launchpad pairs Buddy's own T3 Code for a page on it
-([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).
-Machines write it only for a pinned Platform at least their
-`PLATFORM_ENTRY_BUDDY_MINIMUM`, the first release that reads it. Absent, the
-Osobní Prostředí's own documents name no Buddy.
+and a pairing asked there is the Chat's, by the same rules
+([Chat entry](launchpad-development.md#chat-entry)). The schema's older form of the
+member, an origin and a `listen_port`, is still admitted until the last step of Buddy
+GEN3's removal; the binding reads only its origin. Absent, the Osobní Prostředí's own
+documents name no Buddy.
 
 On a personal VM the Machine hostname has no Organization label
 (`https://launchpad.<login>.lazurio.io`, `https://{module}.<login>.lazurio.io`).

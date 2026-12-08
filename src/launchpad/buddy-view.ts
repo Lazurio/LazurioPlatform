@@ -24,20 +24,19 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // buddy-panel.ts.
 //
 // His first meeting (decision F60's addendum of 2026-10-26; the prototype of
-// prototypes-lazurio #92, approved by the Admin): the introduction is five short
-// beats in his own words, each with one small drawing (who he is, what he
-// takes care of, his bots, his memory, where he is), then his questions in
-// the order people introduce themselves: his name, the person's name and
-// how he writes it, then ty or vy, which nobody chooses for the person.
-// Until they choose he says vy, as Lazurio does.
+// prototypes-lazurio #92, approved by the Admin): short beats in his own
+// words, each with one small drawing, then his questions in the order people
+// introduce themselves: his name, the person's name and how he writes it,
+// then ty or vy, which nobody chooses for the person. Until they choose he
+// says vy, as Lazurio does.
 //
-// Buddy GEN4 introduces himself in six beats of his own (the guide to Buddy
-// the Admin approved on 2026-11-21): who he is, that he watches over the
-// person's chats, that he takes care of things (a short one himself, a
-// longer one handed to a chat he keeps an eye on), that he is on every page
-// and knows which, what he remembers, and the signs at his figure. A person
-// moved over from the older Buddy already met him: the same beats play once
-// as a tour (`tour`), without his questions, and end in his window.
+// His beats (the guide to Buddy the Admin approved on 2026-11-21): who he
+// is, that he watches over the person's chats, that he takes care of things
+// (a short one himself, a longer one handed to a chat he keeps an eye on),
+// that he is on every page and knows which, what he remembers, and the
+// signs at his figure; then his phone where the page knows his address. A
+// person who already met him sees the same beats once as a tour (`tour`),
+// without his questions, ending in his window.
 
 /** His default name, as the installer names a Buddy nobody named. */
 export const defaultBuddyName = "Buddy";
@@ -320,14 +319,11 @@ export function said(
     | "buddyHelloNamed"
     | "buddyHere"
     | "buddyDoes"
-    | "buddyDoesFind"
     | "buddyMemory"
     | "buddyChats"
     | "buddyPlace"
     | "buddySigns"
     | "buddyOnPhone"
-    | "buddyWhere"
-    | "buddyWhereTelegram"
     | "buddyAskName"
     | "buddyAskAddress"
     | "buddyAskYou"
@@ -337,23 +333,14 @@ export function said(
   return copy[`${line}${address === "ty" ? "Ty" : "Vy"}`];
 }
 
-// ---- His introduction: five beats ------------------------------------------
+// ---- His introduction: his beats ---------------------------------------------
 
 /** Czech typesetting of his lines on screen, as his bubble's: one function,
  * the shell's (`keepTogether`). */
 export { keepTogether };
 
-/** The beats of his introduction, in their order. */
-export const meetBeats = Object.freeze([
-  "hello",
-  "does",
-  "bots",
-  "memory",
-  "where",
-] as const);
-
-/** Buddy GEN4's beats, in their order: no bots and no Telegram, his chats,
- * the page he is asked from and his signs instead. */
+/** Buddy's beats, in their order: hello, his chats, what he does, the page
+ * he is asked from, his memory and his signs. */
 export const gen4Beats = Object.freeze([
   "hello",
   "chats",
@@ -366,10 +353,7 @@ export const gen4Beats = Object.freeze([
  * there, 2026-11-21): after his signs, only where the page knows his own
  * address. */
 export const phoneBeat = "phone";
-export type MeetBeat =
-  | (typeof meetBeats)[number]
-  | (typeof gen4Beats)[number]
-  | typeof phoneBeat;
+export type MeetBeat = (typeof gen4Beats)[number] | typeof phoneBeat;
 
 /** Buddy's notices on this page's origin, as the shell reads them
  * (`readBuddyNoticesState`): `on` only where the browser allows them and the
@@ -434,33 +418,14 @@ export function buddyNoticesView(
   }
 }
 
-/** The beats of his introduction: Buddy GEN4's, or the older Buddy's. */
-export const beatsOf = (gen4: boolean, phone = false): readonly MeetBeat[] =>
-  gen4 ? (phone ? [...gen4Beats, phoneBeat] : gen4Beats) : meetBeats;
-
-/** On the introduction screen of the older Buddy: a beat (`0` to `4`), then
- * his questions. Buddy GEN4's questions come at `beatsOf(true).length`. */
-export const meetQuestionsAt = meetBeats.length;
+/** The beats of his introduction, with his phone beat where the page knows
+ * his own address. His questions come after them, at `beatsOf(phone).length`. */
+export const beatsOf = (phone = false): readonly MeetBeat[] =>
+  phone ? [...gen4Beats, phoneBeat] : gen4Beats;
 
 /** The small drawing of a beat, built from the design system's parts; the
  * first beat has none, his waving figure is its picture. */
 export type BeatDrawing =
-  | Readonly<{
-      kind: "does";
-      /** Four things he takes care of (Hlas: no list of three), each true
-       * on an Osobní Prostředí without an Organization or a tailnet. */
-      cards: readonly Readonly<{ icon: string; text: string }>[];
-    }>
-  | Readonly<{
-      kind: "bots";
-      /** Where his bots live, as the switch names it, and two at work. */
-      title: string;
-      rows: readonly Readonly<{
-        task: string;
-        status: string;
-        done: boolean;
-      }>[];
-    }>
   | Readonly<{ kind: "memory"; title: string; items: readonly string[] }>
   | Readonly<{
       /** The person's chats he watches over: one at work that finishes,
@@ -504,13 +469,6 @@ export type BeatDrawing =
         mark: string;
         label: string;
       }>[];
-    }>
-  | Readonly<{
-      kind: "where";
-      /** The Environment's apps as its switch names them, and the phone
-       * (Telegram), none for Buddy GEN4. */
-      apps: readonly string[];
-      phone: string | null;
     }>;
 
 export type BeatView = Readonly<{
@@ -540,9 +498,7 @@ export function helloLine(
 
 /** One beat of his introduction, in his address (vy before the person
  * chose). `apps` names the Environment's apps as its switch does, the ones
- * it has; `automate` is the switch's name of the app where his bots work;
- * `telegram` is false for Buddy GEN4, who has no Telegram of his own;
- * `buddyHost` is his own address on the web (`buddy.<slug>.lazurio.io`),
+ * it has; `buddyHost` is his own address on the web (`buddy.<slug>.lazurio.io`),
  * which brings his phone beat, null or absent where the page has none. */
 export function beatView(
   index: number,
@@ -550,15 +506,12 @@ export function beatView(
     buddyName: string;
     address: "ty" | "vy" | null;
     apps: readonly string[];
-    automate: string;
-    telegram?: boolean;
     buddyHost?: string | null;
   }>,
   copy: Copy,
 ): BeatView {
-  // Buddy GEN4 is the one without a Telegram of his own.
   const host = input.buddyHost ?? null;
-  const beats = beatsOf(input.telegram === false, host !== null);
+  const beats = beatsOf(host !== null);
   const at = Math.max(0, Math.min(beats.length - 1, Math.floor(index)));
   const beat = beats[at] as MeetBeat;
   const { address } = input;
@@ -639,51 +592,16 @@ export function beatView(
         },
       };
     case "does":
-      if (input.telegram === false)
-        return {
-          ...base,
-          lines: [said(copy, "buddyDoes", address)],
-          drawing: {
-            kind: "handoff",
-            ask: copy.buddyHandoffAsk,
-            title: copy.buddyChatsTitle,
-            task: copy.buddyBotContract,
-            working: copy.buddyBotWorking,
-            done: copy.buddyBotDone,
-          },
-        };
       return {
         ...base,
         lines: [said(copy, "buddyDoes", address)],
         drawing: {
-          kind: "does",
-          cards: [
-            { icon: "globe", text: copy.buddyDoesTrip },
-            { icon: "search", text: said(copy, "buddyDoesFind", address) },
-            { icon: "mail", text: copy.buddyDoesMail },
-            { icon: "file", text: copy.buddyDoesSum },
-          ],
-        },
-      };
-    case "bots":
-      return {
-        ...base,
-        lines: [copy.buddyBots],
-        drawing: {
-          kind: "bots",
-          title: input.automate,
-          rows: [
-            {
-              task: copy.buddyBotFlights,
-              status: copy.buddyBotWorking,
-              done: false,
-            },
-            {
-              task: copy.buddyBotContract,
-              status: copy.buddyBotDone,
-              done: true,
-            },
-          ],
+          kind: "handoff",
+          ask: copy.buddyHandoffAsk,
+          title: copy.buddyChatsTitle,
+          task: copy.buddyBotContract,
+          working: copy.buddyBotWorking,
+          done: copy.buddyBotDone,
         },
       };
     case "memory":
@@ -701,29 +619,14 @@ export function beatView(
           ],
         },
       };
-    case "where":
-      return {
-        ...base,
-        lines: [
-          said(copy, "buddyWhere", address),
-          ...(input.telegram === false
-            ? []
-            : [said(copy, "buddyWhereTelegram", address)]),
-        ],
-        drawing: {
-          kind: "where",
-          apps: input.apps,
-          phone: input.telegram === false ? null : copy.buddyPhone,
-        },
-      };
   }
 }
 
 /** The introduction's way on, where it stands (`at`: a beat, then his
- * questions at `meetQuestionsAt`): Zpět from the second beat on; Další
+ * questions after them): Zpět from the second beat on; Další
  * through the beats, then Pokračovat, which may go only once the draft is
  * ready (in Czech: ty or vy chosen); and whether the launcher of his
- * bubble rises over the dialog, while the beat that shows where he is
+ * bubble rises over the dialog, while the beat that shows his signs
  * stands. */
 export type IntroduceNav = Readonly<{
   back: boolean;
@@ -733,29 +636,30 @@ export type IntroduceNav = Readonly<{
   spotlight: boolean;
 }>;
 
-/** `gen4`: Buddy GEN4's beats, whose launcher rises while his signs show;
- * `tour`: his beats alone, for a person who already met him. */
+/** His launcher rises while his signs show; `tour`: his beats alone, for a
+ * person who already met him; `phone`: with his phone beat. */
 export function introduceNav(
   at: number,
   draft: PersonaDraft,
   locale: "cs" | "en",
-  how: Readonly<{ gen4?: boolean; tour?: boolean; phone?: boolean }> = {},
+  how: Readonly<{ tour?: boolean; phone?: boolean }> = {},
 ): IntroduceNav {
-  const beats = beatsOf(how.gen4 === true, how.phone === true);
+  const beats = beatsOf(how.phone === true);
+  const spotlight = at === beats.indexOf("signs");
   const last = beats.length - 1;
   if (how.tour === true)
     return {
       back: at > 0,
       next: at >= last ? "finish" : "beat",
       ready: true,
-      spotlight: at === beats.indexOf(how.gen4 === true ? "signs" : "where"),
+      spotlight,
     };
   const questions = at >= beats.length;
   return {
     back: at > 0,
     next: questions ? "confirm" : "beat",
     ready: questions ? draftReady(draft, locale) : true,
-    spotlight: at === beats.indexOf(how.gen4 === true ? "signs" : "where"),
+    spotlight,
   };
 }
 
