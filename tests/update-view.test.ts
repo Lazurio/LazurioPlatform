@@ -305,6 +305,14 @@ test("failed: a readable code, Retry and Close; a failed check is only a quiet l
     code: "Code: network-unavailable",
     action: null,
   });
+  // In Czech too it says the check failed, not that a release failed
+  // verification (QA of #1532).
+  expect(
+    card("cs", {
+      error: updateError("network-unavailable"),
+      errorSource: "check",
+    })?.title,
+  ).toBe("Nepodařilo se zjistit, jestli je nová verze");
   // A failed check with a release known still offers it.
   expect(
     card("en", {

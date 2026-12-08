@@ -2708,7 +2708,7 @@ const cs: Record<MessageKey, string> = {
   updateClose: "Zavřít",
   updateAttention: "Aktualizace Lazuria potřebuje zásah",
   updateStateInvalid: "Automaticky se nic nemění. Zkontrolujte {path}.",
-  updateCheckFailed: "Novou verzi se nepodařilo ověřit",
+  updateCheckFailed: "Nepodařilo se zjistit, jestli je nová verze",
   toolsTitle: "Nástroje",
   toolsSwitchLabel: "Používají agenti",
   toolsSwitchNamed: "Používají agenti: {name}",

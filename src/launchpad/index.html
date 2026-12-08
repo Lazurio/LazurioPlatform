@@ -253,7 +253,7 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 .update-sep { padding: 0 4px; }
 .update-version { white-space: nowrap; }
 .update-code { font-family: var(--font-mono); font-size: 12px; }
-.update-x { width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; color: var(--muted-fg); }
+.update button.update-x { width: 28px; height: 28px; min-height: 0; margin: -4px -4px 0 0; padding: 0; border: 0; color: var(--muted-fg); }
 .update-x .icon { width: 14px; height: 14px; }
 .update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .update-actions:not(:has(> :not([hidden]))) { display: none; }
@@ -277,8 +277,16 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 .update-slot { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 .update-slot > .update { max-width: 40rem; margin: 52px auto 0; }
 .topbar:not([hidden]) ~ .update-slot > .update { margin-top: 12px; }
-@media (pointer: coarse) { .update-actions button { min-height: 44px; } .update-x { width: 44px; height: 44px; margin: -12px -12px 0 0; } .update[data-quiet] .update-actions button { min-height: 36px; } }
-@media (hover: hover) and (pointer: fine) { .update-x:hover { background: var(--hover); color: var(--fg); } }
+/* A finger's target, 44 px, on a touch screen and in a phone's width (as
+   #own-text above): the buttons grow; the release notes link and the × keep
+   their look and get a 44 px tall hit area by padding that a negative margin
+   takes back, so the layout does not move (QA of #1532). */
+@media (pointer: coarse), (max-width: 767px) {
+  .update-actions button, .update[data-quiet] .update-actions button { min-height: 44px; }
+  .update button.update-x { width: 44px; height: 44px; margin: -12px -12px 0 0; }
+  .update-meta a { display: inline-block; padding: 14px 0; margin: -14px 0; }
+}
+@media (hover: hover) and (pointer: fine) { .update button.update-x:hover { background: var(--hover); color: var(--fg); } }
 @media (max-width: 767px) { .update-slot > .update:not([data-quiet]) .update-actions button { flex: 1 1 0; } }
 @media (prefers-reduced-motion: reduce) { .update-progress > span { width: 100%; animation: none; opacity: 0.45; } }
 
