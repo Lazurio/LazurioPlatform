@@ -21,7 +21,6 @@ import {
   type SignInScreen,
   saveLine,
   signInScreen,
-  telegramScreen,
   withForm,
   withYourName,
 } from "./buddy-view";
@@ -51,12 +50,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 //      name, with Opravit, and ty or vy, which nobody chooses for the
 //      person. Pokračovat waits for that choice and saves it all with the
 //      person's confirmation.
-//   3. Telegram, optional (decision F66), and that his chat in Lazurio
-//      stays. "Teď ne" ends the meeting: the dialog closes and his window
-//      opens, where his first message comes. "Připojit Telegram" closes this
-//      dialog and opens "Připojit Telegram". The step is done before it: it
-//      never waits for Telegram. Once his bot is connected, it says so, and
-//      Hotovo ends the meeting as "Teď ne" does.
+//      The confirmation ends the meeting: the dialog closes and his window
+//      opens, where his first message comes.
 //
 // Nastavení → Buddy opens the first screen alone to sign him in again. Every
 // value is drawn with textContent; the code reaches the clipboard only by
@@ -280,9 +275,6 @@ export function createBuddyDialog(
       state: () => Promise<GuideNoticesState>;
       enable: () => Promise<GuideNoticesState>;
     }>;
-    /** "Připojit Telegram": this dialog closes and that one opens; its
-     * close ends the meeting. */
-    telegram: () => void;
   }>,
 ) {
   const find = <T extends HTMLElement>(selector: string): T => {
@@ -980,43 +972,13 @@ export function createBuddyDialog(
     // Names saved but not brought to Buddy (`unapplied`): the meeting stays,
     // with the line that says so, rather than greeting as if he had them.
     if (result.kind === "saved" && result.unapplied !== true) {
-      // Buddy GEN4 has no Telegram of his own: the meeting ends here.
-      if (buddyOwnSignIn(options.facts().reading)) move("telegram");
-      else finish();
+      finish();
       return;
     }
     line = saveLine(result, options.copy());
     const status = body.querySelector<HTMLElement>(".buddy-line");
     if (status) status.textContent = line ?? "";
     drawNav();
-  }
-
-  // ---- 3. Telegram, optional ----
-
-  function telegramBody(copy: Copy): HTMLElement[] {
-    const reading = options.facts().reading;
-    const persona = reading?.persona ?? null;
-    const words = telegramScreen(
-      persona?.confirmed ? persona : draft,
-      copy,
-      reading?.telegram,
-    );
-    const art = element("div", "buddy-meet-art");
-    const face = faceNode(
-      options.avatar(),
-      persona?.buddyName ?? draft.buddyName,
-    );
-    const says = element("div", "buddy-says");
-    says.append(
-      element("p", "buddy-bubble", words.ask),
-      element("p", "buddy-bubble", words.here),
-    );
-    art.append(face, says);
-    if (words.connected === null) return [art];
-    const status = element("p", "buddy-status buddy-ok");
-    status.setAttribute("role", "status");
-    status.append(icon("check"), words.connected);
-    return [art, status];
   }
 
   // ---- The frame ----
@@ -1056,26 +1018,6 @@ export function createBuddyDialog(
         if (saving) next.prepend(spinner());
         items.push(next);
       }
-    }
-    // His Telegram: "Teď ne" ends the meeting, "Připojit Telegram" opens
-    // its dialog; once his bot is connected (or Hermes cannot be asked),
-    // Hotovo ends it.
-    if (screen === "telegram") {
-      const state = options.facts().reading?.telegram?.state;
-      if (state === "connected" || state === "unknown")
-        items.push(button(copy.buddyDone, () => finish(), true));
-      else
-        items.push(
-          button(copy.buddyLater, () => finish()),
-          button(
-            copy.buddyTelegramConnect,
-            () => {
-              hide();
-              options.telegram();
-            },
-            true,
-          ),
-        );
     }
     nav.replaceChildren(...items);
     // The launcher rises over this dialog while it shows where he is.
@@ -1118,11 +1060,9 @@ export function createBuddyDialog(
     } else if (drawn === null) {
       drawn = screen;
       body.replaceChildren(
-        ...(screen === "telegram"
-          ? telegramBody(copy)
-          : tour || beat < questionsAt()
-            ? beatBody(copy)
-            : questionsBody(copy)),
+        ...(tour || beat < questionsAt()
+          ? beatBody(copy)
+          : questionsBody(copy)),
       );
     }
     drawNav();

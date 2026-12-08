@@ -114,7 +114,7 @@ test("Buddy GEN4's facts come from the shared T3 Code's unit, never from a Herme
   expect(calls.at(-1)?.at(-1)).toBe("lazurio-t3-buddy.service");
 });
 
-test("the page reads Buddy GEN4 as signed in, with no sign-in or Telegram of his own", () => {
+test("the page reads Buddy GEN4 as signed in, with no sign-in of his own", () => {
   const reading = parseBuddyReading({
     kind: "buddy",
     state: "works",
@@ -137,7 +137,7 @@ test("the page reads Buddy GEN4 as signed in, with no sign-in or Telegram of his
   ).toBe(true);
 });
 
-test("Buddy GEN4's routes answer without Hermes: no Telegram read, and sign-in or Telegram changes refused as not needed", async () => {
+test("Buddy GEN4's routes answer without Hermes: sign-in changes refused as not needed", async () => {
   const asked = () => {
     throw new Error("not asked for Buddy GEN4");
   };
@@ -152,12 +152,6 @@ test("Buddy GEN4's routes answer without Hermes: no Telegram read, and sign-in o
     } as unknown as BuddySignIn,
     facts: async () => shared(true),
     persona: { read: async () => null, save: asked },
-    telegram: {
-      read: asked,
-      connect: asked,
-      approve: asked,
-      disconnect: asked,
-    },
     locale: async () => "cs",
     headers: {},
   });
@@ -170,11 +164,9 @@ test("Buddy GEN4's routes answer without Hermes: no Telegram read, and sign-in o
   expect(read.status).toBe(200);
   const body = await read.json();
   expect(body.signIn).toEqual({ state: "not-needed" });
-  expect(body.telegram).toBeUndefined();
   for (const [path, payload] of [
     [buddyRoutePaths.start, {}],
     [buddyRoutePaths.signOut, {}],
-    [buddyRoutePaths.telegramDisconnect, {}],
   ] as const) {
     const answer = await routes.handle(
       new Request(at(path), {

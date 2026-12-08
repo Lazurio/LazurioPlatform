@@ -9,13 +9,6 @@ import {
   type BuddyStatus,
   buddyStatus,
 } from "../buddy/status";
-import {
-  type BuddyTelegram,
-  isTelegramIntent,
-  isTelegramRequestHandle,
-  type TelegramAnswer,
-  type TelegramStatus,
-} from "../buddy/telegram";
 import type { FolderProfile } from "../folder/profile";
 import { stateFields } from "../folder/state-fields";
 import { buddyRoutePaths } from "./buddy-paths";
@@ -70,25 +63,6 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 // core journals each operation, its outcome and its reason, never a code, a
 // handle, a ticket or Hermes's session, and never a name or a revision of the
 // persona.
-//
-// Telegram (decision F66), behind the same admission and rules:
-//
-//   POST /api/buddy/telegram/connect     {token, intent?} → telegram {state,
-//                                        …, intent?} | 400 invalid-token |
-//                                        400 invalid-intent | failed
-//                                        {reason} | 409 blocked superseded
-//   POST /api/buddy/telegram/approve     {request} → telegram {state, …} |
-//                                        409 blocked request-gone
-//   POST /api/buddy/telegram/disconnect  {} → telegram {state, …}
-//
-// and `GET /api/buddy` names `telegram: {state, reason?, bot?, botQr?,
-// requests?, pending?, held?, retry?}`, read live from Hermes. `intent` is
-// the id of a connect that waits for a write in doubt (F66 point 13): only
-// the page that asked it gets it, and sends it with the token once more; a
-// newer change answers that 409 `superseded`. The token is a string of
-// the request's body for the one connect; it is never journaled, written
-// or answered, and Telegram's and Hermes's own words never leave the core.
-// Without Buddy's gateway these answer 503 `buddy-unavailable`.
 
 export { buddyRoutePaths };
 
@@ -103,15 +77,13 @@ export const buddyAnswer = (
   locale: BuddyLocale,
 ): BuddyAnswer => Object.freeze({ kind: "buddy", ...status, locale });
 
-/** What `GET /api/buddy` answers: his state, his persona (F65) and his
- * Telegram (F66), which Buddy GEN4 has none of. */
+/** What `GET /api/buddy` answers: his state and his persona (F65). */
 export type BuddyReading = BuddyAnswer &
-  Readonly<{ persona: BuddyPersonaShown | null; telegram?: TelegramStatus }>;
+  Readonly<{ persona: BuddyPersonaShown | null }>;
 
 /** The one field a POST may add to its own. */
 const optionalFields: Readonly<Record<string, string>> = {
   [buddyRoutePaths.persona]: "confirm",
-  [buddyRoutePaths.telegramConnect]: "intent",
 };
 
 const postFields: Readonly<Record<string, readonly string[]>> = {
@@ -120,27 +92,7 @@ const postFields: Readonly<Record<string, readonly string[]>> = {
   [buddyRoutePaths.cancel]: ["session"],
   [buddyRoutePaths.signOut]: [],
   [buddyRoutePaths.persona]: ["buddyName", "address", "user", "revision"],
-  [buddyRoutePaths.telegramConnect]: ["token"],
-  [buddyRoutePaths.telegramApprove]: ["request"],
-  [buddyRoutePaths.telegramDisconnect]: [],
 };
-
-/** A Telegram answer and its status: 400 for a token of no bot's shape,
- * 409 for a request no longer there or a connect a newer change replaced,
- * 503 without Buddy's gateway. */
-function telegramResponse(answer: TelegramAnswer): Readonly<{
-  status: number;
-  body: unknown;
-}> {
-  if (answer.kind === "invalid")
-    return { status: 400, body: { error: answer.reason } };
-  if (answer.kind === "unavailable")
-    return {
-      status: 503,
-      body: { error: "buddy-unavailable", reason: answer.reason },
-    };
-  return { status: answer.kind === "blocked" ? 409 : 200, body: answer };
-}
 
 /** A persona's revision: the sha256 of its file, as F64 names it. */
 const revisionShape = /^[0-9a-f]{64}$/;
@@ -202,18 +154,13 @@ export function createBuddyRoutes(
     /** Whether the recorded entry names Buddy's origin. */
     present: () => boolean;
     /** Buddy GEN4 (plan LZD-0033): a thread of the shared T3 Code, with no
-     * Hermes of his own, so no sign-in and no Telegram of his; absent is
+     * Hermes of his own, so no sign-in of his; absent is
      * Buddy GEN3. */
     shared?: (() => boolean) | undefined;
     signIn: BuddySignIn;
     facts: () => Promise<BuddyFacts>;
     /** His persona: read and changed (F65, `persona-save.ts`). */
     persona: Pick<PersonaSave, "read" | "save">;
-    /** His Telegram: read and changed through Hermes (F66). */
-    telegram: Pick<
-      BuddyTelegram,
-      "read" | "connect" | "approve" | "disconnect"
-    >;
     /** The Folder's profile locale. */
     locale: () => Promise<BuddyLocale>;
     headers: Readonly<Record<string, string>>;
@@ -243,17 +190,14 @@ export function createBuddyRoutes(
       if (url.pathname === buddyRoutePaths.read) {
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
-        const shared = input.shared?.() === true;
-        const [facts, locale, persona, telegram] = await Promise.all([
+        const [facts, locale, persona] = await Promise.all([
           input.facts(),
           input.locale(),
           input.persona.read(),
-          shared ? undefined : input.telegram.read(),
         ]);
         const reading: BuddyReading = Object.freeze({
           ...buddyAnswer(buddyStatus(facts), locale),
           persona,
-          ...(telegram === undefined ? {} : { telegram }),
         });
         return response(reading);
       }
@@ -265,8 +209,7 @@ export function createBuddyRoutes(
       try {
         const body = await readJsonBody(request);
         const fields = postFields[url.pathname] ?? [];
-        // `confirm` is the persona's one optional field, `intent` the
-        // connect's.
+        // `confirm` is the persona's one optional field.
         const optional = optionalFields[url.pathname];
         value = stateFields(
           body,
@@ -282,35 +225,9 @@ export function createBuddyRoutes(
           return response({ error: "body-too-large" }, 413);
         return response({ error: "invalid-request" }, 400);
       }
-      // Buddy GEN4 has neither his own sign-in nor a Telegram to change.
+      // Buddy GEN4 has no sign-in of his own.
       if (input.shared?.() === true && url.pathname !== buddyRoutePaths.persona)
         return response({ kind: "blocked", reason: "not-needed" }, 409);
-      if (url.pathname === buddyRoutePaths.telegramConnect) {
-        // The token goes to the core as it came, for its one connect.
-        const { token, intent } = value;
-        if (typeof token !== "string" || token.length > 256)
-          return response({ error: "invalid-token" }, 400);
-        if (intent !== undefined && !isTelegramIntent(intent))
-          return response({ error: "invalid-intent" }, 400);
-        const { status, body } = telegramResponse(
-          await input.telegram.connect(token.trim(), intent),
-        );
-        return response(body, status);
-      }
-      if (url.pathname === buddyRoutePaths.telegramApprove) {
-        if (!isTelegramRequestHandle(value.request))
-          return response({ error: "invalid-request" }, 400);
-        const { status, body } = telegramResponse(
-          await input.telegram.approve(value.request),
-        );
-        return response(body, status);
-      }
-      if (url.pathname === buddyRoutePaths.telegramDisconnect) {
-        const { status, body } = telegramResponse(
-          await input.telegram.disconnect(),
-        );
-        return response(body, status);
-      }
       if (url.pathname === buddyRoutePaths.persona) {
         const asked = personaRequest(value);
         if ("error" in asked) return response({ error: asked.error }, 400);

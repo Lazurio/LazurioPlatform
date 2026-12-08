@@ -36,7 +36,6 @@ import {
   createNoticesChoiceHolder,
   isBuddyNoticesChoice,
 } from "../buddy/notices-choice";
-import { readPersona } from "../buddy/persona";
 import { buddyPersona as applyBuddyPersona } from "../buddy/persona-apply";
 import { buddyFolderOwed } from "../buddy/persona-folder";
 import { createPersonaSave } from "../buddy/persona-save";
@@ -46,8 +45,6 @@ import {
   buddySignalFollowerFor,
 } from "../buddy/signal";
 import { buddyStatus } from "../buddy/status";
-import { type BotChecker, createBuddyTelegram } from "../buddy/telegram";
-import { createTelegramRestart } from "../buddy/telegram-restart";
 import { createComputerAttach } from "../computers/attach-ws";
 import {
   attachServers,
@@ -233,7 +230,6 @@ import {
 } from "./buddy-gate";
 import { createBuddyRoutes } from "./buddy-routes";
 import { buddySignalPath, buddySignalStream } from "./buddy-signal-stream";
-import { telegramPairingLine } from "./buddy-view";
 import { createCatalogReading, organizationsOnly } from "./catalog-reading";
 import {
   chatPairingPath,
@@ -378,10 +374,6 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
   fetcher?: AuthFetcher;
-  /** Telegram's word on a bot's token before Buddy's Hermes saves it
-   * (decision F66): by default its Bot API (`getMe`). Trusted composition,
-   * never HTTP input; tests and the preview supply their own. */
-  telegramBot?: BotChecker;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
    * healthy (default `ensureWaitMsDefault`). */
@@ -1785,51 +1777,6 @@ export async function startLaunchpad(
           Date.now,
           () => buddyNoticesChoice.current() === "on",
         );
-  // His Telegram (decision F66): his own bot from BotFather, connected
-  // through Hermes's own writers and read live from Hermes; the restart that
-  // brings a change in is F64's, made once he is idle, at most once in two
-  // minutes, and taken up again when the Launchpad starts. Its journal never
-  // names the token, an account, a name or a request.
-  const buddyTelegramRestart = createTelegramRestart({
-    home: toolsEnvironment.home,
-    service: {
-      run: toolsEnvironment.run,
-      env: serviceEnvironment(process.env),
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-    // What waited for a write in doubt goes on once its restart is made.
-    cleared: (why) => buddyTelegram.cleared(why),
-  });
-  const buddyTelegram = createBuddyTelegram({
-    gateway: buddyGateway,
-    home: toolsEnvironment.home,
-    owed: () => buddyTelegramRestart.owed(),
-    restartedRecently: () => buddyTelegramRestart.restartedRecently(),
-    changed: () => buddyTelegramRestart.changed(),
-    uncertain: () => buddyTelegramRestart.uncertain(),
-    blocked: () => buddyTelegramRestart.blocked(),
-    checkBot: hostedOptions.telegramBot,
-    // His words to an account his bot does not know yet: his persona's name
-    // and address in the Folder's language, as his SOUL.md has them; Buddy
-    // and vy where no persona can be read.
-    pairingText: async () => {
-      const home = toolsEnvironment.home;
-      if (home === undefined) return undefined;
-      const [read, current] = await Promise.all([
-        readPersona(home),
-        withFolderReadLock(state, () => readFolderState(state)),
-      ]);
-      return telegramPairingLine(
-        read.state === "valid"
-          ? read.persona
-          : { buddyName: "", address: "vy" },
-        messages(current.preferences.profile.locale),
-      );
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-  });
   // His persona (decision F65): read and changed from Začínáme and
   // Nastavení → Buddy over F64's core, the change applied as `lazurio buddy
   // persona --apply` applies it, and finished here once he is idle. Its
@@ -1841,17 +1788,11 @@ export async function startLaunchpad(
   const buddyPersona = createPersonaSave({
     home: toolsEnvironment.home,
     folder,
-    apply: async () => {
-      const answer = await applyBuddyPersona(
+    apply: () =>
+      applyBuddyPersona(
         { tools: toolsEnvironment, env: process.env },
         { folder, apply: true },
-      );
-      // His bot's words to an account it does not know follow the persona
-      // (F66), without holding the apply up; Buddy GEN4 has no bot.
-      if (!buddyFolderPersona)
-        void buddyTelegram.persona().catch(() => undefined);
-      return answer;
-    },
+      ),
     // Buddy GEN4: owed while ~/Buddy is not what the persona renders.
     ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
@@ -1890,7 +1831,6 @@ export async function startLaunchpad(
     }),
     facts: () => buddyFactsOf(entry, buddyGateway, buddyService),
     persona: buddyPersona,
-    telegram: buddyTelegram,
     locale: folderLocale,
     headers,
     // His bubble in Chat and Automate reads his step from the shell
@@ -4092,11 +4032,7 @@ export async function startLaunchpad(
   const buddyAtStart =
     entry?.buddyOrigin === undefined
       ? Promise.resolve()
-      : Promise.all([
-          buddyPersona.start().catch(() => undefined),
-          // A restart his Telegram owed before this start (decision F66).
-          buddyTelegramRestart.start().catch(() => undefined),
-        ]).then(() => undefined);
+      : buddyPersona.start().catch(() => undefined);
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): where this
   // Launchpad sets Executor up, it keeps the operator's Codex in line with
   // what the Folder records, once now and after every change it makes.
@@ -4360,7 +4296,6 @@ export async function startLaunchpad(
       stopNativeChatEnforcer?.();
       catalog.close();
       buddyPersona.close();
-      buddyTelegramRestart.close();
       buddySignal?.close();
       for (const stop of [...buddySignalStreams]) stop();
       if (!closePending)

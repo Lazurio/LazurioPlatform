@@ -76,7 +76,6 @@ function page(
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    telegram: () => undefined,
   });
   dialog.open("sign-in", mode);
   const body = node("#buddy-meet-body");
@@ -356,7 +355,6 @@ test("Buddy GEN4's meeting whose names did not reach him stays open and says so,
     spotlight: () => undefined,
     finished: () => finished.push("finished"),
     closed: () => undefined,
-    telegram: () => undefined,
   });
   dialog.open("introduce");
   const meet = node("#buddy-meet");
@@ -428,7 +426,6 @@ test("Buddy GEN4's introduction as a tour plays his beats alone, links his recor
     spotlight: (on) => spotlights.push(on),
     finished: () => events.push("finished"),
     closed: () => undefined,
-    telegram: () => undefined,
     buddyHost: () => "buddy.alena.example.test",
     buddyOrigin: () => "https://buddy.alena.example.test",
   });
@@ -516,7 +513,6 @@ test("his signs beat: Zapnout oznámení asks right in the click and the row the
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    telegram: () => undefined,
     notices: {
       state: async () => state,
       enable: async () => {
@@ -600,7 +596,6 @@ test("his signs beat with an unreadable choice: no claim that notices are on, an
     spotlight: () => undefined,
     finished: () => undefined,
     closed: () => undefined,
-    telegram: () => undefined,
     notices: {
       // The guide's reading of an Environment whose choice does not answer.
       state: async () => "unknown",

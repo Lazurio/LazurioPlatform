@@ -48,7 +48,6 @@ import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
 import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
 import { createBuddyPanel } from "./buddy-panel";
-import { createTelegramDialog } from "./buddy-telegram-dialog";
 import {
   type BuddyStepFacts,
   buddyFact,
@@ -1037,16 +1036,6 @@ const buddyHost = (): string | null => {
     return null;
   }
 };
-// "Připojit Telegram" (decision F66): his own bot from BotFather, from
-// Nastavení → Buddy → Kanály and the last screen of "Seznamte se s Buddym".
-const telegramDialog = createTelegramDialog({
-  copy: () => copy,
-  telegram: () => buddyClient.reading()?.telegram,
-  connect: (token, intent) => buddyClient.connectTelegram(token, intent),
-  approve: (request) => buddyClient.approveTelegram(request),
-  closed: () => drawBuddy(),
-  meetingOver: () => meetingFinished(),
-});
 const buddyDialog = createBuddyDialog({
   copy: () => copy,
   locale: () => locale,
@@ -1086,10 +1075,8 @@ const buddyDialog = createBuddyDialog({
         guideNotices(),
       ),
   },
-  telegram: () => telegramDialog.open(undefined, "meeting"),
 });
-/** The meeting with Buddy is over ("Teď ne", Hotovo, or Telegram's dialog
- * it opened, closed): the page draws again and his window opens, where his
+/** The meeting with Buddy is over: the page draws again and his window opens, where his
  * first message comes, as the person's own click would open it. His bubble
  * is in the shell document only once he runs (F60's addendum of
  * 2026-11-09), and his T3 Code starts only after the persona's apply wrote
@@ -1173,11 +1160,6 @@ const buddyPanel = createBuddyPanel({
   resume: () => buddyDialog.open("sign-in", "sign-in"),
   signOut: () => buddyClient.signOut(),
   save: (draft) => buddyClient.savePersona(draft, false, locale),
-  telegram: {
-    open: () => telegramDialog.open("botfather", "channels"),
-    resume: () => telegramDialog.open("start", "channels"),
-    disconnect: () => buddyClient.disconnectTelegram(),
-  },
   introduce: () => buddyDialog.open("introduce", "tour"),
 });
 // Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
@@ -1191,7 +1173,6 @@ function drawBuddy() {
   if (buddyNav !== null) buddyNav.hidden = !buddyHere();
   buddyPanel.render();
   buddyDialog.render();
-  telegramDialog.render();
   firstRun();
   const waiting = buddyClient.signIn().kind === "pending";
   if (waiting && buddyTicker === undefined)
