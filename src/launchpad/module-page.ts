@@ -17,12 +17,14 @@
 //   Lazurio username, entry `environment`); nothing the client sent in
 //   those headers reaches the app;
 // - delivers the answer with `<lazurio-buddy>` by the deliverer's contract
-//   (delivered-element.ts), with no version and marked `delivered`; any
-//   other answer as it came. Until the Application takes over writing, the
-//   page writes to the real data: it is the app itself, so the person's own
-//   Environment draws no frame and another's only 0248's. `version="staging"`
-//   belongs only over a verified STAGING copy of the Module's data, which
-//   this line does not build yet (0249's addendum of 2026-12-06).
+//   (delivered-element.ts); any other answer as it came. The element names
+//   `version="staging"` only when the Module was switched to a STAGING copy
+//   of its data in this Folder (`lazurio module staging-data prepare`) and
+//   that copy passes the same check as every start of its app
+//   (`stagingPageVersion` in src/modules/data-mounts.ts). Otherwise the
+//   page is the app itself, writing to the real data, and names no
+//   version: the person's own Environment draws no frame, another's only
+//   0248's (0249's addendum of 2026-12-06).
 
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
@@ -152,10 +154,9 @@ export function appRequestHeaders(
 }
 
 /** The app's page for `target`, fetched from its loopback `entry` as the
- * gateway would ask for it and delivered with the element, with no
- * version; a redirect, an
- * error or any other answer as the app gave it. 502 when the app does not
- * answer. */
+ * gateway would ask for it and delivered with the element as `version`; a
+ * redirect, an error or any other answer as the app gave it. 502 when the
+ * app does not answer. */
 export async function deliverModulePage(
   input: Readonly<{
     request: Request;
@@ -164,6 +165,9 @@ export async function deliverModulePage(
     entry: Readonly<{ host: string; port: number }>;
     cookieName: string;
     person: AdmittedPerson;
+    /** "staging" over a verified STAGING copy of the Module's data, null
+     * for any other page of the app. */
+    version: "staging" | null;
     fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }>,
 ): Promise<Response> {
@@ -200,5 +204,5 @@ export async function deliverModulePage(
       },
     );
   }
-  return deliverElement(answer, null, input.origin);
+  return deliverElement(answer, input.version, input.origin);
 }

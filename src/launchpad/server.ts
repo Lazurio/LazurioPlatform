@@ -2009,9 +2009,9 @@ export async function startLaunchpad(
   // The gateway's `ensure` (launchpad-parity B5), after its admission or as
   // the loopback entry's readiness call (`isLocalEnsure`): the module's
   // default app runs, or the typed reason why not.
-  /** A Module app's page in STAGING (module-page.ts): the app's address and
-   * public origin from the catalog and the address the Launchpad composes,
-   * never from the request. Not ready is 503, as the gateway's `ensure`
+  /** A Module app's page in this Environment (module-page.ts): the app's
+   * address and public origin from the catalog and the address the
+   * Launchpad composes, never from the request. Not ready is 503, as the gateway's `ensure`
    * answers it, and an unknown app 404. */
   async function answerModulePage(
     request: Request,
@@ -2041,6 +2041,9 @@ export async function startLaunchpad(
       entry,
       cookieName: trust.entry.authCookieName,
       person,
+      // STAGING only over the module's verified copy of its data; any other
+      // page is the app itself (module-page.ts).
+      version: await modules.pageVersion(page.id),
     });
   }
   async function answerEnsure(

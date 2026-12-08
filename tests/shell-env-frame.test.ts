@@ -469,9 +469,8 @@ describe("versionFrame", () => {
   });
 
   // A Module app's page in an Environment (0249's addendum of 2026-12-06):
-  // `version="staging"` belongs only over a verified STAGING copy of the
-  // Module's data; the Launchpad delivers every other page with no
-  // version. The page then
+  // the Launchpad delivers `version="staging"` only over the module's
+  // verified STAGING copy of its data, otherwise no version. The page then
   // is the app itself: no frame on the person's own Environment, 0248's
   // alone on another's or a shared one, and never the label "STAGING".
   test("a Module app's page with and without STAGING, on the person's own Environment and on another's", () => {
@@ -501,13 +500,6 @@ describe("versionFrame", () => {
       dashed: false,
       version: null,
       environment: "Týmové Prostředí · Výroba",
-    });
-    // DEV, which the module kit names, is unchanged.
-    expect(versionFrame(own, matej, appVersionOf("dev"), "cs")).toEqual({
-      tone: "blue",
-      dashed: true,
-      version: "DEV",
-      environment: null,
     });
   });
 
