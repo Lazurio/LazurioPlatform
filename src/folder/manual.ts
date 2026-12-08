@@ -2708,6 +2708,10 @@ const presetMeaning: Readonly<Record<PresetName, Text>> = {
     "Pracovní Environment Henryho Organizace (decision 0169): Remote Environment vlastněný Organizací s jedním odpovědným uživatelem, Vlastníkem Organizace nebo Adminem Organizace, který automatizace nastavuje a odpovídá za ně. GitHub identitou je vlastní GitHub uživatelský účet Henryho Organizace (účet bota), ne účet uživatele ani Lazurio for GitHub. Lazurio MausBot tu vedle Launchpadu a T3 Code provozuje tým botů Henryho Organizace. Personalspace tu nikdy není. Repozitáře Organizací žijí v `organizations/<org>/`. Aplikace i boty vlastní OS service manager.",
     "The Environment of the Organization's Henry (decision 0169): an Organization-owned Remote Environment with one responsible user, an Organization Owner or Organization Admin, who configures its automation and answers for it. Its GitHub identity is the own GitHub user account of the Organization's Henry, a bot account, not the user's account and not Lazurio for GitHub. Lazurio MausBot runs the bot team of the Organization's Henry here next to the Launchpad and T3 Code. Personalspace is never present. Organization repositories live under `organizations/<org>/`. Applications and bots are owned by the OS service manager.",
   ),
+  "hosted-organization-sensitive": t(
+    "Citlivé Prostředí (plán LZD-0059): Remote Environment vlastněný Organizací a přiřazený jednomu uživateli, postavený pro důvěrná data. Není to přepínač Pracovního Prostředí, ale vlastní typ, který se nikdy nemění. Uživatel ani agenti tu nemají práva správce. Agenti pracují jen s Claude Code a jen s modelem, který Organizaci poskytuje její AI pool. Žádné Integrace, Composio ani cesta do Aplikací; soubory se nahrávají a stahují v prohlížeči. Odchozí síť je zakázaná kromě modelu a sběru záznamů. Lazurio Prostředí mění jen nasazením a samo do něj nevstupuje. Personalspace tu nikdy není.",
+    "A Sensitive Environment (plan LZD-0059): an Organization-owned Remote Environment assigned to one user, built for confidential data. It is not a switch on a Work Environment but a type of its own that never changes. Neither the user nor the agents have administrator rights here. Agents work only with Claude Code and only with the model the Organization's AI pool provides. No Integrations, Composio or route to Apps; files are uploaded and downloaded in the browser. Outbound network is denied except for the model and record collection. Lazurio changes the Environment only by deployment and never enters it itself. Personalspace is never present.",
+  ),
 };
 
 function identitySection(
@@ -2807,6 +2811,11 @@ function zoneOfThisMachine(
       return t(
         `Tenhle Environment je sdílený týmový Remote Environment v pracovní zóně Organizace \`${organization}\`. Příchozí spojení přijímá jen od členů živého GitHub Teamu, ke kterému je svázaný, a nemá žádný odchozí grant na klienta ani jiný Environment.`,
         `This Environment is a shared Team Remote Environment in the work zone of Organization \`${organization}\`. It accepts inbound connections only from members of the live GitHub Team it is bound to, and it has no outbound grant to any client or other Environment.`,
+      );
+    case "hosted-organization-sensitive":
+      return t(
+        `Toto Citlivé Prostředí je v pracovní zóně Organizace \`${organization}\`, přiřazené jednomu uživateli. Osobní klienti uživatele na něj smějí přes vstup Prostředí; ono samo nesmí na žádné jiné Prostředí ani do Aplikací a ven jen k modelu a ke sběru záznamů.`,
+        `This Sensitive Environment is in the work zone of Organization \`${organization}\`, assigned to one user. The user's personal clients may reach it through the Environment's entry; it reaches no other Environment and no Apps, and outward only the model and record collection.`,
       );
     case "hosted-organization-steward":
       return t(

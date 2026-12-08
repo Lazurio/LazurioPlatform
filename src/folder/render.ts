@@ -452,6 +452,10 @@ function machineSection(
       cs: "- Uživatel: Vlastník Organizace nebo Admin Organizace, který za tento Environment Henry odpovídá. Pracuje tu tým botů Henryho Organizace; agenti jednají jako GitHub účet Henryho Organizace v živých právech tohoto účtu a přes SSH se sem připojuje jen uživatel, pro servisní zákroky.",
       en: "- User: the Organization Owner or Organization Admin who answers for this Henry Environment. The bot team of the Organization's Henry works here; agents act as the GitHub account of the Organization's Henry within its live rights, and only the user connects over SSH, for service interventions.",
     },
+    "hosted-organization-sensitive": {
+      cs: "- Uživatel: ten, komu Organizace toto Citlivé Prostředí přiřadila. Agenti jednají za něj v jeho živých právech, ale jen s nástroji, které Prostředí povoluje: bez Integrací, Composia a Aplikací, s jediným modelem, který mu určila Organizace.",
+      en: "- User: the one the Organization assigned this Sensitive Environment to. Agents act for them within their live rights, but only with the tools the Environment allows: no Integrations, Composio or Apps, and only the model its Organization set for it.",
+    },
     local: { cs: "", en: "" },
   }[preset];
   // A public Environment's visitors share it, whatever its preset, and it
