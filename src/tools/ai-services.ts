@@ -82,8 +82,40 @@ export function t3ProvidersAnswer(
 
 /** The flags of `t3 lazurio capabilities` the Platform reads, each by its
  * own consumer: the provider refresh here, the operator pairing of a browser
- * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17). */
-export type T3Capability = "providerRefresh" | "operatorPairing";
+ * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17), and
+ * explicit native-lease pairing binding and bounded session extension
+ * (`mintNativeChatPairing` and `enforceNativeChatLeases` in
+ * launchpad/native-chat-pairing.ts, decision 0252). */
+export type T3Capability =
+  | "providerRefresh"
+  | "operatorPairing"
+  | "nativeLeaseBinding"
+  | "nativeLeaseExtend";
+
+/** Whether this Environment's T3 Code says it offers every capability in
+ * `capabilities`: `true` for each in the one JSON object `t3 lazurio
+ * capabilities` prints (the Lazurio/t3code fork's versioned hosting contract,
+ * which reads and changes nothing). A T3 Code without the command (a vanilla
+ * upstream build), a failure, a timeout and any other answer are no. */
+export async function t3OffersAll(
+  t3: string,
+  env: Readonly<Record<string, string>>,
+  run: ToolRunner,
+  capabilities: readonly T3Capability[],
+): Promise<boolean> {
+  if (capabilities.length === 0) return true;
+  const answer = await run(
+    [t3, "lazurio", "capabilities"],
+    capabilitiesMs,
+    env,
+    {
+      maxBytes: 16 * 1024,
+    },
+  ).catch(() => "timeout" as const);
+  if (answer === "timeout" || answer.exitCode !== 0) return false;
+  const parsed = objectIn(answer.stdout);
+  return capabilities.every((capability) => parsed?.[capability] === true);
+}
 
 /** Whether this Environment's T3 Code says it offers `capability`: `true`
  * for it in the one JSON object `t3 lazurio capabilities` prints (the
@@ -96,17 +128,7 @@ export async function t3Offers(
   run: ToolRunner,
   capability: T3Capability,
 ): Promise<boolean> {
-  const capabilities = await run(
-    [t3, "lazurio", "capabilities"],
-    capabilitiesMs,
-    env,
-    { maxBytes: 16 * 1024 },
-  ).catch(() => "timeout" as const);
-  return (
-    capabilities !== "timeout" &&
-    capabilities.exitCode === 0 &&
-    objectIn(capabilities.stdout)?.[capability] === true
-  );
+  return t3OffersAll(t3, env, run, [capability]);
 }
 
 /** The service's 409 `driver-mismatch` in `t3`'s error output. */

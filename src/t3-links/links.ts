@@ -1,7 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
-  type AssignedEnvironment,
   assignedEnvironments,
   isEnvironmentId,
   type MachineBinding,
@@ -85,12 +84,85 @@ export function t3LinkOrigin(environment: string): string | null {
     : null;
 }
 
+/** Minimal outbound target for one-way T3 links (`Personal -> Work` or
+ * `Work -> Team`, decision 0157). */
+export type T3LinkTarget = Readonly<{
+  environment: string;
+  organization: string;
+}>;
+
 export type T3LinkRole =
-  | Readonly<{ kind: "source"; targets: readonly AssignedEnvironment[] }>
+  | Readonly<{ kind: "source"; targets: readonly T3LinkTarget[] }>
   | Readonly<{ kind: "target"; sources: readonly string[] }>
+  | Readonly<{
+      kind: "both";
+      sources: readonly string[];
+      targets: readonly T3LinkTarget[];
+    }>
   | Readonly<{ kind: "none" }>;
 
-/** What this Machine is for the links, from its own handover only. */
+const t3CodePeerHost =
+  /^t3code\.([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.lazurio\.io$/;
+
+function ownEnvironmentId(machine: MachineBinding): string | null {
+  const origin = machine.entry?.t3codeOrigin;
+  if (origin === undefined) return null;
+  try {
+    const match = t3CodePeerHost.exec(new URL(origin).hostname);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Outbound `Work -> Team` link targets declared in a Work Environment's own
+ * handover (decision 0157, amended 2026-12-05): same-Organization
+ * `workspace-vm` peers carrying an explicit `t3code.<env>.lazurio.io` HTTPS
+ * edge. Never emitted for Team, Personal, or Services Environments, and never
+ * cross-Organization or self-targeting. */
+function workToTeamTargets(machine: MachineBinding): readonly T3LinkTarget[] {
+  if (
+    machine.kind !== "workspace-vm" ||
+    machine.owner.kind !== "organization" ||
+    machine.owner.assignment?.kind === "team" ||
+    machine.owner.assignment?.kind === "services"
+  )
+    return [];
+  const ownOrg = machine.owner.organization;
+  const ownEnv = ownEnvironmentId(machine);
+  const ownOrgSlug = ownEnv === null ? null : (ownEnv.split(".")[1] ?? null);
+  const seen = new Set<string>();
+  const targets: T3LinkTarget[] = [];
+  for (const peer of machine.relationships?.peers ?? []) {
+    if (peer.kind !== "workspace-vm" || peer.organization !== ownOrg) continue;
+    for (const host of peer.https) {
+      const match = t3CodePeerHost.exec(host);
+      if (!match) continue;
+      const environment = match[1] as string;
+      const orgPart = environment.split(".")[1];
+      if (
+        !isEnvironmentId(environment) ||
+        (ownOrgSlug !== null && orgPart !== ownOrgSlug) ||
+        environment === ownEnv ||
+        seen.has(environment)
+      )
+        continue;
+      seen.add(environment);
+      targets.push(Object.freeze({ environment, organization: ownOrg }));
+    }
+  }
+  return Object.freeze(targets);
+}
+
+/** What this Machine is for one-way `Personal -> Work -> Team` links, from
+ * its own handover only (decision 0157, amended 2026-12-05):
+ * - Personal Environment: source-only (`Personal -> Work`, never target).
+ * - Work Environment: target for inbound `Personal -> Work` edges, and
+ *   simultaneously source when same-Organization `Work -> Team` targets are
+ *   declared (`kind: "both"`).
+ * - Team Environment: target-only for inbound same-Organization `Work -> Team`
+ *   edges (never `Personal -> Team`, never outbound source).
+ * - Services Environment: none. */
 export function t3LinkRole(
   machine: MachineBinding | null | undefined,
 ): T3LinkRole {
@@ -101,23 +173,51 @@ export function t3LinkRole(
         (target) => t3LinkOrigin(target.environment) !== null,
       ),
     };
-  if (machine?.kind === "workspace-vm")
-    return {
-      kind: "target",
-      sources: [
+  if (machine?.kind === "workspace-vm") {
+    if (
+      machine.owner.kind === "organization" &&
+      machine.owner.assignment?.kind === "services"
+    )
+      return { kind: "none" };
+    if (
+      machine.owner.kind === "organization" &&
+      machine.owner.assignment?.kind === "team"
+    ) {
+      const ownOrg = machine.owner.organization;
+      const sources = [
         ...new Set(
           (machine.relationships?.peers ?? [])
             .filter(
               (peer) =>
-                peer.kind === "personal-vm" &&
+                peer.kind === "workspace-vm" &&
+                peer.organization === ownOrg &&
                 peer.ssh !== null &&
                 (peer.ssh.direction === "inbound" ||
                   peer.ssh.direction === "both"),
             )
             .map((peer) => peer.name),
         ),
-      ].sort(),
-    };
+      ].sort();
+      return { kind: "target", sources };
+    }
+    const sources = [
+      ...new Set(
+        (machine.relationships?.peers ?? [])
+          .filter(
+            (peer) =>
+              peer.kind === "personal-vm" &&
+              peer.ssh !== null &&
+              (peer.ssh.direction === "inbound" ||
+                peer.ssh.direction === "both"),
+          )
+          .map((peer) => peer.name),
+      ),
+    ].sort();
+    const targets = workToTeamTargets(machine);
+    return targets.length > 0
+      ? { kind: "both", sources, targets }
+      : { kind: "target", sources };
+  }
   return { kind: "none" };
 }
 
@@ -639,11 +739,19 @@ export type SwitchResult = "on" | "off" | "kept" | "unknown" | "failed";
 
 export type T3LinksReport =
   | Readonly<{ role: "none" }>
-  | Readonly<{ role: "source" | "target"; result: "idle" }>
+  | Readonly<{ role: "source" | "target" | "both"; result: "idle" }>
   | Readonly<{
-      role: "source" | "target";
+      role: "source" | "target" | "both" | "none";
       result: "server-down" | "closed" | "close-failed";
       state?: "missing" | "damaged";
+    }>
+  | Readonly<{
+      role: "none";
+      result: "synced";
+      switch: SwitchResult;
+      revoked: number | "failed";
+      settling: readonly string[];
+      unlinked: readonly string[];
     }>
   | Readonly<{
       role: "source";
@@ -660,6 +768,16 @@ export type T3LinksReport =
       revoked: number | "failed";
       /** Removed sources whose last code is still being settled. */
       settling: readonly string[];
+    }>
+  | Readonly<{
+      role: "both";
+      result: "synced";
+      switch: SwitchResult;
+      sources: readonly string[];
+      revoked: number | "failed";
+      settling: readonly string[];
+      links: readonly T3LinkResult[];
+      unlinked: readonly string[];
     }>;
 
 /** Is this link the one Lazurio recorded: the same peer and the same moment
@@ -730,10 +848,14 @@ async function pairAndLink(
 async function reconcileSource(
   seams: T3LinkSeams,
   rpc: T3Rpc,
-  targets: readonly AssignedEnvironment[],
+  targets: readonly T3LinkTarget[],
   initial: T3LinksState,
   persist: Persist,
-): Promise<T3LinksReport> {
+  keepSwitchOn = false,
+): Promise<{
+  report: Extract<T3LinksReport, { role: "source"; result: "synced" }>;
+  state: T3LinksState;
+}> {
   const now = seams.now();
   const state = stateUpdater(initial, persist);
   const desired = new Set(targets.map((target) => target.environment));
@@ -893,14 +1015,17 @@ async function reconcileSource(
       });
     }
   }
-  // The switch goes off with the last link, only where Lazurio turned it on.
+  // The switch goes off with the last link, only where Lazurio turned it on
+  // and no inbound target edge keeps it needed.
   const current = state.get();
   if (
+    !keepSwitchOn &&
     listed !== undefined &&
     desired.size === 0 &&
     current.enabledByLazurio &&
     Object.keys(current.links).length === 0 &&
-    Object.keys(current.pending).length === 0
+    Object.keys(current.pending).length === 0 &&
+    Object.keys(current.inbound).length === 0
   ) {
     if (on === false || (await setSwitch(rpc, false))) {
       await state.set({ ...state.get(), enabledByLazurio: false });
@@ -908,11 +1033,14 @@ async function reconcileSource(
     } else switched = "failed";
   }
   return {
-    role: "source",
-    result: "synced",
-    switch: switched,
-    links: results,
-    unlinked,
+    report: {
+      role: "source",
+      result: "synced",
+      switch: switched,
+      links: results,
+      unlinked,
+    },
+    state: state.get(),
   };
 }
 
@@ -987,7 +1115,11 @@ async function reconcileTarget(
   sources: readonly string[],
   initial: T3LinksState,
   persist: Persist,
-): Promise<T3LinksReport> {
+  keepSwitchOn = false,
+): Promise<{
+  report: Extract<T3LinksReport, { role: "target"; result: "synced" }>;
+  state: T3LinksState;
+}> {
   const state = stateUpdater(initial, persist);
   // Every current source is recorded before anything is opened for it.
   const unseen = sources.filter((name) => !(name in state.get().inbound));
@@ -1008,8 +1140,16 @@ async function reconcileTarget(
     switched = (await setSwitch(rpc, true)) ? "on" : "failed";
   }
   // With the last edge, off first: T3 Code then refuses every linked client
-  // at once; only where Lazurio turned it on.
-  if (sources.length === 0 && state.get().enabledByLazurio && on !== false)
+  // at once; only where Lazurio turned it on and no outbound target edge keeps
+  // it needed.
+  if (
+    !keepSwitchOn &&
+    sources.length === 0 &&
+    Object.keys(state.get().links).length === 0 &&
+    Object.keys(state.get().pending).length === 0 &&
+    state.get().enabledByLazurio &&
+    on !== false
+  )
     switched = (await setSwitch(rpc, false)) ? "off" : "failed";
   let revoked: number | "failed" = 0;
   const gone = Object.keys(state.get().inbound).filter(
@@ -1047,19 +1187,25 @@ async function reconcileTarget(
   // the next look settles it.
   const settling = gone.filter((name) => state.get().inbound[name]?.pairing);
   if (
+    !keepSwitchOn &&
     sources.length === 0 &&
     state.get().enabledByLazurio &&
     switched !== "failed" &&
-    Object.keys(state.get().inbound).length === 0
+    Object.keys(state.get().inbound).length === 0 &&
+    Object.keys(state.get().links).length === 0 &&
+    Object.keys(state.get().pending).length === 0
   )
     await state.set({ ...state.get(), enabledByLazurio: false });
   return {
-    role: "target",
-    result: "synced",
-    switch: switched,
-    sources: [...sources],
-    revoked,
-    settling,
+    report: {
+      role: "target",
+      result: "synced",
+      switch: switched,
+      sources: [...sources],
+      revoked,
+      settling,
+    },
+    state: state.get(),
   };
 }
 
@@ -1068,7 +1214,10 @@ async function reconcileTarget(
 /** Whether something of Lazurio's may be open, or may still open, without a
  * state that says so: the switch on, or on the target a session of a linked
  * T3 Code or a code of Lazurio's still out, which could open one later. */
-async function mayBeOpen(seams: T3LinkSeams, role: "source" | "target") {
+async function mayBeOpen(
+  seams: T3LinkSeams,
+  role: "source" | "target" | "both",
+) {
   if ((await linkedEnvironmentsOn(seams.home)) !== false) return true;
   if (role === "source") return false;
   const [sessions, codes] = [
@@ -1092,9 +1241,9 @@ async function mayBeOpen(seams: T3LinkSeams, role: "source" | "target") {
 async function close(
   seams: T3LinkSeams,
   rpc: T3Rpc,
-  role: "source" | "target",
+  role: "source" | "target" | "both",
 ) {
-  if (role === "target") {
+  if (role === "target" || role === "both") {
     const codes = await localPairings(seams);
     if (codes === undefined) return false;
     for (const code of codes.filter((c) => c.label === lazurioCodeLabel))
@@ -1134,10 +1283,137 @@ export async function syncT3Links(
   machine: MachineBinding | null | undefined,
 ): Promise<T3LinksReport> {
   const role = t3LinkRole(machine);
-  if (role.kind === "none") return { role: "none" };
-  const edges =
-    role.kind === "source" ? role.targets.length : role.sources.length;
   const recorded = await readT3LinksState(seams.home, seams.uid);
+  if (role.kind === "none") {
+    // Nothing recorded (or recorded empty with switch not Lazurio's): return
+    // immediately without spawning `t3` or opening RPC.
+    if (recorded.kind === "missing") return { role: "none" };
+    if (
+      recorded.kind === "recorded" &&
+      !recorded.state.enabledByLazurio &&
+      Object.keys(recorded.state.links).length === 0 &&
+      Object.keys(recorded.state.inbound).length === 0
+    ) {
+      const now = seams.now();
+      const unexpiredPending = Object.fromEntries(
+        Object.entries(recorded.state.pending).filter(
+          ([, since]) => now - Date.parse(since) < pendingSettledAfterMs,
+        ),
+      );
+      const pendingChanged =
+        Object.keys(unexpiredPending).length !==
+        Object.keys(recorded.state.pending).length;
+      if (pendingChanged || Object.keys(recorded.state.attempts).length > 0) {
+        await writeT3LinksState(
+          seams.home,
+          Object.keys(unexpiredPending).length === 0
+            ? emptyT3LinksState
+            : {
+                ...emptyT3LinksState,
+                pending: unexpiredPending,
+              },
+        );
+      }
+      return { role: "none" };
+    }
+    // Transition from Work or Team into a non-participating role (e.g.
+    // `services`) with recorded links, pending pairings, inbound sessions,
+    // Lazurio-owned switch, or damaged state: reconcile fail-closed so nothing
+    // previously opened remains live.
+    const rpcs = lazyRpc(seams);
+    const persist: Persist = (state) => writeT3LinksState(seams.home, state);
+    try {
+      if (recorded.kind === "damaged") {
+        const rpc = await rpcs.get();
+        const closed =
+          typeof rpc !== "string" && (await close(seams, rpc, "both"));
+        if (closed) await persist(emptyT3LinksState);
+        return {
+          role: "none",
+          result: closed ? "closed" : "close-failed",
+          state: "damaged",
+        };
+      }
+      const rpc = await rpcs.get();
+      if (typeof rpc === "string")
+        return { role: "none", result: "server-down" };
+      let state = recorded.state;
+      let unlinked: readonly string[] = [];
+      if (
+        Object.keys(state.links).length > 0 ||
+        Object.keys(state.pending).length > 0 ||
+        Object.keys(state.attempts).length > 0
+      ) {
+        const sourceRes = await reconcileSource(
+          seams,
+          rpc,
+          [],
+          state,
+          persist,
+          true,
+        );
+        state = sourceRes.state;
+        unlinked = sourceRes.report.unlinked;
+      }
+      const targetRes = await reconcileTarget(
+        seams,
+        rpc,
+        [],
+        state,
+        persist,
+        false,
+      );
+      let switched: SwitchResult = targetRes.report.switch;
+      const finalState = targetRes.state;
+      if (finalState.enabledByLazurio) {
+        const on = await linkedEnvironmentsOn(seams.home);
+        if (on !== false) {
+          switched = (await setSwitch(rpc, false)) ? "off" : "failed";
+        } else if (switched === "unknown") {
+          switched = "kept";
+        }
+      }
+      if (
+        Object.keys(finalState.links).length === 0 &&
+        Object.keys(finalState.inbound).length === 0 &&
+        switched !== "failed"
+      ) {
+        // Keep any unexpired uncertain outbound `pending` pairings until they
+        // settle so a `Work -> services -> Work` transition before expiry
+        // preserves the duplicate-pairing guard.
+        const now = seams.now();
+        const unexpiredPending = Object.fromEntries(
+          Object.entries(finalState.pending).filter(
+            ([, since]) => now - Date.parse(since) < pendingSettledAfterMs,
+          ),
+        );
+        await persist(
+          Object.keys(unexpiredPending).length === 0
+            ? emptyT3LinksState
+            : {
+                ...emptyT3LinksState,
+                pending: unexpiredPending,
+              },
+        );
+      }
+      return {
+        role: "none",
+        result: "synced",
+        switch: switched,
+        revoked: targetRes.report.revoked,
+        settling: targetRes.report.settling,
+        unlinked,
+      };
+    } finally {
+      await rpcs.close();
+    }
+  }
+  const edges =
+    role.kind === "source"
+      ? role.targets.length
+      : role.kind === "target"
+        ? role.sources.length
+        : role.sources.length + role.targets.length;
   // Nothing to do and, by a recorded state, nothing of Lazurio's to undo:
   // T3 Code is not asked. Only a recorded state says so; a missing one is
   // looked at first, below.
@@ -1180,9 +1456,65 @@ export async function syncT3Links(
     const rpc = await rpcs.get();
     if (typeof rpc === "string")
       return { role: role.kind, result: "server-down" };
-    return role.kind === "source"
-      ? await reconcileSource(seams, rpc, role.targets, state, persist)
-      : await reconcileTarget(seams, rpc, role.sources, state, persist);
+    if (role.kind === "source") {
+      return (await reconcileSource(seams, rpc, role.targets, state, persist))
+        .report;
+    }
+    if (role.kind === "target") {
+      // If a Work Environment previously had outbound Work -> Team links that
+      // were later removed (dropping it back to target-only), unlink any
+      // stale outbound links first while preserving inbound state.
+      if (
+        Object.keys(state.links).length > 0 ||
+        Object.keys(state.pending).length > 0
+      ) {
+        state = (
+          await reconcileSource(
+            seams,
+            rpc,
+            [],
+            state,
+            persist,
+            role.sources.length > 0,
+          )
+        ).state;
+      }
+      return (await reconcileTarget(seams, rpc, role.sources, state, persist))
+        .report;
+    }
+    const targetRes = await reconcileTarget(
+      seams,
+      rpc,
+      role.sources,
+      state,
+      persist,
+      role.targets.length > 0,
+    );
+    const sourceRes = await reconcileSource(
+      seams,
+      rpc,
+      role.targets,
+      targetRes.state,
+      persist,
+      role.sources.length > 0,
+    );
+    const mergedSwitch: SwitchResult =
+      targetRes.report.switch === "failed" ||
+      sourceRes.report.switch === "failed"
+        ? "failed"
+        : targetRes.report.switch === "on" || sourceRes.report.switch === "on"
+          ? "on"
+          : sourceRes.report.switch;
+    return {
+      role: "both",
+      result: "synced",
+      switch: mergedSwitch,
+      sources: targetRes.report.sources,
+      revoked: targetRes.report.revoked,
+      settling: targetRes.report.settling,
+      links: sourceRes.report.links,
+      unlinked: sourceRes.report.unlinked,
+    };
   } finally {
     await rpcs.close();
   }
@@ -1234,7 +1566,7 @@ export async function issueLinkPairing(
   source: string,
 ): Promise<PairingAnswer> {
   const role = t3LinkRole(machine);
-  if (role.kind !== "target")
+  if (role.kind !== "target" && role.kind !== "both")
     return { kind: "refused", reason: "not-a-target" };
   if (!role.sources.includes(source))
     return { kind: "refused", reason: "not-a-source" };
@@ -1336,7 +1668,8 @@ export async function settleLinkPairing(
   machine: MachineBinding | null | undefined,
   source: string,
 ): Promise<"settled" | "pending" | "refused"> {
-  if (t3LinkRole(machine).kind !== "target") return "refused";
+  const role = t3LinkRole(machine);
+  if (role.kind !== "target" && role.kind !== "both") return "refused";
   const recorded = await readT3LinksState(seams.home, seams.uid);
   if (recorded.kind !== "recorded") return "refused";
   const state = stateUpdater(recorded.state, (next) =>

@@ -376,36 +376,27 @@ function renderedSkillDocuments(
   return Object.freeze(byName) as Readonly<Record<SkillName, string>>;
 }
 
-/** Writes the Folder's shared skills into `<home>/.gemini/config/skills/`
- * atomically, refusing any unsafe path or collision with an unowned or
- * user-modified skill before writing anything. Replaces only files whose
- * recorded ownership digest matches their current bytes. */
-export async function projectAntigravitySkills(
+type AntigravitySkillsPlan = Readonly<{
+  toWrite: readonly SkillName[];
+  conflicts: readonly SkillName[];
+  nextDigests: Readonly<Partial<Record<SkillName, string>>>;
+  recordNeedsUpdate: boolean;
+  nonConflictRecordNeedsUpdate: boolean;
+}>;
+
+async function planAntigravitySkills(
   home: string,
+  homeDev: number,
   skills: Readonly<Record<SkillName, string>>,
-  assertHeld: () => Promise<void>,
-  uid: number | undefined = process.getuid?.(),
-): Promise<readonly AntigravitySkillPath[]> {
-  if (process.platform === "win32") return Object.freeze([]);
-  if (uid === undefined) throw new Error("Directory owner unavailable");
-  const homeStat = await inspectHome(home, uid);
-  if (homeStat === "unsafe")
-    throw new AntigravitySkillsRefused(
-      "antigravity-skills-unsafe",
-      "Unsafe Antigravity skills home",
-    );
-  const recorded = await readOwnershipRecord(home, homeStat.dev, uid);
+  uid: number,
+): Promise<AntigravitySkillsPlan> {
+  const recorded = await readOwnershipRecord(home, homeDev, uid);
   const toWrite: SkillName[] = [];
   const conflicts: SkillName[] = [];
   const nextDigests: Partial<Record<SkillName, string>> = {};
   for (const name of skillNames) {
     const expectedDigest = sha256(skills[name]);
-    const observed = await inspectAntigravitySkill(
-      home,
-      homeStat.dev,
-      name,
-      uid,
-    );
+    const observed = await inspectAntigravitySkill(home, homeDev, name, uid);
     if (observed.kind === "unsafe")
       throw new AntigravitySkillsRefused(
         "antigravity-skills-unsafe",
@@ -431,14 +422,47 @@ export async function projectAntigravitySkills(
     }
     conflicts.push(name);
   }
-  if (conflicts.length > 0)
+  const conflictSet = new Set<SkillName>(conflicts);
+  const recordNeedsUpdate = skillNames.some(
+    (name) => recorded[name] !== nextDigests[name],
+  );
+  const nonConflictRecordNeedsUpdate = skillNames.some(
+    (name) => !conflictSet.has(name) && recorded[name] !== nextDigests[name],
+  );
+  return Object.freeze({
+    toWrite: Object.freeze(toWrite),
+    conflicts: Object.freeze(conflicts),
+    nextDigests: Object.freeze(nextDigests),
+    recordNeedsUpdate,
+    nonConflictRecordNeedsUpdate,
+  });
+}
+
+/** Writes the Folder's shared skills into `<home>/.gemini/config/skills/`.
+ * Refuses atomically before writing anything if any target path or state file
+ * is unsafe (symlink, non-directory, foreign owner, cross-filesystem mount, or
+ * corrupt ownership state). Preserves unowned or user-modified conflicting
+ * skills untouched while still projecting and updating all non-conflicting
+ * Lazurio-owned or missing skills, records updated ownership digests, and
+ * reports any skipped conflicts via `AntigravitySkillsRefused`. */
+export async function projectAntigravitySkills(
+  home: string,
+  skills: Readonly<Record<SkillName, string>>,
+  assertHeld: () => Promise<void>,
+  uid: number | undefined = process.getuid?.(),
+): Promise<readonly AntigravitySkillPath[]> {
+  if (process.platform === "win32") return Object.freeze([]);
+  if (uid === undefined) throw new Error("Directory owner unavailable");
+  const homeStat = await inspectHome(home, uid);
+  if (homeStat === "unsafe")
     throw new AntigravitySkillsRefused(
-      "antigravity-skills-conflict",
-      `Unowned or modified Antigravity skill file: ${conflicts.map((name) => `${antigravitySkillRoot}/${name}/SKILL.md`).join(", ")}`,
+      "antigravity-skills-unsafe",
+      "Unsafe Antigravity skills home",
     );
+  const plan = await planAntigravitySkills(home, homeStat.dev, skills, uid);
 
   const written: AntigravitySkillPath[] = [];
-  for (const name of toWrite) {
+  for (const name of plan.toWrite) {
     const directory = await ensureOwnedDirectories(
       home,
       homeStat.dev,
@@ -448,16 +472,18 @@ export async function projectAntigravitySkills(
     await writeAtomicFile(directory, "SKILL.md", skills[name], assertHeld);
     written.push(`${antigravitySkillRoot}/${name}/SKILL.md`);
   }
-  const recordNeedsUpdate = skillNames.some(
-    (name) => recorded[name] !== nextDigests[name],
-  );
-  if (written.length > 0 || recordNeedsUpdate)
+  if (written.length > 0 || plan.recordNeedsUpdate)
     await writeOwnershipRecord(
       home,
       homeStat.dev,
       uid,
-      nextDigests,
+      plan.nextDigests,
       assertHeld,
+    );
+  if (plan.conflicts.length > 0)
+    throw new AntigravitySkillsRefused(
+      "antigravity-skills-conflict",
+      `Unowned or modified Antigravity skill file: ${plan.conflicts.map((name) => `${antigravitySkillRoot}/${name}/SKILL.md`).join(", ")}`,
     );
   return Object.freeze(written);
 }
@@ -493,9 +519,12 @@ export async function writeAntigravitySkillsLocked(
   }
 }
 
-/** Whether `<home>/.gemini/config/skills/` lacks the shared skills this
- * product renders for an eligible Folder (hosted, or local directly under
- * `envHome`): any skill absent, outdated, or unsafe. Reading only, no lock. */
+/** Whether `<home>/.gemini/config/skills/` needs projection, update, stale
+ * ownership cleanup, or unsafe-target reporting for an eligible Folder
+ * (hosted, or local directly under `envHome`). Conflicting user-customized
+ * skills are excluded from `toWrite` so they never loop `refresh-needed`
+ * forever, while missing or outdated Lazurio-owned skills beside them are
+ * still detected and applied on the next refresh. Reading only, no lock. */
 export async function antigravitySkillsBehind(
   folder: string,
   preferences: FolderPreferences,
@@ -508,21 +537,13 @@ export async function antigravitySkillsBehind(
   try {
     const homeStat = await inspectHome(home, uid);
     if (homeStat === "unsafe") return true;
-    const skills = renderedSkillDocuments(preferences);
-    for (const name of skillNames) {
-      const observed = await inspectAntigravitySkill(
-        home,
-        homeStat.dev,
-        name,
-        uid,
-      );
-      if (
-        observed.kind !== "regular" ||
-        observed.digest !== sha256(skills[name])
-      )
-        return true;
-    }
-    return false;
+    const plan = await planAntigravitySkills(
+      home,
+      homeStat.dev,
+      renderedSkillDocuments(preferences),
+      uid,
+    );
+    return plan.toWrite.length > 0 || plan.nonConflictRecordNeedsUpdate;
   } catch {
     return true;
   }
