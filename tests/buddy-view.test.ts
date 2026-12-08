@@ -20,8 +20,6 @@ import {
   introduceNav,
   introduceScreen,
   keepTogether,
-  meetBeats,
-  meetQuestionsAt,
   parseBuddyReading,
   personaBody,
   readGuideNoticesState,
@@ -255,34 +253,13 @@ test("his questions in his own words, his name, the person's name, then ty or vy
   expect(draftOf(persona({ address: "ty" }), "en").address).toBe("ty");
 });
 
-test("his five beats in order, each one idea in his words with its drawing, vy before the choice and ty once chosen (F60's addendum of 2026-10-26)", () => {
+test("his beats in his words, vy before the choice and ty once chosen; out of range the nearest; Czech typesetting (F60's addendum of 2026-10-26)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat", "Apps", "Automate"],
-    automate: "Automate",
   } as const;
-  expect(meetBeats).toEqual(["hello", "does", "bots", "memory", "where"]);
-  expect(meetQuestionsAt).toBe(5);
-  const views = meetBeats.map((_, n) => beatView(n, input, cs));
-  expect(views.map((view) => [view.beat, view.progress, view.lines])).toEqual([
-    ["hello", "1 z 5", ["Ahoj, já jsem váš Buddy.", "Jsem tu pro vás."]],
-    ["does", "2 z 5", ["Zařídím, co potřebujete."]],
-    ["bots", "3 z 5", ["Práci rozdám botům a pohlídám je."]],
-    [
-      "memory",
-      "4 z 5",
-      ["Pamatuju si, na čem jsme se domluvili a co vám vyhovuje."],
-    ],
-    [
-      "where",
-      "5 z 5",
-      [
-        "Najdete mě tady vpravo dole, v každé aplikaci.",
-        "A když budete chtít, i na Telegramu.",
-      ],
-    ],
-  ]);
+  const views = beatsOf().map((_, n) => beatView(n, input, cs));
   // He waves on the first beat only, which has no drawing of its own.
   expect(views.map((view) => view.waves)).toEqual([
     true,
@@ -290,29 +267,10 @@ test("his five beats in order, each one idea in his words with its drawing, vy b
     false,
     false,
     false,
+    false,
   ]);
   expect(views[0]?.drawing).toBeNull();
-  // Four things he takes care of, true on an Osobní Prostředí without an
-  // Organization or a tailnet (no reminder: nothing reaches the person at a
-  // time of his choosing there).
-  expect(views[1]?.drawing).toEqual({
-    kind: "does",
-    cards: [
-      { icon: "globe", text: "Naplánuju cestu" },
-      { icon: "search", text: "Najdu, co hledáte" },
-      { icon: "mail", text: "Připravím e-mail" },
-      { icon: "file", text: "Shrnu dlouhý text" },
-    ],
-  });
-  expect(views[2]?.drawing).toEqual({
-    kind: "bots",
-    title: "Automate",
-    rows: [
-      { task: "Letenky do Lisabonu", status: "Pracuje…", done: false },
-      { task: "Shrnutí smlouvy", status: "Hotovo", done: true },
-    ],
-  });
-  expect(views[3]?.drawing).toEqual({
+  expect(views[4]?.drawing).toEqual({
     kind: "memory",
     title: "Brain",
     items: [
@@ -322,44 +280,15 @@ test("his five beats in order, each one idea in his words with its drawing, vy b
       "Dovolená v srpnu",
     ],
   });
-  // Where he is: the Environment's apps as its switch names them, the ones
-  // it has, and the phone.
-  expect(views[4]?.drawing).toEqual({
-    kind: "where",
-    apps: ["Chat", "Apps", "Automate"],
-    phone: "Telegram",
-  });
-  expect(beatView(4, { ...input, apps: ["Apps"] }, cs).drawing).toMatchObject({
+  // The page he is on: the Environment's apps as its switch names them, the
+  // ones it has.
+  expect(beatView(3, { ...input, apps: ["Apps"] }, cs).drawing).toEqual({
+    kind: "place",
     apps: ["Apps"],
   });
-  // Buddy GEN4 has no Telegram of his own and no bots: his beats are his
-  // own (#1137, the guide to Buddy), with no word of either.
-  const gen4 = beatsOf(true).map((_, n) =>
-    beatView(n, { ...input, telegram: false }, cs),
-  );
-  expect(gen4.map((view) => view.beat)).not.toContain("where");
-  expect(gen4.map((view) => view.beat)).not.toContain("bots");
-  expect(JSON.stringify(gen4)).not.toContain("Telegram");
-  expect(views[4]?.lines).toHaveLength(2);
-  // Once the person chose ty, every line of his says ty.
-  const ty = meetBeats.map(
-    (_, n) => beatView(n, { ...input, address: "ty" }, cs).lines,
-  );
-  expect(ty).toEqual([
-    ["Ahoj, já jsem tvůj Buddy.", "Jsem tu pro tebe."],
-    ["Zařídím, co potřebuješ."],
-    ["Práci rozdám botům a pohlídám je."],
-    ["Pamatuju si, na čem jsme se domluvili a co ti vyhovuje."],
-    [
-      "Najdeš mě tady vpravo dole, v každé aplikaci.",
-      "A když budeš chtít, i na Telegramu.",
-    ],
-  ]);
-  expect(beatView(1, { ...input, address: "ty" }, cs).drawing).toMatchObject({
-    cards: expect.arrayContaining([
-      { icon: "search", text: "Najdu, co hledáš" },
-    ]),
-  });
+  // No word of a Telegram or of bots of his own.
+  expect(JSON.stringify(views)).not.toContain("Telegram");
+  expect(JSON.stringify(views)).not.toContain("bot");
   // A renamed Buddy says his name; one named Buddy is never "Buddy, váš
   // Buddy", in any case and with spaces around.
   expect(helloLine("Rex", null, cs)).toBe("Ahoj, já jsem Rex, váš Buddy.");
@@ -368,23 +297,20 @@ test("his five beats in order, each one idea in his words with its drawing, vy b
   expect(helloLine("", null, cs)).toBe("Ahoj, já jsem váš Buddy.");
   // English: one address, his own words.
   expect(
-    meetBeats
+    beatsOf()
       .map((_, n) => beatView(n, { ...input, buddyName: "Rex" }, en))
       .map((view) => [view.progress, ...view.lines]),
   ).toEqual([
-    ["1 of 5", "Hi, I'm Rex, your Buddy.", "I'm here for you."],
-    ["2 of 5", "I take care of what you need."],
-    ["3 of 5", "I hand the work to bots and keep an eye on them."],
-    ["4 of 5", "I remember what we agreed on and what you like."],
-    [
-      "5 of 5",
-      "You'll find me here, bottom right, in every app.",
-      "And on Telegram too, if you like.",
-    ],
+    ["1 of 6", "Hi, I'm Rex, your Buddy.", "I'm here for you."],
+    ["2 of 6", "I watch over all your chats."],
+    ["3 of 6", "I take care of what you need."],
+    ["4 of 6", "I'm on every page and know where you are."],
+    ["5 of 6", "I remember what we agreed on and what you like."],
+    ["6 of 6", "When I need you, you'll see it here."],
   ]);
   // Out of range: the nearest beat.
   expect(beatView(-1, input, cs).beat).toBe("hello");
-  expect(beatView(9, input, cs).beat).toBe("where");
+  expect(beatView(9, input, cs).beat).toBe("signs");
   // Czech typesetting: a one-letter word never ends a line on screen.
   expect(keepTogether("přihlaste mě k ChatGPT a v Lazuriu")).toBe(
     "přihlaste mě k\u00a0ChatGPT a\u00a0v\u00a0Lazuriu",
@@ -394,22 +320,26 @@ test("his five beats in order, each one idea in his words with its drawing, vy b
   );
 });
 
-test("the introduction's way on: Další through the beats, Zpět from the second, the launcher lifted only where he says where he is, Pokračovat only once ty or vy is chosen", () => {
+test("the introduction's way on: Další through the beats, Zpět from the second, the launcher lifted only on his signs, Pokračovat only once ty or vy is chosen", () => {
   const proposed = withYourName(draftOf(null, "cs"), "Alena", "cs");
-  const way = [0, 1, 2, 3, 4, 5].map((at) => introduceNav(at, proposed, "cs"));
+  const way = [0, 1, 2, 3, 4, 5, 6].map((at) =>
+    introduceNav(at, proposed, "cs"),
+  );
   expect(way).toEqual([
     { back: false, next: "beat", ready: true, spotlight: false },
+    { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: true },
     { back: true, next: "confirm", ready: false, spotlight: false },
   ]);
+  const questionsAt = beatsOf().length;
   expect(
-    introduceNav(meetQuestionsAt, { ...proposed, address: "ty" }, "cs").ready,
+    introduceNav(questionsAt, { ...proposed, address: "ty" }, "cs").ready,
   ).toBe(true);
   // English has nothing to choose.
-  expect(introduceNav(meetQuestionsAt, proposed, "en").ready).toBe(true);
+  expect(introduceNav(questionsAt, proposed, "en").ready).toBe(true);
 });
 
 test("the draft of the names: guessed as the person types, corrected by hand with Opravit, sent with the revision read; ty or vy required in Czech only", () => {
@@ -563,15 +493,13 @@ test("his waving figure is the design system's own three frames, pinned by diges
   );
 });
 
-test("Buddy GEN4's six beats: his chats, a thing he hands on, the page he knows, his memory and his signs, in his address (the guide to Buddy)", () => {
+test("his six beats: his chats, a thing he hands on, the page he knows, his memory and his signs, in his address (the guide to Buddy)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat", "Aplikace", "Automatizace"],
-    automate: "Automatizace",
-    telegram: false,
   } as const;
-  expect(beatsOf(true)).toEqual([
+  expect(beatsOf()).toEqual([
     "hello",
     "chats",
     "does",
@@ -579,8 +507,7 @@ test("Buddy GEN4's six beats: his chats, a thing he hands on, the page he knows,
     "memory",
     "signs",
   ]);
-  expect(beatsOf(false)).toEqual(meetBeats);
-  const views = beatsOf(true).map((_, n) => beatView(n, input, cs));
+  const views = beatsOf().map((_, n) => beatView(n, input, cs));
   expect(views.map((view) => [view.beat, view.progress, view.lines])).toEqual([
     ["hello", "1 z 6", ["Ahoj, já jsem váš Buddy.", "Jsem tu pro vás."]],
     ["chats", "2 z 6", ["Hlídám všechny vaše rozhovory v Chatu."]],
@@ -631,9 +558,7 @@ test("Buddy GEN4's six beats: his chats, a thing he hands on, the page he knows,
   });
   // Ty once chosen; English has one address.
   expect(
-    beatsOf(true).map(
-      (_, n) => beatView(n, { ...input, address: "ty" }, cs).lines,
-    ),
+    beatsOf().map((_, n) => beatView(n, { ...input, address: "ty" }, cs).lines),
   ).toEqual([
     ["Ahoj, já jsem tvůj Buddy.", "Jsem tu pro tebe."],
     ["Hlídám všechny tvoje rozhovory v Chatu."],
@@ -654,16 +579,15 @@ test("Buddy GEN4's six beats: his chats, a thing he hands on, the page he knows,
   expect(en.buddySignFailed).toBe(shellMessages("en").buddyFailed);
 });
 
-test("Buddy GEN4's way through: his questions after six beats in the meeting; a tour ends in his window; his launcher rises while his signs show", () => {
+test("his way through: his questions after six beats in the meeting; a tour ends in his window; his launcher rises while his signs show", () => {
   const draft = { ...draftOf(null, "cs"), address: "vy" as const };
-  const gen4 = { gen4: true };
-  expect(introduceNav(5, draft, "cs", gen4)).toMatchObject({
+  expect(introduceNav(5, draft, "cs")).toMatchObject({
     next: "beat",
     spotlight: true,
   });
-  expect(introduceNav(6, draft, "cs", gen4).next).toBe("confirm");
-  expect(introduceNav(3, draft, "cs", gen4).spotlight).toBe(false);
-  const tour = { gen4: true, tour: true };
+  expect(introduceNav(6, draft, "cs").next).toBe("confirm");
+  expect(introduceNav(3, draft, "cs").spotlight).toBe(false);
+  const tour = { tour: true };
   expect(introduceNav(0, draft, "cs", tour)).toMatchObject({
     back: false,
     next: "beat",
@@ -674,9 +598,6 @@ test("Buddy GEN4's way through: his questions after six beats in the meeting; a 
     ready: true,
     spotlight: true,
   });
-  // The older Buddy's way is unchanged.
-  expect(introduceNav(4, draft, "cs").spotlight).toBe(true);
-  expect(introduceNav(5, draft, "cs").next).toBe("confirm");
 });
 
 test("his notices under his signs: one click where the browser is still to ask, and how to turn them off, in Lazurio's vy (Matěj, 2026-11-21)", () => {
@@ -707,16 +628,14 @@ test("his notices under his signs: one click where the browser is still to ask, 
   expect(buddyNoticesView("off", en).button).toBe("Turn on notifications");
 });
 
-test("Buddy GEN4's phone beat: after his signs, only where the page knows his address, which it shows as it is (the product owner, 2026-11-21)", () => {
+test("his phone beat: after his signs, only where the page knows his address, which it shows as it is (the product owner, 2026-11-21)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat"],
-    automate: "Automatizace",
-    telegram: false,
     buddyHost: "buddy.example.lazurio.io",
   } as const;
-  expect(beatsOf(true, true)).toEqual([
+  expect(beatsOf(true)).toEqual([
     "hello",
     "chats",
     "does",
@@ -725,7 +644,7 @@ test("Buddy GEN4's phone beat: after his signs, only where the page knows his ad
     "signs",
     "phone",
   ]);
-  expect(beatsOf(true)).not.toContain("phone");
+  expect(beatsOf()).not.toContain("phone");
   const phone = beatView(6, input, cs);
   expect(phone).toMatchObject({
     beat: "phone",
@@ -742,15 +661,13 @@ test("Buddy GEN4's phone beat: after his signs, only where the page knows his ad
   const draft = { ...draftOf(null, "cs"), address: "vy" as const };
   // A tour ends on the phone; his launcher still rises on his signs.
   expect(
-    introduceNav(6, draft, "cs", { gen4: true, tour: true, phone: true }),
+    introduceNav(6, draft, "cs", { tour: true, phone: true }),
   ).toMatchObject({ next: "finish", spotlight: false });
   expect(
-    introduceNav(5, draft, "cs", { gen4: true, tour: true, phone: true }),
+    introduceNav(5, draft, "cs", { tour: true, phone: true }),
   ).toMatchObject({ next: "beat", spotlight: true });
   // The meeting asks his questions after seven beats.
-  expect(introduceNav(7, draft, "cs", { gen4: true, phone: true }).next).toBe(
-    "confirm",
-  );
+  expect(introduceNav(7, draft, "cs", { phone: true }).next).toBe("confirm");
 });
 
 test("the guide's notices reading never takes an unreadable choice as on (review of #1166): it says it does not know and offers the click again", async () => {

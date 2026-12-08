@@ -27,14 +27,13 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // He introduces himself (decision F60's addendum of 2026-10-26;
 // prototypes-lazurio #92): short beats in his own words, each with his
 // figure and one small drawing (he waves on the first; on the one that shows
-// where he is, the real launcher of his bubble rises over this dialog with a
+// his signs, the real launcher of his bubble rises over this dialog with a
 // ring), then his questions: what to call him, what to call the person and
 // how he will write their name, with Opravit, and ty or vy, which nobody
 // chooses for the person. Pokračovat waits for that choice and saves it all
 // with the person's confirmation, which ends the meeting: the dialog closes
-// and his window opens. Buddy GEN4 needs no sign-in of his own, so the
-// sign-in screen of Buddy GEN3 is gone with him (plan LZD-0033 R9). Every
-// value is drawn with textContent.
+// and his window opens. He needs no sign-in of his own. Every value is
+// drawn with textContent.
 
 const element = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -165,12 +164,11 @@ export function createBuddyDialog(
     avatar: () => string | null;
     /** The names, with the person's confirmation from the introduction. */
     save: (draft: PersonaDraft, confirm: boolean) => Promise<PersonaSaveResult>;
-    /** The Environment's apps as its switch names them, the ones it has,
-     * and its name of Automate, where his bots work: for the beats that
-     * show them. */
-    apps: () => Readonly<{ apps: readonly string[]; automate: string }>;
+    /** The Environment's apps as its switch names them, the ones it has:
+     * for the beat that shows him on every page. */
+    apps: () => readonly string[];
     /** Lifts the launcher of his bubble over this dialog (true) while the
-     * beat that shows where he is stands, and lets it back (false). */
+     * beat that shows his signs stands, and lets it back (false). */
     spotlight: (on: boolean) => void;
     /** The meeting ended with "Teď ne": his window opens. */
     finished: () => void;
@@ -205,16 +203,12 @@ export function createBuddyDialog(
   const close = find<HTMLButtonElement>("#buddy-meet-close");
 
   let screen: MeetScreen = "introduce";
-  // `tour`: Buddy GEN4's beats alone, for a person who already met him
-  // (moved over from the older Buddy, or Nastavení → Buddy), ending in his
-  // window.
+  // `tour`: his beats alone, for a person who already met him (Nastavení →
+  // Buddy), ending in his window.
   let tour = false;
-  /** Buddy GEN4's beats: the older Buddy's are for Buddy GEN3, who is gone
-   * (plan LZD-0033 R9). */
-  const gen4 = () => true;
   /** Where his questions stand: after the beats; a tour has none. */
   const host = () => options.buddyHost?.() ?? null;
-  const questionsAt = () => beatsOf(gen4(), host() !== null).length;
+  const questionsAt = () => beatsOf(host() !== null).length;
   // Where the introduction stands: a beat, then his questions.
   let beat = 0;
   let draft: PersonaDraft = draftOf(null, "cs");
@@ -259,9 +253,7 @@ export function createBuddyDialog(
       {
         buddyName: draft.buddyName,
         address: draft.address,
-        ...options.apps(),
-        // Buddy GEN4 has no Telegram of his own (#1137).
-        telegram: false,
+        apps: options.apps(),
         buddyHost: host(),
       },
       copy,
@@ -288,7 +280,7 @@ export function createBuddyDialog(
     const progress = element("span", "buddy-beat-progress");
     progress.setAttribute("role", "img");
     progress.setAttribute("aria-label", view.progress);
-    beatsOf(gen4(), host() !== null).forEach((_, n) => {
+    beatsOf(host() !== null).forEach((_, n) => {
       const bar = element("i");
       if (n === view.index) bar.dataset.state = "on";
       else if (n < view.index) bar.dataset.state = "done";
@@ -307,40 +299,6 @@ export function createBuddyDialog(
       return node;
     };
     switch (drawing.kind) {
-      case "does": {
-        const cards = element("ul", "buddy-beat-cards");
-        drawing.cards.forEach((card, n) => {
-          const item = delayed(element("li", "buddy-beat-card"), n);
-          item.append(icon(card.icon), keepTogether(card.text));
-          cards.append(item);
-        });
-        return cards;
-      }
-      case "bots": {
-        const panel = element("div", "buddy-beat-panel");
-        const head = element("span", "buddy-beat-panel-title");
-        head.append(icon("bot"), drawing.title);
-        const rows = element("ul", "buddy-beat-bots");
-        drawing.rows.forEach((row, n) => {
-          const item = delayed(element("li", "buddy-beat-bot"), n);
-          const face = element("span", "buddy-beat-bot-face");
-          face.append(icon("bot"));
-          const state = element("span", "buddy-beat-bot-state");
-          if (row.done) {
-            state.dataset.done = "";
-            state.append(icon("check"));
-          } else state.append(spinner());
-          state.append(row.status);
-          item.append(
-            face,
-            element("span", "buddy-beat-bot-task", row.task),
-            state,
-          );
-          rows.append(item);
-        });
-        panel.append(head, rows);
-        return panel;
-      }
       case "memory": {
         const panel = element("div", "buddy-beat-panel");
         const head = element("span", "buddy-beat-panel-title");
@@ -519,49 +477,6 @@ export function createBuddyDialog(
         );
         phone.append(bar, head, chat);
         return phone;
-      }
-      case "where": {
-        const tiles = element("ul", "buddy-beat-where");
-        const avatar = options.avatar();
-        drawing.apps.forEach((app, n) => {
-          const tile = delayed(element("li", "buddy-beat-tile"), n);
-          const screen = element("span", "buddy-beat-tile-screen");
-          const corner = element("span", "buddy-beat-tile-bubble");
-          if (avatar !== null) {
-            const picture = element("img");
-            picture.alt = "";
-            picture.decoding = "async";
-            picture.addEventListener("error", () => picture.remove(), {
-              once: true,
-            });
-            picture.src = avatar;
-            corner.append(picture);
-          }
-          screen.append(
-            element("span", "buddy-beat-tile-rail"),
-            element("span", "buddy-beat-tile-line"),
-            element("span", "buddy-beat-tile-line buddy-beat-tile-short"),
-            corner,
-          );
-          tile.append(screen, element("span", "buddy-beat-tile-name", app));
-          tiles.append(tile);
-        });
-        if (drawing.phone === null) return tiles;
-        const phone = delayed(
-          element("li", "buddy-beat-tile buddy-beat-phone"),
-          drawing.apps.length,
-        );
-        const screen = element("span", "buddy-beat-tile-screen");
-        screen.append(
-          element("span", "buddy-beat-msg"),
-          element("span", "buddy-beat-msg buddy-beat-msg-mine"),
-        );
-        phone.append(
-          screen,
-          element("span", "buddy-beat-tile-name", drawing.phone),
-        );
-        tiles.append(phone);
-        return tiles;
       }
     }
   }
@@ -776,7 +691,6 @@ export function createBuddyDialog(
     const way =
       screen === "introduce"
         ? introduceNav(beat, draft, options.locale(), {
-            gen4: gen4(),
             tour,
             phone: host() !== null,
           })
@@ -796,7 +710,7 @@ export function createBuddyDialog(
       }
     }
     nav.replaceChildren(...items);
-    // The launcher rises over this dialog while it shows where he is.
+    // The launcher rises over this dialog while it shows his signs.
     options.spotlight(dialog.open && way?.spotlight === true);
     // Buddy GEN4's meeting is his names alone: no steps to count.
     dots.hidden = true;

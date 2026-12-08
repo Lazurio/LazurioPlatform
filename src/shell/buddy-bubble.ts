@@ -63,14 +63,14 @@ import { buddyMeetHref } from "./view";
 //   leap until it is back, the launcher waits empty, as in the prototype.
 // - Before the person met him (F60's addendum of 2026-10-26; the prototype
 //   of prototypes-lazurio #92): on a page of his own Osobní Prostředí whose
-//   Launchpad says his step needs his sign-in or the meeting
-//   (`setup.buddyNext`), the launcher shows "1" and his window holds his
-//   hello and the one thing he needs, with one action that opens his dialog
+//   Launchpad says his step needs the meeting (`setup.buddyNext`), the
+//   launcher shows "1" and his window holds his hello and the one thing he
+//   needs, with one action that opens his dialog
 //   in Začínáme there. No frame is made then, so nothing of his chat loads
 //   before the meeting, and no window of his answers before he can.
 // - The Launchpad, which hosts the meeting's dialog, opens his window at its
 //   end (`open`) and lifts the launcher over its dialog while the dialog
-//   shows where he is (`spotlight`). The frame still never opens it.
+//   shows his signs (`spotlight`). The frame still never opens it.
 
 /** The size of the window this tab remembers, in `sessionStorage`. */
 export const buddyLayoutKey = "lazurio.buddy.layout";
@@ -91,7 +91,7 @@ export type BuddyFrameModel = Readonly<{
  * addendum of 2026-10-26): what it needs next, Začínáme of his Launchpad
  * with his dialog to open, and the page's language. */
 export type BuddyMeeting = Readonly<{
-  step: "sign-in" | "introduce";
+  step: "introduce";
   href: string;
   lang: "cs" | "en";
 }>;
@@ -179,8 +179,8 @@ export type BuddyBubbleSeams = Readonly<{
   facts: () => Omit<BuddyContextFacts, "guide"> | null;
   /** Buddy's step before the meeting (`buddyMeeting`); null otherwise. */
   meeting: () => BuddyMeeting | null;
-  /** The sign by Buddy GEN4's avatar as the page follows it; null for
-   * Buddy GEN3 and wherever none is followed. */
+  /** The sign by his avatar as the page follows it; null wherever none is
+   * followed. */
   signal?: () => ShellBuddySignal | null;
   /** The window of the frame the view made; null before. */
   frameWindow: () => BuddyFrameWindow | null;
@@ -331,13 +331,8 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
           : Object.freeze({
               step: meeting.step,
               hello: keepTogether(copy.buddyHello),
-              line: keepTogether(
-                meeting.step === "sign-in"
-                  ? copy.buddyNeedsSignIn
-                  : copy.buddyNeedsMeeting,
-              ),
-              action:
-                meeting.step === "sign-in" ? copy.buddySignIn : copy.buddyMeet,
+              line: keepTogether(copy.buddyNeedsMeeting),
+              action: copy.buddyMeet,
               href: meeting.href,
               newTab: false,
               close: copy.buddyClose,
