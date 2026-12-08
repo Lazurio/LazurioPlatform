@@ -1567,8 +1567,6 @@ const en = {
   buddyFixDone: "Done",
   buddyNameLabel: "Buddy's name",
   buddyYouLabel: "Your name",
-  // What his bot answers an account it does not know yet: the person
-  // confirms on the page, and Hermes says nothing after that.
   buddySaveInvalidName: "This name cannot be used. Try writing it differently.",
   buddySaveInvalidYou:
     "Your name cannot be used like this. Try writing it differently.",
