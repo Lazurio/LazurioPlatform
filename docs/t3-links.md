@@ -105,9 +105,12 @@ enforcement:
      settlement call still holds `t3-links.lock` past `2 s`, immediately runs
      lock-free out-of-band revocation (`enforceT3LinkLeasesOutOfBand`) against
      the atomic `t3-links.json` snapshot to kill every expired, `revoking`,
-     withdrawn, or generation-changed entry's recorded pairings and sessions in
-     T3 Code (`<= 2 s` HTTP + `<= 5 s` concurrent CLI) without writing
-     `t3-links.json` until the lock is acquired. When `inbound` is empty and
+     withdrawn, or generation-changed entry's pairings, recorded sessions, and
+     (after an atomic post-listing recheck of `t3-links.json` confirming no
+     other source holds a pairing) any sessions created by a spent unsettled
+     pairing in T3 Code (`<= 2 s` HTTP + `<= 5 s` concurrent CLI) without
+     touching unrelated sources or writing `t3-links.json` until the lock is
+     acquired. When `inbound` is empty and
      state is undamaged, it returns immediately with zero `t3` or access-service
      calls. Otherwise it checks every governed entry's committed local deadline
      BEFORE calling `GET /v1/t3-link-sources`: any already-expired, unmanaged,

@@ -5255,3 +5255,441 @@ test("actual runT3Links timer and real flock enforce expiring independent source
   expect((await stateOf(lw.targetHome)).inbound[aliceNode]).toBeUndefined();
   expect((await stateOf(lw.targetHome)).inbound[bobNode]).toBeDefined();
 });
+
+test("out-of-band bounded enforcement revokes spent unsettled pairings under sustained target lock contention without touching unrelated sources", async () => {
+  const lw = await leaseWorld({
+    targetKind: "team",
+    targetEnvironment: "team-01.example",
+  });
+  const start = lw.state.now;
+  const aliceNode = "org-work-alice-vm";
+  const bobNode = "org-work-bob-vm";
+  let aliceAuthorized = true;
+
+  lw.state.t3LinkSourcesResponse = async () =>
+    new Response(
+      JSON.stringify(
+        t3LinkSourcesPayload(
+          lw.state.now,
+          { machine: "team-01", kind: "team", assignmentGeneration: null },
+          [
+            ...(aliceAuthorized
+              ? [
+                  {
+                    sourceNodeId: "node-w-alice",
+                    sourceNodeName: aliceNode,
+                    sourceEnvironment: "org:example/machine:work-alice",
+                    sourceKind: "work" as const,
+                    sourceGithubId: 101,
+                    assignmentGeneration: 1,
+                    validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+                  },
+                ]
+              : []),
+            {
+              sourceNodeId: "node-w-bob",
+              sourceNodeName: bobNode,
+              sourceEnvironment: "org:example/machine:work-bob",
+              sourceKind: "work" as const,
+              sourceGithubId: 202,
+              assignmentGeneration: 1,
+              validUntil: utcSec(lw.state.now + t3LinkLeaseMaxTtlMs),
+            },
+          ],
+        ),
+      ),
+      { status: 200 },
+    );
+
+  // Seed Bob with an existing healthy session and unexpired lease.
+  lw.state.targetSessions.push({
+    sessionId: "sess-bob",
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}Bob` },
+  });
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      [bobNode]: {
+        sessions: ["sess-bob"],
+        pairing: null,
+        validUntil: utcSec(start + t3LinkLeaseMaxTtlMs + 60_000),
+        sourceNodeId: "node-w-bob",
+        sourceEnvironment: "org:example/machine:work-bob",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+    },
+  });
+
+  // 1. Alice issues a real pairing code (`sessions: []`, `pairing !== null`)
+  // and immediately spends it in T3 Code BEFORE settlement runs!
+  const issued = await issueLinkPairing(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    aliceNode,
+  );
+  expect(issued.kind).toBe("issued");
+  if (issued.kind !== "issued") throw new Error("expected issued pairing");
+  lw.state.targetPairings.delete(issued.id);
+  lw.state.targetSessions.push({
+    sessionId: "sess-alice-spent-unsettled",
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}Alice` },
+  });
+  // Verify Alice's recorded sessions list is STILL empty before settlement.
+  expect((await stateOf(lw.targetHome)).inbound[aliceNode]?.sessions).toEqual(
+    [],
+  );
+  expect(
+    (await stateOf(lw.targetHome)).inbound[aliceNode]?.pairing?.pairingId,
+  ).toBe(issued.id);
+
+  // Advance past Alice's committed local deadline while Bob remains unexpired.
+  lw.state.now = start + t3LinkLeaseMaxTtlMs + 1_000;
+
+  // Hold real `t3-links.lock` via an unrelated target operation AND bombard with
+  // overlapping Alice settle + Bob requests while the real `runT3Links` timer
+  // enforces expiry.
+  let lockAcquired!: () => void;
+  const acquired = new Promise<void>((resolve) => {
+    lockAcquired = resolve;
+  });
+  let releaseLock!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+  const slowUnrelated = withT3LinksTargetOperationLock(
+    lw.targetHome,
+    async () => {
+      lockAcquired();
+      await gate;
+      return "done" as const;
+    },
+  );
+  await acquired;
+
+  let stopContention = false;
+  let aliceSettleYielded = 0;
+  const contention = (async () => {
+    while (!stopContention) {
+      const res = await withT3LinksTargetOperationLock(
+        lw.targetHome,
+        () =>
+          settleLinkPairing(
+            lw.targetSeams(),
+            lw.state.targetBinding,
+            aliceNode,
+          ),
+        { timeoutMs: 25 },
+      );
+      if (typeof res === "object" && res.result === "busy") {
+        aliceSettleYielded += 1;
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  })();
+
+  let sawSpentRevoked!: () => void;
+  const spentRevoked = new Promise<void>((resolve) => {
+    sawSpentRevoked = resolve;
+  });
+  let sawSettlingPersisted!: () => void;
+  const settlingPersisted = new Promise<void>((resolve) => {
+    sawSettlingPersisted = resolve;
+  });
+  let sawDiskCleaned!: () => void;
+  const diskCleaned = new Promise<void>((resolve) => {
+    sawDiskCleaned = resolve;
+  });
+  const reports: Array<Awaited<ReturnType<typeof enforceT3LinkLeasesBounded>>> =
+    [];
+
+  const stopTimer = runT3Links(
+    async () => {
+      const report = await enforceT3LinkLeasesBounded(
+        lw.targetSeams(),
+        lw.state.targetBinding,
+        { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+      );
+      reports.push(report);
+      if (
+        report.result === "enforced-lock-busy" &&
+        !lw.state.targetSessions.some(
+          (s) => s.sessionId === "sess-alice-spent-unsettled",
+        )
+      ) {
+        sawSpentRevoked();
+      }
+      const disk = await stateOf(lw.targetHome);
+      if (
+        report.result === "enforced" &&
+        disk.inbound[aliceNode]?.revoking === true &&
+        report.settling.includes(aliceNode)
+      ) {
+        sawSettlingPersisted();
+      }
+      if (report.result === "enforced" && !(aliceNode in disk.inbound)) {
+        sawDiskCleaned();
+      }
+    },
+    {
+      everyMs: 30,
+      setInterval: (tick, ms) => setInterval(tick, ms),
+      clearInterval: (handle) =>
+        clearInterval(handle as ReturnType<typeof setInterval>),
+    },
+  );
+
+  try {
+    // Even while `t3-links.lock` is held and Alice's settle yields as `busy`,
+    // `enforceT3LinkLeasesOutOfBand` discovers and revokes Alice's spent
+    // unsettled session immediately, leaving Bob's session intact!
+    await spentRevoked;
+    expect(
+      lw.state.targetSessions.some(
+        (s) => s.sessionId === "sess-alice-spent-unsettled",
+      ),
+    ).toBe(false);
+    expect(
+      lw.state.targetSessions.some((s) => s.sessionId === "sess-bob"),
+    ).toBe(true);
+    expect(
+      reports.some((r) => r.result === "enforced-lock-busy" && r.revoked === 1),
+    ).toBe(true);
+    expect(aliceSettleYielded).toBeGreaterThan(0);
+
+    releaseLock();
+    await slowUnrelated;
+    // Locked pass immediately persists `revoking: true` (`settling: [alice]`)
+    // and refreshes Bob's live lease (`start + 421s`) under ongoing contention.
+    await settlingPersisted;
+    // Once `pairingSettledAfterMs` elapses, Alice's entry clears cleanly from
+    // disk while Bob remains active and untouched.
+    lw.state.now = start + pairingSettledAfterMs + 1_000;
+    await diskCleaned;
+    const cleaned = await stateOf(lw.targetHome);
+    expect(cleaned.inbound[aliceNode]).toBeUndefined();
+    expect(cleaned.inbound[bobNode]).toBeDefined();
+    expect(
+      lw.state.targetSessions.some((s) => s.sessionId === "sess-bob"),
+    ).toBe(true);
+  } finally {
+    stopContention = true;
+    stopTimer();
+    await contention;
+  }
+
+  // 2. Withdrawn (not yet expired) spent unsettled pairing under target lock
+  // contention: out-of-band authority check detects withdrawal and revokes the
+  // spent unsettled session without touching Bob.
+  const t2 = lw.state.now;
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      [bobNode]: {
+        sessions: ["sess-bob"],
+        pairing: null,
+        validUntil: utcSec(t2 + 180_000),
+        sourceNodeId: "node-w-bob",
+        sourceEnvironment: "org:example/machine:work-bob",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+    },
+  });
+  const issued2 = await issueLinkPairing(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    aliceNode,
+  );
+  expect(issued2.kind).toBe("issued");
+  if (issued2.kind !== "issued") throw new Error("expected second pairing");
+  lw.state.targetPairings.delete(issued2.id);
+  lw.state.targetSessions.push({
+    sessionId: "sess-alice-withdrawn-unsettled",
+    subject: "mcp-client",
+    client: { label: `${linkClientPrefix}Alice2` },
+  });
+  aliceAuthorized = false;
+
+  let hold2Entered!: () => void;
+  const hold2Ready = new Promise<void>((resolve) => {
+    hold2Entered = resolve;
+  });
+  let releaseHold2!: () => void;
+  const hold2Gate = new Promise<void>((resolve) => {
+    releaseHold2 = resolve;
+  });
+  const hold2 = withT3LinksTargetOperationLock(lw.targetHome, async () => {
+    hold2Entered();
+    await hold2Gate;
+    return "done" as const;
+  });
+  await hold2Ready;
+
+  const withdrawnRes = await enforceT3LinkLeasesBounded(
+    lw.targetSeams(),
+    lw.state.targetBinding,
+    { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+  );
+  expect(withdrawnRes).toMatchObject({
+    result: "enforced-lock-busy",
+    active: 1,
+    revoked: 1,
+  });
+  expect(
+    lw.state.targetSessions.some(
+      (s) => s.sessionId === "sess-alice-withdrawn-unsettled",
+    ),
+  ).toBe(false);
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+
+  releaseHold2();
+  await hold2;
+
+  // 3. Interleaving safety: if the lock holder settles Alice AND starts Bob's
+  // own pairing right before out-of-band `recheck`, out-of-band enforcement
+  // revokes ONLY Alice's settled session and NEVER revokes Bob's new session!
+  const t3 = lw.state.now;
+  lw.state.targetSessions.push(
+    {
+      sessionId: "sess-alice-raced-settled",
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}Alice3` },
+    },
+    {
+      sessionId: "sess-bob-brand-new",
+      subject: "mcp-client",
+      client: { label: `${linkClientPrefix}BobNew` },
+    },
+  );
+  await writeT3LinksState(lw.targetHome, {
+    ...emptyT3LinksState,
+    enabledByLazurio: true,
+    inbound: {
+      [aliceNode]: {
+        sessions: [],
+        pairing: {
+          pairingId: "pair-alice-raced",
+          issuedAt: iso(t3 - 60_000),
+          before: ["sess-bob"],
+        },
+        validUntil: utcSec(t3 - 1_000),
+        sourceNodeId: "node-w-alice",
+        sourceEnvironment: "org:example/machine:work-alice",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+      [bobNode]: {
+        sessions: ["sess-bob"],
+        pairing: null,
+        validUntil: utcSec(t3 + 180_000),
+        sourceNodeId: "node-w-bob",
+        sourceEnvironment: "org:example/machine:work-bob",
+        assignmentGeneration: 1,
+        targetAssignmentGeneration: null,
+        leaseManaged: true,
+      },
+    },
+  });
+
+  let hold3Entered!: () => void;
+  const hold3Ready = new Promise<void>((resolve) => {
+    hold3Entered = resolve;
+  });
+  let releaseHold3!: () => void;
+  const hold3Gate = new Promise<void>((resolve) => {
+    releaseHold3 = resolve;
+  });
+  const hold3 = withT3LinksTargetOperationLock(lw.targetHome, async () => {
+    hold3Entered();
+    await hold3Gate;
+    return "done" as const;
+  });
+  await hold3Ready;
+
+  const baseTargetSeams = lw.targetSeams();
+  let simulatedConcurrentSettle = false;
+  const racedSeams: T3LinkSeams = {
+    ...baseTargetSeams,
+    run: async (command, timeout, env, opts) => {
+      const res = await baseTargetSeams.run(command, timeout, env, opts);
+      // Right as Step 2 lists sessions, simulate the lock holder having settled
+      // Alice (`sessions: ["sess-alice-raced-settled"]`, `pairing: null`) and
+      // opened Bob's new pairing on disk BEFORE `recheck` reads `t3-links.json`!
+      if (
+        !simulatedConcurrentSettle &&
+        command.includes("session") &&
+        command.includes("list")
+      ) {
+        simulatedConcurrentSettle = true;
+        await writeT3LinksState(lw.targetHome, {
+          ...emptyT3LinksState,
+          enabledByLazurio: true,
+          inbound: {
+            [aliceNode]: {
+              sessions: ["sess-alice-raced-settled"],
+              pairing: null,
+              validUntil: utcSec(t3 - 1_000),
+              sourceNodeId: "node-w-alice",
+              sourceEnvironment: "org:example/machine:work-alice",
+              assignmentGeneration: 1,
+              targetAssignmentGeneration: null,
+              leaseManaged: true,
+            },
+            [bobNode]: {
+              sessions: ["sess-bob"],
+              pairing: {
+                pairingId: "pair-bob-live",
+                issuedAt: iso(t3),
+                before: ["sess-bob", "sess-alice-raced-settled"],
+              },
+              validUntil: utcSec(t3 + 180_000),
+              sourceNodeId: "node-w-bob",
+              sourceEnvironment: "org:example/machine:work-bob",
+              assignmentGeneration: 1,
+              targetAssignmentGeneration: null,
+              leaseManaged: true,
+            },
+          },
+        });
+      }
+      return res;
+    },
+  };
+
+  const racedRes = await enforceT3LinkLeasesBounded(
+    racedSeams,
+    lw.state.targetBinding,
+    { lockTimeoutMs: 40, followUpLockTimeoutMs: 25 },
+  );
+  expect(racedRes).toMatchObject({
+    result: "enforced-lock-busy",
+    active: 1,
+    revoked: 1,
+  });
+  // Alice's settled session was revoked, while BOTH Bob's existing AND brand-new
+  // unsettled sessions remain 100% untouched!
+  expect(
+    lw.state.targetSessions.some(
+      (s) => s.sessionId === "sess-alice-raced-settled",
+    ),
+  ).toBe(false);
+  expect(lw.state.targetSessions.some((s) => s.sessionId === "sess-bob")).toBe(
+    true,
+  );
+  expect(
+    lw.state.targetSessions.some((s) => s.sessionId === "sess-bob-brand-new"),
+  ).toBe(true);
+
+  releaseHold3();
+  await hold3;
+});

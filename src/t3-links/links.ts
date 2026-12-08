@@ -2645,20 +2645,65 @@ export async function enforceT3LinkLeasesOutOfBand(
       pendingRetries: 0,
     };
 
-  const revokeExplicitEntries = async (
-    entries: readonly Inbound[],
+  const revokeOutOfBandEntries = async (
+    entries: readonly (readonly [string, Inbound])[],
   ): Promise<Readonly<{ revoked: number; failed: number }>> => {
+    const pairingEntries = entries.filter(
+      ([, entry]) => entry.pairing !== null,
+    );
     const pairingIds = [
       ...new Set(
-        entries
-          .map((entry) => entry.pairing?.pairingId)
+        pairingEntries
+          .map(([, entry]) => entry.pairing?.pairingId)
           .filter((id): id is string => typeof id === "string"),
       ),
     ];
-    const sessionIds = [...new Set(entries.flatMap((entry) => entry.sessions))];
-    if (pairingIds.length === 0 && sessionIds.length === 0)
+    const hasUnindexedPairing = pairingEntries.some(
+      ([, entry]) => entry.pairing?.pairingId === null,
+    );
+    const sessionIds = [
+      ...new Set(entries.flatMap(([, entry]) => entry.sessions)),
+    ];
+    if (
+      pairingIds.length === 0 &&
+      !hasUnindexedPairing &&
+      sessionIds.length === 0
+    )
       return { revoked: 0, failed: 0 };
-    const [pairingResults, remainingSessions] = await Promise.all([
+
+    // Step 1: revoke all explicitly recorded pairingIds (plus unindexed
+    // `lazurio-link` codes only when the entry is the sole pairing holder) and
+    // all explicitly recorded `entry.sessions` concurrently.
+    let failedPairings = 0;
+    const unindexedRevokeWork = async (): Promise<void> => {
+      if (!hasUnindexedPairing) return;
+      const soleUnindexedHolder =
+        pairingEntries.length === 1 &&
+        inboundEntries.every(
+          ([otherName, otherEntry]) =>
+            otherName === pairingEntries[0]?.[0] || otherEntry.pairing === null,
+        );
+      if (!soleUnindexedHolder) return;
+      const active = await localPairings(seams, t3LinkRevokeCliTimeoutMs);
+      if (active === undefined) {
+        failedPairings += 1;
+        return;
+      }
+      const results = await Promise.all(
+        active
+          .filter((code) => code.label === lazurioCodeLabel)
+          .map((code) =>
+            local(
+              seams,
+              ["auth", "pairing", "revoke", "--base-dir", base(seams), code.id],
+              t3LinkRevokeCliTimeoutMs,
+            ),
+          ),
+      );
+      failedPairings += results.filter((res) => res === undefined).length;
+    };
+
+    const [pairingResults, , remainingSessions] = await Promise.all([
       Promise.all(
         pairingIds.map((id) =>
           local(
@@ -2668,21 +2713,118 @@ export async function enforceT3LinkLeasesOutOfBand(
           ),
         ),
       ),
+      unindexedRevokeWork(),
       revokeSessionsProgress(seams, sessionIds, t3LinkRevokeCliTimeoutMs),
     ]);
-    const failedPairings = pairingResults.filter(
-      (res) => res === undefined,
-    ).length;
+    failedPairings += pairingResults.filter((res) => res === undefined).length;
+    const remainingSet = new Set(remainingSessions);
+    const alreadyRevoked = new Set(
+      sessionIds.filter((id) => !remainingSet.has(id)),
+    );
+    let revokedCount = alreadyRevoked.size;
+    let failedCount = failedPairings + remainingSessions.length;
+
+    // Step 2: for any revoked entry that had an unsettled pairing (`pairing !==
+    // null`), safely discover and revoke sessions created by that spent/in-flight
+    // pairing without touching unrelated sources. Re-reading atomic on-disk
+    // `t3-links.json` AFTER listing sessions guarantees that if another source
+    // simultaneously settled this entry and started its own pairing, we revoke
+    // only this entry's newly settled `recheckEntry.sessions` rather than
+    // sweeping unowned sessions.
+    if (pairingEntries.length > 0) {
+      const [sessions, activePairings] = await Promise.all([
+        localSessions(seams, t3LinkRevokeCliTimeoutMs),
+        localPairings(seams, t3LinkRevokeCliTimeoutMs),
+      ]);
+      const recheck = await readT3LinksState(seams.home, seams.uid);
+      const unsettledToRevoke = new Set<string>();
+
+      if (recheck.kind !== "recorded") {
+        failedCount += 1;
+      } else {
+        const activeIds =
+          activePairings === undefined
+            ? null
+            : new Set(activePairings.map((code) => code.id));
+        const allOwned = new Set<string>([
+          ...Object.values(recorded.state.inbound).flatMap((e) => e.sessions),
+          ...Object.values(recheck.state.inbound).flatMap((e) => e.sessions),
+        ]);
+        const recheckEntries = Object.entries(recheck.state.inbound);
+
+        for (const [name, entry] of pairingEntries) {
+          const recheckEntry = recheck.state.inbound[name];
+          if (recheckEntry === undefined) continue;
+          if (recheckEntry.pairing === null) {
+            // Lock holder already settled this pairing on disk: revoke any
+            // newly recorded sessions for this exact source immediately.
+            for (const id of recheckEntry.sessions) {
+              if (!alreadyRevoked.has(id)) unsettledToRevoke.add(id);
+            }
+            continue;
+          }
+          if (recheckEntry.pairing.issuedAt !== entry.pairing?.issuedAt) {
+            for (const id of recheckEntry.sessions) {
+              if (!alreadyRevoked.has(id)) unsettledToRevoke.add(id);
+            }
+            continue;
+          }
+          const solePairingHolder = recheckEntries.every(
+            ([otherName, otherEntry]) =>
+              otherName === name || otherEntry.pairing === null,
+          );
+          if (
+            !solePairingHolder ||
+            sessions === undefined ||
+            activeIds === null
+          ) {
+            failedCount += 1;
+            continue;
+          }
+          const spent =
+            recheckEntry.pairing.pairingId !== null &&
+            !activeIds.has(recheckEntry.pairing.pairingId);
+          const expired =
+            seams.now() - Date.parse(recheckEntry.pairing.issuedAt) >=
+            pairingSettledAfterMs;
+          if (spent || recheckEntry.pairing.pairingId === null || expired) {
+            const before = new Set(recheckEntry.pairing.before);
+            for (const session of sessions) {
+              if (
+                isLinkSession(session) &&
+                !before.has(session.sessionId) &&
+                !allOwned.has(session.sessionId) &&
+                !alreadyRevoked.has(session.sessionId)
+              ) {
+                unsettledToRevoke.add(session.sessionId);
+              }
+            }
+          }
+        }
+      }
+
+      const freshIds = [...unsettledToRevoke];
+      if (freshIds.length > 0) {
+        const remainingFresh = await revokeSessionsProgress(
+          seams,
+          freshIds,
+          t3LinkRevokeCliTimeoutMs,
+        );
+        revokedCount += freshIds.length - remainingFresh.length;
+        failedCount += remainingFresh.length;
+      }
+    }
+
     return {
-      revoked: sessionIds.length - remainingSessions.length,
-      failed: failedPairings + remainingSessions.length,
+      revoked: revokedCount,
+      failed: failedCount,
     };
   };
 
   // Phase A (BEFORE HTTP): immediately revoke already-expired, unmanaged,
   // skewed, `explicitNonTarget`, or `revoking: true` entries.
   const nowBeforeHttp = seams.now();
-  const preRevokeEntries: Inbound[] = [];
+  const preRevokeEntries: (readonly [string, Inbound])[] = [];
   const surviving: [string, Inbound][] = [];
   for (const [name, entry] of inboundEntries) {
     const governed =
@@ -2695,7 +2837,7 @@ export async function enforceT3LinkLeasesOutOfBand(
       explicitNonTarget ||
       !isRecordedLeaseLocallyValid(entry, nowBeforeHttp)
     ) {
-      preRevokeEntries.push(entry);
+      preRevokeEntries.push([name, entry]);
       continue;
     }
     surviving.push([name, entry]);
@@ -2706,7 +2848,7 @@ export async function enforceT3LinkLeasesOutOfBand(
   let totalFailures = 0;
 
   if (preRevokeEntries.length > 0) {
-    const preOutcome = await revokeExplicitEntries(preRevokeEntries);
+    const preOutcome = await revokeOutOfBandEntries(preRevokeEntries);
     totalRevoked += preOutcome.revoked;
     totalFailures += preOutcome.failed;
   }
@@ -2726,20 +2868,20 @@ export async function enforceT3LinkLeasesOutOfBand(
           )
         : null;
     const nowAfterHttp = seams.now();
-    const postRevokeEntries: Inbound[] = [];
+    const postRevokeEntries: (readonly [string, Inbound])[] = [];
     for (const [name, entry] of surviving) {
       if (!isRecordedLeaseLocallyValid(entry, nowAfterHttp)) {
-        postRevokeEntries.push(entry);
+        postRevokeEntries.push([name, entry]);
         continue;
       }
       if (service !== null && answer !== null) {
         if (answer.kind === "not-recognized") {
-          postRevokeEntries.push(entry);
+          postRevokeEntries.push([name, entry]);
           continue;
         }
         if (answer.kind === "answered") {
           if (answer.target.kind !== targetKind) {
-            postRevokeEntries.push(entry);
+            postRevokeEntries.push([name, entry]);
             continue;
           }
           const liveSource = answer.sources.find(
@@ -2753,7 +2895,7 @@ export async function enforceT3LinkLeasesOutOfBand(
             liveUntil <= nowAfterHttp ||
             !inboundIdentityMatches(entry, liveSource, answer.target)
           ) {
-            postRevokeEntries.push(entry);
+            postRevokeEntries.push([name, entry]);
           }
         }
       }
@@ -2761,7 +2903,7 @@ export async function enforceT3LinkLeasesOutOfBand(
     remainingActive = surviving.length - postRevokeEntries.length;
     totalTargetCount += postRevokeEntries.length;
     if (postRevokeEntries.length > 0) {
-      const postOutcome = await revokeExplicitEntries(postRevokeEntries);
+      const postOutcome = await revokeOutOfBandEntries(postRevokeEntries);
       totalRevoked += postOutcome.revoked;
       totalFailures += postOutcome.failed;
     }
