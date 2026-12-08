@@ -161,9 +161,15 @@ import {
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
-import { createUpdateNotice } from "./update-notice";
+import {
+  forgetStarted,
+  readMemory,
+  rememberClosed,
+  rememberLater,
+  rememberStarted,
+} from "./update-notice";
 import type { PillStatus } from "./update-pill";
-import { pillView, pillVisible } from "./update-view";
+import { type CardView, placement, updateCard } from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
 import {
   bitwardenTarget,
@@ -373,6 +379,9 @@ function drawGuide(route: PageRoute) {
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
+// The update card, once it exists: drawn again when the Environment's kind
+// becomes known, so its words never change under a person's eyes.
+let drawUpdate: (() => void) | undefined;
 // The page shows once it is drawn (F36's addendum of 2026-10-08, the
 // stylesheet's `data-ready`): its language known, the shell document drawn
 // or known to be missing, and what its frame shows first read (Apps the
@@ -422,6 +431,7 @@ async function readShell() {
     if (named !== copy) {
       copy = named;
       if (labelled) relabel();
+      drawUpdate?.();
     }
     catalog.render();
     // A theme changed elsewhere (`lazurio theme`, another tab) is shown in
@@ -431,6 +441,7 @@ async function readShell() {
     // The rail stays empty; the page itself works without it.
   } finally {
     shellRead = true;
+    drawUpdate?.();
     // The kind the explanations are chosen by may be known only now.
     if (framed) drawGuide(shell.route());
     drawMachine();
@@ -1786,7 +1797,6 @@ const marketplace = createMarketplacePanel({
 // the sheet of a narrow viewport. It shows its first route while it is
 // created; `framed` says it exists.
 let framed = false;
-let drawUpdateNotice: ((route: PageRoute) => void) | undefined;
 const shell = createShell({
   copy: () => copy,
   displayName: (organization) => catalog.displayName(organization),
@@ -1807,7 +1817,6 @@ const shell = createShell({
   // closes the explanation and the page stays.
   guiding: () => guideAttention.playing() !== null,
   onRoute: (route) => {
-    drawUpdateNotice?.(route);
     // The switch marks Apps, the gear Settings (the Organization rail).
     columnHead?.setAttribute(
       "active",
@@ -2528,7 +2537,7 @@ async function readEntry() {
     drawBuddy();
     followBuddyReading();
   }
-  drawUpdateNotice?.(shell.route());
+  renderUpdate();
   // Trezor waited for the entry (plan DEV-6668 slice 6): drawn now, whether
   // the entry changed or not.
   drawVaultNav();
@@ -2585,96 +2594,141 @@ load().catch(() => {
 });
 showWhenDrawn();
 
-// The update pill (docs/update.md "Surfaces"): the server derives the state;
-// the browser only shows it and sends the one click back with the version it
+// The one Lazurio update card (docs/update.md "Surfaces",
+// Lazurio/LazurioPlatform#1530): the server derives the state; the browser
+// shows it in one place and sends the one click back with the version it
 // showed. Hidden where this Launchpad is not an installed one.
-const noticePanel = document.querySelector<HTMLElement>("#update-notice");
-const noticeAction = document.querySelector<HTMLButtonElement>(
-  "#update-notice-action",
-);
-const noticeLater = document.querySelector<HTMLButtonElement>(
-  "#update-notice-later",
-);
 const updateSection = document.querySelector<HTMLElement>("#update");
-const updateText = document.querySelector<HTMLSpanElement>("#update-text");
+const updateSlot = document.querySelector<HTMLElement>("#update-slot");
+const columnFoot = document.querySelector<HTMLElement>(".column-foot");
+const updateTitle = document.querySelector<HTMLElement>("#update-title");
+const updateDetail = document.querySelector<HTMLElement>("#update-detail");
+const updateCode = document.querySelector<HTMLElement>("#update-code");
+const updateMeta = document.querySelector<HTMLElement>("#update-meta");
+const updateMetaText = document.querySelector<HTMLElement>("#update-meta-text");
+const updateSep = document.querySelector<HTMLElement>("#update-sep");
 const updateNotes = document.querySelector<HTMLAnchorElement>("#update-notes");
+const updateProgress = document.querySelector<HTMLElement>("#update-progress");
+const updateX = document.querySelector<HTMLButtonElement>("#update-x");
+const updateDismiss =
+  document.querySelector<HTMLButtonElement>("#update-dismiss");
 const updateAction =
   document.querySelector<HTMLButtonElement>("#update-action");
-const updateChecked =
-  document.querySelector<HTMLParagraphElement>("#update-checked");
-const updateError =
-  document.querySelector<HTMLParagraphElement>("#update-error");
-const updateStateInvalid = document.querySelector<HTMLParagraphElement>(
-  "#update-state-invalid",
-);
 if (
-  !noticePanel ||
-  !noticeAction ||
-  !noticeLater ||
   !updateSection ||
-  !updateText ||
+  !updateSlot ||
+  !columnFoot ||
+  !updateTitle ||
+  !updateDetail ||
+  !updateCode ||
+  !updateMeta ||
+  !updateMetaText ||
+  !updateSep ||
   !updateNotes ||
-  !updateAction ||
-  !updateChecked ||
-  !updateError ||
-  !updateStateInvalid
+  !updateProgress ||
+  !updateX ||
+  !updateDismiss ||
+  !updateAction
 )
   throw new Error("Missing update UI");
+const updateApp = updateSection.closest<HTMLElement>(".app");
+const narrowViewport = window.matchMedia("(max-width: 767px)");
+const updateStorage = () => localStorage;
 let updateStatus: PillStatus | null = null;
-let updateNoticeAvailable = false;
-let updateNote: string | null = null;
-const updateNotice = createUpdateNotice({
-  panel: noticePanel,
-  update: noticeAction,
-  later: noticeLater,
-  storage: () => localStorage,
-  apply: (version) => {
-    void applyProductUpdate(version);
-  },
-});
-drawUpdateNotice = (route) => {
-  const actionable = updateStatus?.action === "update";
-  const show =
-    (route.view === "home" || route.view === "organization") &&
-    entryKnown &&
-    (entry !== null || token !== "") &&
-    updateNoticeAvailable &&
-    !isPublicEnvironment(entry) &&
+let updateReadable = false;
+let updateRefused: { version: string; code: string } | null = null;
+let updateView: CardView | null = null;
+function updateShown(): boolean {
+  return (
+    updateReadable &&
+    updateStatus !== null &&
+    // Its words name this Environment's kind ("tomuto počítači"): shown
+    // once the kind is known, never first in the Environment's words (QA
+    // of #1532).
+    (shellDocument !== null || shellRead) &&
     recoveryMode === null &&
-    !updateAction.disabled &&
-    (actionable || updateStatus?.state === "checking");
-  updateNotice.show(show ? (updateStatus?.latest ?? null) : null, actionable);
-};
+    !isPublicEnvironment(entry)
+  );
+}
+// A version never breaks at its hyphen ("0.1.39-" / "rc.12"): each one is
+// its own unbreakable run; the text copies as it reads.
+function withVersions(element: HTMLElement, text: string) {
+  element.replaceChildren(
+    ...text.split(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/).map((part, index) => {
+      if (index % 2 === 0) return document.createTextNode(part);
+      const version = document.createElement("span");
+      version.className = "update-version";
+      version.textContent = part;
+      return version;
+    }),
+  );
+}
 function renderUpdate() {
-  drawUpdateNotice?.(shell.route());
-  if (!updateStatus || !updateSection) return;
-  const view = pillView(updateStatus, copy, Date.now());
-  // Only while an update is available (pillVisible). The Folder's refresh
-  // is part of the update and never shown (F17's addendum of 2026-10-30).
-  updateSection.hidden = !pillVisible(updateStatus);
-  if (updateText) updateText.textContent = view.text;
-  if (updateNotes) {
-    updateNotes.hidden = view.notesUrl === null;
-    if (view.notesUrl === null) updateNotes.removeAttribute("href");
-    else updateNotes.href = view.notesUrl;
-  }
-  if (updateAction) {
-    updateAction.hidden = view.action === null;
-    updateAction.textContent = view.action?.label ?? "";
-    updateAction.dataset.version = view.action?.version ?? "";
-  }
-  if (updateChecked) {
-    updateChecked.textContent = updateNote ?? view.checked;
-    updateChecked.classList.toggle("stale", view.stale);
-  }
-  if (updateError) {
-    updateError.hidden = view.error === null;
-    updateError.textContent = view.error ?? "";
-  }
-  if (updateStateInvalid) {
-    updateStateInvalid.hidden = view.stateInvalid === null;
-    updateStateInvalid.textContent = view.stateInvalid ?? "";
-  }
+  if (
+    !updateSection ||
+    !updateSlot ||
+    !columnFoot ||
+    !updateTitle ||
+    !updateDetail ||
+    !updateCode ||
+    !updateMeta ||
+    !updateMetaText ||
+    !updateSep ||
+    !updateNotes ||
+    !updateProgress ||
+    !updateX ||
+    !updateDismiss ||
+    !updateAction
+  )
+    return;
+  const view =
+    updateShown() && updateStatus !== null
+      ? updateCard({
+          status: updateStatus,
+          memory: readMemory(updateStorage, Date.now()),
+          refused: updateRefused,
+          copy,
+          now: Date.now(),
+        })
+      : null;
+  updateView = view;
+  updateSection.hidden = view === null;
+  if (view === null) return;
+  // One element, one place: beside the page in the column, else on top of
+  // the page (a narrow viewport's closed sheet would hide it).
+  const columnShown =
+    !narrowViewport.matches && updateApp?.dataset.column !== "hidden";
+  const home =
+    placement(view, columnShown) === "column" ? columnFoot : updateSlot;
+  if (home === columnFoot) {
+    if (updateSection.parentElement !== columnFoot)
+      columnFoot.prepend(updateSection);
+  } else if (updateSection.parentElement !== updateSlot)
+    updateSlot.append(updateSection);
+  updateSection.dataset.state = view.state;
+  updateSection.toggleAttribute("data-quiet", view.quiet);
+  withVersions(updateTitle, view.title);
+  updateDetail.hidden = view.detail === null;
+  withVersions(updateDetail, view.detail ?? "");
+  updateCode.hidden = view.code === null;
+  updateCode.textContent = view.code ?? "";
+  updateMeta.hidden = view.meta === null && view.notesUrl === null;
+  updateMeta.toggleAttribute("data-stale", view.stale);
+  withVersions(updateMetaText, view.meta ?? "");
+  updateSep.hidden = view.meta === null || view.notesUrl === null;
+  updateNotes.hidden = view.notesUrl === null;
+  if (view.notesUrl === null) updateNotes.removeAttribute("href");
+  else updateNotes.href = view.notesUrl;
+  updateProgress.hidden = !view.progress;
+  // Done closes by its ×; Later and a failure's Close are words beside
+  // their button.
+  const corner = view.dismiss?.kind === "close" && view.state === "done";
+  updateX.hidden = !corner;
+  updateDismiss.hidden = view.dismiss === null || corner;
+  updateDismiss.textContent = view.dismiss?.label ?? "";
+  updateAction.hidden = view.action === null;
+  updateAction.textContent = view.action?.label ?? "";
+  updateAction.dataset.version = view.action?.version ?? "";
 }
 async function refreshUpdate() {
   try {
@@ -2688,8 +2742,8 @@ async function refreshUpdate() {
     });
     denied(response);
     if (!response.ok) {
-      updateNoticeAvailable = false;
-      updateNotice.show(null, false);
+      updateReadable = false;
+      renderUpdate();
       const mode = recoveryModeAnswer(
         response.status,
         await response.json().catch(() => null),
@@ -2698,10 +2752,10 @@ async function refreshUpdate() {
       return;
     }
     updateStatus = (await response.json()) as PillStatus;
-    updateNoticeAvailable = true;
+    updateReadable = true;
     renderUpdate();
   } catch {
-    // The next refresh tries again; the pill keeps what it showed.
+    // The next refresh tries again; the card keeps what it showed.
   }
 }
 async function applyProductUpdate(version: string) {
@@ -2713,17 +2767,31 @@ async function applyProductUpdate(version: string) {
     (updateStatus.action !== "update" && updateStatus.action !== "retry")
   )
     return;
+  const from = updateStatus.running;
   updateAction.disabled = true;
-  updateNote = copy.updateStarted;
+  updateRefused = null;
+  // "Starting" until the server reports the run; "done" only once the
+  // running Lazurio is this version (update-view.ts).
+  rememberStarted(updateStorage, from, version, Date.now());
   renderUpdate();
   try {
-    const { ok } = await post("/api/update/apply", { version });
-    if (!ok) updateNote = copy.updateRefused;
+    const { ok, value } = await post("/api/update/apply", { version });
+    const answer = value as { kind?: unknown; code?: unknown } | null;
+    if (!ok || answer?.kind !== "started") {
+      forgetStarted(updateStorage, Date.now());
+      // A stale click is answered by the fresh status; anything else is a
+      // failure the card shows with its code.
+      if (answer?.kind !== "stale")
+        updateRefused = {
+          version,
+          code: typeof answer?.code === "string" ? answer.code : "internal",
+        };
+    }
   } catch {
-    updateNote = copy.updateRefused;
+    forgetStarted(updateStorage, Date.now());
+    updateRefused = { version, code: "internal" };
   } finally {
     await refreshUpdate();
-    updateNote = null;
     updateAction.disabled = false;
     renderUpdate();
   }
@@ -2731,6 +2799,34 @@ async function applyProductUpdate(version: string) {
 updateAction.addEventListener("click", () => {
   void applyProductUpdate(updateAction.dataset.version ?? "");
 });
-// The pill asks every ten seconds, only while the page is shown, and at once
-// when it is shown again.
+function dismissUpdate() {
+  const view = updateView;
+  if (view === null) return;
+  const now = Date.now();
+  if (view.state === "available" && updateStatus?.latest)
+    rememberLater(updateStorage, updateStatus.latest, now);
+  else if (view.state === "done") forgetStarted(updateStorage, now);
+  else if (view.failure !== null) {
+    rememberClosed(updateStorage, view.failure, now);
+    updateRefused = null;
+  }
+  renderUpdate();
+}
+drawUpdate = renderUpdate;
+updateDismiss.addEventListener("click", dismissUpdate);
+updateX.addEventListener("click", dismissUpdate);
+// The column shown or hidden moves the card; so does the viewport's width.
+narrowViewport.addEventListener("change", renderUpdate);
+if (updateApp !== null)
+  new MutationObserver(renderUpdate).observe(updateApp, {
+    attributes: true,
+    attributeFilter: ["data-column"],
+  });
+// Another tab's Later, Close or click speaks here too.
+window.addEventListener("storage", (event) => {
+  if (event.key === null || event.key.startsWith("lazurio.apps.update"))
+    renderUpdate();
+});
+// The card asks every ten seconds, only while the page is shown, and at
+// once when it is shown again.
 stopUpdatePoll = pollWhileVisible(refreshUpdate, 10_000);
