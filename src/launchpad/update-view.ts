@@ -81,6 +81,21 @@ function atLeast(left: string, right: string): boolean {
  * running Lazurio is the version this browser asked for (never on the click
  * itself). "Up to date" and a running check say nothing. */
 export function updateCard(input: CardInput): CardView | null {
+  const view = cardOf(input);
+  const { status, copy, now } = input;
+  if (view === null || !status.stale || status.checkedAt === null) return view;
+  // A last verified check over a day old is shown by its age in every state
+  // the card shows (docs/update.md "Surfaces"): an update under way or
+  // failed must not read as current knowledge either (Pablo's review of
+  // #1532).
+  return Object.freeze({
+    ...view,
+    meta: fill(copy.updateStale, { age: checkAge(status.checkedAt, now) }),
+    stale: true,
+  });
+}
+
+function cardOf(input: CardInput): CardView | null {
   const { status, memory, copy, now } = input;
   const running = fill(copy.updateRunning, { running: status.running });
   const base = {
@@ -211,10 +226,6 @@ export function updateCard(input: CardInput): CardView | null {
       dismiss: close,
     });
 
-  const age =
-    status.checkedAt === null ? null : checkAge(status.checkedAt, input.now);
-  const stale = status.stale && age !== null;
-  const meta = stale ? fill(copy.updateStale, { age }) : running;
   if (status.state === "available" && status.latest !== null) {
     const later =
       memory.later !== null && memory.later.version === status.latest;
@@ -223,8 +234,7 @@ export function updateCard(input: CardInput): CardView | null {
       state: "available",
       quiet: later,
       title: fill(copy.updateAvailable, { version: status.latest }),
-      meta: later && !stale ? null : meta,
-      stale,
+      meta: later ? null : running,
       notesUrl: later ? null : status.notesUrl,
       action:
         status.action === "update" || status.action === "retry"
@@ -246,8 +256,6 @@ export function updateCard(input: CardInput): CardView | null {
       state: "check",
       quiet: true,
       title: copy.updateCheckFailed,
-      meta: stale ? meta : null,
-      stale,
       code: fill(copy.updateCode, { code: status.error.code }),
     });
   return null;

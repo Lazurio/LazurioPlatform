@@ -366,3 +366,89 @@ test("the card says nothing about the Folder or a command, in any state or langu
       );
     }
 });
+
+test("a check over a day old is shown by its age in every state the card shows (#1532 review)", () => {
+  for (const locale of ["en", "cs"]) {
+    const copy = messages(locale);
+    const old = {
+      stale: true,
+      checkedAt: new Date(now - 30 * 60 * 60_000).toISOString(),
+    };
+    const warning = fill(copy.updateStale, { age: "1 d" });
+    const started = memory({
+      started: { from: running, to: latest, at: now - 1000 },
+    });
+    const cases: [string, Partial<PillStatus>, Partial<CardInput>][] = [
+      ["available", offered, {}],
+      [
+        "available, after Later",
+        offered,
+        { memory: memory({ later: { version: latest, until: now + 1 } }) },
+      ],
+      ["starting", offered, { memory: started }],
+      ["downloading", { ...offered, state: "downloading", action: null }, {}],
+      [
+        "activating",
+        { ...offered, state: "activating", active: latest, action: null },
+        {},
+      ],
+      [
+        "restart required",
+        {
+          ...offered,
+          state: "activating",
+          active: latest,
+          restartRequired: true,
+          action: "restart",
+        },
+        {},
+      ],
+      [
+        "failed",
+        {
+          ...offered,
+          action: "retry",
+          error: updateError("activation-failed"),
+          errorSource: "update",
+        },
+        {},
+      ],
+      [
+        "failed, after Close",
+        {
+          ...offered,
+          action: "retry",
+          error: updateError("activation-failed"),
+          errorSource: "update",
+        },
+        {
+          memory: memory({
+            closed: {
+              key: `failed:${latest}:activation-failed`,
+              until: now + 1,
+            },
+          }),
+        },
+      ],
+      ["state-invalid", { stateInvalid: "update/high-water" }, {}],
+      [
+        "done",
+        { running: latest, active: latest, latest },
+        { memory: started },
+      ],
+      [
+        "failed check",
+        { error: updateError("network-unavailable"), errorSource: "check" },
+        {},
+      ],
+    ];
+    for (const [name, overrides, extra] of cases) {
+      const view = card(locale, { ...overrides, ...old }, extra);
+      expect({ name, meta: view?.meta, stale: view?.stale }).toEqual({
+        name,
+        meta: warning,
+        stale: true,
+      });
+    }
+  }
+});
