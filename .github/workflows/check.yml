@@ -9,10 +9,17 @@ name: Platform checks
 # does what a push to main does, on any branch: the way to see the macOS jobs
 # of a change to this file before it merges.
 #
+# A pull request that changes the readiness check or the module templates
+# (`macos` of the scope job) also runs their tests on macOS: twice a change
+# there passed its pull request and turned main red on macOS (#1488, #1523).
+# Only those tests run there, not the whole suite, whose macOS shards are
+# flaky by timing (#1231).
+#
 # `check (ubuntu-24.04)` and `check (macos-15)` are the required status
 # checks: keep their names. Each is a small job that fails unless every part
 # it stands for passed. A skipped job reports as passed: the Linux one always
-# runs, the macOS one runs wherever its parts run (not on a pull request).
+# runs, the macOS one runs wherever its parts run (on a pull request only
+# with `macos`).
 on:
   pull_request:
   push:
@@ -37,6 +44,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       lane: ${{ steps.scope.outputs.lane }}
+      macos: ${{ steps.scope.outputs.macos }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: github.event_name == 'pull_request'
@@ -47,17 +55,28 @@ jobs:
       # Documentation only: every changed path, renames as both their paths,
       # is Markdown under docs/ or at the top level. Anything else, an empty
       # or failed diff, and every push to main run everything.
+      # macOS: a changed path of the readiness check, its tests or the module
+      # templates; a failed diff runs them too.
       - id: scope
         run: |
           lane=full
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            changed=$(git diff --no-renames --name-only HEAD^1 HEAD) &&
-            [[ -n "$changed" ]] &&
-            ! grep -qvE '^(docs/.+|[^/]+)\.md$' <<<"$changed"; then
-            lane=docs
+          macos=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if changed=$(git diff --no-renames --name-only HEAD^1 HEAD); then
+              if [[ -n "$changed" ]] &&
+                ! grep -qvE '^(docs/.+|[^/]+)\.md$' <<<"$changed"; then
+                lane=docs
+              fi
+              if grep -qE '^(src/(.+/)?[^/]*readiness[^/]*|src/modules/scaffold[^/]*|src/modules/templates/.+|tests/module-(readiness|scaffold)[^/]*)$' <<<"$changed"; then
+                macos=true
+              fi
+            else
+              macos=true
+            fi
           fi
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
-          echo "Lane: $lane"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "Lane: $lane, macOS: $macos"
 
   static:
     name: static checks
@@ -153,15 +172,41 @@ jobs:
       # take 4-5 s there ran out of their default (#1065).
       - run: bun test --shard=${{ matrix.shard }}/2 --timings=tests/timings.json --timeout=15000
 
+  # On a pull request with `macos`: the tests of the readiness check and the
+  # module templates, serially like the shards above.
+  macos-readiness:
+    name: macOS readiness and template tests
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.macos == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/module-readiness tests/module-scaffold --timeout=15000
+
   macos:
     name: check (macos-15)
-    needs: macos-tests
-    if: always() && github.event_name != 'pull_request'
+    needs: [scope, macos-tests, macos-readiness]
+    if: >-
+      always() && (github.event_name != 'pull_request' ||
+      needs.scope.outputs.macos == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - env:
+          EVENT: ${{ github.event_name }}
           TESTS: ${{ needs.macos-tests.result }}
+          READINESS: ${{ needs.macos-readiness.result }}
         run: |
-          echo "macOS static checks and tests: $TESTS"
-          [[ "$TESTS" == success ]] || exit 1
+          echo "macOS static checks and tests: $TESTS, readiness and template tests: $READINESS"
+          if [[ "$EVENT" == pull_request ]]; then
+            [[ "$READINESS" == success ]] || exit 1
+          else
+            [[ "$TESTS" == success ]] || exit 1
+          fi
