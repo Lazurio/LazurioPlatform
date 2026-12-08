@@ -25,7 +25,13 @@ import {
   parseMachineContext,
 } from "../src/machine/context";
 import { activatableTools } from "../src/tools/catalog";
-import { assignments, binding, bindings } from "./fixtures/machine-bindings";
+import {
+  assignments,
+  binding,
+  bindings,
+  handoverEntry,
+  withBrowser,
+} from "./fixtures/machine-bindings";
 import fixture from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
 
@@ -166,10 +172,29 @@ describe("the Sensitive Environment's generated instructions", () => {
     "with the user's own account",
     "Vlastní MCP server",
     "A custom MCP server",
+    // The required Integrations gateway and Composio as tools.
+    "`executor`",
+    "`composio`",
+    "Integrace přes Executor",
+    "Integrations through Executor",
+    // The Launchpad's Integrations page with a hosted entry.
+    "/integrations`",
+    "Soubory, Integrace a Nastavení",
+    "Files, Integrations and Settings",
+    // The general mechanism of connecting one's own accounts.
+    "Vlastní účty připojuje uživatel sám",
+    "The user connects their own accounts",
   ];
 
-  test("say in both locales that it has no Integrations, never how to use one, in AGENTS.md and the whole manual", () => {
-    const sensitive = binding(sensitiveHandover());
+  test("say in both locales that it has no Integrations, never how to use one, in AGENTS.md and the whole manual, with the required tools and a hosted entry", () => {
+    const sensitive = binding({
+      ...sensitiveHandover(),
+      entry: withBrowser(
+        handoverEntry("workspace.example.lazurio.io"),
+        "workspace.example.lazurio.io",
+      ),
+    });
+    expect(sensitive.entry).toBeDefined();
     for (const locale of ["cs", "en"] as const) {
       const texts = render("hosted-organization-sensitive", sensitive, locale);
       const all = texts.join("\n");

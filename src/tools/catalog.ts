@@ -533,9 +533,16 @@ export const executorToolName = "executor";
  * or elsewhere (`ToolActivation.offered`). A Remote Environment is always
  * Linux; `local` is the person's own computer. */
 export function toolOffered(
-  entry: Pick<ActivatableTool, "activation">,
+  entry: Pick<ActivatableTool, "activation"> & { name?: string },
   environment: Readonly<{ preset: PresetName; linux: boolean }>,
 ): boolean {
+  // A Sensitive Environment (Machines plan LZD-0059) has no Integrations:
+  // neither their gateway nor Composio is offered or described there.
+  if (
+    environment.preset === "hosted-organization-sensitive" &&
+    (entry.name === "executor" || entry.name === "composio")
+  )
+    return false;
   const offered = entry.activation.offered;
   if (offered === "hosted-linux")
     return environment.preset !== "local" && environment.linux;

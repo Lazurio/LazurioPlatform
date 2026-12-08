@@ -7,7 +7,12 @@ import {
   type MachineBinding,
   type MachinePeer,
 } from "./machine-binding";
-import { mechanisms, organizationAdmin } from "./manual-mechanisms";
+import {
+  mechanisms,
+  mechanismsIntegrations,
+  organizationAdmin,
+  sensitiveMechanismsIntegrations,
+} from "./manual-mechanisms";
 import type { ManualPath } from "./outputs";
 import {
   ownInstructionsAllowed,
@@ -99,6 +104,14 @@ const generated = t(
 const mailCalendarChat: Text = t(
   "- **Pošta, kalendář, chat, CRM:** Integrace. Co je připojené, vypíše `lazurio integrations list --json`; každá aplikace má jednu cestu a připojuje ji uživatel sám na její kartě (oddíl Integrace v `manual/working-here.md`, decision 0162).",
   "- **Mail, calendar, chat, CRM:** Integrations. `lazurio integrations list --json` lists what is connected; each app has one path, and the user connects it on its card (Integrations in `manual/working-here.md`, decision 0162).",
+);
+const launchpadPlace: Text = t(
+  "- **Místo, kde lidé aplikace otevírají:** Launchpad, pro uživatele Lazurio, s Apps, Soubory, Integracemi a Nastavením. Modul se v něm objeví podle manifestu Organizace nebo Personalspace, ne přes vlastní spouštěč.",
+  "- **The place where people open apps:** the Launchpad, Lazurio for users, with Apps, Files, Integrations and Settings. A module appears there from the manifest of its Organization or Personalspace, not through a launcher of your own.",
+);
+const sensitiveLaunchpadPlace: Text = t(
+  "- **Místo, kde lidé aplikace otevírají:** Launchpad, pro uživatele Lazurio, s Apps, Soubory a Nastavením. Modul se v něm objeví podle manifestu Organizace, ne přes vlastní spouštěč.",
+  "- **The place where people open apps:** the Launchpad, Lazurio for users, with Apps, Files and Settings. A module appears there from its Organization's manifest, not through a launcher of your own.",
 );
 // A Sensitive Environment has no Integrations (sensitiveIntegrations).
 const sensitiveMailCalendarChat = t(
@@ -363,10 +376,7 @@ const lazurio: readonly Text[] = [
     "- **Spojení s uživatelem:** vlákno, ve kterém s tebou pracuje (T3 Code, v Lazuriu jako Chat, nebo Lazurio MausBot), a nástroj na otázky (decision 0211). Vlastní kanál pro upozornění nestav.",
     "- **Reaching the user:** the thread they work with you in (T3 Code, in Lazurio as Chat, or Lazurio MausBot) and the question tool (decision 0211). Build no notification channel of your own.",
   ),
-  t(
-    "- **Místo, kde lidé aplikace otevírají:** Launchpad, pro uživatele Lazurio, s Apps, Soubory, Integracemi a Nastavením. Modul se v něm objeví podle manifestu Organizace nebo Personalspace, ne přes vlastní spouštěč.",
-    "- **The place where people open apps:** the Launchpad, Lazurio for users, with Apps, Files, Integrations and Settings. A module appears there from the manifest of its Organization or Personalspace, not through a launcher of your own.",
-  ),
+  launchpadPlace,
   t(
     "- **Aktuální verze a checkouty:** `lazurio update` a vlastní průchod Lazuria. Ten stáhne čisté checkouty a sestavené aplikace sestaví znovu (decision F58). Vlastní cron ani smyčku s `git pull` nestav.",
     "- **Current versions and checkouts:** `lazurio update` and Lazurio's own sweep, which pulls the clean checkouts and rebuilds the built apps (decision F58). Build no cron job or `git pull` loop of your own.",
@@ -3836,7 +3846,11 @@ export function renderManual(
       same("Lazurio"),
       source.preset === "hosted-organization-sensitive"
         ? lazurio.map((text) =>
-            text === mailCalendarChat ? sensitiveMailCalendarChat : text,
+            text === mailCalendarChat
+              ? sensitiveMailCalendarChat
+              : text === launchpadPlace
+                ? sensitiveLaunchpadPlace
+                : text,
           )
         : lazurio,
     ),
@@ -3848,7 +3862,13 @@ export function renderManual(
     "manual/roles.md": titled(t("Role", "Roles"), roles),
     "manual/mechanisms.md": titled(
       t("Jak Lazurio funguje", "How Lazurio works"),
-      mechanisms,
+      source.preset === "hosted-organization-sensitive"
+        ? mechanisms.map((text) =>
+            text === mechanismsIntegrations
+              ? sensitiveMechanismsIntegrations
+              : text,
+          )
+        : mechanisms,
     ),
     "manual/admin.md": titled(
       t("Admin Organizace", "The Organization Admin"),

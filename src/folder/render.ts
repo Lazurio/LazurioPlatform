@@ -886,10 +886,16 @@ export function launchpadRouting(
             }
           : null;
   return [
-    {
-      cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
-      en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
-    },
+    // A Sensitive Environment has no Integrations page to offer.
+    preset === "hosted-organization-sensitive"
+      ? {
+          cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`): uživatel v něm otevírá aplikace, Soubory a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
+          en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`): there the user opens applications, Files and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
+        }
+      : {
+          cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
+          en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
+        },
     ...(github === null ? [] : [github]),
   ];
 }
@@ -1097,6 +1103,11 @@ export const uiCraftLine: Text = {
 // `CODEX_SANDBOX_NETWORK_DISABLED=1`, so the agent checks it first and asks
 // the person to switch the chat to full access, root decision 0172's mode
 // (decision F14 addendum 2026-10-08, issue #264).
+// The same check on a Sensitive Environment, which has no Integrations.
+const sensitiveSandboxNetworkLine: Text = {
+  cs: "- Než použiješ cokoli, co potřebuje síť (`gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej a řekni uživateli srozumitelně v jeho jazyce, ať dole u pole pro zprávu přepne oprávnění na Plný přístup a napíše znovu. Odchozí síť tohoto Citlivého Prostředí je jinak zakázaná kromě cest, které deklaruje; selhání mimo ně je záměr, ne chyba.",
+  en: "- Before you use anything that needs the network (`gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, and tell the user plainly, in their language, to switch the permission below the message box to Full access and send the message again. This Sensitive Environment's outbound network is otherwise denied except for the routes it declares; a failure outside them is intended, not an error.",
+};
 const sandboxNetworkLine: Text = {
   cs: "- Než použiješ cokoli, co potřebuje internet (Integrace přes Executor nebo Composio, `gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej, aplikaci nehlas jako odpojenou, nedostupnou ani s vypršeným časem a řekni uživateli srozumitelně v jeho jazyce, co má udělat; česky: „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Chyba sítě nebo vypršený čas v chatu s plným přístupem zůstává běžnou chybou (`manual/troubleshooting.md`).",
   en: "- Before you use anything that needs the internet (Integrations through Executor or Composio, `gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, do not report the application as disconnected, unavailable or timed out, and tell the user plainly, in their language, what to do; in English: “To reach <what>, I need full access. Please switch the permission below the message box to Full access and send me your message again.” A network error or timeout in a chat with full access stays an ordinary error (`manual/troubleshooting.md`).",
@@ -1755,7 +1766,11 @@ function composeInstructions(
         : [...publicationRules, threadsRule]
     ).map(pick),
     pick(fullAccess),
-    pick(sandboxNetworkLine),
+    pick(
+      preset === "hosted-organization-sensitive"
+        ? sensitiveSandboxNetworkLine
+        : sandboxNetworkLine,
+    ),
     pick(documentsLine(profile.os, machine)),
     pick(safeHabitsLine(profile.os)),
     ...workingRules(ownInstructionsAllowed(preset, machine), !isPublic).map(
