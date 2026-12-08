@@ -2,7 +2,7 @@
   "schema": "lazurio.canary.v2",
   "candidate": "v0.1.39-rc.1",
   "start": "2026-12-08T21:09:42Z",
-  "end": "2026-12-08T21:29:34Z",
+  "end": "2026-12-08T22:07:23Z",
   "machines": [
     {
       "machine": "4cb47f16810a7edb",

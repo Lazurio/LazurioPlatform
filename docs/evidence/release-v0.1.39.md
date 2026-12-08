@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.39, 2026-12-08
 
-**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 21:09:42Z–21:22:54Z, with a repeated main path and R2 until 21:29:34Z, and is green for the Platform.
+**The record of 0.1.39 is `v0.1.39-rc.1` (`d149801f`):** [`qualification/canary/v0.1.39-rc.1.json`](../../qualification/canary/v0.1.39-rc.1.json), added by the same pull request as this file. Its canary stage ran 2026-12-08 21:09:42Z–21:22:54Z; the main path and R2 were repeated until 22:07:23Z, and the stage is green.
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.39` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `d149801f`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -51,14 +51,14 @@ The stage read the CLI `lazurio recover --json` on all five Machines continuousl
   | Real work on the Work Environment | passed | none |
   | The kit over a non-interactive SSH session | 8/8 runs exit 0 | none |
   | The account suite | 17/17 | none (two optional steps inconclusive) |
-  | The main path, repeated | 18/19 | the marketplace step, for both accounts |
+  | The main path, repeated | 19/19 | the marketplace step, for both accounts |
   | Tiles | 12/12 | none |
   | Buddy's window | 12/12 | none |
   | R2, repeated | 12/12 | as in R1 |
 
   - **Real work:** `lazurio machine folder-refresh` answered `unchanged`; the Launchpad was restarted on purpose; `recover` stayed `healthy` and no user unit failed.
   - **The repetitions.** The first main path also failed to open the module "Design system" (a browser error page) and read no state from the Services Environment's connections; the first R2 got no answer from GitHub to the password. Another thread's short read-only runs as the same accounts overlapped the stage's start. Run again from 21:26Z, R2 passed 12/12, and both main-path steps passed.
-  - **The one required step not passed: the chat on the Owner test account's Work Environment, a fault of the check.** Twice its click on the send button timed out. That Environment ran T3 Code `0.1.14-preview.20261208.1`, installed outside its lane by another thread's trial, which shows its interface in the browser's language (`cs-CZ`); the check looked only for the English name "Submit message", and the button is named "Odeslat zprávu". The screenshot shows the message typed and the send button in place, with no error. The member's chat on the same candidate answered in 2 s. The check now accepts both names; the step runs again once the account is free, and its result is added here.
+  - **The chat on the Owner test account's Work Environment failed twice on the check, not on the Environment.** That Environment ran T3 Code `0.1.14-preview.20261208.1`, installed outside its lane by another thread's trial, which shows its interface in the browser's language (`cs-CZ`); the check looked only for the English button name "Submit message", and the button is named "Odeslat zprávu". The screenshot shows the message typed and the send button in place, with no error. With the check accepting both names, the main path run again at 22:05–22:07Z passed 19/19 required steps: the Owner's chat answered in 3 s, the member's in 3 s.
   - **The first-run tour** (#1519, #1520) was checked as the Owner test account on its Personal Environment on the candidate: 11/11 required steps.
 
 ## SSH host keys
