@@ -10,10 +10,14 @@ import {
 } from "../machine/context";
 import { resolveOnPath, runTool } from "../tools/status";
 import {
+  enforceT3LinkLeases,
+  hasDueTransientT3LinkRecovery,
   issueLinkPairing,
   type PairingAnswer,
+  readT3LinksState,
   settleLinkPairing,
   syncT3Links,
+  type T3LinkLeaseEnforceReport,
   type T3LinkSeams,
   type T3LinksReport,
   withT3LinksLock,
@@ -43,7 +47,7 @@ export async function userT3(
 async function liveSeams(
   home: string,
   uid: number | undefined,
-  machine: MachineBinding,
+  machine: MachineBinding | null,
 ): Promise<T3LinkSeams | undefined> {
   const path = process.env.PATH;
   const t3 = await userT3(home, path);
@@ -56,7 +60,7 @@ async function liveSeams(
     uid,
     path,
     t3,
-    node: machine.network?.headscaleHostname ?? null,
+    node: machine?.network?.headscaleHostname ?? null,
     rpc: openChatT3Rpc({ home, uid, t3, run: runTool, env }),
   };
 }
@@ -112,4 +116,59 @@ export async function settleLiveLinkPairing(
   return withT3LinksLock(home, () =>
     settleLinkPairing(seams, machine, sourceNode),
   );
+}
+
+/** Independent bounded lease enforcement under the same lock as `syncLiveT3Links`.
+ * Fast-paths immediately with zero `t3` or access-service calls when state is
+ * absent or `inbound` is empty. If the handover cannot be read while inbound
+ * leases exist, enforces their committed local deadlines fail-closed (`machine = null`). */
+export async function enforceLiveT3LinkLeases(
+  home: string,
+  uid: number | undefined,
+  source: MachineContextSource = productionMachineContextSource,
+): Promise<
+  T3LinkLeaseEnforceReport | Readonly<{ result: "busy" | "t3-missing" }>
+> {
+  const peek = await readT3LinksState(home, uid);
+  if (
+    peek.kind === "missing" ||
+    (peek.kind === "recorded" && Object.keys(peek.state.inbound).length === 0)
+  ) {
+    return {
+      result: "idle",
+      active: 0,
+      revoked: 0,
+      settling: [],
+      pendingRetries: 0,
+    };
+  }
+  const machine = await liveMachine(source).catch(() => null);
+  const seams = await liveSeams(home, uid, machine);
+  if (seams === undefined) return { result: "t3-missing" };
+  return withT3LinksLock(home, () => enforceT3LinkLeases(seams, machine));
+}
+
+/** One bounded 15-second tick for Launchpad: enforces target inbound leases
+ * (including damaged state and pending revocations) and prompts source
+ * reconciliation whenever a transient outage recovery backoff has elapsed. */
+export async function tickLiveT3LinkLeases(
+  home: string,
+  uid: number | undefined,
+  source: MachineContextSource = productionMachineContextSource,
+  now: () => number = Date.now,
+): Promise<void> {
+  const recorded = await readT3LinksState(home, uid);
+  if (recorded.kind === "missing") return;
+  if (
+    recorded.kind === "damaged" ||
+    Object.keys(recorded.state.inbound).length > 0
+  ) {
+    await enforceLiveT3LinkLeases(home, uid, source);
+  }
+  if (
+    recorded.kind === "recorded" &&
+    hasDueTransientT3LinkRecovery(recorded.state, now())
+  ) {
+    await syncLiveT3Links(home, uid, source);
+  }
 }

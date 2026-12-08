@@ -6,6 +6,18 @@ import {
   type MachineBinding,
 } from "../folder/machine-binding";
 import { acquireFileLock, type FileLock } from "../platform/flock";
+import {
+  type AccessServiceFetch,
+  accessServiceOf,
+  askT3LinkSources,
+  askTargets,
+  clampT3LinkValidUntil,
+  type T3LinkSource,
+  type T3LinkSourcesAnswer,
+  type T3LinkSourceTarget,
+  t3LinkLeaseMaxTtlMs,
+  utcInstant,
+} from "../ssh-access/access-service";
 import { readOwnFile, replaceFile } from "../ssh-access/environments";
 import type { ToolRunner } from "../tools/status";
 import type { OpenT3Rpc, RpcAnswer, T3Rpc } from "./rpc";
@@ -75,6 +87,16 @@ export const linkAccess = "full-access";
 export const linkClientPrefix = "T3 Code · ";
 /** How often the Launchpad looks at the links. */
 export const t3LinksEveryMs = 5 * 60_000;
+/** Hard ceiling for a single PeerLink lease window (root decision 0252). */
+export { t3LinkLeaseMaxTtlMs };
+/** How often the Launchpad runs bounded PeerLink lease enforcement and
+ * prompt transient-outage recovery. */
+export const t3LinkLeaseEveryMs = 15_000;
+/** Short bounded exponential backoff (30 s -> 60 s -> 120 s) used for
+ * transient pairing/outage failures instead of the 15-minute hard-refusal wait. */
+export const transientRetryBackoffMs = Object.freeze([
+  30_000, 60_000, 120_000,
+] as const);
 
 /** The address of a Work Environment's T3 Code, from its Environment id
  * (`<machine>.<organization>`); null for anything else. */
@@ -113,6 +135,99 @@ function ownEnvironmentId(machine: MachineBinding): string | null {
   } catch {
     return null;
   }
+}
+
+/** Expected `target.kind` for `GET /v1/t3-link-sources` from the local
+ * Machine binding (`work` or `team`); null for Personal, Services, or absent. */
+function expectedTargetKind(
+  machine: MachineBinding | null | undefined,
+): "work" | "team" | null {
+  if (machine?.kind !== "workspace-vm") return null;
+  if (
+    machine.owner.kind === "organization" &&
+    machine.owner.assignment?.kind === "services"
+  )
+    return null;
+  if (
+    machine.owner.kind === "organization" &&
+    machine.owner.assignment?.kind === "team"
+  )
+    return "team";
+  return "work";
+}
+
+/** Live outbound targets for a Personal (`Personal -> Work`) or Work
+ * (`Work -> Team`, strictly same-Organization and non-self) source from
+ * `GET /v1/targets`. Never returns targets for Team or Services Environments. */
+function liveTargetsForSource(
+  machine: MachineBinding,
+  rawTargets: readonly Readonly<{ environment: string }>[],
+): readonly T3LinkTarget[] {
+  const seen = new Set<string>();
+  const targets: T3LinkTarget[] = [];
+  if (machine.kind === "personal-vm") {
+    for (const item of rawTargets) {
+      if (t3LinkOrigin(item.environment) === null || seen.has(item.environment))
+        continue;
+      seen.add(item.environment);
+      const org = item.environment.split(".")[1] as string;
+      targets.push(
+        Object.freeze({ environment: item.environment, organization: org }),
+      );
+    }
+    return Object.freeze(targets);
+  }
+  if (
+    machine.kind === "workspace-vm" &&
+    machine.owner.kind === "organization" &&
+    machine.owner.assignment?.kind !== "team" &&
+    machine.owner.assignment?.kind !== "services"
+  ) {
+    const ownOrg = machine.owner.organization;
+    const ownEnv = ownEnvironmentId(machine);
+    const ownOrgSlug =
+      ownEnv === null
+        ? ownOrg.toLowerCase()
+        : (ownEnv.split(".")[1] ?? ownOrg.toLowerCase());
+    const fallbackOwnEnv = `${machine.name.toLowerCase()}.${ownOrgSlug}`;
+    for (const item of rawTargets) {
+      if (t3LinkOrigin(item.environment) === null || seen.has(item.environment))
+        continue;
+      const orgPart = item.environment.split(".")[1];
+      if (
+        orgPart !== ownOrgSlug ||
+        item.environment === ownEnv ||
+        item.environment === fallbackOwnEnv
+      )
+        continue;
+      seen.add(item.environment);
+      targets.push(
+        Object.freeze({ environment: item.environment, organization: ownOrg }),
+      );
+    }
+    return Object.freeze(targets);
+  }
+  return [];
+}
+
+/** Already-known outbound targets from recorded state, preserved during a
+ * transient `GET /v1/targets` outage so healthy links are not torn down
+ * while the target independently enforces its `<= 210 s` lease deadline. */
+function preservedSourceTargets(
+  machine: MachineBinding,
+  state: T3LinksState,
+): readonly T3LinkTarget[] {
+  const names = [
+    ...new Set([
+      ...Object.keys(state.links),
+      ...Object.keys(state.attempts),
+      ...Object.keys(state.pending),
+    ]),
+  ];
+  return liveTargetsForSource(
+    machine,
+    names.map((environment) => ({ environment })),
+  );
 }
 
 /** Outbound `Work -> Team` link targets declared in a Work Environment's own
@@ -226,15 +341,53 @@ export function t3LinkRole(
 export type LinkFailure =
   | "node-unknown"
   | "target-unreachable"
+  | "authority-unavailable"
+  | "pairing-busy"
   | "pairing-refused"
   | "link-refused";
+
+/** Whether a pairing failure is a transient outage/contention condition that
+ * should use short bounded exponential backoff (`30s -> 60s -> 120s`) rather
+ * than the 15-minute hard-refusal wait. */
+export function isTransientLinkFailure(cause: LinkFailure): boolean {
+  return (
+    cause === "target-unreachable" ||
+    cause === "authority-unavailable" ||
+    cause === "pairing-busy"
+  );
+}
+
+function transientBackoffForCount(count: number): number {
+  const index = Math.min(
+    Math.max(1, count) - 1,
+    transientRetryBackoffMs.length - 1,
+  );
+  return transientRetryBackoffMs[index] as number;
+}
+
+/** Retry wait for a failed pairing attempt: short bounded backoff for
+ * transient failures, `retryAfterMs` (15 min) for hard refusals. */
+export function retryDelayMs(
+  attempt: Readonly<{ cause: LinkFailure; count?: number }>,
+): number {
+  if (!isTransientLinkFailure(attempt.cause)) return retryAfterMs;
+  return transientBackoffForCount(attempt.count ?? 1);
+}
 
 type RecordedLink = Readonly<{
   peerEnvironmentId: string;
   linkedAt: string;
   expiresAt: string;
 }>;
-type FailedAttempt = Readonly<{ at: string; cause: LinkFailure }>;
+type FailedAttempt = Readonly<{
+  at: string;
+  cause: LinkFailure;
+  count?: number;
+}>;
+type TargetsRetry = Readonly<{
+  at: string;
+  count: number;
+}>;
 /** Target: a code issued for a source, not yet settled. */
 type IssuedPairing = Readonly<{
   /** T3 Code's id of the code; null until it is known. */
@@ -247,6 +400,20 @@ type Inbound = Readonly<{
   /** The sessions this source owns, by T3 Code's id. */
   sessions: readonly string[];
   pairing: IssuedPairing | null;
+  /** RFC 3339 UTC second lease deadline, locally clamped `<= now + 210_000`. */
+  validUntil?: string;
+  /** Authoritative Headscale node id of the source when lease-managed. */
+  sourceNodeId?: string;
+  /** Authoritative source Environment identity when lease-managed. */
+  sourceEnvironment?: string;
+  /** Authoritative source assignment generation (positive integer or null). */
+  assignmentGeneration?: number | null;
+  /** Authoritative target assignment generation (positive integer or null). */
+  targetAssignmentGeneration?: number | null;
+  /** True when admitted and bounded by live `GET /v1/t3-link-sources`. */
+  leaseManaged?: boolean;
+  /** Durable pending-revocation flag persisted before any `t3` revoke call. */
+  revoking?: boolean;
 }>;
 
 export type T3LinksState = Readonly<{
@@ -261,7 +428,27 @@ export type T3LinksState = Readonly<{
   attempts: Readonly<Record<string, FailedAttempt>>;
   /** Target: the inbound sources and what each owns. */
   inbound: Readonly<Record<string, Inbound>>;
+  /** Source: transient backoff when live target discovery failed. */
+  targetsRetry?: TargetsRetry;
 }>;
+
+/** True when a source's recorded state has a due transient outage recovery
+ * retry (`attempts[name]` with a transient cause or a failed `GET /v1/targets`
+ * discovery) whose short backoff (`30s -> 60s -> 120s`) has elapsed. */
+export function hasDueTransientT3LinkRecovery(
+  state: T3LinksState,
+  now: number,
+): boolean {
+  if (state.targetsRetry !== undefined) {
+    const delay = transientBackoffForCount(state.targetsRetry.count);
+    if (now - Date.parse(state.targetsRetry.at) >= delay) return true;
+  }
+  for (const attempt of Object.values(state.attempts)) {
+    if (!isTransientLinkFailure(attempt.cause)) continue;
+    if (now - Date.parse(attempt.at) >= retryDelayMs(attempt)) return true;
+  }
+  return false;
+}
 
 export const emptyT3LinksState: T3LinksState = Object.freeze({
   version: 3,
@@ -280,6 +467,8 @@ const t3LinksLockPath = (home: string) =>
 const failures: readonly LinkFailure[] = [
   "node-unknown",
   "target-unreachable",
+  "authority-unavailable",
+  "pairing-busy",
   "pairing-refused",
   "link-refused",
 ];
@@ -292,11 +481,43 @@ const instant = (value: unknown): value is string =>
 const ids = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.every((id) => typeof id === "string" && idToken.test(id));
+const isPositiveSafeInt = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+const isNonEmptyText = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 256 &&
+  value.trim() === value &&
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters
+  !/[\x00-\x1f\x7f]/.test(value);
+const stateAllowedKeys = new Set([
+  "version",
+  "enabledByLazurio",
+  "links",
+  "pending",
+  "attempts",
+  "inbound",
+  "targetsRetry",
+]);
+const attemptAllowedKeys = new Set(["at", "cause", "count"]);
+const targetsRetryAllowedKeys = new Set(["at", "count"]);
+const inboundAllowedKeys = new Set([
+  "sessions",
+  "pairing",
+  "validUntil",
+  "sourceNodeId",
+  "sourceEnvironment",
+  "assignmentGeneration",
+  "targetAssignmentGeneration",
+  "leaseManaged",
+  "revoking",
+]);
 
 /** The state as recorded, exactly; null for anything else. */
 export function parseT3LinksState(value: unknown): T3LinksState | null {
   if (
     !isRecord(value) ||
+    !Object.keys(value).every((key) => stateAllowedKeys.has(key)) ||
     value.version !== 3 ||
     typeof value.enabledByLazurio !== "boolean" ||
     !isRecord(value.links) ||
@@ -305,6 +526,22 @@ export function parseT3LinksState(value: unknown): T3LinksState | null {
     !isRecord(value.inbound)
   )
     return null;
+  let targetsRetry: TargetsRetry | undefined;
+  if (value.targetsRetry !== undefined) {
+    if (
+      !isRecord(value.targetsRetry) ||
+      !Object.keys(value.targetsRetry).every((key) =>
+        targetsRetryAllowedKeys.has(key),
+      ) ||
+      !instant(value.targetsRetry.at) ||
+      !isPositiveSafeInt(value.targetsRetry.count)
+    )
+      return null;
+    targetsRetry = {
+      at: value.targetsRetry.at,
+      count: value.targetsRetry.count,
+    };
+  }
   const links: Record<string, RecordedLink> = {};
   for (const [name, link] of Object.entries(value.links)) {
     if (
@@ -332,15 +569,26 @@ export function parseT3LinksState(value: unknown): T3LinksState | null {
     if (
       !isEnvironmentId(name) ||
       !isRecord(attempt) ||
+      !Object.keys(attempt).every((key) => attemptAllowedKeys.has(key)) ||
       !instant(attempt.at) ||
-      !failures.includes(attempt.cause as LinkFailure)
+      !failures.includes(attempt.cause as LinkFailure) ||
+      (attempt.count !== undefined && !isPositiveSafeInt(attempt.count))
     )
       return null;
-    attempts[name] = { at: attempt.at, cause: attempt.cause as LinkFailure };
+    attempts[name] = {
+      at: attempt.at,
+      cause: attempt.cause as LinkFailure,
+      ...(attempt.count !== undefined ? { count: attempt.count } : {}),
+    };
   }
   const inbound: Record<string, Inbound> = {};
   for (const [name, entry] of Object.entries(value.inbound)) {
-    if (!peerName.test(name) || !isRecord(entry) || !ids(entry.sessions))
+    if (
+      !peerName.test(name) ||
+      !isRecord(entry) ||
+      !Object.keys(entry).every((key) => inboundAllowedKeys.has(key)) ||
+      !ids(entry.sessions)
+    )
       return null;
     const pairing = entry.pairing;
     if (
@@ -355,6 +603,24 @@ export function parseT3LinksState(value: unknown): T3LinksState | null {
       )
     )
       return null;
+    if (
+      (entry.validUntil !== undefined &&
+        utcInstant(entry.validUntil) === null) ||
+      (entry.sourceNodeId !== undefined &&
+        !isNonEmptyText(entry.sourceNodeId)) ||
+      (entry.sourceEnvironment !== undefined &&
+        !isNonEmptyText(entry.sourceEnvironment)) ||
+      (entry.assignmentGeneration !== undefined &&
+        entry.assignmentGeneration !== null &&
+        !isPositiveSafeInt(entry.assignmentGeneration)) ||
+      (entry.targetAssignmentGeneration !== undefined &&
+        entry.targetAssignmentGeneration !== null &&
+        !isPositiveSafeInt(entry.targetAssignmentGeneration)) ||
+      (entry.leaseManaged !== undefined &&
+        typeof entry.leaseManaged !== "boolean") ||
+      (entry.revoking !== undefined && typeof entry.revoking !== "boolean")
+    )
+      return null;
     inbound[name] = {
       sessions: [...entry.sessions],
       pairing:
@@ -365,6 +631,25 @@ export function parseT3LinksState(value: unknown): T3LinksState | null {
               issuedAt: pairing.issuedAt as string,
               before: [...(pairing.before as string[])],
             },
+      ...(entry.validUntil !== undefined
+        ? { validUntil: entry.validUntil as string }
+        : {}),
+      ...(entry.sourceNodeId !== undefined
+        ? { sourceNodeId: entry.sourceNodeId }
+        : {}),
+      ...(entry.sourceEnvironment !== undefined
+        ? { sourceEnvironment: entry.sourceEnvironment }
+        : {}),
+      ...(entry.assignmentGeneration !== undefined
+        ? { assignmentGeneration: entry.assignmentGeneration }
+        : {}),
+      ...(entry.targetAssignmentGeneration !== undefined
+        ? { targetAssignmentGeneration: entry.targetAssignmentGeneration }
+        : {}),
+      ...(entry.leaseManaged !== undefined
+        ? { leaseManaged: entry.leaseManaged }
+        : {}),
+      ...(entry.revoking !== undefined ? { revoking: entry.revoking } : {}),
     };
   }
   return {
@@ -374,6 +659,7 @@ export function parseT3LinksState(value: unknown): T3LinksState | null {
     pending,
     attempts,
     inbound,
+    ...(targetsRetry !== undefined ? { targetsRetry } : {}),
   };
 }
 
@@ -545,6 +831,27 @@ export function parsePairing(
   return { id: value.id, credential: value.credential };
 }
 
+/** A pairing refusal printed by `lazurio machine t3-link-pair` (or a direct
+ * `issueLinkPairing` payload): its machine-readable `reason` token, if any. */
+export function parsePairingRefusalReason(stdout: string): string | undefined {
+  const value = jsonFrom(stdout, "{");
+  if (
+    !isRecord(value) ||
+    (value.kind !== "t3-link-pair" && value.kind !== "refused") ||
+    typeof value.reason !== "string" ||
+    value.reason.length === 0
+  )
+    return undefined;
+  return value.reason;
+}
+
+function mapPairingRefusalReason(reason: string): LinkFailure {
+  if (reason === "authority-unavailable") return "authority-unavailable";
+  if (reason === "busy") return "pairing-busy";
+  if (reason === "server-down") return "target-unreachable";
+  return "pairing-refused";
+}
+
 /** A session of a linked T3 Code. Only for closing, which errs on the side
  * of revoking: ownership never rests on this. */
 const isLinkSession = (session: LinkSession) =>
@@ -575,6 +882,9 @@ export type T3LinkSeams = Readonly<{
   node: string | null;
   /** The running Chat's RPC, for one look. */
   rpc: OpenT3Rpc;
+  /** Optional fetch implementation for the Conglomerate Host access service
+   * (`GET /v1/targets` and `GET /v1/t3-link-sources`); defaults to `fetch`. */
+  accessServiceFetch?: AccessServiceFetch | undefined;
 }>;
 
 const remoteTimeoutMs = 45_000;
@@ -588,10 +898,9 @@ const environment = (seams: T3LinkSeams) => ({
 });
 const iso = (time: number) => new Date(time).toISOString();
 
-/** A command on the target, over the managed route `ssh <id>`, as its
- * account: its `t3` on its Chat's home, or its `lazurio`. Every argument is
- * one checked token. */
-async function onTarget(
+/** A command on the target over `ssh <id>`, returning the raw exit code and
+ * output so callers can inspect structured non-zero refusal JSON. */
+async function onTargetRaw(
   seams: T3LinkSeams,
   target: string,
   program: "t3" | "lazurio",
@@ -610,7 +919,7 @@ async function onTarget(
     ...(program === "t3" ? ["--base-dir", '"$HOME/.t3"'] : []),
     ...(positional === null ? [] : [positional]),
   ].join(" ");
-  const result = await seams
+  return seams
     .run(
       [
         "ssh",
@@ -628,7 +937,22 @@ async function onTarget(
       { maxBytes: 256 * 1024 },
     )
     .catch(() => "timeout" as const);
-  return result === "timeout" || result.exitCode !== 0 ? undefined : result;
+}
+
+/** A command on the target, over the managed route `ssh <id>`, as its
+ * account: its `t3` on its Chat's home, or its `lazurio`. Every argument is
+ * one checked token. */
+async function onTarget(
+  seams: T3LinkSeams,
+  target: string,
+  program: "t3" | "lazurio",
+  command: readonly string[],
+  positional: string | null = null,
+) {
+  const result = await onTargetRaw(seams, target, program, command, positional);
+  return result === undefined || result === "timeout" || result.exitCode !== 0
+    ? undefined
+    : result;
 }
 
 async function local(seams: T3LinkSeams, command: readonly string[]) {
@@ -662,9 +986,13 @@ const localPairings = async (seams: T3LinkSeams) => {
   return listed === undefined ? undefined : parsePairingList(listed.stdout);
 };
 
-/** Revokes these sessions here; false when T3 Code refused one. A session
- * already gone counts as revoked (T3 Code answers it so). */
-async function revokeSessions(seams: T3LinkSeams, sessions: readonly string[]) {
+/** Revokes these sessions here and returns the subset that could not be
+ * revoked. A session already gone counts as revoked (T3 Code answers it so). */
+async function revokeSessionsProgress(
+  seams: T3LinkSeams,
+  sessions: readonly string[],
+): Promise<readonly string[]> {
+  const remaining: string[] = [];
   for (const sessionId of sessions)
     if (
       (await local(seams, [
@@ -676,8 +1004,14 @@ async function revokeSessions(seams: T3LinkSeams, sessions: readonly string[]) {
         sessionId,
       ])) === undefined
     )
-      return false;
-  return true;
+      remaining.push(sessionId);
+  return remaining;
+}
+
+/** Revokes these sessions here; false when T3 Code refused one. A session
+ * already gone counts as revoked (T3 Code answers it so). */
+async function revokeSessions(seams: T3LinkSeams, sessions: readonly string[]) {
+  return (await revokeSessionsProgress(seams, sessions)).length === 0;
 }
 
 /** The running Chat's RPC, opened at most once per look and closed after. */
@@ -716,6 +1050,11 @@ function stateUpdater(initial: T3LinksState, persist: Persist) {
 }
 const without = <T>(record: Readonly<Record<string, T>>, key: string) => {
   const { [key]: _gone, ...rest } = record;
+  return rest;
+};
+const withoutTargetsRetry = (state: T3LinksState): T3LinksState => {
+  if (state.targetsRetry === undefined) return state;
+  const { targetsRetry: _gone, ...rest } = state;
   return rest;
 };
 
@@ -807,17 +1146,35 @@ async function pairAndLink(
   origin: string,
   node: string,
 ): Promise<PairOutcome> {
-  const issued = await onTarget(seams, target, "lazurio", [
+  const issued = await onTargetRaw(seams, target, "lazurio", [
     "machine",
     "t3-link-pair",
     "--source",
     node,
   ]);
-  if (issued === undefined)
+  if (issued === undefined || issued === "timeout")
     return { kind: "refused", cause: "target-unreachable" };
+  if (issued.exitCode !== 0) {
+    const reason = parsePairingRefusalReason(issued.stdout);
+    return {
+      kind: "refused",
+      cause:
+        reason === undefined
+          ? "target-unreachable"
+          : mapPairingRefusalReason(reason),
+    };
+  }
   const pairing = parsePairing(issued.stdout);
-  if (pairing === undefined)
-    return { kind: "refused", cause: "pairing-refused" };
+  if (pairing === undefined) {
+    const reason = parsePairingRefusalReason(issued.stdout);
+    return {
+      kind: "refused",
+      cause:
+        reason === undefined
+          ? "pairing-refused"
+          : mapPairingRefusalReason(reason),
+    };
+  }
   const answer = await rpc.request("peerLinks.link", {
     url: origin,
     pairingCode: pairing.credential,
@@ -940,6 +1297,11 @@ async function reconcileSource(
         found.lastError === null &&
         found.expiresAt - now > renewBeforeMs
       ) {
+        if (state.get().attempts[name] !== undefined)
+          await state.set({
+            ...state.get(),
+            attempts: without(state.get().attempts, name),
+          });
         results.push({
           environment: name,
           result: "current",
@@ -950,7 +1312,7 @@ async function reconcileSource(
       const attempt = state.get().attempts[name];
       if (
         attempt !== undefined &&
-        now - Date.parse(attempt.at) < retryAfterMs
+        now - Date.parse(attempt.at) < retryDelayMs(attempt)
       ) {
         results.push({
           environment: name,
@@ -987,12 +1349,23 @@ async function reconcileSource(
       }
       const pending = without(state.get().pending, name);
       if (outcome.kind === "refused") {
+        const previous = state.get().attempts[name];
+        const nextAttempt: FailedAttempt = isTransientLinkFailure(outcome.cause)
+          ? {
+              at: iso(now),
+              cause: outcome.cause,
+              count:
+                previous !== undefined && isTransientLinkFailure(previous.cause)
+                  ? (previous.count ?? 1) + 1
+                  : 1,
+            }
+          : { at: iso(now), cause: outcome.cause };
         await state.set({
           ...state.get(),
           pending,
           attempts: {
             ...state.get().attempts,
-            [name]: { at: iso(now), cause: outcome.cause },
+            [name]: nextAttempt,
           },
         });
         results.push({
@@ -1090,21 +1463,24 @@ async function settlePairings(
     if (fresh.length > 0 && (spent || expired)) {
       // Renewal: the earlier sessions go once the new one is there.
       if (!(await revokeSessions(seams, entry.sessions))) return false;
+      const latest = state.get().inbound[name] ?? entry;
       await state.set({
         ...state.get(),
         inbound: {
           ...state.get().inbound,
-          [name]: { sessions: fresh, pairing: null },
+          [name]: { ...latest, sessions: fresh, pairing: null },
         },
       });
-    } else if (expired)
+    } else if (expired) {
+      const latest = state.get().inbound[name] ?? entry;
       await state.set({
         ...state.get(),
         inbound: {
           ...state.get().inbound,
-          [name]: { sessions: entry.sessions, pairing: null },
+          [name]: { ...latest, sessions: latest.sessions, pairing: null },
         },
       });
+    }
   }
   return true;
 }
@@ -1209,6 +1585,474 @@ async function reconcileTarget(
   };
 }
 
+// ---- Live PeerLink Lease Enforcement (root decision 0252) ------------------
+
+export type T3LinkLeaseEnforceReport =
+  | Readonly<{
+      result: "idle";
+      active: 0;
+      revoked: 0;
+      settling: readonly string[];
+      pendingRetries: 0;
+    }>
+  | Readonly<{
+      result: "enforced";
+      active: number;
+      revoked: number;
+      settling: readonly string[];
+      pendingRetries: number;
+      switch: SwitchResult;
+    }>
+  | Readonly<{
+      result: "closed-damaged" | "close-failed";
+      state: "damaged";
+    }>;
+
+function inboundIdentityMatches(
+  entry: Inbound,
+  liveSource: T3LinkSource,
+  target: T3LinkSourceTarget,
+): boolean {
+  return (
+    entry.leaseManaged === true &&
+    entry.sourceNodeId === liveSource.sourceNodeId &&
+    entry.sourceEnvironment === liveSource.sourceEnvironment &&
+    entry.assignmentGeneration === liveSource.assignmentGeneration &&
+    entry.targetAssignmentGeneration === target.assignmentGeneration
+  );
+}
+
+function isRecordedLeaseLocallyValid(entry: Inbound, now: number): boolean {
+  if (entry.revoking === true || entry.leaseManaged !== true) return false;
+  if (entry.validUntil === undefined) return false;
+  const until = utcInstant(entry.validUntil);
+  return until !== null && until > now && until <= now + t3LinkLeaseMaxTtlMs;
+}
+
+function inboundEntryWithLease(
+  baseEntry: Readonly<{
+    sessions: readonly string[];
+    pairing: IssuedPairing | null;
+  }>,
+  liveSource: T3LinkSource,
+  target: T3LinkSourceTarget,
+  validUntil: string,
+): Inbound {
+  return {
+    sessions: baseEntry.sessions,
+    pairing: baseEntry.pairing,
+    validUntil,
+    sourceNodeId: liveSource.sourceNodeId,
+    sourceEnvironment: liveSource.sourceEnvironment,
+    assignmentGeneration: liveSource.assignmentGeneration,
+    targetAssignmentGeneration: target.assignmentGeneration,
+    leaseManaged: true,
+  };
+}
+
+type RevokeInboundOutcome = Readonly<{
+  revokedSessions: number;
+  removed: boolean;
+  settling: boolean;
+  failed: boolean;
+}>;
+
+/** Durable, isolated revocation for a single inbound source `name`.
+ * Persists `revoking: true` BEFORE any `t3` call, revokes any pending pairing
+ * and owned sessions of `name` alone (never touching other sources or manual
+ * sessions), settles pending pairings to capture raced sessions, and removes
+ * `name` from `state.inbound` only once both pairing settlement and session
+ * revocation are confirmed. */
+async function revokeInboundEntry(
+  seams: T3LinkSeams,
+  state: ReturnType<typeof stateUpdater>,
+  name: string,
+): Promise<RevokeInboundOutcome> {
+  let entry = state.get().inbound[name];
+  if (entry === undefined)
+    return {
+      revokedSessions: 0,
+      removed: true,
+      settling: false,
+      failed: false,
+    };
+  if (entry.revoking !== true) {
+    entry = { ...entry, revoking: true };
+    await state.set({
+      ...state.get(),
+      inbound: { ...state.get().inbound, [name]: entry },
+    });
+  }
+  let revokedSessions = 0;
+  let failed = false;
+  const failedSessions = new Set<string>();
+
+  if (entry.pairing !== null) {
+    const active = await localPairings(seams);
+    if (active === undefined) {
+      failed = true;
+    } else if (entry.pairing.pairingId !== null) {
+      if (active.some((code) => code.id === entry?.pairing?.pairingId)) {
+        const res = await local(seams, [
+          "auth",
+          "pairing",
+          "revoke",
+          "--base-dir",
+          base(seams),
+          entry.pairing.pairingId,
+        ]);
+        if (res === undefined) failed = true;
+      }
+    } else {
+      // Crashed before recording pairingId: safe to revoke unindexed
+      // `lazurio-link` codes only when no other inbound source holds a pairing.
+      const solePairingHolder = Object.entries(state.get().inbound).every(
+        ([other, otherEntry]) => other === name || otherEntry.pairing === null,
+      );
+      if (solePairingHolder) {
+        for (const code of active.filter((c) => c.label === lazurioCodeLabel)) {
+          const res = await local(seams, [
+            "auth",
+            "pairing",
+            "revoke",
+            "--base-dir",
+            base(seams),
+            code.id,
+          ]);
+          if (res === undefined) failed = true;
+        }
+      }
+    }
+  }
+
+  // Revoke already-known owned sessions immediately so active sessions do not
+  // wait for an unspent renewal pairing's settlement window.
+  entry = state.get().inbound[name];
+  if (entry !== undefined && entry.sessions.length > 0) {
+    const remaining = await revokeSessionsProgress(seams, entry.sessions);
+    const revokedNow = entry.sessions.length - remaining.length;
+    revokedSessions += revokedNow;
+    for (const id of remaining) failedSessions.add(id);
+    if (remaining.length > 0) failed = true;
+    if (revokedNow > 0) {
+      await state.set({
+        ...state.get(),
+        inbound: {
+          ...state.get().inbound,
+          [name]: { ...entry, sessions: remaining, revoking: true },
+        },
+      });
+    }
+  }
+
+  if (state.get().inbound[name]?.pairing !== null) {
+    if (!(await settlePairings(seams, state, name))) failed = true;
+  }
+
+  const latest = state.get().inbound[name];
+  if (latest === undefined)
+    return { revokedSessions, removed: true, settling: false, failed };
+  if (latest.pairing !== null)
+    return { revokedSessions, removed: false, settling: true, failed };
+
+  const toRevoke = latest.sessions.filter((id) => !failedSessions.has(id));
+  if (toRevoke.length > 0) {
+    const remaining = await revokeSessionsProgress(seams, toRevoke);
+    const revokedNow = toRevoke.length - remaining.length;
+    revokedSessions += revokedNow;
+    const stillLeft = [
+      ...latest.sessions.filter((id) => failedSessions.has(id)),
+      ...remaining,
+    ];
+    if (remaining.length > 0) failed = true;
+    if (revokedNow > 0) {
+      await state.set({
+        ...state.get(),
+        inbound: {
+          ...state.get().inbound,
+          [name]: { ...latest, sessions: stillLeft, revoking: true },
+        },
+      });
+    }
+  }
+
+  const finalEntry = state.get().inbound[name];
+  if (
+    finalEntry !== undefined &&
+    finalEntry.pairing === null &&
+    finalEntry.sessions.length === 0 &&
+    !failed
+  ) {
+    await state.set({
+      ...state.get(),
+      inbound: without(state.get().inbound, name),
+    });
+    return { revokedSessions, removed: true, settling: false, failed: false };
+  }
+  return { revokedSessions, removed: false, settling: false, failed };
+}
+
+type LiveLeaseEnforcementResult = Readonly<{
+  answer: T3LinkSourcesAnswer | null;
+  liveSources: readonly string[];
+  active: number;
+  revoked: number;
+  settling: readonly string[];
+  pendingRetries: number;
+  failedRevocations: boolean;
+}>;
+
+async function applyLiveLeaseEnforcement(
+  seams: T3LinkSeams,
+  machine: MachineBinding | null | undefined,
+  state: ReturnType<typeof stateUpdater>,
+  preFetchedAnswer?: T3LinkSourcesAnswer,
+): Promise<LiveLeaseEnforcementResult> {
+  const service = accessServiceOf(machine);
+  const targetKind = expectedTargetKind(machine);
+  const explicitNonTarget =
+    machine !== null && machine !== undefined && targetKind === null;
+  const answer =
+    preFetchedAnswer !== undefined
+      ? preFetchedAnswer
+      : service !== null && targetKind !== null
+        ? await askT3LinkSources(service, seams.now, seams.accessServiceFetch)
+        : null;
+  const now = seams.now();
+
+  const validAnswer =
+    answer !== null &&
+    answer.kind === "answered" &&
+    targetKind !== null &&
+    answer.target.kind === targetKind
+      ? answer
+      : null;
+  const liveSources =
+    validAnswer !== null
+      ? validAnswer.sources.map((src) => src.sourceNodeName).sort()
+      : [];
+
+  const nextInbound: Record<string, Inbound> = { ...state.get().inbound };
+  const toRevoke: string[] = [];
+  let stateMutated = false;
+
+  for (const [name, entry] of Object.entries(state.get().inbound)) {
+    const governed =
+      service !== null ||
+      entry.leaseManaged === true ||
+      entry.revoking === true;
+    if (!governed) continue;
+
+    if (entry.revoking === true) {
+      toRevoke.push(name);
+      continue;
+    }
+    if (explicitNonTarget) {
+      nextInbound[name] = { ...entry, revoking: true };
+      toRevoke.push(name);
+      stateMutated = true;
+      continue;
+    }
+    if (service !== null && answer !== null) {
+      if (answer.kind === "answered") {
+        if (answer.target.kind !== targetKind) {
+          nextInbound[name] = { ...entry, revoking: true };
+          toRevoke.push(name);
+          stateMutated = true;
+          continue;
+        }
+        const liveSource = answer.sources.find(
+          (src) => src.sourceNodeName === name,
+        );
+        const liveUntil =
+          liveSource === undefined ? null : utcInstant(liveSource.validUntil);
+        if (
+          liveSource === undefined ||
+          liveUntil === null ||
+          liveUntil <= now ||
+          !inboundIdentityMatches(entry, liveSource, answer.target)
+        ) {
+          nextInbound[name] = { ...entry, revoking: true };
+          toRevoke.push(name);
+          stateMutated = true;
+          continue;
+        }
+        const clamped = clampT3LinkValidUntil(liveSource.validUntil, now);
+        const clampedMs = clamped === null ? null : utcInstant(clamped);
+        if (clamped === null || clampedMs === null || clampedMs <= now) {
+          nextInbound[name] = { ...entry, revoking: true };
+          toRevoke.push(name);
+          stateMutated = true;
+          continue;
+        }
+        if (clamped !== entry.validUntil) {
+          nextInbound[name] = { ...entry, validUntil: clamped };
+          stateMutated = true;
+        }
+        continue;
+      }
+      if (answer.kind === "not-recognized") {
+        nextInbound[name] = { ...entry, revoking: true };
+        toRevoke.push(name);
+        stateMutated = true;
+        continue;
+      }
+      // `unavailable` (503), `unreachable`, or `malformed`: never extend
+      // `validUntil`; revoke any expired, unmanaged, or skewed lease locally.
+      if (!isRecordedLeaseLocallyValid(entry, now)) {
+        nextInbound[name] = { ...entry, revoking: true };
+        toRevoke.push(name);
+        stateMutated = true;
+      }
+      continue;
+    }
+    // `service === null` (access_service removed or handover unreadable) while
+    // a lease-managed entry exists: never extend; enforce committed deadline.
+    if (!isRecordedLeaseLocallyValid(entry, now)) {
+      nextInbound[name] = { ...entry, revoking: true };
+      toRevoke.push(name);
+      stateMutated = true;
+    }
+  }
+
+  // Persist refreshes and all newly set `revoking: true` flags BEFORE any `t3` call.
+  if (stateMutated) {
+    await state.set({ ...state.get(), inbound: nextInbound });
+  }
+
+  let revoked = 0;
+  const settling: string[] = [];
+  let pendingRetries = 0;
+  let failedRevocations = false;
+
+  for (const name of toRevoke) {
+    const outcome = await revokeInboundEntry(seams, state, name);
+    revoked += outcome.revokedSessions;
+    if (outcome.settling) settling.push(name);
+    if (outcome.failed) {
+      pendingRetries += 1;
+      failedRevocations = true;
+    }
+  }
+
+  // Settle any non-revoking inbound entry whose pairing code has already finished.
+  const hasActivePairing = Object.values(state.get().inbound).some(
+    (entry) => entry.revoking !== true && entry.pairing !== null,
+  );
+  if (hasActivePairing) {
+    if (!(await settlePairings(seams, state))) failedRevocations = true;
+  }
+
+  const active = Object.values(state.get().inbound).filter(
+    (entry) => entry.revoking !== true,
+  ).length;
+
+  return {
+    answer,
+    liveSources,
+    active,
+    revoked,
+    settling,
+    pendingRetries,
+    failedRevocations,
+  };
+}
+
+/** Independent bounded lease enforcement tick (root decision 0252):
+ * returns immediately with zero `t3` or access-service calls when `inbound` is
+ * empty and state is undamaged; otherwise refreshes live leases (clamped
+ * `<= 210 s`), revokes expired, withdrawn, generation-changed, or pending
+ * `revoking` entries fail-closed, and turns off Lazurio's switch when the last
+ * inbound lease closes with no remaining edges. */
+export async function enforceT3LinkLeases(
+  seams: T3LinkSeams,
+  machine: MachineBinding | null | undefined,
+): Promise<T3LinkLeaseEnforceReport> {
+  const recorded = await readT3LinksState(seams.home, seams.uid);
+  if (recorded.kind === "missing")
+    return {
+      result: "idle",
+      active: 0,
+      revoked: 0,
+      settling: [],
+      pendingRetries: 0,
+    };
+  const rpcs = lazyRpc(seams);
+  const persist: Persist = (next) => writeT3LinksState(seams.home, next);
+  try {
+    if (recorded.kind === "damaged") {
+      const role = t3LinkRole(machine);
+      const closeRole = role.kind === "none" ? "both" : role.kind;
+      const rpc = await rpcs.get();
+      const closed =
+        typeof rpc !== "string" && (await close(seams, rpc, closeRole));
+      if (closed) await persist(emptyT3LinksState);
+      return {
+        result: closed ? "closed-damaged" : "close-failed",
+        state: "damaged",
+      };
+    }
+    const inboundEntries = Object.values(recorded.state.inbound);
+    if (inboundEntries.length === 0)
+      return {
+        result: "idle",
+        active: 0,
+        revoked: 0,
+        settling: [],
+        pendingRetries: 0,
+      };
+    const service = accessServiceOf(machine);
+    const hasGoverned =
+      service !== null ||
+      inboundEntries.some(
+        (entry) => entry.leaseManaged === true || entry.revoking === true,
+      );
+    if (!hasGoverned)
+      return {
+        result: "idle",
+        active: 0,
+        revoked: 0,
+        settling: [],
+        pendingRetries: 0,
+      };
+
+    const state = stateUpdater(recorded.state, persist);
+    const enforced = await applyLiveLeaseEnforcement(seams, machine, state);
+    let switched: SwitchResult = "kept";
+    const current = state.get();
+    if (
+      Object.keys(current.inbound).length === 0 &&
+      enforced.liveSources.length === 0 &&
+      current.enabledByLazurio &&
+      Object.keys(current.links).length === 0 &&
+      Object.keys(current.pending).length === 0
+    ) {
+      const on = await linkedEnvironmentsOn(seams.home);
+      if (on === false) {
+        await state.set({ ...current, enabledByLazurio: false });
+      } else {
+        const rpc = await rpcs.get();
+        if (typeof rpc !== "string" && (await setSwitch(rpc, false))) {
+          await state.set({ ...state.get(), enabledByLazurio: false });
+          switched = "off";
+        } else {
+          switched = "failed";
+        }
+      }
+    }
+    return {
+      result: "enforced",
+      active: enforced.active,
+      revoked: enforced.revoked,
+      settling: enforced.settling,
+      pendingRetries: enforced.pendingRetries,
+      switch: switched,
+    };
+  } finally {
+    await rpcs.close();
+  }
+}
+
 // ---- Closing ------------------------------------------------------------------
 
 /** Whether something of Lazurio's may be open, or may still open, without a
@@ -1303,7 +2147,11 @@ export async function syncT3Links(
       const pendingChanged =
         Object.keys(unexpiredPending).length !==
         Object.keys(recorded.state.pending).length;
-      if (pendingChanged || Object.keys(recorded.state.attempts).length > 0) {
+      if (
+        pendingChanged ||
+        Object.keys(recorded.state.attempts).length > 0 ||
+        recorded.state.targetsRetry !== undefined
+      ) {
         await writeT3LinksState(
           seams.home,
           Object.keys(unexpiredPending).length === 0
@@ -1407,6 +2255,10 @@ export async function syncT3Links(
     } finally {
       await rpcs.close();
     }
+  }
+  const service = accessServiceOf(machine);
+  if (service !== null && machine !== null && machine !== undefined) {
+    return syncT3LinksWithAccessService(seams, machine, service, recorded);
   }
   const edges =
     role.kind === "source"
@@ -1520,6 +2372,273 @@ export async function syncT3Links(
   }
 }
 
+/** `syncT3Links` when `access_service` is declared: `GET /v1/t3-link-sources`
+ * is the sole inbound authorization authority on Work and Team targets (never
+ * falling back to static handover peers), and `GET /v1/targets` drives live
+ * outbound discovery on Personal and Work sources with transient-outage
+ * preservation and fast recovery backoff. */
+async function syncT3LinksWithAccessService(
+  seams: T3LinkSeams,
+  machine: MachineBinding,
+  service: NonNullable<ReturnType<typeof accessServiceOf>>,
+  recorded: RecordedState,
+): Promise<T3LinksReport> {
+  const persist: Persist = (next) => writeT3LinksState(seams.home, next);
+  const rpcs = lazyRpc(seams);
+  const targetKind = expectedTargetKind(machine);
+  const isPersonalSource = machine.kind === "personal-vm";
+  const canHaveOutbound = isPersonalSource || targetKind === "work";
+
+  try {
+    const sourcesAnswer =
+      targetKind !== null
+        ? await askT3LinkSources(service, seams.now, seams.accessServiceFetch)
+        : null;
+    const targetsAnswer = canHaveOutbound
+      ? await askTargets(service, seams.now, seams.accessServiceFetch)
+      : null;
+
+    const liveInboundSources =
+      sourcesAnswer !== null &&
+      sourcesAnswer.kind === "answered" &&
+      targetKind !== null &&
+      sourcesAnswer.target.kind === targetKind
+        ? sourcesAnswer.sources.map((src) => src.sourceNodeName).sort()
+        : [];
+    const targetsTransientFailure =
+      targetsAnswer !== null &&
+      targetsAnswer.kind !== "answered" &&
+      targetsAnswer.kind !== "not-recognized";
+    const resolvedOutboundFromAnswer: readonly T3LinkTarget[] | null =
+      targetsAnswer === null
+        ? []
+        : targetsAnswer.kind === "answered"
+          ? liveTargetsForSource(machine, targetsAnswer.targets)
+          : targetsAnswer.kind === "not-recognized"
+            ? []
+            : null;
+
+    const initialRoleKind: "source" | "target" | "both" = isPersonalSource
+      ? "source"
+      : targetKind === "work" &&
+          ((resolvedOutboundFromAnswer !== null &&
+            resolvedOutboundFromAnswer.length > 0) ||
+            (recorded.kind === "recorded" &&
+              (Object.keys(recorded.state.links).length > 0 ||
+                Object.keys(recorded.state.pending).length > 0)))
+        ? "both"
+        : "target";
+
+    // Initialize or fail-closed damaged/missing state first.
+    let state: T3LinksState;
+    if (recorded.kind === "recorded") {
+      state = recorded.state;
+    } else if (
+      recorded.kind === "missing" &&
+      !(await mayBeOpen(seams, initialRoleKind))
+    ) {
+      state = emptyT3LinksState;
+      await persist(state);
+    } else {
+      const rpc = await rpcs.get();
+      const closed =
+        typeof rpc !== "string" && (await close(seams, rpc, initialRoleKind));
+      if (closed) await persist(emptyT3LinksState);
+      return {
+        role: initialRoleKind,
+        result: closed ? "closed" : "close-failed",
+        state: recorded.kind,
+      };
+    }
+
+    // Update or clear `targetsRetry` according to `askTargets` outcome.
+    if (targetsTransientFailure) {
+      const nextRetry: TargetsRetry = {
+        at: iso(seams.now()),
+        count: (state.targetsRetry?.count ?? 0) + 1,
+      };
+      state = { ...state, targetsRetry: nextRetry };
+      await persist(state);
+    } else if (state.targetsRetry !== undefined) {
+      state = withoutTargetsRetry(state);
+      await persist(state);
+    }
+
+    const outboundTargets: readonly T3LinkTarget[] =
+      resolvedOutboundFromAnswer !== null
+        ? resolvedOutboundFromAnswer
+        : preservedSourceTargets(machine, state);
+
+    const roleKind: "source" | "target" | "both" = isPersonalSource
+      ? "source"
+      : targetKind === "work" && outboundTargets.length > 0
+        ? "both"
+        : "target";
+
+    // Enforce target inbound leases via `t3` CLI even before opening RPC so
+    // expired/withdrawn/revoking sessions close even if T3 WebSocket RPC is down.
+    let enforced: LiveLeaseEnforcementResult | null = null;
+    if (targetKind !== null && Object.keys(state.inbound).length > 0) {
+      const updater = stateUpdater(state, persist);
+      enforced = await applyLiveLeaseEnforcement(
+        seams,
+        machine,
+        updater,
+        sourcesAnswer ?? undefined,
+      );
+      state = updater.get();
+    }
+
+    const hasOutboundWork =
+      outboundTargets.length > 0 ||
+      Object.keys(state.links).length > 0 ||
+      Object.keys(state.pending).length > 0;
+    const hasInboundWork =
+      liveInboundSources.length > 0 ||
+      Object.keys(state.inbound).length > 0 ||
+      (enforced !== null &&
+        (enforced.revoked > 0 ||
+          enforced.settling.length > 0 ||
+          enforced.failedRevocations));
+
+    if (!hasOutboundWork && !hasInboundWork && !state.enabledByLazurio) {
+      return { role: roleKind, result: "idle" };
+    }
+
+    const rpc = await rpcs.get();
+    if (typeof rpc === "string")
+      return { role: roleKind, result: "server-down" };
+
+    if (roleKind === "source") {
+      return (
+        await reconcileSource(seams, rpc, outboundTargets, state, persist)
+      ).report;
+    }
+
+    // Target (`Work` or `Team`) switch reconciliation + optional Work -> Team source.
+    const updater = stateUpdater(state, persist);
+    const activeInboundCount = Object.values(updater.get().inbound).filter(
+      (entry) => entry.revoking !== true,
+    ).length;
+    const targetNeedsSwitch =
+      liveInboundSources.length > 0 || activeInboundCount > 0;
+    const sourceNeedsSwitch =
+      outboundTargets.length > 0 ||
+      Object.keys(updater.get().links).length > 0 ||
+      Object.keys(updater.get().pending).length > 0;
+
+    const on = await linkedEnvironmentsOn(seams.home);
+    let targetSwitch: SwitchResult = on === null ? "unknown" : "kept";
+    if (targetNeedsSwitch && on === false) {
+      await updater.set({ ...updater.get(), enabledByLazurio: true });
+      targetSwitch = (await setSwitch(rpc, true)) ? "on" : "failed";
+    }
+
+    const effectiveSources =
+      sourcesAnswer !== null &&
+      sourcesAnswer.kind === "answered" &&
+      sourcesAnswer.target.kind === targetKind
+        ? liveInboundSources
+        : Object.entries(updater.get().inbound)
+            .filter(([, entry]) => entry.revoking !== true)
+            .map(([name]) => name)
+            .sort();
+    const targetRevoked: number | "failed" =
+      enforced === null
+        ? 0
+        : enforced.failedRevocations
+          ? "failed"
+          : enforced.revoked;
+    const targetSettling: readonly string[] =
+      enforced === null ? [] : enforced.settling;
+
+    if (roleKind === "target") {
+      // Unlink stale outbound links if a Work Environment dropped back to target-only.
+      if (
+        Object.keys(updater.get().links).length > 0 ||
+        Object.keys(updater.get().pending).length > 0 ||
+        Object.keys(updater.get().attempts).length > 0
+      ) {
+        const cleaned = await reconcileSource(
+          seams,
+          rpc,
+          [],
+          updater.get(),
+          persist,
+          true,
+        );
+        state = cleaned.state;
+      } else {
+        state = updater.get();
+      }
+      if (
+        !targetNeedsSwitch &&
+        state.enabledByLazurio &&
+        Object.keys(state.inbound).length === 0 &&
+        Object.keys(state.links).length === 0 &&
+        Object.keys(state.pending).length === 0
+      ) {
+        const currentOn = await linkedEnvironmentsOn(seams.home);
+        if (currentOn === false) {
+          await persist({ ...state, enabledByLazurio: false });
+        } else if (await setSwitch(rpc, false)) {
+          await persist({ ...state, enabledByLazurio: false });
+          targetSwitch = "off";
+        } else {
+          targetSwitch = "failed";
+        }
+      }
+      return {
+        role: "target",
+        result: "synced",
+        switch: targetSwitch,
+        sources: effectiveSources,
+        revoked: targetRevoked,
+        settling: targetSettling,
+      };
+    }
+
+    // Dual-role Work Environment (`both`).
+    const sourceRes = await reconcileSource(
+      seams,
+      rpc,
+      outboundTargets,
+      updater.get(),
+      persist,
+      targetNeedsSwitch,
+    );
+    const mergedSwitch: SwitchResult =
+      targetSwitch === "failed" || sourceRes.report.switch === "failed"
+        ? "failed"
+        : targetSwitch === "on" || sourceRes.report.switch === "on"
+          ? "on"
+          : sourceRes.report.switch;
+    if (
+      !targetNeedsSwitch &&
+      !sourceNeedsSwitch &&
+      sourceRes.state.enabledByLazurio &&
+      mergedSwitch !== "failed" &&
+      Object.keys(sourceRes.state.inbound).length === 0 &&
+      Object.keys(sourceRes.state.links).length === 0 &&
+      Object.keys(sourceRes.state.pending).length === 0
+    ) {
+      await persist({ ...sourceRes.state, enabledByLazurio: false });
+    }
+    return {
+      role: "both",
+      result: "synced",
+      switch: mergedSwitch,
+      sources: effectiveSources,
+      revoked: targetRevoked,
+      settling: targetSettling,
+      links: sourceRes.report.links,
+      unlinked: sourceRes.report.unlinked,
+    };
+  } finally {
+    await rpcs.close();
+  }
+}
+
 // ---- The target's half of a pairing ----------------------------------------
 
 export type PairingAnswer =
@@ -1529,6 +2648,8 @@ export type PairingAnswer =
       reason:
         | "not-a-target"
         | "not-a-source"
+        | "source-not-authorized"
+        | "authority-unavailable"
         | "state-unusable"
         | "server-down"
         | "switch-failed"
@@ -1555,11 +2676,35 @@ async function targetState(
   return emptyT3LinksState;
 }
 
+/** Fail-closed cleanup when a pre-pair check refuses a source that still has
+ * recorded sessions or pairings in `state.inbound`. */
+async function revokeOnPrePairRefusal(
+  seams: T3LinkSeams,
+  source: string,
+  revokeAll: boolean,
+): Promise<void> {
+  const recorded = await readT3LinksState(seams.home, seams.uid);
+  if (recorded.kind !== "recorded") return;
+  const names = revokeAll
+    ? Object.keys(recorded.state.inbound)
+    : source in recorded.state.inbound
+      ? [source]
+      : [];
+  if (names.length === 0) return;
+  const state = stateUpdater(recorded.state, (next) =>
+    writeT3LinksState(seams.home, next),
+  );
+  for (const name of names) {
+    await revokeInboundEntry(seams, state, name);
+  }
+}
+
 /** On the target: a one-time code for the inbound source `source`, issued
- * only while this Machine's handover names `source` as an inbound edge and
- * no other source's code is out. The source, the time and the sessions that
- * exist already are recorded, and the switch is on, before the code exists;
- * its id follows it. */
+ * only while authorized (by live `GET /v1/t3-link-sources` when `access_service`
+ * is declared, never falling back to static handover peers; or by the handover
+ * on legacy Environments without `access_service`) and while no other source's
+ * code is out. The source, its lease identity/deadline, the time and existing
+ * sessions are recorded, and the switch is on, before the code exists. */
 export async function issueLinkPairing(
   seams: T3LinkSeams,
   machine: MachineBinding | null | undefined,
@@ -1568,8 +2713,47 @@ export async function issueLinkPairing(
   const role = t3LinkRole(machine);
   if (role.kind !== "target" && role.kind !== "both")
     return { kind: "refused", reason: "not-a-target" };
-  if (!role.sources.includes(source))
+  const service = accessServiceOf(machine);
+  let liveLease: Readonly<{
+    source: T3LinkSource;
+    target: T3LinkSourceTarget;
+  }> | null = null;
+
+  if (service !== null) {
+    const targetKind = expectedTargetKind(machine);
+    if (targetKind === null) return { kind: "refused", reason: "not-a-target" };
+    const answer = await askT3LinkSources(
+      service,
+      seams.now,
+      seams.accessServiceFetch,
+    );
+    if (answer.kind === "unavailable" || answer.kind === "unreachable")
+      return { kind: "refused", reason: "authority-unavailable" };
+    if (answer.kind === "not-recognized") {
+      await revokeOnPrePairRefusal(seams, source, true);
+      return { kind: "refused", reason: "source-not-authorized" };
+    }
+    if (answer.kind === "malformed") {
+      await revokeOnPrePairRefusal(seams, source, false);
+      return { kind: "refused", reason: "source-not-authorized" };
+    }
+    if (answer.target.kind !== targetKind) {
+      await revokeOnPrePairRefusal(seams, source, true);
+      return { kind: "refused", reason: "source-not-authorized" };
+    }
+    const now = seams.now();
+    const matched = answer.sources.find((src) => src.sourceNodeName === source);
+    const matchedUntil =
+      matched === undefined ? null : utcInstant(matched.validUntil);
+    if (matched === undefined || matchedUntil === null || matchedUntil <= now) {
+      await revokeOnPrePairRefusal(seams, source, false);
+      return { kind: "refused", reason: "source-not-authorized" };
+    }
+    liveLease = { source: matched, target: answer.target };
+  } else if (!role.sources.includes(source)) {
     return { kind: "refused", reason: "not-a-source" };
+  }
+
   const rpcs = lazyRpc(seams);
   let state: ReturnType<typeof stateUpdater>;
   try {
@@ -1579,6 +2763,29 @@ export async function issueLinkPairing(
     const found = await targetState(seams, rpc);
     if (typeof found === "string") return { kind: "refused", reason: found };
     state = stateUpdater(found, (next) => writeT3LinksState(seams.home, next));
+
+    if (liveLease !== null) {
+      const existing = state.get().inbound[source];
+      const priorNeedsRevocation =
+        existing !== undefined &&
+        (existing.revoking === true ||
+          ((existing.sessions.length > 0 || existing.pairing !== null) &&
+            !inboundIdentityMatches(
+              existing,
+              liveLease.source,
+              liveLease.target,
+            )));
+      if (priorNeedsRevocation) {
+        const outcome = await revokeInboundEntry(seams, state, source);
+        if (!outcome.removed) {
+          return {
+            kind: "refused",
+            reason: outcome.failed ? "pairing-failed" : "busy",
+          };
+        }
+      }
+    }
+
     // This source's own code still out is revoked: a new one replaces it.
     const own = state.get().inbound[source]?.pairing;
     if (own?.pairingId)
@@ -1605,25 +2812,44 @@ export async function issueLinkPairing(
     const on = await linkedEnvironmentsOn(seams.home);
     if (sessions === undefined || on === null)
       return { kind: "refused", reason: "switch-failed" };
-    const entry = state.get().inbound[source] ?? {
-      sessions: [],
-      pairing: null,
+    const now = seams.now();
+    const existing = state.get().inbound[source];
+    const baseEntry = {
+      sessions:
+        existing !== undefined && existing.revoking !== true
+          ? existing.sessions
+          : [],
+      pairing: {
+        pairingId: null,
+        issuedAt: iso(now),
+        before: sessions
+          .filter(isLinkSession)
+          .map((session) => session.sessionId),
+      },
     };
+    let nextEntry: Inbound = baseEntry;
+    if (liveLease !== null) {
+      const clampedValidUntil = clampT3LinkValidUntil(
+        liveLease.source.validUntil,
+        now,
+      );
+      const clampedMs =
+        clampedValidUntil === null ? null : utcInstant(clampedValidUntil);
+      if (clampedValidUntil === null || clampedMs === null || clampedMs <= now)
+        return { kind: "refused", reason: "source-not-authorized" };
+      nextEntry = inboundEntryWithLease(
+        baseEntry,
+        liveLease.source,
+        liveLease.target,
+        clampedValidUntil,
+      );
+    }
     await state.set({
       ...state.get(),
       enabledByLazurio: state.get().enabledByLazurio || !on,
       inbound: {
         ...state.get().inbound,
-        [source]: {
-          sessions: entry.sessions,
-          pairing: {
-            pairingId: null,
-            issuedAt: iso(seams.now()),
-            before: sessions
-              .filter(isLinkSession)
-              .map((session) => session.sessionId),
-          },
-        },
+        [source]: nextEntry,
       },
     });
     if (!on && !(await setSwitch(rpc, true)))
@@ -1662,7 +2888,9 @@ export async function issueLinkPairing(
 }
 
 /** On the target, right after a source's link attempt: its code settled at
- * once rather than at the next look. */
+ * once rather than at the next look. When `access_service` is declared,
+ * immediately re-verifies the live lease and revokes fail-closed if the lease
+ * was withdrawn, expired, or generation-changed during the pairing window. */
 export async function settleLinkPairing(
   seams: T3LinkSeams,
   machine: MachineBinding | null | undefined,
@@ -1676,6 +2904,64 @@ export async function settleLinkPairing(
     writeT3LinksState(seams.home, next),
   );
   if (!(await settlePairings(seams, state, source))) return "refused";
+
+  const service = accessServiceOf(machine);
+  if (service === null) {
+    return state.get().inbound[source]?.pairing ? "pending" : "settled";
+  }
+
+  const targetKind = expectedTargetKind(machine);
+  const entry = state.get().inbound[source];
+  if (targetKind === null || entry === undefined) return "refused";
+
+  const failClosedRevoke = async (): Promise<"refused"> => {
+    await revokeInboundEntry(seams, state, source);
+    return "refused";
+  };
+
+  if (entry.revoking === true) return failClosedRevoke();
+
+  const answer = await askT3LinkSources(
+    service,
+    seams.now,
+    seams.accessServiceFetch,
+  );
+  const now = seams.now();
+
+  if (answer.kind === "not-recognized") return failClosedRevoke();
+  if (answer.kind === "answered") {
+    if (answer.target.kind !== targetKind) return failClosedRevoke();
+    const liveSource = answer.sources.find(
+      (src) => src.sourceNodeName === source,
+    );
+    const liveUntil =
+      liveSource === undefined ? null : utcInstant(liveSource.validUntil);
+    if (
+      liveSource === undefined ||
+      liveUntil === null ||
+      liveUntil <= now ||
+      !inboundIdentityMatches(entry, liveSource, answer.target)
+    )
+      return failClosedRevoke();
+    const clamped = clampT3LinkValidUntil(liveSource.validUntil, now);
+    const clampedMs = clamped === null ? null : utcInstant(clamped);
+    if (clamped === null || clampedMs === null || clampedMs <= now)
+      return failClosedRevoke();
+    if (clamped !== entry.validUntil) {
+      await state.set({
+        ...state.get(),
+        inbound: {
+          ...state.get().inbound,
+          [source]: { ...entry, validUntil: clamped },
+        },
+      });
+    }
+    return state.get().inbound[source]?.pairing ? "pending" : "settled";
+  }
+
+  // `unavailable` (503), `unreachable`, or `malformed`: never extend
+  // `validUntil`; revoke immediately if the recorded lease is invalid/expired.
+  if (!isRecordedLeaseLocallyValid(entry, now)) return failClosedRevoke();
   return state.get().inbound[source]?.pairing ? "pending" : "settled";
 }
 
