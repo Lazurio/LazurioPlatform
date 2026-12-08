@@ -81,7 +81,8 @@ type Gen3Unit = (typeof gen3Units)[number];
 
 export const proofName = "gen3-odstraneni.json";
 const recordFormat = "lazurio.buddy-gen3-remove.v1";
-/** Delegace's open states (`src/buddy/delegace/delegace`, `OPEN_STATES`). */
+/** Delegace's open states (`OPEN_STATES` of its released script,
+ * tests/fixtures/delegace-released). */
 const openDelegationStates = new Set([
   "zaklada",
   "bezi",
@@ -307,8 +308,9 @@ export async function removeBuddyGen3(
       { kind: "dir", path: join(home, ".t3-buddy") },
       { kind: "dir", path: join(home, ".hermes") },
       { kind: "bin", path: join(home, ".local", "bin", "hermes") },
-      // Delegace's script, installed by hand from src/buddy/delegace/ (its
-      // README): removed only when it is that script, otherwise kept.
+      // Delegace's script, installed by hand from its former README
+      // (tests/fixtures/delegace-released): removed only when it is that
+      // script, otherwise kept.
       { kind: "delegace", path: join(home, ".local", "bin", "delegace") },
       ...buddyLayerPaths.map(
         (path): Target => ({ kind: "layer", path: join(folder, path) }),
@@ -424,9 +426,9 @@ const gen3Here = async (context: Context) =>
  * commit's file through `git show <commit>:<its path then> | sha256sum`.
  * The four oldest commits hold `src/buddy/budicek/budicek`, which installed
  * as `~/.local/bin/budicek` and never under this name, so they are not
- * here; neither is the digest of an empty file. A new version of the
- * script adds its digest here (tests/buddy-gen3-remove.test.ts checks the
- * script in the repository against this list). */
+ * here; neither is the digest of an empty file. The service left the
+ * repository after its last version (d4880c4, 2026-11-03), so the list is
+ * complete; tests/fixtures/delegace-released holds that version's bytes. */
 export const delegaceDigests: ReadonlySet<string> = new Set([
   "b7b28275b0cd6020506d1f7d5954ef0d5cb2544fbae3664e2f20e2d7c3e31dde", // 838537c3, 2026-10-23
   "393f7ea3e0a573f229db92d616a9843cea2d7b626450b9537faa0fb7b4726bfc", // 9781aeda, 2026-10-25
