@@ -1,3 +1,4 @@
+// Probe of the macOS readiness job (do not merge).
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
