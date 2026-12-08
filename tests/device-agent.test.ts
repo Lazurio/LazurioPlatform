@@ -394,28 +394,41 @@ test("lazurio device kit --alias fills the alias and the root, byte for byte as 
   expect(filledKit(f, null)).not.toContain("`KOREN`");
 });
 
-test("lazurio device kit --file writes the filled kit to Lazurio's data folder and prints only its path", async () => {
-  const { mkdtemp, readFile, rm, stat } = await import("node:fs/promises");
+test("lazurio device kit --file writes each call's filled kit to a file of its own and prints only its path", async () => {
+  const { mkdtemp, readFile, readdir, rm, stat, utimes, mkdir } = await import(
+    "node:fs/promises"
+  );
   const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
+  const { dirname, join } = await import("node:path");
   const home = await mkdtemp(join(tmpdir(), "lazurio-kit-home-"));
-  try {
-    const f = folder("");
-    const out = await runDeviceCommand(
-      ["kit", "--file", "--alias", "prostredi"],
-      { ...context(f), env: { HOME: home } } as never,
-    );
-    const path = join(home, ".local/share/lazurio/device-kit/AGENTS.md");
-    expect(out.code).toBe(exitOk);
-    expect(out.stdout).toBe(`${path}\n`);
-    expect(await readFile(path, "utf8")).toBe(filledKit(f, "prostredi"));
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    // A second run replaces it in place.
-    await runDeviceCommand(["kit", "--file", "--alias", "jine"], {
-      ...context(f),
+  const base = join(home, ".local/share/lazurio/device-kit");
+  const run = (alias: string) =>
+    runDeviceCommand(["kit", "--file", "--alias", alias], {
+      ...context(folder("")),
       env: { HOME: home },
     } as never);
-    expect(await readFile(path, "utf8")).toBe(filledKit(f, "jine"));
+  try {
+    const f = folder("");
+    const stale = join(base, "k-stale");
+    await mkdir(stale, { recursive: true });
+    await utimes(stale, new Date(0), new Date(0));
+    // Two computers set up at once: the first runs ssh, the second writes its
+    // kit before the first copies with scp. Each still copies its own alias.
+    const first = await run("prvni");
+    const second = await run("druhy");
+    for (const out of [first, second]) {
+      expect(out.code).toBe(exitOk);
+      expect(out.stdout).toMatch(/^\/.+\/AGENTS\.md\n$/);
+      expect(dirname(dirname(out.stdout?.trim() ?? ""))).toBe(base);
+    }
+    const one = first.stdout?.trim() ?? "";
+    const two = second.stdout?.trim() ?? "";
+    expect(one).not.toBe(two);
+    expect(await readFile(one, "utf8")).toBe(filledKit(f, "prvni"));
+    expect(await readFile(two, "utf8")).toBe(filledKit(f, "druhy"));
+    expect((await stat(one)).mode & 0o777).toBe(0o600);
+    expect((await stat(dirname(one))).mode & 0o777).toBe(0o700);
+    expect(await readdir(base)).not.toContain("k-stale");
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -427,6 +440,33 @@ test("lazurio device kit --file writes the filled kit to Lazurio's data folder a
   } as never);
   expect(failing.code).toBe(exitFailure);
   expect(failing.stdout).toBeUndefined();
+});
+
+test("lazurio device kit fills ALIAS and KOREN without rewriting a root or alias that contains them", () => {
+  const f = { ...folder(""), root: "/home/ALIAS/KOREN-Lazurio" };
+  const text = filledKit(f, "work");
+  expect(text).toContain("`/home/ALIAS/KOREN-Lazurio`");
+  expect(text).not.toContain("/home/work/");
+  expect(text).toContain("ssh -n work ");
+  expect(filledKit(f, null)).toContain("`/home/ALIAS/KOREN-Lazurio`");
+});
+
+test("the kit copies its AGENTS.md with scp only by the revision rule of a repeated setup", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const start = deviceAgentKit(locale)["ZACNETE.md"];
+    const copy =
+      start.split("\n").find((line) => line.includes("--file")) ?? "";
+    expect(copy).toContain("lazurio device version");
+    expect(copy).toMatch(
+      locale === "cs"
+        ? /jen když `AGENTS\.md` ve složce chybí, nebo když má sada vyšší revizi/
+        : /only when the folder has no `AGENTS\.md`, or when the kit has a higher revision/,
+    );
+    expect(copy).toContain(
+      locale === "cs" ? "<vypsaná cesta>" : "<printed path>",
+    );
+    expect(copy).not.toContain(".local/share/lazurio/device-kit/AGENTS.md");
+  }
 });
 
 test("lazurio device kit refuses an alias that is not one SSH word and unknown or repeated options", async () => {

@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
 import {
   deviceAgentHeading,
   deviceAgentKit,
@@ -30,10 +38,10 @@ device resume
 device kit [--alias <alias>] [--file]
   The AGENTS.md of the local project on the user's computer, with this
   Environment's Lazurio root filled in, and with --alias also the SSH alias
-  that computer uses for this Environment. With --file it is written to
-  ~/.local/share/lazurio/device-kit/AGENTS.md and only that path is printed,
-  so the computer copies the exact bytes with scp instead of retyping text:
-  scp <alias>:.local/share/lazurio/device-kit/AGENTS.md <its folder>/AGENTS.md
+  that computer uses for this Environment. With --file it is written to a
+  new folder of its own under ~/.local/share/lazurio/device-kit/ and only its
+  path is printed, so the computer copies the exact bytes with scp instead of
+  retyping text: scp <alias>:<printed path> <its folder>/AGENTS.md
 device version
   The Lazurio version and the revision of the computer's setup kit.`;
 
@@ -198,25 +206,37 @@ function kitOptions(
 /** The kit's AGENTS.md for this Environment: its root, and the alias when the
  * computer gave it. Exactly the rendered kit's bytes otherwise. */
 export function filledKit(folder: DeviceFolder, alias: string | null): string {
-  const text = deviceAgentKit(folder.locale)["AGENTS.md"].replaceAll(
-    "KOREN",
-    folder.root,
+  // One pass, so a root or alias that itself contains ALIAS or KOREN stays
+  // exactly as given.
+  return deviceAgentKit(folder.locale)["AGENTS.md"].replace(
+    /ALIAS|KOREN/g,
+    (word) => (word === "KOREN" ? folder.root : (alias ?? word)),
   );
-  return alias === null ? text : text.replaceAll("ALIAS", alias);
 }
 
-/** The kit file the computer copies with scp, in Lazurio's own data folder,
- * replaced atomically; its absolute path. */
-const kitPath = ".local/share/lazurio/device-kit/AGENTS.md";
+/** The kit file the computer copies with scp: in a new folder of its own under
+ * Lazurio's data folder, so two computers setting up at once never copy each
+ * other's alias. Folders older than a day are removed. Its absolute path. */
+const kitBase = ".local/share/lazurio/device-kit";
+const kitMaxAge = 24 * 60 * 60 * 1000;
 function writeKitFile(context: CliContext): (text: string) => Promise<string> {
   return async (text) => {
     const home = context.env.HOME;
     if (home === undefined || !home.startsWith("/")) throw new Error("home");
-    const path = join(home, kitPath);
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, text, { mode: 0o600 });
-    await rename(temporary, path);
+    const base = join(home, kitBase);
+    await mkdir(base, { recursive: true, mode: 0o700 });
+    for (const entry of await readdir(base, { withFileTypes: true }))
+      if (entry.isDirectory() && entry.name.startsWith("k-")) {
+        const old = join(base, entry.name);
+        // Best effort: another call may be removing the same folder.
+        try {
+          if (Date.now() - (await stat(old)).mtimeMs > kitMaxAge)
+            await rm(old, { recursive: true, force: true });
+        } catch {}
+      }
+    const own = await mkdtemp(join(base, "k-"));
+    const path = join(own, "AGENTS.md");
+    await writeFile(path, text, { mode: 0o600, flag: "wx" });
     return path;
   };
 }
