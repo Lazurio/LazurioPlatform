@@ -216,17 +216,22 @@ export function agentTools(
   source: Pick<
     InstructionSource,
     "tools" | "toolNotes" | "organizationSettings"
-  >,
+  > & { preset?: PresetName },
 ): Readonly<{
   tools: readonly string[];
   notes: ToolNotes;
   forbidden: readonly string[];
 }> {
   const settings = source.organizationSettings;
+  // A Sensitive Environment never offers Composio, whatever was selected:
+  // it has no Integrations (sensitiveIntegrations), and no line says why.
+  const sensitive = source.preset === "hosted-organization-sensitive";
+  const kept = (tools: readonly string[]) =>
+    sensitive ? tools.filter((tool) => tool !== "composio") : tools;
   return Object.freeze({
-    tools: effectiveTools(source.tools, settings),
+    tools: kept(effectiveTools(source.tools, settings)),
     notes: effectiveNotes(source.toolNotes, settings),
-    forbidden: forbiddenTools(settings),
+    forbidden: kept(forbiddenTools(settings)),
   });
 }
 
@@ -451,6 +456,10 @@ function machineSection(
     "hosted-organization-steward": {
       cs: "- Uživatel: Vlastník Organizace nebo Admin Organizace, který za tento Environment Henry odpovídá. Pracuje tu tým botů Henryho Organizace; agenti jednají jako GitHub účet Henryho Organizace v živých právech tohoto účtu a přes SSH se sem připojuje jen uživatel, pro servisní zákroky.",
       en: "- User: the Organization Owner or Organization Admin who answers for this Henry Environment. The bot team of the Organization's Henry works here; agents act as the GitHub account of the Organization's Henry within its live rights, and only the user connects over SSH, for service interventions.",
+    },
+    "hosted-organization-sensitive": {
+      cs: "- Uživatel: ten, komu Organizace toto Citlivé Prostředí přiřadila. Agenti jednají za něj v jeho živých právech, ale jen s nástroji, které Prostředí povoluje: bez Integrací a Composia, z Aplikací jen produkční Aplikace Organizace, s modelem, který mu určila Organizace.",
+      en: "- User: the one the Organization assigned this Sensitive Environment to. Agents act for them within their live rights, but only with the tools the Environment allows: no Integrations or Composio, of Apps only the Organization's production Apps, and only the model its Organization set for it.",
     },
     local: { cs: "", en: "" },
   }[preset];
@@ -877,10 +886,16 @@ export function launchpadRouting(
             }
           : null;
   return [
-    {
-      cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
-      en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
-    },
+    // A Sensitive Environment has no Integrations page to offer.
+    preset === "hosted-organization-sensitive"
+      ? {
+          cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`): uživatel v něm otevírá aplikace, Soubory a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
+          en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`): there the user opens applications, Files and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
+        }
+      : {
+          cs: `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje \`${tools}\`, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu). Tyhle adresy pocházejí z handoveru tohohle Environmentu; jinou neskládej a nikdy místo nich nedávej \`localhost\` ani \`127.0.0.1\`. Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu${aiHint.cs}; o heslo, token ani kód nežádej.`,
+          en: `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools \`${tools}\`, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name). These addresses come from this Environment's handover; never compose another one and never give \`localhost\` or \`127.0.0.1\` instead. When the user wants the Launchpad, Tools or Files, or you send them there, and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves${aiHint.en}; never ask for a password, token or code.`,
+        },
     ...(github === null ? [] : [github]),
   ];
 }
@@ -1088,6 +1103,11 @@ export const uiCraftLine: Text = {
 // `CODEX_SANDBOX_NETWORK_DISABLED=1`, so the agent checks it first and asks
 // the person to switch the chat to full access, root decision 0172's mode
 // (decision F14 addendum 2026-10-08, issue #264).
+// The same check on a Sensitive Environment, which has no Integrations.
+const sensitiveSandboxNetworkLine: Text = {
+  cs: "- Než použiješ cokoli, co potřebuje síť (`gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej a řekni uživateli srozumitelně v jeho jazyce, ať dole u pole pro zprávu přepne oprávnění na Plný přístup a napíše znovu. Odchozí síť tohoto Citlivého Prostředí je jinak zakázaná kromě cest, které deklaruje; selhání mimo ně je záměr, ne chyba.",
+  en: "- Before you use anything that needs the network (`gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, and tell the user plainly, in their language, to switch the permission below the message box to Full access and send the message again. This Sensitive Environment's outbound network is otherwise denied except for the routes it declares; a failure outside them is intended, not an error.",
+};
 const sandboxNetworkLine: Text = {
   cs: "- Než použiješ cokoli, co potřebuje internet (Integrace přes Executor nebo Composio, `gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej, aplikaci nehlas jako odpojenou, nedostupnou ani s vypršeným časem a řekni uživateli srozumitelně v jeho jazyce, co má udělat; česky: „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Chyba sítě nebo vypršený čas v chatu s plným přístupem zůstává běžnou chybou (`manual/troubleshooting.md`).",
   en: "- Before you use anything that needs the internet (Integrations through Executor or Composio, `gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, do not report the application as disconnected, unavailable or timed out, and tell the user plainly, in their language, what to do; in English: “To reach <what>, I need full access. Please switch the permission below the message box to Full access and send me your message again.” A network error or timeout in a chat with full access stays an ordinary error (`manual/troubleshooting.md`).",
@@ -1171,6 +1191,21 @@ export const integrationsPointer: Text = {
   cs: "Integrace (připojené aplikace) a vlastní MCP servery tohohle Environmentu drží Executor Environmentu a Composio s účtem uživatele; co je připojené a kudy, vypíše `lazurio integrations list --json` a pravidla jsou v `manual/working-here.md` (oddíl Integrace). Do Folderu se Integrace nezapisují a připojená aplikace ani dostupný MCP server nejsou souhlas s Publikací.",
   en: "The Integrations (connected apps) and custom MCP servers of this Environment are held by the Environment's Executor and by Composio with the user's account; `lazurio integrations list --json` prints what is connected and which way, and the rules are in `manual/working-here.md` (section Integrations). Integrations are never recorded in the Folder, and neither a connected app nor an available MCP server is consent to Publication.",
 };
+
+// A Sensitive Environment (preset hosted-organization-sensitive, Machines plan
+// LZD-0059) has no Integrations: its agents never use Executor or Composio
+// and never ask for a connection. One text for AGENTS.md and the manual, in
+// place of every Integrations passage there.
+export const sensitiveIntegrations: readonly Text[] = [
+  {
+    cs: "- Toto Citlivé Prostředí Integrace nemá. Executor ani Composio tu nepoužívej, ani když je nějaký nainstalovaný; Integraci ani vlastní MCP server nepřipojuj, nepřidávej a uživateli je nenabízej.",
+    en: "- This Sensitive Environment has no Integrations. Do not use Executor or Composio here, even where one is installed; never connect or add an Integration or a custom MCP server, and do not offer them to the user.",
+  },
+  {
+    cs: "- Z Aplikací smíš jen na produkční Aplikace Organizace na jejím hostiteli Aplikací, cestou, kterou Prostředí nabízí. Soubory nahrává a stahuje uživatel v prohlížeči.",
+    en: "- Of Apps you may reach only the Organization's production Apps on its Apps host, by the route the Environment offers. The user uploads and downloads files in the browser.",
+  },
+];
 
 // On an Environment shared by several operators (the Team preset) a sign-in
 // of a tool belongs to the whole Environment, not to the person who made it.
@@ -1270,7 +1305,7 @@ const gitLine: Text = {
 function toolsSection(
   source: Pick<
     InstructionSource,
-    "tools" | "toolNotes" | "organizationSettings"
+    "tools" | "toolNotes" | "organizationSettings" | "preset"
   >,
   environment: ToolEnvironment,
   locale: FolderProfile["locale"],
@@ -1477,10 +1512,15 @@ function contextRouting(preset: PresetName): readonly Text[] {
           cs: "- Urči Organizaci ze zadání a kontextu vlákna. `lazurio organization list --json` ukáže, co je tady dostupné; název složky ani Owner Environmentu sám neurčuje, pro kterou firmu je úkol. V její cestě načti `AGENTS.md`, mapu a slovník, pokud je má, a pokračuj podle její kaskády. Pak použij `lazurio module list <Org> --json` a projdi dokumentaci příslušných modulů. Když samotný název nestačí, hledej i uvnitř těchto checkoutů: hledání z rootu je může kvůli gitignore úplně minout. Moduly jiné Organizace: `manual/working-here.md`.",
           en: "- Identify the Organization from the request and thread context. `lazurio organization list --json` shows what is available here; neither a directory name nor the Environment's Owner alone decides which company the task is for. At its path, read `AGENTS.md`, its map and glossary if present, and follow its instruction cascade. Then use `lazurio module list <Org> --json` and read the relevant modules' documentation. When the name is not enough, search inside those checkouts too: a root search can miss them entirely because of gitignore. Another Organization's Modules: `manual/working-here.md`.",
         },
-    {
-      cs: "- Připojené služby ověř přes `lazurio integrations list --json`. Tenhle seznam není katalog interních modulů; chybějící název neznamená, že aplikace neexistuje. Teprve po rozpoznání aplikace vybírej nástroj, kterým s ní budeš pracovat.",
-      en: "- Check connected services with `lazurio integrations list --json`. This list is not the internal module catalog; a missing name does not mean the application does not exist. Choose the tool you will use only after identifying the application.",
-    },
+    // A Sensitive Environment has no Integrations to check.
+    ...(preset === "hosted-organization-sensitive"
+      ? []
+      : [
+          {
+            cs: "- Připojené služby ověř přes `lazurio integrations list --json`. Tenhle seznam není katalog interních modulů; chybějící název neznamená, že aplikace neexistuje. Teprve po rozpoznání aplikace vybírej nástroj, kterým s ní budeš pracovat.",
+            en: "- Check connected services with `lazurio integrations list --json`. This list is not the internal module catalog; a missing name does not mean the application does not exist. Choose the tool you will use only after identifying the application.",
+          },
+        ]),
     {
       cs: "- Odkaz musí mít zdroj. U aplikace modulu v Prostředí (STAGING) vezmi přesné `runtime.url` z jeho zdravého stavu nebo odkaz z Launchpadu; postup spuštění je v `manual/troubleshooting.md`. U jiné služby použij ověřený odkaz její Integrace, dokumentace nebo od uživatele. Z názvu nevymýšlej doménu ani cestu a neotevírej stejnojmenný veřejný produkt jen proto, že ho znáš. Když kontext chybí nebo sedí víc možností, zeptej se krátce a řekni, co se podařilo najít. Když máš aplikaci otevřít, otevři ověřený cíl a ověř, že se opravdu zobrazil.",
       en: "- A link needs a source. For a module's app in an Environment (its STAGING), take the exact `runtime.url` from its healthy status or the link from the Launchpad; startup is described in `manual/troubleshooting.md`. For another service use a verified link from its Integration, documentation or the user. Never invent a domain or path from a name, or open a public product with the same name just because you know it. If context is missing or several options fit, ask the user a short question that mentions what you found. When asked to open the application, open the verified destination and check that it actually appeared.",
@@ -1726,7 +1766,11 @@ function composeInstructions(
         : [...publicationRules, threadsRule]
     ).map(pick),
     pick(fullAccess),
-    pick(sandboxNetworkLine),
+    pick(
+      preset === "hosted-organization-sensitive"
+        ? sensitiveSandboxNetworkLine
+        : sandboxNetworkLine,
+    ),
     pick(documentsLine(profile.os, machine)),
     pick(safeHabitsLine(profile.os)),
     ...workingRules(ownInstructionsAllowed(preset, machine), !isPublic).map(
@@ -1757,7 +1801,16 @@ function composeInstructions(
       profile.locale,
       sharedEnvironment(preset),
     ),
-    ...integrationsSection(machine, profile.locale, sourceChatgptApps(source)),
+    ...(preset === "hosted-organization-sensitive"
+      ? [
+          pick({ cs: "## Integrace", en: "## Integrations" }),
+          ...sensitiveIntegrations.map(pick),
+        ]
+      : integrationsSection(
+          machine,
+          profile.locale,
+          sourceChatgptApps(source),
+        )),
     ...manualSection(profile.locale),
     "",
   ].join("\n");

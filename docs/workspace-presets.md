@@ -58,6 +58,7 @@ Folder; Platform applies none of it.
 | `hosted-organization-personal` | An Organization-owned work VM assigned to ONE user (`workspace-vm`) | The assigned user | Own sign-in | Never present | `organizations/<org>/` |
 | `hosted-organization-team` | An Organization-owned team VM, one OS account, several users (`workspace-vm`) | The connected Team member; the OS account is not a person | Brokered Organization identity; no personal credentials | Never present | `organizations/<org>/` |
 | `hosted-organization-steward` | The Automated Environment of the Organization's Henry (`workspace-vm`), decision 0169 | The one responsible user, an Organization Owner or Organization Admin; the bot team of the Organization's Henry works here | The persona's own GitHub user account (a bot account), signed in by that user | Never present | `organizations/<org>/` |
+| `hosted-organization-sensitive` | A Sensitive Environment: an Organization-owned work VM for ONE user whose handover states `environment.type: "sensitive"` (`workspace-vm`), Machines plan LZD-0059 | The assigned user; agents only with Claude Code and the Organization's model | Own sign-in | Never present | `organizations/<org>/` |
 
 The earlier names `hosted-private` and `hosted-team` were never implemented and were
 renamed without compatibility.
@@ -84,16 +85,21 @@ the handover states the assignment as `owner.assignment`
 #277 `{kind: "automation", github_login, github_id}`, and with DEV-6674
 `{kind: "services"}`), copied from the reviewed owner
 overlay and never inferred; when present it is **the only selector** between the
-Organization presets (`machineAssignment` in `src/folder/presets.ts` reads it and
-nothing else). A free Environment's auth-sourced handover (root decision 0216) states
+Organization presets other than the Sensitive one (`machineAssignment` in
+`src/folder/presets.ts` reads it and nothing else). The handover's
+`environment.type: "sensitive"` (Machines plan LZD-0059; present only on an
+Organization work VM assigned to one person) decides before it and alone: such a
+handover derives `hosted-organization-sensitive`. A free Environment's auth-sourced handover (root decision 0216) states
 only `{kind: "operator", source: "auth"}`; the Platform reads its person from the
 assignment receipt, by their Lazurio account with or without a GitHub account, and
 derives the same presets from the resolved handover
 ([machine handover](machine-handover.md#free-environments-the-assignment-receipt-root-decision-0216)).
 
 Two lists follow from the handover. **Allowed** presets (`allowedPresets`) depend on
-the machine kind only; a preset a Folder has recorded is valid within them, so no
-existing Folder becomes invalid. **Selectable** presets (`selectablePresets`) are
+the machine kind and the Environment's type: a Sensitive Environment's handover
+allows `hosted-organization-sensitive` only, and no other handover allows it, so the
+type is never chosen or dropped. A preset a Folder has recorded is valid within
+them, so no existing Folder becomes invalid. **Selectable** presets (`selectablePresets`) are
 what a new choice may take (issue #107): when the handover states
 `owner.assignment`, only the preset it derives; otherwise the allowed ones.
 
@@ -105,6 +111,7 @@ what a new choice may take (issue #107): when the handover states
 | `{kind: "team"}` | `"workspace-vm"`, with or without `owner.team` | the Team | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
 | `{kind: "automation", …}` | `"workspace-vm"`, with or without `owner.team` | the Organization's Henry, one responsible user | `hosted-organization-steward` | the three Organization presets | `hosted-organization-steward` |
 | `{kind: "services"}` | `"workspace-vm"`, with or without `owner.team` | the server's services; Organization Admins enter, nobody is named | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
+| `{kind: "operator", …}` with `environment.type: "sensitive"` | `"workspace-vm"` | one user | `hosted-organization-sensitive` | `hosted-organization-sensitive` | `hosted-organization-sensitive` |
 | absent | `"workspace-vm"` without `owner.team` | one user | `hosted-organization-personal` | the three Organization presets | the three Organization presets |
 | absent | `"workspace-vm"` with `owner.team` | **ambiguous** | none: explicit `--preset` required | the three Organization presets | the three Organization presets |
 
