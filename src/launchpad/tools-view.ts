@@ -163,6 +163,60 @@ export function createLimitRefresh(
   });
 }
 
+/** How long the page waits before it reads GitHub again while a reading
+ * left its state unknown (#1520): 3, 6, 12 and 24 s, then every 30 s; null
+ * after `githubRechecks` readings in a row (about five minutes), when
+ * "Zkontrolovat znovu" or the next page load is left to read it. */
+export const githubRechecks = 12;
+
+export function githubRecheckDelay(attempt: number): number | null {
+  if (attempt < 0 || attempt >= githubRechecks) return null;
+  return Math.min(3000 * 2 ** attempt, 30_000);
+}
+
+/** The page's own reading of GitHub while its state is unknown (#1520):
+ * after the sign-in on GitHub's device page Začínáme said "Ověřuji…" until
+ * the page was loaded again, because a reading right after it could not
+ * tell and nothing read the tools again. Each reading of the tools passes
+ * whether it left GitHub unsettled (`githubUnsettled`); one timer at most,
+ * kept while it waits, so the readings it asks for do not move it; a
+ * settled GitHub ends it and starts the count afresh. The reading it asks
+ * for is a fresh one: the Launchpad's reading of the last minute is the
+ * one that could not tell. */
+export function createGithubRecheck(
+  options: Readonly<{
+    refresh: () => void;
+    setTimer?: (run: () => void, ms: number) => unknown;
+    clearTimer?: (timer: unknown) => void;
+  }>,
+) {
+  const setTimer =
+    options.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+  const clearTimer =
+    options.clearTimer ??
+    ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  let timer: unknown = null;
+  let attempts = 0;
+  return Object.freeze({
+    observe(unsettled: boolean): void {
+      if (!unsettled) {
+        if (timer !== null) clearTimer(timer);
+        timer = null;
+        attempts = 0;
+        return;
+      }
+      if (timer !== null) return;
+      const wait = githubRecheckDelay(attempts);
+      if (wait === null) return;
+      attempts += 1;
+      timer = setTimer(() => {
+        timer = null;
+        options.refresh();
+      }, wait);
+    },
+  });
+}
+
 /** An ISO time as this page's clock reads it, hours and minutes ("21:34"),
  * for when GitHub's rate limit resets (#1223). */
 export function clockTime(iso: string, locale: string): string {

@@ -218,6 +218,35 @@ export function githubRefused(overview: ToolsReading): boolean {
   );
 }
 
+/** Whether a reading of the tools left GitHub's state unknown for a while
+ * only (#1520): gh there and signed in or about to be, but the reading
+ * could not tell (gh's check of its token or the SSH proof did not reach
+ * GitHub, or the reading failed), while no sign-in of this page runs.
+ * Začínáme says "Ověřuji…" then, and nothing else reads the tools again on
+ * a page left open, so the page reads GitHub again by itself
+ * (`createGithubRecheck`). Not where it stays unknown by design: a shared
+ * Environment's gh, a gh not installed, the key GitHub refuses
+ * (`githubRefused`), a reading of another Folder revision. */
+export function githubUnsettled(
+  overview: ToolsReading,
+  currentRevision: number | null,
+  responsible: string | null,
+  running: boolean,
+): boolean {
+  if (running || currentRevision === null) return false;
+  // The reading itself failed: read again.
+  if (overview === null) return true;
+  if (
+    overview.sharedEnvironment !== false ||
+    overview.revision !== currentRevision
+  )
+    return false;
+  const github = overview.tools.find((tool) => tool.name === "gh");
+  if (github === undefined || !github.installed || githubRefused(overview))
+    return false;
+  return githubFact(overview, currentRevision, responsible) === "unknown";
+}
+
 /** The GitHub account gh is signed in with, as the same reading names it. */
 export function githubAccount(overview: ToolsReading): string | null {
   const github = overview?.tools.find((tool) => tool.name === "gh");
