@@ -6,13 +6,14 @@ import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 
-// Review of #1253, through the view in a real Chrome (root decision 0210,
-// addendum of 2026-11-25): where the page does not reach Buddy's origin, a
-// click opens his card with the line and no action, never a frame; once the
-// origin answers again, the next click opens his frame. The browser itself
-// decides whether Buddy's origin answers: every request to it is failed or
-// fulfilled by the test (a picture, or his page). Skipped where no Chrome is
-// installed; `LAZURIO_TEST_CHROME` names one.
+// F60's addendum of 2026-12-09, through the view in a real Chrome: where
+// the page does not reach Buddy's origin, nothing of his is on the page,
+// neither a launcher nor a card; once the origin answers and the person
+// comes back to the page, the launcher appears and a click opens his
+// frame; lost again, the next click's probe takes the bubble away. The
+// browser itself decides whether Buddy's origin answers: every request to
+// it is failed or fulfilled by the test (a picture, or his page). Skipped
+// where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
@@ -158,11 +159,8 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
 
 type State = {
   layout: string | null;
+  launcherShown: boolean;
   card: boolean;
-  line: string | null;
-  actionShown: boolean;
-  actionHref: string | null;
-  actionTarget: string | null;
   frames: number;
 };
 
@@ -182,7 +180,7 @@ async function until(
 }
 
 test.skipIf(chrome === null || !posix || uid === 0)(
-  "unreached, a click opens the card with the link to his own page in a new tab and no frame; once Buddy answers again the next click opens his frame, and once he is lost again the card (#1382)",
+  "unreached, nothing of Buddy is on the page; reached and back on the page, his launcher appears and opens his frame; lost again, the next click takes the bubble away",
   async () => {
     if (chrome === null) return;
     let reaches = false;
@@ -200,62 +198,43 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         (state) => state.layout !== null,
         15_000,
       );
-      // Buddy's origin does not answer: the card, with the line naming both
-      // causes and the link to his own page in a new tab (#1382).
+      // His picture failed: no launcher, no card, no frame, and a click
+      // where it would be reaches nothing.
+      await Bun.sleep(500);
+      const off = await read();
+      expect(off).toEqual({
+        layout: "closed",
+        launcherShown: false,
+        card: false,
+        frames: 0,
+      });
       await browser.evaluate("buddyTest.click(), true");
-      const off = await until(
-        read,
-        (state) => state.card && state.layout === "panel",
-        10_000,
-      );
-      expect(off.line).toContain("tailnet");
-      expect(off.actionShown).toBe(true);
-      expect(off.actionHref).toMatch(
-        /^https:\/\/buddy\.[a-z0-9-]+\.lazurio\.io\/$/,
-      );
-      expect(off.actionTarget).toBe("_blank");
-      expect(off.frames).toBe(0);
+      await Bun.sleep(300);
+      expect(await read()).toEqual(off);
+      // His origin answers, and the person comes back to the page: the
+      // launcher appears, closed.
+      reaches = true;
+      await browser.evaluate("buddyTest.returned(), true");
+      const back = await until(read, (state) => state.launcherShown, 10_000);
+      expect(back.layout).toBe("closed");
+      expect(back.frames).toBe(0);
       for (const width of [390, 1280]) {
         await browser.viewport(width);
-        expect(
-          await browser.evaluate(`(() => {
-          const root = document.querySelector("lazurio-buddy").shadowRoot;
-          const panel = root.querySelector(".window");
-          const bounds = panel.getBoundingClientRect();
-          return {
-            panelFits: bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth,
-            radius: getComputedStyle(panel).borderRadius,
-            gradient: getComputedStyle(root.querySelector(".meet")).backgroundImage.includes("linear-gradient"),
-            heading: root.querySelector(".meet-hello").tagName,
-          };
-        })()`),
-        ).toEqual({
-          panelFits: true,
-          radius: "16px",
-          gradient: true,
-          heading: "H2",
-        });
+        expect((await read()).launcherShown).toBe(true);
       }
-      // Closed, the tailnet turned on: the next click asks again and opens
-      // his frame.
-      await browser.evaluate("buddyTest.click(), true");
-      await until(read, (state) => state.layout === "closed", 5_000);
-      reaches = true;
       await browser.evaluate("buddyTest.click(), true");
       const on = await until(read, (state) => state.frames === 1, 10_000);
       expect(on.card).toBe(false);
-      // Lost right after (well within a minute): closed, the next click asks
-      // again and shows the card instead of opening the frame.
+      expect(on.layout).not.toBe("closed");
+      // Lost right after: closed, the next click's probe fails and the
+      // bubble goes, with no card.
       await browser.evaluate("buddyTest.click(), true");
       await until(read, (state) => state.layout === "closed", 5_000);
       reaches = false;
       await browser.evaluate("buddyTest.click(), true");
-      const lost = await until(
-        read,
-        (state) => state.card && state.layout === "panel",
-        10_000,
-      );
-      expect(lost.actionShown).toBe(true);
+      const lost = await until(read, (state) => !state.launcherShown, 10_000);
+      expect(lost.card).toBe(false);
+      expect(lost.layout).toBe("closed");
     } finally {
       await browser.close();
       server.stop(true);

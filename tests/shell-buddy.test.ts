@@ -760,7 +760,11 @@ function fakeBubble(
     meeting: null as BuddyMeeting | null,
     signal: null as ShellBuddySignal | null,
     viewing: true,
+    // What his picture tells once the view draws it for an origin, as the
+    // view's load or failure does: true (loaded), false, or null (not yet).
+    reaches: true as boolean | null,
   };
+  let toldFor: string | null = null;
   const frame = windowOf(log.posted);
   const session = options.session ?? memory();
   const bubble = createBuddyBubble({
@@ -780,6 +784,11 @@ function fakeBubble(
     session,
     draw: (model) => {
       log.drawn.push(model);
+      if (model === null) toldFor = null;
+      else if (model.origin !== toldFor && page.reaches !== null) {
+        toldFor = model.origin;
+        bubble.reachability(page.reaches);
+      }
     },
     focus: (target) => {
       log.focus.push(target);
@@ -1095,6 +1104,7 @@ test("with Buddy's origin: the launcher with his picture, no frame before the fi
   bubble.update();
   expect(last()).toEqual({
     origin: buddy,
+    shown: true,
     launcher: {
       avatar: `${buddy}/assets/avatar.webp`,
       label: "Buddy",
@@ -1595,14 +1605,20 @@ test("the launcher starts in the same corner in every app with Buddy's figure fr
 test("the launcher's corner follows the host's `hidden` too: hidden, the clearance goes; shown again, it comes back, written once each way (F60's addendum of 2026-10-25)", async () => {
   const model = {
     origin: "https://buddy.ada.lazurio.io",
+    shown: true,
     launcher: { avatar: "", label: "Buddy", expanded: false },
     frame: null,
     layout: "closed",
-  } as BuddyBubbleModel;
+  } as unknown as BuddyBubbleModel;
   expect(launcherOnPage(model, { hidden: false })).toBe(true);
   expect(launcherOnPage(model, { hidden: true })).toBe(false);
   expect(launcherOnPage(model, { hidden: "until-found" })).toBe(false);
   expect(launcherOnPage(null, { hidden: false })).toBe(false);
+  // Buddy not available here: no launcher, so no corner (F60's addendum of
+  // 2026-12-09).
+  expect(launcherOnPage({ ...model, shown: false }, { hidden: false })).toBe(
+    false,
+  );
   // Shown, hidden by the host, shown again, each step drawn twice as the
   // bubble redraws on every change: one write per transition.
   const writes: string[] = [];
@@ -1769,7 +1785,6 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
     line: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
     action: "Seznámit se",
     href: meetHref,
-    newTab: false,
     close: "Zavřít",
   });
   // His window: the panel, whatever size the tab remembers, and no frame.
@@ -2020,60 +2035,75 @@ test("the launcher's menu stands beside the launcher where it is, moved or not, 
   ).toBe(8);
 });
 
-// Root decision 0210, addendum of 2026-11-25: Buddy's figure stands on every
-// page of a person who has him. Where his picture failed or did not come
-// within the bound, the page cannot tell no session at his origin from no
-// tailnet (#1382): his window says both, makes no frame, tells no frame it is
-// shown, and offers his own page in a new tab, where his gateway signs in.
-test("not reached: the launcher stays, his window names both causes and offers his own page in a new tab; reached again, the frame opens", () => {
+// F60's addendum of 2026-12-09 (Matěj, 2026-12-09): the bubble shows only
+// while Buddy is available from this page, which his picture tells: his T3
+// Code serves it behind his Environment's gateway, so it loads only where he
+// answers, this browser has a session at his Osobní Prostředí and the
+// network reaches it. Until it loaded, and whenever a check says it no
+// longer does, nothing is on the page: no grey mark and no card of an error
+// (this replaces #1382's card). Before the meeting the bubble shows as it
+// did, since his step there needs no T3 Code of his yet.
+test("not known yet or not reached: nothing on the page, no click opens anything; reached, the launcher appears and opens his frame", () => {
   const { bubble, last, page } = fakeBubble();
-  page.shell = { ...page.shell, locale: "cs" };
+  page.reaches = null;
   bubble.update();
-  expect(last()?.launcher).toBeDefined();
-  bubble.reachability(false);
-  // The figure is still there.
-  expect(last()?.origin).toBe(page.origin as string);
+  // Not known yet: drawn for the picture's sake, but not shown.
+  expect(last()?.shown).toBe(false);
   bubble.toggle();
-  const off = last();
-  expect(off?.layout).toBe("panel");
-  expect(off?.frame).toBeNull();
-  expect(off?.meeting).toEqual({
-    step: "unreached",
-    hello: expect.any(String),
-    line: "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
-    action: "Otevřít Buddyho",
-    href: `${page.origin}/`,
-    newTab: true,
-    close: "Zavřít",
-  });
-  // Reached: the open window closes, and the next click opens the frame.
-  bubble.reachability(true);
   expect(last()?.layout).toBe("closed");
+  expect(last()?.frame).toBeNull();
+  // The picture failed: still nothing, and no card.
+  bubble.reachability(false);
+  expect(last()?.shown).toBe(false);
   expect(last()?.meeting).toBeNull();
+  bubble.toggle();
+  expect(last()?.layout).toBe("closed");
+  expect(last()?.frame).toBeNull();
+  // It loaded after all: the launcher is there, and a click opens the frame.
+  bubble.reachability(true);
+  expect(last()?.shown).toBe(true);
   bubble.toggle();
   expect(last()?.frame).not.toBeNull();
-  expect(last()?.meeting).toBeNull();
+  expect(last()?.layout).not.toBe("closed");
 });
 
-test("not known yet is not unreached, and another origin starts unknown again", () => {
+test("lost while his window shows: the window closes and the bubble goes; another origin starts unknown again", () => {
   const { bubble, last, page } = fakeBubble();
   bubble.update();
   bubble.toggle();
-  expect(last()?.frame).not.toBeNull();
-  bubble.toggle();
+  expect(last()?.layout).not.toBe("closed");
   bubble.reachability(false);
+  expect(last()?.layout).toBe("closed");
+  expect(last()?.shown).toBe(false);
+  page.reaches = null;
   page.origin = "https://buddy.other.lazurio.io";
   bubble.update();
+  expect(last()?.shown).toBe(false);
+  expect(last()?.frame).toBeNull();
+});
+
+test("before the meeting the bubble shows whether or not his picture loads", () => {
+  const { bubble, last, page } = fakeBubble();
+  page.reaches = false;
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
+  bubble.update();
+  expect(last()?.shown).toBe(true);
+  expect(last()?.launcher.badge).toBe("1");
   bubble.toggle();
-  expect(last()?.meeting).toBeNull();
-  expect(last()?.frame).not.toBeNull();
+  expect(last()?.layout).toBe("panel");
+  expect(last()?.meeting?.step).toBe("introduce");
+  // The meeting over, he is not reached here: the bubble goes.
+  page.meeting = null;
+  bubble.changed();
+  expect(last()?.shown).toBe(false);
+  expect(last()?.layout).toBe("closed");
 });
 
 // Review of #1253: every open waits for its own fresh probe, so a tailnet
 // turned on or lost is noticed there; only the answer to that probe opens
 // the window, never an earlier probe's, another origin's or the picture's
 // own load; the page's own opens (`open`) pass the same gate.
-test("a click before the answer opens nothing; its answer opens the frame or the card", () => {
+test("a click before the answer opens nothing; a yes opens the frame, a no takes the bubble away", () => {
   const asked: number[] = [];
   const reachedOk = fakeBubble({ probe: (probe) => asked.push(probe) });
   reachedOk.bubble.update();
@@ -2090,11 +2120,12 @@ test("a click before the answer opens nothing; its answer opens the frame or the
   reachedNot.bubble.toggle();
   reachedNot.bubble.reachability(false, asked.at(-1));
   expect(reachedNot.last()?.frame ?? null).toBeNull();
-  expect(reachedNot.last()?.meeting?.step).toBe("unreached");
-  expect(reachedNot.last()?.layout).toBe("panel");
+  expect(reachedNot.last()?.meeting).toBeNull();
+  expect(reachedNot.last()?.layout).toBe("closed");
+  expect(reachedNot.last()?.shown).toBe(false);
 });
 
-test("every open asks afresh: a tailnet turned on or lost right after an answer is noticed", () => {
+test("every open asks afresh: lost right after an answer, the bubble goes; turned on again, coming back brings it", () => {
   const asked: number[] = [];
   const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
   bubble.update();
@@ -2102,17 +2133,27 @@ test("every open asks afresh: a tailnet turned on or lost right after an answer 
   bubble.reachability(true, asked.at(-1));
   expect(last()?.frame).not.toBeNull();
   bubble.toggle(); // closes
-  // Lost a second later: the next open asks again and shows the card.
+  // Lost a second later: the next open asks again and the bubble goes.
   bubble.toggle();
   expect(asked).toHaveLength(2);
   bubble.reachability(false, asked.at(-1));
-  expect(last()?.meeting?.step).toBe("unreached");
-  bubble.toggle(); // closes
-  // Turned on again: the next open asks again and opens his frame.
+  expect(last()?.shown).toBe(false);
+  expect(last()?.layout).toBe("closed");
+  // No launcher, so no click asks.
   bubble.toggle();
+  expect(asked).toHaveLength(2);
+  // Turned on again, the person comes back to the page: asked once, and a
+  // yes brings the launcher back, closed.
+  bubble.returned();
+  expect(asked).toHaveLength(3);
+  bubble.returned();
   expect(asked).toHaveLength(3);
   bubble.reachability(true, asked.at(-1));
-  expect(last()?.meeting).toBeNull();
+  expect(last()?.shown).toBe(true);
+  expect(last()?.layout).toBe("closed");
+  bubble.toggle();
+  expect(asked).toHaveLength(4);
+  bubble.reachability(true, asked.at(-1));
   expect(last()?.layout).not.toBe("closed");
 });
 
@@ -2128,25 +2169,21 @@ test("only the answer to this open's probe opens the window: not the picture's l
   bubble.reachability(true);
   expect(last()?.layout).toBe("closed");
   expect(last()?.frame ?? null).toBeNull();
-  // The probe's no wins.
-  bubble.reachability(false, first);
-  expect(last()?.meeting?.step).toBe("unreached");
+  // The probe's yes opens.
+  bubble.reachability(true, first);
+  expect(last()?.layout).not.toBe("closed");
   bubble.toggle(); // closes
-  // A later open; the earlier probe's late yes changes nothing.
+  // A later open; the earlier probe's late no changes nothing.
   bubble.toggle();
   const second = asked.at(-1) as number;
   expect(second).not.toBe(first);
-  bubble.reachability(true, first);
+  bubble.reachability(false, first);
   expect(last()?.layout).toBe("closed");
-  bubble.reachability(false, second);
-  expect(last()?.meeting?.step).toBe("unreached");
-  bubble.toggle(); // closes
+  expect(last()?.shown).toBe(true);
   // Another origin: the earlier origin's probe answers nothing.
-  bubble.toggle();
-  const third = asked.at(-1) as number;
   page.origin = "https://buddy.other.lazurio.io";
   bubble.update();
-  bubble.reachability(true, third);
+  bubble.reachability(true, second);
   expect(last()?.frame ?? null).toBeNull();
   expect(last()?.layout).toBe("closed");
 });
@@ -2162,68 +2199,45 @@ test("the page's own open (a notice, the end of the meeting) passes the same gat
   expect(bubble.open()).toBe(true);
   expect(asked).toHaveLength(1);
   bubble.reachability(false, asked[0]);
-  expect(last()?.meeting?.step).toBe("unreached");
+  expect(last()?.shown).toBe(false);
   expect(last()?.frame ?? null).toBeNull();
 });
 
-// #1382: the person comes back from Buddy's own page, where they signed in.
-// While his window says he did not load, coming back asks afresh, and a yes
-// opens his frame without a reload; a closed window or a shown frame asks
-// nothing.
-test("coming back while his window says he did not load asks again, and a yes opens his frame", () => {
+test("coming back asks only while Buddy is not available here, and its answer opens nothing", () => {
   const asked: number[] = [];
-  const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
+  const { bubble, last, page } = fakeBubble({
+    probe: (probe) => asked.push(probe),
+  });
   bubble.update();
-  // Nothing open: coming back asks nothing.
+  // Available: coming back asks nothing.
   bubble.returned();
   expect(asked).toHaveLength(0);
-  bubble.toggle();
-  bubble.reachability(false, asked.at(-1));
-  expect(last()?.meeting?.step).toBe("unreached");
+  bubble.reachability(false);
+  expect(last()?.shown).toBe(false);
+  // Back from his page: a fresh probe; its no keeps the bubble away.
+  bubble.returned();
   expect(asked).toHaveLength(1);
-  // Back from his page: a fresh probe; its no keeps the card.
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.shown).toBe(false);
+  // Signed in there: back again, the yes brings the launcher, closed.
   bubble.returned();
   expect(asked).toHaveLength(2);
-  bubble.reachability(false, asked.at(-1));
-  expect(last()?.meeting?.step).toBe("unreached");
-  expect(last()?.layout).toBe("panel");
-  // Signed in there: back again, the probe's yes opens the frame.
-  bubble.returned();
-  expect(asked).toHaveLength(3);
   bubble.reachability(true, asked.at(-1));
-  expect(last()?.meeting).toBeNull();
-  expect(last()?.frame).not.toBeNull();
-  expect(last()?.layout).not.toBe("closed");
-  // His frame shows: coming back asks nothing more.
+  expect(last()?.shown).toBe(true);
+  expect(last()?.layout).toBe("closed");
+  expect(last()?.frame ?? null).toBeNull();
+  // Not known yet is not "not available": coming back asks nothing.
+  page.reaches = null;
+  page.origin = "https://buddy.other.lazurio.io";
+  bubble.update();
   bubble.returned();
-  expect(asked).toHaveLength(3);
+  expect(asked).toHaveLength(2);
 });
 
-// Review of #1383: the person comes back and closes his window before the
-// fresh probe answers; the answer, yes or no, opens nothing.
-test("closing his window before the return's probe answers keeps it closed, whatever the answer", () => {
-  for (const answer of [true, false]) {
-    const asked: number[] = [];
-    const { bubble, last } = fakeBubble({
-      probe: (probe) => asked.push(probe),
-    });
-    bubble.update();
-    bubble.toggle();
-    bubble.reachability(false, asked.at(-1));
-    expect(last()?.meeting?.step).toBe("unreached");
-    bubble.returned();
-    expect(asked).toHaveLength(2);
-    bubble.toggle(); // closes before the answer
-    expect(last()?.layout).toBe("closed");
-    bubble.reachability(answer, asked.at(-1));
-    expect(last()?.layout).toBe("closed");
-    expect(last()?.frame ?? null).toBeNull();
-    // The next click asks afresh and opens as usual.
-    bubble.toggle();
-    expect(asked).toHaveLength(3);
-    bubble.reachability(true, asked.at(-1));
-    expect(last()?.frame).not.toBeNull();
-  }
+test("the view keeps a bubble Buddy is not available on hidden, and its picture loading", async () => {
+  const view = await readFile("src/shell/buddy-element.ts", "utf8");
+  expect(view).toContain("bubble.hidden = !model.shown;");
+  expect(buddyBubbleCss).toContain(".bubble[hidden] { display: none; }");
 });
 
 test("the card's missing action is hidden by the stylesheet too", () => {

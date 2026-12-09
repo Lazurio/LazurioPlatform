@@ -1419,8 +1419,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   };
 
   // Coming back to this page, perhaps from Buddy's own page where the
-  // person signed in: his window that said he did not load asks again
-  // (#1382).
+  // person signed in: while Buddy is not available here the page asks
+  // again, and his bubble comes back on a yes (F60's addendum of
+  // 2026-12-09).
   private readonly cameBack = () => {
     if (document.visibilityState === "visible") this.bubble?.returned();
   };
