@@ -240,7 +240,7 @@ Not verified then: a TCP proxy in the path, Google Cloud Storage, `dolt_revert`,
 
 ## Open questions (decided 2026-12-09)
 
-The product owner accepted all nine as recommended (2026-12-09, recorded in this pull request). Version 2 states each answer on today's ground:
+The product owner accepted all nine as recommended (2026-12-09, recorded in this pull request). The wording he answered (HumanAndMachine-ai/Machines#1870, comment 7533618372) already put questions 7 and 9 on the ground of 0249; version 2 states each answer that way:
 
 1. **Where the password comes from:** from Lazurio directly, not through the vault. Machines already delivers it this way to the Application (M2b-2), and the Platform hands an Environment's grant to STAGING and DEV the same way. F46 and the Module Standard are amended for this connection.
 2. **How personal data is erased:** by rewriting the history, as in §7.
@@ -248,9 +248,9 @@ The product owner accepted all nine as recommended (2026-12-09, recorded in this
 4. **Whether database access follows the GitHub grant by itself:** not in the first version.
 5. **Reads without the primary:** none. Everything goes to the primary until a pilot's numbers say otherwise.
 6. **How long copies are kept:** 24 hourly and 14 daily.
-7. **Who runs migrations:** only the holder of `migrate`, on a person's word. Version 1 named the Admin's Environment because Environments then wrote the one shared database. Since 0209 (2026-11-11) and 0249 (2026-12-09) no Environment reaches production, so in production the holder is the deployment of an approved release (§4), and in the synthetic database the Environment the Admin names.
+7. **Who runs migrations:** the structure of production data changes only with an approved release of the Application, with a backup and a way back; neither an agent nor an Environment changes it on its own (§4). In the synthetic database the Environment the Admin names runs them, on a person's word. Version 1 named the Admin's Environment because Environments then wrote the one shared database.
 8. **Personal Modules:** stay in `app/v3`.
-9. **Who a commit names:** the identity the database checked, with the person in a trailer. In production that is the Application, and in the synthetic database the Environment.
+9. **Who a commit names:** every change of the data can be traced to where it came from and who made it: the identity the database checked (in production the Application, in the synthetic database the Environment), with the person and the channel in trailers (§7).
 
 ## Related
 
