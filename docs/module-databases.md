@@ -17,7 +17,7 @@ The contract in six sentences:
 - **The connection.** The Application gets its connection as runtime secrets at every start. In an Environment the Platform hands the Module's app the same names from the Environment's grant. App code is the same in both places.
 - **Who writes.** Every write goes through the Module's server. In production only the Application writes, and people and agents reach the data only through it. An agent publishes only on a person's word.
 - **Migrations.** Migrations of the production database run only with the deployment of an approved release. Those of the synthetic database run on a person's instruction.
-- **History.** A commit names the SQL user the database checked, and the person goes into a trailer.
+- **History.** Every save and every publication is a commit whose author and trailers name the person (or the calling Application, or the release) and the channel, by the Module Standard's rule. This is what the App states. The database itself guarantees only that the production database's commits come from the Application's SQL user, the one caller that may write there.
 
 ## What is built, decided and proposed
 
