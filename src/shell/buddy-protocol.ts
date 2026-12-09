@@ -242,7 +242,7 @@ const notHosts: readonly string[] = [
  * (`acceptBuddyContext` keeps the context to the host's own base). A
  * Module's page runs the Module's scripts, which may post a context of
  * their own: it says only facts of that page, within the caps, and Buddy
- * takes it as data (F60 addendum of 2026-12-08). */
+ * takes it as data (F60 addendum of 2026-12-09, host rule). */
 export function buddyHostEnvironment(origin: unknown): string | null {
   if (typeof origin !== "string") return null;
   let url: URL;

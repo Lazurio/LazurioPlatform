@@ -23156,61 +23156,45 @@ message from the host to the frame.
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
 
-### F60 addendum of 2026-12-08: a Module's app hosts the bubble, and Nová karta stays as it is
+### F60 addendum of 2026-12-09, host rule: a Module's app hosts the bubble
 
-**Proposed on 2026-12-08 by the agent after a customer's report against v0.1.38; the coordinating
-thread chose this variant over opening Nová karta's `frame-ancestors`; awaiting review in its
-pull request.** It amends point 2 (the hosts the frame takes a context from). F47 point 1 with
-its addendum of 2026-11-20 (who may frame Nová karta) stays unchanged.
+**Proposed by the agent on 2026-12-09, on the coordinating thread BUDDY GEN4's handover of
+Lazurio/LazurioPlatform#1540; awaiting review in that pull request.** It amends point 2 (the
+hosts the frame takes a context from). It replaces the pull request's earlier draft of
+2026-12-08, whose variant (keep Nová karta refused and explain in the panel) Matěj did not take
+as the final answer on 2026-12-09 („chci ho vidět přímo v panelu“). What Buddy's window shows on
+such a page beyond his chat is decided separately (Lazurio/LazurioPlatform#1554).
 
-- **What happens.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
+- **Why.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
   `<lazurio-buddy>` from the Launchpad's delivery (`module-page.ts`, 0249's addendum of
-  2026-11-22). The person opens Buddy's window there and its right panel shows Chrome's error
-  „launchpad.<slug>.lazurio.io refused to connect“ in place of Nová karta. Two layers cause it:
-  - Nová karta's `frame-ancestors` names only the Osobní Prostředí's own apps and Buddy's
-    window, and `frame-ancestors` checks every ancestor, the Module's page at the top
-    included;
-  - the host rule (`buddyHostEnvironment`) knows only `launchpad`, `t3code` and `mausbot`, so
-    the frame learns no host on a Module's page: it hears no context, and T3 Code's check that
-    its window sits on a page outside the Osobní Prostředí's own apps (Lazurio/t3code#315,
-    which then explains instead of framing) cannot fire.
-- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one
-  label but `buddy`, `browser` and the gateway's own names (`oauth2`, `api`, `well-known`); the
-  rest of point 2 stays: lower case, no port, path or trailing slash, the context only about the
-  host's own Environment. An Application on `lazurio.app` is no host: it is no Environment, and
-  naming it in a context is the protocol's v2.
-- **What T3 Code does, pending its release.** T3 Code's port of the rule (`HOST_APPS`) knew only
-  `launchpad`, `t3code` and `mausbot`; its change is Lazurio/t3code#339 (for #338), merged on
-  2026-12-08 and not yet in a release. Only with it does Buddy's window on a Module's page show #315's explanation and
-  „Otevřít Buddyho v nové kartě“ in the right panel instead of the browser's error: on another
-  Environment's Module page as #315 decided, and on a Module's page of the Osobní Prostředí
-  itself, whose Environment equals Buddy's, by its own reason („protože jste na stránce
-  modulu“), since Nová karta's unchanged `frame-ancestors` refuses that page too. Until both
-  are released, the browser's error stays.
-- **Why the boundary holds.** Nová karta's `frame-ancestors` does not change, so no new page
-  may frame it. What opens: a Module's page runs the Module's scripts, which may post a context
-  to Buddy's frame; it says only facts of that page within the caps, about the page's own
-  Environment, and is data to Buddy.
-- **What the person loses.** Nová karta inside the panel on a Module's page. For work in the
-  browser they open Buddy in a new tab, where Nová karta frames as before.
+  2026-11-22), but the host rule knew only `launchpad`, `t3code` and `mausbot`. So the frame
+  learned no host there and heard no context: Buddy did not know the person was on a Module's
+  page, or in which Environment.
+- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one label
+  but `buddy` (no Buddy inside Buddy), `browser` (the Environment browser's view) and the
+  gateway's own names (`oauth2`, `api`, `well-known`). The rest of point 2 stays: lower case, no
+  port, path or trailing slash, and a context only about the host's own Environment
+  (`acceptBuddyContext`). An Application on `lazurio.app` is no host here: it is no Environment,
+  and a context of v1 names one.
+- **Why the boundary holds.** Only that Environment's gateway serves names one label under its
+  base, behind its own admission. A Module's page runs the Module's scripts, which may post a
+  context of their own to Buddy's frame: it can name only that page's Environment, stays within
+  the closed keys and caps, and is data to Buddy. It never decides where Buddy goes or what he
+  may do; the page's origin, which the browser checks, is what names the page. A forged
+  `layout` or `shown` can only resize or close his window.
+- **Unchanged:** Nová karta's `frame-ancestors` (F47), the protocol's version, Buddy's origin
+  and when the bubble shows at all (only where Buddy is available,
+  Lazurio/LazurioPlatform#1552).
 
-**Considered and set aside:**
+**Verified by** `tests/shell-buddy.test.ts` through the vectors (`buddy-vectors/v1`): a Module's
+app of a work Environment and of the Osobní Prostředí as hosts, with a context about its own
+Environment accepted and about another refused; Buddy's origin, the Environment browser, the
+gateway's names, an Application, another depth, the bare zone, capitals, a port, a path, a
+trailing slash, a lookalike and http refused.
 
-| Option | Why not |
-| --- | --- |
-| Nová karta names the exact origins of the Osobní Prostředí's own Module apps | It does not fix the reported case (a work Environment's Module), and Nová karta writes, so every origin that may frame it can lead a click inside it; may come later as its own decision |
-| `https://*.<org>.lazurio.io` for the Organizations the person is a member of | The Platform's entry does not carry that list, and it would let other people's Modules in those Organizations frame a page that writes |
-| `https://*.lazurio.io` and `https://*.lazurio.app` | CSP matches it at any depth: any page in Lazurio could frame Nová karta |
-
-**Verified by** `tests/shell-buddy.test.ts` through the vectors (a Module's app of a work
-Environment and of the Osobní Prostředí as hosts, with a context about its own Environment
-accepted and about another refused; Buddy's origin, the Environment browser, the gateway's
-names, an Application, another depth, capitals, a port, a path, a trailing slash, a lookalike
-and http refused).
-
-**Honest limits.** Not checked in a browser against a live Environment. The explanation in the
-panel is T3 Code's (Lazurio/t3code#339, merged, not yet released), which does not take this change by itself; the
-reported case is fixed only when both are released.
+**Honest limits.** Not checked in a browser against a live Environment. T3 Code mirrors the rule
+on its side (Lazurio/t3code#339, merged, not yet released); until a T3 Code release carries it,
+Buddy's window on a Module's page still hears no context.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
