@@ -1243,6 +1243,21 @@ export function operatorConnectsOverSsh(
   );
 }
 
+/** Where a person works from their own computer (LZD-0067): a Personal or a
+ * Work Environment the user can reach over SSH. The manual's section
+ * "Práce z počítače uživatele" and the setup kit offered on Settings → SSH
+ * from your devices share this one rule. */
+export function deviceAgentAudience(
+  preset: string,
+  machine: MachineBinding | null,
+): boolean {
+  return (
+    machine !== null &&
+    operatorConnectsOverSsh(machine) !== false &&
+    (preset === "hosted-personal" || preset === "hosted-organization-personal")
+  );
+}
+
 // Where an agent saves a work product that does not belong in a repository:
 // the Operator's own Documents folder of the OS, never the Folder (Matěj's
 // decision 2026-10-02: a standard folder, not an invented one). Where the

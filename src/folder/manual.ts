@@ -40,6 +40,7 @@ import {
   buddyPublicationRules,
   buddyWindowRouting,
   chatgptAppsLine,
+  deviceAgentAudience,
   type InstructionSource,
   instructionTemplateRevision,
   integrationsPointer,
@@ -3829,12 +3830,7 @@ function thisMachine(source: InstructionSource): string {
             ),
           ]),
       ...(machine === null ? [] : deviceSsh(machine)),
-      ...(machine !== null &&
-      operatorConnectsOverSsh(machine) !== false &&
-      (preset === "hosted-personal" ||
-        preset === "hosted-organization-personal")
-        ? deviceAgentSection()
-        : []),
+      ...(deviceAgentAudience(preset, machine) ? deviceAgentSection() : []),
       ...(machine !== null &&
       (preset === "hosted-personal" ||
         preset === "hosted-organization-personal")

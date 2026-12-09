@@ -2477,6 +2477,13 @@ button.buddy-fix { font-size: 13px; }
 <div class="ssh-block-actions"><span class="row-status" data-copy-status role="status" aria-live="polite"></span><button type="button" class="primary" id="ssh-prompt-copy" data-copy="ssh-prompt" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-message="sshPromptCopy">Copy prompt</span></button></div>
 </div></div>
 </section>
+<section class="group" id="ssh-kit-group" aria-labelledby="ssh-kit-heading" hidden>
+<div class="group-head"><h2 id="ssh-kit-heading" data-message="sshKitTitle">A folder for the agent on your computer</h2></div>
+<div class="card"><div class="row ssh-block-row">
+<p class="row-desc" data-message="sshKitText">Download and unzip the folder. In ChatGPT Desktop open a new chat and write: “Set up Lazurio for me following ZACNETE.md in the folder &lt;where you unzipped it&gt;”.</p>
+<div class="ssh-block-actions"><span class="row-status" id="ssh-kit-status" role="status" aria-live="polite"></span><a class="button" id="ssh-kit" href="/api/ssh/kit" download="lazurio-pripojeni.zip"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-message="sshKitDownload">Download folder (ZIP)</span></a></div>
+</div></div>
+</section>
 <section class="group" aria-labelledby="ssh-devices-heading">
 <div class="group-head"><h2 id="ssh-devices-heading" data-message="sshDevicesTitle">Your devices</h2></div>
 <p id="ssh-problem" class="callout" data-kind="warning" role="alert" hidden></p>
