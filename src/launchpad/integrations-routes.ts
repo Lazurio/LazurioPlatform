@@ -469,6 +469,14 @@ export function createIntegrationsRoutes(
               { kind: "blocked", reason: "session-unknown" },
               404,
             );
+          // Composio's accounts could not be read: the sign-in may have
+          // connected, so nothing is cancelled and the page keeps following
+          // it (Pablo's second review of #1562).
+          if (outcome === "unverified")
+            return response(
+              { kind: "blocked", reason: "composio-unreadable" },
+              503,
+            );
           reader.forget();
           // Ended before this cancel (connected, failed or expired): how,
           // as a poll answers it, never "cancelled" (#1424).

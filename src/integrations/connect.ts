@@ -1225,24 +1225,30 @@ export function createConnectSessions(host: () => ConnectHost) {
   }
 
   /** How a session goes now: a Composio sign-in still waiting is checked
-   * against its toolkit's active accounts. */
-  async function progress(id: string): Promise<ConnectProgress | null> {
+   * against its toolkit's active accounts. `read` is false where that check
+   * could not be made (Composio not there, or its accounts unreadable): the
+   * session may have connected without the Launchpad knowing (Pablo's second
+   * review of #1562). */
+  async function progress(
+    id: string,
+  ): Promise<Readonly<{ outcome: ConnectProgress; read: boolean }> | null> {
     const session = sessions.get(id);
     if (session === undefined) return null;
     if (session.outcome.kind === "pending" && now() >= session.expires)
       session.outcome = { kind: "ended", reason: "expired" };
     if (session.outcome.kind !== "pending" || session.composio === undefined)
-      return session.outcome;
+      return { outcome: session.outcome, read: true };
     const composio = await host().composio();
-    if (composio === null) return session.outcome;
+    if (composio === null) return { outcome: session.outcome, read: false };
     const { toolkit, account, before } = session.composio;
     const active = await activeComposioAccounts(
       composio.env,
       composio.command,
       toolkit,
     );
+    if (active === null) return { outcome: session.outcome, read: false };
     if (
-      active !== null &&
+      session.outcome.kind === "pending" &&
       (account === null
         ? active.length > before
         : active.some((item) => item.id === account))
@@ -1250,7 +1256,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       session.outcome = { kind: "connected", app: session.app };
       journal({ event: "link", app: session.app, outcome: "connected" });
     }
-    return session.outcome;
+    return { outcome: session.outcome, read: true };
   }
 
   return Object.freeze({
@@ -1342,7 +1348,7 @@ export function createConnectSessions(host: () => ConnectHost) {
 
     /** How a session goes. */
     async poll(id: string): Promise<ConnectProgress | null> {
-      return progress(id);
+      return (await progress(id))?.outcome ?? null;
     },
 
     /** Ends a session that still waits; an OAuth flow is cancelled in
@@ -1350,12 +1356,26 @@ export function createConnectSessions(host: () => ConnectHost) {
      * that had already ended answers how (#1424: a sign-in that connected
      * just before is never told it did not finish), and an unknown one
      * null. A Composio sign-in is checked first, as a poll does, so an
-     * account that turned active by now counts as connected. */
-    async cancel(id: string): Promise<ConnectProgress | "cancelled" | null> {
+     * account that turned active by now counts as connected; where that
+     * check cannot be made, nothing is cancelled and the answer is
+     * `unverified` (Pablo's second review of #1562). */
+    async cancel(
+      id: string,
+    ): Promise<ConnectProgress | "cancelled" | "unverified" | null> {
       const session = sessions.get(id);
       if (session === undefined) return null;
-      if (session.outcome.kind === "pending" && session.composio !== undefined)
-        await progress(id);
+      if (
+        session.outcome.kind === "pending" &&
+        session.composio !== undefined
+      ) {
+        const checked = await progress(id);
+        if (
+          checked !== null &&
+          !checked.read &&
+          session.outcome.kind === "pending"
+        )
+          return "unverified";
+      }
       if (session.outcome.kind !== "pending") return session.outcome;
       session.outcome = { kind: "ended", reason: "cancelled" };
       ended(session);

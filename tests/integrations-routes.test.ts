@@ -1185,6 +1185,47 @@ test("cancelling a sign-in that already connected or ended answers how it ended,
   expect(unknown.status).toBe(404);
 });
 
+// Pablo's second review of #1562: where Composio's accounts cannot be read
+// at the cancel, the sign-in may have connected, so nothing is cancelled
+// (503, the page keeps following it); once they can be read again, an
+// account that turned active meanwhile is connected.
+test("a cancel whose Composio check fails cancels nothing, and the sign-in connects once Composio answers again", async () => {
+  const { world, app } = await setup({}, { tools: ["composio"] });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "salesforce" })
+  ).json()) as { session: string };
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Finished in Composio, but Composio cannot be read at the cancel.
+  await setAccountStatus(world.home, "ca_101", "ACTIVE");
+  const state = join(world.home, ".fake-composio", "state.json");
+  const kept = await readFile(state, "utf8");
+  await writeFile(state, "{ not json");
+  const refused = await app.post("/api/integrations/cancel", {
+    session: started.session,
+  });
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "composio-unreadable",
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Composio answers again: the account is connected, never cancelled.
+  await writeFile(state, kept);
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+});
+
 // A Composio sign-in nobody finishes is no account (decision F42, addendum
 // of 2026-10-12): a pending account is listed only while a sign-in started
 // here waits for its toolkit, and never one left by an earlier sign-in, also
