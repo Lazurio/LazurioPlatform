@@ -1200,6 +1200,9 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
   expect(cs).toContain(
     "pošli v něm `revision`, kterou vrátilo poslední zveřejnění nebo oprava",
   );
+  // Without the items' digests (Chat before Lazurio/t3code#344) a check that
+  // cannot be made is no consent.
+  expect(cs).toContain("jeho chybějící kontrola souhlas není");
   expect(cs).not.toContain("u každé položky je odkaz na podrobnosti");
   // A done item stays settled whatever its content (the web's settledItems);
   // `about` names only an info or a decision in the same section.
