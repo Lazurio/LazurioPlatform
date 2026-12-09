@@ -661,6 +661,35 @@ posixTest(
 );
 
 posixTest(
+  'application: "trial" keeps a V3 Module an Application and is refused for another generation',
+  async () => {
+    const files = readyServer();
+    const declared = JSON.parse(files["lazurio.module.json"] as string);
+    const v3 = await assess({
+      ...files,
+      "lazurio.module.json": JSON.stringify({ ...declared, application: "trial" }),
+    });
+    expect(v3.generation).toBe("V3");
+    expect(v3.verdict).toBe("ready-for-live");
+    expect(v3.findings).toEqual([]);
+    const v1 = await assess({
+      "lazurio.module.json": JSON.stringify({
+        ...JSON.parse(manifest(["app/v1/package.json"])),
+        application: "trial",
+      }),
+      "app/v1/package.json": JSON.stringify({
+        name: "fixture",
+        scripts: { dev: "vite" },
+        lazurio: { runtime: runtime({}) },
+      }),
+    });
+    expect(v1.generation).toBe("V1");
+    expect(ids(v1)).toContain("trial-not-v3");
+    expect(v1.verdict).toBe("not-ready");
+  },
+);
+
+posixTest(
   "a Module that is only a tool of the Environment is no Application, whatever its code relies on",
   async () => {
     const files = readyServer();
