@@ -1689,7 +1689,16 @@ The port holds, in both generations:
     `recordOrigin` has none and `publish` writes the Environment's Git identity,
     as the engine does itself. Dolt takes the Environment's or the host's
     identity as `--author` and leaves out `Lazurio-Subject`. Such a caller may
-    make drafts.
+    make drafts. In production there is no such caller: `appAccess` answers
+    `unknown` with no role for a loopback request or the gateway's local entry.
+  - **Another Application or a release (Dolt, `app/v4`).** A write from another
+    Module's Application over the gateway's socket (`entry: service`) records
+    `Lazurio-Service: <slug>` and `Lazurio-Channel: api` with the host's
+    identity as `--author`. A write by the deployment of an approved release (a
+    migration, an import) records `Lazurio-Release: <version or commit>`. An
+    `app/v4` Application refuses a production write that has neither a subject,
+    a service nor a release (`identity_unavailable`;
+    [module-databases.md](module-databases.md), §7).
   - **Without a stated origin.** A change whose origin nobody stated records
     none and guesses none: in repository-db `recordOrigin` with kind `"unknown"`
     and `source: "<app>-v3"`, without a channel or a person; in Dolt no

@@ -148,8 +148,8 @@ No level grants `CREATE DATABASE`, `DROP DATABASE`, `GRANT` or the `mysql` schem
 | --- | --- |
 | Published state | the branch `main` |
 | Draft | in production, a branch `draft/<subject>` per person, created from `main`. In the synthetic database, `draft/<Environment>`, as the Environment is the one identity there |
-| Save | a SQL transaction on that branch with the optimistic `baseRevision` of `app/v3`. A save needs no commit |
-| Publish | `DOLT_COMMIT` on the draft with the summary, then `DOLT_MERGE` into `main` |
+| Save | a SQL transaction on that branch with the optimistic `baseRevision` of `app/v3`, ended by a commit on the draft's branch that names who saved it and by which channel (§7, the Module Standard's "Effects and publication") |
+| Publish | `DOLT_MERGE` of the draft into `main`, with the author and channel of whoever published; the draft's own commits, each with its saver and channel, stay in `main`'s history |
 | A colleague published the same record first | the merge reports the conflict and rolls back, and the App answers `record_changed` |
 | Discard | a record: its row from `main`; the whole draft: `DOLT_BRANCH('-f', …, 'main')` |
 | Undo a publication | `DOLT_REVERT` on `main` |
@@ -170,16 +170,18 @@ An App keeps one connection pool per branch and names the branch in the pool's d
 
 **Decided (questions 9, 2 and 6); the details are proposed.**
 
-- **Every production write names who made it** (question 9). In production `appAccess` never answers `local`: a loopback request and the gateway's local entry are `unknown` there, and `unknown` has no role. So every write that reaches the production database carries one verified identity, and the Module's server writes it as a trailer of the commit:
+- **Every change names who made it and by which channel** (question 9), by the Module Standard's rule for Dolt ("Effects and publication", which this contract follows and does not replace). Every save is a commit on its draft's branch, and a publication is the merge into `main`. Each of them is a Dolt commit with `--author` and trailers in its message:
 
-  | Who wrote | `appAccess` | Trailers |
+  | Who wrote | `appAccess` | Author and trailers |
   | --- | --- | --- |
-  | A person in the page, or an agent for its person over `/mcp` (decision 4 of Auth's agent entry: the agent writes as its person) | `entry` `app` or `environment`, `person.subject` | `Lazurio-Person: <subject>`, `Lazurio-Channel: page`, `mcp` or `webmcp` |
-  | Another Module's Application over the gateway's socket | `entry` `service`, `service` | `Lazurio-Service: <slug>` |
-  | The deployment of an approved release (a migration, the import of a v3 → v4 move) | none, the deployment's own migration user | `Lazurio-Release: <version or commit>` |
+  | A person in the page, or an agent for its person over `/mcp` (decision 4 of Auth's agent entry: the agent writes as its person) | `entry` `app` or `environment`, `person.subject` | `--author "<subject> <<subject>@subject.lazurio.invalid>"`, `Lazurio-Subject: <subject>`, `Lazurio-Channel: ui`, `mcp`, `webmcp` or `import` |
+  | Another Module's Application over the gateway's socket | `entry` `service`, `service` | the host's identity as author, `Lazurio-Service: <slug>`, `Lazurio-Channel: api` |
+  | The deployment of an approved release (a migration, the import of a v3 → v4 move) | none, the deployment's own migration user | the host's identity as author, `Lazurio-Release: <version or commit>` |
 
-  The data port refuses a production write without one of these (`identity_unavailable`), so nothing is written that cannot be traced. The commit's author is the SQL user the database checked, the Application's. The App passes no `--author`, which a user who may commit could still pass. That is why the trailers are the record of an honest Module's server and not proof against the database's own operator. Every write is also one line of `data-write` or `agent-tool` (module-kit `recordWrite`, the tool registry) in the host's journal.
-- **In the synthetic database** a commit names the Environment's SQL user. A `local` request (an agent or a script in the Environment) has no person, and the Environment is then the record. Synthetic data hold nothing real.
+  So `main`'s history keeps, for every saved change, who saved it and by which channel, and for every publication who published it, even when one publication merges saves from several channels.
+- **In production the identity is required.** `appAccess` never answers `local` there: a loopback request and the gateway's local entry are `unknown`, and `unknown` has no role. The data port also refuses a production write that has none of the three identities above (`identity_unavailable`), so nothing is written that cannot be traced. Where the change came from is the production database itself, because only the Application's SQL user may write there (§3).
+- **In the synthetic database** the Standard's rule "without a subject" applies: a `local` request (an agent or a script in the Environment) takes the Environment's identity as author and leaves out `Lazurio-Subject`. Synthetic data hold nothing real.
+- **A statement, not a proof.** Author and trailers are what an honest Module's server records. A user who may commit could write others (0196, point 5). Every write is also one line of `data-write` or `agent-tool` (module-kit `recordWrite`, the tool registry) in the host's journal.
 - **Erasure of personal data rewrites the history** (question 2):
   - a Machines runbook, the Admin's step, with a short write pause: `dolt filter-branch --all --apply-to-uncommitted`, `dolt gc --full`, and the same on a standby;
   - a Module keeps personal data in rows it can name by a subject key, and lists those tables in its `AGENTS.md`;
@@ -259,7 +261,7 @@ The product owner accepted all nine as recommended (2026-12-09, recorded in this
 6. **How long copies are kept:** 24 hourly and 14 daily.
 7. **Who runs migrations:** the structure of production data changes only with an approved release of the Application, with a backup and a way back; neither an agent nor an Environment changes it on its own (§4). In the synthetic database the Environment the Admin names runs them, on a person's word. Version 1 named the Admin's Environment because Environments then wrote the one shared database.
 8. **Personal Modules:** stay in `app/v3`.
-9. **Who a commit names:** every change of the data can be traced to where it came from and who made it. In production every write carries a verified person, a calling Application or a release, the port refuses any other, and the commit names the Application's SQL user. In the synthetic database the commit names the Environment (§7).
+9. **Who a commit names:** every change of the data can be traced to where it came from and who made it. Every save and every publication is a commit that names its person (or calling Application, or release) and its channel, by the Module Standard's rule for Dolt. In production the port refuses a write without one of them. In the synthetic database a write without a person names the Environment (§7).
 
 ## Related
 
