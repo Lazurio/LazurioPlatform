@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 
 // Review of #1253, through the view in a real Chrome (root decision 0210,
 // addendum of 2026-11-25): where the page does not reach Buddy's origin, a
@@ -81,14 +82,7 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };

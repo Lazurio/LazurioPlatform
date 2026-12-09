@@ -1853,9 +1853,9 @@ export async function startLaunchpad(
       ai.state(),
       github.reading(),
       readContent(contentState),
-      // Buddy's step where the entry names him (decision F65): his sign-in
-      // as Hermes's card says it and whether his names were confirmed; and
-      // whether his T3 Code runs, for his bubble.
+      // Buddy's step where the entry names him (decision F65): whether his
+      // names were confirmed, and whether the shared T3 Code that carries
+      // him runs, for his bubble.
       entry?.buddyOrigin === undefined
         ? undefined
         : Promise.all([
