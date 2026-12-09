@@ -27,8 +27,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-193",
-  digest: "0b147ec30162195263ecd8cf40e65015a6cf3798d52538f5033d8b47075b7ffc",
+  revision: "base-instructions-194",
+  digest: "a1d67d021b027e3d5cb776b0d66a1e99902bcc52b17b32175ae57aaf4acf91b8",
 } as const;
 
 function renderedDigest(): string {
