@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.39, 2026-12-08 and 09
 
-**The record of 0.1.39 is `v0.1.39-rc.2` (`d149801f`):** [`qualification/canary/v0.1.39-rc.2.json`](../../qualification/canary/v0.1.39-rc.2.json), added by the same pull request as this file. Its canary stage ran 2026-12-09 03:37:43Z–03:49:28Z and is green.
+**The record of 0.1.39 is `v0.1.39-rc.2` (`d149801f`):** [`qualification/canary/v0.1.39-rc.2.json`](../../qualification/canary/v0.1.39-rc.2.json), added by the same pull request as this file. Its canary stage ran 2026-12-09 03:37:43Z–03:48:33Z and is green.
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.39` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `d149801f`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -22,7 +22,7 @@
 
 ## The stage
 
-**The stage runs from 03:37:43Z, when the last in-scope Machine started the candidate, to 03:49:28Z, when the main path ended after the Owner test account's green light.** One continuous window of watches covers it with both edges inside: started at 03:13:47Z, before #600's merge and every guest's activation, stopped at 03:50:28Z.
+**The stage runs from 03:37:43Z, when the last in-scope Machine started the candidate, to the Owner test account's green light at 03:48:33Z.** One continuous window of watches covers it with both edges inside: started at 03:13:47Z, before #600's merge and every guest's activation, stopped at 03:50:28Z.
 
 - **The watches:** on each of the five Machines, the CLI read every ~3 s (`lazurio update status --json`, `lazurio recover --json`, the Launchpad unit): the Personal Environment and the Owner's Work Environment over the operator's SSH entry, the other three guests through the host's guest agent as their own user. No gap above 20 s on any Machine. Every reading from 03:13:47Z to 03:50:28Z: `recover` `healthy`, all five checks `ok`, `NRestarts` 0.
 - **The activations, from the watches and the unit's journal:** VM 105 at 03:29:34Z, VM 152 at 03:30:28Z, VM 106 at 03:37:42Z and VM 107 at 03:37:43Z restarted their Launchpad on `0.1.39-rc.2`; the Personal Environment ran it since 23:19:46Z (#601).
@@ -30,13 +30,13 @@
 
   | Machine | Kind | Start edge | End edge | Readings between | Not ok |
   | --- | --- | --- | --- | --- | --- |
-  | `4cb47f16810a7edb` | work | 03:37:43Z | 03:49:28Z | 277 | 0 |
-  | `7d3f2189170e39ea` | work | 03:37:44Z | 03:49:26Z | 118 | 0 |
-  | `9289bc065828421b` | work | 03:37:47Z | 03:49:28Z | 118 | 0 |
-  | `c04fe553256c9e52` | work | 03:37:48Z | 03:49:24Z | 117 | 0 |
-  | `bce5a5489ecd7010` | personal | 03:37:44Z | 03:49:27Z | 228 | 0 |
+  | `4cb47f16810a7edb` | work | 03:37:43Z | 03:48:32Z | 255 | 0 |
+  | `7d3f2189170e39ea` | work | 03:37:44Z | 03:48:32Z | 109 | 0 |
+  | `9289bc065828421b` | work | 03:37:47Z | 03:48:28Z | 108 | 0 |
+  | `c04fe553256c9e52` | work | 03:37:48Z | 03:48:30Z | 108 | 0 |
+  | `bce5a5489ecd7010` | personal | 03:37:44Z | 03:48:31Z | 210 | 0 |
 
-  At both edges each Machine reads `update status` running and active `0.1.39-rc.2`, `recover` `healthy` with every check `ok`, the Launchpad's health on `0.1.39-rc.2`, and `NRestarts` 0.
+  The start edge is each Machine's first reading at or after 03:37:43Z, the end edge its last reading at or before 03:48:33Z. At both edges each Machine reads `update status` running and active `0.1.39-rc.2`, `recover` `healthy` with every check `ok`, the Launchpad's health on `0.1.39-rc.2`, and `NRestarts` 0.
 - **The journal of `lazurio-launchpad.service`, read on every Machine for 03:10–03:52Z, at 03:55Z:** the only starts are the activations above and one deliberate restart on the Owner's Work Environment (03:47:15Z, the real work); no start on the Personal Environment in the span; no crash, no failure, no line about Recovery mode.
 
   | Machine | Starts of the unit in the span |
@@ -47,9 +47,10 @@
   | `c04fe553256c9e52` | 03:37:42Z (activation) |
   | `bce5a5489ecd7010` | none (activation 2026-12-08 23:19:46Z) |
 
-- **Why that establishes no Recovery mode between start and end.** Of the five Recovery checks (`docs/recovery-mode.md`, C.1), R1 is decided at every start of the Launchpad, which then serves Recovery mode until it starts again; R3 belongs to an activation; R4 is a crash or a unit that cannot run; R2 keeps the normal page; R5 is evidence on demand. Every start in the span was followed within seconds, with no further start, by CLI readings in normal mode with every check `ok` and the Launchpad's health on the candidate, and the CLI was read every few seconds across the whole span; no crash occurred. So no Machine was in Recovery mode at any time from 03:37:43Z to 03:49:28Z.
+- **Why that establishes no Recovery mode between start and end.** Of the five Recovery checks (`docs/recovery-mode.md`, C.1), R1 is decided at every start of the Launchpad, which then serves Recovery mode until it starts again; R3 belongs to an activation; R4 is a crash or a unit that cannot run; R2 keeps the normal page; R5 is evidence on demand. Every start in the span was followed within seconds, with no further start, by CLI readings in normal mode with every check `ok` and the Launchpad's health on the candidate, and the CLI was read every few seconds across the whole span; no crash occurred. So no Machine was in Recovery mode at any time from 03:37:43Z to 03:48:33Z.
 - **Real work, 03:47:15–03:47:24Z,** on the Owner's Work Environment: `lazurio machine folder-refresh` answered `unchanged`; the Launchpad was restarted on purpose; `recover` stayed `healthy` and no user unit failed.
-- **The smoke test, 03:47:24–03:49:28Z:** the main path as the Owner test account and then a member, each in a clean browser signed in from zero: 19/19 required steps (sign-in, Apps, the modules Knowledgebase and "Design system" started and opened, the chat answered, the connections, sign-out). Not passed only the optional marketplace step, for both, as in rc.1 and 0.1.38: the check holds an older list of the registry's versions. The Owner's steps ended at about 03:48:32Z (its last timed step at 03:48:26Z plus the four short sign-out steps); the record's end is the run's end, 03:49:28Z, which is later and inside the watches.
+- **The smoke test, 03:47:24–03:49:28Z:** the main path as the Owner test account and then a member, each in a clean browser signed in from zero: 19/19 required steps (sign-in, Apps, the modules Knowledgebase and "Design system" started and opened, the chat answered, the connections, sign-out). Not passed only the optional marketplace step, for both, as in rc.1 and 0.1.38: the check holds an older list of the registry's versions.
+- **The Owner's green light, 03:48:33Z, the end.** The Owner test account's last required step ("a new sign-in asks GitHub again") started at 03:48:32.197Z and took 749 ms, so every required step of the Owner had passed at 03:48:32.946Z (the run's `summary.json`; its screenshot is written at 03:48:32.986Z). The record's `end` is the next whole second. The member's run continued until 03:49:28Z, inside the same watches, every reading `healthy`.
 - **Recovery issues:** a search of the public repository for issues naming `0.1.39-rc.2`, and of the label `recovery`, found none (2026-12-09 03:55Z).
 - **Module starts:** Knowledgebase and "Design system" on the Owner's Work Environment and Knowledgebase on the member's started and opened under the candidate.
 
