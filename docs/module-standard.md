@@ -1016,22 +1016,22 @@ then the sole sync host for the declared data repository. Until the switch the
 Application runs as a trial with `data.writer: false`. A second writer is never
 a trial.
 
-**Every Environment's own branch of the data** (a branch of the data repository
-in `app/v3`, a branch in Dolt in `app/v4`), by three rules:
+**Where STAGING and DEV write** (decision 0249, addenda of 2026-12-06 and
+2026-12-09):
 
-- only the Application writes to the production branch;
-- an Environment's branch is created when STAGING is first opened and takes
-  changes only from production. Until someone writes to it, it keeps itself
-  current; after the first trial write it offers a comparison with production.
-  A new version runs its migrations there, so STAGING shows a new shape of the
-  data before PROD has it, also where the release step keeps PROD behind;
-- from an Environment's branch to production leads only a proposal that the
-  Application takes over; a bulk import goes that way too.
+- in `app/v3`, until the Application takes over the writing, the real data;
+  after it, the Environment's own branch `env/<Environment>` in a local copy of
+  the data repository, made by an explicit step, never by itself when STAGING
+  is first opened. Only the Application writes to the production branch, and
+  from an Environment's branch to production leads only a manual change
+  through the Application on an explicit word, never a bulk transfer;
+- in `app/v4`, only the Module's synthetic database: a database of its own on
+  the Organization's database service, filled from the Module's synthetic data
+  (a generator or a seed in its repository), never a copy or a branch of
+  production. The production database belongs to the Application alone.
 
-In `app/v4` only someone who has the Module gets a branch, and for an
-Application with personal data the Organization Admin may switch the branches
-off. How an Environment's branch is created, kept current and proposed to
-production is not built yet (repository-db, Dolt).
+How the `app/v4` synthetic database is created, granted and connected is not
+built yet (#881, #818).
 
 **Siblings.** An Application reads from a sibling's data (`workspace/<slug>/db`)
 only the contract the sibling documents with a version, never its internal files,
@@ -1452,7 +1452,8 @@ missing role through the real gateway.
 - **STAGING and DEV in an Environment** run from the Module's checkout and a
   worktree. Until the Module Maintainer switches the Module's writing over to
   the Application, STAGING writes as today; after that both work on their
-  Environment's own branch of the data
+  Environment's own branch of the data (in `app/v4`, only over the Module's
+  synthetic database)
   ([Applications of an Organization](#applications-of-an-organization)). Agents use
   them to develop and test: their `/mcp` on the loopback address and their page
   tools answer as `entry: local`, an Application Admin without a name, and
