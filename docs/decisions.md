@@ -7755,9 +7755,11 @@ folders of the account instead of one. The second is `~/Downloads`, shown as "St
 "Downloads". It was chosen on 2026-12-03 for the downloads of the Environment browser (F39's
 addendum of 2026-12-01, which moves to `~/Downloads`): asked for consent to that change, the
 answer was to keep downloads in `~/Downloads` and have Files show that folder, and of the
-options offered the choice was "~/Downloads, Soubory ho ukážou". `~/Downloads` is where
-browsers and tools download by default, so Files now also shows what agents downloaded
-outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands for each.
+options offered the choice was "~/Downloads, Soubory ho ukážou". Matěj confirmed it on
+2026-12-09 in his own words: "Stažené soubory: do ~/Downloads a Soubory je ukážou, ano."
+`~/Downloads` is where browsers and tools download by default, so Files now also shows
+what agents downloaded outside the browser. Point 1's "one folder" becomes two; the rest of
+F35 stands for each.
 
 1. **One adapter, two places.** `openDocuments` takes a place (`documents`, the default, or
    `downloads`) and opens `<home>/Documents` or `<home>/Downloads` by the same rules: a link
@@ -7770,10 +7772,12 @@ outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands 
    regular file is its download behind the same admission, anything else the page. Every
    API route takes `place=downloads`; without it, or with `place=documents`, it is the
    Documents as before. Another value, or `place` given twice, is `query-invalid`.
-3. **The page.** Above the path, "Dokumenty" and "Stažené" switch between the two places,
-   the shown one marked; the path starts with the place's name. Download, ZIP and upload
-   work in both; an upload goes to the place it began in, and a place's own archive is named
-   after its folder (`Documents.zip`, `Downloads.zip`).
+3. **The page.** "Dokumenty" and "Stažené" switch between the two places, the shown one
+   marked, in one bar with the folder's actions (upload, ZIP). The path shows only inside a
+   subfolder, under that bar, and starts with the place's name; at a place's top it would
+   only repeat the switch (#1503). Download, ZIP and upload work in both; an upload goes to
+   the place it began in, and a place's own archive is named after its folder
+   (`Documents.zip`, `Downloads.zip`).
 4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
    `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
 5. **Agents** read in the manual that the Files page also shows `~/Downloads`
