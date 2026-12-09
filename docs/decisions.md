@@ -23254,6 +23254,48 @@ the cache. A page that cannot reach his origin no longer says why; the way back 
 before (sign in at his Osobní Prostředí, turn the tailnet on), but Lazurio no longer tells the
 person on that page.
 
+### F60 addendum of 2026-12-09, host rule: a Module's app hosts the bubble
+
+**Proposed by the agent on 2026-12-09, on the coordinating thread BUDDY GEN4's handover of
+Lazurio/LazurioPlatform#1540; awaiting review in that pull request.** It amends point 2 (the
+hosts the frame takes a context from). It replaces the pull request's earlier draft of
+2026-12-08, whose variant (keep Nová karta refused and explain in the panel) Matěj did not take
+as the final answer on 2026-12-09 („chci ho vidět přímo v panelu“). What Buddy's window shows on
+such a page beyond his chat is decided separately (Lazurio/LazurioPlatform#1554).
+
+- **Why.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
+  `<lazurio-buddy>` from the Launchpad's delivery (`module-page.ts`, 0249's addendum of
+  2026-11-22), but the host rule knew only `launchpad`, `t3code` and `mausbot`. So the frame
+  learned no host there and heard no context: Buddy did not know the person was on a Module's
+  page, or in which Environment.
+- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one label
+  but `buddy` (no Buddy inside Buddy), `browser` (the Environment browser's view) and the
+  gateway's own names (`oauth2`, `api`, `well-known`). The rest of point 2 stays: lower case, no
+  port, path or trailing slash, and a context only about the host's own Environment
+  (`acceptBuddyContext`). An Application on `lazurio.app` is no host here: it is no Environment,
+  and a context of v1 names one.
+- **Why the boundary holds.** Only that Environment's gateway serves names one label under its
+  base, behind its own admission. A Module's page runs the Module's scripts, which may post a
+  context of their own to Buddy's frame: it can name only that page's Environment, stays within
+  the closed keys and caps, and is data to Buddy. It never decides where Buddy goes or what he
+  may do; the page's origin, which the browser checks, is what names the page. A forged
+  `layout` or `shown` can only resize or close his window.
+- **Unchanged:** Nová karta's `frame-ancestors` (F47), the protocol's version, Buddy's origin
+  and when the bubble shows at all (only where Buddy is available, the
+  addendum of 2026-12-09 above).
+
+**Verified by** `tests/shell-buddy.test.ts` through the vectors (`buddy-vectors/v1`): a Module's
+app of a work Environment and of the Osobní Prostředí as hosts, with a context about its own
+Environment accepted and about another refused; Buddy's origin, the Environment browser, the
+gateway's names, an Application, another depth, the bare zone, capitals, a port, a path, a
+trailing slash, a lookalike and http refused.
+
+**Honest limits.** T3 Code mirrors the rule on its side (Lazurio/t3code#339, released in
+v0.1.14-lazurio.2); the host page never checks its own origin, so this rule is the protocol's
+reference and vectors, and the frame's port decides at run time. Checked live on 2026-12-09 on
+the test person Bob after his Buddy's T3 Code moved to v0.1.14-lazurio.2: on a Module's page his
+window offered full screen and close and heard the page's context.
+
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
 *Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.

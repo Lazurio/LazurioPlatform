@@ -59,8 +59,9 @@ import { environmentName, hereOf, organizationOf } from "./view";
 // - the origin: the host only exactly Buddy's origin as the page's merged
 //   shell document names it (`buddy.origin`, never taken from a message);
 //   the frame only exactly the origin of the page around it, which must be
-//   the Launchpad, T3 Code or MausBot of an Environment,
-//   `https://(launchpad|t3code|mausbot).<base>.lazurio.io`
+//   the Launchpad, T3 Code or MausBot of an Environment or a Module's app
+//   there, `https://<app>.<base>.lazurio.io` with any app label but Buddy's,
+//   the Environment browser's and the gateway's own
 //   (`isBuddyHostOrigin`, `buddyHostOriginOf`);
 // - the data: a plain object with exactly its keys at every level (an added
 //   member refuses the message, it is never just dropped), `v` 1, the closed
@@ -213,15 +214,35 @@ const pagePath = /^\/(?!\/)[^\s\\?#]*$/;
 export const isBuddyPagePath = (value: unknown): value is string =>
   isText(value, buddyContextLimits.path) && pagePath.test(value);
 
-/** The apps whose pages host the bubble: the Launchpad, T3 Code and
- * MausBot of an Environment. */
-const hostApps: readonly string[] = ["launchpad", "t3code", "mausbot"];
+/** The first labels of an Environment's origins that never host the
+ * bubble: Buddy's own origin (no Buddy inside Buddy), the Environment
+ * browser's view host, and the names the gateway reserves for itself and
+ * never serves a Module at (`RESERVED_LABELS`, hosted-entry.ts). */
+const notHosts: readonly string[] = [
+  "buddy",
+  "browser",
+  "oauth2",
+  "api",
+  "well-known",
+];
 
 /** The Environment of a page that may host Buddy's bubble, by its origin:
- * exactly `https://(launchpad|t3code|mausbot).<base>.lazurio.io` (lower
- * case, no port, path or trailing slash), its id the base host
- * (`environmentIdOf`); null for any other origin: another app or a Module,
- * the Dashboard, another domain or depth. */
+ * exactly `https://<app>.<base>.lazurio.io` (lower case, no port, path or
+ * trailing slash), its id the base host (`environmentIdOf`). `<app>` is the
+ * Launchpad, T3 Code or MausBot, or a Module's app, which the gateway serves
+ * at `https://<module>.<base>.lazurio.io` and delivers with
+ * `<lazurio-buddy>` (module-page.ts; 0249's addendum of 2026-11-22): any one
+ * DNS label but those of `notHosts`. Null for any other origin: Buddy's own,
+ * the Environment browser's, the Dashboard, an Application on `lazurio.app`
+ * (it is no Environment, and a context of v1 names one; naming the
+ * Application is v2), another domain or depth. The shape admits only names
+ * one label under an Environment's own base host, which only that
+ * Environment's gateway serves, behind its own admission; a page of another
+ * Environment is that Environment's host, never this one's
+ * (`acceptBuddyContext` keeps the context to the host's own base). A
+ * Module's page runs the Module's scripts, which may post a context of
+ * their own: it says only facts of that page, within the caps, and Buddy
+ * takes it as data (F60 addendum of 2026-12-09, host rule). */
 export function buddyHostEnvironment(origin: unknown): string | null {
   if (typeof origin !== "string") return null;
   let url: URL;
@@ -231,7 +252,7 @@ export function buddyHostEnvironment(origin: unknown): string | null {
     return null;
   }
   if (url.origin !== origin) return null;
-  if (!hostApps.includes(url.hostname.split(".")[0] ?? "")) return null;
+  if (notHosts.includes(url.hostname.split(".")[0] ?? "")) return null;
   return environmentIdOf(origin);
 }
 
