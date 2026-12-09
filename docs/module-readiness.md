@@ -36,7 +36,7 @@ does not add a second standard, it names which of its rules decide readiness.
 
 | Verdict | Means |
 | --- | --- |
-| `no-application` | There is no Application: a Module without an app (V0), or a Module whose app is only a tool of the Environment (`"application": false` in `lazurio.module.json`); its tile opens STAGING. |
+| `no-application` | There is no Application: a Module without an app (V0), or a Module whose app is only a tool of the Environment (`"application": false` in `lazurio.module.json`); its tile opens STAGING. A Module with `"application": "trial"` is an Application and is judged as one; its tile opens STAGING until the field goes. Outside V3 that value is the blocker `trial-not-v3`. |
 | `not-ready` | A blocker: the Application cannot run from this Module. |
 | `ready-for-trial` | It can run as an Application, but live use still needs something (CI, contract tests), or the evidence could not be read (Git did not list the committed files). |
 | `ready-for-live` | Nothing found: people may do their real work in it. |
