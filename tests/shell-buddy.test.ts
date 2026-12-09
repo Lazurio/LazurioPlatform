@@ -2234,6 +2234,36 @@ test("coming back asks only while Buddy is not available here, and its answer op
   expect(asked).toHaveLength(2);
 });
 
+// Review of #1552: lost while an explanation the frame asked for plays, his
+// window does not return when it ends, and a later yes brings the launcher
+// back closed.
+test("lost during an explanation the frame asked for: its end opens nothing, and the bubble returns closed", () => {
+  for (const size of ["panel", "fullscreen"] as const) {
+    const asked: number[] = [];
+    const session = memory();
+    session.setItem(buddyLayoutKey, size);
+    const { bubble, last, fromFrame } = fakeBubble({
+      session,
+      probe: (probe) => asked.push(probe),
+    });
+    bubble.update();
+    bubble.toggle();
+    bubble.reachability(true, asked.at(-1));
+    expect(last()?.layout).toBe(size);
+    fromFrame({ type: "lazurio.guide.play", v: 1, explainer: "files" });
+    expect(last()?.layout).toBe("closed");
+    bubble.reachability(false);
+    expect(last()?.shown).toBe(false);
+    bubble.guided({ type: "started", explainer: "files" });
+    bubble.guided({ type: "done", explainer: "files" });
+    expect(last()?.layout).toBe("closed");
+    bubble.returned();
+    bubble.reachability(true, asked.at(-1));
+    expect(last()?.shown).toBe(true);
+    expect(last()?.layout).toBe("closed");
+  }
+});
+
 test("the view keeps a bubble Buddy is not available on hidden, and its picture loading", async () => {
   const view = await readFile("src/shell/buddy-element.ts", "utf8");
   expect(view).toContain("bubble.hidden = !model.shown;");

@@ -608,7 +608,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       receiver?.reply(event.type, event.explainer);
       if (event.type === "started") return;
       asked = null;
-      if (layout === "closed" && was.restore !== "closed")
+      // Never back into a window Buddy is no longer available in (review
+      // of #1552): the bubble stays away, and comes back closed.
+      if (layout === "closed" && was.restore !== "closed" && available())
         show(was.restore, "frame");
     },
     /** The guide's figure, Buddy presenting an explanation, left the
@@ -641,7 +643,12 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       }
       if (reachable === ok) return;
       reachable = ok;
-      if (!available() && layout !== "closed") layout = "closed";
+      if (!available()) {
+        if (layout !== "closed") layout = "closed";
+        // An explanation under way no longer brings his window back.
+        if (asked !== null)
+          asked = Object.freeze({ ...asked, restore: "closed" });
+      }
       draw();
     },
     /** The person came back to this page (its tab shows or it has the focus
