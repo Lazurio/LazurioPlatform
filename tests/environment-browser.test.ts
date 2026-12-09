@@ -5163,7 +5163,7 @@ test.skipIf(process.platform === "win32")(
     // A view with credentials, by each command (Pablo's review of #1262):
     // refused with its link, without them.
     const view =
-      "https://browser.workspace.example.lazurio.io/t/" + "CD".repeat(16);
+      `https://browser.workspace.example.lazurio.io/t/${"CD".repeat(16)}`;
     for (const args of [
       ["open", view.replace("https://", "https://user:secret@")],
       ["link", "--url", view.replace("https://", "https://user:secret@")],

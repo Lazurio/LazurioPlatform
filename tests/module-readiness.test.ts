@@ -667,7 +667,10 @@ posixTest(
     const declared = JSON.parse(files["lazurio.module.json"] as string);
     const v3 = await assess({
       ...files,
-      "lazurio.module.json": JSON.stringify({ ...declared, application: "trial" }),
+      "lazurio.module.json": JSON.stringify({
+        ...declared,
+        application: "trial",
+      }),
     });
     expect(v3.generation).toBe("V3");
     expect(v3.verdict).toBe("ready-for-live");
