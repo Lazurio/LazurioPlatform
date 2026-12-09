@@ -1224,6 +1224,35 @@ export function createConnectSessions(host: () => ConnectHost) {
     return { kind: "authorize", session: session.id, url: link.url };
   }
 
+  /** How a session goes now: a Composio sign-in still waiting is checked
+   * against its toolkit's active accounts. */
+  async function progress(id: string): Promise<ConnectProgress | null> {
+    const session = sessions.get(id);
+    if (session === undefined) return null;
+    if (session.outcome.kind === "pending" && now() >= session.expires)
+      session.outcome = { kind: "ended", reason: "expired" };
+    if (session.outcome.kind !== "pending" || session.composio === undefined)
+      return session.outcome;
+    const composio = await host().composio();
+    if (composio === null) return session.outcome;
+    const { toolkit, account, before } = session.composio;
+    const active = await activeComposioAccounts(
+      composio.env,
+      composio.command,
+      toolkit,
+    );
+    if (
+      active !== null &&
+      (account === null
+        ? active.length > before
+        : active.some((item) => item.id === account))
+    ) {
+      session.outcome = { kind: "connected", app: session.app };
+      journal({ event: "link", app: session.app, outcome: "connected" });
+    }
+    return session.outcome;
+  }
+
   return Object.freeze({
     /** Starts connecting `appId` the way `path` says (the page's card). */
     async start(
@@ -1313,46 +1342,29 @@ export function createConnectSessions(host: () => ConnectHost) {
 
     /** How a session goes. */
     async poll(id: string): Promise<ConnectProgress | null> {
-      const session = sessions.get(id);
-      if (session === undefined) return null;
-      if (session.outcome.kind === "pending" && now() >= session.expires)
-        session.outcome = { kind: "ended", reason: "expired" };
-      if (session.outcome.kind !== "pending" || session.composio === undefined)
-        return session.outcome;
-      const composio = await host().composio();
-      if (composio === null) return session.outcome;
-      const { toolkit, account, before } = session.composio;
-      const active = await activeComposioAccounts(
-        composio.env,
-        composio.command,
-        toolkit,
-      );
-      if (
-        active !== null &&
-        (account === null
-          ? active.length > before
-          : active.some((item) => item.id === account))
-      ) {
-        session.outcome = { kind: "connected", app: session.app };
-        journal({ event: "link", app: session.app, outcome: "connected" });
-      }
-      return session.outcome;
+      return progress(id);
     },
 
-    /** Ends a session; an OAuth flow is cancelled in Executor too. */
-    async cancel(id: string): Promise<boolean> {
+    /** Ends a session that still waits; an OAuth flow is cancelled in
+     * Executor too. `cancelled` only where this call ended it; a session
+     * that had already ended answers how (#1424: a sign-in that connected
+     * just before is never told it did not finish), and an unknown one
+     * null. A Composio sign-in is checked first, as a poll does, so an
+     * account that turned active by now counts as connected. */
+    async cancel(id: string): Promise<ConnectProgress | "cancelled" | null> {
       const session = sessions.get(id);
-      if (session === undefined) return false;
-      if (session.outcome.kind === "pending") {
-        session.outcome = { kind: "ended", reason: "cancelled" };
-        ended(session);
-        const executor = host().executor;
-        if (session.oauth !== undefined && executor !== null)
-          await executorCall(executor, "POST", "/oauth/cancel", {
-            state: session.oauth.state,
-          }).catch(() => undefined);
-      }
-      return true;
+      if (session === undefined) return null;
+      if (session.outcome.kind === "pending" && session.composio !== undefined)
+        await progress(id);
+      if (session.outcome.kind !== "pending") return session.outcome;
+      session.outcome = { kind: "ended", reason: "cancelled" };
+      ended(session);
+      const executor = host().executor;
+      if (session.oauth !== undefined && executor !== null)
+        await executorCall(executor, "POST", "/oauth/cancel", {
+          state: session.oauth.state,
+        }).catch(() => undefined);
+      return "cancelled";
     },
 
     /** An authorization server's return to the Launchpad's own address

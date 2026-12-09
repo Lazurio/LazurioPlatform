@@ -463,11 +463,20 @@ export function createIntegrationsRoutes(
           return response({ error: "invalid-session" }, 400);
         extend(60);
         if (url.pathname === "/api/integrations/cancel") {
-          const known = await sessions.cancel(value.session);
-          if (known) reader.forget();
-          return known
-            ? response({ kind: "cancelled" })
-            : response({ kind: "blocked", reason: "session-unknown" }, 404);
+          const outcome = await sessions.cancel(value.session);
+          if (outcome === null)
+            return response(
+              { kind: "blocked", reason: "session-unknown" },
+              404,
+            );
+          reader.forget();
+          // Ended before this cancel (connected, failed or expired): how,
+          // as a poll answers it, never "cancelled" (#1424).
+          if (outcome !== "cancelled" && outcome.kind === "connected")
+            forgetNames(outcome.app);
+          return response(
+            outcome === "cancelled" ? { kind: "cancelled" } : outcome,
+          );
         }
         const progress = await sessions.poll(value.session);
         if (progress === null)

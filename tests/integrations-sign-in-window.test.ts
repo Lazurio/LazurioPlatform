@@ -12,17 +12,28 @@ import { messages } from "../src/launchpad/messages";
 // account is active), then cancels the sign-in and says the window closed.
 
 /** A fake sign-in: a window, a clock that each round of waiting moves on by
- * two seconds, the server's answers in order (the last one repeats) and
- * what the page asked of it. */
+ * two seconds, the server's answers to the polls and to the cancels in
+ * order (the last one repeats; an Error is a request that failed) and what
+ * the page asked of it. */
 function fake(
   answers: readonly unknown[],
   closeAfterRound: number | null,
-  options: Readonly<{ windowless?: boolean }> = {},
+  options: Readonly<{
+    windowless?: boolean;
+    cancels?: readonly unknown[];
+  }> = {},
 ) {
   let clock = 0;
   let round = 0;
+  let polls = 0;
+  let cancels = 0;
   const asked: string[] = [];
   let following = true;
+  const next = (list: readonly unknown[], index: number) => {
+    const answer = list[Math.min(index, list.length - 1)];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
   return {
     asked,
     stop: () => {
@@ -42,13 +53,11 @@ function fake(
         now: () => clock,
         poll: async () => {
           asked.push("poll");
-          const answer =
-            answers[Math.min(asked.length - 1, answers.length - 1)];
-          if (answer instanceof Error) throw answer;
-          return answer;
+          return next(answers, polls++);
         },
         cancel: async () => {
           asked.push("cancel");
+          return next(options.cancels ?? [{ kind: "cancelled" }], cancels++);
         },
       }),
   };
@@ -105,6 +114,65 @@ test("a poll that fails is asked again, and a sign-in the page stopped following
   stopped.stop();
   expect(await running).toBeNull();
   expect(stopped.asked).not.toContain("cancel");
+});
+
+// Pablo's review of #1562: only a cancel the server confirms ends the
+// sign-in as abandoned. One that connected just before the cancel is
+// connected; a cancel that failed, or answered nothing known, keeps the
+// sign-in followed and is tried again, so no second attempt starts while
+// the first may still be waiting.
+test("a sign-in that connected just before the cancel is connected, never told it did not finish", async () => {
+  const sign = fake([pending], 1, {
+    cancels: [{ kind: "connected", app: "slack" }],
+  });
+  expect(await sign.run()).toEqual({
+    kind: "answered",
+    value: { kind: "connected", app: "slack" },
+  });
+  expect(sign.asked.filter((step) => step === "cancel")).toHaveLength(1);
+  const ended = fake([pending], 1, {
+    cancels: [{ kind: "ended", reason: "expired" }],
+  });
+  expect(await ended.run()).toEqual({
+    kind: "answered",
+    value: { kind: "ended", reason: "expired" },
+  });
+});
+
+test("a cancel that failed or answered nothing known keeps following and tries again", async () => {
+  const sign = fake([pending], 1, {
+    cancels: [new Error("offline"), { kind: "blocked" }, { kind: "cancelled" }],
+  });
+  expect(await sign.run()).toEqual({ kind: "abandoned" });
+  // Each failed cancel is followed by another round of polling.
+  const cancelAt = sign.asked.flatMap((step, index) =>
+    step === "cancel" ? [index] : [],
+  );
+  expect(cancelAt).toHaveLength(3);
+  for (const index of cancelAt.slice(0, 2))
+    expect(sign.asked[index + 1]).toBe("poll");
+  // Meanwhile the server says it connected: that ends it, no more cancels.
+  const late = fake(
+    [
+      pending,
+      pending,
+      pending,
+      pending,
+      pending,
+      pending,
+      pending,
+      { kind: "connected" },
+    ],
+    1,
+    {
+      cancels: [new Error("offline")],
+    },
+  );
+  expect(await late.run()).toEqual({
+    kind: "answered",
+    value: { kind: "connected" },
+  });
+  expect(late.asked.filter((step) => step === "cancel")).toHaveLength(1);
 });
 
 test("the page says the window closed, in both languages, with Zkusit znovu", () => {

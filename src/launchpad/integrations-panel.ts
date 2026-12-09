@@ -500,9 +500,11 @@ export function createIntegrationsPanel(
           })
         ).value,
       cancel: async () => {
-        await options.post("/api/integrations/cancel", {
+        const answer = await options.post("/api/integrations/cancel", {
           session: session.id,
         });
+        if (!answer.ok) throw new Error("cancel refused");
+        return answer.value;
       },
     });
     if (outcome === null) return;

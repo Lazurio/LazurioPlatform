@@ -657,10 +657,14 @@ export const signInClosedSettleMs = 10_000;
  * (`following`). A window of the person's own that is closed (`closed`;
  * always false where the sign-in has none, as in the Environment browser)
  * gives it `signInClosedSettleMs` more to finish; after that, while the
- * server still says it waits, the sign-in is cancelled (`cancel`) and
- * `abandoned`, instead of "Čekám na přihlášení…" until the session expires
- * ten minutes later. A poll that fails is asked again. Null where the page
- * stopped following it. */
+ * server still says it waits, the sign-in is cancelled (`cancel`, the
+ * route's answer) and `abandoned` only once the server confirms it
+ * cancelled it, instead of "Čekám na přihlášení…" until the session expires
+ * ten minutes later. A sign-in that ended before the cancel (connected just
+ * then, say) is answered as it ended; a cancel that failed or answered
+ * nothing known leaves the sign-in followed and tries again the next round
+ * (Pablo's review of #1562). A poll that fails is asked again. Null where
+ * the page stopped following it. */
 export async function followSignIn(
   options: Readonly<{
     wait: () => Promise<void>;
@@ -668,7 +672,9 @@ export async function followSignIn(
     closed: () => boolean;
     now: () => number;
     poll: () => Promise<unknown>;
-    cancel: () => Promise<void>;
+    /** The cancel route's answer; throws where it could not be asked or
+     * did not answer OK. */
+    cancel: () => Promise<unknown>;
   }>,
 ): Promise<
   | Readonly<{ kind: "answered"; value: Record<string, unknown> }>
@@ -690,8 +696,17 @@ export async function followSignIn(
     const answer = (value ?? {}) as Record<string, unknown>;
     if (answer.kind !== "pending") return { kind: "answered", value: answer };
     if (closedAt !== null && options.now() - closedAt >= signInClosedSettleMs) {
-      await options.cancel().catch(() => undefined);
-      return { kind: "abandoned" };
+      let cancelled: unknown;
+      try {
+        cancelled = await options.cancel();
+      } catch {
+        continue;
+      }
+      if (!options.following()) return null;
+      const outcome = (cancelled ?? {}) as Record<string, unknown>;
+      if (outcome.kind === "cancelled") return { kind: "abandoned" };
+      if (outcome.kind === "connected" || outcome.kind === "ended")
+        return { kind: "answered", value: outcome };
     }
   }
 }
