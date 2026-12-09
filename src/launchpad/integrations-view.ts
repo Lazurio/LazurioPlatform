@@ -527,7 +527,7 @@ function knownCardView(
 
 export type AccountView = Readonly<{
   /** Its name (Executor's name, Composio's alias or the provider's
-   * identity its list gives), else "účet". */
+   * identity its list gives), else "Účet bez názvu" (#1425). */
   name: string;
   /** Why it is not active, or that it is on another way; "Odpojuji…" while
    * it is being disconnected, why that failed, or that it still shows after
@@ -581,7 +581,9 @@ function accountState(
   copy: Copy,
   composioDisconnect: boolean,
 ): AccountView {
-  const name = account.label ?? copy.integrationsAccountUnnamed;
+  // Without a name the row says so, and a sentence names it the same way
+  // (#1425): "účet" alone did not tell the person which account it is.
+  const name = account.label ?? copy.integrationsAccountUnnamedTitle;
   const named = account.selector !== null;
   // A Composio account has its menu, with "Odpojit" in it; an account in
   // Executor keeps "Odpojit" in the row.
@@ -590,7 +592,7 @@ function accountState(
       ? null
       : {
           label: fill(copy.integrationsAccountMore, {
-            account: name,
+            account: account.label ?? copy.integrationsAccountUnnamed,
             app: app.name,
           }),
           manage: account.manage,
@@ -610,6 +612,9 @@ function accountState(
       busy: false,
       failed: false,
     };
+  // A working Composio account without a name: Lazurio cannot rename it
+  // (Composio's CLI has no rename, decision F42 addendum of 2026-10-11 point
+  // 3), so the row says where it is named (#1425).
   const line =
     account.state === "expired"
       ? copy.integrationsAccountExpired
@@ -617,7 +622,9 @@ function accountState(
         ? copy.integrationsAccountPending
         : account.state === "failed"
           ? copy.integrationsAccountFailed
-          : null;
+          : account.label === null && menu !== null
+            ? copy.integrationsAccountUnnamedHint
+            : null;
   const retry =
     account.state === "expired"
       ? copy.integrationsSignInAgain

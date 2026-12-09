@@ -2142,6 +2142,8 @@ const en = {
   integrationsComposioNote:
     "Composio, a third-party service, makes this connection.",
   integrationsAccountName: "Account name (optional)",
+  integrationsAccountNameTip:
+    "The name tells your accounts apart later, so use the account's e-mail, for example.",
   integrationsAccountNameRequired: "Account name",
   integrationsAccountNameHint:
     "Another account of this app needs a name of its own.",
@@ -2186,7 +2188,9 @@ const en = {
     "Microsoft wants multi-factor authentication for {app}, which the sign-in did not complete. Sign in again.",
   integrationsSignInInEnvironment: "Sign in in the Environment browser",
   integrationsNameTaken: "This name is used by another account of the app.",
-  integrationsAccountUnnamed: "account",
+  integrationsAccountUnnamed: "an unnamed account",
+  integrationsAccountUnnamedTitle: "Unnamed account",
+  integrationsAccountUnnamedHint: "Name it in Composio: ⋯ → Manage in Composio",
   integrationsAccountExpired: "The sign-in expired",
   integrationsAccountPending:
     "Finish the connection in the browser, or disconnect the account",
@@ -4481,6 +4485,8 @@ const cs: Record<MessageKey, string> = {
   integrationsComposioNote:
     "Připojení zprostředkuje služba Composio, server třetí strany.",
   integrationsAccountName: "Název účtu (nepovinné)",
+  integrationsAccountNameTip:
+    "Podle názvu účty později rozlišíte, napište třeba e-mail účtu.",
   integrationsAccountNameRequired: "Název účtu",
   integrationsAccountNameHint:
     "Další účet téže aplikace potřebuje vlastní název.",
@@ -4525,7 +4531,10 @@ const cs: Record<MessageKey, string> = {
     "Microsoft chce u aplikace {app} vícefázové ověření, které přihlášení nedokončilo. Přihlaste se znovu.",
   integrationsSignInInEnvironment: "Přihlásit v prohlížeči Prostředí",
   integrationsNameTaken: "Tento název už má jiný účet aplikace.",
-  integrationsAccountUnnamed: "účet",
+  integrationsAccountUnnamed: "účet bez názvu",
+  integrationsAccountUnnamedTitle: "Účet bez názvu",
+  integrationsAccountUnnamedHint:
+    "Pojmenujete ho v Composiu: ⋯ → Spravovat v Composiu",
   integrationsAccountExpired: "Přihlášení vypršelo",
   integrationsAccountPending:
     "Dokončete připojení v prohlížeči, nebo účet odpojte",

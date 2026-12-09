@@ -673,8 +673,12 @@ Decision F42, addenda of 2026-10-11 (#312) and (3) of 2026-10-13. An account's
 **label** is its name: Composio's alias, else the provider's identity Lazurio's build
 of the CLI prints (`display_name`: a mail address, a login), or the name Executor
 gives a direct account (the name given when connecting, or the account the provider
-names). Without one the page says "účet" ("account"); a word id is a selector, never
-shown as a name.
+names). Without one the row says "Účet bez názvu" ("Unnamed account") and a
+sentence "účet bez názvu"; a working Composio account without one adds "Pojmenujete
+ho v Composiu: ⋯ → Spravovat v Composiu", since Lazurio cannot rename an account
+(point 3 of the addendum of 2026-10-11), and the connect form of a Composio app
+asks for a name that tells the accounts apart, such as the account's e-mail (#1425).
+A word id is a selector, never shown as a name.
 
 - Lazurio's build prints every account's alias and its id: where every entry of
   `connections list` carries an id, the list names every account and no lookup
