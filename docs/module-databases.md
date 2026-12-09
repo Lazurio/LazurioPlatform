@@ -17,7 +17,7 @@ The contract in six sentences:
 - **The connection.** The Application gets its connection as runtime secrets at every start. In an Environment the Platform hands the Module's app the same names from the Environment's grant. App code is the same in both places.
 - **Who writes.** Every write goes through the Module's server. In production only the Application writes, and people and agents reach the data only through it. An agent publishes only on a person's word.
 - **Migrations.** Migrations of the production database run only with the deployment of an approved release. Those of the synthetic database run on a person's instruction.
-- **History.** Every save and every publication is a commit whose author and trailers name the person (or the calling Application, or the release) and the channel, by the Module Standard's rule. This is what the App states. The database itself guarantees only that the production database's commits come from the Application's SQL user, the one caller that may write there.
+- **History.** Every save and every publication is a commit whose author and trailers name the person (or the calling Application, or the release) and the channel, by the Module Standard's rule. This is what the App states. The database itself guarantees only who could write: the production database admits the Application's SQL user and, during the deployment of an approved release, that deployment's migration user (§4), and no Environment.
 
 ## What is built, decided and proposed
 
@@ -47,7 +47,7 @@ This contract covers Organization Modules whose production Application runs on t
 
 | Database | Name | Who reaches it | What it holds |
 | --- | --- | --- | --- |
-| Production | the Module's `id`, with `-` as `_` | only the Application on the apps host, at the level `write` | the real data |
+| Production | the Module's `id`, with `-` as `_` | only the Application on the apps host, at the level `write`, and the deployment of an approved release for its migration (§4) | the real data |
 | Synthetic | `<id>_synthetic` | the Environments the Admin grants, for STAGING and DEV | only the Module's synthetic data |
 
 Database names follow the service's rule `^[a-z][a-z0-9_]{0,31}$`, at most 16 per service (Machines `workloads/workspace-vm/database.ts`, §1.9). A Module whose name does not fit gets its names in the server's declaration, and the App never assumes them: it reads `_DATABASE`.
@@ -119,7 +119,7 @@ It does this at the services Environment's apply, idempotently, and never drops 
 No level grants `CREATE DATABASE`, `DROP DATABASE`, `GRANT` or the `mysql` schema. An application grant names exactly one database at `read` or `write`, never `migrate`.
 
 **Who gets what (proposed under decided rules):**
-- the production database: only the Application, at `write`;
+- the production database: only the Application, at `write`, and the deployment of an approved release with a migration user for the length of its migration (§4, not built);
 - the synthetic database: the Environments the Admin names, at `read` or `write`, and one of them, the Admin's, at `migrate` for the synthetic database's migrations and filling.
 
 **Access does not follow the GitHub grant by itself (question 4, decided).** The Admin changes both, and the Organization overview points out a difference. Code access and data access may differ on purpose ([0196][0196]).
@@ -179,7 +179,7 @@ An App keeps one connection pool per branch and names the branch in the pool's d
   | The deployment of an approved release (a migration, the import of a v3 → v4 move) | none, the deployment's own migration user | the host's identity as author, `Lazurio-Release: <version or commit>` |
 
   So `main`'s history keeps, for every saved change, who saved it and by which channel, and for every publication who published it, even when one publication merges saves from several channels.
-- **In production the identity is required.** `appAccess` never answers `local` there: a loopback request and the gateway's local entry are `unknown`, and `unknown` has no role. The data port also refuses a production write that has none of the three identities above (`identity_unavailable`), so nothing is written that cannot be traced. Where the change came from is the production database itself, because only the Application's SQL user may write there (§3).
+- **In production the identity is required.** `appAccess` never answers `local` there: a loopback request and the gateway's local entry are `unknown`, and `unknown` has no role. The data port also refuses a production write that has none of the three identities above (`identity_unavailable`), so nothing is written that cannot be traced. Where the change came from follows from who may write there: the Application's SQL user, and the deployment's migration user while an approved release runs (§3, §4), never an Environment.
 - **In the synthetic database** the Standard's rule "without a subject" applies: a `local` request (an agent or a script in the Environment) takes the Environment's identity as author and leaves out `Lazurio-Subject`. Synthetic data hold nothing real.
 - **A statement, not a proof.** Author and trailers are what an honest Module's server records. A user who may commit could write others (0196, point 5). Every write is also one line of `data-write` or `agent-tool` (module-kit `recordWrite`, the tool registry) in the host's journal.
 - **Erasure of personal data rewrites the history** (question 2):
