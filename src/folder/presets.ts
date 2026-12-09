@@ -331,6 +331,22 @@ export function githubIdentity(
   );
 }
 
+/** Whether agents in this Environment write to GitHub: pull requests,
+ * pushes and issues. Not in a public Environment, which has no GitHub
+ * identity, and not in a Sensitive Environment (Machines plan LZD-0059),
+ * which hands its outputs to the person while Work Environments make the
+ * code changes. The network is the boundary there; this keeps the generated
+ * texts consistent with it. Reading from GitHub is a separate matter. */
+export function writesToGithub(
+  preset: PresetName,
+  machine: Readonly<{ entry?: MachineBinding["entry"] }> | null | undefined,
+): boolean {
+  return (
+    preset !== "hosted-organization-sensitive" &&
+    githubIdentity(preset, machine) !== "none"
+  );
+}
+
 export function parsePresetReference(input: unknown): PresetReference {
   const value = stateFields(input, ["name", "version", "selection"]);
   const name = parsePresetName(value.name);
