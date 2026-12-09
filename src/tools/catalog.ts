@@ -532,10 +532,27 @@ export const executorToolName = "executor";
 /** Whether Lazurio offers a tool in an Environment of this preset, on Linux
  * or elsewhere (`ToolActivation.offered`). A Remote Environment is always
  * Linux; `local` is the person's own computer. */
+/** The only catalog tools a Sensitive Environment offers: GitHub for code
+ * (never data, appendix ch. 3) and the Environment's own vault. Executor,
+ * Composio, wacli, gogcli and neon reach Integrations or external services
+ * and are never offered there. */
+export const sensitiveTools: readonly string[] = Object.freeze([
+  "gh",
+  "bitwarden",
+]);
+
 export function toolOffered(
-  entry: Pick<ActivatableTool, "activation">,
+  entry: Pick<ActivatableTool, "activation"> & { name?: string },
   environment: Readonly<{ preset: PresetName; linux: boolean }>,
 ): boolean {
+  // A Sensitive Environment (Machines plan LZD-0059) has no Integrations and
+  // no external service: of the catalog only the tools it allows are
+  // offered or described there, whatever was selected.
+  if (
+    environment.preset === "hosted-organization-sensitive" &&
+    !sensitiveTools.includes(entry.name ?? "")
+  )
+    return false;
   const offered = entry.activation.offered;
   if (offered === "hosted-linux")
     return environment.preset !== "local" && environment.linux;

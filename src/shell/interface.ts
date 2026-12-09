@@ -72,7 +72,10 @@ export const shellElementInterface = Object.freeze({
     // draws the page's frame (0248's addendum): `version` names a Module's
     // app ("staging" or "dev"), or "production" for an Application on an
     // application host, which is never framed; absent on any other page.
-    // Whoever delivers the element names it.
+    // Whoever delivers the element names it. A Module app's page delivered
+    // without a version carries `delivered` instead (0249's addendum of
+    // 2026-12-06): a deliverer's mark for the narrowed account read
+    // (account.ts), never a host's attribute, so not listed here.
     "lazurio-buddy": Object.freeze(["lang", "version"]),
     // Nová karta (decision F47 point 2): the strip the tab is for, the app's
     // tools as JSON (`[{id, label, key?, icon?}]`), whether the address bar
