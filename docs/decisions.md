@@ -23193,6 +23193,63 @@ message from the host to the frame.
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
 
+### F60 addendum of 2026-12-09: Buddy's bubble only where he is available
+
+**Decided by Matěj on 2026-12-09** (Control Plane r120, 08:23Z, passed on by the coordinating
+thread BUDDY GEN4): „potřebuji, aby se ten Buddy Chat, ta ikonka dole, ukazoval ve chvíli, kdy je
+dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the card of root decision
+0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
+after the meeting.
+
+1. **Available.** Buddy is available from a page when his picture,
+   `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
+   Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
+   this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
+   check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
+   failure, or `buddyReachMs` without either); only what follows from it changes.
+2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+   does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
+   element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
+   still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
+   reaches it. A window that shows when a check fails closes with it.
+3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+   opens the window; a no now takes the bubble away instead of opening the card. When the person
+   comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
+   page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
+   polling in between.
+4. **Before the meeting** the bubble shows as point 1 of the addendum of 2026-10-26 has it,
+   whether or not his picture loads: his T3 Code need not run yet then, and the "1" leads to
+   Začínáme on his own Osobní Prostředí, not to him.
+5. **Unchanged:** the documents' `buddy.origin`, the protocol `lazurio.buddy.*` v1 and its
+   vectors, the frame's attributes, Nová karta's `frame-ancestors`, the gateway, and the guide's
+   figure, which presents explanations with or without the bubble.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep #1382's card ("Buddy se tu nenačetl") behind the launcher | Matěj, 2026-12-09: no icon and no card where he is not available |
+| A grey or struck launcher while not available | The same words: „ať se vůbec neukazuje“ |
+| A health endpoint of his T3 Code, or a fetch of his page | A new path without a session or a cross-origin read; the picture is already served same-site behind the gateway and tells the same three things |
+| Polling while not available | Coming back to the page and every open already ask; a timer would load his picture every few seconds on every page of every Environment |
+
+**Verified by:**
+- `tests/shell-buddy.test.ts`: nothing shown before the picture tells and after it failed, no
+  click opens anything then, a late load brings the launcher; a window open when it is lost
+  closes and the bubble goes; a probe's no on an open takes the bubble away; coming back asks
+  only while he is not available, once, and opens nothing; the meeting's bubble shows either way;
+  no corner is kept without the launcher.
+- `tests/shell-buddy-reach-browser.test.ts` in headless Chromium, with the real bubble and
+  element: Buddy's origin failing leaves no launcher, card or frame on the page; answering and
+  the person coming back brings the launcher at 390 and 1280 px, whose click opens his frame;
+  lost again, the next click's probe takes the bubble away.
+
+**Honest limits.** Where the check is wrong, the bubble is wrong with it: a picture cached by
+the browser may load once after his T3 Code stopped, until the next open's probe, which goes past
+the cache. A page that cannot reach his origin no longer says why; the way back is the same as
+before (sign in at his Osobní Prostředí, turn the tailnet on), but Lazurio no longer tells the
+person on that page.
+
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
 *Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.

@@ -26,9 +26,13 @@ import { icon } from "./icons";
 // shadow root, made only when the page's document first names Buddy's origin
 // (buddy-bubble.ts decides what, this draws it). The launcher is a button
 // (`aria-expanded`, `aria-controls` the window) with Buddy's picture, which
-// his origin serves; where it does not load (no session at the Osobní
-// Prostředí in this browser, a network that does not reach it) the launcher
-// shows the neutral guide's mark. The window is one `<dialog>` that holds the
+// his origin serves. The bubble stays hidden until that picture loaded,
+// and goes again where a check says it no longer does (no session at the
+// Osobní Prostředí in this browser, a network that does not reach it, his
+// T3 Code not answering; F60's addendum of 2026-12-09); a hidden picture
+// still loads, and its load is what tells. Only before the meeting, where
+// the bubble shows without him, does the launcher fall back to the neutral
+// guide's mark. The window is one `<dialog>` that holds the
 // frame from its first open for as long as the origin stays: shown beside
 // the page as the panel (`show`), as a modal over it in full screen
 // (`showModal`, so the page behind is inert and Escape asks to return), and
@@ -63,13 +67,13 @@ const buddyWindowName = "Buddy";
  * is, for a page whose controls reach it. */
 export const buddyClearanceProperty = "--lazurio-buddy-clearance";
 
-/** Whether the launcher is on the page: drawn, and its element not hidden
- * by the host (the standard `hidden`, interface v1), which the element's
- * styles honour with `display: none`. */
+/** Whether the launcher is on the page: drawn, shown because Buddy is
+ * available, and its element not hidden by the host (the standard `hidden`,
+ * interface v1), which the element's styles honour with `display: none`. */
 export const launcherOnPage = (
   model: BuddyBubbleModel | null,
   host: Readonly<{ hidden: boolean | string }>,
-): boolean => model !== null && !host.hidden;
+): boolean => (model?.shown ?? false) && !host.hidden;
 
 /** Keeps `--lazurio-buddy-clearance` on the document while the launcher is
  * on the page in its corner, as the rail keeps `--lazurio-rail-width`:
@@ -704,7 +708,8 @@ export function createBuddyBubbleView(
         return;
       }
       parts ??= build();
-      const { dialog, launcher, figure, picture, badge, meet } = parts;
+      const { bubble, dialog, launcher, figure, picture, badge, meet } = parts;
+      bubble.hidden = !model.shown;
       if (avatar !== model.launcher.avatar) {
         avatar = model.launcher.avatar;
         delete launcher.dataset.fallback;
@@ -748,14 +753,6 @@ export function createBuddyBubbleView(
         meet.line.textContent = model.meeting.line;
         meet.action.textContent = model.meeting.action;
         meet.action.href = model.meeting.href;
-        // His own page opens beside this one, which stays (#1382).
-        if (model.meeting.newTab) {
-          meet.action.target = "_blank";
-          meet.action.rel = "noopener";
-        } else {
-          meet.action.removeAttribute("target");
-          meet.action.removeAttribute("rel");
-        }
         meet.action.hidden = model.meeting.href === "";
         meet.close.setAttribute("aria-label", model.meeting.close);
         meet.close.title = model.meeting.close;
