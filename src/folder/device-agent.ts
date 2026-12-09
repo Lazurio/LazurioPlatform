@@ -343,8 +343,8 @@ const setup: readonly Text[] = [
   ),
   blank,
   t(
-    "Na stránce je „Prompt pro vašeho agenta“. Proveď jeho kroky 1 až 4: klíč, registrace veřejného klíče na stránce, záznam SSH a řádek `known_hosts`, a test `ssh <alias> true`. Krok 5, tedy přidání vzdálené složky jako projektu, vynech. Místo něj vznikne místní projekt v kroku 4 tohoto postupu.",
-    "The page has a “Prompt for your agent”. Carry out its steps 1 to 4: the key, registering the public key on the page, the SSH entry and the `known_hosts` line, and the test `ssh <alias> true`. Skip step 5, adding the remote folder as a project. A local project replaces it in step 4 of this procedure.",
+    "Na stránce je „Prompt pro vašeho agenta“. Proveď jeho kroky 1 až 4: klíč, registrace veřejného klíče na stránce, záznam SSH a řádek `known_hosts`, a test `ssh <alias> true`. Jeho další kroky vynech, ať zakládají místní projekt, nebo přidávají vzdálenou složku jako projekt. Místní projekt vznikne v kroku 4 tohoto postupu.",
+    "The page has a “Prompt for your agent”. Carry out its steps 1 to 4: the key, registering the public key on the page, the SSH entry and the `known_hosts` line, and the test `ssh <alias> true`. Skip its further steps, whether they set up a local project or add the remote folder as a project. The local project is set up in step 4 of this procedure.",
   ),
   blank,
   t(

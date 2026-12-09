@@ -35,7 +35,28 @@ test("the laptop handoff carries the Environment recipe without inventing connec
         messages(locale),
       );
       expect(prompt).toContain(url);
-      expect(prompt).toContain(`](${desktopLink})`);
+      // A local project is the default; the remote one only on request
+      // (Control Plane r122, 9 December 2026).
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "místní projekt v ChatGPT Desktopu"
+          : "a local ChatGPT Desktop project",
+      );
+      expect(prompt).toContain(`~/Lazurio-${alias}`);
+      expect(prompt).toContain(`%USERPROFILE%\\Lazurio-${alias}`);
+      expect(prompt).toContain(
+        `ssh -n ${alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias ${alias} --file'`,
+      );
+      expect(prompt).toContain(`scp ${alias}:<`);
+      expect(prompt).toContain("lazurio device version");
+      const remote = prompt.indexOf(`](${desktopLink})`);
+      const onRequest = prompt.indexOf(
+        locale === "cs"
+          ? "Jen když výslovně požádám o vzdálený projekt"
+          : "Only if I explicitly ask for a remote project",
+      );
+      expect(onRequest).toBeGreaterThan(prompt.indexOf("8. "));
+      expect(remote).toBeGreaterThan(onRequest);
       expect(prompt).toContain("Settings → Connections → SSH");
       expect(prompt).toContain(
         locale === "cs" ? "Kliknutí nech na mně" : "Let me click it",
