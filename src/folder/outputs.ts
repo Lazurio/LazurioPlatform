@@ -19,16 +19,16 @@ export const manualEntries = Object.freeze([
     path: "manual/this-machine.md",
     title: { cs: "Tenhle Environment", en: "This Environment" },
     summary: {
-      cs: "druh, Owner, preset, zóny, co kam smí, jak s tebou uživatel pracuje, nástroje, peers v tailnetu a SSH",
-      en: "kind, Owner, preset, zones, what may reach what, how the user works with you, tools, tailnet peers and SSH",
+      cs: "druh, Owner, preset, zóny, co kam smí, jak s tebou uživatel pracuje, zapnuté nástroje a SSH na další Environmenty a zařízení",
+      en: "kind, Owner, preset, zones, what may reach what, how the user works with you, enabled tools and SSH to other Environments and devices",
     },
   },
   {
     path: "manual/working-here.md",
     title: { cs: "Jak se tu pracuje", en: "Working here" },
     summary: {
-      cs: "pull requesty a Publikace, Git a GitHub, bezpečné návyky, review, handoff, otevřené otázky, chybějící práva, vlastní pokyny, Integrace a tajné údaje",
-      en: "pull requests and Publication, Git and GitHub, safe habits, review, handoff, open questions, missing rights, own instructions, Integrations and secrets",
+      cs: "pull requesty a Publikace, worktrees, Git a GitHub, forky, bezpečné návyky, nálezy z review, handoff, otevřené otázky, chybějící práva, kam patří poznatky, jak se v Lazuriu staví, Integrace a tajné údaje",
+      en: "pull requests and Publication, worktrees, Git and GitHub, forks, safe habits, review findings, handoff, open questions, missing rights, where knowledge goes, how Lazurio is built, Integrations and secrets",
     },
   },
   {
@@ -43,16 +43,16 @@ export const manualEntries = Object.freeze([
     path: "manual/mechanisms.md",
     title: { cs: "Jak Lazurio funguje", en: "How Lazurio works" },
     summary: {
-      cs: "Prostředí, Organizace a role, moduly a přístupy, Integrace, Publikace, zdroj AI, zařízení a síť, aktualizace; co udělá uživatel a co Admin",
-      en: "Environments, Organizations and roles, modules and access, Integrations, Publication, the AI source, devices and the network, updates; what the user does and what the Admin does",
+      cs: "Prostředí, Organizace a role, moduly a přístupy, Integrace, Publikace, zdroj AI, telefon a počítač, zařízení a síť, aktualizace, změny serverů; co uživatel udělá sám, co dělá Admin a jak ho požádat",
+      en: "Environments, Organizations and roles, modules and access, Integrations, Publication, the AI source, phone and computer, devices and the network, updates, server changes; what the user does alone, what the Admin does and how to ask them",
     },
   },
   {
     path: "manual/admin.md",
     title: { cs: "Admin Organizace", en: "The Organization Admin" },
     summary: {
-      cs: "jak poznat Admina, správní stanoviště, žádosti kolegů, zdroj AI, zařízení, přístupy a co Admin nedělá",
-      en: "how to tell the Admin, the administrative station, colleagues' requests, the AI source, devices, access and what the Admin does not do",
+      cs: "jak poznat Admina, správní stanoviště a servisní vstup, žádosti kolegů, zdroj AI, zařízení, nový kolega, přístupy a co Admin nedělá",
+      en: "how to tell the Admin, the administrative station and service entry, colleagues' requests, the AI source, devices, a new colleague, access and what the Admin does not do",
     },
   },
   {
@@ -70,8 +70,8 @@ export const manualEntries = Object.freeze([
       en: "Installation, updates and troubleshooting",
     },
     summary: {
-      cs: "instalace a aktualizace i s checkouty, identita Environmentu, odmítnutí a hlášení problémů",
-      en: "installation and updates with the checkouts, the Environment's identity, refusals and reporting",
+      cs: "jak je tu Lazurio nainstalované a jak se průběžně aktualizuje i s checkouty, identita Environmentu, odmítnutí a hlášení problémů",
+      en: "how Lazurio is installed here and kept current with the checkouts, the Environment's identity, refusals and reporting",
     },
   },
 ] as const);
@@ -122,11 +122,10 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
 // agent/prompt_builder.py and agent/skill_utils.py). No harness discovers
 // this directory (Codex reads `.agents/skills/`), and it stays inside the
 // owned `.agents/`, so the Folder's top level is unchanged. Nobody but
-// Lazurio owned these files: they are no output of the digest manifest.
-// Buddy GEN3 is gone (plan LZD-0033 R9), so Lazurio writes them no more:
-// every change of the Folder removes them (`buddy-layer.ts`), and the removal
-// of Buddy GEN3 removes them too (`src/buddy/gen3-remove.ts`). The list stays
-// for both removals.
+// Lazurio owns these files: they are no output of the digest manifest, and
+// every change of the Folder writes them over whatever is there
+// (`buddy-layer.ts`). A name never leaves this list without a removal step:
+// a dropped file would stay and Hermes would keep loading it.
 export const buddyDirectory = ".agents/buddy" as const;
 export const buddySkillNames = Object.freeze([
   "lazurio-t3-orchestration",

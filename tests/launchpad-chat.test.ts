@@ -153,8 +153,8 @@ const pairingCall = (
   env: { HOME: home, PATH: bin },
 });
 
-// Buddy GEN3's own T3 Code as Machines installed it (F61's addendum of
-// 2026-10-22), left behind: the unit `lazurio-t3-buddy.service` naming its
+// Buddy's own T3 Code on the Osobní Prostředí as Machines install it (F61's
+// addendum of 2026-10-22): the unit `lazurio-t3-buddy.service` naming its
 // pinned runtime in `~/.t3-buddy/runtime/versions/<version>/t3`, which records
 // the arguments of the pairing call beside itself and answers as T3 does, or
 // as told by `mode`.
@@ -183,6 +183,27 @@ ${outputs[mode]}
   );
   return runtime;
 }
+
+// The pairing call on Buddy's origin: his own runtime, his own home, the
+// standard call with the Chat's standard scopes.
+const buddyPairingCall = (runtime: string, bin: string, home: string) => ({
+  command: [
+    runtime,
+    "auth",
+    "pairing",
+    "create",
+    "--base-dir",
+    join(home, ".t3-buddy"),
+    "--ttl",
+    "60s",
+    "--label",
+    "Lazurio · example",
+    "--json",
+    ...standardScopeFlags,
+  ],
+  timeoutMs: chatPairing.timeoutMs,
+  env: { HOME: home, PATH: bin },
+});
 
 async function hostedLaunchpad(
   options: Readonly<{
@@ -644,10 +665,9 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-// Buddy's origin: the gateway forwards `/.lazurio/chat/pairing` of his origin
-// here too, with the Launchpad's Host; its Caddy names the host and scheme the
-// browser addressed. Buddy GEN4's window there is the shared T3 Code, paired
-// as the Chat; Buddy GEN3's own T3 Code, which paired apart, is gone.
+// Buddy's own T3 Code (F61's addendum of 2026-10-22): the gateway forwards
+// `/.lazurio/chat/pairing` of his origin here too, with the Launchpad's Host;
+// its Caddy names the host and scheme the browser addressed.
 const onOrigin = (origin: string) => {
   const { host, protocol } = new URL(origin);
   return {
@@ -657,12 +677,13 @@ const onOrigin = (origin: string) => {
 };
 
 test.skipIf(process.platform === "win32")(
-  "hosted: on Buddy's recorded origin the pairing is the Chat's; his old runtime of his own T3 Code is never run",
+  "hosted: on exactly Buddy's recorded origin his own T3 Code pairs, with the runtime its unit names and the standard scopes, never the Chat's t3",
   async () => {
     const hosted = await hostedLaunchpad({ username: "example", buddy: true });
     try {
       const { entry, home, bin, runs, ownFetch, selfPair } = hosted;
       expect(entry.buddyOrigin).toBe("https://buddy.example.lazurio.io");
+      // The Chat's launcher is on PATH and offers its operator pairing.
       await fakeLauncher(bin, "ok", true);
       const runtime = await buddyRuntime(home);
       const buddy = {
@@ -674,11 +695,47 @@ test.skipIf(process.platform === "win32")(
         200,
         "no-store",
       ]);
-      expect(runs).toEqual([
-        capabilitiesCall(bin, home),
-        pairingCall(bin, home, "operator", "Lazurio · example"),
-      ]);
-      expect(await Bun.file(`${runtime}.calls`).exists()).toBe(false);
+      expect(await answer.text()).toBe(
+        `{"kind":"chat-pairing","credential":"${credential}","expiresAt":"${expiresAt}"}`,
+      );
+      // One call: his runtime, his home, the standard pairing with the
+      // Chat's standard scopes; T3 Code is not asked what it offers.
+      expect(runs).toEqual([buddyPairingCall(runtime, bin, home)]);
+      expect(
+        (await readFile(`${runtime}.calls`, "utf8")).trim().split("\n"),
+      ).toEqual(runs[0]?.command.slice(1) ?? []);
+
+      // The Chat's origin, the Launchpad's, Buddy's host over another
+      // scheme, a look-alike, a repeated header and no forwarded headers at
+      // all: the Chat's pairing, as before.
+      for (const headers of [
+        { ...ownFetch, ...onOrigin(entry.t3codeOrigin) },
+        { ...ownFetch, ...onOrigin(entry.externalOrigin) },
+        { ...ownFetch, ...onOrigin("http://buddy.example.lazurio.io") },
+        {
+          ...ownFetch,
+          "x-forwarded-host": "buddy.example.lazurio.io",
+        },
+        { ...ownFetch, ...onOrigin("https://buddy.other.lazurio.io") },
+        {
+          ...ownFetch,
+          ...onOrigin("https://buddy.example.lazurio.io"),
+          "x-forwarded-host":
+            "buddy.example.lazurio.io, buddy.example.lazurio.io",
+        },
+        ownFetch,
+      ]) {
+        runs.length = 0;
+        const chat = await selfPair(headers);
+        expect([headers, chat.status]).toEqual([headers, 200]);
+        expect([headers, runs]).toEqual([
+          headers,
+          [
+            capabilitiesCall(bin, home),
+            pairingCall(bin, home, "operator", "Lazurio · example"),
+          ],
+        ]);
+      }
       // Buddy's origin still asks as a page's own fetch only.
       runs.length = 0;
       const navigated = await selfPair({
@@ -687,6 +744,54 @@ test.skipIf(process.platform === "win32")(
         "sec-fetch-dest": "document",
       });
       expect([navigated.status, runs]).toEqual([403, []]);
+    } finally {
+      await hosted.close();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "hosted: without Buddy's own runtime nothing runs on his origin, not even the Chat's t3, and a failed call never passes its output on",
+  async () => {
+    const hosted = await hostedLaunchpad({ username: "example", buddy: true });
+    try {
+      const { home, bin, runs, ownFetch, selfPair } = hosted;
+      await fakeLauncher(bin, "ok", true);
+      const buddy = {
+        ...ownFetch,
+        ...onOrigin("https://buddy.example.lazurio.io"),
+      };
+      const missing = await selfPair(buddy);
+      expect([missing.status, await missing.json()]).toEqual([
+        409,
+        { kind: "blocked", reason: "buddy-t3-missing" },
+      ]);
+      // A unit that names the Chat's launcher is no runtime of his.
+      const units = join(home, ".config", "systemd", "user");
+      await mkdir(units, { recursive: true });
+      await writeFile(
+        join(units, "lazurio-t3-buddy.service"),
+        `[Service]\nExecStart=${join(bin, "t3")} serve --base-dir ${join(home, ".t3-buddy")}\n`,
+      );
+      const foreign = await selfPair(buddy);
+      expect([foreign.status, await foreign.json()]).toEqual([
+        409,
+        { kind: "blocked", reason: "buddy-t3-missing" },
+      ]);
+      expect(runs).toEqual([]);
+      for (const mode of ["fail", "unreadable"]) {
+        const runtime = await buddyRuntime(home, mode);
+        runs.length = 0;
+        const failed = await selfPair(buddy);
+        const text = await failed.text();
+        expect([mode, failed.status, JSON.parse(text)]).toEqual([
+          mode,
+          409,
+          { kind: "blocked", reason: "t3-pairing-failed" },
+        ]);
+        expect(text).not.toContain(credential);
+        expect(runs).toEqual([buddyPairingCall(runtime, bin, home)]);
+      }
     } finally {
       await hosted.close();
     }

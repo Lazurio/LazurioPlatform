@@ -1,8 +1,10 @@
+import { type ServiceRun, systemctl } from "../buddy/gateway-refresh";
+import type { HermesGateway } from "../buddy/hermes-gateway";
 import type { BuddyFacts } from "../buddy/status";
-import { buddyStatus } from "../buddy/status";
+import { buddyStatus, readBuddyFacts } from "../buddy/status";
+import { buddyT3Unit } from "../buddy/t3-runtime";
 import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
 import { buddyMeetHref } from "../shell/view";
-import { type ServiceRun, systemctl } from "../update/systemctl-user";
 import { t3codeUnit } from "./new-tab/memory";
 
 // When Buddy is open to the person (decision F60's addendum of 2026-11-09,
@@ -14,44 +16,55 @@ import { t3codeUnit } from "./new-tab/memory";
 // gateway's 502 inside Lazurio's own chrome.
 //
 // Open means all of it at once, read fresh, never stored:
-// - the entry names Buddy GEN4, who needs no sign-in of his own (F63);
+// - his gateway runs and Hermes's card says he is signed in to the person's
+//   own ChatGPT (`openai-codex`, decision F63);
 // - the person confirmed his names (decision F64's persona, `confirmed`);
-// - the unit of the T3 Code his bubble frames is active.
+// - the unit of his T3 Code, the page his bubble frames, is active
+//   (`lazurio-t3-buddy.service`, Machines' unit, which starts only once the
+//   Platform wrote his settings).
 // Anything not known counts as not open: the bubble shows only for a Buddy
 // who answers.
 
-/** Whether Buddy is open: Buddy GEN4 with his names confirmed, as the
- * setup reads them, and his T3 Code's unit active. Pure. */
+/** Whether Buddy is open: his sign-in and his names, as the setup reads
+ * them, and whether his T3 Code's unit is active. Pure. */
 export function buddyOpenOf(
   facts: BuddyFacts,
   confirmed: boolean,
   t3Active: boolean,
 ): boolean {
+  const signIn = buddyStatus(facts).signIn.state;
   return (
-    buddyStatus(facts).signIn.state === "not-needed" && confirmed && t3Active
+    (signIn === "connected" || signIn === "not-needed") && confirmed && t3Active
   );
 }
 
-/** Whether the shared Chat T3 Code (`t3code.service`) is active
- * (`systemctl --user is-active`): Buddy GEN4's window opens a thread of it.
- * False where the entry names no Buddy GEN4, the unit is not active,
- * systemd cannot say, or does not answer in time. */
-export const buddyT3Active = async (
+/** Whether the unit of Buddy's T3 Code is active (`systemctl --user
+ * is-active`): his own (`lazurio-t3-buddy.service`) for Buddy GEN3, the
+ * shared Chat T3 Code (`t3code.service`) for Buddy GEN4, whose thread his
+ * window opens. False when it is not, systemd cannot say, or does not answer
+ * in time. */
+export const buddyT3Active = (
   service: ServiceRun,
   entry?: MachineEntry | null,
 ): Promise<boolean> =>
-  buddyGeneration(entry ?? undefined) === 4 &&
-  systemctl(service, 10_000, "is-active", "--quiet", t3codeUnit);
+  systemctl(
+    service,
+    10_000,
+    "is-active",
+    "--quiet",
+    buddyGeneration(entry ?? undefined) === 4 ? t3codeUnit : buddyT3Unit,
+  );
 
-/** Buddy's facts: Buddy GEN4's from the shared T3 Code's unit; for any
- * other entry no claim (Buddy GEN3 is retired, plan LZD-0033 R9). */
+/** Buddy's facts for the entry's generation: Buddy GEN3's through his own
+ * Hermes gateway; Buddy GEN4's without one, from the shared T3 Code's unit. */
 export async function buddyFactsOf(
   entry: MachineEntry | null,
+  gateway: HermesGateway,
   service: ServiceRun,
 ): Promise<BuddyFacts> {
   return buddyGeneration(entry ?? undefined) === 4
     ? { runtime: "shared-t3", active: await buddyT3Active(service, entry) }
-    : { runtime: "unknown" };
+    : readBuddyFacts(gateway);
 }
 
 /** Buddy's gate on every shell origin, his own included, which the gateway

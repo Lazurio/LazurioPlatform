@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
+import { readSettings } from "../buddy/chat";
 import { chatT3Home } from "../t3-links/settings";
 import {
   type AiProviderReading,
@@ -16,7 +17,6 @@ import {
 } from "./ai";
 import type { ToolsEnvironment } from "./overview";
 import { resolveOnPath } from "./status";
-import { readSettings } from "./t3-settings";
 
 // Asks Codex and Claude Code whether an agent can work in this Environment
 // (root decision 0201 point 6; the rules are ai.ts). Codex is asked through

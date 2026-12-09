@@ -1,11 +1,8 @@
-import { compareVersions } from "../update/version";
 import type { MessageKey } from "./messages";
-import type { UpdateMemory } from "./update-notice";
 import type { PillStatus } from "./update-pill";
 
-/** The one Lazurio update card of Apps (Lazurio/LazurioPlatform#1530):
- * pure, so it is testable without a DOM. Text comes from the messages;
- * values are filled in here.
+/** What the browser shows for one pill status: pure, so it is testable
+ * without a DOM. Text comes from the messages; values are filled in here.
  */
 export function fill(
   template: string,
@@ -25,249 +22,85 @@ export function checkAge(checkedAt: string, now: number): string {
   return `${Math.floor(minutes / (24 * 60))} d`;
 }
 
-/** The four states a person reads, and a failed check, which is only ever
- * a quiet line. */
-export type CardState = "available" | "updating" | "done" | "failed" | "check";
-
-export type CardView = Readonly<{
-  state: CardState;
-  /** A quiet line at the foot of the column instead of the card: after
-   * Later or Close, and for a failed check. */
-  quiet: boolean;
-  title: string;
-  detail: string | null;
-  meta: string | null;
-  /** `meta` is a warning: the last verified check is over a day old. */
-  stale: boolean;
+export type PillView = Readonly<{
+  text: string;
   notesUrl: string | null;
-  /** A failure's code, selectable, on its own line. */
-  code: string | null;
-  /** The update is under way: the calm bar. */
-  progress: boolean;
-  action: Readonly<{
-    label: string;
-    kind: "update" | "retry";
-    version: string;
-  }> | null;
-  dismiss: Readonly<{ label: string; kind: "later" | "close" }> | null;
-  /** What Close remembers for a failure, so the same one stays quiet. */
-  failure: string | null;
+  /** The one button, when there is one; the restart is said, not clicked. */
+  action: Readonly<{ label: string; version: string }> | null;
+  checked: string;
+  stale: boolean;
+  error: string | null;
+  stateInvalid: string | null;
 }>;
 
-export type CardInput = Readonly<{
-  status: PillStatus;
-  memory: UpdateMemory;
-  /** The server refused this page's click (its code), until the next one. */
-  refused: Readonly<{ version: string; code: string }> | null;
-  copy: Readonly<Record<MessageKey, string>>;
-  now: number;
-}>;
-
-/** How long a click shows "starting" while the server does not report the
- * run yet. */
-export const startingForMs = 60_000;
-
-function atLeast(left: string, right: string): boolean {
-  try {
-    return compareVersions(left, right) >= 0;
-  } catch {
-    return false;
-  }
-}
-
-/** Pure: the card for one status, or null when there is nothing to say. The
- * order is the precedence: state that needs a person, an update under way,
- * a failure, done, an offer, a failed check. "Done" is said only once the
- * running Lazurio is the version this browser asked for (never on the click
- * itself). "Up to date" and a running check say nothing. */
-export function updateCard(input: CardInput): CardView | null {
-  const view = cardOf(input);
-  const { status, copy, now } = input;
-  if (view === null || !status.stale || status.checkedAt === null) return view;
-  // A last verified check over a day old is shown by its age in every state
-  // the card shows (docs/update.md "Surfaces"): an update under way or
-  // failed must not read as current knowledge either (Pablo's review of
-  // #1532).
-  return Object.freeze({
-    ...view,
-    meta: fill(copy.updateStale, { age: checkAge(status.checkedAt, now) }),
-    stale: true,
-  });
-}
-
-function cardOf(input: CardInput): CardView | null {
-  const { status, memory, copy, now } = input;
-  const running = fill(copy.updateRunning, { running: status.running });
-  const base = {
-    quiet: false,
-    detail: null,
-    meta: null,
-    stale: false,
-    notesUrl: null,
-    code: null,
-    progress: false,
-    action: null,
-    dismiss: null,
-    failure: null,
-  };
-  const closed = (failure: string) => memory.closed?.key === failure;
-  const close = { label: copy.updateClose, kind: "close" as const };
-
-  if (status.stateInvalid !== null) {
-    const failure = `state-invalid:${status.stateInvalid}`;
-    return Object.freeze({
-      ...base,
-      state: "failed",
-      quiet: closed(failure),
-      title: copy.updateAttention,
-      detail: fill(copy.updateStateInvalid, { path: status.stateInvalid }),
-      code: fill(copy.updateCode, { code: "state-invalid" }),
-      dismiss: closed(failure) ? null : close,
-      failure,
-    });
-  }
-
-  const started = memory.started;
-  const starting =
-    started !== null &&
-    status.state === "available" &&
-    started.to === status.latest &&
-    status.errorSource !== "update" &&
-    input.refused === null &&
-    now - started.at < startingForMs;
-  if (
+/** Whether the pill is shown at all: as in T3 Code, only while an update is
+ * available or under way (Matěj 2026-09-28). A failed update (its retry
+ * is the same update) and update state that needs a person stay visible;
+ * "up to date" and a running check show nothing. The Folder's refresh is
+ * part of the update and never shown (F17's addendum of 2026-10-30). */
+export function pillVisible(status: PillStatus): boolean {
+  return (
+    status.state === "available" ||
     status.state === "downloading" ||
     status.state === "activating" ||
-    starting
-  ) {
-    if (status.restartRequired)
-      return Object.freeze({
-        ...base,
-        state: "updating",
-        title: fill(copy.updateInstalled, {
-          version: status.active ?? status.latest ?? "",
-        }),
-        detail: copy.updateRestart,
-        meta: running,
-      });
-    const version =
-      status.state === "activating"
-        ? (status.active ?? status.latest ?? "")
-        : (status.target ?? status.latest ?? started?.to ?? "");
-    return Object.freeze({
-      ...base,
-      state: "updating",
-      title: fill(copy.updateUpdating, { version }),
-      detail:
-        status.state === "activating"
-          ? copy.updateActivating
-          : status.state === "downloading"
-            ? copy.updateDownloading
-            : copy.updateStarting,
-      meta: running,
-      progress: true,
-    });
-  }
-
-  // A release that needs a newer installer is found by the check, and it is
-  // the update's failure: nothing to retry, a person installs again.
-  const code =
-    status.error !== null &&
-    (status.errorSource === "update" ||
-      status.error.code === "reinstall-required")
-      ? status.error.code
-      : input.refused !== null && input.refused.version === status.latest
-        ? input.refused.code
-        : null;
-  if (code !== null) {
-    const version = status.latest ?? started?.to ?? null;
-    const failure = `failed:${version ?? ""}:${code}`;
-    const quiet = closed(failure);
-    const retry =
-      status.latest !== null &&
-      (status.action === "retry" || status.action === "update");
-    return Object.freeze({
-      ...base,
-      state: "failed",
-      quiet,
-      title:
-        version === null
-          ? copy.updateFailedPlain
-          : fill(copy.updateFailedTitle, { version }),
-      detail: quiet
-        ? null
-        : fill(
-            code === "reinstall-required"
-              ? copy.updateReinstall
-              : copy.updateFailedDetail,
-            { running: status.running },
-          ),
-      code: fill(copy.updateCode, { code }),
-      action:
-        retry && status.latest !== null
-          ? Object.freeze({
-              label: copy.updateRetry,
-              kind: "retry" as const,
-              version: status.latest,
-            })
-          : null,
-      dismiss: quiet ? null : close,
-      failure,
-    });
-  }
-
-  if (started !== null && atLeast(status.running, started.to))
-    return Object.freeze({
-      ...base,
-      state: "done",
-      title: fill(copy.updateDone, { version: status.running }),
-      detail: copy.updateDoneDetail,
-      notesUrl: status.latest === status.running ? status.notesUrl : null,
-      dismiss: close,
-    });
-
-  if (status.state === "available" && status.latest !== null) {
-    const later =
-      memory.later !== null && memory.later.version === status.latest;
-    return Object.freeze({
-      ...base,
-      state: "available",
-      quiet: later,
-      title: fill(copy.updateAvailable, { version: status.latest }),
-      meta: later ? null : running,
-      notesUrl: later ? null : status.notesUrl,
-      action:
-        status.action === "update" || status.action === "retry"
-          ? Object.freeze({
-              label: copy.updateAction,
-              kind: status.action,
-              version: status.latest,
-            })
-          : null,
-      dismiss: later
-        ? null
-        : { label: copy.updateLater, kind: "later" as const },
-    });
-  }
-
-  if (status.errorSource === "check" && status.error !== null)
-    return Object.freeze({
-      ...base,
-      state: "check",
-      quiet: true,
-      title: copy.updateCheckFailed,
-      code: fill(copy.updateCode, { code: status.error.code }),
-    });
-  return null;
+    status.restartRequired ||
+    status.error !== null ||
+    status.stateInvalid !== null
+  );
 }
 
-/** Where the one card stands: in the column's foot while the column is
- * shown beside the page, otherwise at the top of the page, so a narrow
- * viewport never hides it in the closed sheet. A quiet line stays in the
- * column. Never both. */
-export function placement(
-  view: CardView,
-  columnShown: boolean,
-): "column" | "page" {
-  return view.quiet || columnShown ? "column" : "page";
+export function pillView(
+  status: PillStatus,
+  copy: Readonly<Record<MessageKey, string>>,
+  now: number,
+): PillView {
+  const key: MessageKey =
+    status.state === "checking"
+      ? "updateChecking"
+      : status.state === "downloading"
+        ? "updateDownloading"
+        : status.state === "activating"
+          ? status.restartRequired
+            ? "updateRestart"
+            : "updateActivating"
+          : status.state === "available"
+            ? "updateAvailable"
+            : status.latest === null
+              ? "updateUnknown"
+              : "updateIdle";
+  const values = {
+    running: status.running,
+    // While downloading, the version that run fetches when known.
+    latest: status.target ?? status.latest ?? "",
+    active: status.active ?? "",
+  };
+  const label =
+    status.action === "update"
+      ? copy.updateAction
+      : status.action === "retry"
+        ? copy.updateRetry
+        : null;
+  return Object.freeze({
+    text: fill(copy[key], values),
+    notesUrl: status.notesUrl,
+    action:
+      label !== null && status.latest !== null
+        ? Object.freeze({ label, version: status.latest })
+        : null,
+    checked:
+      status.checkedAt === null
+        ? copy.updateNeverChecked
+        : fill(status.stale ? copy.updateStale : copy.updateChecked, {
+            age: checkAge(status.checkedAt, now),
+          }),
+    stale: status.stale,
+    error:
+      status.error === null
+        ? null
+        : fill(copy.updateFailed, { code: status.error.code }),
+    stateInvalid:
+      status.stateInvalid === null
+        ? null
+        : fill(copy.updateStateInvalid, { path: status.stateInvalid }),
+  });
 }

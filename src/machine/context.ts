@@ -224,16 +224,12 @@ export type OrganizationWorkspaceContext = Readonly<{
   // helper's session proof and whose sessions it accepts. Machines writes it
   // only together with the attach route, for a Platform that reads it.
   computers?: MachineComputers;
-  // The type of the Environment (Machines plan LZD-0059): only a Sensitive
-  // Environment's handover carries it, and it never changes.
-  environment?: MachineEnvironmentType;
   entry?: MachineEntry;
   vault?: MachineVault;
   services?: readonly MachineService[];
   installed: MachineInstalled;
   account: null;
 }>;
-export type MachineEnvironmentType = Readonly<{ type: "sensitive" }>;
 export type MachineComputers = Readonly<{
   session_check_url: string;
   assigned_subject: string;

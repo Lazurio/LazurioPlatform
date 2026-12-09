@@ -1,8 +1,10 @@
 import type { BuddyPersonaShown } from "../buddy/persona-save";
-import { drawnKey, faceNode } from "./buddy-dialog";
+import { buddyPartNode, drawnKey, faceNode } from "./buddy-dialog";
 import {
   type BuddyStepFacts,
   buddyNameOf,
+  buddyOwnSignIn,
+  buddySignInRow,
   buddyStateView,
   draftChanged,
   draftOf,
@@ -22,9 +24,10 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // prototypes-lazurio #90), only on an Osobní Prostředí with Buddy: what
 // Začínáme's "Seznamte se s Buddym" set, changed here.
 //
-//   Stav               his name and whether he works or does not run, and
-//                      his introduction to play again; Buddy GEN4 has no
-//                      sign-in of his own.
+//   Stav               his name and whether he works, waits for his
+//                      sign-in or does not run; Přihlášení k ChatGPT with
+//                      ⋯ → Přihlásit znovu and Odhlásit (after a confirm)
+//                      once he is signed in, Přihlásit before.
 //   Jméno a oslovení   his name, Vyká vám / Tyká vám, the person's name with
 //                      how he writes it and Opravit; Uložit saves it, and
 //                      while it waits for him to be idle one quiet line
@@ -44,6 +47,16 @@ const element = <K extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
+const icon = (name: string) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  node.setAttribute("class", "icon");
+  node.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  node.append(use);
+  return node;
+};
+
 export function createBuddyPanel(
   options: Readonly<{
     copy: () => Copy;
@@ -53,6 +66,12 @@ export function createBuddyPanel(
     facts: () => BuddyStepFacts;
     /** His picture (`<origin>/assets/avatar.webp`); null without it. */
     avatar: () => string | null;
+    /** A new code, its dialog open on the first screen alone. */
+    signIn: () => void;
+    cancel: () => void;
+    /** The dialog on the code that is on its way. */
+    resume: () => void;
+    signOut: () => Promise<boolean>;
     save: (draft: PersonaDraft) => Promise<PersonaSaveResult>;
     /** Buddy GEN4's introduction again, its beats alone (the guide to
      * Buddy). */
@@ -70,8 +89,18 @@ export function createBuddyPanel(
   const notHere = find<HTMLElement>("#buddy-not-here");
   const stateCard = find<HTMLElement>("#buddy-state");
   const form = find<HTMLFormElement>("#buddy-persona");
+  const confirm = find<HTMLDialogElement>("#buddy-confirm");
+  const confirmTitle = find<HTMLElement>("#buddy-confirm-title");
+  const confirmText = find<HTMLElement>("#buddy-confirm-text");
+  const confirmStatus = find<HTMLElement>("#buddy-confirm-status");
+  const confirmOk = find<HTMLButtonElement>("#buddy-confirm-ok");
+  const confirmCancel = find<HTMLButtonElement>("#buddy-confirm-cancel");
 
   let stateDrawn: string | null = null;
+  // What the confirm dialog's main button does now: sign out; true once it
+  // did.
+  let confirmAction: (() => Promise<boolean>) | null = null;
+  let confirmFailed = "";
   // The persona the form was built for (with the page's language), and
   // what the person typed since.
   let formFor: string | null = null;
@@ -80,6 +109,7 @@ export function createBuddyPanel(
   let fixing = false;
   let saving = false;
   let lastSave: PersonaSaveResult | null = null;
+  let closeMenu: (() => void) | null = null;
 
   const button = (
     label: string,
@@ -94,13 +124,73 @@ export function createBuddyPanel(
 
   // ---- Stav ----
 
+  /** ⋯ beside the sign-in: Přihlásit znovu, Odhlásit. */
+  function menu(copy: Copy): HTMLElement {
+    const box = element("div", "tile-menu buddy-menu");
+    const toggle = element("button", "tile-menu-button");
+    toggle.type = "button";
+    toggle.setAttribute("aria-haspopup", "menu");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", copy.buddyMenuLabel);
+    toggle.append(icon("more"));
+    const list = element("div", "tile-menu-list");
+    list.setAttribute("role", "menu");
+    list.hidden = true;
+    const close = () => {
+      list.hidden = true;
+      box.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+      if (closeMenu === close) closeMenu = null;
+    };
+    const item = (label: string, act: () => void, danger = false) => {
+      const node = element(
+        "button",
+        danger ? "tile-menu-item danger" : "tile-menu-item",
+        label,
+      );
+      node.type = "button";
+      node.setAttribute("role", "menuitem");
+      node.addEventListener("click", () => {
+        close();
+        toggle.focus();
+        act();
+      });
+      return node;
+    };
+    list.append(
+      item(copy.buddySignInAgain, options.signIn),
+      item(copy.buddySignOut, () => askSignOut(), true),
+    );
+    toggle.addEventListener("click", () => {
+      if (!list.hidden) return close();
+      closeMenu?.();
+      list.hidden = false;
+      box.classList.add("is-open");
+      toggle.setAttribute("aria-expanded", "true");
+      closeMenu = close;
+      list.querySelector<HTMLElement>("button")?.focus();
+    });
+    box.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || list.hidden) return;
+      event.preventDefault();
+      close();
+      toggle.focus();
+    });
+    box.append(toggle, list);
+    return box;
+  }
+
   function drawState(copy: Copy) {
     const facts = options.facts();
-    const state = buddyStateView(facts.reading, copy);
+    const state = buddyStateView(facts.reading, copy, facts.refused);
+    const row = buddySignInRow(facts, copy);
     const name = buddyNameOf(facts.reading);
-    const key = drawnKey([state, name, options.avatar()]);
+    // Buddy GEN4 has no ChatGPT sign-in of his own: no row for it.
+    const own = buddyOwnSignIn(facts.reading);
+    const key = drawnKey([state, row, name, options.avatar(), own]);
     if (key === stateDrawn) return;
     stateDrawn = key;
+    closeMenu?.();
 
     const who = element("div", "row buddy-who");
     const main = element("div", "row-main buddy-who-main");
@@ -113,12 +203,99 @@ export function createBuddyPanel(
     word.append(dot, state.word);
     main.append(face, named, word);
     who.append(main);
-    // His introduction can be played again from here.
-    const again = element("div", "row-control");
-    again.append(button(copy.buddyTourAgain, options.introduce));
-    who.append(again);
-    stateCard.replaceChildren(who);
+    if (!own) {
+      // Buddy GEN4: his introduction can be played again from here.
+      const again = element("div", "row-control");
+      again.append(button(copy.buddyTourAgain, options.introduce));
+      who.append(again);
+      stateCard.replaceChildren(who);
+      return;
+    }
+
+    const signIn = element("div", "row buddy-sign-in-row");
+    const signMain = element("div", "row-main");
+    const parts = element("ul", "buddy-parts buddy-parts-plain");
+    parts.append(buddyPartNode(row.part, copy));
+    const controls = element("div", "row-control");
+    switch (row.controls) {
+      case "menu":
+        controls.append(menu(copy));
+        break;
+      case "sign-in":
+        controls.append(
+          button(copy.buddySignInShort, options.signIn, "primary"),
+        );
+        break;
+      case "sign-in-other":
+        controls.append(
+          button(copy.buddySignInOther, options.signIn, "primary"),
+        );
+        break;
+      case "resume":
+        controls.append(
+          button(copy.buddyCancel, options.cancel),
+          button(copy.buddyContinue, options.resume, "primary"),
+        );
+        break;
+      case "new-code":
+        controls.append(button(copy.buddyNewCode, options.signIn, "primary"));
+        break;
+      case "none":
+        break;
+    }
+    signMain.append(parts, controls);
+    signIn.append(signMain);
+    stateCard.replaceChildren(who, signIn);
   }
+
+  /** The confirm dialog for one action: its words and what it does. */
+  function askConfirm(
+    words: Readonly<{
+      title: string;
+      text: string;
+      ok: string;
+      failed: string;
+    }>,
+    action: () => Promise<boolean>,
+  ) {
+    const copy = options.copy();
+    confirmTitle.textContent = words.title;
+    confirmText.textContent = words.text;
+    confirmStatus.textContent = "";
+    confirmOk.textContent = words.ok;
+    confirmCancel.textContent = copy.buddyCancel;
+    confirmOk.disabled = false;
+    confirmAction = action;
+    confirmFailed = words.failed;
+    if (typeof confirm.showModal === "function") confirm.showModal();
+    else confirm.setAttribute("open", "");
+    confirmTitle.focus({ preventScroll: true });
+  }
+  function askSignOut() {
+    const copy = options.copy();
+    askConfirm(
+      {
+        title: copy.buddySignOutTitle,
+        text: copy.buddySignOutText,
+        ok: copy.buddySignOut,
+        failed: copy.buddySignOutFailed,
+      },
+      options.signOut,
+    );
+  }
+  confirmCancel.addEventListener("click", () => confirm.close());
+  confirmOk.addEventListener("click", async () => {
+    const action = confirmAction;
+    if (action === null) return;
+    confirmOk.disabled = true;
+    const done = await action();
+    if (done) {
+      confirm.close();
+      return;
+    }
+    confirmOk.disabled = false;
+    confirmStatus.textContent = confirmFailed;
+  });
 
   // ---- Jméno a oslovení ----
 
@@ -320,6 +497,13 @@ export function createBuddyPanel(
     drawState(copy);
     drawPersona(copy);
   }
+
+  document.addEventListener("click", (event) => {
+    if (closeMenu === null) return;
+    const target = event.target;
+    if (target instanceof Node && stateCard.contains(target)) return;
+    closeMenu();
+  });
 
   return Object.freeze({ render });
 }

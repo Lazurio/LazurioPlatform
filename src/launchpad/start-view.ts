@@ -565,7 +565,14 @@ export function startView(facts: StartFacts, copy: Copy): StartView | null {
   const buddy =
     facts.buddy === undefined
       ? null
-      : buddyStep(facts.buddyStep ?? { reading: null }, copy);
+      : buddyStep(
+          facts.buddyStep ?? {
+            reading: null,
+            signIn: { kind: "idle" },
+            now: 0,
+          },
+          copy,
+        );
   const steps: StartStep[] = [
     ...(buddy === null
       ? []

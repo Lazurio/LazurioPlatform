@@ -115,7 +115,7 @@ type Locale = "cs" | "en";
 const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
   en: {
     "relay-absent":
-      "Agents of this Environment cannot open colleagues' applications yet: its handover names no relay to Lazurio. That stays so until the Environment gets one; trying again changes nothing.",
+      "This Environment has no relay to Lazurio (its handover names none). Only an Environment with its own identity at Lazurio Auth lists and opens colleagues' applications for its agents.",
     "relay-unreachable":
       "This Environment's relay did not answer, or Lazurio behind it did not.",
     "relay-unsupported":
@@ -195,7 +195,7 @@ const meanings: Readonly<Record<Locale, Record<Reason, string>>> = {
   },
   cs: {
     "relay-absent":
-      "Agenti tohoto Prostředí aplikace kolegů zatím otevřít nemohou: jeho předání neuvádí relay do Lazuria. Platí to, dokud Prostředí relay nedostane; opakování na tom nic nezmění.",
+      "Toto Prostředí nemá relay do Lazuria (jeho předání žádný neuvádí). Aplikace kolegů pro své agenty vypíše a otevře jen Prostředí s vlastní identitou v Lazurio Auth.",
     "relay-unreachable":
       "Relay tohoto Prostředí neodpověděl, nebo neodpovědělo Lazurio za ním.",
     "relay-unsupported":
@@ -288,11 +288,6 @@ function nextSteps(
   const unavailable = cs
     ? "Řekni uživateli, že agenti tohoto Prostředí teď aplikace kolegů otevřít nemohou; uživatel je otevře ve svém prohlížeči v Apps. Jinou cestu dovnitř nehledej a nikdy se v aplikaci nepřihlašuj."
     : "Tell the user that agents of this Environment cannot open colleagues' applications now; the user opens them in their own browser from Apps. Do not look for another way in and never sign in to the application.";
-  // LazurioPlatform#1536: no relay is this Environment's state, not a
-  // passing failure; the agent says so once and stops asking.
-  const notHere = cs
-    ? "Řekni uživateli, že v tomto Prostředí agenti aplikace kolegů zatím otevřít nemohou a že je otevře ve svém prohlížeči v Apps. Příkaz znovu nezkoušej, jinou cestu dovnitř nehledej a nikdy se v aplikaci nepřihlašuj."
-    : "Tell the user that agents of this Environment cannot open colleagues' applications yet and that they open them in their own browser from Apps. Do not run the command again, do not look for another way in and never sign in to the application.";
   const report = cs
     ? "Spusť lazurio update status a lazurio doctor a nález nahlas jako issue Lazuria."
     : "Run lazurio update status and lazurio doctor, and report the finding as an issue of Lazurio.";
@@ -332,7 +327,6 @@ function nextSteps(
     case "machine-context-unreadable":
       return [report];
     case "relay-absent":
-      return [notHere];
     case "relay-unsupported":
     case "environment_unknown":
     case "unauthorized":

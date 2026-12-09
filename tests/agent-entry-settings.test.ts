@@ -16,7 +16,6 @@ import { type FakeRelay, fakeRelay } from "./fixtures/fake-relay";
 import {
   binding,
   bindings,
-  entries,
   handoverEntry,
   withBrowser,
   withEnvironmentRelay,
@@ -43,31 +42,6 @@ const beside = {
   cs: "- **Lazurio jen ve vlastním prohlížeči uživatele.**",
   en: "- **Lazurio only in the user's own browser.**",
 } as const;
-// LazurioPlatform#1536: an acting Environment whose handover names no relay
-// is told that its agents cannot open colleagues' applications and not to
-// run `lazurio apps`, which would answer `relay-absent`.
-const notHere = {
-  cs: "- **Aplikace kolegů.** Agenti tohoto Prostředí aplikace kolegů zatím otevřít nemohou: jeho předání neuvádí relay do Lazuria. Příkazy `lazurio apps` tady nespouštěj, odpověděly by `relay-absent`. Aplikace, které kolegové uživateli zpřístupnili, otevře uživatel ve svém prohlížeči v Apps; jinou cestu dovnitř nehledej a nikdy se v nich nepřihlašuj.",
-  en: "- **Colleagues' applications.** Agents of this Environment cannot open colleagues' applications yet: its handover names no relay to Lazurio. Do not run `lazurio apps` here; it would answer `relay-absent`. The user opens the applications colleagues share with them in their own browser from Apps; do not look for another way in and never sign in there.",
-} as const;
-// The browser entries of a work Environment of one operator and of a personal
-// one, with the relay the commands need.
-const { team: _team, ...operatorOwner } = organization.owner;
-const withRelay = {
-  organization: binding({
-    ...organization,
-    owner: operatorOwner,
-    entry: withEnvironmentRelay(
-      withBrowser(entries.organization, "workspace.example.lazurio.io"),
-    ),
-  }),
-  personal: binding({
-    ...personal,
-    entry: withEnvironmentRelay(
-      withBrowser(entries.personal, "example.lazurio.io"),
-    ),
-  }),
-};
 
 const manualOf = (
   preset: PresetName,
@@ -82,32 +56,15 @@ const manualOf = (
 
 test("the manual's rule on colleagues' applications, exactly as the contract words it, right after Lazurio only in the user's own browser", () => {
   for (const locale of ["cs", "en"] as const) {
-    for (const [preset, machine, without] of [
-      [
-        "hosted-organization-personal",
-        withRelay.organization,
-        bindings.organizationBrowser,
-      ],
-      ["hosted-personal", withRelay.personal, bindings.personalBrowser],
+    for (const [preset, machine] of [
+      ["hosted-organization-personal", bindings.organizationBrowser],
+      ["hosted-personal", bindings.personalBrowser],
     ] as const) {
       const manual = manualOf(preset, machine, locale);
       expect(manual).toContain(rule[locale]);
-      expect(manual).not.toContain(notHere[locale]);
       const lines = manual.split("\n");
       const at = lines.indexOf(rule[locale]);
       expect(lines[at - 1]?.startsWith(beside[locale])).toBe(true);
-      // Without the relay in the handover: never the commands, only the
-      // sentence that they are not available here (LazurioPlatform#1536).
-      const plain = manualOf(preset, without, locale);
-      expect(plain).not.toContain(rule[locale]);
-      expect(plain).not.toContain("lazurio apps shared");
-      expect(plain).toContain(notHere[locale]);
-      const plainLines = plain.split("\n");
-      expect(
-        plainLines[plainLines.indexOf(notHere[locale]) - 1]?.startsWith(
-          beside[locale],
-        ),
-      ).toBe(true);
     }
     // Not on a Team Environment (out of the contract's scope), and not
     // where there is no Environment browser to open an application in.

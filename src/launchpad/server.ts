@@ -28,6 +28,9 @@ import {
   resolveBrowserView,
 } from "../browser/view";
 import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
+import { createFirstMeeting } from "../buddy/first-meeting";
+import type { ServiceRun } from "../buddy/gateway-refresh";
+import { createHermesGateway } from "../buddy/hermes-gateway";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
@@ -36,6 +39,7 @@ import {
 import { buddyPersona as applyBuddyPersona } from "../buddy/persona-apply";
 import { buddyFolderOwed } from "../buddy/persona-folder";
 import { createPersonaSave } from "../buddy/persona-save";
+import { createBuddySignIn } from "../buddy/sign-in";
 import {
   type BuddySignalFollowerSeams,
   buddySignalFollowerFor,
@@ -211,7 +215,6 @@ import {
 import { embeddedIdentity } from "../update/identity";
 import { runProcess } from "../update/self-check";
 import { serviceEnvironment } from "../update/service-control";
-import type { ServiceRun } from "../update/systemctl-user";
 import type { VaultHost } from "../vault/flow";
 import { enableVaultForAgents, processVaultHost } from "../vault/host";
 import { accessCheckAnswer, accessCheckFailed } from "./access-check";
@@ -232,7 +235,9 @@ import {
   chatPairingPath,
   createChatPromptCheck,
   isOwnScriptFetch,
+  mintBuddyPairing,
   mintChatPairing,
+  pairsBuddysOwnT3,
   publicEntry,
 } from "./chat";
 import { createComputersRoutes } from "./computers-routes";
@@ -1745,6 +1750,14 @@ export async function startLaunchpad(
     fixed: () => publicEnvironment,
     journal: (line) => console.log(JSON.stringify(line)),
   });
+  // Buddy's state and his ChatGPT sign-in (decision F63): only where the
+  // recorded entry names his origin (a personal VM, F60), through his own
+  // Hermes gateway, this account's `~/.hermes`. One sign-in at a time, in this
+  // process's memory; a restart loses only its handle, as Hermes's worker
+  // still saves the sign-in the person finishes. Its journal names the
+  // operation, the outcome and the reason, never a code, a handle, a ticket
+  // or Hermes's session.
+  const buddyGateway = createHermesGateway({ home: toolsEnvironment.home });
   // The sign by Buddy GEN4's avatar (plan LZD-0033): one follower of the
   // shared T3 Code for the whole Launchpad, and the streams that pass it on.
   const buddySignal = buddySignalFollowerFor(
@@ -1784,10 +1797,39 @@ export async function startLaunchpad(
     ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
+    // His first meeting (decision F60's addendum of 2026-10-26): one turn in
+    // his conversation in Lazurio after the person's first confirmation,
+    // hidden from the person, in the Folder's language. Only where the entry
+    // names him; its journal never names a name, the text or the key.
+    // Buddy GEN4's first meeting is no Hermes turn (plan LZD-0033, R3).
+    ...(buddyGeneration(entry ?? undefined) !== 3 ||
+    toolsEnvironment.home === undefined
+      ? {}
+      : {
+          firstMeeting: {
+            meeting: createFirstMeeting({
+              home: toolsEnvironment.home,
+              path: toolsEnvironment.path,
+              xdg: toolsEnvironment.xdg,
+              run: toolsEnvironment.run,
+              journal: (line) =>
+                console.log(
+                  JSON.stringify({ scope: "buddy-first-meeting", ...line }),
+                ),
+            }),
+            locale: folderLocale,
+          },
+        }),
   });
   const buddy = createBuddyRoutes({
     present: () => entry?.buddyOrigin !== undefined,
-    facts: () => buddyFactsOf(entry, buddyService),
+    shared: () => buddyGeneration(entry ?? undefined) === 4,
+    signIn: createBuddySignIn({
+      gateway: buddyGateway,
+      journal: (line) =>
+        console.log(JSON.stringify({ scope: "buddy-sign-in", ...line })),
+    }),
+    facts: () => buddyFactsOf(entry, buddyGateway, buddyService),
     persona: buddyPersona,
     locale: folderLocale,
     headers,
@@ -1853,13 +1895,13 @@ export async function startLaunchpad(
       ai.state(),
       github.reading(),
       readContent(contentState),
-      // Buddy's step where the entry names him (decision F65): whether his
-      // names were confirmed, and whether the shared T3 Code that carries
-      // him runs, for his bubble.
+      // Buddy's step where the entry names him (decision F65): his sign-in
+      // as Hermes's card says it and whether his names were confirmed; and
+      // whether his T3 Code runs, for his bubble.
       entry?.buddyOrigin === undefined
         ? undefined
         : Promise.all([
-            buddyFactsOf(entry, buddyService),
+            buddyFactsOf(entry, buddyGateway, buddyService),
             buddyPersona.read(),
             buddyT3Active(buddyService, entry),
           ]).then(([facts, persona, t3]) => ({
@@ -2577,7 +2619,7 @@ export async function startLaunchpad(
           return buddyGateAnswer(entry, false);
         server.timeout(request, 30);
         const open = await Promise.all([
-          buddyFactsOf(entry, buddyService),
+          buddyFactsOf(entry, buddyGateway, buddyService),
           buddyPersona.read(),
           buddyT3Active(buddyService, entry),
         ])
@@ -2594,8 +2636,9 @@ export async function startLaunchpad(
         // a page's own fetch (chat.ts), only where Chat is T3 Code behind
         // this Launchpad, minted for the admitted person. Since the addendum
         // of 2026-10-31 the only way a browser is paired: the Launchpad's
-        // click follows the plain origin; Buddy GEN4's window on his origin
-        // pairs the same way. A HEAD mints nothing.
+        // click follows the plain origin. On exactly Buddy's recorded origin
+        // it is his own T3 Code's pairing instead (F61's addendum of
+        // 2026-10-22). A HEAD mints nothing.
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
@@ -2607,11 +2650,9 @@ export async function startLaunchpad(
         // `t3 lazurio capabilities`, then the pairing call: 15 s each.
         server.timeout(request, 45);
         try {
-          const pairing = await mintChatPairing(
-            entry,
-            toolsEnvironment,
-            person,
-          );
+          const pairing = pairsBuddysOwnT3(entry, request.headers)
+            ? await mintBuddyPairing(toolsEnvironment, person)
+            : await mintChatPairing(entry, toolsEnvironment, person);
           return response(pairing, pairing.kind === "blocked" ? 409 : 200);
         } catch {
           return response({ error: "operation-failed" }, 500);

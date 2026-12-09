@@ -281,8 +281,8 @@ export type MachineEntry = HostedEntry &
 /** Which Buddy an entry names (plan LZD-0033): 4 where it records Buddy
  * GEN4's folder (`buddyFolder`, the handover's `entry.buddy.generation: 4`),
  * 3 where it records only Buddy's origin (`buddyOrigin`), and undefined where
- * it names no Buddy. The one rule every reader branches on: the gate,
- * onboarding, the persona's apply and the brain's idle check. */
+ * it names no Buddy. The one rule every reader branches on: the gate, the
+ * pairing, onboarding and `lazurio buddy chat`. */
 export function buddyGeneration(
   entry: MachineEntry | undefined,
 ): 3 | 4 | undefined {
@@ -343,20 +343,7 @@ export type MachineBinding = Readonly<{
    * proof on loopback and the one subject whose sessions are accepted;
    * declaration, not identity. Only on a workspace VM. */
   computers?: MachineComputers;
-  /** The type of the Environment, exactly as the handover's `environment`
-   * states it (Machines plan LZD-0059): only a Sensitive Environment carries
-   * it, only on a workspace VM assigned to one person, and it never changes.
-   * Absent: today's Environment. */
-  environment?: MachineEnvironment;
 }>;
-export type MachineEnvironment = Readonly<{ type: "sensitive" }>;
-/** `environment` by the wire schema's rules and nothing looser. */
-export function parseMachineEnvironment(input: unknown): MachineEnvironment {
-  const value = stateFields(input, ["type"]);
-  if (value.type !== "sensitive")
-    throw new Error("Invalid Machine environment type");
-  return Object.freeze({ type: "sensitive" });
-}
 export type MachineComputers = Readonly<{
   sessionCheckUrl: string;
   assignedSubject: string;
@@ -807,14 +794,12 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   const withEntry = ownDataValue(input, "entry") !== undefined;
   const withAccessService = ownDataValue(input, "accessService") !== undefined;
   const withComputers = ownDataValue(input, "computers") !== undefined;
-  const withEnvironment = ownDataValue(input, "environment") !== undefined;
   const value = stateFields(input, [
     ...keys,
     ...(withRelationships ? ["relationships" as const] : []),
     ...(withEntry ? ["entry" as const] : []),
     ...(withAccessService ? ["accessService" as const] : []),
     ...(withComputers ? ["computers" as const] : []),
-    ...(withEnvironment ? ["environment" as const] : []),
   ]);
   const tailnet =
     value.network === null
@@ -866,19 +851,6 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   // The device channel exists only on an Organization's work VM.
   if (computers !== undefined && personalVm)
     throw new Error("Only a workspace Machine binding has a device channel");
-  const environment = withEnvironment
-    ? parseMachineEnvironment(value.environment)
-    : undefined;
-  // A Sensitive Environment is an Organization's work VM for one person.
-  if (
-    environment !== undefined &&
-    (personalVm ||
-      bound.kind !== "organization" ||
-      bound.assignment?.kind !== "operator")
-  )
-    throw new Error(
-      "Only a workspace Machine binding assigned to one person is sensitive",
-    );
   const related = withRelationships
     ? relationships(value.relationships)
     : undefined;
@@ -893,7 +865,6 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
     ...(entry === undefined ? {} : { entry }),
     ...(accessService === undefined ? {} : { accessService }),
     ...(computers === undefined ? {} : { computers }),
-    ...(environment === undefined ? {} : { environment }),
   });
 }
 

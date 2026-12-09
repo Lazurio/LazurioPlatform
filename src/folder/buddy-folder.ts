@@ -9,7 +9,7 @@ import {
   buddyFolderPaths,
   renderBuddyFolder,
 } from "./buddy-gen4";
-import { removeBuddyLayerLocked } from "./buddy-layer";
+import { writeBuddyLayerLocked } from "./buddy-layer";
 import { inspectOutput } from "./inventory";
 import type { MachineBinding } from "./machine-binding";
 import {
@@ -52,10 +52,10 @@ export type BuddyFolderWriteFailure = Readonly<{
 // Buddy's instructions after every change of the Folder (plan LZD-0033, R2):
 // a person the handover names converted (`entry.buddy.generation: 4`, the
 // binding's `buddyFolder`) gets Buddy GEN4's folder with the persona of
-// Nastavení → Buddy (Buddy GEN3's layer in `.agents/buddy/` there is the
-// conversion's to remove, R9). Every other Folder has no Buddy who reads a
-// layer: the files Lazurio owned of it are removed (`buddy-layer.ts`). An
-// absent or unreadable persona renders the generic, formal text.
+// Nastavení → Buddy, and Buddy GEN3's layer in `.agents/buddy/` is no longer
+// written, nor removed (its removal is the conversion's, R9). Everyone else
+// keeps Buddy GEN3's layer exactly as before. An absent or unreadable persona
+// renders the generic, formal text.
 //
 // The home is the Folder's parent: a hosted Folder is `<home>/Lazurio` of
 // its operator, whose home the binding checked against the account's own
@@ -70,7 +70,7 @@ export async function writeBuddyLocked(
   const { preferences } = await readFolderState(join(folder, ".lazurio"));
   const entry = preferences.machine?.entry;
   if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined) {
-    await removeBuddyLayerLocked(folder, assertHeld);
+    await writeBuddyLayerLocked(folder, assertHeld);
     return undefined;
   }
   // After the change everything about Buddy's folder is reported, never

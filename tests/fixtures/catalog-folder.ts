@@ -13,7 +13,6 @@ import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
 } from "./owned-files";
-import { freePort } from "./ports";
 
 // The fixture Folder of the catalog (launchpad-parity B1) and the module
 // lifecycle (B3): canonical Organization roots under
@@ -78,12 +77,10 @@ export function canonicalDocument(
   };
 }
 
+let port = 4400;
+
 // One module directory: its lazurio.module.json, and unless app-less its
 // app's package.json with the runtime declaration, all declaring `company`.
-// Its lease is a port of this worker's own range (./ports, issue #413): a
-// counter from one fixed port gave every file running at the same time the
-// same ports, so a started app could find its port taken by another file's
-// (issues #1539 and #1386).
 export async function writeModule(
   path: string,
   company: string,
@@ -99,7 +96,7 @@ export async function writeModule(
       company,
       tcp_port_policy: { mode: apps ? "single" : "none" },
       port_leases: apps
-        ? [{ id: "main", host: "127.0.0.1", port: freePort() }]
+        ? [{ id: "main", host: "127.0.0.1", port: port++ }]
         : [],
       apps: apps ? ["app/package.json"] : [],
       ...(apps ? { default_app: "app/package.json" } : {}),

@@ -5,19 +5,16 @@ import {
   type MachineBinding,
   type MachineComputers,
   type MachineEntry,
-  type MachineEnvironment,
   type MachineOwner,
   type MachinePeer,
   type MachineRelationships,
   parseMachineComputers,
   parseMachineEntry,
-  parseMachineEnvironment,
   unknownAssignment,
 } from "../folder/machine-binding";
 import {
   type MachineComputers as HandoverComputers,
   type MachineEntry as HandoverEntry,
-  type MachineEnvironmentType as HandoverEnvironment,
   type MachinePeer as HandoverPeer,
   type MachineRelationships as HandoverRelationships,
   type MachineContext,
@@ -112,16 +109,6 @@ function computers(input: HandoverComputers): MachineComputers {
       sessionCheckUrl: input.session_check_url,
       assignedSubject: input.assigned_subject,
     });
-  } catch {
-    throw new MachineContextError("machine-context-invalid");
-  }
-}
-
-// The type of the Environment, one member to one; the binding's parser checks
-// it again (and that only a workspace VM for one person carries it).
-function environment(input: HandoverEnvironment): MachineEnvironment {
-  try {
-    return parseMachineEnvironment({ type: input.type });
   } catch {
     throw new MachineContextError("machine-context-invalid");
   }
@@ -234,9 +221,6 @@ export function machineBinding(
     ...(isPersonal(context) || context.computers === undefined
       ? {}
       : { computers: computers(context.computers) }),
-    ...(isPersonal(context) || context.environment === undefined
-      ? {}
-      : { environment: environment(context.environment) }),
   };
   if (isPersonal(context))
     return Object.freeze({
@@ -251,13 +235,6 @@ export function machineBinding(
       }),
       ...related,
     });
-  // A Sensitive Environment is an Organization's work VM for one person
-  // (Machines plan LZD-0059); the binding's parser checks the same again.
-  if (
-    context.environment !== undefined &&
-    context.owner.assignment?.kind !== "operator"
-  )
-    throw new MachineContextError("machine-context-invalid");
   return Object.freeze({
     contextDigest,
     kind: "workspace-vm",

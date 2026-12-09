@@ -1,4 +1,7 @@
+import { lstat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { type ActiveWork, askActiveWork } from "../buddy/gateway-refresh";
+import { buddyT3Unit } from "../buddy/t3-runtime";
 import { buddyGeneration } from "../folder/machine-binding";
 import { type PresetName, personalMemoryHere } from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
@@ -7,8 +10,9 @@ import { resolveOnPath, type ToolRunner } from "../tools/status";
 import type { ProcessRunner } from "../update/self-check";
 import { brainHttp, healthVersion } from "./admin";
 import { brainHandoverMark } from "./at-start";
-import { type ActiveWork, buddyGen4Turn } from "./buddy-turn";
+import { buddyGen4Turn } from "./buddy-turn";
 import { meaningUrl } from "./meaning-pin";
+import { unitState } from "./move";
 import { brainPaths, brainUrl } from "./pin";
 import type { SetupHost } from "./setup";
 import type { BrainContext } from "./status";
@@ -19,15 +23,40 @@ import type { BrainContext } from "./status";
 // Environment convergence uses), and only where that Environment is a
 // Personal one: a Work, Team or public Environment has no person's memory.
 
+/** Whether a path is there: `absent` only for ENOENT; any other error of
+ * the read is `unknown`. */
+async function presence(
+  path: string,
+): Promise<"present" | "absent" | "unknown"> {
+  try {
+    await lstat(path);
+    return "present";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? "absent"
+      : "unknown";
+  }
+}
+
 /** Whether Buddy is idle, so the brain's server may stop for a moment.
- * Fail closed: only a confirmed answer counts. By the Environment's binding
- * (`buddyGeneration`): Buddy GEN4, a thread of the shared T3 Code, when no
- * turn of his thread runs, as T3 Code's agent CLI says (`./buddy-turn.ts`);
- * any other binding has no Buddy who could be busy (Buddy GEN3 is gone, plan
- * LZD-0033 R9). A binding that cannot be read, or a T3 Code that does not
- * answer, is busy. */
+ * Fail closed: only a confirmed answer counts. Which Buddy, by the
+ * Environment's binding (`buddyGeneration`):
+ * - Buddy GEN4, a thread of the shared T3 Code: no turn of his thread runs,
+ *   as T3 Code's agent CLI says (`./buddy-turn.ts`); neither Hermes nor
+ *   `lazurio-t3-buddy.service` counts, as the conversion leaves them.
+ * - Otherwise as before: Buddy of Hermes (`~/.hermes`) when his gateway says
+ *   no work and no agent runs; his own T3 Code (`lazurio-t3-buddy.service`)
+ *   only when systemd confirms it is not running; no Buddy at all (neither
+ *   there, as a confirmed absence) idle.
+ * A binding that cannot be read, a read that fails, or a gateway, systemd or
+ * T3 Code that does not answer, is busy. */
 export async function buddyIdle(
   input: Readonly<{
+    home: string;
+    service: ProcessRunner;
+    /** The environment `systemctl --user` needs (runtime directory, bus). */
+    env: Readonly<Record<string, string | undefined>>;
+    activeWork: (hermesHome: string) => Promise<ActiveWork>;
     /** The binding's Buddy; `unreadable` where it could not be read. */
     generation: 3 | 4 | undefined | "unreadable";
     gen4Turn: () => Promise<ActiveWork>;
@@ -35,6 +64,26 @@ export async function buddyIdle(
 ): Promise<boolean> {
   if (input.generation === "unreadable") return false;
   if (input.generation === 4) return (await input.gen4Turn()) === "idle";
+  const hermesHome = join(input.home, ".hermes");
+  const hermes = await presence(hermesHome);
+  const t3 = await presence(
+    join(input.home, ".config", "systemd", "user", buddyT3Unit),
+  );
+  if (hermes === "unknown" || t3 === "unknown") return false;
+  if (hermes === "present" && (await input.activeWork(hermesHome)) !== "idle")
+    return false;
+  if (t3 === "present") {
+    const answer = await unitState(
+      { service: input.service, env: input.env },
+      "is-active",
+      buddyT3Unit,
+    );
+    if (
+      answer === "timeout" ||
+      !["inactive", "failed"].includes(answer.stdout.trim())
+    )
+      return false;
+  }
   return true;
 }
 
@@ -66,6 +115,10 @@ export function processBrainHost(
     if (value !== undefined) env[name] = value;
   const idle = async () =>
     buddyIdle({
+      home,
+      service: input.service,
+      env: input.env,
+      activeWork: askActiveWork,
       generation,
       gen4Turn: async () =>
         buddyGen4Turn({

@@ -3,16 +3,21 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BuddyPersonaShown } from "../src/buddy/persona-save";
+import { drawnKey } from "../src/launchpad/buddy-dialog";
 import { czechNames, namesFromInput } from "../src/launchpad/buddy-names";
 import {
   type BuddyReading,
+  type BuddySignInState,
   type BuddyStepFacts,
   beatsOf,
   beatView,
   buddyFact,
   buddyNoticesView,
+  buddySignInRow,
+  buddySignInStep,
   buddyStateView,
   buddyStep,
+  clock,
   draftChanged,
   draftOf,
   draftReady,
@@ -20,24 +25,31 @@ import {
   introduceNav,
   introduceScreen,
   keepTogether,
+  meetBeats,
+  meetQuestionsAt,
+  meetStart,
   parseBuddyReading,
   personaBody,
   readGuideNoticesState,
   saveLine,
+  secondsLeft,
+  signInScreen,
   unknownBuddyReading,
   withForm,
   withYourName,
 } from "../src/launchpad/buddy-view";
 import { messages } from "../src/launchpad/messages";
 import { shellMessages } from "../src/shell/messages";
+import { codexDevicePage } from "../src/tools/ai";
 
 // Decision F65 in the page (buddy-view.ts): Začínáme's step "Seznamte se s
-// Buddym", its dialog and Nastavení → Buddy, from `GET /api/buddy`; the
-// prototype's guess of
+// Buddym", the three screens of its dialog and Nastavení → Buddy, from
+// `GET /api/buddy` and the sign-in the page holds; the prototype's guess of
 // the person's name forms (prototypes-lazurio #90, `czechNames`).
 
 const cs = messages("cs");
 const en = messages("en");
+const at = Date.UTC(2026, 9, 25, 6, 0, 0);
 const revision = "a".repeat(64);
 
 const persona = (
@@ -53,8 +65,8 @@ const persona = (
 });
 
 const reading = (overrides: Partial<BuddyReading> = {}): BuddyReading => ({
-  state: "works",
-  signIn: "not-needed",
+  state: "waits",
+  signIn: "none",
   persona: persona(),
   ...overrides,
 });
@@ -62,13 +74,24 @@ const reading = (overrides: Partial<BuddyReading> = {}): BuddyReading => ({
 const works = (confirmed: boolean) =>
   reading({
     state: "works",
-    signIn: "not-needed",
+    signIn: "connected",
     persona: persona({ confirmed }),
   });
 
-const facts = (read: BuddyReading | null): BuddyStepFacts => ({
-  reading: read,
+const pending = (expiresAt = at + 14 * 60_000 + 32_000): BuddySignInState => ({
+  kind: "pending",
+  session: "0123456789abcdef0123456789abcdef",
+  code: "ABCD-12EF3",
+  url: codexDevicePage,
+  expiresAt,
+  pollMs: 2000,
 });
+
+const facts = (
+  read: BuddyReading | null,
+  signIn: BuddySignInState = { kind: "idle" },
+  now = at,
+): BuddyStepFacts => ({ reading: read, signIn, now });
 
 test("the person's name in the forms Buddy writes it, guessed from how they say it (the prototype's cases)", () => {
   const cases: [string, string, string][] = [
@@ -118,13 +141,13 @@ test("GET /api/buddy's answer as the page reads it: his state, his sign-in and h
   const answer = {
     kind: "buddy",
     state: "works",
-    signIn: { state: "not-needed" },
+    signIn: { state: "connected" },
     locale: "cs",
     persona: persona({ confirmed: true }),
   };
   expect(parseBuddyReading(answer)).toEqual({
     state: "works",
-    signIn: "not-needed",
+    signIn: "connected",
     persona: persona({ confirmed: true }),
   });
   expect(
@@ -144,16 +167,151 @@ test("GET /api/buddy's answer as the page reads it: his state, his sign-in and h
   for (const broken of [
     { ...answer, kind: "status" },
     { ...answer, state: "attention" },
-    { ...answer, signIn: "not-needed" },
-    // Buddy GEN3's sign-in states and his waiting state are gone with him.
-    { ...answer, signIn: { state: "connected" } },
-    { ...answer, signIn: { state: "none" } },
-    { ...answer, state: "waits" },
+    { ...answer, signIn: "connected" },
     { ...answer, persona: { ...persona(), revision: "short" } },
     { ...answer, persona: { ...persona(), address: "oni" } },
     null,
   ])
     expect(parseBuddyReading(broken)).toBeNull();
+});
+
+test("a sign-in route's answer: a code only as OpenAI's exact page and a whole code; closed reasons; Hermes's refusals", () => {
+  const start = {
+    kind: "pending" as const,
+    session: "0123456789abcdef0123456789abcdef",
+    code: "ABCD-12EF3",
+    url: codexDevicePage,
+    expiresAt: new Date(at).toISOString(),
+    pollMs: 2000,
+  };
+  expect(buddySignInStep(start)).toEqual({ ...start, expiresAt: at });
+  for (const broken of [
+    { ...start, url: "https://evil.example/codex/device" },
+    { ...start, code: "abcd 1234" },
+    { ...start, session: "../x" },
+    { ...start, expiresAt: "soon" },
+  ])
+    expect(buddySignInStep(broken)).toBeNull();
+  expect(buddySignInStep({ kind: "failed", reason: "refused" })).toEqual({
+    kind: "failed",
+    reason: "refused",
+  });
+  // A reason the page does not know is a plain failure.
+  expect(buddySignInStep({ kind: "failed", reason: "teapot" })).toEqual({
+    kind: "failed",
+    reason: "failed",
+  });
+  // An account the core signed out again because it cannot run Buddy
+  // (Lazurio/LazurioPlatform#694); a reason of no known shape is the free
+  // plan's, the stricter sentence.
+  for (const reason of ["no-subscription", "model-missing"] as const) {
+    expect(
+      buddySignInStep({ kind: "unusable", reason, signedOut: true }),
+    ).toEqual({ kind: "failed", reason });
+    // One the core could not sign out is still stored.
+    expect(
+      buddySignInStep({ kind: "unusable", reason, signedOut: false }),
+    ).toEqual({ kind: "failed", reason, stored: true });
+  }
+  expect(buddySignInStep({ kind: "unusable", reason: "teapot" })).toEqual({
+    kind: "failed",
+    reason: "no-subscription",
+  });
+  expect(
+    buddySignInStep({ kind: "blocked", reason: "hermes-outdated" }),
+  ).toEqual({ kind: "blocked", reason: "hermes-outdated" });
+  expect(
+    buddySignInStep({ error: "buddy-unavailable", reason: "no-socket" }),
+  ).toEqual({ kind: "unavailable" });
+  expect(buddySignInStep({ kind: "cancelled" })).toEqual({ kind: "none" });
+  expect(clock(secondsLeft(at + 14 * 60_000 + 32_000, at))).toBe("14:32");
+  expect(clock(65)).toBe("1:05");
+  expect(secondsLeft(at - 1, at)).toBe(0);
+});
+
+test("Začínáme's step: done only when he is signed in and the person confirmed his names", () => {
+  // Nothing read yet: nothing claimed, nothing offered.
+  expect(buddyStep(facts(null), cs)).toEqual({
+    done: false,
+    failed: false,
+    parts: [
+      {
+        id: "sign-in",
+        mark: "open",
+        title: "Přihlášení k ChatGPT",
+        status: "Ověřuji…",
+      },
+      {
+        id: "persona",
+        mark: "open",
+        title: "Jméno a oslovení",
+        status: "Ověřuji…",
+      },
+    ],
+    action: "none",
+  });
+  // A new Buddy: not signed in, names as the installer collected them.
+  expect(buddyStep(facts(reading()), cs)).toEqual({
+    done: false,
+    failed: false,
+    parts: [
+      {
+        id: "sign-in",
+        mark: "open",
+        title: "Přihlášení k ChatGPT",
+        status: "Nepřipojeno",
+      },
+      {
+        id: "persona",
+        mark: "open",
+        title: "Jméno a oslovení",
+        status: "Zatím ne",
+      },
+    ],
+    action: "sign-in",
+  });
+  // Confirmed names but no sign-in: still not done.
+  expect(
+    buddyStep(facts(reading({ persona: persona({ confirmed: true }) })), cs),
+  ).toMatchObject({ done: false, action: "sign-in" });
+  // Signed in, names not confirmed: his introduction next.
+  const signedIn = buddyStep(facts(works(false)), cs);
+  expect(signedIn).toMatchObject({ done: false, action: "introduce" });
+  expect(signedIn.parts[0]).toMatchObject({
+    mark: "done",
+    status: "Připojeno",
+  });
+  // Both: done, and "Upravit" leads to Nastavení → Buddy.
+  const done = buddyStep(facts(works(true)), cs);
+  expect(done).toMatchObject({ done: true, failed: false, action: "edit" });
+  expect(done.parts[1]).toEqual({
+    id: "persona",
+    mark: "done",
+    title: "Jméno a oslovení",
+    status: "Rex, tyká vám",
+  });
+  expect(
+    buddyStep(
+      facts(
+        reading({
+          signIn: "connected",
+          persona: persona({ confirmed: true, address: "vy" }),
+        }),
+      ),
+      cs,
+    ).parts[1]?.status,
+  ).toBe("Rex, vyká vám");
+  // English says no ty or vy.
+  expect(buddyStep(facts(works(true)), en).parts[1]?.status).toBe("Rex");
+  // Signed in on this page before the reading followed counts as signed in.
+  expect(buddyStep(facts(reading(), { kind: "signed-in" }), cs)).toMatchObject({
+    action: "introduce",
+  });
+  // Signing in again keeps the step done meanwhile.
+  expect(buddyStep(facts(works(true), pending()), cs)).toMatchObject({
+    done: true,
+    action: "edit",
+  });
 });
 
 test("Začínáme's step for Buddy GEN4: only his names, no sign-in", () => {
@@ -181,12 +339,269 @@ test("Začínáme's step for Buddy GEN4: only his names, no sign-in", () => {
   const done = buddyStep(facts(gen4(true)), cs);
   expect(done).toMatchObject({ done: true, failed: false, action: "edit" });
   expect(done.parts.map((part) => part.id)).toEqual(["persona"]);
-  // While not read, and where the reading names no Buddy GEN4, nothing to do.
-  expect(buddyStep(facts(null), cs).action).toBe("none");
+  // Buddy GEN3 keeps his sign-in row.
+  expect(buddyStep(facts(works(true)), cs).parts[0]?.id).toBe("sign-in");
+});
+
+test("the step while a code is on its way, and each way it can stop, in one plain line", () => {
+  const waiting = buddyStep(facts(reading(), pending()), cs);
+  expect(waiting.action).toBe("resume");
+  // One calm line with the code's time and no spinner (the onboarding of
+  // 2026-10-28): no `busy`.
+  expect(waiting.parts[0]).toEqual({
+    id: "sign-in",
+    mark: "open",
+    title: "Přihlášení k ChatGPT",
+    status: "Čeká na přihlášení, kód platí ještě 14:32",
+    countdown: {
+      template: "Čeká na přihlášení, kód platí ještě {left}",
+      expiresAt: at + 14 * 60_000 + 32_000,
+    },
+  });
+  expect(buddyStep(facts(reading(), pending()), en).parts[0]?.status).toBe(
+    "Waiting for the sign-in, the code is valid for another 14:32",
+  );
+  // Nastavení → Buddy shows the same part, calm as well.
+  expect([buddySignInRow(facts(reading(), pending()), cs).part]).toEqual(
+    waiting.parts.slice(0, 1),
+  );
+  // Only the moment a code is fetched has a spinner.
   expect(
-    buddyStep(facts(reading({ state: "unknown", signIn: "unknown" })), cs)
-      .action,
-  ).toBe("none");
+    buddyStep(facts(reading(), { kind: "starting" }), cs).parts[0],
+  ).toMatchObject({ status: "Připravuji kód…", busy: true });
+  // Past its time: expired at once, "Nový kód".
+  const expired = buddyStep(facts(reading(), pending(at - 1)), cs);
+  expect(expired).toMatchObject({ failed: true, action: "new-code" });
+  expect(expired.parts[0]).toMatchObject({
+    mark: "warn",
+    status: "Kód vypršel.",
+  });
+  const failed = (
+    reason: Extract<BuddySignInState, { kind: "failed" }>["reason"],
+  ) => buddyStep(facts(reading(), { kind: "failed", reason }), cs);
+  expect(failed("expired").parts[0]?.status).toBe("Kód vypršel.");
+  expect(failed("expired").action).toBe("new-code");
+  // A sign-in by code the account does not allow: one line and a "?".
+  expect(failed("refused").parts[0]).toEqual({
+    id: "sign-in",
+    mark: "warn",
+    title: "Přihlášení k ChatGPT",
+    status: "ChatGPT přihlášení kódem nepřijal.",
+    help: "Účet ChatGPT musí mít přihlášení kódem zapnuté v nastavení zabezpečení ChatGPT. U pracovního účtu ho povoluje admin jeho pracovního prostoru v ChatGPT. Pak si vyžádejte nový kód.",
+  });
+  expect(failed("refused").action).toBe("new-code");
+  // A Hermes without the cancellation contract: an update first, no code.
+  expect(failed("hermes-outdated").parts[0]?.status).toBe(
+    "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
+  );
+  expect(failed("hermes-outdated").action).toBe("none");
+  expect(failed("lost").parts[0]?.status).toBe("Tento kód už neplatí.");
+  expect(failed("lost").action).toBe("new-code");
+  expect(failed("sign-in-running").parts[0]?.status).toBe(
+    "Přihlášení ještě běží. Zkuste to za chvíli znovu.",
+  );
+  expect(failed("sign-in-running").action).toBe("sign-in");
+  // An account that cannot run Buddy: its line, what to do behind the "?",
+  // and "Přihlásit jiný účet", as the dialog says it.
+  expect(failed("no-subscription").parts[0]).toEqual({
+    id: "sign-in",
+    mark: "warn",
+    title: "Přihlášení k ChatGPT",
+    status:
+      "Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem s předplatným ChatGPT.",
+    help: "Předplatné si pořídíte přímo v ChatGPT. Potom Buddyho přihlaste znovu, tímto účtem nebo jiným, který předplatné už má.",
+  });
+  expect(failed("model-missing").parts[0]?.status).toBe(
+    "Předplatné tohoto účtu ChatGPT Buddymu nestačí. Přihlaste ho jiným účtem.",
+  );
+  // A refused account Hermes still holds (the page's `refused`): a reading
+  // that says he is signed in does not make it Připojeno, whatever this
+  // page's later sign-ins did; with none held, a reading that says so again
+  // does.
+  const holding = (
+    signIn: BuddySignInState,
+    refused: "no-subscription" | "model-missing" = "no-subscription",
+  ): BuddyStepFacts => ({ ...facts(works(true), signIn), refused });
+  const stored = buddyStep(
+    holding({ kind: "failed", reason: "no-subscription" }),
+    cs,
+  );
+  expect(stored).toMatchObject({
+    done: false,
+    failed: true,
+    action: "sign-in-other",
+  });
+  expect(stored.parts[0]?.status).toBe(
+    "Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem s předplatným ChatGPT.",
+  );
+  expect(
+    buddySignInRow(
+      holding({ kind: "failed", reason: "model-missing" }, "model-missing"),
+      cs,
+    ),
+  ).toMatchObject({ controls: "sign-in-other", part: { mark: "warn" } });
+  // A later sign-in that failed before its code (Buddy needs an update):
+  // its own line, no action, and still no Připojeno, no done step.
+  const outdated = holding({ kind: "failed", reason: "hermes-outdated" });
+  expect(buddyStep(outdated, cs)).toMatchObject({
+    done: false,
+    failed: true,
+    action: "none",
+  });
+  expect(buddyStep(outdated, cs).parts[0]?.status).toBe(
+    "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
+  );
+  expect(buddySignInRow(outdated, cs).controls).toBe("none");
+  expect(signInScreen(outdated, cs)).toMatchObject({
+    kind: "failed",
+    retry: false,
+  });
+  expect(meetStart(outdated)).toBe("sign-in");
+  // One whose code expired: a new one, still not Připojeno.
+  expect(
+    buddyStep(holding({ kind: "failed", reason: "expired" }), cs),
+  ).toMatchObject({ done: false, action: "new-code" });
+  // One whose start the gateway did not answer: a new sign-in, with
+  // another account.
+  expect(
+    buddyStep(holding({ kind: "failed", reason: "unavailable" }), cs).action,
+  ).toBe("sign-in-other");
+  // Nothing under way (a cancelled one): the refusal again, and its action.
+  const idle = holding({ kind: "idle" });
+  expect(buddyStep(idle, cs)).toMatchObject({
+    failed: true,
+    action: "sign-in-other",
+  });
+  expect(buddyStep(idle, cs).parts[0]?.status).toBe(
+    "Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem s předplatným ChatGPT.",
+  );
+  expect(signInScreen(idle, cs)).toMatchObject({
+    kind: "failed",
+    retry: true,
+    otherAccount: true,
+  });
+  // A new code on its way: the code, and he is not Připojeno meanwhile.
+  expect(signInScreen(holding(pending()), cs)).toMatchObject({ kind: "code" });
+  expect(meetStart(holding(pending()))).toBe("sign-in");
+  // The first run does not count it as his sign-in.
+  expect(buddyFact(works(true), "no-subscription")).toEqual({
+    signIn: "none",
+    confirmed: true,
+  });
+  expect(buddyFact(works(true))).toEqual({
+    signIn: "connected",
+    confirmed: true,
+  });
+  expect(
+    buddyStep(
+      facts(works(false), { kind: "failed", reason: "no-subscription" }),
+      cs,
+    ).parts[0],
+  ).toMatchObject({ mark: "done", status: "Připojeno" });
+  for (const reason of ["no-subscription", "model-missing"] as const) {
+    expect(failed(reason)).toMatchObject({
+      failed: true,
+      action: "sign-in-other",
+    });
+    expect(
+      buddySignInRow(facts(reading(), { kind: "failed", reason }), cs).controls,
+    ).toBe("sign-in-other");
+  }
+  expect(failed("unavailable").parts[0]?.status).toBe("Buddy teď neběží.");
+  expect(failed("no-answer").parts[0]?.status).toBe(
+    "Lazurio na přihlášení neodpovědělo.",
+  );
+  // His gateway does not run: no sign-in can start; a read that failed
+  // claims nothing.
+  const down = buddyStep(
+    facts(
+      reading({ state: "unknown", reason: "not-running", signIn: "unknown" }),
+    ),
+    cs,
+  );
+  expect(down).toMatchObject({ failed: true, action: "none" });
+  expect(down.parts[0]?.status).toBe("Buddy teď neběží.");
+  const unread = buddyStep(
+    facts(reading({ state: "unknown", signIn: "unknown" })),
+    cs,
+  );
+  expect(unread).toMatchObject({ failed: false, action: "none" });
+  expect(unread.parts[0]?.status).toBe(
+    "Nepodařilo se ověřit, jestli je Buddy přihlášený.",
+  );
+});
+
+test("the dialog's first screen: the start, the code with its time, expired, Připojeno, a stop", () => {
+  expect(meetStart(facts(reading()))).toBe("sign-in");
+  expect(meetStart(facts(works(false)))).toBe("introduce");
+  expect(meetStart(facts(works(true), pending()))).toBe("sign-in");
+  expect(signInScreen(facts(null), cs)).toEqual({ kind: "checking" });
+  expect(signInScreen(facts(reading()), cs)).toEqual({ kind: "start" });
+  expect(signInScreen(facts(reading(), { kind: "starting" }), cs)).toEqual({
+    kind: "starting",
+  });
+  expect(signInScreen(facts(reading(), pending()), cs)).toEqual({
+    kind: "code",
+    code: "ABCD-12EF3",
+    url: codexDevicePage,
+    holds: {
+      template: "Kód platí ještě {left}.",
+      expiresAt: at + 14 * 60_000 + 32_000,
+    },
+  });
+  expect(signInScreen(facts(reading(), pending(at)), cs)).toEqual({
+    kind: "expired",
+  });
+  expect(signInScreen(facts(works(false)), cs)).toEqual({
+    kind: "connected",
+  });
+  expect(
+    signInScreen(facts(reading(), { kind: "failed", reason: "refused" }), cs),
+  ).toMatchObject({ kind: "failed", retry: true, help: expect.any(String) });
+  // No subscription, or a plan without his model: the plain sentence, what to
+  // do behind the "?", and a new sign-in with another account.
+  expect(
+    signInScreen(
+      facts(reading(), { kind: "failed", reason: "no-subscription" }),
+      cs,
+    ),
+  ).toEqual({
+    kind: "failed",
+    line: "Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem s předplatným ChatGPT.",
+    help: cs.buddyNoSubscriptionHelp,
+    retry: true,
+    otherAccount: true,
+  });
+  expect(
+    signInScreen(
+      facts(reading(), { kind: "failed", reason: "model-missing" }),
+      cs,
+    ),
+  ).toEqual({
+    kind: "failed",
+    line: "Předplatné tohoto účtu ChatGPT Buddymu nestačí. Přihlaste ho jiným účtem.",
+    help: cs.buddyModelMissingHelp,
+    retry: true,
+    otherAccount: true,
+  });
+  expect(
+    signInScreen(
+      facts(reading(), { kind: "failed", reason: "hermes-outdated" }),
+      cs,
+    ),
+  ).toEqual({
+    kind: "failed",
+    line: "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
+    retry: false,
+  });
+  expect(
+    signInScreen(
+      facts(
+        reading({ state: "unknown", reason: "not-running", signIn: "unknown" }),
+      ),
+      cs,
+    ),
+  ).toEqual({ kind: "failed", line: "Buddy teď neběží.", retry: false });
 });
 
 test("his questions in his own words, his name, the person's name, then ty or vy: nothing chosen until the person chooses, and every line follows at once (F60's addendum of 2026-10-26)", () => {
@@ -253,13 +668,34 @@ test("his questions in his own words, his name, the person's name, then ty or vy
   expect(draftOf(persona({ address: "ty" }), "en").address).toBe("ty");
 });
 
-test("his beats in his words, vy before the choice and ty once chosen; out of range the nearest; Czech typesetting (F60's addendum of 2026-10-26)", () => {
+test("his five beats in order, each one idea in his words with its drawing, vy before the choice and ty once chosen (F60's addendum of 2026-10-26)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat", "Apps", "Automate"],
+    automate: "Automate",
   } as const;
-  const views = beatsOf().map((_, n) => beatView(n, input, cs));
+  expect(meetBeats).toEqual(["hello", "does", "bots", "memory", "where"]);
+  expect(meetQuestionsAt).toBe(5);
+  const views = meetBeats.map((_, n) => beatView(n, input, cs));
+  expect(views.map((view) => [view.beat, view.progress, view.lines])).toEqual([
+    ["hello", "1 z 5", ["Ahoj, já jsem váš Buddy.", "Jsem tu pro vás."]],
+    ["does", "2 z 5", ["Zařídím, co potřebujete."]],
+    ["bots", "3 z 5", ["Práci rozdám botům a pohlídám je."]],
+    [
+      "memory",
+      "4 z 5",
+      ["Pamatuju si, na čem jsme se domluvili a co vám vyhovuje."],
+    ],
+    [
+      "where",
+      "5 z 5",
+      [
+        "Najdete mě tady vpravo dole, v každé aplikaci.",
+        "A když budete chtít, i na Telegramu.",
+      ],
+    ],
+  ]);
   // He waves on the first beat only, which has no drawing of its own.
   expect(views.map((view) => view.waves)).toEqual([
     true,
@@ -267,10 +703,29 @@ test("his beats in his words, vy before the choice and ty once chosen; out of ra
     false,
     false,
     false,
-    false,
   ]);
   expect(views[0]?.drawing).toBeNull();
-  expect(views[4]?.drawing).toEqual({
+  // Four things he takes care of, true on an Osobní Prostředí without an
+  // Organization or a tailnet (no reminder: nothing reaches the person at a
+  // time of his choosing there).
+  expect(views[1]?.drawing).toEqual({
+    kind: "does",
+    cards: [
+      { icon: "globe", text: "Naplánuju cestu" },
+      { icon: "search", text: "Najdu, co hledáte" },
+      { icon: "mail", text: "Připravím e-mail" },
+      { icon: "file", text: "Shrnu dlouhý text" },
+    ],
+  });
+  expect(views[2]?.drawing).toEqual({
+    kind: "bots",
+    title: "Automate",
+    rows: [
+      { task: "Letenky do Lisabonu", status: "Pracuje…", done: false },
+      { task: "Shrnutí smlouvy", status: "Hotovo", done: true },
+    ],
+  });
+  expect(views[3]?.drawing).toEqual({
     kind: "memory",
     title: "Brain",
     items: [
@@ -280,15 +735,44 @@ test("his beats in his words, vy before the choice and ty once chosen; out of ra
       "Dovolená v srpnu",
     ],
   });
-  // The page he is on: the Environment's apps as its switch names them, the
-  // ones it has.
-  expect(beatView(3, { ...input, apps: ["Apps"] }, cs).drawing).toEqual({
-    kind: "place",
+  // Where he is: the Environment's apps as its switch names them, the ones
+  // it has, and the phone.
+  expect(views[4]?.drawing).toEqual({
+    kind: "where",
+    apps: ["Chat", "Apps", "Automate"],
+    phone: "Telegram",
+  });
+  expect(beatView(4, { ...input, apps: ["Apps"] }, cs).drawing).toMatchObject({
     apps: ["Apps"],
   });
-  // No word of a Telegram or of bots of his own.
-  expect(JSON.stringify(views)).not.toContain("Telegram");
-  expect(JSON.stringify(views)).not.toContain("bot");
+  // Buddy GEN4 has no Telegram of his own and no bots: his beats are his
+  // own (#1137, the guide to Buddy), with no word of either.
+  const gen4 = beatsOf(true).map((_, n) =>
+    beatView(n, { ...input, telegram: false }, cs),
+  );
+  expect(gen4.map((view) => view.beat)).not.toContain("where");
+  expect(gen4.map((view) => view.beat)).not.toContain("bots");
+  expect(JSON.stringify(gen4)).not.toContain("Telegram");
+  expect(views[4]?.lines).toHaveLength(2);
+  // Once the person chose ty, every line of his says ty.
+  const ty = meetBeats.map(
+    (_, n) => beatView(n, { ...input, address: "ty" }, cs).lines,
+  );
+  expect(ty).toEqual([
+    ["Ahoj, já jsem tvůj Buddy.", "Jsem tu pro tebe."],
+    ["Zařídím, co potřebuješ."],
+    ["Práci rozdám botům a pohlídám je."],
+    ["Pamatuju si, na čem jsme se domluvili a co ti vyhovuje."],
+    [
+      "Najdeš mě tady vpravo dole, v každé aplikaci.",
+      "A když budeš chtít, i na Telegramu.",
+    ],
+  ]);
+  expect(beatView(1, { ...input, address: "ty" }, cs).drawing).toMatchObject({
+    cards: expect.arrayContaining([
+      { icon: "search", text: "Najdu, co hledáš" },
+    ]),
+  });
   // A renamed Buddy says his name; one named Buddy is never "Buddy, váš
   // Buddy", in any case and with spaces around.
   expect(helloLine("Rex", null, cs)).toBe("Ahoj, já jsem Rex, váš Buddy.");
@@ -297,20 +781,23 @@ test("his beats in his words, vy before the choice and ty once chosen; out of ra
   expect(helloLine("", null, cs)).toBe("Ahoj, já jsem váš Buddy.");
   // English: one address, his own words.
   expect(
-    beatsOf()
+    meetBeats
       .map((_, n) => beatView(n, { ...input, buddyName: "Rex" }, en))
       .map((view) => [view.progress, ...view.lines]),
   ).toEqual([
-    ["1 of 6", "Hi, I'm Rex, your Buddy.", "I'm here for you."],
-    ["2 of 6", "I watch over all your chats."],
-    ["3 of 6", "I take care of what you need."],
-    ["4 of 6", "I'm on every page and know where you are."],
-    ["5 of 6", "I remember what we agreed on and what you like."],
-    ["6 of 6", "When I need you, you'll see it here."],
+    ["1 of 5", "Hi, I'm Rex, your Buddy.", "I'm here for you."],
+    ["2 of 5", "I take care of what you need."],
+    ["3 of 5", "I hand the work to bots and keep an eye on them."],
+    ["4 of 5", "I remember what we agreed on and what you like."],
+    [
+      "5 of 5",
+      "You'll find me here, bottom right, in every app.",
+      "And on Telegram too, if you like.",
+    ],
   ]);
   // Out of range: the nearest beat.
   expect(beatView(-1, input, cs).beat).toBe("hello");
-  expect(beatView(9, input, cs).beat).toBe("signs");
+  expect(beatView(9, input, cs).beat).toBe("where");
   // Czech typesetting: a one-letter word never ends a line on screen.
   expect(keepTogether("přihlaste mě k ChatGPT a v Lazuriu")).toBe(
     "přihlaste mě k\u00a0ChatGPT a\u00a0v\u00a0Lazuriu",
@@ -320,26 +807,22 @@ test("his beats in his words, vy before the choice and ty once chosen; out of ra
   );
 });
 
-test("the introduction's way on: Další through the beats, Zpět from the second, the launcher lifted only on his signs, Pokračovat only once ty or vy is chosen", () => {
+test("the introduction's way on: Další through the beats, Zpět from the second, the launcher lifted only where he says where he is, Pokračovat only once ty or vy is chosen", () => {
   const proposed = withYourName(draftOf(null, "cs"), "Alena", "cs");
-  const way = [0, 1, 2, 3, 4, 5, 6].map((at) =>
-    introduceNav(at, proposed, "cs"),
-  );
+  const way = [0, 1, 2, 3, 4, 5].map((at) => introduceNav(at, proposed, "cs"));
   expect(way).toEqual([
     { back: false, next: "beat", ready: true, spotlight: false },
-    { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: false },
     { back: true, next: "beat", ready: true, spotlight: true },
     { back: true, next: "confirm", ready: false, spotlight: false },
   ]);
-  const questionsAt = beatsOf().length;
   expect(
-    introduceNav(questionsAt, { ...proposed, address: "ty" }, "cs").ready,
+    introduceNav(meetQuestionsAt, { ...proposed, address: "ty" }, "cs").ready,
   ).toBe(true);
   // English has nothing to choose.
-  expect(introduceNav(questionsAt, proposed, "en").ready).toBe(true);
+  expect(introduceNav(meetQuestionsAt, proposed, "en").ready).toBe(true);
 });
 
 test("the draft of the names: guessed as the person types, corrected by hand with Opravit, sent with the revision read; ty or vy required in Czech only", () => {
@@ -423,35 +906,92 @@ test("the draft of the names: guessed as the person types, corrected by hand wit
   );
 });
 
-test("Nastavení → Buddy, Stav: Pracuje or Buddy teď neběží", () => {
+test("Nastavení → Buddy, Stav: Pracuje, Čeká na přihlášení or Buddy teď neběží; the sign-in's controls by its state", () => {
   expect(buddyStateView(null, cs)).toEqual({ tone: "off", word: "Ověřuji…" });
   expect(buddyStateView(works(true), cs)).toEqual({
     tone: "ok",
     word: "Pracuje",
   });
+  // Signed in with a refused account Hermes still holds: he waits for
+  // another.
+  expect(buddyStateView(works(true), cs, "model-missing")).toEqual({
+    tone: "off",
+    word: "Čeká na přihlášení",
+  });
+  expect(buddyStateView(reading(), cs)).toEqual({
+    tone: "off",
+    word: "Čeká na přihlášení",
+  });
   expect(
-    buddyStateView(reading({ state: "unknown", reason: "not-running" }), cs),
+    buddyStateView(
+      reading({ state: "unknown", reason: "not-running", signIn: "unknown" }),
+      cs,
+    ),
   ).toEqual({ tone: "warn", word: "Buddy teď neběží" });
   expect(
     buddyStateView(reading({ state: "unknown", signIn: "unknown" }), cs),
   ).toEqual({ tone: "off", word: "Nepodařilo se ověřit" });
+  // Signed in: ⋯ with Přihlásit znovu and Odhlásit.
+  expect(buddySignInRow(facts(works(true)), cs)).toEqual({
+    part: {
+      id: "sign-in",
+      mark: "done",
+      title: "Přihlášení k ChatGPT",
+      status: "Připojeno",
+    },
+    controls: "menu",
+  });
+  expect(buddySignInRow(facts(reading()), cs).controls).toBe("sign-in");
+  expect(buddySignInRow(facts(reading(), pending()), cs).controls).toBe(
+    "resume",
+  );
+  // Signing in again from the menu: the code, Zrušit and Pokračovat.
+  expect(buddySignInRow(facts(works(true), pending()), cs).controls).toBe(
+    "resume",
+  );
+  expect(buddySignInRow(facts(reading(), pending(at)), cs).controls).toBe(
+    "new-code",
+  );
+  expect(
+    buddySignInRow(
+      facts(
+        reading({ state: "unknown", reason: "not-running", signIn: "unknown" }),
+      ),
+      cs,
+    ).controls,
+  ).toBe("none");
+  expect(
+    buddySignInRow(facts(reading(), { kind: "starting" }), cs).controls,
+  ).toBe("none");
 });
 
 test("the first run's fact of Buddy: loading until read; a reading that failed claims nothing of his names", () => {
   expect(buddyFact(null)).toBe("loading");
   expect(buddyFact(works(true))).toEqual({
-    signIn: "not-needed",
+    signIn: "connected",
     confirmed: true,
   });
   // A persona the installer would not take, read: known not confirmed.
   expect(buddyFact(reading({ persona: null }))).toEqual({
-    signIn: "not-needed",
+    signIn: "none",
     confirmed: false,
   });
   expect(buddyFact(unknownBuddyReading)).toEqual({
     signIn: "unknown",
     confirmed: null,
   });
+});
+
+test("what is drawn again: a code's countdown ticks in place, any other change of a status draws", () => {
+  const waiting = (now: number) =>
+    drawnKey(buddyStep(facts(reading(), pending(), now), cs));
+  expect(waiting(at)).toBe(waiting(at + 5000));
+  expect(waiting(at)).not.toBe(
+    drawnKey(buddyStep(facts(reading(), pending(at - 1), at), cs)),
+  );
+  expect(drawnKey(buddyStep(facts(reading()), cs))).not.toBe(
+    drawnKey(buddyStep(facts(works(false)), cs)),
+  );
 });
 
 test("his waving figure is the design system's own three frames, pinned by digest, and the page bundles it only for his first beat (F60's addendum of 2026-10-26)", async () => {
@@ -493,13 +1033,15 @@ test("his waving figure is the design system's own three frames, pinned by diges
   );
 });
 
-test("his six beats: his chats, a thing he hands on, the page he knows, his memory and his signs, in his address (the guide to Buddy)", () => {
+test("Buddy GEN4's six beats: his chats, a thing he hands on, the page he knows, his memory and his signs, in his address (the guide to Buddy)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat", "Aplikace", "Automatizace"],
+    automate: "Automatizace",
+    telegram: false,
   } as const;
-  expect(beatsOf()).toEqual([
+  expect(beatsOf(true)).toEqual([
     "hello",
     "chats",
     "does",
@@ -507,7 +1049,8 @@ test("his six beats: his chats, a thing he hands on, the page he knows, his memo
     "memory",
     "signs",
   ]);
-  const views = beatsOf().map((_, n) => beatView(n, input, cs));
+  expect(beatsOf(false)).toEqual(meetBeats);
+  const views = beatsOf(true).map((_, n) => beatView(n, input, cs));
   expect(views.map((view) => [view.beat, view.progress, view.lines])).toEqual([
     ["hello", "1 z 6", ["Ahoj, já jsem váš Buddy.", "Jsem tu pro vás."]],
     ["chats", "2 z 6", ["Hlídám všechny vaše rozhovory v Chatu."]],
@@ -558,7 +1101,9 @@ test("his six beats: his chats, a thing he hands on, the page he knows, his memo
   });
   // Ty once chosen; English has one address.
   expect(
-    beatsOf().map((_, n) => beatView(n, { ...input, address: "ty" }, cs).lines),
+    beatsOf(true).map(
+      (_, n) => beatView(n, { ...input, address: "ty" }, cs).lines,
+    ),
   ).toEqual([
     ["Ahoj, já jsem tvůj Buddy.", "Jsem tu pro tebe."],
     ["Hlídám všechny tvoje rozhovory v Chatu."],
@@ -579,15 +1124,16 @@ test("his six beats: his chats, a thing he hands on, the page he knows, his memo
   expect(en.buddySignFailed).toBe(shellMessages("en").buddyFailed);
 });
 
-test("his way through: his questions after six beats in the meeting; a tour ends in his window; his launcher rises while his signs show", () => {
+test("Buddy GEN4's way through: his questions after six beats in the meeting; a tour ends in his window; his launcher rises while his signs show", () => {
   const draft = { ...draftOf(null, "cs"), address: "vy" as const };
-  expect(introduceNav(5, draft, "cs")).toMatchObject({
+  const gen4 = { gen4: true };
+  expect(introduceNav(5, draft, "cs", gen4)).toMatchObject({
     next: "beat",
     spotlight: true,
   });
-  expect(introduceNav(6, draft, "cs").next).toBe("confirm");
-  expect(introduceNav(3, draft, "cs").spotlight).toBe(false);
-  const tour = { tour: true };
+  expect(introduceNav(6, draft, "cs", gen4).next).toBe("confirm");
+  expect(introduceNav(3, draft, "cs", gen4).spotlight).toBe(false);
+  const tour = { gen4: true, tour: true };
   expect(introduceNav(0, draft, "cs", tour)).toMatchObject({
     back: false,
     next: "beat",
@@ -598,6 +1144,9 @@ test("his way through: his questions after six beats in the meeting; a tour ends
     ready: true,
     spotlight: true,
   });
+  // The older Buddy's way is unchanged.
+  expect(introduceNav(4, draft, "cs").spotlight).toBe(true);
+  expect(introduceNav(5, draft, "cs").next).toBe("confirm");
 });
 
 test("his notices under his signs: one click where the browser is still to ask, and how to turn them off, in Lazurio's vy (Matěj, 2026-11-21)", () => {
@@ -628,14 +1177,16 @@ test("his notices under his signs: one click where the browser is still to ask, 
   expect(buddyNoticesView("off", en).button).toBe("Turn on notifications");
 });
 
-test("his phone beat: after his signs, only where the page knows his address, which it shows as it is (the product owner, 2026-11-21)", () => {
+test("Buddy GEN4's phone beat: after his signs, only where the page knows his address, which it shows as it is (the product owner, 2026-11-21)", () => {
   const input = {
     buddyName: "Buddy",
     address: null,
     apps: ["Chat"],
+    automate: "Automatizace",
+    telegram: false,
     buddyHost: "buddy.example.lazurio.io",
   } as const;
-  expect(beatsOf(true)).toEqual([
+  expect(beatsOf(true, true)).toEqual([
     "hello",
     "chats",
     "does",
@@ -644,7 +1195,7 @@ test("his phone beat: after his signs, only where the page knows his address, wh
     "signs",
     "phone",
   ]);
-  expect(beatsOf()).not.toContain("phone");
+  expect(beatsOf(true)).not.toContain("phone");
   const phone = beatView(6, input, cs);
   expect(phone).toMatchObject({
     beat: "phone",
@@ -661,13 +1212,15 @@ test("his phone beat: after his signs, only where the page knows his address, wh
   const draft = { ...draftOf(null, "cs"), address: "vy" as const };
   // A tour ends on the phone; his launcher still rises on his signs.
   expect(
-    introduceNav(6, draft, "cs", { tour: true, phone: true }),
+    introduceNav(6, draft, "cs", { gen4: true, tour: true, phone: true }),
   ).toMatchObject({ next: "finish", spotlight: false });
   expect(
-    introduceNav(5, draft, "cs", { tour: true, phone: true }),
+    introduceNav(5, draft, "cs", { gen4: true, tour: true, phone: true }),
   ).toMatchObject({ next: "beat", spotlight: true });
   // The meeting asks his questions after seven beats.
-  expect(introduceNav(7, draft, "cs", { phone: true }).next).toBe("confirm");
+  expect(introduceNav(7, draft, "cs", { gen4: true, phone: true }).next).toBe(
+    "confirm",
+  );
 });
 
 test("the guide's notices reading never takes an unreadable choice as on (review of #1166): it says it does not know and offers the click again", async () => {

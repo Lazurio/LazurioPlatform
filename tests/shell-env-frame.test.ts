@@ -468,49 +468,6 @@ describe("versionFrame", () => {
     });
   });
 
-  // A Module app's page in an Environment (0249's addendum of 2026-12-06):
-  // `version="staging"` belongs only over a verified STAGING copy of the
-  // Module's data; the Launchpad delivers every other page with no
-  // version. The page then
-  // is the app itself: no frame on the person's own Environment, 0248's
-  // alone on another's or a shared one, and never the label "STAGING".
-  test("a Module app's page with and without STAGING, on the person's own Environment and on another's", () => {
-    const staging = appVersionOf("staging");
-    const app = appVersionOf(null);
-    expect(versionFrame(own, matej, staging, "cs")).toEqual({
-      tone: "blue",
-      dashed: false,
-      version: "STAGING",
-      environment: null,
-    });
-    expect(versionFrame(own, matej, app, "cs")).toBeNull();
-    expect(versionFrame(janas, matej, staging, "cs")).toEqual({
-      tone: "red",
-      dashed: false,
-      version: "STAGING",
-      environment: "Jana Example · Pracovní Prostředí",
-    });
-    expect(versionFrame(janas, matej, app, "cs")).toEqual({
-      tone: "red",
-      dashed: false,
-      version: null,
-      environment: "Jana Example · Pracovní Prostředí",
-    });
-    expect(versionFrame(team, matej, app, "cs")).toEqual({
-      tone: "blue",
-      dashed: false,
-      version: null,
-      environment: "Týmové Prostředí · Výroba",
-    });
-    // DEV, which the module kit names, is unchanged.
-    expect(versionFrame(own, matej, appVersionOf("dev"), "cs")).toEqual({
-      tone: "blue",
-      dashed: true,
-      version: "DEV",
-      environment: null,
-    });
-  });
-
   test("the attribute names the two versions and production", () => {
     expect(appVersionOf("staging")).toBe("staging");
     expect(appVersionOf("dev")).toBe("dev");

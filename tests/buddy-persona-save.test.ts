@@ -1,8 +1,23 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  owePromptRefresh,
+  promptInputsPath,
+  promptRefreshMarked,
+  readPromptInputs,
+  recordPromptInputs,
+  settlePromptRefresh,
+} from "../src/buddy/gateway-refresh";
 import { personaPath, writePersona } from "../src/buddy/persona";
 import type { BuddyPersona } from "../src/buddy/persona-apply";
 import {
@@ -12,13 +27,14 @@ import {
   type PersonaTimers,
   personaFailedRetryMs,
   personaRetryMs,
+  personaWatchMs,
 } from "../src/buddy/persona-save";
+import { buddyRulesPath } from "../src/folder/outputs";
 
 // Decision F65: Buddy's persona as Začínáme and Nastavení → Buddy read and
 // change it, over F64's core. A change is written only over the file the
 // page read and checked as the installer checks it; F64's apply brings it to
-// Buddy GEN4's folder, and what it could not finish the Launchpad finishes by
-// itself.
+// Buddy, and what waits for him to be idle the Launchpad finishes by itself.
 // The journal never carries a name, a value or a revision.
 
 const posix = test.skipIf(process.platform === "win32");
@@ -78,16 +94,33 @@ function applies(...answers: BuddyPersona["state"][]) {
       const state =
         answers[Math.min(calls, answers.length - 1)] ?? ("applied" as const);
       calls += 1;
-      return state === "failed"
-        ? { kind: "buddy-persona", state, reason: "files-unwritable" }
-        : state === "applied" || state === "waiting"
-          ? { kind: "buddy-persona", state }
-          : { kind: "buddy-persona", state, reason: "persona-missing" };
+      return state === "waiting"
+        ? { kind: "buddy-persona", state, restart: "pending" }
+        : state === "failed"
+          ? {
+              kind: "buddy-persona",
+              state,
+              reason: "gateway-restart-failed",
+              restart: "failed",
+            }
+          : state === "applied"
+            ? {
+                kind: "buddy-persona",
+                state,
+                restart: "done",
+                prompts: { state: "refreshed", refreshed: 2, live: 2 },
+              }
+            : { kind: "buddy-persona", state, reason: "hermes-home-missing" };
     },
   };
 }
 
-/** A home with Buddy's persona, and a Folder beside it. */
+/** Where Buddy reads his rules: `.agents/buddy/.hermes.md` of the Folder. */
+const rulesOf = (folder: string) => join(folder, buddyRulesPath);
+
+/** A home with Buddy's persona and a Folder with his rules, which his last
+ * complete refresh was built from (F64's addendum of 2026-10-25), as an
+ * installed Buddy's. */
 async function within(
   body: (home: string, folder: string) => Promise<void>,
   options: Readonly<{ persona?: boolean }> = {},
@@ -99,7 +132,11 @@ async function within(
       await mkdir(dirname(personaPath(home)), { recursive: true, mode: 0o700 });
       expect((await writePersona(home, values, null)).kind).toBe("written");
     }
-    await mkdir(folder, { recursive: true, mode: 0o700 });
+    await mkdir(dirname(rulesOf(folder)), { recursive: true, mode: 0o700 });
+    await writeFile(rulesOf(folder), "Buddy's rules of this release\n", {
+      mode: 0o600,
+    });
+    await recordPromptInputs(home, await readPromptInputs(folder));
     await body(home, folder);
   } finally {
     await rm(home, { recursive: true, force: true });
@@ -184,7 +221,7 @@ posix(
           revision,
           pending: false,
         },
-        applied: { state: "applied" },
+        applied: { state: "applied", restart: "done", prompts: 2 },
       });
       expect(fake.calls()).toBe(1);
       const file = JSON.parse(await readFile(personaPath(home), "utf8"));
@@ -333,6 +370,7 @@ posix(
       );
       expect(answer.kind === "persona" && answer.applied).toEqual({
         state: "waiting",
+        restart: "pending",
       });
       expect(answer.kind === "persona" && answer.persona.pending).toBe(true);
       expect(hand.set()).toEqual([personaRetryMs]);
@@ -390,7 +428,7 @@ posix(
       // One apply ran for both: F64's reads the persona again before it
       // answers.
       expect(calls).toBe(1);
-      finish({ kind: "buddy-persona", state: "applied" });
+      finish({ kind: "buddy-persona", state: "applied", restart: "done" });
       await until(async () => (await save.read())?.pending === false);
       save.close();
     });
@@ -398,7 +436,80 @@ posix(
 );
 
 posix(
-  "the Launchpad's start reads once: what derives from the persona and is owed starts one apply, and the start resolves when that apply ended; nothing owed starts none; a closed controller starts none",
+  "a refresh still owed after a restart of the Launchpad is taken up by a reading, once, not again a moment later",
+  async () => {
+    await within(async (home, folder) => {
+      const fake = applies("unavailable");
+      const hand = handTimers();
+      const save = createPersonaSave({
+        home,
+        folder,
+        apply: fake.apply,
+        now: hand.now,
+        timers: hand.timers,
+      });
+      expect((await save.read())?.pending).toBe(false);
+      expect(fake.calls()).toBe(0);
+      await owePromptRefresh(home);
+      expect((await save.read())?.pending).toBe(true);
+      await until(() => fake.calls() === 1);
+      // Nothing could be applied: no retry, and a reading right after asks
+      // nothing again.
+      expect(hand.set()).toEqual([]);
+      await save.read();
+      await tick();
+      expect(fake.calls()).toBe(1);
+      await hand.pass(personaRetryMs);
+      await save.read();
+      await until(() => fake.calls() === 2);
+      await settlePromptRefresh(home);
+      expect((await save.read())?.pending).toBe(false);
+      save.close();
+    });
+  },
+);
+
+posix(
+  "a reading takes up the refresh Buddy's changed Lazurio layer owes as it takes up the marker (F64's addendum of 2026-10-25): it writes nothing itself and starts one apply; no record counts too",
+  async () => {
+    await within(async (home, folder) => {
+      const fake = applies("applied");
+      const hand = handTimers();
+      const save = createPersonaSave({
+        home,
+        folder,
+        apply: fake.apply,
+        now: hand.now,
+        timers: hand.timers,
+      });
+      expect((await save.read())?.pending).toBe(false);
+      await tick();
+      expect(fake.calls()).toBe(0);
+      // A Platform update's Folder refresh rewrites his rules.
+      const recorded = await readFile(promptInputsPath(home), "utf8");
+      await writeFile(rulesOf(folder), "Buddy's rules of the next release\n");
+      expect((await save.read())?.pending).toBe(true);
+      await until(() => fake.calls() === 1);
+      // F64's apply is the one writer: the reading left both records alone.
+      expect(await readFile(promptInputsPath(home), "utf8")).toBe(recorded);
+      expect(await promptRefreshMarked(home)).toBe(false);
+      // The apply refreshed and recorded the layer it began with.
+      await recordPromptInputs(home, await readPromptInputs(folder));
+      await hand.pass(personaRetryMs);
+      expect((await save.read())?.pending).toBe(false);
+      await tick();
+      expect(fake.calls()).toBe(1);
+      // No record, as on a Buddy before this release: owed as well.
+      await rm(promptInputsPath(home));
+      expect((await save.read())?.pending).toBe(true);
+      await until(() => fake.calls() === 2);
+      save.close();
+    });
+  },
+);
+
+posix(
+  "the Launchpad's start reads once: a refresh owed since it last ran, a changed layer's included, starts one apply, and the start resolves when that apply ended; nothing owed starts none; a closed controller starts none",
   async () => {
     await within(async (home, folder) => {
       // Nothing owed: the start reads and applies nothing.
@@ -408,7 +519,8 @@ posix(
       expect(quiet.calls()).toBe(0);
       idle.close();
 
-      // ~/Buddy is not what the persona renders while no Launchpad ran.
+      // A Platform update wrote his new rules while no Launchpad ran.
+      await writeFile(rulesOf(folder), "Buddy's rules of the next release\n");
       let finish: (answer: BuddyPersona) => void = () => undefined;
       let calls = 0;
       const journal: PersonaJournalEntry[] = [];
@@ -421,7 +533,6 @@ posix(
             finish = resolve;
           });
         },
-        owed: async () => calls === 0,
         journal: (entry) => journal.push(entry),
       });
       let started = false;
@@ -431,7 +542,7 @@ posix(
       await until(() => calls === 1);
       // The start waits for the apply it began.
       expect(started).toBe(false);
-      finish({ kind: "buddy-persona", state: "applied" });
+      finish({ kind: "buddy-persona", state: "applied", restart: "done" });
       await start;
       expect(started).toBe(true);
       expect(calls).toBe(1);
@@ -456,6 +567,54 @@ async function until(ready: () => boolean | Promise<boolean>) {
 }
 
 posix(
+  "after its start the Launchpad reads every two minutes on its own: his new rules, written by a Folder refresh after the Launchpad restarted, and a marker the command left, are each taken up by the next reading; nothing owed starts nothing; close stops it",
+  async () => {
+    await within(async (home, folder) => {
+      const fake = applies("applied");
+      const hand = handTimers();
+      const save = createPersonaSave({
+        home,
+        folder,
+        apply: fake.apply,
+        now: hand.now,
+        timers: hand.timers,
+      });
+      await save.start();
+      expect(fake.calls()).toBe(0);
+      expect(hand.set()).toEqual([personaWatchMs]);
+      // Nothing owed: a reading, and no apply.
+      await hand.pass(personaWatchMs);
+      for (let round = 0; round < 10; round += 1) await tick();
+      expect(fake.calls()).toBe(0);
+      expect(hand.set()).toEqual([personaWatchMs]);
+      // Machines' apply refreshes the Folder after the Platform's own update
+      // restarted the Launchpad: his new rules arrive after its start.
+      await writeFile(rulesOf(folder), "Buddy's rules of the next release\n");
+      await hand.pass(personaWatchMs);
+      await until(() => fake.calls() === 1);
+      // Applied and recorded: the next reading finds nothing owed.
+      await recordPromptInputs(home, await readPromptInputs(folder));
+      await hand.pass(personaWatchMs);
+      for (let round = 0; round < 10; round += 1) await tick();
+      expect(fake.calls()).toBe(1);
+      // A `lazurio buddy persona --apply` that waited for him left its
+      // marker.
+      await owePromptRefresh(home);
+      await hand.pass(personaWatchMs);
+      await until(() => fake.calls() === 2);
+      // A second start sets no second watch; close stops the one there is.
+      await settlePromptRefresh(home);
+      await save.start();
+      expect(hand.set()).toEqual([personaWatchMs]);
+      save.close();
+      expect(hand.set()).toEqual([]);
+      await hand.pass(personaWatchMs);
+      expect(fake.calls()).toBe(2);
+    });
+  },
+);
+
+posix(
   "a failed apply is asked again later and later; an apply that throws counts as failed; after close nothing runs",
   async () => {
     await within(async (home, folder) => {
@@ -471,7 +630,7 @@ posix(
           return {
             kind: "buddy-persona",
             state: "failed",
-            reason: "files-unwritable",
+            reason: "units-reload-failed",
           };
         },
         journal: (entry) => journal.push(entry),
@@ -501,7 +660,7 @@ posix(
         {
           operation: "apply",
           outcome: "failed",
-          reason: "files-unwritable",
+          reason: "units-reload-failed",
         },
       ]);
     });

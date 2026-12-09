@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { writePersona } from "../src/buddy/persona";
 import {
   BuddyFolderRefused,
@@ -390,7 +390,7 @@ posix(
 );
 
 posix(
-  "a conversion by refresh writes ~/Buddy for the profile and leaves a Buddy GEN3 layer an older Lazurio wrote byte for byte",
+  "a conversion by refresh writes ~/Buddy for the profile and keeps Buddy GEN3's layer byte for byte",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -399,13 +399,9 @@ posix(
         (await initializeMachineFolder(folder, plain, noChoices)).code,
       ).toBe(0);
       expect(await exists(join(parent, "Buddy"))).toBe(false);
-      // Lazurio writes no layer any more; one an older Lazurio wrote stays
-      // for the conversion to remove (plan LZD-0033 R9).
-      const layer = buddyLayerPaths.map((path) => `older layer: ${path}\n`);
-      for (const [index, path] of buddyLayerPaths.entries()) {
-        await mkdir(dirname(join(folder, path)), { recursive: true });
-        await writeFile(join(folder, path), layer[index] ?? "");
-      }
+      const layer = await Promise.all(
+        buddyLayerPaths.map((path) => readFile(join(folder, path), "utf8")),
+      );
       expect(
         (await refreshMachineFolder(folder, convertedAt(parent, "employee")))
           .code,

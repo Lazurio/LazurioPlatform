@@ -46,11 +46,12 @@ import { bootElementId, parseBoot } from "./boot";
 import { createBrowserPanel } from "./browser-panel";
 import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
-import { createBuddyDialog } from "./buddy-dialog";
+import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
 import { createBuddyPanel } from "./buddy-panel";
 import {
   type BuddyStepFacts,
   buddyFact,
+  meetStart,
   readGuideNoticesState,
 } from "./buddy-view";
 import { createCatalogPanel, type NewModuleOutcome } from "./catalog-panel";
@@ -161,15 +162,9 @@ import {
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
-import {
-  forgetStarted,
-  readMemory,
-  rememberClosed,
-  rememberLater,
-  rememberStarted,
-} from "./update-notice";
+import { createUpdateNotice } from "./update-notice";
 import type { PillStatus } from "./update-pill";
-import { type CardView, placement, updateCard } from "./update-view";
+import { pillView, pillVisible } from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
 import {
   bitwardenTarget,
@@ -379,9 +374,6 @@ function drawGuide(route: PageRoute) {
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
-// The update card, once it exists: drawn again when the Environment's kind
-// becomes known, so its words never change under a person's eyes.
-let drawUpdate: (() => void) | undefined;
 // The page shows once it is drawn (F36's addendum of 2026-10-08, the
 // stylesheet's `data-ready`): its language known, the shell document drawn
 // or known to be missing, and what its frame shows first read (Apps the
@@ -431,7 +423,6 @@ async function readShell() {
     if (named !== copy) {
       copy = named;
       if (labelled) relabel();
-      drawUpdate?.();
     }
     catalog.render();
     // A theme changed elsewhere (`lazurio theme`, another tab) is shown in
@@ -441,7 +432,6 @@ async function readShell() {
     // The rail stays empty; the page itself works without it.
   } finally {
     shellRead = true;
-    drawUpdate?.();
     // The kind the explanations are chosen by may be known only now.
     if (framed) drawGuide(shell.route());
     drawMachine();
@@ -609,7 +599,15 @@ let buddyAsked = false;
 // before that.
 const buddyHere = (): boolean =>
   entry?.buddyOrigin !== undefined && !buddyClient.absent();
-const buddyFacts = (): BuddyStepFacts => ({ reading: buddyClient.reading() });
+const buddyFacts = (): BuddyStepFacts => {
+  const refused = buddyClient.refused();
+  return {
+    reading: buddyClient.reading(),
+    signIn: buddyClient.signIn(),
+    now: Date.now(),
+    ...(refused === undefined ? {} : { refused }),
+  };
+};
 /** Reads Buddy once the page knows he is here, and again when asked. */
 function readBuddy(again = false) {
   if (!buddyHere() || (buddyAsked && !again)) return;
@@ -646,7 +644,7 @@ function firstRunFacts(): TourFacts | null {
     githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
       ? {
-          buddy: buddyFact(buddyClient.reading()),
+          buddy: buddyFact(buddyClient.reading(), buddyClient.refused()),
           buddyLater: buddyLaterHere(),
         }
       : {}),
@@ -1014,8 +1012,14 @@ const startPanel = createStartPanel({
   sendAiCode: (code) => void aiSignIn.sendCode(code),
   restartTour: () => tour.restart(),
   navigate: (path) => shell.navigate(path),
-  // "Seznamte se s Buddym" (decision F65): "Pokračovat" opens the dialog.
+  // "Seznamte se s Buddym" (decision F65): a new code opens the dialog on
+  // it; "Pokračovat" opens it where the step stands.
   buddy: {
+    signIn: () => {
+      void buddyClient.start();
+      buddyDialog.open("sign-in");
+    },
+    cancel: () => void buddyClient.cancel(),
     open: (screen) => buddyDialog.open(screen),
   },
 });
@@ -1043,17 +1047,24 @@ const buddyDialog = createBuddyDialog({
   locale: () => locale,
   facts: buddyFacts,
   avatar: buddyAvatar,
+  signIn: () => void buddyClient.start(),
   save: (draft, confirm) => buddyClient.savePersona(draft, confirm, locale),
-  // The beat that shows him on every page names this Environment's apps as
-  // its switch does (decision F60's addendum of 2026-10-26).
-  apps: () =>
-    shellDocument === null
-      ? []
-      : switchTabs(shellDocument, shellMessages(locale), "apps")
-          .filter((tab) => tab.href !== null)
-          .map((tab) => tab.label),
+  // The beats that show his bots and where he is name this Environment's
+  // apps as its switch does (decision F60's addendum of 2026-10-26).
+  apps: () => {
+    const words = shellMessages(locale);
+    return {
+      apps:
+        shellDocument === null
+          ? []
+          : switchTabs(shellDocument, words, "apps")
+              .filter((tab) => tab.href !== null)
+              .map((tab) => tab.label),
+      automate: words.automate,
+    };
+  },
   // His bubble is this page's own `<lazurio-buddy>`: its launcher rises over
-  // the dialog while it shows his signs, and his window opens once the
+  // the dialog while it shows where he is, and his window opens once the
   // meeting is over, as the person's own click would open it.
   spotlight: (on) => buddyElement()?.spotlight(on),
   finished: () => meetingFinished(),
@@ -1147,12 +1158,21 @@ const buddyPanel = createBuddyPanel({
   here: buddyHere,
   facts: buddyFacts,
   avatar: buddyAvatar,
+  signIn: () => {
+    void buddyClient.start();
+    buddyDialog.open("sign-in", "sign-in");
+  },
+  cancel: () => void buddyClient.cancel(),
+  resume: () => buddyDialog.open("sign-in", "sign-in"),
+  signOut: () => buddyClient.signOut(),
   save: (draft) => buddyClient.savePersona(draft, false, locale),
   introduce: () => buddyDialog.open("introduce", "tour"),
 });
 // Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
 // person plays it from Nastavení → Buddy, and meets him in Začínáme's step.
 const buddyNav = document.querySelector<HTMLElement>("#buddy-nav");
+// The codes' countdowns, filled in place each second while one waits.
+let buddyTicker: ReturnType<typeof setInterval> | undefined;
 /** Draws what shows Buddy: Začínáme (and with it the count, the line, the
  * shell's prompt and the tour), the dialog and Nastavení → Buddy. */
 function drawBuddy() {
@@ -1160,6 +1180,13 @@ function drawBuddy() {
   buddyPanel.render();
   buddyDialog.render();
   firstRun();
+  const waiting = buddyClient.signIn().kind === "pending";
+  if (waiting && buddyTicker === undefined)
+    buddyTicker = setInterval(() => tickCountdowns(document, Date.now()), 1000);
+  if (!waiting && buddyTicker !== undefined) {
+    clearInterval(buddyTicker);
+    buddyTicker = undefined;
+  }
 }
 /** Reads what only Začínáme shows: the vault's state and the devices with
  * SSH, where the Environment has them (not this computer). */
@@ -1367,7 +1394,7 @@ function takeStart() {
   if (decision === "meet-buddy") {
     // His dialog where his step stands: his sign-in or his introduction.
     pendingStart = null;
-    buddyDialog.open("introduce");
+    buddyDialog.open(meetStart(buddyFacts()));
     return;
   }
   if (decision === "sign-in-gh") {
@@ -1791,6 +1818,7 @@ const marketplace = createMarketplacePanel({
 // the sheet of a narrow viewport. It shows its first route while it is
 // created; `framed` says it exists.
 let framed = false;
+let drawUpdateNotice: ((route: PageRoute) => void) | undefined;
 const shell = createShell({
   copy: () => copy,
   displayName: (organization) => catalog.displayName(organization),
@@ -1811,6 +1839,7 @@ const shell = createShell({
   // closes the explanation and the page stays.
   guiding: () => guideAttention.playing() !== null,
   onRoute: (route) => {
+    drawUpdateNotice?.(route);
     // The switch marks Apps, the gear Settings (the Organization rail).
     columnHead?.setAttribute(
       "active",
@@ -2531,7 +2560,7 @@ async function readEntry() {
     drawBuddy();
     followBuddyReading();
   }
-  renderUpdate();
+  drawUpdateNotice?.(shell.route());
   // Trezor waited for the entry (plan DEV-6668 slice 6): drawn now, whether
   // the entry changed or not.
   drawVaultNav();
@@ -2588,141 +2617,96 @@ load().catch(() => {
 });
 showWhenDrawn();
 
-// The one Lazurio update card (docs/update.md "Surfaces",
-// Lazurio/LazurioPlatform#1530): the server derives the state; the browser
-// shows it in one place and sends the one click back with the version it
+// The update pill (docs/update.md "Surfaces"): the server derives the state;
+// the browser only shows it and sends the one click back with the version it
 // showed. Hidden where this Launchpad is not an installed one.
+const noticePanel = document.querySelector<HTMLElement>("#update-notice");
+const noticeAction = document.querySelector<HTMLButtonElement>(
+  "#update-notice-action",
+);
+const noticeLater = document.querySelector<HTMLButtonElement>(
+  "#update-notice-later",
+);
 const updateSection = document.querySelector<HTMLElement>("#update");
-const updateSlot = document.querySelector<HTMLElement>("#update-slot");
-const columnFoot = document.querySelector<HTMLElement>(".column-foot");
-const updateTitle = document.querySelector<HTMLElement>("#update-title");
-const updateDetail = document.querySelector<HTMLElement>("#update-detail");
-const updateCode = document.querySelector<HTMLElement>("#update-code");
-const updateMeta = document.querySelector<HTMLElement>("#update-meta");
-const updateMetaText = document.querySelector<HTMLElement>("#update-meta-text");
-const updateSep = document.querySelector<HTMLElement>("#update-sep");
+const updateText = document.querySelector<HTMLSpanElement>("#update-text");
 const updateNotes = document.querySelector<HTMLAnchorElement>("#update-notes");
-const updateProgress = document.querySelector<HTMLElement>("#update-progress");
-const updateX = document.querySelector<HTMLButtonElement>("#update-x");
-const updateDismiss =
-  document.querySelector<HTMLButtonElement>("#update-dismiss");
 const updateAction =
   document.querySelector<HTMLButtonElement>("#update-action");
+const updateChecked =
+  document.querySelector<HTMLParagraphElement>("#update-checked");
+const updateError =
+  document.querySelector<HTMLParagraphElement>("#update-error");
+const updateStateInvalid = document.querySelector<HTMLParagraphElement>(
+  "#update-state-invalid",
+);
 if (
+  !noticePanel ||
+  !noticeAction ||
+  !noticeLater ||
   !updateSection ||
-  !updateSlot ||
-  !columnFoot ||
-  !updateTitle ||
-  !updateDetail ||
-  !updateCode ||
-  !updateMeta ||
-  !updateMetaText ||
-  !updateSep ||
+  !updateText ||
   !updateNotes ||
-  !updateProgress ||
-  !updateX ||
-  !updateDismiss ||
-  !updateAction
+  !updateAction ||
+  !updateChecked ||
+  !updateError ||
+  !updateStateInvalid
 )
   throw new Error("Missing update UI");
-const updateApp = updateSection.closest<HTMLElement>(".app");
-const narrowViewport = window.matchMedia("(max-width: 767px)");
-const updateStorage = () => localStorage;
 let updateStatus: PillStatus | null = null;
-let updateReadable = false;
-let updateRefused: { version: string; code: string } | null = null;
-let updateView: CardView | null = null;
-function updateShown(): boolean {
-  return (
-    updateReadable &&
-    updateStatus !== null &&
-    // Its words name this Environment's kind ("tomuto počítači"): shown
-    // once the kind is known, never first in the Environment's words (QA
-    // of #1532).
-    (shellDocument !== null || shellRead) &&
+let updateNoticeAvailable = false;
+let updateNote: string | null = null;
+const updateNotice = createUpdateNotice({
+  panel: noticePanel,
+  update: noticeAction,
+  later: noticeLater,
+  storage: () => localStorage,
+  apply: (version) => {
+    void applyProductUpdate(version);
+  },
+});
+drawUpdateNotice = (route) => {
+  const actionable = updateStatus?.action === "update";
+  const show =
+    (route.view === "home" || route.view === "organization") &&
+    entryKnown &&
+    (entry !== null || token !== "") &&
+    updateNoticeAvailable &&
+    !isPublicEnvironment(entry) &&
     recoveryMode === null &&
-    !isPublicEnvironment(entry)
-  );
-}
-// A version never breaks at its hyphen ("0.1.39-" / "rc.12"): each one is
-// its own unbreakable run; the text copies as it reads.
-function withVersions(element: HTMLElement, text: string) {
-  element.replaceChildren(
-    ...text.split(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/).map((part, index) => {
-      if (index % 2 === 0) return document.createTextNode(part);
-      const version = document.createElement("span");
-      version.className = "update-version";
-      version.textContent = part;
-      return version;
-    }),
-  );
-}
+    !updateAction.disabled &&
+    (actionable || updateStatus?.state === "checking");
+  updateNotice.show(show ? (updateStatus?.latest ?? null) : null, actionable);
+};
 function renderUpdate() {
-  if (
-    !updateSection ||
-    !updateSlot ||
-    !columnFoot ||
-    !updateTitle ||
-    !updateDetail ||
-    !updateCode ||
-    !updateMeta ||
-    !updateMetaText ||
-    !updateSep ||
-    !updateNotes ||
-    !updateProgress ||
-    !updateX ||
-    !updateDismiss ||
-    !updateAction
-  )
-    return;
-  const view =
-    updateShown() && updateStatus !== null
-      ? updateCard({
-          status: updateStatus,
-          memory: readMemory(updateStorage, Date.now()),
-          refused: updateRefused,
-          copy,
-          now: Date.now(),
-        })
-      : null;
-  updateView = view;
-  updateSection.hidden = view === null;
-  if (view === null) return;
-  // One element, one place: beside the page in the column, else on top of
-  // the page (a narrow viewport's closed sheet would hide it).
-  const columnShown =
-    !narrowViewport.matches && updateApp?.dataset.column !== "hidden";
-  const home =
-    placement(view, columnShown) === "column" ? columnFoot : updateSlot;
-  if (home === columnFoot) {
-    if (updateSection.parentElement !== columnFoot)
-      columnFoot.prepend(updateSection);
-  } else if (updateSection.parentElement !== updateSlot)
-    updateSlot.append(updateSection);
-  updateSection.dataset.state = view.state;
-  updateSection.toggleAttribute("data-quiet", view.quiet);
-  withVersions(updateTitle, view.title);
-  updateDetail.hidden = view.detail === null;
-  withVersions(updateDetail, view.detail ?? "");
-  updateCode.hidden = view.code === null;
-  updateCode.textContent = view.code ?? "";
-  updateMeta.hidden = view.meta === null && view.notesUrl === null;
-  updateMeta.toggleAttribute("data-stale", view.stale);
-  withVersions(updateMetaText, view.meta ?? "");
-  updateSep.hidden = view.meta === null || view.notesUrl === null;
-  updateNotes.hidden = view.notesUrl === null;
-  if (view.notesUrl === null) updateNotes.removeAttribute("href");
-  else updateNotes.href = view.notesUrl;
-  updateProgress.hidden = !view.progress;
-  // Done closes by its ×; Later and a failure's Close are words beside
-  // their button.
-  const corner = view.dismiss?.kind === "close" && view.state === "done";
-  updateX.hidden = !corner;
-  updateDismiss.hidden = view.dismiss === null || corner;
-  updateDismiss.textContent = view.dismiss?.label ?? "";
-  updateAction.hidden = view.action === null;
-  updateAction.textContent = view.action?.label ?? "";
-  updateAction.dataset.version = view.action?.version ?? "";
+  drawUpdateNotice?.(shell.route());
+  if (!updateStatus || !updateSection) return;
+  const view = pillView(updateStatus, copy, Date.now());
+  // Only while an update is available (pillVisible). The Folder's refresh
+  // is part of the update and never shown (F17's addendum of 2026-10-30).
+  updateSection.hidden = !pillVisible(updateStatus);
+  if (updateText) updateText.textContent = view.text;
+  if (updateNotes) {
+    updateNotes.hidden = view.notesUrl === null;
+    if (view.notesUrl === null) updateNotes.removeAttribute("href");
+    else updateNotes.href = view.notesUrl;
+  }
+  if (updateAction) {
+    updateAction.hidden = view.action === null;
+    updateAction.textContent = view.action?.label ?? "";
+    updateAction.dataset.version = view.action?.version ?? "";
+  }
+  if (updateChecked) {
+    updateChecked.textContent = updateNote ?? view.checked;
+    updateChecked.classList.toggle("stale", view.stale);
+  }
+  if (updateError) {
+    updateError.hidden = view.error === null;
+    updateError.textContent = view.error ?? "";
+  }
+  if (updateStateInvalid) {
+    updateStateInvalid.hidden = view.stateInvalid === null;
+    updateStateInvalid.textContent = view.stateInvalid ?? "";
+  }
 }
 async function refreshUpdate() {
   try {
@@ -2736,8 +2720,8 @@ async function refreshUpdate() {
     });
     denied(response);
     if (!response.ok) {
-      updateReadable = false;
-      renderUpdate();
+      updateNoticeAvailable = false;
+      updateNotice.show(null, false);
       const mode = recoveryModeAnswer(
         response.status,
         await response.json().catch(() => null),
@@ -2746,10 +2730,10 @@ async function refreshUpdate() {
       return;
     }
     updateStatus = (await response.json()) as PillStatus;
-    updateReadable = true;
+    updateNoticeAvailable = true;
     renderUpdate();
   } catch {
-    // The next refresh tries again; the card keeps what it showed.
+    // The next refresh tries again; the pill keeps what it showed.
   }
 }
 async function applyProductUpdate(version: string) {
@@ -2761,31 +2745,17 @@ async function applyProductUpdate(version: string) {
     (updateStatus.action !== "update" && updateStatus.action !== "retry")
   )
     return;
-  const from = updateStatus.running;
   updateAction.disabled = true;
-  updateRefused = null;
-  // "Starting" until the server reports the run; "done" only once the
-  // running Lazurio is this version (update-view.ts).
-  rememberStarted(updateStorage, from, version, Date.now());
+  updateNote = copy.updateStarted;
   renderUpdate();
   try {
-    const { ok, value } = await post("/api/update/apply", { version });
-    const answer = value as { kind?: unknown; code?: unknown } | null;
-    if (!ok || answer?.kind !== "started") {
-      forgetStarted(updateStorage, Date.now());
-      // A stale click is answered by the fresh status; anything else is a
-      // failure the card shows with its code.
-      if (answer?.kind !== "stale")
-        updateRefused = {
-          version,
-          code: typeof answer?.code === "string" ? answer.code : "internal",
-        };
-    }
+    const { ok } = await post("/api/update/apply", { version });
+    if (!ok) updateNote = copy.updateRefused;
   } catch {
-    forgetStarted(updateStorage, Date.now());
-    updateRefused = { version, code: "internal" };
+    updateNote = copy.updateRefused;
   } finally {
     await refreshUpdate();
+    updateNote = null;
     updateAction.disabled = false;
     renderUpdate();
   }
@@ -2793,34 +2763,6 @@ async function applyProductUpdate(version: string) {
 updateAction.addEventListener("click", () => {
   void applyProductUpdate(updateAction.dataset.version ?? "");
 });
-function dismissUpdate() {
-  const view = updateView;
-  if (view === null) return;
-  const now = Date.now();
-  if (view.state === "available" && updateStatus?.latest)
-    rememberLater(updateStorage, updateStatus.latest, now);
-  else if (view.state === "done") forgetStarted(updateStorage, now);
-  else if (view.failure !== null) {
-    rememberClosed(updateStorage, view.failure, now);
-    updateRefused = null;
-  }
-  renderUpdate();
-}
-drawUpdate = renderUpdate;
-updateDismiss.addEventListener("click", dismissUpdate);
-updateX.addEventListener("click", dismissUpdate);
-// The column shown or hidden moves the card; so does the viewport's width.
-narrowViewport.addEventListener("change", renderUpdate);
-if (updateApp !== null)
-  new MutationObserver(renderUpdate).observe(updateApp, {
-    attributes: true,
-    attributeFilter: ["data-column"],
-  });
-// Another tab's Later, Close or click speaks here too.
-window.addEventListener("storage", (event) => {
-  if (event.key === null || event.key.startsWith("lazurio.apps.update"))
-    renderUpdate();
-});
-// The card asks every ten seconds, only while the page is shown, and at
-// once when it is shown again.
+// The pill asks every ten seconds, only while the page is shown, and at once
+// when it is shown again.
 stopUpdatePoll = pollWhileVisible(refreshUpdate, 10_000);

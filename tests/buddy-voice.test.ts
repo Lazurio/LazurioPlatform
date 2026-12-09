@@ -37,11 +37,14 @@ const buddyLines = [
   "buddyHelloNamed",
   "buddyHere",
   "buddyDoes",
+  "buddyDoesFind",
   "buddyMemory",
   "buddyChats",
   "buddyPlace",
   "buddySigns",
   "buddyOnPhone",
+  "buddyWhere",
+  "buddyWhereTelegram",
   "buddyAskName",
   "buddyAskAddress",
   "buddyAskYou",
@@ -56,6 +59,10 @@ const said = new Set<string>(
 const notLazurio = new Set<string>([
   ...said,
   // His own words in the beats' drawings, in no address.
+  "buddyDoesTrip",
+  "buddyDoesMail",
+  "buddyDoesSum",
+  "buddyBots",
   "buddyBotFlights",
   "buddyBotContract",
   "buddyMemoryInvoices",
@@ -130,6 +137,11 @@ test("Lazurio's own lines say vy, never ty", () => {
     expect({ key, ty: has(cs[key], tyWords) }).toEqual({ key, ty: false });
   // Where they speak to the person, they say vy.
   for (const key of [
+    "buddyEnterCode",
+    "buddySignInWith",
+    "buddyCodeSetting",
+    "buddySignOutText",
+    "buddyRunning",
     "buddySaveChanged",
     "tourBuddyText",
     "tourBuddyGen4Text",
@@ -186,20 +198,58 @@ test("no line names a code name, a command, a model or a reason; nobody is a pom
     }
 });
 
-test("the dialog's and the step's words are the wireframe's", () => {
+// The sign-in's words after the onboarding of 2026-10-28: the person signs
+// in ("Přihlásit se") with their own account with a subscription; no line
+// above the steps and none about the agents' own sign-ins; the code's step
+// says what to do where ChatGPT does not take the code.
+test("the dialog's and the step's words are the wireframe's, adapted where the rules and the onboarding of 2026-10-28 ask", () => {
   expect([
     cs.buddyStepTitle,
+    cs.buddySignIn,
+    cs.buddySignInWith,
+    cs.buddyOpenButton,
+    cs.buddyEnterCode,
+    cs.buddyCodeSetting,
+    cs.buddyCopy,
+    cs.buddyWaiting,
+    cs.buddyHolds,
+    cs.buddyCodeExpired,
+    cs.buddyNewCode,
+    cs.buddySignInOther,
     cs.buddyLater,
+    cs.buddyPartSignIn,
     cs.buddyPartPersona,
     cs.buddyNotYet,
     cs.buddyWorks,
+    cs.buddyWaits,
+    cs.buddySignInAgain,
+    cs.buddySignOut,
   ]).toEqual([
     "Seznamte se s Buddym",
+    "Přihlásit se",
+    "Přihlaste se svým účtem ChatGPT s předplatným.",
+    "Otevřít ChatGPT",
+    "Zadejte tento kód.",
+    "Když ChatGPT kód nepřijme, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT a znovu klikněte na „{open}“.",
+    "Kopírovat",
+    "Čekám na přihlášení…",
+    "Kód platí ještě {left}.",
+    "Kód vypršel.",
+    "Nový kód",
+    "Přihlásit jiný účet",
     "Teď ne",
+    "Přihlášení k ChatGPT",
     "Jméno a oslovení",
     "Zatím ne",
     "Pracuje",
+    "Čeká na přihlášení",
+    "Přihlásit znovu",
+    "Odhlásit",
   ]);
+  // The closed reasons of the sign-in, each one plain line (the task's).
+  expect(cs.buddyOutdated).toBe(
+    "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
+  );
   expect(cs.buddyPending).toBe("Projeví se, až Buddy dokončí, co právě dělá.");
   expect(cs.buddyStateNotRunning).toBe("Buddy teď neběží");
 });

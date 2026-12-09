@@ -37,12 +37,16 @@ const recorded = parseMachineBinding(
   ),
 ) as MachineBinding & { entry: NonNullable<MachineBinding["entry"]> };
 
-const signedIn: BuddyFacts = { runtime: "shared-t3", active: true };
+const signedIn: BuddyFacts = { runtime: "ready", loggedIn: true };
 
-test("Buddy is open only as Buddy GEN4, with his names confirmed and his T3 Code running", () => {
+test("Buddy is open only signed in, with his names confirmed and his T3 Code running", () => {
   expect(buddyOpenOf(signedIn, true, true)).toBe(true);
   const closed: [BuddyFacts, boolean, boolean][] = [
-    // No Buddy GEN4 named here.
+    // Not signed in to the person's ChatGPT, or the card not readable.
+    [{ runtime: "ready", loggedIn: false }, true, true],
+    [{ runtime: "ready", loggedIn: undefined }, true, true],
+    // His gateway does not run, or cannot be asked.
+    [{ runtime: "not-running" }, true, true],
     [{ runtime: "unknown" }, true, true],
     // No persona confirmed yet.
     [signedIn, false, true],
@@ -58,7 +62,7 @@ test("Buddy is open only as Buddy GEN4, with his names confirmed and his T3 Code
     }).toEqual({ facts, confirmed, t3, open: false });
 });
 
-test("Buddy GEN4 counts as running only when systemd says the shared T3 Code's unit is active; another entry asks nothing", async () => {
+test("his T3 Code counts as running only when systemd says its unit is active", async () => {
   const calls: (readonly string[])[] = [];
   const runner =
     (answer: "active" | "inactive" | "timeout" | "throws"): ToolRunner =>
@@ -76,21 +80,16 @@ test("Buddy GEN4 counts as running only when systemd says the shared T3 Code's u
     run: runner(answer),
     env: { HOME: "/home/person" },
   });
-  const gen4 = { ...personalEntry.entry, buddyFolder: "/home/person/Buddy" };
-  expect(await buddyT3Active(service("active"), gen4)).toBe(true);
+  expect(await buddyT3Active(service("active"))).toBe(true);
   expect(calls[0]).toEqual([
     "systemctl",
     "--user",
     "is-active",
     "--quiet",
-    "t3code.service",
+    "lazurio-t3-buddy.service",
   ]);
   for (const answer of ["inactive", "timeout", "throws"] as const)
-    expect(await buddyT3Active(service(answer), gen4)).toBe(false);
-  const asked = calls.length;
-  expect(await buddyT3Active(service("active"), recorded.entry)).toBe(false);
-  expect(await buddyT3Active(service("active"))).toBe(false);
-  expect(calls.length).toBe(asked);
+    expect(await buddyT3Active(service(answer))).toBe(false);
 });
 
 test("the gate lets a navigation through while Buddy is open, and sends it to Začínáme otherwise", async () => {

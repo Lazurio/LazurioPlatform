@@ -128,16 +128,6 @@ export const roleCheck: readonly Text[] = [
   ),
 ];
 
-export const mechanismsIntegrations: Text = t(
-  `Integrace jsou aplikace připojené k tomuto Prostředí (pošta, kalendář, chat, CRM…). Vlastní účty připojuje uživatel sám na stránce ${integrationsPath.cs}; každé Prostředí drží svá přihlášení a na Týmovém Prostředí je používá celý Team. Integraci pro celou Organizaci (sdílená schránka, účet Organizace v Composiu, firemní MCP server) zařizuje Admin Organizace. Připojená aplikace není souhlas s Publikací. Podrobnosti jsou v \`manual/working-here.md\`, oddíl Integrace.`,
-  `Integrations are the applications connected to this Environment (mail, calendar, chat, CRM…). The user connects their own accounts alone in ${integrationsPath.en}; each Environment holds its own sign-ins, and in a Team Environment the whole Team uses them. An Integration for the whole Organization (a shared mailbox, the Organization's Composio account, a company MCP server) is the Organization Admin's. A connected application is not consent to Publication. Details are in \`manual/working-here.md\`, section Integrations.`,
-);
-// A Sensitive Environment's manual says, in place of the paragraph above,
-// that it has none (Machines plan LZD-0059).
-export const sensitiveMechanismsIntegrations: Text = t(
-  "Integrace jsou aplikace připojené k Prostředí (pošta, kalendář, chat, CRM…). Toto Citlivé Prostředí žádné nemá a nepřipojují se do něj: agenti tu pracují jen s produkčními Aplikacemi Organizace cestou Prostředí a se soubory, které uživatel nahraje v prohlížeči.",
-  "Integrations are the applications connected to an Environment (mail, calendar, chat, CRM…). This Sensitive Environment has none and none are connected to it: agents here work only with the Organization's production Apps by the Environment's route and with the files the user uploads in the browser.",
-);
 export const mechanisms: readonly Text[] = [
   t(
     "Lidé se agentů ptají, jak co v Lazuriu funguje, a chtějí po nich věci, které patří Adminovi Organizace. Tato kapitola říká u každého mechanismu, co to je, co člověk udělá sám a kde, a co za něj udělá Admin Organizace. Odpovídej podle ní, ne odhadem. Co smí jen Admin Organizace, za uživatele bez role Admina Organizace nedělej a nehledej cestu kolem: připrav žádost skillem `admin-request`. Postupy Admina Organizace jsou v `manual/admin.md`, nastavení tohoto Prostředí v `manual/this-machine.md`.",
@@ -294,7 +284,10 @@ export const mechanisms: readonly Text[] = [
   ),
   blank,
   t("## Integrace", "## Integrations"),
-  mechanismsIntegrations,
+  t(
+    `Integrace jsou aplikace připojené k tomuto Prostředí (pošta, kalendář, chat, CRM…). Vlastní účty připojuje uživatel sám na stránce ${integrationsPath.cs}; každé Prostředí drží svá přihlášení a na Týmovém Prostředí je používá celý Team. Integraci pro celou Organizaci (sdílená schránka, účet Organizace v Composiu, firemní MCP server) zařizuje Admin Organizace. Připojená aplikace není souhlas s Publikací. Podrobnosti jsou v \`manual/working-here.md\`, oddíl Integrace.`,
+    `Integrations are the applications connected to this Environment (mail, calendar, chat, CRM…). The user connects their own accounts alone in ${integrationsPath.en}; each Environment holds its own sign-ins, and in a Team Environment the whole Team uses them. An Integration for the whole Organization (a shared mailbox, the Organization's Composio account, a company MCP server) is the Organization Admin's. A connected application is not consent to Publication. Details are in \`manual/working-here.md\`, section Integrations.`,
+  ),
   blank,
   t("## Publikace", "## Publication"),
   t(
@@ -553,10 +546,6 @@ export const organizationAdmin: readonly Text[] = [
   t(
     "Potřebuje-li kolega jen Aplikaci, nezakládej mu kvůli ní Prostředí ani roli modulu. Stačí Lazurio účet, aktivní členství a role v aplikaci; aktuální dostupnost přihlášení bez GitHubu a správy rolí ověř podle oddílu Aplikace. Následující postup je pro kolegu, který potřebuje i vlastní Pracovní Prostředí.",
     "When a colleague needs only an Application, create neither an Environment nor a Module role for that purpose. A Lazurio account, active membership and an application role suffice; verify current sign-in without GitHub and role-management availability by the Applications section. The following procedure is for a colleague who also needs their own Work Environment.",
-  ),
-  t(
-    "Nové Pracovní Prostředí jednoho člověka, které Organizace deklaruje v repozitáři nasazení, se jmenuje jeho celým jménem: `jmeno-prijmeni`, malými písmeny, bez diakritiky, nejvýš 32 znaků. Při shodě v Organizaci dostane první volnou příponu `-2`, `-3`, … (rozhodnutí 0146). Prostředí vytvořené předem a přidělené později (rozhodnutí 0216) si nechává neutrální jméno, a Týmová, Osobní a Prostředí s automatizacemi mají vlastní jména. Existující Prostředí se kvůli tomu nepřejmenovávají.",
-    "A new Work Environment of one person that the Organization declares in its Deployment Repo is named after their full name: `firstname-lastname`, lowercase, without diacritics, at most 32 characters. When that name is taken in the Organization, it gets the first free suffix `-2`, `-3`, … (decision 0146). An Environment created in advance and assigned later (decision 0216) keeps its neutral name, and Team, Personal and automation Environments have their own names. Existing Environments are not renamed for it.",
   ),
   t(
     "Kolega potřebuje členství v Organizaci (GitHub a Lazurio účet), přidělené Pracovní Prostředí, role modulů svého Teamu a podle sítě schválená zařízení. Členství je hranice důvěry: cílově ho deklaruje repozitář nasazení Organizace, změnu schvaluje ve výchozím stavu Vlastník Organizace a Lazurio Auth ho drží; dokud to není nasazené, zrcadlí členství v Lazuriu živé členství v GitHub Organizaci (rozhodnutí 0245, cílový model). Nové Prostředí začíná na vlastním účtu kolegy; v Organizaci s doplňkem AI pool ho Admin Organizace dá na pool na žádost. Hesla a přístupové údaje se kolegovi nikdy nepíšou do chatu, issue ani zprávy.",

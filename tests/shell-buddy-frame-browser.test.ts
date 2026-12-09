@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 
 // Buddy's frame and whether his window shows it, in a real browser (F60's
 // addendum of 2026-11-20). The frame stays alive inside a closed window
@@ -106,7 +105,14 @@ async function headlessChrome(executable: string) {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
+  const portFile = join(profile, "DevToolsActivePort");
+  const started = Date.now();
+  while (!existsSync(portFile)) {
+    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
+    await Bun.sleep(100);
+  }
+  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
+  const cdp = await connectCdp(await browserSocketUrl(port));
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };

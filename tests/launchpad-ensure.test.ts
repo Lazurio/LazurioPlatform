@@ -1012,7 +1012,7 @@ posixTest(
 // admission, from the app's loopback address the catalog names, with who
 // came as its admission says and the app's own cookies only.
 posixTest(
-  "a Module app's page through the Launchpad: admitted, from the app's own port, with the element and who came, never the session cookie",
+  "a STAGING page through the Launchpad: admitted, from the app's own port, with the element and who came, never the session cookie",
   async () => {
     const parent = await realpath(await mkdtemp(join(root, "module-page-")));
     const { folder, entry } = await hostedFolder(parent);
@@ -1124,12 +1124,9 @@ posixTest(
       });
       expect(answer.status).toBe(200);
       const html = await answer.text();
-      // No version (0249's addendum of 2026-12-06): the app itself, marked
-      // delivered for the narrowed account read.
       expect(html).toContain(
-        "<lazurio-buddy delivered></lazurio-buddy></body>",
+        '<lazurio-buddy version="staging"></lazurio-buddy></body>',
       );
-      expect(html).not.toContain("version=");
       const seen = JSON.parse(
         html.slice(html.indexOf("<pre>") + 5, html.indexOf("</pre>")),
       );

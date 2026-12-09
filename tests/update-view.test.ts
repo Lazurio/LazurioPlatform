@@ -1,27 +1,20 @@
 import { expect, test } from "bun:test";
 import { messages } from "../src/launchpad/messages";
-import { noMemory, type UpdateMemory } from "../src/launchpad/update-notice";
 import type { PillStatus } from "../src/launchpad/update-pill";
 import {
-  type CardInput,
   checkAge,
   fill,
-  placement,
-  startingForMs,
-  updateCard,
+  pillView,
+  pillVisible,
 } from "../src/launchpad/update-view";
 import { updateError } from "../src/update/errors";
 
-const now = Date.parse("2026-12-08T19:00:00.000Z");
-// The worst real versions: a long release candidate on both sides.
-const running = "0.1.38-rc.2";
-const latest = "0.1.39-rc.12";
-const notesUrl = "https://example.test/notes/v0.1.39-rc.12";
+const now = Date.parse("2026-09-22T12:00:00.000Z");
 const status = (overrides: Partial<PillStatus> = {}): PillStatus => ({
   kind: "update-pill",
   state: "idle",
-  running,
-  active: running,
+  running: "1.0.0",
+  active: "1.0.0",
   latest: null,
   target: null,
   notesUrl: null,
@@ -31,34 +24,9 @@ const status = (overrides: Partial<PillStatus> = {}): PillStatus => ({
   restartRequired: false,
   action: null,
   error: null,
-  errorSource: null,
   stateInvalid: null,
   ...overrides,
 });
-const offered: Partial<PillStatus> = {
-  state: "available",
-  latest,
-  notesUrl,
-  action: "update",
-  checkedAt: new Date(now - 12 * 60_000).toISOString(),
-};
-const memory = (overrides: Partial<UpdateMemory> = {}): UpdateMemory => ({
-  ...noMemory,
-  ...overrides,
-});
-const card = (
-  locale: string,
-  overrides: Partial<PillStatus>,
-  extra: Partial<Omit<CardInput, "status" | "copy">> = {},
-) =>
-  updateCard({
-    status: status(overrides),
-    memory: noMemory,
-    refused: null,
-    now,
-    copy: messages(locale),
-    ...extra,
-  });
 
 test("the age of the last verified check is coarse and visible", () => {
   const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -73,390 +41,182 @@ test("the age of the last verified check is coarse and visible", () => {
   );
 });
 
-test("up to date and a running check say nothing", () => {
-  expect(card("en", {})).toBeNull();
-  expect(
-    card("en", { latest: running, checkedAt: offered.checkedAt ?? null }),
-  ).toBeNull();
-  expect(card("en", { state: "checking" })).toBeNull();
-});
-
-test("available: the version in the title, running and the notes below, Later and Update", () => {
+test("one line, one link and one button per state, in both languages", () => {
   for (const locale of ["en", "cs"]) {
     const copy = messages(locale);
-    expect(card(locale, offered)).toEqual({
-      state: "available",
-      quiet: false,
-      title: fill(copy.updateAvailable, { version: latest }),
-      detail: null,
-      meta: fill(copy.updateRunning, { running }),
-      stale: false,
-      notesUrl,
-      code: null,
-      progress: false,
-      action: { label: copy.updateAction, kind: "update", version: latest },
-      dismiss: { label: copy.updateLater, kind: "later" },
-      failure: null,
-    });
-  }
-  expect(card("cs", offered)?.title).toBe(
-    "K dispozici je Lazurio 0.1.39-rc.12",
-  );
-  expect(card("en", offered)?.title).toBe("Lazurio 0.1.39-rc.12 is available");
-});
-
-test("Later quiets that version only; a newer one speaks in full", () => {
-  const later = memory({ later: { version: latest, until: now + 1 } });
-  const quiet = card("en", offered, { memory: later });
-  expect(quiet).toMatchObject({
-    state: "available",
-    quiet: true,
-    dismiss: null,
-    notesUrl: null,
-    action: { kind: "update", version: latest },
-  });
-  expect(
-    card("en", { ...offered, latest: "0.1.40" }, { memory: later })?.quiet,
-  ).toBe(false);
-  // A stale check stays visible even when quiet.
-  expect(
-    card(
-      "en",
-      {
-        ...offered,
-        stale: true,
-        checkedAt: new Date(now - 30 * 60 * 60_000).toISOString(),
-      },
-      { memory: later },
-    ),
-  ).toMatchObject({ quiet: true, stale: true });
-});
-
-test("updating: starting, downloading, activating and the restart, never with a button", () => {
-  const copy = messages("cs");
-  const started = memory({
-    started: { from: running, to: latest, at: now - 1000 },
-  });
-  // The click is sent; the server does not report the run yet.
-  expect(card("cs", offered, { memory: started })).toMatchObject({
-    state: "updating",
-    title: fill(copy.updateUpdating, { version: latest }),
-    detail: copy.updateStarting,
-    progress: true,
-    action: null,
-    dismiss: null,
-  });
-  // Not forever: a start that never shows returns to the offer.
-  expect(
-    card("cs", offered, {
-      memory: memory({
-        started: { from: running, to: latest, at: now - startingForMs },
-      }),
-    })?.state,
-  ).toBe("available");
-  expect(
-    card("cs", { ...offered, state: "downloading", action: null }),
-  ).toMatchObject({
-    state: "updating",
-    detail: copy.updateDownloading,
-    progress: true,
-    action: null,
-  });
-  // The run names its own version, not a newer one learned meanwhile.
-  expect(
-    card("cs", {
-      ...offered,
-      latest: "0.1.40",
-      target: latest,
-      state: "downloading",
-    })?.title,
-  ).toBe(fill(copy.updateUpdating, { version: latest }));
-  expect(
-    card("cs", { ...offered, state: "activating", active: latest }),
-  ).toMatchObject({ state: "updating", detail: copy.updateActivating });
-  // The restart is said, not clicked.
-  expect(
-    card("cs", {
-      ...offered,
-      state: "activating",
-      active: latest,
-      restartRequired: true,
-      action: "restart",
-    }),
-  ).toMatchObject({
-    state: "updating",
-    title: fill(copy.updateInstalled, { version: latest }),
-    detail: copy.updateRestart,
-    progress: false,
-    action: null,
-  });
-});
-
-test("done only once the running Lazurio is the version this browser asked for", () => {
-  const copy = messages("en");
-  const started = memory({
-    started: { from: running, to: latest, at: now - 5 * 60_000 },
-  });
-  // Switched but not yet restarted: still updating, never optimistic.
-  expect(
-    card(
-      "en",
-      { ...offered, state: "activating", active: latest },
-      {
-        memory: started,
-      },
-    )?.state,
-  ).toBe("updating");
-  const done = card(
-    "en",
-    { running: latest, active: latest, latest, notesUrl },
-    { memory: started },
-  );
-  expect(done).toMatchObject({
-    state: "done",
-    quiet: false,
-    title: fill(copy.updateDone, { version: latest }),
-    notesUrl,
-    dismiss: { kind: "close" },
-    action: null,
-  });
-  // Without this browser's click there is no "done" to claim.
-  expect(card("en", { running: latest, active: latest, latest })).toBeNull();
-  // A newer release offered after the update: done first, the offer after.
-  expect(
-    card(
-      "en",
-      { ...offered, running: latest, active: latest, latest: "0.1.40" },
-      { memory: started },
-    )?.state,
-  ).toBe("done");
-});
-
-test("failed: a readable code, Retry and Close; a failed check is only a quiet line", () => {
-  for (const locale of ["en", "cs"]) {
-    const copy = messages(locale);
-    const failed = card(locale, {
-      ...offered,
-      action: "retry",
-      error: updateError("activation-failed", { from: running }),
-      errorSource: "update",
-    });
-    expect(failed).toEqual({
-      state: "failed",
-      quiet: false,
-      title: fill(copy.updateFailedTitle, { version: latest }),
-      detail: fill(copy.updateFailedDetail, { running }),
-      meta: null,
-      stale: false,
+    const view = (overrides: Partial<PillStatus>) =>
+      pillView(status(overrides), copy, now);
+    expect(view({})).toMatchObject({
+      text: fill(copy.updateUnknown, { running: "1.0.0" }),
       notesUrl: null,
-      code: fill(copy.updateCode, { code: "activation-failed" }),
-      progress: false,
-      action: { label: copy.updateRetry, kind: "retry", version: latest },
-      dismiss: { label: copy.updateClose, kind: "close" },
-      failure: `failed:${latest}:activation-failed`,
-    });
-    // Close quiets this failure; Retry stays.
-    expect(
-      card(
-        locale,
-        {
-          ...offered,
-          action: "retry",
-          error: updateError("activation-failed", { from: running }),
-          errorSource: "update",
-        },
-        {
-          memory: memory({
-            closed: {
-              key: `failed:${latest}:activation-failed`,
-              until: now + 1,
-            },
-          }),
-        },
-      ),
-    ).toMatchObject({ quiet: true, dismiss: null, action: { kind: "retry" } });
-  }
-  // A refused click (the server's code) fails the same way, until the next.
-  expect(
-    card("en", offered, { refused: { version: latest, code: "busy" } }),
-  ).toMatchObject({ state: "failed", code: "Code: busy" });
-  // Nothing to retry where the release needs a newer installer.
-  expect(
-    card("en", {
-      ...offered,
       action: null,
-      error: updateError("reinstall-required"),
-      errorSource: "check",
-    }),
-  ).toMatchObject({
-    state: "failed",
-    action: null,
-    detail: fill(messages("en").updateReinstall, { running }),
-  });
-  // A failed check alone: not a failed update, a quiet line with its code.
-  expect(
-    card("en", {
-      error: updateError("network-unavailable"),
-      errorSource: "check",
-    }),
-  ).toMatchObject({
-    state: "check",
-    quiet: true,
-    code: "Code: network-unavailable",
-    action: null,
-  });
-  // In Czech too it says the check failed, not that a release failed
-  // verification (QA of #1532).
-  expect(
-    card("cs", {
-      error: updateError("network-unavailable"),
-      errorSource: "check",
-    })?.title,
-  ).toBe("Nepodařilo se zjistit, jestli je nová verze");
-  // A failed check with a release known still offers it.
-  expect(
-    card("en", {
-      ...offered,
-      action: "retry",
-      error: updateError("network-unavailable"),
-      errorSource: "check",
-    }),
-  ).toMatchObject({
-    state: "available",
-    action: { label: "Update", kind: "retry" },
-  });
+      checked: copy.updateNeverChecked,
+      error: null,
+      stateInvalid: null,
+    });
+    const checked = {
+      latest: "1.1.0",
+      notesUrl: "https://example.test/notes",
+      checkedAt: new Date(now - 12 * 60_000).toISOString(),
+    };
+    expect(view({ ...checked, latest: "1.0.0" }).text).toBe(
+      fill(copy.updateIdle, { running: "1.0.0" }),
+    );
+    expect(view({ ...checked, state: "available", action: "update" })).toEqual({
+      text: fill(copy.updateAvailable, {
+        latest: "1.1.0",
+        running: "1.0.0",
+      }),
+      notesUrl: "https://example.test/notes",
+      action: { label: copy.updateAction, version: "1.1.0" },
+      checked: fill(copy.updateChecked, { age: "12 min" }),
+      stale: false,
+      error: null,
+      stateInvalid: null,
+    });
+    expect(
+      view({
+        ...checked,
+        state: "available",
+        action: "retry",
+        error: updateError("activation-failed", { from: "1.0.0" }),
+      }),
+    ).toMatchObject({
+      action: { label: copy.updateRetry, version: "1.1.0" },
+      error: fill(copy.updateFailed, { code: "activation-failed" }),
+    });
+    expect(view({ ...checked, state: "checking" }).text).toBe(
+      copy.updateChecking,
+    );
+    expect(view({ ...checked, state: "downloading" }).text).toBe(
+      fill(copy.updateDownloading, { latest: "1.1.0" }),
+    );
+    // The run in flight names its own version, not a newer one learned
+    // meanwhile (Pablo's review of #731).
+    expect(
+      view({
+        ...checked,
+        latest: "1.2.0",
+        target: "1.1.0",
+        state: "downloading",
+      }).text,
+    ).toBe(fill(copy.updateDownloading, { latest: "1.1.0" }));
+    expect(view({ ...checked, state: "activating" }).text).toBe(
+      fill(copy.updateActivating, { latest: "1.1.0" }),
+    );
+    // The restart is said, not clicked: there is nothing this page could do.
+    expect(
+      view({
+        ...checked,
+        state: "activating",
+        restartRequired: true,
+        supervised: false,
+        active: "1.1.0",
+        action: "restart",
+      }),
+    ).toMatchObject({
+      text: fill(copy.updateRestart, { active: "1.1.0" }),
+      action: null,
+    });
+    expect(
+      view({
+        ...checked,
+        checkedAt: new Date(now - 30 * 60 * 60_000).toISOString(),
+        stale: true,
+      }),
+    ).toMatchObject({
+      stale: true,
+      checked: fill(copy.updateStale, { age: "1 d" }),
+    });
+    expect(
+      view({ ...checked, stateInvalid: "update/pending.json" }).stateInvalid,
+    ).toBe(fill(copy.updateStateInvalid, { path: "update/pending.json" }));
+    // Every message the view can pick exists in this language.
+    for (const key of [
+      "updateUnknown",
+      "updateIdle",
+      "updateChecking",
+      "updateAvailable",
+      "updateDownloading",
+      "updateActivating",
+      "updateRestart",
+      "updateAction",
+      "updateRetry",
+      "updateChecked",
+      "updateNeverChecked",
+      "updateStale",
+      "updateFailed",
+      "updateStateInvalid",
+    ] as const)
+      expect(copy[key].length).toBeGreaterThan(0);
+  }
 });
 
-test("state that needs a person is a failure without an action", () => {
-  expect(card("cs", { stateInvalid: "update/high-water" })).toMatchObject({
-    state: "failed",
-    title: messages("cs").updateAttention,
-    code: "Kód: state-invalid",
-    action: null,
-    dismiss: { kind: "close" },
-  });
-});
-
-test("one place: the column beside the page, otherwise the top of the page; quiet stays in the column", () => {
-  const full = card("en", offered);
-  const quiet = card("en", offered, {
-    memory: memory({ later: { version: latest, until: now + 1 } }),
-  });
-  if (full === null || quiet === null) throw new Error("no card");
-  expect(placement(full, true)).toBe("column");
-  expect(placement(full, false)).toBe("page");
-  expect(placement(quiet, false)).toBe("column");
-});
-
-test("the card says nothing about the Folder or a command, in any state or language", () => {
+test("the pill says nothing about the Folder or a command, in any state or language", () => {
   // The Folder's refresh is part of the update (F17's addendum of
   // 2026-10-30): a person never reads that one is needed, nor a command.
+  const checked = {
+    latest: "1.1.0",
+    notesUrl: "https://example.test/notes",
+    checkedAt: new Date(now - 12 * 60_000).toISOString(),
+  };
   const states: Partial<PillStatus>[] = [
-    offered,
-    { ...offered, state: "downloading" },
-    { ...offered, state: "activating", active: latest },
-    { ...offered, state: "activating", restartRequired: true, active: latest },
+    {},
+    { ...checked, latest: "1.0.0" },
+    { ...checked, state: "available", action: "update" },
+    { ...checked, state: "downloading" },
+    { ...checked, state: "activating", active: "1.1.0" },
     {
-      ...offered,
+      ...checked,
+      state: "activating",
+      restartRequired: true,
+      action: "restart",
+    },
+    {
+      ...checked,
+      state: "available",
       action: "retry",
-      error: updateError("activation-failed"),
-      errorSource: "update",
+      error: updateError("activation-failed", { from: "1.0.0" }),
     },
     { stateInvalid: "/base/update/high-water" },
-    { error: updateError("network-unavailable"), errorSource: "check" },
   ];
   for (const locale of ["en", "cs"])
     for (const overrides of states) {
-      const view = card(locale, overrides);
-      expect(view).not.toBeNull();
+      const view = pillView(status(overrides), messages(locale), now);
+      expect(Object.keys(view).sort()).toEqual([
+        "action",
+        "checked",
+        "error",
+        "notesUrl",
+        "stale",
+        "stateInvalid",
+        "text",
+      ]);
       expect(JSON.stringify(view)).not.toMatch(
         /Folder|folder-refresh|profile-update|lazurio /,
       );
     }
 });
 
-test("a check over a day old is shown by its age in every state the card shows (#1532 review)", () => {
-  for (const locale of ["en", "cs"]) {
-    const copy = messages(locale);
-    const old = {
-      stale: true,
-      checkedAt: new Date(now - 30 * 60 * 60_000).toISOString(),
-    };
-    const warning = fill(copy.updateStale, { age: "1 d" });
-    const started = memory({
-      started: { from: running, to: latest, at: now - 1000 },
-    });
-    const cases: [string, Partial<PillStatus>, Partial<CardInput>][] = [
-      ["available", offered, {}],
-      [
-        "available, after Later",
-        offered,
-        { memory: memory({ later: { version: latest, until: now + 1 } }) },
-      ],
-      ["starting", offered, { memory: started }],
-      ["downloading", { ...offered, state: "downloading", action: null }, {}],
-      [
-        "activating",
-        { ...offered, state: "activating", active: latest, action: null },
-        {},
-      ],
-      [
-        "restart required",
-        {
-          ...offered,
-          state: "activating",
-          active: latest,
-          restartRequired: true,
-          action: "restart",
-        },
-        {},
-      ],
-      [
-        "failed",
-        {
-          ...offered,
-          action: "retry",
-          error: updateError("activation-failed"),
-          errorSource: "update",
-        },
-        {},
-      ],
-      [
-        "failed, after Close",
-        {
-          ...offered,
-          action: "retry",
-          error: updateError("activation-failed"),
-          errorSource: "update",
-        },
-        {
-          memory: memory({
-            closed: {
-              key: `failed:${latest}:activation-failed`,
-              until: now + 1,
-            },
-          }),
-        },
-      ],
-      ["state-invalid", { stateInvalid: "update/high-water" }, {}],
-      [
-        "done",
-        { running: latest, active: latest, latest },
-        { memory: started },
-      ],
-      [
-        "failed check",
-        { error: updateError("network-unavailable"), errorSource: "check" },
-        {},
-      ],
-    ];
-    for (const [name, overrides, extra] of cases) {
-      const view = card(locale, { ...overrides, ...old }, extra);
-      expect({ name, meta: view?.meta, stale: view?.stale }).toEqual({
-        name,
-        meta: warning,
-        stale: true,
-      });
-    }
-  }
+test("the pill shows only while an update is available or under way", () => {
+  const view = (overrides: Partial<PillStatus>) =>
+    pillVisible(status(overrides));
+  expect(view({})).toBe(false);
+  expect(view({ state: "checking" })).toBe(false);
+  expect(view({ latest: "1.0.0", checkedAt: "2026-09-22T11:00:00.000Z" })).toBe(
+    false,
+  );
+  expect(view({ stale: true, checkedAt: "2026-09-20T11:00:00.000Z" })).toBe(
+    false,
+  );
+  expect(view({ state: "available", latest: "1.1.0", action: "update" })).toBe(
+    true,
+  );
+  expect(view({ state: "downloading", latest: "1.1.0" })).toBe(true);
+  expect(view({ state: "activating", latest: "1.1.0" })).toBe(true);
+  expect(view({ restartRequired: true, active: "1.1.0" })).toBe(true);
+  expect(view({ stateInvalid: "/base/state.json" })).toBe(true);
+  expect(
+    view({ error: updateError("activation-failed", { from: "1.0.0" }) }),
+  ).toBe(true);
 });

@@ -1,76 +1,100 @@
 import { expect, test } from "bun:test";
-import {
-  forgetStarted,
-  noMemory,
-  parseMemory,
-  quietForMs,
-  readMemory,
-  rememberClosed,
-  rememberLater,
-  rememberStarted,
-  startedForMs,
-} from "../src/launchpad/update-notice";
+import { createUpdateNotice } from "../src/launchpad/update-notice";
+
+class Button extends EventTarget {
+  disabled = false;
+  click() {
+    this.dispatchEvent(new Event("click"));
+  }
+}
 
 function preferences() {
   const values = new Map<string, string>();
   return {
-    values,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => void values.set(key, value),
-    removeItem: (key: string) => void values.delete(key),
   };
 }
 
-const now = Date.parse("2026-12-08T19:00:00.000Z");
-
-test("Later quiets one version for a day, across reloads, then it speaks again", () => {
+function fixture(storage?: typeof preferences) {
   const stored = preferences();
-  rememberLater(() => stored, "0.1.39-rc.12", now);
-  // A reload reads the same memory.
-  expect(readMemory(() => stored, now + 60_000).later).toEqual({
-    version: "0.1.39-rc.12",
-    until: now + quietForMs,
+  const panel = { hidden: true };
+  const update = new Button();
+  const later = new Button();
+  const applied: string[] = [];
+  const notice = createUpdateNotice({
+    panel,
+    update,
+    later,
+    storage: storage ?? (() => stored),
+    apply: (version) => applied.push(version),
   });
-  // Never for good: a day later it is gone.
-  expect(readMemory(() => stored, now + quietForMs).later).toBeNull();
+  return { panel, notice, later, update, applied };
+}
+
+test("Later dismisses this version across reloads, a new version can appear", () => {
+  const storage = preferences();
+  const first = fixture(() => storage);
+  first.notice.show("1.2.3", true);
+  expect(first.panel.hidden).toBe(false);
+  expect(first.applied).toEqual([]);
+
+  first.later.click();
+  expect(first.panel.hidden).toBe(true);
+  first.notice.show("1.2.3", true);
+  expect(first.panel.hidden).toBe(true);
+
+  const reopened = fixture(() => storage);
+  reopened.notice.show("1.2.3", true);
+  expect(reopened.panel.hidden).toBe(true);
+  reopened.notice.show("1.2.4", true);
+  expect(reopened.panel.hidden).toBe(false);
 });
 
-test("a started update is remembered until it lands or a day passes", () => {
-  const stored = preferences();
-  rememberClosed(() => stored, "failed:0.1.39:activation-failed", now);
-  rememberStarted(() => stored, "0.1.38", "0.1.39", now);
-  const memory = readMemory(() => stored, now + 1000);
-  expect(memory.started).toEqual({ from: "0.1.38", to: "0.1.39", at: now });
-  // A new click is a new attempt: the closed failure no longer applies.
-  expect(memory.closed).toBeNull();
-  expect(readMemory(() => stored, now + startedForMs).started).toBeNull();
-  forgetStarted(() => stored, now);
-  expect(readMemory(() => stored, now)).toEqual(noMemory);
-  // Nothing remembered, nothing stored.
-  expect(stored.values.size).toBe(0);
+test("checking pauses the visible action, a click applies the displayed version once", () => {
+  const { notice, panel, applied, update } = fixture();
+  notice.show("1.2.3", false);
+  expect(panel.hidden).toBe(true);
+  notice.show("1.2.3", true);
+  expect(panel.hidden).toBe(false);
+
+  notice.show("1.2.3", false);
+  expect(panel.hidden).toBe(false);
+  expect(update.disabled).toBe(true);
+  update.click();
+  expect(applied).toEqual([]);
+
+  notice.show("1.2.3", true);
+  update.click();
+  update.click();
+  expect(applied).toEqual(["1.2.3"]);
+  expect(panel.hidden).toBe(true);
 });
 
-test("the notice's old key is cleared on the first write", () => {
-  const stored = preferences();
-  stored.setItem("lazurio.apps.update-notice", "0.1.38");
-  rememberLater(() => stored, "0.1.39", now);
-  expect(stored.values.has("lazurio.apps.update-notice")).toBe(false);
+test("leaving Apps or losing the offer removes the card and its action", () => {
+  const { notice, panel, applied, update } = fixture();
+  notice.show("1.2.3", true);
+  expect(panel.hidden).toBe(false);
+  notice.show(null, false);
+  expect(panel.hidden).toBe(true);
+  update.click();
+  expect(applied).toEqual([]);
+  notice.show("1.2.3", true);
+  expect(panel.hidden).toBe(true);
 });
 
-test("malformed or blocked storage is no memory and never throws", () => {
-  for (const raw of [
-    "",
-    "null",
-    "[]",
-    "{",
-    '{"later":{"version":1,"until":"x"}}',
-    '{"started":{"from":"a","to":"b","at":99999999999999}}',
-  ])
-    expect(parseMemory(raw, now)).toEqual(noMemory);
-  const blocked = () => {
-    throw new DOMException("blocked", "SecurityError");
+test("storage denial suppresses the extra card without applying anything", () => {
+  const denied = () => {
+    throw new Error("storage denied");
   };
-  expect(readMemory(blocked, now)).toEqual(noMemory);
-  expect(() => rememberLater(blocked, "0.1.39", now)).not.toThrow();
-  expect(() => rememberStarted(blocked, "a", "b", now)).not.toThrow();
+  for (const storage of [
+    denied,
+    () => ({ getItem: () => null, setItem: denied }),
+  ]) {
+    const { notice, panel, update, applied } = fixture(storage);
+    notice.show("1.2.3", true);
+    expect(panel.hidden).toBe(true);
+    update.click();
+    expect(applied).toEqual([]);
+  }
 });

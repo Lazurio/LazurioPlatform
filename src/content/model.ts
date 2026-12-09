@@ -247,7 +247,6 @@ export function contentScope(
       });
     case "hosted-organization-personal":
     case "hosted-organization-steward":
-    case "hosted-organization-sensitive":
       // A work Environment holds the Organization of its handover only. A
       // binding without one (impossible for this preset) admits nothing.
       return machine?.owner.kind === "organization"

@@ -1,17 +1,39 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, rm } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { acquireFileLock, FileLockError } from "../platform/flock";
 
 // Buddy's persona (decision F64; root decision 0210 with its addenda, plan
 // DEV-6676): one source, `~/.config/lazurio/buddy/persona.json`
-// (`lazurio.buddy-persona.v1`), read, checked and written here. Its checks
-// are a port of the interim installer `buddy-install.sh` 2026-10-30.5
-// (`persona_check`, `acting_name_ok` and `persona-build`). Buddy GEN4's
-// folder `~/Buddy` is what derives from it (`persona-folder.ts`). Buddy
-// GEN3's SOUL.md, his gateway's acting sender and his own T3 settings, which
-// were rendered from it too, are gone with him (plan LZD-0033 R9).
+// (`lazurio.buddy-persona.v1`), and one deriver, the Platform. From it the
+// Platform derives Buddy's SOUL.md (`~/.hermes/SOUL.md`, the persona only, in
+// the Folder's locale), the acting sender of his gateway (the drop-in
+// `hermes-gateway.service.d/lazurio-acting-sender.conf`, T3 Code's claim
+// „Buddy za <jméno>“, Lazurio/t3code#106) and the members of Buddy's T3
+// settings that come from it (`chat.ts`: the acting sender and his display
+// name). The validation and the renderers are a byte-for-byte port of the
+// interim installer `buddy-install.sh` 2026-10-30.5 (`persona_check`,
+// `acting_name_ok`, `soul_text`, `acting_dropin_text`, `sd_env` and
+// `persona-build`; 2026-10-25.1 and 2026-10-24.2 render the same bytes but
+// for SOUL.md's name sentence, #703), so the installer's next run finds the
+// very bytes it would have written, and the installer and Machines
+// (Machines#701) can call `lazurio buddy persona --apply` instead of
+// rendering, as 2026-10-30.5 does on Platform 0.1.14 and later. The goldens in `tests/fixtures/buddy-persona` are the installer's
+// own output; the installer itself lives outside this repository.
+//
+// Delegace's persona drop-in (`delegace.service.d/persona.conf`) is not
+// derived here: it stays the installer's until Delegace reads the persona
+// itself (Lazurio/LazurioPlatform#616), and then it goes.
 
 /** The schema of Buddy's persona. */
 export const personaSchemaVersion = "lazurio.buddy-persona.v1";
@@ -44,11 +66,28 @@ export type PersonaField =
 /** The persona's file, under the user's home. */
 export const personaPath = (home: string): string =>
   join(home, ".config", "lazurio", "buddy", "persona.json");
+/** Buddy's SOUL.md, in his one Hermes home. */
+export const soulPath = (home: string): string =>
+  join(home, ".hermes", "SOUL.md");
+/** The drop-in that gives Buddy's gateway its acting sender. The unit itself
+ * is Hermes's (`hermes gateway install`). */
+export const actingSenderPath = (home: string): string =>
+  join(
+    home,
+    ".config",
+    "systemd",
+    "user",
+    "hermes-gateway.service.d",
+    "lazurio-acting-sender.conf",
+  );
 
-/** The modes the installer gives the persona and its directory
- * (`persona-build`): private. */
+/** The modes the installer gives them (`persona-build`, `soul-render` and
+ * `acting-dropin-render`): the persona and SOUL.md private, the drop-in
+ * readable as systemd's own files are. */
 export const personaMode = 0o600;
 export const personaDirectoryMode = 0o700;
+export const soulMode = 0o600;
+export const actingSenderMode = 0o644;
 
 // ---- Validation: `persona_check` ------------------------------------------
 
@@ -159,7 +198,7 @@ export function checkPersona(document: unknown): PersonaCheck {
   });
 }
 
-// ---- Python's strip, as the installer's checks use it ----------------------
+// ---- Rendering: `soul_text`, `acting_dropin_text`, `sd_env` ----------------
 
 /** Python's whitespace (`str.isspace`), which the installer's `strip()`
  * removes: JavaScript's `trim` also removes U+FEFF and keeps U+001C to
@@ -182,6 +221,138 @@ export function pythonStrip(value: string): string {
   while (end > start && pythonWhitespace.has(characters[end - 1] as string))
     end -= 1;
   return characters.slice(start, end).join("");
+}
+
+/** Lazurio's line for the tone when the persona has none. */
+const tones = {
+  cs: {
+    ty: "Mluvíš jako parťák: česky s diakritikou, věcně, stručně a vlídně, bez vaty. Pravdu říkáš i tehdy, když je nepříjemná, a nejistotu přiznáš.",
+    vy: "Mluvíš zdvořile a vlídně: česky s diakritikou, věcně a stručně, bez vaty. Pravdu říkáš i tehdy, když je nepříjemná, a nejistotu přiznáš.",
+  },
+  en: {
+    ty: "You talk like a partner: in plain English, to the point, briefly and kindly, without filler. You tell the truth even when it is unpleasant, and you admit uncertainty.",
+    vy: "You talk politely and kindly: in plain English, to the point and briefly, without filler. You tell the truth even when it is unpleasant, and you admit uncertainty.",
+  },
+} as const;
+
+/** How the address reads in each language. English has no ty and vy, but the
+ * person may write to Buddy in Czech: the address holds in every language
+ * with a formal and an informal you (Machines#880, point 4). The person's name
+ * is for the moments it carries something, never the opening of every reply
+ * or question (#703). */
+const addresses = {
+  cs: {
+    ty: "tykáš. Uživatele oslovuješ jménem jen občas, třeba na začátku rozhovoru nebo když na tom záleží; nezačínáš jím každou odpověď ani otázku. Platí to v každém jazyce, ve kterém uživatel píše: kde jazyk rozlišuje formální a neformální oslovení, používáš neformální.",
+    vy: "vykáš: vy, váš, vám a rozkazovací způsob v množném čísle („zkontrolujte“). Uživatele oslovuješ jménem jen občas, třeba na začátku rozhovoru nebo když na tom záleží; nezačínáš jím každou odpověď ani otázku. Platí to v každém jazyce, ve kterém uživatel píše: kde jazyk rozlišuje formální a neformální oslovení, používáš formální.",
+  },
+  en: {
+    ty: "you use the informal one (in Czech: tykání), and you never use a past tense that would assume the user's gender. You call the user by name only now and then, for example at the start of a conversation or when it matters; you do not start every reply or question with it.",
+    vy: "you use the formal one (in Czech: vykání — vy, váš, vám and plural imperatives), and you never use a past tense that would assume the user's gender. You call the user by name only now and then, for example at the start of a conversation or when it matters; you do not start every reply or question with it.",
+  },
+} as const;
+
+/** Buddy's SOUL.md for a locale: his persona only, never his role or rules
+ * (those are the Lazurio layer's, `.agents/buddy/.hermes.md`), and never the
+ * mark „Buddy za <jméno>“, which T3 Code shows by itself. The installer's
+ * `soul_text`, byte for byte. */
+export function soulText(persona: Persona, locale: PersonaLocale): string {
+  const b = persona.buddyName;
+  const { nominative, accusative, dative } = persona.user;
+  const tone = persona.tone || tones[locale][persona.address];
+  // A Buddy named Buddy, the product's default name, is not "Buddy, Buddy".
+  // Python's `strip().casefold()`: no character but the ASCII letters folds
+  // or lowers to one of b, u, d and y, so `toLowerCase` compares the same.
+  const who =
+    pythonStrip(b).toLowerCase() === "buddy" ? `**${b}**` : `**${b}**, Buddy`;
+  const address = addresses[locale][persona.address];
+  if (locale === "en")
+    return (
+      "<!-- Buddy's persona. Lazurio derives it from ~/.config/lazurio/buddy/persona.json;\n" +
+      "     it changes in Settings → Buddy, not by hand here. -->\n" +
+      `# ${b}\n\n` +
+      `You are ${who}. Your user is ${nominative}. This file is only your persona. Your role, your limits\n` +
+      "and the way you work come from Lazurio's rules for Buddy (`~/Lazurio/.agents/buddy/.hermes.md`).\n\n" +
+      "## Persona\n\n" +
+      `- Name: ${b}\n` +
+      `- User: ${nominative} (in Czech: ${accusative} in the accusative, ${dative} in the dative).\n` +
+      "- Address: when you speak Czech or another language with a formal and an informal you, " +
+      `${address}\n` +
+      `- Tone: ${tone}\n`
+    );
+  return (
+    "<!-- Persona Buddyho. Lazurio ji odvozuje z ~/.config/lazurio/buddy/persona.json;\n" +
+    "     mění se v Nastavení → Buddy, ne ručně tady. -->\n" +
+    `# ${b}\n\n` +
+    `Jsi ${who}. Tvůj uživatel je ${nominative}. Tento soubor je jen tvoje persona. Roli, hranice\n` +
+    "a způsob práce ti dávají pravidla Buddyho od Lazuria (`~/Lazurio/.agents/buddy/.hermes.md`).\n\n" +
+    "## Persona\n\n" +
+    `- Jméno: ${b}\n` +
+    `- Uživatel: ${nominative} (4. pád: ${accusative}, 3. pád: ${dative}).\n` +
+    `- Oslovení: uživateli ${address}\n` +
+    "- Minulý čas, který by vynucoval rod, o uživateli nepoužíváš.\n" +
+    `- Tón: ${tone}\n`
+  );
+}
+
+/** One assignment of a systemd `Environment=` line, quoted (systemd.syntax
+ * "Quoting"), with `%` doubled, since systemd expands specifiers in
+ * `Environment=` before it unquotes. The installer's `sd_env`. */
+export const systemdQuoted = (assignment: string): string =>
+  `"${assignment
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("%", "%%")}"`;
+
+/** The drop-in of Buddy's gateway: every `t3` he runs from Telegram or a
+ * cron job shows „Buddy za <jméno>“ (Lazurio/t3code#106). Never in
+ * Delegace's unit or a T3 Code service. The installer's `acting_dropin_text`,
+ * byte for byte, its note on who writes it included: the installer compares
+ * the file with its own render (`cmp`) until it calls the Platform instead
+ * (I-b), and both change their words in that one step. */
+export function actingSenderText(persona: Persona): string {
+  return (
+    "# Lazurio: Buddy acts for his user in T3 Code (Lazurio/t3code#106), from ~/.config/lazurio/buddy/persona.json.\n" +
+    "# Written by buddy-install.sh (interim); Machines re-derive it (Machines#701).\n" +
+    "[Service]\n" +
+    `Environment=${systemdQuoted("T3CODE_ACTING_SENDER=buddy")}\n` +
+    `Environment=${systemdQuoted(`T3CODE_ACTING_FOR=${persona.user.nominative}`)}\n` +
+    `Environment=${systemdQuoted(`T3CODE_ACTING_FOR_ACCUSATIVE=${persona.user.accusative}`)}\n`
+  );
+}
+
+/** Buddy's name in T3 Code (the provider instance's `displayName`, which T3
+ * Code trims and refuses blank): his own name, or Buddy for a name of spaces
+ * alone. */
+export const buddyDisplayName = (persona: Persona): string =>
+  persona.buddyName.trim() || "Buddy";
+
+/** The files the Platform derives from the persona, with their modes. */
+export type DerivedFile = Readonly<{
+  name: "soul" | "actingSender";
+  path: string;
+  mode: number;
+  text: string;
+}>;
+
+export function derivedFiles(
+  home: string,
+  persona: Persona,
+  locale: PersonaLocale,
+): readonly DerivedFile[] {
+  return [
+    {
+      name: "soul",
+      path: soulPath(home),
+      mode: soulMode,
+      text: soulText(persona, locale),
+    },
+    {
+      name: "actingSender",
+      path: actingSenderPath(home),
+      mode: actingSenderMode,
+      text: actingSenderText(persona),
+    },
+  ];
 }
 
 // ---- The persona's file -----------------------------------------------------
@@ -591,6 +762,54 @@ async function privateDirectory(directory: string): Promise<boolean> {
   if ((info.mode & 0o777) !== personaDirectoryMode)
     await chmod(directory, personaDirectoryMode);
   return true;
+}
+
+// ---- The derived files ------------------------------------------------------
+
+/** A derived file as it is: its exact bytes and mode in a regular file
+ * (`in-place`), the bytes with another mode (`mode`), or anything else
+ * (`outdated`), a link among them: a link is replaced by the file, never
+ * written through. */
+export async function derivedFileState(
+  file: DerivedFile,
+): Promise<"in-place" | "mode" | "outdated"> {
+  try {
+    const info = await lstat(file.path);
+    if (!info.isFile()) return "outdated";
+    if (!(await readFile(file.path)).equals(Buffer.from(file.text, "utf8")))
+      return "outdated";
+    return (info.mode & 0o777) === file.mode ? "in-place" : "mode";
+  } catch {
+    return "outdated";
+  }
+}
+
+/** Puts a derived file in place: a new file with its exact mode, whatever the
+ * umask, renamed over the old one, so Hermes and systemd never read half of
+ * it; only a mode is set where the bytes are already right, so the file's
+ * time stays and no restart follows from it. The drop-in's directory is made
+ * where it is missing; Hermes's home never is: without it there is no Buddy. */
+export async function writeDerivedFile(
+  file: DerivedFile,
+): Promise<"in-place" | "mode" | "written"> {
+  const state = await derivedFileState(file);
+  if (state === "in-place") return "in-place";
+  if (state === "mode") {
+    await chmod(file.path, file.mode);
+    return "mode";
+  }
+  const directory = dirname(file.path);
+  if (file.name === "actingSender")
+    await mkdir(directory, { recursive: true, mode: 0o755 });
+  if (!(await stat(directory)).isDirectory())
+    throw new Error("Not a directory");
+  await replaceAtomically(
+    file.path,
+    Buffer.from(file.text, "utf8"),
+    file.mode,
+    async () => true,
+  );
+  return "written";
 }
 
 /** Replaces `path` with `bytes` atomically (a new file renamed over it, its

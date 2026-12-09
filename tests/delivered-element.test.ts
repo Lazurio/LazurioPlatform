@@ -187,31 +187,3 @@ test("a delivered page is asked for again and never more storable than the app a
     "private, no-store, no-cache",
   );
 });
-
-test("with no version the page gets the element without one, marked delivered, and its own element loses whatever it named (0249's addendum of 2026-12-06)", async () => {
-  const added = await deliverElement(
-    page("<html><body><main>App</main></body></html>"),
-    null,
-  ).text();
-  expect(added).toContain(
-    `<script type="module" src="${shellScriptSrc}"></script><lazurio-buddy delivered></lazurio-buddy></body>`,
-  );
-  for (const own of [
-    '<lazurio-buddy version="staging" lang="cs"></lazurio-buddy>',
-    '<lazurio-buddy version="dev" lang="cs"></lazurio-buddy>',
-    '<lazurio-buddy version="production" lang="cs"></lazurio-buddy>',
-  ]) {
-    const html = await deliverElement(
-      page(`<html><body>${own}</body></html>`),
-      null,
-    ).text();
-    expect(count(html, "<lazurio-buddy")).toBe(1);
-    expect(html).not.toContain("version=");
-    expect(html).toContain('lang="cs"');
-    expect(html).toMatch(/<lazurio-buddy [^>]*\bdelivered\b/);
-  }
-  // A named version carries no mark: its output stays as it was.
-  expect(
-    await deliverElement(page("<body></body>"), "staging").text(),
-  ).not.toContain("delivered");
-});

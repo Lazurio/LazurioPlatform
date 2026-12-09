@@ -260,8 +260,8 @@ export const startGuide = (copy: Copy, buddy = false): PageGuideInput =>
         ],
       };
 
-/** Nastavení → Buddy (decision F65): whether he works, and his name and how
- * he addresses the person. */
+/** Nastavení → Buddy (decision F65): whether he works with his own sign-in,
+ * and his name and how he addresses the person. */
 export const buddyGuide = (copy: Copy): PageGuideInput => ({
   id: "settings-buddy",
   title: copy.buddyTitle,

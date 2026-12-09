@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { connectCdp } from "../src/browser/people/cdp";
+import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -47,7 +54,6 @@ import type { ToolRunner } from "../src/tools/status";
 import type { VaultUnsupportedReason } from "../src/vault/context";
 import type { VaultHost } from "../src/vault/flow";
 import { processVaultHost } from "../src/vault/host";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { ownContext } from "./fixtures/fake-vault";
 import { binding } from "./fixtures/machine-bindings";
 import services from "./fixtures/machine-context-services.json";
@@ -845,7 +851,18 @@ async function headlessChrome(executable: string) {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
+  const portFile = join(profile, "DevToolsActivePort");
+  const started = Date.now();
+  // A cold Chrome on a Linux runner that runs four test files at once took
+  // longer than 15 s to write its port on two main runs in a row (#1065's
+  // shards put this file beside module-built.test.ts); the second Chrome of
+  // the same file starts in time.
+  while (!existsSync(portFile)) {
+    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
+    await Bun.sleep(100);
+  }
+  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
+  const cdp = await connectCdp(await browserSocketUrl(port));
   return {
     async open(url: string, options: Readonly<{ javascript?: false }> = {}) {
       const { targetId } = (await cdp.send("Target.createTarget", {

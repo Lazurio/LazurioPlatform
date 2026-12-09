@@ -77,13 +77,7 @@
 // the 0197 way (the tests' `personalPilot`, a pilot the fake bw cannot sign
 // in, as one that no longer syncs): Apps → Trezor shows the pilot and the
 // section that switches it to the person's own Bitwarden on their
-// confirmation (F53's proposed addendum of 2026-12-03). With
-// `update-card=<file>` anywhere after the mode, the Launchpad is an installed
-// one whose update pill reads its status from that JSON file on every ask
-// (fields of a pill status; the rest as Lazurio 0.1.38-rc.2 up to date), so
-// Apps' one update card shows each of its states (#1530): edit the file and
-// the page follows within ten seconds. Its Update answers "started" and sets
-// the file's `state` to `downloading`; nothing is downloaded. With `public`
+// confirmation (F53's proposed addendum of 2026-12-03). With `public`
 // anywhere after the mode, a hosted preview's work Environment is a public
 // Environment (root decision 0204, decision F55): its entry carries
 // `audience: "public"`, so the Launchpad runs the demo onboarding, the
@@ -151,7 +145,9 @@
 // (`https://buddy.example.lazurio.io`, decision F60), so its shell document
 // names Buddy and `<lazurio-buddy>` draws his bubble; nothing serves that
 // origin, which a browser automation stands in for (the JSON line's
-// `buddy`), with a persona to confirm. With `shared-apps` anywhere after the mode, a hosted
+// `buddy`). His Hermes gateway is then the tests' stand-in
+// (tests/fixtures/fake-hermes-gateway.ts), signed in, with a persona to
+// confirm, so Nastavení → Buddy and his step read live. With `shared-apps` anywhere after the mode, a hosted
 // preview's work Environment is assigned to its person, `example` (root
 // decision 0216), and the proxy stands in for the gateway's relay of the
 // person's Lazurio account (`/.lazurio/account/environments`, F37): a
@@ -196,7 +192,6 @@ import {
 import { microsoft365Description } from "../src/integrations/microsoft365-executor";
 import type { NewTabHost } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
-import type { PillStatus, UpdatePill } from "../src/launchpad/update-pill";
 import { parseMachineContext } from "../src/machine/context";
 import { processMemoryHost } from "../src/memory/gbrain-reader";
 import { unixSocketTransport } from "../src/organization-settings/relay";
@@ -219,6 +214,10 @@ import {
 } from "../tests/fixtures/fake-bitwarden-cloud";
 import { executorWorld } from "../tests/fixtures/fake-executor";
 import { startFakeExecutor } from "../tests/fixtures/fake-executor-api";
+import {
+  type FakeHermesGateway,
+  fakeHermesGateway,
+} from "../tests/fixtures/fake-hermes-gateway";
 import {
   fakeLoginTools,
   githubHostKeys,
@@ -709,10 +708,30 @@ if (withBuddyGen4) {
     `${JSON.stringify({ version: 1, state: "quiet", threadId: "preview", since: null, request: null, startedBy: null })}\n`,
   );
 }
-// Buddy's persona as the installer leaves it, for the person to confirm in
-// "Seznamte se s Buddym". Buddy GEN3's Hermes stand-in went with him (plan
-// LZD-0033 R9).
+// Buddy's own Hermes gateway (decisions F63 to F66): the tests' stand-in,
+// signed in, behind the home's `~/.hermes`, and his persona as the installer
+// leaves it, for the person to confirm in "Seznamte se s Buddym".
+let buddyHermes: FakeHermesGateway | null = null;
 if (withBuddy && !withBuddyGen4) {
+  // A Hermes that takes Buddy's own words for a pairing reply
+  // (Lazurio/hermes-agent#19).
+  buddyHermes = await fakeHermesGateway({
+    signedIn: true,
+  });
+  await symlink(buddyHermes.home, join(home, ".hermes"));
+  // A user manager with no unit of his gateway, ahead of the process's own
+  // PATH. His T3 Code's unit is active while
+  // the home holds `buddyT3Running` (F60's addendum of 2026-11-09: his
+  // bubble shows only then). Every other systemctl call fails, as on a
+  // computer without systemd.
+  const systemd = join(parent, "systemd-bin");
+  await mkdir(systemd, { recursive: true });
+  await writeFile(
+    join(systemd, "systemctl"),
+    `#!/bin/sh\n[ "$2" = show ] && [ "$3" = hermes-gateway.service ] && { printf "LoadState=not-found\\nActiveState=inactive\\n"; exit 0; }\n[ "$2" = is-active ] && [ "$4" = lazurio-t3-buddy.service ] && [ -f ${JSON.stringify(join(home, "buddyT3Running"))} ] && exit 0\nexit 1\n`,
+    { mode: 0o755 },
+  );
+  process.env.PATH = `${systemd}:${process.env.PATH ?? ""}`;
   await writePersona(
     home,
     {
@@ -1433,94 +1452,29 @@ const signalFile = buddySignalFile;
 const signalBase = join(parent, "base");
 if (signalFile !== null)
   await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
-const updateCardFile =
-  process.argv
-    .slice(3)
-    .find((value) => value.startsWith("update-card="))
-    ?.slice("update-card=".length) ?? null;
-const previewStatus = async (): Promise<PillStatus> => {
-  const written = JSON.parse(
-    await readFile(updateCardFile ?? "", "utf8").catch(() => "{}"),
-  ) as Partial<PillStatus>;
-  return Object.freeze({
-    kind: "update-pill" as const,
-    state: "idle" as const,
-    running: "0.1.38-rc.2",
-    active: "0.1.38-rc.2",
-    latest: "0.1.38-rc.2",
-    target: null,
-    notesUrl: null,
-    checkedAt: new Date().toISOString(),
-    stale: false,
-    supervised: true,
-    restartRequired: false,
-    action: null,
-    error: null,
-    errorSource: null,
-    stateInvalid: null,
-    ...written,
-  });
-};
-// A stand-in pill: the file is the whole state, Update only marks it.
-const previewPill: UpdatePill | undefined =
-  updateCardFile === null
-    ? undefined
-    : Object.freeze({
-        start: () => undefined,
-        stop: () => undefined,
-        status: previewStatus,
-        async apply(version: string) {
-          const current = await previewStatus();
-          await writeFile(
-            updateCardFile,
-            JSON.stringify({
-              ...current,
-              state: "downloading",
-              target: version,
-              action: null,
-              error: null,
-              errorSource: null,
-            }),
-          );
-          return Object.freeze({ kind: "started" as const, version });
-        },
-        updateNow: async () =>
-          Object.freeze({
-            part: "product" as const,
-            result: "current" as const,
-            version: "0.1.38-rc.2",
-          }),
-      });
-if (signalFile === null && previewPill !== undefined)
-  await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
 const app = await startLaunchpad(
   folder,
   undefined,
   undefined,
-  signalFile === null && previewPill === undefined
+  signalFile === null
     ? undefined
     : {
         base: signalBase,
         version: "0.0.0-preview",
-        pill: previewPill,
         // The follower reads the file's lines as they come.
-        ...(signalFile === null
-          ? {}
-          : {
-              buddySignalAtStart: async (onLine: (line: string) => void) => {
-                let read = 0;
-                const timer = setInterval(async () => {
-                  const text = await Bun.file(signalFile).text();
-                  const lines = text.split("\n").filter((line) => line !== "");
-                  for (const line of lines.slice(read)) onLine(line);
-                  read = lines.length;
-                }, 300);
-                return {
-                  exited: new Promise<never>(() => {}),
-                  stop: () => clearInterval(timer),
-                };
-              },
-            }),
+        buddySignalAtStart: async (onLine) => {
+          let read = 0;
+          const timer = setInterval(async () => {
+            const text = await Bun.file(signalFile).text();
+            const lines = text.split("\n").filter((line) => line !== "");
+            for (const line of lines.slice(read)) onLine(line);
+            read = lines.length;
+          }, 300);
+          return {
+            exited: new Promise(() => {}),
+            stop: () => clearInterval(timer),
+          };
+        },
       },
   mode === "local"
     ? {}

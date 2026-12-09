@@ -1,4 +1,6 @@
 import { isAbsolute } from "node:path";
+import type { FirstMeeting } from "./first-meeting";
+import { promptRefreshOwed } from "./gateway-refresh";
 import {
   type Persona,
   type PersonaAddress,
@@ -11,6 +13,7 @@ import {
 import {
   type BuddyPersona,
   type BuddyPersonaReason,
+  type GatewayRestart,
   invalidReason,
 } from "./persona-apply";
 
@@ -19,13 +22,16 @@ import {
 // change the person makes there. A change is written as `lazurio buddy
 // persona` writes it (`writePersona`: the person's values checked as the
 // installer checks them, only while the file is still the one the page read,
-// under the writers' lock) and then brought to Buddy GEN4's folder `~/Buddy`
-// by F64's apply, the one `lazurio buddy persona --apply` runs. What it could
-// not finish the Launchpad finishes: it applies again after a failure, and
-// whenever a reading finds `~/Buddy` not what the persona renders (`owed`),
-// so a Launchpad that restarted takes it up again. The journal names the
-// operation, its outcome and its reason, never a name, a value or a
-// revision.
+// under the writers' lock) and then brought to Buddy by F64's apply, the one
+// `lazurio buddy persona --apply` runs. The apply waits for Buddy to be idle
+// before it restarts his gateway, so what it could not finish yet the
+// Launchpad finishes: it applies again while Buddy is busy, and whenever a
+// reading finds a refresh of his stored prompts still owed (the record F64's
+// apply keeps until a complete refresh and the restart after it, or his
+// Lazurio layer in the Folder no longer the one his last complete refresh was
+// built from), so a Launchpad that restarted takes it up again. Nothing of
+// this is stored beside F64's own records. The journal names the operation,
+// its outcome and its reason, never a name, a value or a revision.
 
 /** The persona as the page shows it: `revision` names the file a change
  * must still find (null-free: a page that has none sends null); `pending`
@@ -39,12 +45,15 @@ export type BuddyPersonaShown = Readonly<{
   pending: boolean;
 }>;
 
-/** What F64's apply did with a change: `waiting` while it is still on its
- * way, `failed` with its reason (retried), or `unavailable` or `skipped`
- * where nothing can be applied. */
+/** What F64's apply did with a change: `waiting` until Buddy is idle (the
+ * Launchpad goes on applying), `failed` with its reason (retried), or
+ * `unavailable` or `skipped` where nothing can be applied. `restart` and
+ * `prompts`, the stored prompts it cleared now, where the apply says. */
 export type PersonaApplied = Readonly<{
   state: "applied" | "waiting" | "failed" | "unavailable" | "skipped";
   reason?: BuddyPersonaReason;
+  restart?: GatewayRestart;
+  prompts?: number;
 }>;
 
 /** A refused member, as `lazurio buddy persona` names it. */
@@ -102,6 +111,9 @@ export const personaRetryMs = 15_000;
  * again, at most `personaRetryMaxMs`. */
 export const personaFailedRetryMs = 30_000;
 export const personaRetryMaxMs = 15 * 60_000;
+/** Buddy's first meeting still owed is asked again this soon, doubled each
+ * time, at most `personaWatchMs` (decision F60's addendum of 2026-10-26). */
+export const firstMeetingRetryMs = 10_000;
 /** After its start, the Launchpad reads Buddy's persona again this often on
  * its own, as often as it asks an Organization's settings (F64's addendum of
  * 2026-10-25). A change no page saw then reaches him without one: Machines'
@@ -149,9 +161,15 @@ export function appliedOf(answer: BuddyPersona | "running"): PersonaApplied {
       : answer.state === "outdated"
         ? "waiting"
         : answer.state;
+  const prompts = answer.prompts;
   return Object.freeze({
     state,
     ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+    ...(answer.restart === undefined ? {} : { restart: answer.restart }),
+    ...(prompts !== undefined &&
+    (prompts.state === "refreshed" || prompts.state === "incomplete")
+      ? { prompts: prompts.refreshed }
+      : {}),
   });
 }
 
@@ -161,15 +179,28 @@ export function createPersonaSave(
   input: Readonly<{
     /** The account's home; none known reads no persona and writes none. */
     home: string | undefined;
-    /** The Folder it serves. */
+    /** The Folder whose Lazurio layer Buddy's prompts are built from. */
     folder: string;
     apply: () => Promise<BuddyPersona>;
-    /** Whether what derives from the persona is still owed: Buddy GEN4
+    /** Whether what derives from the persona is still owed: by default F64's
+     * marker of Buddy GEN3's stored prompts (`promptRefreshOwed`); Buddy GEN4
      * (plan LZD-0033) passes whether `~/Buddy` is not what the Folder and the
      * persona render now (`buddyFolderInPlace`), so a write that failed is
-     * pending and retried, also after a restart. By default nothing. */
+     * pending and retried, also after a restart. */
     owed?: (() => Promise<boolean>) | undefined;
     journal?: ((entry: PersonaJournalEntry) => void) | undefined;
+    /** Buddy's first meeting (decision F60's addendum of 2026-10-26): owed
+     * by the person's first confirmation, delivered once an apply has put
+     * his persona in place (`applied`, never after one that failed, was
+     * refused or still waits), and on later readings while it is owed.
+     * Absent: none (the CLI). */
+    firstMeeting?:
+      | Readonly<{
+          meeting: Pick<FirstMeeting, "owe" | "refresh" | "deliver" | "owed">;
+          /** The Folder's language, the one SOUL.md speaks. */
+          locale: () => Promise<"cs" | "en">;
+        }>
+      | undefined;
     /** Tests only: the clock of `confirmed_at` and of the retries. */
     now?: (() => Date) | undefined;
     /** Tests only: the retries' timer, and how long a save waits. */
@@ -183,7 +214,7 @@ export function createPersonaSave(
   const journal = (entry: PersonaJournalEntry) => input.journal?.(entry);
   const home = input.home ?? "";
   const homeKnown = home !== "" && isAbsolute(home);
-  const owedNow = input.owed ?? (async () => false);
+  const owedNow = input.owed ?? (() => promptRefreshOwed(home, input.folder));
 
   // One apply at a time in this process (F64's own lock orders it against
   // the command): a save joins the one that runs, which reads the persona
@@ -199,6 +230,16 @@ export function createPersonaSave(
   let closed = false;
   // The next reading of the Launchpad's own, after `start`.
   let watch: unknown;
+  // Whether the last apply this Launchpad ran answered `applied`: the persona
+  // as confirmed is in Buddy's SOUL, his acting sender and his stored
+  // prompts. His first meeting goes only then, and each of its retries asks
+  // again, so an apply that failed, was refused or still runs never lets him
+  // greet in the names and the address he had before.
+  let applied = false;
+  // Every apply this Launchpad starts, counted: a greeting under way checks,
+  // right before it hands the turn to T3 Code, that no apply started since
+  // it was asked for (one that failed would leave the old persona in place).
+  let generation = 0;
 
   const schedule = (delay: number) => {
     if (retry !== undefined) timers.cancel(retry);
@@ -206,6 +247,36 @@ export function createPersonaSave(
       retry = undefined;
       void run();
     }, delay);
+  };
+
+  /** Buddy's first meeting, where one is owed: its turn goes once an apply
+   * has put his persona in place, so he greets in the names and the
+   * address just confirmed. While his T3 Code is not there yet (an apply
+   * may just have restarted it) it is asked again soon, then less often, at
+   * most as often as the Launchpad's own readings. Never a reason to fail. */
+  let greeting: unknown;
+  let greetDelay = firstMeetingRetryMs;
+  const greet = () => {
+    if (closed || input.firstMeeting === undefined || !applied) return;
+    const asked = generation;
+    void input.firstMeeting.meeting
+      .deliver(() => applied && generation === asked)
+      .then(
+        (outcome) => {
+          if (outcome !== "waiting") {
+            greetDelay = firstMeetingRetryMs;
+            return;
+          }
+          if (closed || greeting !== undefined) return;
+          const delay = greetDelay;
+          greetDelay = Math.min(greetDelay * 2, personaWatchMs);
+          greeting = timers.after(() => {
+            greeting = undefined;
+            greet();
+          }, delay);
+        },
+        () => undefined,
+      );
   };
 
   function settle(answer: BuddyPersona) {
@@ -221,6 +292,8 @@ export function createPersonaSave(
       });
     }
     if (closed) return;
+    applied = answer.state === "applied" || answer.state === "in-place";
+    if (applied) greet();
     const at = now().getTime();
     if (answer.state === "waiting") {
       failedDelay = personaFailedRetryMs;
@@ -243,6 +316,8 @@ export function createPersonaSave(
       timers.cancel(retry);
       retry = undefined;
     }
+    applied = false;
+    generation += 1;
     const current = input
       .apply()
       .catch(
@@ -286,6 +361,20 @@ export function createPersonaSave(
     const [persona, owed] = await Promise.all([readPersona(home), owedNow()]);
     if (owed && !closed && !pending() && now().getTime() >= notBefore)
       void run();
+    // A first meeting still owed (Buddy's T3 Code was not there, or the
+    // Launchpad restarted) goes on any reading that finds nothing pending,
+    // once an apply of this Launchpad's has put the persona in place: after
+    // a restart, that apply comes first.
+    else if (!owed && !pending()) {
+      if (applied) greet();
+      else if (
+        input.firstMeeting !== undefined &&
+        !closed &&
+        now().getTime() >= notBefore &&
+        (await input.firstMeeting.meeting.owed().catch(() => false))
+      )
+        void run();
+    }
     return personaShown(persona, owed || pending());
   }
 
@@ -360,6 +449,22 @@ export function createPersonaSave(
           write.kind === "busy" ? "persona-busy" : "persona-unsafe";
         return refused(Object.freeze({ kind: "blocked", reason }), reason);
       }
+      // The first confirmation owes Buddy's first meeting, recorded before
+      // the apply, so a crash in between still greets.
+      if (
+        write.kind === "written" &&
+        write.firstConfirmation === true &&
+        input.firstMeeting !== undefined
+      )
+        await input.firstMeeting.meeting
+          .owe(write.persona, await input.firstMeeting.locale())
+          .catch(() => false);
+      // A later save before the turn went gives it the names and the
+      // address just saved.
+      else if (write.kind === "written" && input.firstMeeting !== undefined)
+        await input.firstMeeting.meeting
+          .refresh(write.persona, await input.firstMeeting.locale())
+          .catch(() => false);
       const applied = appliedOf(await applyWithin(answerWithinMs));
       journal({
         operation: "save",
@@ -384,6 +489,8 @@ export function createPersonaSave(
       closed = true;
       if (retry !== undefined) timers.cancel(retry);
       retry = undefined;
+      if (greeting !== undefined) timers.cancel(greeting);
+      greeting = undefined;
       if (watch !== undefined) timers.cancel(watch);
       watch = undefined;
     },

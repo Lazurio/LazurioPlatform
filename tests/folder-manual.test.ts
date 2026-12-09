@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { renderBuddyLayer } from "../src/folder/buddy";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import {
   initializeFolder,
@@ -18,6 +19,8 @@ import {
 } from "../src/folder/initialize-folder";
 import { renderManual } from "../src/folder/manual";
 import {
+  buddyLayerPaths,
+  buddyRulesPath,
   manualPaths,
   type OutputPath,
   outputFile,
@@ -1943,6 +1946,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
+      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.os, locale];
       const identity = githubIdentity(environment.preset, environment.machine);
       const isPublic = identity === "none";
@@ -1950,7 +1954,10 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         environment.os === "windows"
           ? "`[DateTime]::UtcNow.ToString('u')`"
           : "`date -u`";
-      for (const [path, text] of [...Object.entries(outputs)])
+      for (const [path, text] of [
+        ...Object.entries(outputs),
+        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
+      ])
         for (const pattern of retired)
           expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
             ...where,
@@ -2196,18 +2203,22 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
+      const layer = renderBuddyLayer(composition);
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const team = environment.preset === "hosted-organization-team";
       const where = [environment.preset, environment.os, isPublic, locale];
       const block = `${publicationRules.map((line) => line[locale]).join("\n")}\n`;
       const consent = `${buddyPublicationRules.map((line) => line[locale]).join("\n")}\n`;
+      const worktree = publicationRules[0]?.[locale] ?? "";
       expect([
         ...where,
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1]);
+        count(layer[buddyRulesPath], consent),
+        count(layer[buddyRulesPath], worktree),
+      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1, 1, 0]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -2249,7 +2260,20 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
             : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
         ),
       ]).toEqual([...where, !team]);
-      for (const [path, text] of [...Object.entries(outputs)])
+      // Buddy's own "never" line and the line for work he hands over say the
+      // same consent.
+      expect([
+        ...where,
+        layer[buddyRulesPath].includes(
+          locale === "cs"
+            ? "- Publikuješ jen se souhlasem uživatele: na „publikuj“, nebo když ti to dovolil předem."
+            : "- You publish only with the user's consent: on “publish”, or when they allowed it in advance.",
+        ),
+      ]).toEqual([...where, true]);
+      for (const [path, text] of [
+        ...Object.entries(outputs),
+        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
+      ])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
             ...where,
@@ -2578,10 +2602,14 @@ test("every statement that the Lazurio account holds entry also names the existi
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
+      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.machine?.name, locale];
       const statements = (text: string) =>
         text.split("\n").filter((line) => authority[locale].test(line));
-      for (const [path, text] of [...Object.entries(outputs)])
+      for (const [path, text] of [
+        ...Object.entries(outputs),
+        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
+      ])
         for (const line of statements(text))
           expect([...where, path, line.includes(existingPath[locale])]).toEqual(
             [...where, path, true],

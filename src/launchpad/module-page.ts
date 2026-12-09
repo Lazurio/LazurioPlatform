@@ -1,5 +1,5 @@
-// A Module app's page in an Environment, delivered by the Launchpad with
-// Lazurio's element (plan LZD-0039 `task-2026-11-25-101`, part A, reviewed in
+// A Module app's page in STAGING, delivered by the Launchpad with Lazurio's
+// element (plan LZD-0039 `task-2026-11-25-101`, part A, reviewed in
 // mission-control-data#424; 0248's addendum of 2026-11-15, 0249's of
 // 2026-11-22). The Environment's gateway sends only a top-level navigation
 // (`GET` or `HEAD`, `Sec-Fetch-Dest: document`, no upgrade) of a person it
@@ -16,13 +16,9 @@
 //   states it, from the Launchpad's own admission (the subject and the
 //   Lazurio username, entry `environment`); nothing the client sent in
 //   those headers reaches the app;
-// - delivers the answer with `<lazurio-buddy>` by the deliverer's contract
-//   (delivered-element.ts), with no version and marked `delivered`; any
-//   other answer as it came. Until the Application takes over writing, the
-//   page writes to the real data: it is the app itself, so the person's own
-//   Environment draws no frame and another's only 0248's. `version="staging"`
-//   belongs only over a verified STAGING copy of the Module's data, which
-//   this line does not build yet (0249's addendum of 2026-12-06).
+// - delivers the answer with `<lazurio-buddy version="staging">` by the
+//   deliverer's contract (delivered-element.ts); any other answer as it
+//   came.
 
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
@@ -152,8 +148,7 @@ export function appRequestHeaders(
 }
 
 /** The app's page for `target`, fetched from its loopback `entry` as the
- * gateway would ask for it and delivered with the element, with no
- * version; a redirect, an
+ * gateway would ask for it and delivered with the element; a redirect, an
  * error or any other answer as the app gave it. 502 when the app does not
  * answer. */
 export async function deliverModulePage(
@@ -200,5 +195,5 @@ export async function deliverModulePage(
       },
     );
   }
-  return deliverElement(answer, null, input.origin);
+  return deliverElement(answer, "staging", input.origin);
 }

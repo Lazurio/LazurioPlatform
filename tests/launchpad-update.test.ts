@@ -135,10 +135,9 @@ test.skipIf(process.platform === "win32")(
         (await post({ version: "1.1.0" }, { Origin: "https://x.example" }))
           .status,
       ).toBe(403);
-      // The page carries the one update card and never the token.
+      // The page carries the pill and never the token.
       const html = await (await fetch(url.origin)).text();
-      expect(html.split('id="update"').length).toBe(2);
-      expect(html).not.toContain('id="update-notice"');
+      expect(html).toContain('id="update-pill"');
       expect(html).not.toContain(url.hash.slice(1));
     } finally {
       await app.close();

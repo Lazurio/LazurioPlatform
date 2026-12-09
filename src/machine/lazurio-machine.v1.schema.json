@@ -52,13 +52,6 @@
         "relationships": { "allOf": [{ "$ref": "#/$defs/relationships" }, { "type": "object", "properties": { "zone": { "const": "work" } } }] },
         "access_service": { "$ref": "#/$defs/access_service" },
         "computers": { "$ref": "#/$defs/computers" },
-        "environment": {
-          "description": "The type of the Environment (Machines plan LZD-0059, environment-type.ts): present only on a Sensitive Environment, a purpose-built type of an Organization work VM assigned to one person; it never changes. Absent: today's Environment.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["type"],
-          "properties": { "type": { "const": "sensitive" } }
-        },
         "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). An Organization work VM never carries `buddy`.", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_work" },
         "services": {

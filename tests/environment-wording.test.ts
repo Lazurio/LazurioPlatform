@@ -155,7 +155,6 @@ const journeys = [
   ["hosted-organization-personal", bindings.organizationEntry],
   ["hosted-organization-team", bindings.team],
   ["hosted-organization-steward", bindings.automated],
-  ["hosted-organization-sensitive", bindings.sensitive],
   // try-01, a public Environment with its visitors' section (plan DEV-6668
   // slice 5), its Folder recorded as Team and as Work.
   ["hosted-organization-team", tryBinding()],

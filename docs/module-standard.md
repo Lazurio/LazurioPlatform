@@ -870,12 +870,6 @@ STAGING a solid frame labelled "STAGING", DEV a dashed one labelled "DEV"
 through the overlay the application host's gateway adds (decisions 0180, 0248).
 A shared Environment's frame is blue too, and its label says it is shared: the
 label tells them apart, not the colour. Another person's Environment stays red.
-The label "STAGING" appears only over a verified STAGING copy of the Module's
-data (decision 0249, addendum of 2026-12-06). Until the Application takes over
-writing, a Module's app in an Environment writes to the real data, so the
-Launchpad delivers its page without a version (`<lazurio-buddy delivered>`):
-the person's own Environment draws no frame there, another's only its 0248
-frame.
 
 **Which Modules are Applications.** The application host derives them from the
 Organization's module manifest: a Module with an app in the manifest that passes

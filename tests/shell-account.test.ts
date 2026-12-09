@@ -1254,28 +1254,20 @@ test("reading keeps nothing; a refusal or no relay removes the remembered accoun
 // narrowed viewer; every other page the whole document. Failure means: the
 // person's Organizations read on an Organization's page, or Lazurio's own
 // pages losing their rail.
-test("a page a deliverer named STAGING or production, or delivered without a version, reads the narrowed viewer; every other page the whole document", async () => {
-  // A page of these elements, each a tag with its `version` (or none) and
-  // whether it is `delivered`; `querySelector` reads a list of
-  // `tag[version="value"]` and `tag[delivered]` selectors.
-  const page = (
-    elements: { tag: string; version?: string; delivered?: boolean }[],
-  ) => ({
+test("a page a deliverer named STAGING or production reads the narrowed viewer; every other page the whole document", async () => {
+  // A page of these elements, each a tag with its `version` (or none);
+  // `querySelector` reads a list of `tag[version="value"]` selectors.
+  const page = (elements: { tag: string; version?: string }[]) => ({
     querySelector: (selector: string) =>
       selector
         .split(",")
-        .map((part) =>
-          /^\s*([a-z-]+)\[(?:version="([^"]*)"|(delivered))\]\s*$/.exec(part),
-        )
+        .map((part) => /^\s*([a-z-]+)\[version="([^"]*)"\]\s*$/.exec(part))
         .some(
           (match) =>
             match !== null &&
             elements.some(
               (element) =>
-                element.tag === match[1] &&
-                (match[3] === undefined
-                  ? element.version === match[2]
-                  : element.delivered === true),
+                element.tag === match[1] && element.version === match[2],
             ),
         )
         ? ({} as Element)
@@ -1289,11 +1281,6 @@ test("a page a deliverer named STAGING or production, or delivered without a ver
     accountReadPath(
       page([{ tag: "main" }, { tag: "lazurio-buddy", version: "production" }]),
     ),
-  ).toBe(accountViewerPath);
-  // A Module app's page delivered without a version (0249's addendum of
-  // 2026-12-06): still an Organization's code.
-  expect(
-    accountReadPath(page([{ tag: "lazurio-buddy", delivered: true }])),
   ).toBe(accountViewerPath);
   for (const elements of [
     [{ tag: "lazurio-buddy" }],

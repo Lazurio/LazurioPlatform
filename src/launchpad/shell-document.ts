@@ -79,10 +79,6 @@ export const presetKinds: Readonly<Record<PresetName, ShellEnvironmentKind>> = {
   "hosted-organization-personal": "work",
   "hosted-organization-team": "team",
   "hosted-organization-steward": "automated",
-  // Shown as a work Environment until the shell contract carries the
-  // Sensitive kind (its own wording is the next step of Machines plan
-  // LZD-0059, with the apps that read the shell contract).
-  "hosted-organization-sensitive": "work",
 };
 
 /** The kind people are shown for this Environment: its preset's, except two

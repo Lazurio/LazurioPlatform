@@ -19,22 +19,20 @@ export const accountDocumentPath = "/.lazurio/account/environments";
 /** The narrowed read (the coordinator's decision of 2026-11-25 08:31Z, root
  * decision 0210's addendum of 2026-11-25): who is signed in, their Buddy
  * and their own Osobní Prostředí, nothing of their Organizations. Read on a
- * page that runs an Organization's code, a Module app's page in an
- * Environment (STAGING or not) or an Application on a host, whose gateway relays this path only; the whole
+ * page that runs an Organization's code, a Module's page in STAGING or an
+ * Application on a host, whose gateway relays this path only; the whole
  * document stays on Lazurio's own origins. */
 export const accountViewerPath = "/.lazurio/account/viewer";
 
 /** Which account read this page makes: the narrowed one where a deliverer
  * named the page a Module's in STAGING or an Application
- * (`<lazurio-buddy version="staging|production">`), or delivered a Module
- * app's page in an Environment without a version (`<lazurio-buddy
- * delivered>`, 0249's addendum of 2026-12-06: the app itself, writing to
- * the real data); the whole document on every other page. */
+ * (`<lazurio-buddy version="staging|production">`), the whole document on
+ * every other page. */
 export function accountReadPath(
   target: Pick<Document, "querySelector"> | null,
 ): string {
   return target?.querySelector(
-    'lazurio-buddy[version="staging"], lazurio-buddy[version="production"], lazurio-buddy[delivered]',
+    'lazurio-buddy[version="staging"], lazurio-buddy[version="production"]',
   )
     ? accountViewerPath
     : accountDocumentPath;
