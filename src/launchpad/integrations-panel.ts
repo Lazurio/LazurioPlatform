@@ -52,6 +52,7 @@ import {
   composioUpdateLine,
   disconnectFailure,
   disconnectText,
+  followSignIn,
   integrationsHelp,
   liveAnnouncement,
   liveText,
@@ -481,63 +482,91 @@ export function createIntegrationsPanel(
     render();
   }
 
-  /** Waits for a session: connected, ended, or still going. */
+  /** Waits for a session: connected, ended, or still going. A sign-in
+   * whose window the person closed without finishing it is ended here once
+   * it had a short while to finish (#1424), never left waiting until the
+   * session expires. */
   async function follow(session: Session) {
     const copy = options.copy();
-    for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
-      if (!sessions.has(session.id)) return;
-      let answer: { value: unknown; ok: boolean };
-      try {
-        answer = await options.post("/api/integrations/poll", {
+    const outcome = await followSignIn({
+      wait: () => new Promise((resolve) => setTimeout(resolve, 2_000)),
+      following: () => sessions.has(session.id),
+      closed: () => session.window?.closed === true,
+      now: () => Date.now(),
+      poll: async () =>
+        (
+          await options.post("/api/integrations/poll", {
+            session: session.id,
+          })
+        ).value,
+      cancel: async () => {
+        const answer = await options.post("/api/integrations/cancel", {
           session: session.id,
         });
-      } catch {
-        continue;
-      }
-      const kind = (answer.value as { kind?: unknown } | null)?.kind;
-      if (kind === "pending") continue;
-      sessions.delete(session.id);
-      busy = new Set([...busy].filter((id) => id !== session.app));
-      const ended = (answer.value ?? {}) as Record<string, unknown>;
-      if (kind === "connected") {
-        // Its window has done its part; the person is back on the card.
-        session.window?.close();
-        const name =
-          overview?.apps.find((app) => app.id === session.app)?.name ??
-          overview?.custom.find((server) => server.id === session.app)?.name ??
-          session.app;
-        note = {
-          text: fill(copy.integrationsConnectedNow, { app: name }),
-          tone: "success",
-        };
-      } else if (ended.reason === "mfa-required") {
-        // Microsoft wanted MFA the sign-in did not do (#596): once more in
-        // the Environment browser, where Microsoft guides the MFA step or a
-        // method's setup.
-        session.window?.close();
-        const app = overview?.apps.find((item) => item.id === session.app);
-        const name = app?.name ?? session.app;
-        note =
-          ended.retry === "environment-browser" && app !== undefined
-            ? {
-                text: fill(copy.integrationsConnectMfa, { app: name }),
-                tone: "warning",
-                action: {
-                  label: copy.integrationsSignInInEnvironment,
-                  run: () => {
-                    void connect(app, session.name, session.again, true);
-                  },
+        if (!answer.ok) throw new Error("cancel refused");
+        return answer.value;
+      },
+    });
+    if (outcome === null) return;
+    sessions.delete(session.id);
+    busy = new Set([...busy].filter((id) => id !== session.app));
+    if (outcome.kind === "abandoned") {
+      // Cancelled, so its pending account goes too; the card connects again.
+      const app = overview?.apps.find((item) => item.id === session.app);
+      note = {
+        text: copy.integrationsWindowClosed,
+        tone: "warning",
+        ...(app === undefined
+          ? {}
+          : {
+              action: {
+                label: copy.integrationsRetry,
+                run: () => {
+                  void connect(app, session.name, session.again);
                 },
-              }
-            : {
-                text: fill(copy.integrationsConnectMfaHere, { app: name }),
-                tone: "warning",
-              };
-      } else note = { text: copy.integrationsConnectEnded, tone: "warning" };
-      await load(true);
+              },
+            }),
+      };
+      await load();
       return;
     }
+    const ended = outcome.value;
+    if (ended.kind === "connected") {
+      // Its window has done its part; the person is back on the card.
+      session.window?.close();
+      const name =
+        overview?.apps.find((app) => app.id === session.app)?.name ??
+        overview?.custom.find((server) => server.id === session.app)?.name ??
+        session.app;
+      note = {
+        text: fill(copy.integrationsConnectedNow, { app: name }),
+        tone: "success",
+      };
+    } else if (ended.reason === "mfa-required") {
+      // Microsoft wanted MFA the sign-in did not do (#596): once more in
+      // the Environment browser, where Microsoft guides the MFA step or a
+      // method's setup.
+      session.window?.close();
+      const app = overview?.apps.find((item) => item.id === session.app);
+      const name = app?.name ?? session.app;
+      note =
+        ended.retry === "environment-browser" && app !== undefined
+          ? {
+              text: fill(copy.integrationsConnectMfa, { app: name }),
+              tone: "warning",
+              action: {
+                label: copy.integrationsSignInInEnvironment,
+                run: () => {
+                  void connect(app, session.name, session.again, true);
+                },
+              },
+            }
+          : {
+              text: fill(copy.integrationsConnectMfaHere, { app: name }),
+              tone: "warning",
+            };
+    } else note = { text: copy.integrationsConnectEnded, tone: "warning" };
+    await load(true);
   }
 
   /** The answer of a connect: a window to open, the panel, done, refused. */
@@ -553,7 +582,9 @@ export function createIntegrationsPanel(
       const session: Session = {
         id: value.session,
         app,
-        window: reserved,
+        // The Environment browser's panel is no window of the person's own:
+        // its closing says nothing about the sign-in (#1424).
+        window: typeof value.view === "string" ? null : reserved,
         ...retry,
       };
       sessions.set(session.id, session);
@@ -985,6 +1016,11 @@ export function createIntegrationsPanel(
       link.rel = "noopener noreferrer";
       noteLine.append(link);
       form.append(noteLine);
+      // The name is the only way to tell its accounts apart later, and
+      // Lazurio cannot rename one (#1425).
+      form.append(
+        element("p", "integration-form-note", copy.integrationsAccountNameTip),
+      );
     }
     const label = element("label", "integration-form-field");
     const caption = element(
@@ -2211,6 +2247,14 @@ export function createIntegrationsPanel(
     relabel,
     /** Reads again: after a tool's sign-in, or on request. */
     refresh: () => load(true),
+    /** Composio's dialog or Začínáme read that Composio works in the
+     * organization it should (#1423): where this page still says it is
+     * missing or there twice, it reads the Integrace again at once, shown or
+     * not, so it never says otherwise once shown. The Launchpad dropped its
+     * kept reading when it read that verdict, so no names are read again. */
+    composioSettled() {
+      if (composioOrganizationWaits(overview)) void load();
+    },
     /** Whether Composio is allowed here, as the page last read it; null
      * until read. */
     composio: (): boolean | null => overview?.composio.allowed ?? null,

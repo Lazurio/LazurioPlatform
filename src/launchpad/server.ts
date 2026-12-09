@@ -79,6 +79,7 @@ import {
 } from "../folder/inspect-tools-change";
 import { withFolderReadLock } from "../folder/lock";
 import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import { deviceAgentServed } from "../folder/manual";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsProblem,
@@ -1625,6 +1626,10 @@ export async function startLaunchpad(
         ...sshHost,
         machine: current.preferences.machine,
         folder: await realpath(folder),
+        localProject: deviceAgentServed(
+          current.preferences.preset.name,
+          current.preferences.machine,
+        ),
       };
     },
     headers,

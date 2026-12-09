@@ -15535,6 +15535,12 @@ four leaf keys as its report items.
 
 ## F46 — Runtime secrets: declared names, read from the Environment vault before every start, fail closed
 
+> **Amended by root decision 0177's addendum of 2026-12-09.** The connection of an `app/v4` App to its
+> database on the Organization's database service is not read from the vault: Machines delivers it
+> (`LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE`),
+> to an Application today and, once built, to STAGING and DEV from the Environment's grant
+> ([module-databases.md](module-databases.md)). Every other runtime secret is read as below.
+>
 > **Amended by [F53](#f53--every-environment-owns-its-vault-its-own-organization-in-the-networks-vaultwarden-created-by-its-technical-account)
 > (root decision 0198, 2026-10-13).** A value is now the login password of the one
 > item named exactly like the secret anywhere in the Environment's own vault (point 2
@@ -16974,6 +16980,37 @@ device enrollment or runtime rollout.
 
 The standard client flag is documented in
 [Tailscale machine names](https://tailscale.com/kb/1098/machine-names).
+
+### Addendum 2026-12-09: a local project by default, a remote one on request
+
+Matěj decided in Control Plane r122 (2026-12-09), item 11: „SSH ze zařízení:
+krok zakládá místní projekt jako výchozí, vzdálený jen na vyžádání; ano.“ The
+page's prompt keeps steps 1 to 4 (key, registration, SSH entry, test). After a
+successful test it now sets up a local ChatGPT Desktop project. The folder is
+`Lazurio-<alias>` in the person's home. When that name belongs to something
+else, nothing in it changes and `-2`, `-3` and so on are judged the same way
+until one is free or holds a repeated setup with the same alias. Into it goes
+the `AGENTS.md` that
+`lazurio device kit --alias <alias> --file` writes in the Environment
+(LZD-0067, #1522). The agent copies it with `scp`. In a repeated setup it
+copies only when `lazurio device version` reports a higher kit revision.
+The person then adds the folder as a project. The agent there reads the
+Environment's rules live over SSH at every start, so instruction updates
+reach the computer without touching it. The `codex://` link of the
+clarification above remains, but the prompt offers it only when the person
+explicitly asks for a remote project instead. Its rules on the person's
+click, the second click and the display name stay as they are. Computers
+that already have a remote project keep it. The kit's own `ZACNETE.md`
+skips every step of the page's prompt after step 4.
+
+The local project is the default only where the Environment serves it: a
+Personal or Work Environment (`hosted-personal`,
+`hosted-organization-personal`) whose handover does not rule out SSH from the
+operator's devices, the same condition under which `manual/this-machine.md`
+carries the section the local `AGENTS.md` reads live. A Team Environment and
+the other presets have no such section, so their page keeps the remote project
+as before. The kit's text no longer calls every Environment an assigned Work
+Environment; that changes the kit's local text, so the kit takes revision 4.
 
 ## F50 — The Environment browser's contract: one module, executable vectors and an attested artifact for the forks
 
@@ -23156,6 +23193,63 @@ message from the host to the frame.
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
 
+### F60 addendum of 2026-12-09: Buddy's bubble only where he is available
+
+**Decided by Matěj on 2026-12-09** (Control Plane r120, 08:23Z, passed on by the coordinating
+thread BUDDY GEN4): „potřebuji, aby se ten Buddy Chat, ta ikonka dole, ukazoval ve chvíli, kdy je
+dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the card of root decision
+0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
+after the meeting.
+
+1. **Available.** Buddy is available from a page when his picture,
+   `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
+   Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
+   this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
+   check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
+   failure, or `buddyReachMs` without either); only what follows from it changes.
+2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+   does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
+   element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
+   still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
+   reaches it. A window that shows when a check fails closes with it.
+3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+   opens the window; a no now takes the bubble away instead of opening the card. When the person
+   comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
+   page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
+   polling in between.
+4. **Before the meeting** the bubble shows as point 1 of the addendum of 2026-10-26 has it,
+   whether or not his picture loads: his T3 Code need not run yet then, and the "1" leads to
+   Začínáme on his own Osobní Prostředí, not to him.
+5. **Unchanged:** the documents' `buddy.origin`, the protocol `lazurio.buddy.*` v1 and its
+   vectors, the frame's attributes, Nová karta's `frame-ancestors`, the gateway, and the guide's
+   figure, which presents explanations with or without the bubble.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep #1382's card ("Buddy se tu nenačetl") behind the launcher | Matěj, 2026-12-09: no icon and no card where he is not available |
+| A grey or struck launcher while not available | The same words: „ať se vůbec neukazuje“ |
+| A health endpoint of his T3 Code, or a fetch of his page | A new path without a session or a cross-origin read; the picture is already served same-site behind the gateway and tells the same three things |
+| Polling while not available | Coming back to the page and every open already ask; a timer would load his picture every few seconds on every page of every Environment |
+
+**Verified by:**
+- `tests/shell-buddy.test.ts`: nothing shown before the picture tells and after it failed, no
+  click opens anything then, a late load brings the launcher; a window open when it is lost
+  closes and the bubble goes; a probe's no on an open takes the bubble away; coming back asks
+  only while he is not available, once, and opens nothing; the meeting's bubble shows either way;
+  no corner is kept without the launcher.
+- `tests/shell-buddy-reach-browser.test.ts` in headless Chromium, with the real bubble and
+  element: Buddy's origin failing leaves no launcher, card or frame on the page; answering and
+  the person coming back brings the launcher at 390 and 1280 px, whose click opens his frame;
+  lost again, the next click's probe takes the bubble away.
+
+**Honest limits.** Where the check is wrong, the bubble is wrong with it: a picture cached by
+the browser may load once after his T3 Code stopped, until the next open's probe, which goes past
+the cache. A page that cannot reach his origin no longer says why; the way back is the same as
+before (sign in at his Osobní Prostředí, turn the tailnet on), but Lazurio no longer tells the
+person on that page.
+
 ### F60 addendum of 2026-12-09, host rule: a Module's app hosts the bubble
 
 **Proposed by the agent on 2026-12-09, on the coordinating thread BUDDY GEN4's handover of
@@ -23183,8 +23277,8 @@ such a page beyond his chat is decided separately (Lazurio/LazurioPlatform#1554)
   may do; the page's origin, which the browser checks, is what names the page. A forged
   `layout` or `shown` can only resize or close his window.
 - **Unchanged:** Nová karta's `frame-ancestors` (F47), the protocol's version, Buddy's origin
-  and when the bubble shows at all (only where Buddy is available,
-  Lazurio/LazurioPlatform#1552).
+  and when the bubble shows at all (only where Buddy is available, the
+  addendum of 2026-12-09 above).
 
 **Verified by** `tests/shell-buddy.test.ts` through the vectors (`buddy-vectors/v1`): a Module's
 app of a work Environment and of the Osobní Prostředí as hosts, with a context about its own
@@ -23192,9 +23286,11 @@ Environment accepted and about another refused; Buddy's origin, the Environment 
 gateway's names, an Application, another depth, the bare zone, capitals, a port, a path, a
 trailing slash, a lookalike and http refused.
 
-**Honest limits.** Not checked in a browser against a live Environment. T3 Code mirrors the rule
-on its side (Lazurio/t3code#339, merged, not yet released); until a T3 Code release carries it,
-Buddy's window on a Module's page still hears no context.
+**Honest limits.** T3 Code mirrors the rule on its side (Lazurio/t3code#339, released in
+v0.1.14-lazurio.2); the host page never checks its own origin, so this rule is the protocol's
+reference and vectors, and the frame's port decides at run time. Checked live on 2026-12-09 on
+the test person Bob after his Buddy's T3 Code moved to v0.1.14-lazurio.2: on a Module's page his
+window offered full screen and close and heard the page's context.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 

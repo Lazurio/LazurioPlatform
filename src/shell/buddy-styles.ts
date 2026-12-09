@@ -79,6 +79,7 @@ const above = buddyLauncherSize + buddyPanelSize.gap;
 const bubbleCss = `
 :host { display: contents; }
 :host([hidden]) { display: none; }
+.bubble[hidden] { display: none; }
 .bubble { ${offset(buddyLauncherOffset)} --buddy-x: calc(var(--buddy-right) + env(safe-area-inset-right, 0px)); --buddy-y: calc(var(--buddy-bottom) + env(safe-area-inset-bottom, 0px)); }
 .launcher { position: fixed; inset: auto var(--buddy-x) var(--buddy-y) auto; z-index: ${buddyLayer}; display: grid; width: ${buddyLauncherSize}px; height: ${buddyLauncherSize}px; margin: 0; padding: 0 0 3px; place-items: end center; overflow: visible; border: 0; border-radius: 50%; background: transparent; color: var(--lz-ink); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .corner { position: fixed; inset: auto var(--buddy-x) var(--buddy-y) auto; width: ${buddyLauncherSize}px; height: ${buddyLauncherSize}px; visibility: hidden; pointer-events: none; }

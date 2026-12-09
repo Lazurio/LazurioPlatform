@@ -21,6 +21,24 @@ import { bindings } from "./fixtures/machine-bindings";
 const hostKey =
   "AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy";
 
+// A local project is the page's default only where the Environment serves it
+// (LZD-0067, Control Plane r122): the flag passes through, and is absent
+// otherwise, so the page keeps the remote project.
+test("the computer's settings carry the local project only where the Environment serves it", () => {
+  const input = {
+    user: "alex",
+    tailnet: { state: "known" as const, dnsName: "member-1.north.example" },
+    hostKey: { type: "ssh-ed25519" as const, key: hostKey },
+    machine: bindings.organization,
+    folder: "/home/alex/Lazurio",
+  };
+  const served = computerSettings({ ...input, localProject: true });
+  const team = computerSettings({ ...input, localProject: false });
+  expect(served.state === "ready" && served.localProject).toBe(true);
+  expect(team.state === "ready" && "localProject" in team).toBe(false);
+  expect(computerSettings(input)).toEqual(team);
+});
+
 test("the same node label in two Organizations has separate SSH and Codex identities", () => {
   const answers = ["north", "south"].map((organization) =>
     computerSettings({

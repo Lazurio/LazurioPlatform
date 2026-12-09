@@ -494,3 +494,26 @@ test("the CLI prints lazurio device output exactly, without an extra trailing ne
   expect(run.exitCode).toBe(0);
   expect(out).toMatch(/^Lazurio .+; device kit revision \d+\n$/);
 });
+
+test("the local project is the default only in an Environment whose manual serves the computer's agent", async () => {
+  const { deviceAgentServed } = await import("../src/folder/manual");
+  const { bindings } = await import("./fixtures/machine-bindings");
+  expect(
+    deviceAgentServed("hosted-organization-personal", bindings.organization),
+  ).toBe(true);
+  expect(deviceAgentServed("hosted-personal", bindings.personal)).toBe(true);
+  expect(
+    deviceAgentServed("hosted-organization-team", bindings.organization),
+  ).toBe(false);
+  expect(deviceAgentServed("hosted-organization-personal", null)).toBe(false);
+  // The kit no longer names every Environment an assigned Work Environment.
+  for (const locale of ["cs", "en"] as const) {
+    const kit = deviceAgentKit(locale);
+    expect(kit["AGENTS.md"]).not.toMatch(
+      /přiděleném Pracovním|assigned Work Environment/,
+    );
+    expect(kit["ZACNETE.md"]).toContain(
+      locale === "cs" ? "pak `-3`" : "then `-3`",
+    );
+  }
+});

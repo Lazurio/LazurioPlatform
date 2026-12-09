@@ -1455,6 +1455,8 @@ const en = {
   startNotConnected: "Not connected",
   startUnfinished: "Not finished",
   startComposioWaiting: "Waiting for the Organization",
+  startComposioUnknown: "Could not be checked",
+  startComposioCheck: "Check",
   startFinish: "Finish",
   startSshTitle: "SSH from your own computer",
   startSshText: "A terminal and an editor on your computer.",
@@ -2142,6 +2144,8 @@ const en = {
   integrationsComposioNote:
     "Composio, a third-party service, makes this connection.",
   integrationsAccountName: "Account name (optional)",
+  integrationsAccountNameTip:
+    "The name tells your accounts apart later, so use the account's e-mail, for example.",
   integrationsAccountNameRequired: "Account name",
   integrationsAccountNameHint:
     "Another account of this app needs a name of its own.",
@@ -2151,6 +2155,8 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWindowClosed:
+    "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
   integrationsReturnTitle: "Sign-in",
   integrationsReturnConnected:
@@ -2186,7 +2192,9 @@ const en = {
     "Microsoft wants multi-factor authentication for {app}, which the sign-in did not complete. Sign in again.",
   integrationsSignInInEnvironment: "Sign in in the Environment browser",
   integrationsNameTaken: "This name is used by another account of the app.",
-  integrationsAccountUnnamed: "account",
+  integrationsAccountUnnamed: "an unnamed account",
+  integrationsAccountUnnamedTitle: "Unnamed account",
+  integrationsAccountUnnamedHint: "Name it in Composio: ⋯ → Manage in Composio",
   integrationsAccountExpired: "The sign-in expired",
   integrationsAccountPending:
     "Finish the connection in the browser, or disconnect the account",
@@ -2343,7 +2351,7 @@ const en = {
   computerMotionCopy: "Copy the prompt",
   computerMotionOpen: "Open ChatGPT Desktop",
   computerMotionPaste: "Paste it to the agent",
-  computerMotionAdd: "Click Add to Codex",
+  computerMotionAdd: "Add the project",
   sshAdvanced: "Advanced: manual SSH setup",
   phoneTitle: "Phone",
   phoneLead: "Control the chats of {this} from the ChatGPT app.",
@@ -2405,6 +2413,8 @@ const en = {
   sshPromptUnavailable:
     "The prompt appears once the settings for your computer are known (below).",
   sshPromptText:
+    "Prepare this computer to connect to my Lazurio Environment \"{alias}\" over SSH and set up a local ChatGPT Desktop project (formerly Codex Desktop) for it.\n\nThe Environment's page has its address, account and host key: {url}\n\n1. Use the key {keyPath} (on Windows {windowsKeyPath}). If it does not exist yet, create an ed25519 key. The private key never leaves this computer; only the .pub file does.\n2. On the page, under \"Add a device\", register its public key.\n3. Add the page's SSH settings and known_hosts line for {alias}. Leave other connections as they are. If the same entry already exists, use it; if a different one exists for {alias}, change nothing and tell me.\n4. Check that SSH works: ssh {alias} true\n5. The local project folder is ~/Lazurio-{alias} (on Windows %USERPROFILE%\\Lazurio-{alias}). If it does not exist, create it. If its AGENTS.md has the line lazurio-pripojeni revize and the alias {alias}, this is a repeated setup: keep everything in it. If it belongs to something else, change nothing in it and judge Lazurio-{alias}-2 the same way, then -3 and so on; use the first folder that does not exist or holds a repeated setup with the alias {alias}. Steps 6 and 7 work in that folder.\n6. Copy the project's AGENTS.md from the Environment as a file; do not retype it. First run ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias {alias} --file', which prints the path of a file made for this call only, then scp {alias}:<printed path> <folder>/AGENTS.md. In a repeated setup copy it only when ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device version' prints a higher kit revision than the line lazurio-pripojeni revize in the current file. Put nothing else into the folder.\n7. Ask me to add the folder as a project in ChatGPT Desktop (Add project, then choose the folder) and give me its exact path. If the computer has the codex app command, codex app \"<path>\" is enough. Do not rewrite ChatGPT Desktop's internal files. If it is my only project of its Organization, I can simply name it after the Organization; for several Environments of one Organization add their kind, such as work and Team, and give a personal project its own personal label. Change only the display name, never the folder or the SSH alias.\n8. Tell me to open a new chat in the project and write: \"Check where you work and show me the Integrations in the side panel. Connect nothing.\" The agent there reads the Environment's rules over SSH at every start, so later changes in the Environment reach it by themselves.\n\nOnly if I explicitly ask for a remote project instead of a local one (ChatGPT Desktop then works in the Environment's folder over SSH), skip steps 5 to 8 and end your chat reply with this clickable Markdown link: [Add Lazurio to ChatGPT Desktop]({desktopLink}). Let me click it; do not add the project yourself or bypass an app security restriction. Explain that if the first click does not add the project, I can click the same link once again; this sometimes happens and is not a required double-click. Change only the display name, never the SSH alias or remote folder path. If the link still fails, guide me to add the exact alias and Folder path from the page in Settings → Connections → SSH myself.\n\nDo not switch the Tailscale profile. A registered key does not give network access; the network administrator allows that. Finally, tell me how the connection went.",
+  sshPromptRemoteText:
     'Prepare this computer to connect to my Lazurio Environment "{alias}" over SSH, then give me the link to add its Lazurio Folder to ChatGPT Desktop (formerly Codex Desktop).\n\nThe Environment\'s page has its address, account and host key: {url}\n\n1. Use the key {keyPath} (on Windows {windowsKeyPath}). If it does not exist yet, create an ed25519 key. The private key never leaves this computer; only the .pub file does.\n2. On the page, under "Add a device", register its public key.\n3. Add the page\'s SSH settings and known_hosts line for {alias}. Leave other connections as they are. If the same entry already exists, use it; if a different one exists for {alias}, change nothing and tell me.\n4. Check that SSH works: ssh {alias} true\n5. After SSH succeeds, end your chat reply with this clickable Markdown link: [Add Lazurio to ChatGPT Desktop]({desktopLink}). Let me click it; do not add the project yourself or bypass an app security restriction. Explain that if the first click does not add the project, I can click the same link once again; this sometimes happens and is not a required double-click. After it succeeds, I should see the Lazurio folder in the left sidebar. If it is my only project of its Organization, I can simply name it after the Organization; for several Environments of one Organization add their kind, such as work and Team, and give a personal project its own personal label. Change only the display name, never the SSH alias or remote folder path. If the link still fails, guide me to add the exact alias and Folder path from the page in Settings → Connections → SSH myself.\n\nDo not switch the Tailscale profile. A registered key does not give network access; the network administrator allows that. Finally, tell me how the connection went.',
   sshDevicesTitle: "Your devices",
   sshDevicesNone: "No device has been added here yet.",
@@ -2468,7 +2478,7 @@ const en = {
   sshRefusedName: "Give the device a name with letters or digits.",
   sshRefusedAddedBy:
     "The signed-in account could not be recorded. Reload the page and try again.",
-  sshCodexLink: "Add {this} to Codex",
+  sshCodexLink: "Add {this} to ChatGPT Desktop as a remote project",
   sshComputerTitle: "Settings for your computer",
   sshConfigLabel: "SSH config",
   sshConfigNote: "Add to ~/.ssh/config",
@@ -3865,6 +3875,8 @@ const cs: Record<MessageKey, string> = {
   startNotConnected: "Nepřipojeno",
   startUnfinished: "Nedokončeno",
   startComposioWaiting: "Čeká na Organizaci",
+  startComposioUnknown: "Nepodařilo se ověřit",
+  startComposioCheck: "Zkontrolovat",
   startFinish: "Dokončit",
   startSshTitle: "SSH z vlastního počítače",
   startSshText: "Terminál a editor ve vašem počítači.",
@@ -4479,6 +4491,8 @@ const cs: Record<MessageKey, string> = {
   integrationsComposioNote:
     "Připojení zprostředkuje služba Composio, server třetí strany.",
   integrationsAccountName: "Název účtu (nepovinné)",
+  integrationsAccountNameTip:
+    "Podle názvu účty později rozlišíte, napište třeba e-mail účtu.",
   integrationsAccountNameRequired: "Název účtu",
   integrationsAccountNameHint:
     "Další účet téže aplikace potřebuje vlastní název.",
@@ -4488,6 +4502,8 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWindowClosed:
+    "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",
   integrationsReturnTitle: "Přihlášení",
   integrationsReturnConnected:
@@ -4523,7 +4539,10 @@ const cs: Record<MessageKey, string> = {
     "Microsoft chce u aplikace {app} vícefázové ověření, které přihlášení nedokončilo. Přihlaste se znovu.",
   integrationsSignInInEnvironment: "Přihlásit v prohlížeči Prostředí",
   integrationsNameTaken: "Tento název už má jiný účet aplikace.",
-  integrationsAccountUnnamed: "účet",
+  integrationsAccountUnnamed: "účet bez názvu",
+  integrationsAccountUnnamedTitle: "Účet bez názvu",
+  integrationsAccountUnnamedHint:
+    "Pojmenujete ho v Composiu: ⋯ → Spravovat v Composiu",
   integrationsAccountExpired: "Přihlášení vypršelo",
   integrationsAccountPending:
     "Dokončete připojení v prohlížeči, nebo účet odpojte",
@@ -4679,7 +4698,7 @@ const cs: Record<MessageKey, string> = {
   computerMotionCopy: "Zkopírujte prompt",
   computerMotionOpen: "Otevřete ChatGPT Desktop",
   computerMotionPaste: "Vložte ho agentovi",
-  computerMotionAdd: "Klikněte na Přidat do Codexu",
+  computerMotionAdd: "Přidejte projekt",
   sshAdvanced: "Pokročilé: ruční nastavení SSH",
   phoneTitle: "Telefon",
   phoneLead: "Chaty {tohoto} ovládáte z aplikace ChatGPT.",
@@ -4742,6 +4761,8 @@ const cs: Record<MessageKey, string> = {
   sshPromptUnavailable:
     "Prompt se objeví, jakmile budou známá nastavení pro váš počítač (níže).",
   sshPromptText:
+    "Připrav připojení tohoto počítače přes SSH k mému Prostředí „{alias}“ v Lazuriu a k němu místní projekt v ChatGPT Desktopu (dřív Codex Desktop).\n\nAdresu, účet a klíč hostu najdeš na stránce Prostředí: {url}\n\n1. Použij klíč {keyPath} (ve Windows {windowsKeyPath}). Když ještě neexistuje, vytvoř klíč ed25519. Soukromý klíč z počítače nikdy neodchází, ven smí jen soubor .pub.\n2. Na stránce v části „Přidat zařízení“ zaregistruj jeho veřejný klíč.\n3. Doplň nastavení SSH a řádek known_hosts ze stránky pro {alias}. Ostatní připojení nech, jak jsou. Když stejný záznam už existuje, použij ho; když pro {alias} existuje jiný, nic neměň a řekni mi to.\n4. Ověř, že SSH funguje: ssh {alias} true\n5. Složka místního projektu je ~/Lazurio-{alias} (ve Windows %USERPROFILE%\\Lazurio-{alias}). Když neexistuje, vytvoř ji. Když už v ní je AGENTS.md s řádkem lazurio-pripojeni revize a aliasem {alias}, jde o opakované nastavení: nech v ní všechno, co tam je. Když patří k něčemu jinému, nic v ní neměň a stejně posuď Lazurio-{alias}-2, pak -3 a tak dál; použij první složku, která neexistuje, nebo jde o opakované nastavení s aliasem {alias}. Kroky 6 a 7 se týkají této složky.\n6. AGENTS.md projektu zkopíruj z Prostředí jako soubor, nepřepisuj ho. Nejdřív spusť ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias {alias} --file', které vypíše cestu k souboru vytvořenému jen pro toto volání, pak scp {alias}:<vypsaná cesta> <složka>/AGENTS.md. Při opakovaném nastavení kopíruj, jen když ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device version' vypíše vyšší revizi sady, než je v řádku lazurio-pripojeni revize stávajícího souboru. Nic jiného do složky nedávej.\n7. Požádej mě, ať v ChatGPT Desktopu přidám složku jako projekt (Přidat projekt, pak vybrat složku), a řekni mi její přesnou cestu. Pokud má počítač příkaz codex app, stačí codex app \"<cesta>\". Interní soubory ChatGPT Desktopu nepřepisuj. Je-li to můj jediný projekt jeho Organizace, mohu ho pojmenovat prostě názvem Organizace; více Prostředí téže Organizace odliším i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy složka ani SSH alias.\n8. Řekni mi, ať v projektu otevřu nový chat a napíšu: „Ověřte, kde pracujete, a ukažte mi Integrace v pravém panelu. Nic nepřipojujte.“ Agent v něm čte pravidla Prostředí přes SSH při každém startu, takže pozdější změny v Prostředí se k němu dostanou samy.\n\nJen když výslovně požádám o vzdálený projekt místo místního (ChatGPT Desktop pak pracuje přímo ve složce Prostředí přes SSH), kroky 5 až 8 vynech a odpověď v chatu zakonči tímto klikacím Markdown odkazem: [Přidat Lazurio do ChatGPT Desktopu]({desktopLink}). Kliknutí nech na mně; projekt sám nepřidávej a neobcházej bezpečnostní omezení aplikace. Vysvětli mi, že pokud první kliknutí projekt nepřidá, mohu na stejný odkaz kliknout ještě jednou; občas se to stává, nejde o povinný dvojklik. Mění se jen zobrazovaný název, nikdy SSH alias ani cesta ke vzdálené složce. Pokud odkaz stále nefunguje, proveď mě ručním přidáním přesného aliasu a cesty k Folderu ze stránky v Settings → Connections → SSH.\n\nProfil Tailscale nepřepínej. Zaregistrovaný klíč přístup do sítě nedává, povoluje ho ten, kdo síť spravuje. Nakonec mi napiš, jak připojení dopadlo.",
+  sshPromptRemoteText:
     "Připrav připojení tohoto počítače přes SSH k mému Prostředí „{alias}“ v Lazuriu a pak mi dej odkaz na přidání jeho složky Lazurio do ChatGPT Desktopu (dřív Codex Desktop).\n\nAdresu, účet a klíč hostu najdeš na stránce Prostředí: {url}\n\n1. Použij klíč {keyPath} (ve Windows {windowsKeyPath}). Když ještě neexistuje, vytvoř klíč ed25519. Soukromý klíč z počítače nikdy neodchází, ven smí jen soubor .pub.\n2. Na stránce v části „Přidat zařízení“ zaregistruj jeho veřejný klíč.\n3. Doplň nastavení SSH a řádek known_hosts ze stránky pro {alias}. Ostatní připojení nech, jak jsou. Když stejný záznam už existuje, použij ho; když pro {alias} existuje jiný, nic neměň a řekni mi to.\n4. Ověř, že SSH funguje: ssh {alias} true\n5. Po úspěšném testu SSH zakonči odpověď v chatu tímto klikacím Markdown odkazem: [Přidat Lazurio do ChatGPT Desktopu]({desktopLink}). Kliknutí nech na mně; projekt sám nepřidávej a neobcházej bezpečnostní omezení aplikace. Vysvětli mi, že pokud první kliknutí projekt nepřidá, mohu na stejný odkaz kliknout ještě jednou; občas se to stává, nejde o povinný dvojklik. Po úspěšném přidání mám vidět vlevo v seznamu projektů složku Lazurio. Je-li to můj jediný projekt jeho Organizace, mohu ho pojmenovat prostě názvem Organizace; více Prostředí téže Organizace odliším i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy SSH alias ani cesta ke vzdálené složce. Pokud odkaz stále nefunguje, proveď mě ručním přidáním přesného aliasu a cesty k Folderu ze stránky v Settings → Connections → SSH.\n\nProfil Tailscale nepřepínej. Zaregistrovaný klíč přístup do sítě nedává, povoluje ho ten, kdo síť spravuje. Nakonec mi napiš, jak připojení dopadlo.",
   sshDevicesTitle: "Vaše zařízení",
   sshDevicesNone: "Zatím tu není přidané žádné zařízení.",
@@ -4804,7 +4825,7 @@ const cs: Record<MessageKey, string> = {
   sshRefusedName: "Pojmenujte zařízení písmeny nebo číslicemi.",
   sshRefusedAddedBy:
     "Přihlášený účet se nepodařilo zaznamenat. Načtěte stránku znovu a zkuste to ještě jednou.",
-  sshCodexLink: "Přidat {toto} do Codexu",
+  sshCodexLink: "Přidat {toto} do ChatGPT Desktopu jako vzdálený projekt",
   sshComputerTitle: "Nastavení pro váš počítač",
   sshConfigLabel: "SSH config",
   sshConfigNote: "Přidejte do ~/.ssh/config",

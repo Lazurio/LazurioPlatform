@@ -690,6 +690,17 @@ export function optionalRows(
         heldLine({ held: input.composio }, copy) ?? copy.startComposioWaiting,
       action: null,
     });
+  // Signed in while the organizations' reading has not answered yet: it is
+  // being checked, never "Připojeno" from the sign-in alone (#1423). Where
+  // it could not be read, the dialog checks it again and says what is left.
+  else if (input.composio === "checking")
+    rows.push({
+      id: "composio",
+      title: "Composio",
+      text: copy.startComposioText,
+      status: copy.startChecking,
+      action: null,
+    });
   else if (input.composio !== "none")
     rows.push({
       id: "composio",
@@ -700,7 +711,9 @@ export function optionalRows(
           ? copy.startConnected
           : input.composio === "unfinished"
             ? copy.startUnfinished
-            : copy.startNotConnected,
+            : input.composio === "unknown"
+              ? copy.startComposioUnknown
+              : copy.startNotConnected,
       action:
         input.composio === "connected"
           ? null
@@ -708,7 +721,9 @@ export function optionalRows(
               label:
                 input.composio === "unfinished"
                   ? copy.startFinish
-                  : copy.startConnect,
+                  : input.composio === "unknown"
+                    ? copy.startComposioCheck
+                    : copy.startConnect,
               to: "composio",
             },
     });
