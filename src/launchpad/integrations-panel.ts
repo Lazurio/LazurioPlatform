@@ -985,6 +985,11 @@ export function createIntegrationsPanel(
       link.rel = "noopener noreferrer";
       noteLine.append(link);
       form.append(noteLine);
+      // The name is the only way to tell its accounts apart later, and
+      // Lazurio cannot rename one (#1425).
+      form.append(
+        element("p", "integration-form-note", copy.integrationsAccountNameTip),
+      );
     }
     const label = element("label", "integration-form-field");
     const caption = element(

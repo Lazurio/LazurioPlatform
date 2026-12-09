@@ -485,8 +485,10 @@ test("accounts: one line when they need the person or are spare, and what discon
     spare,
     manage: path === "direct" ? null : manageGmail,
   });
+  // Executor's account without a name says so; it has no Composio to name
+  // it in, so no line (#1425).
   expect(accountView(notion, account("connected"), cs, true)).toEqual({
-    name: "účet",
+    name: "Účet bez názvu",
     line: null,
     retry: null,
     disconnect: true,
@@ -586,13 +588,44 @@ test("a Composio account's menu: manage it in Composio and disconnect it; signin
       true,
     ),
   ).toMatchObject({
-    name: "účet",
+    name: "Účet bez názvu",
     disconnect: false,
     menu: {
-      label: "Další volby pro účet v aplikaci Gmail",
+      label: "Další volby pro účet bez názvu v aplikaci Gmail",
       disconnect: false,
     },
   });
+  // #1425: a working Composio account without a name says so and where it
+  // is named, since Lazurio cannot rename it; in both languages. A named
+  // one, or one that needs the person for something else, says only that.
+  for (const [copy, title, hint, more] of [
+    [
+      cs,
+      "Účet bez názvu",
+      "Pojmenujete ho v Composiu: ⋯ → Spravovat v Composiu",
+      "Další volby pro účet bez názvu v aplikaci Gmail",
+    ],
+    [
+      en,
+      "Unnamed account",
+      "Name it in Composio: ⋯ → Manage in Composio",
+      "More options for an unnamed account in Gmail",
+    ],
+  ] as const)
+    expect(
+      accountView(gmail, composio("connected", { label: null }), copy, true),
+    ).toMatchObject({
+      name: title,
+      line: hint,
+      menu: { label: more, disconnect: true },
+    });
+  expect(accountView(gmail, composio("connected"), cs, true).line).toBeNull();
+  expect(
+    accountView(gmail, composio("expired", { label: null }), cs, true).line,
+  ).toBe("Přihlášení vypršelo");
+  // The form's hint asks for a name that tells the accounts apart.
+  expect(cs.integrationsAccountNameTip).toContain("e-mail");
+  expect(en.integrationsAccountNameTip).toContain("e-mail");
   // A spare Composio account has its menu too.
   expect(
     accountView(gmail, composio("connected", { spare: true }), cs, true).menu,
