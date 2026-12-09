@@ -930,7 +930,15 @@ const composioOrganization = createComposioOrganizationReader({
       ? organizationRule(value)
       : null;
   },
-  changed: () => startPanel.render(),
+  changed: () => {
+    startPanel.render();
+    // Začínáme read that Composio works where it should: Integrace say it
+    // too (#1423).
+    if (
+      composioFact(toolsOverview, composioOrganization.rule()) === "connected"
+    )
+      integrations.composioSettled();
+  },
 });
 // "Přihlásit ChatGPT" and "Přihlásit Claude" (root decision 0201 points 3-6,
 // F19's addendum of 2026-10-15): the CLI's sign-in through the Launchpad; on
@@ -2261,6 +2269,12 @@ const tools = createToolsPanel({
   },
   post,
   copy: () => copy,
+  // Composio's dialog found it connected (#1423): Začínáme reads that verdict
+  // again for its row, and Integrace drop a line that says it is missing.
+  composioConnected: () => {
+    void composioOrganization.read(true);
+    if (!isPublicEnvironment(entry)) integrations.composioSettled();
+  },
   changed: async () => {
     pending = null;
     controls.apply.disabled = true;

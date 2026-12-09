@@ -264,27 +264,38 @@ export function githubAccount(overview: ToolsReading): string | null {
  * 2026-10-26). `organization-absent` or `organization-unreadable` where the
  * Launchpad holds its sign-in, signed in or not, because the organization of
  * this Organization's Environment cannot be told yet (Tools' `held`): not
- * offered and not done. */
+ * offered and not done. Signed in, `checking` until the organizations'
+ * reading answered for this sign-in and `unknown` where it could not be read
+ * (#1423): the sign-in alone never says "Připojeno", since the organization
+ * it works in may still be missing. */
 export type ComposioFact =
   | "missing"
   | "unfinished"
   | "connected"
+  | "checking"
+  | "unknown"
   | "none"
   | ComposioHeld;
 
-/** `organization` is the rule of the last answer of
- * `/api/tools/composio/organizations` for this sign-in, null until read:
- * then the sign-in says it, as before. */
+/** What Začínáme knows of Composio's organizations for the sign-in of the
+ * moment: the rule of the last answer of `/api/tools/composio/organizations`,
+ * `unread` before an answer, `failed` where the last read could not be read. */
+export type ComposioOrganizationReading =
+  | OrganizationRuleView
+  | "unread"
+  | "failed";
+
 export function composioFact(
   overview: ToolsReading,
-  organization: OrganizationRuleView | null = null,
+  organization: ComposioOrganizationReading = "unread",
 ): ComposioFact {
   const composio = overview?.tools.find((tool) => tool.name === "composio");
   if (composio === undefined) return "none";
   if (composio.held !== undefined) return composio.held;
   if (composio.signIn?.state !== "signed-in") return "missing";
-  return organization === null ||
-    organization.kind === "chosen" ||
+  if (organization === "unread") return "checking";
+  if (organization === "failed") return "unknown";
+  return organization.kind === "chosen" ||
     ((organization.kind === "named" || organization.kind === "default") &&
       organization.state === "matches")
     ? "connected"
@@ -297,7 +308,8 @@ export function composioFact(
  * changed while it ran, the reader reads again for the new one, so a sign-in
  * that changes mid-read never keeps "Připojeno" (Pablo's review of #510).
  * `again` reads even when the sign-in already has an answer (Začínáme shown
- * again). */
+ * again, or Composio's dialog found it connected); a read that failed is
+ * read again whenever asked. */
 export function createComposioOrganizationReader(
   options: Readonly<{
     /** Composio's sign-in as the tools' reading names it; null signed out. */
@@ -309,30 +321,41 @@ export function createComposioOrganizationReader(
   }>,
 ): Readonly<{
   read: (again: boolean) => Promise<void>;
-  rule: () => OrganizationRuleView | null;
+  rule: () => ComposioOrganizationReading;
 }> {
-  let last: Readonly<{ signIn: string; rule: OrganizationRuleView }> | null =
-    null;
+  let last: Readonly<{
+    signIn: string;
+    rule: OrganizationRuleView | "failed";
+  }> | null = null;
   let reading = false;
+  // Asked again while a read for the same sign-in ran: its answer may be
+  // older than what asked, so one more read follows.
+  let asked = false;
   async function read(again: boolean): Promise<void> {
     const signIn = options.signIn();
-    if (signIn === null || reading || (!again && last?.signIn === signIn))
+    if (signIn === null) return;
+    if (reading) {
+      if (again) asked = true;
       return;
+    }
+    if (!again && last?.signIn === signIn && last.rule !== "failed") return;
     reading = true;
+    asked = false;
     let rule: OrganizationRuleView | null = null;
     try {
       rule = await options.read();
     } catch {}
     reading = false;
-    last = rule === null ? null : { signIn, rule };
+    last = { signIn, rule: rule ?? "failed" };
     options.changed();
     // The sign-in changed while this read ran: read for the one of now.
     if (options.signIn() !== signIn) await read(false);
+    else if (asked) await read(true);
   }
   return {
     read,
     rule: () =>
-      last !== null && last.signIn === options.signIn() ? last.rule : null,
+      last !== null && last.signIn === options.signIn() ? last.rule : "unread",
   };
 }
 

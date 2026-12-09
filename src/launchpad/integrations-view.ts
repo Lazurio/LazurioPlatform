@@ -653,6 +653,71 @@ export type Removal =
 
 export type Removals = ReadonlyMap<string, Removal>;
 
+/** How long a sign-in may still finish once its window was closed (#1424):
+ * an authorization server may redirect and the window close before the
+ * provider's account is active, and Composio's check of it lags a few
+ * seconds. After that, nothing is left to finish it. */
+export const signInClosedSettleMs = 10_000;
+
+/** Follows a sign-in until it ends (#1424): asks the server every round
+ * (`wait`) whether it still waits, while the page still follows it
+ * (`following`). A window of the person's own that is closed (`closed`;
+ * always false where the sign-in has none, as in the Environment browser)
+ * gives it `signInClosedSettleMs` more to finish; after that, while the
+ * server still says it waits, the sign-in is cancelled (`cancel`, the
+ * route's answer) and `abandoned` only once the server confirms it
+ * cancelled it, instead of "Čekám na přihlášení…" until the session expires
+ * ten minutes later. A sign-in that ended before the cancel (connected just
+ * then, say) is answered as it ended; a cancel that failed or answered
+ * nothing known leaves the sign-in followed and tries again the next round
+ * (Pablo's review of #1562). A poll that fails is asked again. Null where
+ * the page stopped following it. */
+export async function followSignIn(
+  options: Readonly<{
+    wait: () => Promise<void>;
+    following: () => boolean;
+    closed: () => boolean;
+    now: () => number;
+    poll: () => Promise<unknown>;
+    /** The cancel route's answer; throws where it could not be asked or
+     * did not answer OK. */
+    cancel: () => Promise<unknown>;
+  }>,
+): Promise<
+  | Readonly<{ kind: "answered"; value: Record<string, unknown> }>
+  | Readonly<{ kind: "abandoned" }>
+  | null
+> {
+  let closedAt: number | null = null;
+  for (;;) {
+    await options.wait();
+    if (!options.following()) return null;
+    if (closedAt === null && options.closed()) closedAt = options.now();
+    let value: unknown;
+    try {
+      value = await options.poll();
+    } catch {
+      continue;
+    }
+    if (!options.following()) return null;
+    const answer = (value ?? {}) as Record<string, unknown>;
+    if (answer.kind !== "pending") return { kind: "answered", value: answer };
+    if (closedAt !== null && options.now() - closedAt >= signInClosedSettleMs) {
+      let cancelled: unknown;
+      try {
+        cancelled = await options.cancel();
+      } catch {
+        continue;
+      }
+      if (!options.following()) return null;
+      const outcome = (cancelled ?? {}) as Record<string, unknown>;
+      if (outcome.kind === "cancelled") return { kind: "abandoned" };
+      if (outcome.kind === "connected" || outcome.kind === "ended")
+        return { kind: "answered", value: outcome };
+    }
+  }
+}
+
 /** Which account a removal is: its app, path and selector. */
 export function removalKey(
   app: Pick<IntegrationApp, "id">,

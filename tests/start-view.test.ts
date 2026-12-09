@@ -924,6 +924,35 @@ test("Volitelné: Composio where Tools offer it, SSH and ChatGPT Desktop on a Re
       status,
       action: { label, to: "composio" },
     });
+  // Signed in while the organizations' reading has not answered: being
+  // checked, with nothing to click, never "Připojeno" from the sign-in alone;
+  // a reading that failed is said, and its action opens Composio's dialog,
+  // which checks again (#1423).
+  for (const [copy, checking, unknown, check] of [
+    [cs, "Ověřuji…", "Nepodařilo se ověřit", "Zkontrolovat"],
+    [en, "Checking…", "Could not be checked", "Check"],
+  ] as const) {
+    const row = (composio: "checking" | "unknown") =>
+      optionalRows(
+        {
+          preset: "hosted-organization-personal",
+          composio,
+          sshDevices: 1,
+          bitwarden: false,
+        },
+        copy,
+      )[0];
+    expect(row("checking")).toMatchObject({
+      id: "composio",
+      status: checking,
+      action: null,
+    });
+    expect(row("unknown")).toMatchObject({
+      id: "composio",
+      status: unknown,
+      action: { label: check, to: "composio" },
+    });
+  }
 });
 
 test("the content step waits for AI even with GitHub connected (Pablo's review of #436)", () => {
