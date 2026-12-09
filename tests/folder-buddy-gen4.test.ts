@@ -1191,6 +1191,15 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
   expect(cs).toContain("Souhlas platí jen pro znění s tímto otiskem.");
   expect(cs).toContain("„Upravit znění“ souhlas není");
   expect(cs).toContain('položce dej `"state": "done"`');
+  // Since Lazurio/t3code#344 a published item is corrected by id with the
+  // revision it starts from, where the server offers it (plan LZD-0051,
+  // task-572, Matěj 2026-12-09).
+  expect(cs).toContain(
+    "Kde server nabízí nástroj `control_plane_update`, opravuj jím zveřejněnou položku podle `id`",
+  );
+  expect(cs).toContain(
+    "pošli v něm `revision`, kterou vrátilo poslední zveřejnění nebo oprava",
+  );
   expect(cs).not.toContain("u každé položky je odkaz na podrobnosti");
   // A done item stays settled whatever its content (the web's settledItems);
   // `about` names only an info or a decision in the same section.
