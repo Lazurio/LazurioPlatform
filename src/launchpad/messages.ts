@@ -1455,6 +1455,8 @@ const en = {
   startNotConnected: "Not connected",
   startUnfinished: "Not finished",
   startComposioWaiting: "Waiting for the Organization",
+  startComposioUnknown: "Could not be checked",
+  startComposioCheck: "Check",
   startFinish: "Finish",
   startSshTitle: "SSH from your own computer",
   startSshText: "A terminal and an editor on your computer.",
@@ -2151,6 +2153,8 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWindowClosed:
+    "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
   integrationsReturnTitle: "Sign-in",
   integrationsReturnConnected:
@@ -3867,6 +3871,8 @@ const cs: Record<MessageKey, string> = {
   startNotConnected: "Nepřipojeno",
   startUnfinished: "Nedokončeno",
   startComposioWaiting: "Čeká na Organizaci",
+  startComposioUnknown: "Nepodařilo se ověřit",
+  startComposioCheck: "Zkontrolovat",
   startFinish: "Dokončit",
   startSshTitle: "SSH z vlastního počítače",
   startSshText: "Terminál a editor ve vašem počítači.",
@@ -4490,6 +4496,8 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWindowClosed:
+    "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",
   integrationsReturnTitle: "Přihlášení",
   integrationsReturnConnected:
