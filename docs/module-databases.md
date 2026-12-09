@@ -6,7 +6,7 @@
 - **Built:** the Organization's database service, Machines' kind `database` (Dolt 2.6.2, slices M2a, M2b-1, M2b-2 and M2c).
 - **Proposed and not built:** the Platform's and `@lazurio/module-kit`'s side, the template, the migrations at deployment and the off-server copy. Every section says which part is which.
 
-It answers [#818](https://github.com/Lazurio/LazurioPlatform/issues/818): how an App of generation `app/v4` gets its database. It adds no requirement to the [Module Standard](module-standard.md) until that standard is amended.
+It answers [#818](https://github.com/Lazurio/LazurioPlatform/issues/818): how an App of generation `app/v4` gets its database. Apart from the database connection's exception to the vault (0177, F46 and the Standard's runtime secrets, amended with it), it adds no requirement to the [Module Standard](module-standard.md) until that standard is amended.
 
 Version 1 (2026-11-13) predates [0239][0239] and [0249][0249]. It had Environments write into one shared database of the Module, with a draft per Environment, and the production Application did not exist yet. Version 2 keeps its findings and its nine recommendations and puts them on today's ground. The production database belongs to the Application alone, and Environments work only over a synthetic database. Where a recommendation needed that change, [Open questions](#open-questions-decided-2026-12-09) says so.
 
@@ -85,7 +85,7 @@ An App declares that it has a database in `lazurio.runtime`, beside `secrets`:
 
 **An Environment: proposed.** The Environment has its grant in `/etc/lazurio/service-grants/<id>/`. At every start of the Module's app in STAGING or DEV, the Platform reads it and passes the app's own server process exactly the same five names. `_DATABASE` is the synthetic database the grant lists for this Module. Nothing else gets them: not the preparation, a build or a sibling. So app code reads one set of names in both places, and `get_app_context` tells it whether it runs in `production` or in an `environment`.
 
-**Where the password comes from (question 1, decided).** It comes from Lazurio directly, not through the Environment's vault: Machines derives it and delivers it as above, and one apply rotates or revokes it. This amends F46 and the Module Standard for this connection, which call the vault the only source of an App's secrets. The password stays a secret by every other rule: never in a finding, a log, a file of the Platform, an error or a page. A changed password applies from the next start.
+**Where the password comes from (question 1, decided).** It comes from Lazurio directly, not through the Environment's vault: Machines derives it and delivers it as above, and one apply rotates or revokes it. The exception is recorded in [0177][0177] (addendum of 2026-12-09), [F46][f46] and the Module Standard's runtime secrets, in this pull request. Today it holds for the Application (built). For STAGING and DEV it is decided but not built. The password stays a secret by every other rule: never in a finding, a log, a file of the Platform, an error or a page. A changed password applies from the next start.
 
 **`@lazurio/module-kit` gets `database()`**, a fail-closed reader like `listener()`. Without one of the names it throws `environment-missing`, and the process exits with a message naming the variable. It returns the `mysql2` options, so no Module writes them by hand.
 
@@ -170,7 +170,16 @@ An App keeps one connection pool per branch and names the branch in the pool's d
 
 **Decided (questions 9, 2 and 6); the details are proposed.**
 
-- **A commit names the SQL user the database checked** (question 9). In production that is the Application's user, and in the synthetic database the Environment's. The App passes no `--author`. Where the verified identity of [0196][0196] is available, the Module's server adds the trailer `Lazurio-Person: <subject>`, plus `Lazurio-Channel: page|mcp|webmcp` for the way the write came. A user who may commit can still pass `--author`, so this is the record an honest Module's server keeps, not proof against the database's own operator. Every write is also one line of `data-write` or `agent-tool` (module-kit `recordWrite`, the tool registry) in the host's journal.
+- **Every production write names who made it** (question 9). In production `appAccess` never answers `local`: a loopback request and the gateway's local entry are `unknown` there, and `unknown` has no role. So every write that reaches the production database carries one verified identity, and the Module's server writes it as a trailer of the commit:
+
+  | Who wrote | `appAccess` | Trailers |
+  | --- | --- | --- |
+  | A person in the page, or an agent for its person over `/mcp` (decision 4 of Auth's agent entry: the agent writes as its person) | `entry` `app` or `environment`, `person.subject` | `Lazurio-Person: <subject>`, `Lazurio-Channel: page`, `mcp` or `webmcp` |
+  | Another Module's Application over the gateway's socket | `entry` `service`, `service` | `Lazurio-Service: <slug>` |
+  | The deployment of an approved release (a migration, the import of a v3 → v4 move) | none, the deployment's own migration user | `Lazurio-Release: <version or commit>` |
+
+  The data port refuses a production write without one of these (`identity_unavailable`), so nothing is written that cannot be traced. The commit's author is the SQL user the database checked, the Application's. The App passes no `--author`, which a user who may commit could still pass. That is why the trailers are the record of an honest Module's server and not proof against the database's own operator. Every write is also one line of `data-write` or `agent-tool` (module-kit `recordWrite`, the tool registry) in the host's journal.
+- **In the synthetic database** a commit names the Environment's SQL user. A `local` request (an agent or a script in the Environment) has no person, and the Environment is then the record. Synthetic data hold nothing real.
 - **Erasure of personal data rewrites the history** (question 2):
   - a Machines runbook, the Admin's step, with a short write pause: `dolt filter-branch --all --apply-to-uncommitted`, `dolt gc --full`, and the same on a standby;
   - a Module keeps personal data in rows it can name by a subject key, and lists those tables in its `AGENTS.md`;
@@ -250,7 +259,7 @@ The product owner accepted all nine as recommended (2026-12-09, recorded in this
 6. **How long copies are kept:** 24 hourly and 14 daily.
 7. **Who runs migrations:** the structure of production data changes only with an approved release of the Application, with a backup and a way back; neither an agent nor an Environment changes it on its own (§4). In the synthetic database the Environment the Admin names runs them, on a person's word. Version 1 named the Admin's Environment because Environments then wrote the one shared database.
 8. **Personal Modules:** stay in `app/v3`.
-9. **Who a commit names:** every change of the data can be traced to where it came from and who made it: the identity the database checked (in production the Application, in the synthetic database the Environment), with the person and the channel in trailers (§7).
+9. **Who a commit names:** every change of the data can be traced to where it came from and who made it. In production every write carries a verified person, a calling Application or a release, the port refuses any other, and the commit names the Application's SQL user. In the synthetic database the commit names the Environment (§7).
 
 ## Related
 

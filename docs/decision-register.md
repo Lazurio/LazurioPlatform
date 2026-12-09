@@ -708,10 +708,17 @@ An Organization's Modules always sit side by side in its `workspace/`, and when 
 
 ### 0177 — Secrets an App needs at start come from the Environment vault, never from `.env` files
 
-- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-03 (amended 2026-10-09, by 0198 on 2026-10-13 and by 0203 on 2026-10-15)
+- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-03 (amended 2026-10-09, by 0198 on 2026-10-13, by 0203 on 2026-10-15 and on 2026-12-09 for a database connection)
 - **Related:** 0171, 0172, 0193, 0196, 0198, 0203, F46
 
 An App declares only the names of the secrets it needs to start, in `lazurio.runtime.secrets` next to its listeners (names matching `^[A-Z][A-Z0-9_]*$`, each listed once, never values); a capability that only some Environments have is declared in `optional_secrets` (0196). Before every start the Launchpad reads each declared name from the Environment's vault and passes the value into the App's closed process environment as `LAZURIO_RUNTIME_SECRET_<NAME>`; nothing else from the vault reaches the App, and values never go to logs, diagnostics or files. A required secret that the vault lacks or holds more than once, or that the Environment cannot read, is a typed readiness finding that names the secret without its value, the App does not start, and the App itself also reads the variable fail-closed. `.env*` files on the start path remain a Module Standard defect, Bun Apps start with `--no-env-file`, and an App never keeps secrets in its own state files. A secret needed only by a manually run script is not declared: the script reads it from the Environment's vault itself, and the Module's README describes the step. Since 0198 and 0203 the vault is the Environment's own vault, which on a personal Environment lives in the person's own Bitwarden and also serves Personalspace Modules.
+
+**Addendum of 2026-12-09: a database connection comes from Lazurio, not from the vault** (the product owner decided this on 2026-12-09 with the nine answers of the Module database contract, question 1, Lazurio/LazurioPlatform#881). One narrow exception: the connection of an `app/v4` App to its database on the Organization's database service (Machines, the kind `database`) is never an item of the Environment's vault. Machines derives the SQL user's password and delivers it with the host, port, user and database:
+
+- to an Application on the apps host, as runtime secrets `LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_DATABASE` (built);
+- to an Environment, as its grant files, which the Platform hands the Module's app in STAGING and DEV under the same names (decided, not built).
+
+Every other secret an App needs at start still comes from the Environment's vault as above. The exception is limited to these five names of a granted `database` service and never reaches a `.env`, a log, a finding or the browser. A rotation or a revocation is one apply of the server.
 
 ### 0178 — Agents check in a browser what people will see; no automated rendered-page test
 

@@ -517,6 +517,13 @@ and [0198](decision-register.md#0198--each-environment-has-its-own-vault-managed
   README describes the step.
 - **An interface** may show "set / missing in the vault" for a secret; it never
   asks for the value or stores it.
+- **A database connection is the one exception** (decision 0177, addendum of
+  2026-12-09). An `app/v4` App does not declare its database's password as a
+  vault secret: Machines delivers the connection of a granted `database`
+  service as `LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`,
+  `_USER`, `_PASSWORD` and `_DATABASE` (on the Application host today; to
+  STAGING and DEV from the Environment's grant once the Platform hands it,
+  [module-databases.md](module-databases.md)).
 
 ### Siblings
 
