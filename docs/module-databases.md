@@ -182,7 +182,7 @@ An App keeps one connection pool per branch and names the branch in the pool's d
 
 **Built:** the TCP entry admits only the granted callers' bridge addresses. The SQL user and its password identify the caller, so neither the address alone nor the password alone is enough. **Decided:** an Environment reaches only its own server's services, and the apps host only the services of its own server.
 
-**Proposed:** TLS from the App to Dolt, with the chain and the name verified (`mysql2` `ssl: { ca, rejectUnauthorized: true, verifyIdentity: true }`, which needs a name, not an address, as `_HOST`). The entry in Machines v0.12.301 hands an endpoint `mysql://<bridge address>:<port>` without TLS, so this is a Machines slice to add before the pilot. **All reads and writes go to the primary** (question 5): a read from a standby can miss what the same person has just saved.
+**Proposed:** TLS from the App to Dolt, with the chain and the name verified (`mysql2` `ssl: { ca, rejectUnauthorized: true, verifyIdentity: true }`, which needs a name, not an address, as `_HOST`). The entry in Machines v0.12.301 hands an endpoint `mysql://<bridge address>:<port>` without TLS, so this is a Machines slice to add before the pilot (HumanAndMachine-ai/Machines#1921). **All reads and writes go to the primary** (question 5): a read from a standby can miss what the same person has just saved.
 
 ## 9. Limits
 
@@ -222,7 +222,7 @@ Not verified then: a TCP proxy in the path, Google Cloud Storage, `dolt_revert`,
 
 1. **Decisions: done.** 0209 with its amendments, 0239, 0249 with the addendum of 2026-12-09, and this contract's nine answers (2026-12-09).
 2. **Machines service: done for one server** (M2a, M2b-1, M2b-2, M2c). Still to do:
-   - TLS at the entry;
+   - TLS between the caller and Dolt (HumanAndMachine-ai/Machines#1921);
    - M2b-3 and R3 (migrations at deployment, #1356, #1063);
    - the off-server copy (#1593, its target first);
    - the standby slice.
