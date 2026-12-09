@@ -234,7 +234,7 @@ Where Dolt runs is a connection setting of `app/v4`: in the services
 Environment of the Organization's server, or outside the server for an
 Organization with several servers (what the Marketplace contract called `v5`).
 How Lazurio gives a Module that connection without `.env`, and the rest of what
-an App of this profile relies on, is the proposed
+an App of this profile relies on, is the
 [module databases contract](module-databases.md)
 ([#818](https://github.com/Lazurio/LazurioPlatform/issues/818)); no template of this profile exists before
 it is accepted and implemented.
