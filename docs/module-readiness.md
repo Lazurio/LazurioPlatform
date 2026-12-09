@@ -165,8 +165,10 @@ while a request from `app` only reads, and a runtime stating
 this holds until the Module Maintainer switches the Module's writing over to its
 Application, also while the Application runs as a trial with
 `data.writer: false`. After the switch, production data are written only in the
-Application, and STAGING and DEV write their Environment's own branch (decided, Module Standard, Applications of an
-Organization; decision 0249, addendum of 2026-11-22). The App must read the
+Application. In `app/v3`, STAGING then writes its Environment's own branch, and
+where DEV's data come from is not decided; in `app/v4`, STAGING and DEV work
+only over the Module's synthetic database (Module Standard, Applications of an
+Organization; decision 0249, addenda of 2026-11-22, 2026-12-06 and 2026-12-09). The App must read the
 variable, so the static check looks for it (or module-kit's `dataWriter`) in a
 V3 or V4 app's source, and the contract tests prove these cases.
 

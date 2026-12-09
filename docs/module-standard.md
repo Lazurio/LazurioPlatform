@@ -57,8 +57,9 @@ request what it could not verify.
   addendum of 2026-11-22). **DEV** is a worktree's development server on a
   loopback address in the Environment browser, one agent's change in progress;
   its writes stay local. **STAGING** is the built version from `main` in an
-  Environment, opened from the ⋯ menu of the Module's tile. Both work on their
-  Environment's branch of the data. **PROD**
+  Environment, opened from the ⋯ menu of the Module's tile. Where their data
+  come from is in [Where STAGING and DEV write](#applications-of-an-organization)
+  (decision 0249, addenda of 2026-12-06 and 2026-12-09). **PROD**
   is the Application on the application host, opened by clicking the tile.
   Earlier texts call STAGING the development version.
 - **Generation**: where a Module's data are, V0 to V4 ([App generations](#app-generations)).
@@ -859,10 +860,13 @@ One Module's app comes in three versions:
 - **STAGING** is the built version from `main` in an Environment, for the people
   who build the Module and their agents, not necessarily the version people have.
   It is opened from the ⋯ menu of the tile, and it runs the build, not a
-  development server. It writes to its Environment's branch of the data.
+  development server. In `app/v3` it writes the real data until the
+  Application takes over the writing and its Environment's branch after; in
+  `app/v4` only the Module's synthetic database.
 - **DEV** is a worktree's development server on a loopback address in the
-  Environment browser: one agent's change in progress, on its Environment's
-  branch of the data, with writes that stay local.
+  Environment browser: one agent's change in progress. Where its data come
+  from in `app/v3` is not decided; in `app/v4` it works over the Module's
+  synthetic database.
 
 DEV and STAGING have a blue frame with a label, drawn by Buddy's overlay:
 STAGING a solid frame labelled "STAGING", DEV a dashed one labelled "DEV"
@@ -1019,11 +1023,13 @@ a trial.
 **Where STAGING and DEV write** (decision 0249, addenda of 2026-12-06 and
 2026-12-09):
 
-- in `app/v3`, until the Application takes over the writing, the real data;
-  after it, the Environment's own branch `env/<Environment>` in a local copy of
-  the data repository, made by an explicit step, never by itself when STAGING
-  is first opened. Only the Application writes to the production branch, and
-  from an Environment's branch to production leads only a manual change
+- in `app/v3`, STAGING writes the real data until the Application takes over
+  the writing; after the hand-over, its Environment's own branch
+  `env/<Environment>` in a local copy of the data repository, made by an
+  explicit step, never by itself when STAGING is first opened. Where DEV's
+  data come from in `app/v3` is not decided (0249 point 1; a separate trial
+  data set is proposed). Only the Application writes to the production branch,
+  and from an Environment's branch to production leads only a manual change
   through the Application on an explicit word, never a bulk transfer;
 - in `app/v4`, only the Module's synthetic database: a database of its own on
   the Organization's database service, filled from the Module's synthetic data
@@ -1451,9 +1457,10 @@ missing role through the real gateway.
   connection to its database.
 - **STAGING and DEV in an Environment** run from the Module's checkout and a
   worktree. Until the Module Maintainer switches the Module's writing over to
-  the Application, STAGING writes as today; after that both work on their
-  Environment's own branch of the data (in `app/v4`, only over the Module's
-  synthetic database)
+  the Application, STAGING in `app/v3` writes as today, and after that on its
+  Environment's own branch of the data; where DEV's data come from in `app/v3`
+  is not decided. In `app/v4`, STAGING and DEV work only over the Module's
+  synthetic database
   ([Applications of an Organization](#applications-of-an-organization)). Agents use
   them to develop and test: their `/mcp` on the loopback address and their page
   tools answer as `entry: local`, an Application Admin without a name, and
@@ -1729,10 +1736,14 @@ directly in STAGING in an Environment, for a bulk import or a clean-up, with `re
 on the person's word; they store a new revision with every change, and the
 port refuses a stale save instead of overwriting it. Agents never write an
 Application's production data directly, in `app/v3` or `app/v4`: they change
-them through the Application's MCP server, and in bulk by a proposal from their
-Environment's branch that the Application takes over (decision 0249, addendum of
-2026-11-22, which replaces the decision of 2026-11-14 on direct writes). The database's access contract for
-an Organization's App is proposed in Machines#1350.
+them only through the Application, its MCP server or its page (decision 0249,
+addendum of 2026-11-22, which replaces the decision of 2026-11-14 on direct
+writes). Nothing moves from an Environment into production in bulk: from an
+`app/v3` Environment's branch leads only a manual change through the
+Application on an explicit word (addendum of 2026-12-06), and an `app/v4`
+Environment has no production data to move (addendum of 2026-12-09). The
+database's access contract for an Organization's App is the Module database
+contract ([module-databases.md](module-databases.md), #881).
 
 **Moving a Module from `app/v3` to `app/v4`**, as a generation transition:
 
@@ -1749,11 +1760,14 @@ an Organization's App is proposed in Machines#1350.
    return until it is deleted.
 
 The App reads its database connection only on the server, from runtime
-secrets of its server service (proposed in Machines#1350:
+secrets of its server service (built in Machines, the kind `database`:
 `LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`,
-`_PASSWORD`, `_DATABASE`), never from `.env` and never in the browser. A development
-version in an Environment uses its own `dolt sql-server` of the pinned version
-with the Module's seed data, as in CI, never a copy of production.
+`_PASSWORD`, `_DATABASE`), never from `.env` and never in the browser. STAGING
+and DEV in an Environment use the Module's synthetic database on the
+Organization's database service (decision 0249, addendum of 2026-12-09), never
+a copy of production. Only where there is no grant, on a person's own computer
+and in CI, a local `dolt sql-server` of the pinned version runs with the
+Module's synthetic data.
 
 ## CI
 
