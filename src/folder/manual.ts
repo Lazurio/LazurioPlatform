@@ -3221,7 +3221,25 @@ const deviceEnrollment: readonly Text[] = [
   ),
 ];
 
-function deviceSsh(machine: MachineBinding): readonly Text[] {
+/** Whether this Environment serves the agent on a connected computer: its
+ * manual carries the live section that a local project's AGENTS.md reads
+ * (LZD-0067). Only there is a local project the default of Settings → SSH from
+ * your devices; elsewhere the page keeps the remote project. */
+export function deviceAgentServed(
+  preset: string,
+  machine: MachineBinding | null,
+): boolean {
+  return (
+    machine !== null &&
+    operatorConnectsOverSsh(machine) !== false &&
+    (preset === "hosted-personal" || preset === "hosted-organization-personal")
+  );
+}
+
+function deviceSsh(
+  machine: MachineBinding,
+  localProject: boolean,
+): readonly Text[] {
   const origin = machine.entry?.externalOrigin;
   return [
     blank,
@@ -3239,13 +3257,22 @@ function deviceSsh(machine: MachineBinding): readonly Text[] {
           "The handover gives no Launchpad address, so do not guess it. Ask whoever manages the Environment (in an Organization, the Organization Admin) to add it.",
         )
       : t(
-          `Pošli uživateli odkaz na [Nastavení → SSH ze zařízení](${origin}/settings/ssh). Čeká tam hotový prompt pro agenta na jeho počítači: jednoznačný alias tohoto Prostředí, klíč hostu a postup, který na počítači založí místní projekt v ChatGPT Desktopu (dřív Codex Desktop). Údaje ber z té stránky.`,
-          `Send the user the link to [Settings → SSH from your devices](${origin}/settings/ssh). A prompt for the agent on their computer is ready there: a distinct alias for this Environment, its host key and the steps that set up a local ChatGPT Desktop project (formerly Codex Desktop) on the computer. Take the values from that page.`,
+          localProject
+            ? `Pošli uživateli odkaz na [Nastavení → SSH ze zařízení](${origin}/settings/ssh). Čeká tam hotový prompt pro agenta na jeho počítači: jednoznačný alias tohoto Prostředí, klíč hostu a postup, který na počítači založí místní projekt v ChatGPT Desktopu (dřív Codex Desktop). Údaje ber z té stránky.`
+            : `Pošli uživateli odkaz na [Nastavení → SSH ze zařízení](${origin}/settings/ssh). Čeká tam hotový prompt pro agenta na jeho počítači: jednoznačný alias tohoto Prostředí, klíč hostu a odkaz, který přidá tuto složku Lazurio do ChatGPT Desktopu (dřív Codex Desktop) jako projekt. Údaje ber z té stránky.`,
+          localProject
+            ? `Send the user the link to [Settings → SSH from your devices](${origin}/settings/ssh). A prompt for the agent on their computer is ready there: a distinct alias for this Environment, its host key and the steps that set up a local ChatGPT Desktop project (formerly Codex Desktop) on the computer. Take the values from that page.`
+            : `Send the user the link to [Settings → SSH from your devices](${origin}/settings/ssh). A prompt for the agent on their computer is ready there: a distinct alias for this Environment, its host key and a link that adds this Lazurio Folder to ChatGPT Desktop (formerly Codex Desktop) as a project. Take the values from that page.`,
         ),
-    t(
-      "Výchozí je místní projekt: agent na počítači po úspěšném testu SSH založí složku `Lazurio-<alias>`, zkopíruje do ní přes `scp` `AGENTS.md`, který vydá `lazurio device kit --alias <alias> --file`, a požádá uživatele, ať složku přidá v ChatGPT Desktopu jako projekt. Agent v tom projektu čte pravidla tohoto Prostředí přes SSH při každém startu (`lazurio device context`), takže změny v Prostředí se k němu dostanou bez zásahu na počítači. Vzdálený projekt, ve kterém ChatGPT Desktop pracuje přímo v této složce přes SSH, přidá jen tehdy, když o něj uživatel výslovně požádá: zakončí odpověď klikacím odkazem do ChatGPT Desktopu převzatým přesně ze stránky a kliknutí nechá na uživateli. Pokud první kliknutí projekt nepřidá, může na stejný odkaz kliknout ještě jednou; nejde o povinný dvojklik. Pokud odkaz stále nefunguje, provede uživatele ručním přidáním přesných hodnot ze stránky v Settings → Connections → SSH. U obou druhů se mění jen zobrazovaný název projektu, nikdy SSH alias ani cesta. Jediný projekt Organizace může uživatel pojmenovat prostě názvem Organizace; více Prostředí téže Organizace rozliší i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením.",
-      "A local project is the default: after a successful SSH test the agent on the computer creates the folder `Lazurio-<alias>`, copies into it with `scp` the `AGENTS.md` that `lazurio device kit --alias <alias> --file` produces, and asks the user to add the folder as a project in ChatGPT Desktop. The agent in that project reads this Environment's rules over SSH at every start (`lazurio device context`), so changes in the Environment reach it without touching the computer. It adds a remote project, in which ChatGPT Desktop works directly in this Folder over SSH, only when the user explicitly asks for one: it ends its reply with a clickable link to ChatGPT Desktop taken exactly from the page and leaves the click to the user. If the first click adds no project, they can click the same link once again; this is not a required double-click. If the link still fails, it guides the user through adding the page's exact values manually in Settings → Connections → SSH. For both kinds only the project's display name changes, never the SSH alias or the path. A single Organization project may simply be named after the Organization; distinguish several Environments of one Organization by kind as well, such as work and Team, and give a personal project its own personal label.",
-    ),
+    localProject
+      ? t(
+          "Výchozí je místní projekt: agent na počítači po úspěšném testu SSH založí složku `Lazurio-<alias>`, zkopíruje do ní přes `scp` `AGENTS.md`, který vydá `lazurio device kit --alias <alias> --file`, a požádá uživatele, ať složku přidá v ChatGPT Desktopu jako projekt. Agent v tom projektu čte pravidla tohoto Prostředí přes SSH při každém startu (`lazurio device context`), takže změny v Prostředí se k němu dostanou bez zásahu na počítači. Vzdálený projekt, ve kterém ChatGPT Desktop pracuje přímo v této složce přes SSH, přidá jen tehdy, když o něj uživatel výslovně požádá: zakončí odpověď klikacím odkazem do ChatGPT Desktopu převzatým přesně ze stránky a kliknutí nechá na uživateli. Pokud první kliknutí projekt nepřidá, může na stejný odkaz kliknout ještě jednou; nejde o povinný dvojklik. Pokud odkaz stále nefunguje, provede uživatele ručním přidáním přesných hodnot ze stránky v Settings → Connections → SSH. U obou druhů se mění jen zobrazovaný název projektu, nikdy SSH alias ani cesta. Jediný projekt Organizace může uživatel pojmenovat prostě názvem Organizace; více Prostředí téže Organizace rozliší i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením.",
+          "A local project is the default: after a successful SSH test the agent on the computer creates the folder `Lazurio-<alias>`, copies into it with `scp` the `AGENTS.md` that `lazurio device kit --alias <alias> --file` produces, and asks the user to add the folder as a project in ChatGPT Desktop. The agent in that project reads this Environment's rules over SSH at every start (`lazurio device context`), so changes in the Environment reach it without touching the computer. It adds a remote project, in which ChatGPT Desktop works directly in this Folder over SSH, only when the user explicitly asks for one: it ends its reply with a clickable link to ChatGPT Desktop taken exactly from the page and leaves the click to the user. If the first click adds no project, they can click the same link once again; this is not a required double-click. If the link still fails, it guides the user through adding the page's exact values manually in Settings → Connections → SSH. For both kinds only the project's display name changes, never the SSH alias or the path. A single Organization project may simply be named after the Organization; distinguish several Environments of one Organization by kind as well, such as work and Team, and give a personal project its own personal label.",
+        )
+      : t(
+          "Agent na zdrojovém počítači po úspěšném testu SSH zakončí odpověď v chatu klikacím Markdown odkazem do ChatGPT Desktopu převzatým přesně ze stránky. Projekt sám nepřidává ani neobchází bezpečnostní omezení aplikace: klikne uživatel. Vysvětlí mu, že pokud první kliknutí projekt nepřidá, může na stejný odkaz kliknout ještě jednou; občas se to stává, není to povinný dvojklik. Po úspěchu uživatel vidí vlevo složku Lazurio. Jediný projekt Organizace může pojmenovat prostě názvem Organizace; více Prostředí téže Organizace rozliší i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy SSH alias ani vzdálená cesta. Pokud odkaz stále nefunguje, proveď uživatele ručním přidáním přesných hodnot ze stránky v Settings → Connections → SSH.",
+          "After a successful SSH test, the agent on the source computer ends its chat reply with a clickable Markdown link to ChatGPT Desktop taken exactly from the page. It does not add the project itself or bypass app security restrictions: the user clicks. Explain that if the first click adds no project, they can click the same link once again; this sometimes happens and is not a required double-click. Once successful, the user sees the Lazurio folder in the left sidebar. A single Organization project may simply be named after the Organization; distinguish several Environments of one Organization by kind as well, such as work and Team, and give a personal project its own personal label. Only the display name changes, never the SSH alias or remote path. If the link still fails, guide the user through adding the page's exact values manually in Settings → Connections → SSH.",
+        ),
     t(
       "Zaregistrovaný klíč sám přístup do sítě nedává. Která zařízení se do sítě dostanou, rozhoduje ten, kdo síť spravuje (Headscale a povolení SSH). Profil Tailscale na počítači uživatele nepřepínej.",
       "A registered key gives no network access by itself. The network administrator decides which devices reach the network (Headscale and the SSH grant). Do not switch the Tailscale profile on the user's computer.",
@@ -3828,13 +3855,10 @@ function thisMachine(source: InstructionSource): string {
               "Lazurio enforces none of this: the Headscale policy of the Conglomerate Host does, and transport is not authentication, so SSH keys and application sign-in stay separate.",
             ),
           ]),
-      ...(machine === null ? [] : deviceSsh(machine)),
-      ...(machine !== null &&
-      operatorConnectsOverSsh(machine) !== false &&
-      (preset === "hosted-personal" ||
-        preset === "hosted-organization-personal")
-        ? deviceAgentSection()
-        : []),
+      ...(machine === null
+        ? []
+        : deviceSsh(machine, deviceAgentServed(preset, machine))),
+      ...(deviceAgentServed(preset, machine) ? deviceAgentSection() : []),
       ...(machine !== null &&
       (preset === "hosted-personal" ||
         preset === "hosted-organization-personal")

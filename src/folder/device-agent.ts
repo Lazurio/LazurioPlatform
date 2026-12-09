@@ -37,7 +37,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 3;
+export const deviceAgentKitRevision = 4;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -69,8 +69,8 @@ const tt = (f: (locale: "cs" | "en") => string): Text => ({
 // the kit lifts them to `##`.
 export const deviceAgentRules: readonly Text[] = [
   t(
-    "Běžíš na počítači uživatele, ale pracuješ pro něj v jeho přiděleném Pracovním Prostředí v Linuxu. Do Prostředí se dostaneš přes SSH. **Práce, podklady i každý výstup patří do Prostředí, i když uživatel cestu neuvede.** Počítač používej jen na to, co jinde nejde: desktopový PowerPoint a Outlook, soubor, který uživatel má jen tady, a pravý panel ChatGPT Desktopu.",
-    "You run on the user's computer, but you work for them in their assigned Work Environment on Linux. You reach the Environment over SSH. **The work, its sources and every output belong in the Environment, even when the user names no path.** Use the computer only for what cannot be done elsewhere: desktop PowerPoint and Outlook, a file the user has only here, and the ChatGPT Desktop side panel.",
+    "Běžíš na počítači uživatele, ale pracuješ pro něj v jeho Prostředí Lazuria v Linuxu (Osobním nebo Pracovním). Do Prostředí se dostaneš přes SSH. **Práce, podklady i každý výstup patří do Prostředí, i když uživatel cestu neuvede.** Počítač používej jen na to, co jinde nejde: desktopový PowerPoint a Outlook, soubor, který uživatel má jen tady, a pravý panel ChatGPT Desktopu.",
+    "You run on the user's computer, but you work for them in their Lazurio Environment on Linux (Personal or Work). You reach the Environment over SSH. **The work, its sources and every output belong in the Environment, even when the user names no path.** Use the computer only for what cannot be done elsewhere: desktop PowerPoint and Outlook, a file the user has only here, and the ChatGPT Desktop side panel.",
   ),
   blank,
   t(
@@ -284,8 +284,8 @@ export function deviceAgentKit(
   const agents: readonly Text[] = [
     same(marker),
     t(
-      "# Práce z tohoto počítače v Pracovním Prostředí Lazuria",
-      "# Working from this computer in a Lazurio Work Environment",
+      "# Práce z tohoto počítače v Prostředí Lazuria",
+      "# Working from this computer in a Lazurio Environment",
     ),
     blank,
     t("## Toto spojení", "## This connection"),
@@ -316,8 +316,8 @@ export function deviceAgentKit(
 
 const setup: readonly Text[] = [
   t(
-    "# Nastavení: připojit tento počítač k přidělenému Pracovnímu Prostředí",
-    "# Setup: connect this computer to the assigned Work Environment",
+    "# Nastavení: připojit tento počítač k Prostředí Lazuria",
+    "# Setup: connect this computer to a Lazurio Environment",
   ),
   blank,
   t(
@@ -391,8 +391,8 @@ const setup: readonly Text[] = [
     "- If it exists and its `AGENTS.md` has the same alias, this is a repeated setup. Keep everything in it. Replace `AGENTS.md` with the kit's version only when the kit has a higher number in the line `lazurio-pripojeni revize`.",
   ),
   t(
-    "- Když složka existuje a patří k něčemu jinému, nech ji být a použij `Lazurio-<alias>-2`.",
-    "- If the folder exists and belongs to something else, leave it alone and use `Lazurio-<alias>-2`.",
+    "- Když složka existuje a patří k něčemu jinému, nic v ní neměň a stejně posuď `Lazurio-<alias>-2`, pak `-3` a tak dál. Použij první složku, která neexistuje, nebo jde o opakované nastavení se stejným aliasem.",
+    "- If the folder exists and belongs to something else, change nothing in it and judge `Lazurio-<alias>-2` the same way, then `-3` and so on. Use the first folder that does not exist or holds a repeated setup with the same alias.",
   ),
   t(
     "- V `AGENTS.md` nahraď každé slovo `ALIAS` aliasem z kroku 2 a každé slovo `KOREN` cestou z kroku 3. Jiný text neměň. Soubor ulož v UTF-8.",

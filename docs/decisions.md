@@ -16987,8 +16987,10 @@ Matěj decided in Control Plane r122 (2026-12-09), item 11: „SSH ze zařízen�
 krok zakládá místní projekt jako výchozí, vzdálený jen na vyžádání; ano.“ The
 page's prompt keeps steps 1 to 4 (key, registration, SSH entry, test). After a
 successful test it now sets up a local ChatGPT Desktop project. The folder is
-`Lazurio-<alias>` in the person's home, or `Lazurio-<alias>-2` when that name
-belongs to something else. Into it goes the `AGENTS.md` that
+`Lazurio-<alias>` in the person's home. When that name belongs to something
+else, nothing in it changes and `-2`, `-3` and so on are judged the same way
+until one is free or holds a repeated setup with the same alias. Into it goes
+the `AGENTS.md` that
 `lazurio device kit --alias <alias> --file` writes in the Environment
 (LZD-0067, #1522). The agent copies it with `scp`. In a repeated setup it
 copies only when `lazurio device version` reports a higher kit revision.
@@ -17000,6 +17002,15 @@ explicitly asks for a remote project instead. Its rules on the person's
 click, the second click and the display name stay as they are. Computers
 that already have a remote project keep it. The kit's own `ZACNETE.md`
 skips every step of the page's prompt after step 4.
+
+The local project is the default only where the Environment serves it: a
+Personal or Work Environment (`hosted-personal`,
+`hosted-organization-personal`) whose handover does not rule out SSH from the
+operator's devices, the same condition under which `manual/this-machine.md`
+carries the section the local `AGENTS.md` reads live. A Team Environment and
+the other presets have no such section, so their page keeps the remote project
+as before. The kit's text no longer calls every Environment an assigned Work
+Environment; that changes the kit's local text, so the kit takes revision 4.
 
 ## F50 — The Environment browser's contract: one module, executable vectors and an attested artifact for the forks
 
