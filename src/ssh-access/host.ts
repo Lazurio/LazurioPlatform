@@ -48,6 +48,8 @@ export type SshAccessHost = KeysLocation &
     tailnet: () => Promise<TailnetName>;
     machine?: MachineBinding | null;
     folder?: string;
+    /** This Environment serves a local project on the computer (LZD-0067). */
+    localProject?: boolean;
   }>;
 
 const dnsName =
@@ -182,6 +184,9 @@ export type ComputerSettings = Readonly<{
   knownHosts: string;
   /** An optional desktop handoff, absent for callers without a Folder. */
   codex?: Readonly<{ projectPath: string; url: string }>;
+  /** The prompt sets up a local project by default; the remote one only on
+   * request (Control Plane r122, 9 December 2026). Absent: remote. */
+  localProject?: true;
 }>;
 
 /** Why there are no settings for a computer yet. */
@@ -202,6 +207,7 @@ export function computerSettings(
     hostKey: HostKey | null;
     machine?: MachineBinding | null;
     folder?: string;
+    localProject?: boolean;
   }>,
 ): ComputerAnswer {
   const missing: ComputerMissing[] = [];
@@ -248,6 +254,7 @@ export function computerSettings(
             url: `codex://settings/connections/ssh/add?${new URLSearchParams({ name: alias, projectPath: input.folder, enabled: "true" })}`,
           },
         }),
+    ...(input.localProject === true ? { localProject: true as const } : {}),
   };
 }
 
