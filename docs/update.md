@@ -626,7 +626,9 @@ Codex unit:
   under `~/.agent-browser/browsers/` (the path Machines' AppArmor profile admits),
   `exec`'d by `/bin/sh` so Chrome is the unit's main process, headed on `DISPLAY=:1`,
   profile `~/.local/share/lazurio-browser/profile`, DevTools on loopback port 9222,
-  `--deny-permission-prompts` and the Lazurio extension
+  `--deny-permission-prompts`, WebMCP
+  (`--enable-features=WebMCPTesting,DevToolsWebMCPSupport`: pages register tools
+  that agents list and call with `agent-browser webmcp`) and the Lazurio extension
   (`--load-extension=~/.local/share/lazurio-browser/extension`, [F39](decisions.md#f39--the-peoples-view-of-the-environment-browser-one-tab-of-a-person-is-one-remote-tab)
   point 7) with `LAZURIO_BROWSER_EXTENSION=<its digest>` in the unit's environment;
   `BindsTo=`/`After=` the display, `Restart=always`, and `RestartPreventExitStatus=78`
@@ -945,8 +947,10 @@ repository, pinned Bun, built app and the product, in the order the parts gave t
 ```json
 {"kind":"up-to-date","running":"0.1.12","latest":"0.1.12","folderRefresh":null,
  "items":[
-  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":".","kind":"root","branch":"main","result":"current","at":"…"},
-  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/site","kind":"module","branch":"main","result":"fast-forwarded","from":"…","to":"…","at":"…"},
+  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":".","kind":"root","branch":"main","repository":"Alpha/alpha_GEN4","result":"current","at":"…"},
+  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/site","kind":"module","branch":"main","repository":"Alpha/site","result":"fast-forwarded","from":"…","to":"…","at":"…"},
+  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"mission-control/db","kind":"data","branch":"v3","repository":"Alpha/mission-control-data","parent":"mission-control","result":"current","to":"…","at":"…"},
+  {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/Beta_GEN3/notes","kind":"module","branch":"main","repository":"Beta/notes","home":"Beta","module":"notes","result":"current","to":"…","at":"…"},
   {"part":"tools","packageManager":"bun@1.4.3","result":"fetched"},
   {"part":"build","organization":"alpha","module":"site","app":"app/package.json","result":"built","commit":"…"},
   {"part":"product","result":"current","version":"0.1.12"}]}
@@ -954,7 +958,24 @@ repository, pinned Bun, built app and the product, in the order the parts gave t
 
 A content item is a repository's answer of the synchronization (`fast-forwarded`,
 `current`, `blocked` with its reason, `absent`, `denied`, `unavailable`, `failed`), or the
-part as a whole: `{"part":"content","result":"not-run","reason"}` with `folder-unreadable`,
+part as a whole. Its `kind` is the kind of repository: `root`, `module` (a Module's
+checkout, a shared Module's too) or `data` (a Module's data repository). Where it belongs
+comes with it, from the slots alone, so that a reader shows it as the Module Standard's
+[kinds of repository](module-standard.md#kinds-of-repository-in-an-organization) say
+without guessing from its path ([F67's addendum of
+2026-11-21](decisions.md#addendum-of-2026-11-21-shared-module-and-how-the-kinds-of-repository-are-shown)):
+every item names its repository as declared in `repository`, `<owner>/<name>` (a
+module's or data repository's slot remote, the root's `root_repository.locator`; absent
+only where the root's declaration could not be read), a `data` item names its Module's path relative to the root in `parent`, and a shared
+Module's item and its data's name its home Organization in `home` (the slot's
+`home_organization`) and the shared Module's slot slug in `module` (its `slug`, else the
+last segment of its path; the synchronization reads no manifest for it, and Nová karta's
+update view names its row as Apps names its tile, from the catalog: F67's addendum of
+2026-11-22). The fields are additive: an
+item of the Organization's own Module has neither `home` nor `module`, and a reader that
+does not know them reads the item as before. Nová karta's update view shows a row's
+repositories as its name's tooltip, never as its name. Each step of a repository under way carries
+the same fields. The part as a whole: `{"part":"content","result":"not-run","reason"}` with `folder-unreadable`,
 `not-for-this-environment`, `content-busy` or `not-installed`. A tools item is a pinned
 Bun by its pin (`packageManager`): `cached`, `fetched`, `refused` with its reason (and
 `warning: true` for `runtime-integrity-failed`) or `not-fetched` with
@@ -1018,7 +1039,24 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   is shown; it changes no state. `state-invalid` is shown with its path and offers no action. The page
   shows the pill only while an update is available or under way, after a failed
   update and with `state-invalid`; "up to date" and a running check show nothing
-  (Matěj 2026-09-28, as in T3 Code). A run in flight is "downloading" only while
+  (Matěj 2026-09-28, as in T3 Code). Apps shows the pill as one card in one place
+  (Lazurio/LazurioPlatform#1530): at the foot of the left column while the column
+  stands beside the page, otherwise (a narrow viewport, a hidden column) at the top
+  of the page, never both. It has four states a person reads: available (the
+  version, the running one, the release notes, Later and Update), updating
+  (starting, downloading and verifying, activating, or the restart that finishes
+  it; no action), done and failed (the error's code, selectable, Retry where the
+  pill offers it, and Close). Done is shown only when the running Lazurio is the
+  version this browser asked for, after the restart, never on the click. Later
+  turns the offer of that version into a quiet line at the column's foot for a
+  day, and Close does the same for a failure; then the card speaks again, and a
+  newer version speaks at once. A failed check is only a quiet line with its code,
+  since nothing was updated. The status says where its error comes from
+  (`errorSource`: `update` or `check`); `reinstall-required`, which a check finds,
+  is shown as a failure without Retry. What the browser remembers (Later, Close,
+  the update it started) stays in this browser on this Environment's origin;
+  without storage the card is shown in full and done is never claimed.
+  A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line
   (`… update --version v<version> …`), or kept by the child that runs it. While
@@ -1049,6 +1087,21 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
     Machine;
   - `lazurio profile-update` with the recorded choices at the current revision for
     every other Folder.
+
+  The two minutes bound a child that waits or hangs outside the Folder's
+  transaction; a child that is inside it when they run out (`.lazurio/transaction`
+  exists) is given another two minutes, as often as that holds, and never killed
+  there, because killing it leaves a prepared transaction that blocks the Folder and
+  the Launchpad (Lazurio/LazurioPlatform#1205). A prepared transaction that an earlier,
+  interrupted change left (its `prepared.json` marker present) is finished first, by
+  the active version's explicit recovery `lazurio profile-resume --folder <Folder>
+  --target-revision <the marker's nextRevision>`, which validates the whole journal and
+  the active files under the lock and refuses, changing nothing, when they do not
+  agree; on the hosted operator's Folder a restart of its Launchpad, which refused to
+  start on the pending transaction, is then owed and done by the refresh that follows.
+  A refusal is the outcome `failed` with the reason `transaction-pending`, and the
+  transaction stays for an explicit repair. An incomplete preparation without a marker
+  is not resumed here.
 
   The Folder is `--folder`, the supervised unit's, or on a hosted Machine the declared
   operator's from the handover; none known, nothing is refreshed. The updater learns the

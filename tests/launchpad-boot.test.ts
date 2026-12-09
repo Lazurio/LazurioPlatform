@@ -27,6 +27,7 @@ import {
 } from "../src/launchpad/setup-state";
 import { shellDocument } from "../src/launchpad/shell-document";
 import { LaunchpadStartRefused } from "../src/launchpad/start-check";
+import { appsTheme } from "../src/launchpad/theme-view";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { parseShell, type ShellSetup } from "../src/shell/contract";
 import { environmentThemeCss } from "../src/shell/theme";
@@ -363,7 +364,9 @@ posixTest(
           html,
         );
       expect(themeStyle?.[1]).toBe(
-        environmentThemeCss(shellThemeOf({ theme: "lazurio", revision: 0 })),
+        environmentThemeCss(
+          appsTheme(shellThemeOf({ theme: "lazurio", revision: 0 })),
+        ),
       );
       expect(themeStyle?.index ?? -1).toBeGreaterThan(
         html.lastIndexOf('<link rel="stylesheet"'),
@@ -379,8 +382,15 @@ posixTest(
         'data-message="machineTitle">Toto Pracovní Prostředí<',
       );
       expect(html).toContain(
-        `aria-live="polite">${cs.catalogLoading}</p>\n<div id="catalog-body"`,
+        `<p id="catalog-status" class="row-status" role="status" aria-live="polite">${cs.catalogLoading}</p>`,
       );
+      // One update card, hidden until the page knows its state (#1530).
+      expect(html).toContain(
+        '<section id="update" class="update" hidden aria-labelledby="update-heading">',
+      );
+      expect(html).toContain(`data-message="updateTitle">${cs.updateTitle}<`);
+      expect(html).not.toContain('id="update-notice"');
+      expect(html).toContain('<div id="catalog-body" class="stack"></div>');
       expect(html).not.toContain(">Reading Organizations…<");
       // One boot document, at the end of the head; the hostile name is
       // escaped in it and reads back whole.

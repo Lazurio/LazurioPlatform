@@ -12,11 +12,22 @@ import {
   toolOffered,
 } from "../tools/catalog";
 import {
+  type BindingRebinding,
   type MachineBinding,
-  machineIdentity,
+  ownerOrganizationCorrection,
   parseMachineBinding,
+  sameMachine,
 } from "./machine-binding";
 import type { OutputPath } from "./outputs";
+import {
+  nextUndoneOwnInstructionLines,
+  type OwnInstructionsEdit,
+  ownInstructionsAllowed,
+  ownInstructionsSection,
+  parseOwnInstructions,
+  parseOwnInstructionsEdit,
+  personTextBudget,
+} from "./own-instructions";
 import {
   derivePreset,
   isFixed,
@@ -33,11 +44,14 @@ import {
   instructionSource,
   instructionTemplateRevision,
   isOlderTemplateRevision,
+  renderInstructionsResult,
   toolEnvironmentOf,
 } from "./render";
 import {
   enabledTools,
+  type FolderPreferences,
   folderOrganizationSettings,
+  type InstructionManifest,
   instructionManifestSchema,
   parseFolderPreferences,
   parseInstructionManifest,
@@ -54,25 +68,31 @@ import {
   editVoice,
   parseAgentVoice,
   parseVoiceEdit,
+  resolvedVoice,
   type VoiceEdit,
 } from "./voice";
 
 // One request shape for CLI, Launchpad and a future typed owner request: the
 // preset (absent means keep the current one) and the full profile. The Machine
-// binding is never part of a request; it is immutable.
+// binding is never part of a request; it is immutable. `ownInstructions`
+// (root decision 0233) is the person's own instructions for agents, next to
+// the voice: the whole next text, or null to remove them; absent keeps them.
 export type ProfileRequest = Readonly<{
   voice?: VoiceEdit;
+  ownInstructions?: OwnInstructionsEdit;
   preset: PresetName | undefined;
   profile: FolderProfile;
 }>;
 
 export function parseProfileRequest(input: unknown): ProfileRequest {
   const withVoice = ownDataValue(input, "voice") !== undefined;
+  const withOwn = ownDataValue(input, "ownInstructions") !== undefined;
   const withPreset = ownDataValue(input, "preset") !== undefined;
   const value = stateFields(input, [
     "profile",
     ...(withPreset ? ["preset"] : []),
     ...(withVoice ? ["voice"] : []),
+    ...(withOwn ? ["ownInstructions"] : []),
   ]);
   const profile = parseFolderProfile(value.profile);
   const voice = withVoice ? parseVoiceEdit(value.voice) : undefined;
@@ -80,6 +100,9 @@ export function parseProfileRequest(input: unknown): ProfileRequest {
     throw new Error("Voice locale differs from the requested profile");
   return Object.freeze({
     ...(voice === undefined ? {} : { voice }),
+    ...(withOwn
+      ? { ownInstructions: parseOwnInstructionsEdit(value.ownInstructions) }
+      : {}),
     preset: withPreset ? parsePresetName(value.preset) : undefined,
     profile: parseFolderProfile(value.profile),
   });
@@ -114,10 +137,14 @@ export async function planProfileChange(
     currentManifestInput,
     expectedRevision,
     {
-      ...requested,
+      preset: requested.preset,
+      profile: requested.profile,
       ...(requested.voice === undefined
         ? {}
         : { agentVoice: editVoice(current.agentVoice, requested.voice) }),
+      ...(requested.ownInstructions === undefined
+        ? {}
+        : { ownInstructions: requested.ownInstructions.text ?? "" }),
       machine: current.machine,
       tools: enabledTools(current),
       notes: toolNotes(current),
@@ -269,6 +296,61 @@ export async function planChatgptAppsChange(
   );
 }
 
+// The person's own instructions for agents (root decision 0233, decision
+// F14's addendum of 2026-11-06) at the expected revision, everything else
+// carried forward: the whole next text, or null to remove them. The one
+// request an agent's command makes, so saving a line can change nothing
+// else. Refused where a person has none (`own-instructions-unavailable`) and
+// where the text does not fit next to the voice (`person-text-too-large`);
+// the same text is `unchanged`.
+export async function planOwnInstructionsChange(
+  currentPreferencesInput: unknown,
+  currentManifestInput: unknown,
+  expectedRevision: number,
+  editInput: unknown,
+  inspect: (path: OutputPath) => Promise<ObservedFile>,
+) {
+  const current = parseFolderPreferences(currentPreferencesInput);
+  const edit = parseOwnInstructionsEdit(editInput);
+  return planFolderChange(
+    current,
+    currentManifestInput,
+    expectedRevision,
+    {
+      ownInstructions: edit.text ?? "",
+      preset: current.preset.name,
+      profile: current.profile,
+      machine: current.machine,
+      tools: enabledTools(current),
+      notes: toolNotes(current),
+      organizationSettings: folderOrganizationSettings(current),
+      chatgptAppsAllowed: personalChatgptApps(current),
+    },
+    inspect,
+  );
+}
+
+// The person-written text of AGENTS.md as one composition renders it: the
+// active voice text and the section of own instructions.
+function personText(
+  locale: FolderProfile["locale"],
+  voice: AgentVoice | undefined,
+  preset: PresetName,
+  machine: MachineBinding | null,
+  ownInstructions: string,
+) {
+  const section = ownInstructionsSection(
+    locale,
+    preset,
+    machine,
+    ownInstructions,
+  );
+  return {
+    rendered: JSON.stringify([resolvedVoice(locale, voice).text, section]),
+    budget: personTextBudget(locale, voice, section),
+  };
+}
+
 // The recorded notes of the tools that are on in the next selection.
 function keptNotes(notes: ToolNotes, tools: readonly string[]): ToolNotes {
   const on = activeTools(tools).map((entry) => entry.name);
@@ -282,17 +364,25 @@ function keptNotes(notes: ToolNotes, tools: readonly string[]): ToolNotes {
 // The one planner behind every change of the generated Folder: a requested
 // profile change (the binding and the enabled tools carried forward), a
 // requested change of the enabled tools and notes (everything else carried
-// forward) and a refresh from the current handover (the recorded preset,
+// forward), a requested change of the person's own instructions (the same)
+// and a refresh from the current handover (the recorded preset,
 // profile, tools and notes carried forward, the binding of the same Machine
-// re-projected). The Machine identity never changes here; the
+// re-projected). The Machine identity never changes here, except by the one
+// correction a refresh records (`ownerOrganizationKey`, below); the
 // handover-derived rest of the binding (assignment, relationships, document
-// digest, entry) follows the handover. A binding that renders the same bytes
-// and declares the same entry and relationships is `unchanged` and is not
-// recorded, so a re-apply that only rewrote `installed` never bumps the
-// revision.
+// digest, entry) follows the handover. A binding that renders the same bytes,
+// declares the same entry and relationships and names the same handover
+// digest is `unchanged` and is not recorded. A rewritten handover that renders
+// the same Folder (a re-apply that only rewrote `installed`, for example) is
+// recorded by its digest alone, `bindingRebound` (issue #111, decision F10's
+// addendum of 2026-11-12).
 export type FolderChange = Readonly<{
   // Undefined keeps the record; null removes the last override.
   agentVoice?: AgentVoice | null;
+  /** The person's own instructions for agents (root decision 0233):
+   * undefined keeps the recorded text, a text replaces it and `""` removes
+   * it. */
+  ownInstructions?: string;
   preset: PresetName | undefined;
   profile: FolderProfile;
   machine: MachineBinding | null;
@@ -302,6 +392,13 @@ export type FolderChange = Readonly<{
   /** The person's choice of their ChatGPT account's apps; kept only on a
    * preset no Organization governs. */
   chatgptAppsAllowed: boolean;
+  /** Only from a refresh: the live handover's `owner.organization_key`. With
+   * it, a binding whose identity differs from the recorded one only by the
+   * Owner Organization, now named by exactly this key in lower case, is the
+   * same Machine and its corrected identity is recorded
+   * (`ownerOrganizationCorrection`, decision F10's addendum of 2026-11-11);
+   * any other difference stays `binding-changed`. */
+  ownerOrganizationKey?: string;
 }>;
 
 export async function planFolderChange(
@@ -331,11 +428,10 @@ export async function planFolderChange(
     return { kind: "blocked", reason: "template-upgrade-required" } as const;
   if (change.profile.os !== current.profile.os)
     return { kind: "blocked", reason: "execution-os-change" } as const;
-  if (current.customInstructions !== "")
-    return {
-      kind: "blocked",
-      reason: "custom-composition-unavailable",
-    } as const;
+  const nextInstructions =
+    change.ownInstructions === undefined
+      ? current.customInstructions
+      : parseOwnInstructions(change.ownInstructions);
   const nextVoice =
     change.agentVoice === undefined
       ? current.agentVoice
@@ -346,10 +442,15 @@ export async function planFolderChange(
   const tools = parseEnabledTools(change.tools);
   const notes = parseToolNotes(change.notes, tools);
   const settings = parseOrganizationSettingsValues(change.organizationSettings);
-  if (
-    JSON.stringify(machineIdentity(machine)) !==
-    JSON.stringify(machineIdentity(current.machine))
-  )
+  const sameIdentity = sameMachine(current.machine, machine);
+  const bindingCorrected = sameIdentity
+    ? null
+    : ownerOrganizationCorrection(
+        current.machine,
+        machine,
+        change.ownerOrganizationKey,
+      );
+  if (!sameIdentity && bindingCorrected === null)
     return { kind: "blocked", reason: "binding-changed" } as const;
   // The preset may only change to one the handover offers as a new choice
   // (issue #107: the derived one when it states `owner.assignment`); the
@@ -378,6 +479,50 @@ export async function planFolderChange(
     presetName === current.preset.name
       ? current.preset
       : presetReference(presetName, machine);
+  // A new or changed text of own instructions only where a person has them
+  // (root decision 0233): not on a Team Environment, an Environment with
+  // automations or a public one. A text the Folder already records there is
+  // carried as it is and renders nothing, so no change is refused because of
+  // it, and removing it is always possible.
+  if (
+    nextInstructions !== "" &&
+    nextInstructions !== current.customInstructions &&
+    !ownInstructionsAllowed(preset.name, machine)
+  )
+    return { kind: "blocked", reason: "own-instructions-unavailable" } as const;
+  // One budget for the person-written text of AGENTS.md (decision F14's
+  // implementation note of 2026-11-15): the active voice text and the whole
+  // rendered section of own instructions together take at most what the
+  // longest voice takes alone, the size every pinned composition is measured
+  // with. Checked for every change that renders another voice or another
+  // section, whatever it changed (the text, the voice, the locale, the
+  // preset), so a Folder this planner recorded stays within it; a change
+  // that renders the same person-written text is never refused by it.
+  const nextPersonText = personText(
+    change.profile.locale,
+    nextVoice,
+    preset.name,
+    machine,
+    nextInstructions,
+  );
+  if (
+    !nextPersonText.budget.fits &&
+    nextPersonText.rendered !==
+      personText(
+        current.profile.locale,
+        current.agentVoice,
+        current.preset.name,
+        current.machine,
+        current.customInstructions,
+      ).rendered
+  )
+    return {
+      kind: "blocked",
+      reason: "person-text-too-large",
+      voiceBytes: nextPersonText.budget.voiceBytes,
+      instructionsBytes: nextPersonText.budget.instructionsBytes,
+      maxBytes: nextPersonText.budget.maxBytes,
+    } as const;
   // The person's choice of ChatGPT's apps holds where they decide; an
   // Organization's Environment follows its Organization.
   const chatgptApps =
@@ -397,6 +542,7 @@ export async function planFolderChange(
   const preview = await previewFolder(
     {
       ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
+      ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
       preset: preset.name,
       machine,
       profile: change.profile,
@@ -409,12 +555,28 @@ export async function planFolderChange(
     inspect,
   );
   if (preview.plan.kind === "blocked") return preview.plan;
-  // Bound the full generated document, including the fence and other settings.
-  // An oversized composition is never staged or silently truncated.
+  // Bound the full generated document, including the fence and other settings
+  // (#755). The renderer never stages an oversized document or cuts one: where
+  // the person's voice and own instructions do not fit next to the rest, it
+  // sets them aside whole (they stay in the preferences) and says so in their
+  // place. A change the person makes to that text is refused instead, so they
+  // see it at once; any other change (a refresh from the handover, a template
+  // upgrade, tools, settings) goes through and reports the text set aside.
+  const personTextWithheld = renderInstructionsResult({
+    ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
+    ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
+    preset: preset.name,
+    machine,
+    profile: change.profile,
+    tools,
+    toolNotes: notes,
+    organizationSettings: settings,
+    ...(chatgptApps ? { chatgptAppsAllowed: true as const } : {}),
+  }).personTextWithheld;
   if (
-    (nextVoice !== undefined || change.agentVoice !== undefined) &&
-    new TextEncoder().encode(preview.desired["AGENTS.md"].content).length >
-      32 * 1024
+    personTextWithheld &&
+    (JSON.stringify(nextVoice) !== JSON.stringify(current.agentVoice) ||
+      nextInstructions !== current.customInstructions)
   )
     return { kind: "blocked", reason: "voice-context-too-large" } as const;
   // The entry is the one part of the binding the product acts on, not only
@@ -429,10 +591,13 @@ export async function planFolderChange(
   // 2026-10-26), which only the person's SSH config outside the Folder carries
   // (src/ssh-access/environments.ts), so a change of only those is recorded
   // here too, never left behind the handover. So is the home access
-  // service's origin (decision F70), which only the machine commands act on.
-  if (
+  // service's origin (decision F70), which only the machine commands act on,
+  // and a corrected identity, which the content scope and doctor read.
+  const sameRecord =
     preview.plan.kind === "unchanged" &&
+    bindingCorrected === null &&
     JSON.stringify(nextVoice) === JSON.stringify(current.agentVoice) &&
+    nextInstructions === current.customInstructions &&
     JSON.stringify(machine?.entry) === JSON.stringify(current.machine?.entry) &&
     JSON.stringify(machine?.relationships) ===
       JSON.stringify(current.machine?.relationships) &&
@@ -442,12 +607,32 @@ export async function planFolderChange(
     JSON.stringify(notes) === JSON.stringify(toolNotes(current)) &&
     JSON.stringify(settings) ===
       JSON.stringify(folderOrganizationSettings(current)) &&
-    chatgptApps === personalChatgptApps(current)
-  )
+    chatgptApps === personalChatgptApps(current);
+  // And so is the handover digest: the binding names the handover the Folder
+  // was last checked against, and doctor's `machine-binding` compares it with
+  // the live one (`handover-changed`, whose next step is this refresh). A
+  // rewritten handover that renders nothing new would otherwise leave that
+  // warning behind every refresh (issue #111), so only the same digest is
+  // `unchanged`.
+  if (sameRecord && machine?.contextDigest === current.machine?.contextDigest)
     return { kind: "unchanged" } as const;
   if (current.revision === Number.MAX_SAFE_INTEGER)
     return { kind: "blocked", reason: "revision-exhausted" } as const;
-  const { agentVoice: _previousVoice, ...currentFields } = current;
+  const {
+    agentVoice: _previousVoice,
+    undoneOwnInstructions: currentUndone,
+    ...currentFields
+  } = current;
+  // What left the own instructions is kept so that an agent does not save it
+  // again on its own (#1477); what the next text holds leaves that list.
+  const nextUndone =
+    nextInstructions === current.customInstructions
+      ? (currentUndone ?? [])
+      : nextUndoneOwnInstructionLines(
+          currentUndone ?? [],
+          current.customInstructions,
+          nextInstructions,
+        );
   const preferences = parseFolderPreferences(
     withChatgptApps(
       withOrganizationSettings(
@@ -461,6 +646,10 @@ export async function planFolderChange(
             preset,
             machine,
             profile: change.profile,
+            customInstructions: nextInstructions,
+            ...(nextUndone.length === 0
+              ? {}
+              : { undoneOwnInstructions: nextUndone }),
           },
           tools,
           notes,
@@ -480,6 +669,10 @@ export async function planFolderChange(
     templateRevision: preview.templateRevision,
     outputs: outputDigests(preview.desired),
   });
+  const bindingRebound: BindingRebinding | null =
+    sameRecord && digestOnly(current, preferences, manifest, nextManifest)
+      ? "handover-digest"
+      : null;
   return {
     kind: "profile-change" as const,
     expectedRevision: current.revision,
@@ -488,5 +681,40 @@ export async function planFolderChange(
     manifest: nextManifest,
     desired: preview.desired,
     files: preview.plan.kind === "write" ? preview.plan.files : [],
+    ...(personTextWithheld ? { personTextWithheld: true as const } : {}),
+    ...(bindingCorrected === null ? {} : { bindingCorrected }),
+    ...(bindingRebound === null ? {} : { bindingRebound }),
   };
+}
+
+// Whether the next record differs from the current one by nothing but the
+// handover digest of its binding and the revision that records it: every
+// generated byte, the manifest and every other recorded choice and fact stay
+// (`bindingRebound`, issue #111).
+function digestOnly(
+  current: FolderPreferences,
+  next: FolderPreferences,
+  manifest: InstructionManifest,
+  nextManifest: InstructionManifest,
+) {
+  if (
+    current.machine === null ||
+    next.machine === null ||
+    current.machine.contextDigest === next.machine.contextDigest
+  )
+    return false;
+  const rebound = parseFolderPreferences({
+    ...current,
+    revision: next.revision,
+    machine: { ...current.machine, contextDigest: next.machine.contextDigest },
+  });
+  return (
+    JSON.stringify(rebound) === JSON.stringify(next) &&
+    JSON.stringify(
+      parseInstructionManifest({
+        ...manifest,
+        preferenceRevision: next.revision,
+      }),
+    ) === JSON.stringify(nextManifest)
+  );
 }

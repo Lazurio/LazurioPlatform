@@ -346,7 +346,7 @@ test("preferences accept the optional tools key and keep it absent when nothing 
   // The optional key needs no new schema version (decision F18).
   expect(folderStateSchemas).toEqual({
     preferences: [2, 3],
-    manifest: [2, 3, 4, 5, 6],
+    manifest: [2, 3, 4, 5, 6, 7],
   });
 });
 
@@ -361,7 +361,7 @@ async function planned(preferencesInput: unknown = stored) {
   return {
     preferences,
     manifest: {
-      schemaVersion: 6,
+      schemaVersion: 7,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
@@ -627,6 +627,9 @@ test("every existing refusal holds for a tools change", async () => {
       never,
     ),
   ).toEqual({ kind: "blocked", reason: "incomplete-state" });
+  // Own instructions the recorded bytes do not carry are incomplete state
+  // (root decision 0233); a tools change of a Folder that renders them keeps
+  // them (folder-own-instructions.test.ts).
   expect(
     await planToolsChange(
       { ...preferences, customInstructions: "Do not drop this" },
@@ -635,7 +638,7 @@ test("every existing refusal holds for a tools change", async () => {
       ["wacli"],
       never,
     ),
-  ).toEqual({ kind: "blocked", reason: "custom-composition-unavailable" });
+  ).toEqual({ kind: "blocked", reason: "incomplete-state" });
   expect(
     await planToolsChange(
       preferences,
@@ -734,12 +737,14 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
   );
   if (refreshed.kind !== "profile-change") throw new Error("Expected change");
   expect(refreshed.preferences.tools).toEqual(["wacli"]);
-  expect(refreshed.desired["AGENTS.md"].content).toContain("example-laptop");
+  expect(refreshed.desired["manual/this-machine.md"].content).toContain(
+    "example-laptop",
+  );
   expect(refreshed.desired["AGENTS.md"].content).toContain("- `wacli`");
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-110");
+  expect(instructionTemplateRevision).toBe("base-instructions-193");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -762,7 +767,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-110");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-193");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(

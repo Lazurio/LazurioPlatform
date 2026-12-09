@@ -1,6 +1,6 @@
 # Machines handover consumer — limited Linux pilot
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 Machines owns provisioning, networking, firewall, SSH and the infrastructure
 gateway. Platform owns the environment inside the delivered Machine. This boundary
@@ -11,13 +11,18 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines pull request **#1072** (HumanAndMachine-ai/Machines#955, root decision 0216),
-which adds only the auth-sourced handover of a free Environment
+Machines pull request **#1099** (root decision 0181, addendum of 2026-11-05), which
+adds only the personal branch's optional member `services`, a Personal Environment's
+own AI pool ([below](#a-personal-environments-own-ai-pool-root-decision-0181-addendum-of-2026-11-05)),
+to the schema of Machines #1072 and changes nothing else, taken byte for byte from
+its merge commit `440047ff4d3bc09794718a9631dbdc9a35d46339` (SHA-256
+`057195b531c5ea012f7af8387d02da245fcb03bb4b94fc49ffa113affd251434`). Before it, the
+pin was Machines pull request **#1072** (HumanAndMachine-ai/Machines#955, root
+decision 0216), which added only the auth-sourced handover of a free Environment
 ([below](#free-environments-the-assignment-receipt-root-decision-0216)) to the schema of
-Machines #1051 and changes nothing else, taken byte for byte from its merge commit
+Machines #1051 and changed nothing else, taken byte for byte from its merge commit
 `67a6a6131315208f8f0d31b3ab33453a0fb210e5` (SHA-256
-`1a4d7b92afd69f405289f57bb5941831e3c3d0e0a0f798e834b2b2bf6e3160cd`), as
-`src/machine/schema-provenance.json` records it. Before it,
+`1a4d7b92afd69f405289f57bb5941831e3c3d0e0a0f798e834b2b2bf6e3160cd`). Before it,
 the pin was Machines pull request **#1051** (HumanAndMachine-ai/Machines#1040, decision
 F70), which added only the optional member `access_service` on both branches
 ([below](#the-home-access-service-decision-f70)) to the schema of v0.12.211 and
@@ -27,7 +32,7 @@ changed nothing else, taken byte for byte from its merge commit
 Machines **v0.12.211** (tag commit `a8726744ba1e5d9cf28f3045782e85a1f77564f6`, which
 carries the merge of pull request **#948**, `44e9002e5f6e03d0b85227b4c5d360a13d97e68d`;
 SHA-256 `ca5cdb767888826fe028e589ea120628a6d830552256cc0d141c0681e038addc`; root
-decision 0192, addendum of 2026-10-26, plan DEV-6676), which added only a peer's
+decision 0192, addendum of 2026-10-26, now in decisions 0246 and 0247, plan DEV-6676), which added only a peer's
 optional `environment`, `access` and `ssh.host_keys`
 ([below](#assigned-peers-root-decision-0192-addendum-of-2026-10-26)) to the schema of
 v0.12.191 and changed nothing else. Before it, the pin was
@@ -88,7 +93,7 @@ and never mixing owner or host kinds:
 
 | Branch | `machine.kind` | `owner` | `host` | `network` | `relationships` |
 | --- | --- | --- | --- | --- | --- |
-| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` | optional | optional, `zone: "work"` |
+| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, organization_id?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` | optional | optional, `zone: "work"` |
 | Personal VM | `personal-vm`; `machine.name` is the DNS slug | `{kind: "principal", github_login, github_id}` | `{kind: "provider-estate", estate_id, custody_repository, record_path}` | required | optional, `zone: "personal"` |
 
 `operator`, `installed` and `account` are shared; `operator.os_user` may differ from
@@ -119,8 +124,8 @@ through [`folder-refresh`](#refresh-after-a-handover-rewrite):
 - **`relationships`** — `{zone, peers[]}`: this Machine's tailnet peers from its own
   point of view, derived by Machines only from the home Conglomerate Host grants that
   name its Headscale node; omitted when the Deployment Repo declares no home
-  Conglomerate Host. `zone` is the zone of the branch (`work` / `personal`, upstream
-  decision 0155). Each peer is `{name, kind, zone, organization, ssh, https}`: the
+  Conglomerate Host. `zone` is the zone of the branch (`work` / `personal`,
+  decision 0246). Each peer is `{name, kind, zone, organization, ssh, https}`: the
   Headscale node name; `personal-vm` | `workspace-vm` | `client-device` |
   `conglomerate-host`; the peer's zone or `null`; its lowercase Organization login or
   `null`; `ssh` as `{host, user, direction}` (MagicDNS name, OS account or `null`,
@@ -203,7 +208,14 @@ version after handover, and Platform does not rewrite the identity.
 node, a new virtualization host: the first apply after the move answers
 `already-adopted`, then `folder-refresh` records the new host like the rest of the
 handover-derived binding. A handover with another kind, name, Owner or tailnet node
-is another Machine and stays `folder-binding-changed`. A copy of the guest on
+is another Machine and stays `folder-binding-changed`, with one exception: a work
+Environment whose handover names the Owner Organization by another login with the same
+`owner.organization_id` as the Folder recorded, and whose identity is otherwise the same, is
+the same Machine (a rename on GitHub, #1281); `folder-refresh` records it and says so with
+`"bindingCorrected":"owner-renamed"`
+([F10, addendum 2026-11-27](decisions.md#f10--workspace-presets-and-typed-owner-requests),
+which retires the correction by `owner.organization_key` of the addendum of 2026-11-11).
+A copy of the guest on
 another host with the same name, Owner and tailnet node is not told apart by the
 binding; Machines keeps one Machine on one host (one lane roster per guest, the old
 copy released and fenced before the new server applies; Machines#1016).
@@ -277,7 +289,9 @@ bumped. It prints one JSON object with `machineContextDigest`:
 | Result | Exit | Meaning |
 | --- | --- | --- |
 | `{"kind":"refreshed","revision":<n>}` | 0 | The rendered files changed; revision `n` records the new binding |
-| `{"kind":"unchanged"}` | 0 | The current handover renders the same bytes and declares the same entry and relationships (identical handover, or only `installed` rewritten); nothing is written, the recorded binding and revision stay. A changed entry is recorded (`refreshed`) even when no rendered text names the changed value, because the Launchpad acts on it; so are changed relationships, because the binding's relationships follow the handover and an [assigned peer's](#assigned-peers-root-decision-0192-addendum-of-2026-10-26) access and host keys are rendered nowhere in the Folder. On a personal Machine either answer adds `environmentSsh` ([assigned peers](#assigned-peers-root-decision-0192-addendum-of-2026-10-26)) |
+| `{"kind":"refreshed","revision":<n>,"bindingCorrected":"owner-renamed"}` | 0 | Revision `n` records the Owner Organization by the new login the handover names, on a work Environment whose Folder recorded the same `owner.organization_id` the handover names and whose identity is otherwise the same: a rename on GitHub ([F10, addendum 2026-11-27](decisions.md#f10--workspace-presets-and-typed-owner-requests), #1281). Without a recorded id, or with a missing or another live id, a new login is `folder-binding-changed`, whatever `owner.organization_key` says. `folder-init` on such a Folder answers `already-adopted` with `"bindingCorrection":"owner-renamed"` and writes nothing |
+| `{"kind":"refreshed","revision":<n>,"bindingRebound":"handover-digest"}` | 0 | The handover was rewritten where the Folder renders and records nothing else (only `installed`, for example): revision `n` records its digest alone, every generated file keeps its bytes, and `doctor`'s `machine-binding` is `ok` after it ([F10, addendum 2026-11-12](decisions.md#f10--workspace-presets-and-typed-owner-requests), issue #111) |
+| `{"kind":"unchanged"}` | 0 | The Folder already records the current handover's digest, and the handover renders the same bytes and declares the same entry and relationships; nothing is written, the recorded binding and revision stay. A changed entry is recorded (`refreshed`) even when no rendered text names the changed value, because the Launchpad acts on it; so are changed relationships, because the binding's relationships follow the handover and an [assigned peer's](#assigned-peers-root-decision-0192-addendum-of-2026-10-26) access and host keys are rendered nowhere in the Folder. On a personal Machine either answer adds `environmentSsh` ([assigned peers](#assigned-peers-root-decision-0192-addendum-of-2026-10-26)) |
 | `{"kind":"blocked","reason":"folder-not-initialized",…}` | 2 | No Folder state: run `folder-init` first; nothing is created |
 | `{"kind":"blocked","reason":"drift","path":…}` / `"unsafe-path"` | 2 | An owned file was edited, removed or replaced by a link; it is named and never overwritten, nothing is written |
 | `{"kind":"blocked","reason":"folder-binding-changed",…}` / `"folder-state-unrecognized"` | 2 | Another Machine's handover, or pending/unrecognized state |
@@ -357,6 +371,10 @@ It binds the declared user/home to the actual UID's Linux NSS record (not
 `$USER`/`$HOME`) and requires `operator.lazurio_root` to be that user's
 `/home/<user>/Lazurio`. The wire name remains `lazurio_root`; the product concept is
 **Lazurio Folder**. There is no CLI override for the production identity path or UID.
+The one other place a handover can be read from is a FIXTURE build's, which is never a
+release: the compiled product of a test carries, as a build define, an empty directory
+to read it under, so that it never reads the host's (`FixtureBuild.machineRoot`). No
+flag or variable reaches it either.
 
 The Linux base system must provide root-owned `/usr/bin/getent`; it is called
 without a shell, with a fixed `passwd <uid>` query and sanitized environment.
@@ -417,7 +435,7 @@ decision 0163: open questions go to GitHub Issues and do not stop the work, and
 review findings are taken with judgment), with a pointer to the Organization's `AGENTS.md`
 and to the agent manual in `manual/` ([decision F14](decisions.md#f14--agent-manuals-live-in-the-lazurio-folder)):
 six documents in the Folder locale (`cs` or `en`, amendment of 2026-09-24) rendered from the same inputs, of which `this-machine.md`
-carries the Machine, its preset and the zones of upstream decision 0155. Its
+carries the Machine, its preset and the zones of decision 0246. Its
 `Relationships` section is rendered only when the recorded binding carries the
 handover's `relationships`: one line per peer with kind, zone, Organization, SSH
 host, account and direction, and HTTPS hostnames, plus one sentence that Lazurio
@@ -435,11 +453,14 @@ ordinary preview → apply flow.
 
 Every Proxmox server of an Organization has one services Environment `services-NN`,
 to users **Služby serveru** ("Server services"): a work Environment of the
-Organization that only its Owners and Admins enter (Machines
+Organization that only its Organization Admins enter (decisions 0209 and 0245; Machines
 `docs/server-services.md` §2, DEV-6674). Its handover states `owner.assignment`
 `{kind: "services"}`, which names nobody; its `owner.team` is the GitHub Team whose
-grants scope its brokered identity. Admission (the Owner role of the Organization)
-is the gateway's and is not in the handover; the Platform derives nothing from it.
+grants scope its brokered identity. Admission is the gateway's and is not in the handover. Only the Organization's Admins
+enter, and an Organization Owner who is not an Admin does not (decision 0209). In GEN4
+the Owner role never stands in for the Admin role for access, not even until the Admin role in
+Lazurio Auth is deployed (decision 0245). Where the gateway still admits the Organization's `Owner` role in Lazurio Auth,
+that is a deviation from these decisions which ends when the Admin role is deployed; the Platform derives nothing from it.
 Machines writes the assignment, together with `services`, only for a pinned Platform
 that reads them; until then it writes neither and the guest keeps the resident
 Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-presets-and-typed-owner-requests)).
@@ -456,11 +477,12 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   `work`, label "Služby serveru" or "Server services", no `assignee` and no
   `operator.login` (`environmentKind` and `environmentLabel` in
   `src/launchpad/shell-document.ts`).
-  Toto Prostředí reads "Pracovní Prostředí se službami serveru" with "Owneři a
-  Admini Organizace" working there and "Služby serveru" as the assignment for
+  Toto Prostředí reads "Pracovní Prostředí se službami serveru" with "Admini
+  Organizace" working there and "Služby serveru" as the assignment for
   support; Obecné names the Team preset it has the same way. The generated Folder
-  states the assignment (only Owners and Admins enter, the Team's rules hold, the
-  name users know it by) and that the user is the connected Owner or Admin.
+  states the assignment (only Organization Admins enter, the
+  Team's rules hold, the name users know it by) and that the user is the connected
+  Organization Admin.
 - **Services.** The member `services` (each service's id, kind, productionspace
   repository and loopback page port) is accepted exactly as the schema writes it,
   recorded nowhere in the Folder, and read only by the catalog, only where the
@@ -484,15 +506,46 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   use the work wording, which does not say the Environment is shared. Telling two
   servers' Služby serveru apart waits for the wireframe.
 
+## A Personal Environment's own AI pool (root decision 0181, addendum of 2026-11-05)
+
+A person may switch on an AI pool of their own in their Personal Environment, on
+its loopback only. Machines #1099 carries it in the personal branch's optional
+member `services`: at most one closed `{id: "ai-pool", kind: "ai-pool",
+repository: "Lazurio/CLIProxyAPI", page_port}`, `page_port` 18400 to 18499, never a
+hostname; an auth-sourced handover may not carry it. Machines writes it only for a
+pinned Platform at least its gate, which stays unset until a Platform release with
+this reader exists; a Platform that vendors an earlier schema refuses a handover
+carrying it, as for `entry` and `vault`.
+
+The Platform reads it as it reads Služby serveru's `services`, and records it
+nowhere in the Folder: `serverServicesOf` gives it with no owner, and the catalog
+merges it into the Personalspace group's repositories, one read-only entry for
+`Lazurio/CLIProxyAPI` carrying the service (also where the group is listed with a
+reason, since the pool runs on this Environment whatever the Personalspace's
+state). Apps shows it in the personal Workspace after the modules, "Váš AI pool" /
+"Your AI pool", with "Otevřít stránku služby": its Management Center at
+`http://127.0.0.1:<page_port>/management.html` in the Environment browser, also
+from `/service/ai-pool`; its menu leads to its read-only page
+([F32's addendum of 2026-11-05](decisions.md#f32--teams-are-not-a-presentation-axis-of-the-launchpad-an-environment-is-one-workspace)).
+A Folder without a Personalspace group lists it nowhere: the pool is the person's,
+never an Organization's. Without `services`, and on every other Environment, the
+catalog is unchanged.
+
 ## Assigned peers (root decision 0192, addendum of 2026-10-26)
 
 The addendum makes SSH from an Osobní Prostředí into every Pracovní Prostředí
-assigned to its Owner in the same tailnet always on. The Osobní Prostředí knows each
+assigned to its owner in the same tailnet always on. The Osobní Prostředí knows each
 target's host key from the records of the Organization that owns it, never from a
 first connection (point (d)), and Lazurio writes these Environments' names into it
-for agents, Buddy and Delegace (point (e)). Machines #948 (released in v0.12.211, see
+for agents and Buddy (point (e)). Machines #948 (released in v0.12.211, see
 [above](#one-upstream-contract)) carries what that needs in the peers of the
 personal VM's `relationships`: three optional members that come only together.
+
+This is what runs today. In GEN4, under decision 0247, a short-lived certificate from
+Lazurio Auth takes the place of the source Environment's key and the certificate authority's
+host certificates take the place of host keys from the records; plain `ssh` keeps
+working through the configuration Lazurio generates. Until that is deployed, the
+members below and the files written from them stay as described.
 
 - **`environment`**: the peer's Environment id `<machine>.<organization>`, two slugs
   joined by one dot, at most 96 characters.
@@ -573,8 +626,8 @@ peers with all three members (`assignedEnvironments` in
 
 Nothing else depends on them: no other generated file and no line of the Launchpad.
 The SSH config's three files belong to the person's account, outside the Folder, so
-the Folder's digests, drift check and recovery do not cover them. Delegace's `--env`
-and the read-only list in Nastavení are the plan's later work (P3, P4).
+the Folder's digests, drift check and recovery do not cover them. The read-only list
+in Nastavení is the plan's later work (P4).
 
 ## The hosted entry (decision F16)
 
@@ -652,24 +705,33 @@ quiet notice, and Integrace, Trezor and Nastavení → Nástroje answer as absen
 ([F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to)).
 It grants nothing; the gateway's admission decides who enters. Machines writes it only
 for a pinned Platform at least its `PLATFORM_ENTRY_AUDIENCE_MINIMUM`, the first release
-that reads it. Absent, the Environment is not public.
+that reads it. Absent, the Environment is not public. Since decision 0246 every
+Environment is entered only through a tailnet, so `audience` lives only until the
+reference Organization's shared visitors' Environment is retired (root decision 0204)
+and goes with it (issue #944).
 
 `buddy` is optional and present only on a personal VM that declares Buddy (root
-decision 0210, Machines #811), as its last member: `{"external_origin":
-"https://buddy.<login>.lazurio.io", "listen_port": 3774}`, the origin and loopback port
-of Buddy's own T3 Code on the Osobní Prostředí. The Organization branch of the schema
-forbids it. The binding records the origin only (`buddyOrigin`, of the Launchpad's own
-base host, which the binding's parser checks); the port is the gateway's, and nothing
-of the Platform talks to it. The shell document names the origin
+decision 0210, Machines #811), as its last member. Buddy is a thread of the shared
+T3 Code (plan LZD-0033, Machines#1398): `{"generation": 4, "folder": …, "profile":
+"buddy" | "employee", "external_origin": "https://buddy.<login>.lazurio.io"}`, his
+folder, which the Platform writes for that profile, and the origin of his window where
+the lane keeps it; the gateway sends that origin to the shared T3 Code, so he has no
+port of his own. The Organization branch of the schema forbids it. The binding records
+the folder and profile (`buddyFolder`, `buddyProfile`) and the origin (`buddyOrigin`,
+of the Launchpad's own base host, which the binding's parser checks). The shell
+document names the origin
 ([F60](decisions.md#f60--buddys-bubble-in-the-shell-his-origin-in-the-documents-the-protocol-lazuriobuddy-v1-and-lazurio-buddys-launcher-panel-and-full-screen)),
-and the Launchpad pairs Buddy's own T3 Code for a page on it
-([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).
-Machines write it only for a pinned Platform at least their
-`PLATFORM_ENTRY_BUDDY_MINIMUM`, the first release that reads it. Absent, the
-Osobní Prostředí's own documents name no Buddy.
+and a pairing asked there is the Chat's, by the same rules
+([Chat entry](launchpad-development.md#chat-entry)). The schema's older form of the
+member, an origin and a `listen_port`, is still admitted until the last step of Buddy
+GEN3's removal; the binding reads only its origin. Absent, the Osobní Prostředí's own
+documents name no Buddy.
 
 On a personal VM the Machine hostname has no Organization label
 (`https://launchpad.<login>.lazurio.io`, `https://{module}.<login>.lazurio.io`).
+A Personal Environment in Lazurio's personal tailnet (decision 0246) is to be
+named `https://launchpad.<login>.personal.lazurio.io`; this binding and the schema do
+not accept that form yet (issue #944).
 
 The binding records it one member to one, as `entry` next to the relationships:
 
@@ -785,7 +847,7 @@ the vault's host (`<vault-account>`, `<vault-name>`, `<hostname-n>`).
 
 ## The home access service (decision F70)
 
-Where the home Conglomerate Host's access service answers (root decision 0224) is
+Today's SSH edges between Environments are derived from facts by the home Conglomerate Host's access service (decision 0246) with the source's own key, until the short-lived certificates that decision 0247 describes for GEN4 replace them. Where that service answers is
 only ever the handover's to say. Machines writes it on both branches, from the home
 host the lane already reads, only while that host switches the service on and its
 service would recognize this Machine as a caller, and only for a pinned Platform at
@@ -841,8 +903,8 @@ on no other handover.
 
 The person is in the receipt the Environment's assignment finisher writes beside the
 handover, under the same root custody: the neutral Machine id, the state and
-generation, the first assignee (`first`: Lazurio subject and the GitHub id linked
-then), the current assignee, and, written once at the first binding, the frozen
+generation, the first Assigned User (`first`: Lazurio subject and the GitHub id linked
+then), the current Assigned User, and, written once at the first binding, the frozen
 username `dns_slug`, the person's Linux `account` and its hostname. The Platform
 reads it only for an auth-sourced handover and refuses it whole when it is not this
 Machine's (its Machine id and, on a work Environment, its Organization) or not the
@@ -854,7 +916,7 @@ GitHub login: it can be a chosen name, or survive a GitHub rename, relink or unl
 
 | Handover | Resolved context |
 | --- | --- |
-| personal `owner: {kind: assignment}` | `{kind: account, username: <dns_slug>, subject: <first.subject>, github}`: the first assignee, for good. `github` is `{login, id}` only when the current generation links the GitHub id the first binding linked (`first.github_id`), with that generation's login (lowercase); otherwise, after a relink to another account or an unlink, `null` |
+| personal `owner: {kind: assignment}` | `{kind: account, username: <dns_slug>, subject: <first.subject>, github}`: the first Assigned User, for good. `github` is `{login, id}` only when the current generation links the GitHub id the first binding linked (`first.github_id`), with that generation's login (lowercase); otherwise, after a relink to another account or an unlink, `null` |
 | personal `machine.name` (neutral) | `<dns_slug>`; `machine.id` stays neutral |
 | work `owner.assignment: {kind: operator, source: auth}` | `{kind: operator, account: {username: <dns_slug>, subject: <first.subject>, github}}`: the operator kind, so the Organization presets derive `hosted-organization-personal` as always, and the person by their Lazurio account. `github` is the current generation's linked GitHub account (`{login, id}`, lowercase), or `null`: a work Environment's assignee needs no GitHub account (root decision 0192, Machines `docs/free-environments.md` §3, §5.1) |
 | `operator` (operational account) | the receipt's `account`: `/home/<account>`, `/home/<account>/Lazurio` |
@@ -884,11 +946,11 @@ unlink never turns the adopted Folder into another Machine's. The binding's dige
 stays the handover's.
 
 What people and agents see of such a person, the personal owner or the work
-assignee: the Folder's `AGENTS.md` and manual name them as "the user with Lazurio
+Environment's Assigned User: the Folder's `AGENTS.md` and manual name them as "the user with Lazurio
 username `<username>`", followed by "(GitHub login `<login>`, id `<id>`)" or "(no
 verified GitHub account)"; the Launchpad's "This Environment" names the username, with
 the GitHub account in its details only when verified; the shell's operator (and a work
-Environment's assignee) is the username, with a GitHub photo only of a verified login;
+Environment's Assigned User) is the username, with a GitHub photo only of a verified login;
 the personal vault is "Osobní <username>"; the Personalspace's GitHub holder must be
 the verified GitHub id, and without one no GitHub account holds or installs a personal
 owner's Personalspace (`github-identity-mismatch`); the GitHub sign-in pilot

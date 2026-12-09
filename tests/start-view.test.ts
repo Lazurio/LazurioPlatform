@@ -5,6 +5,7 @@ import type { ContentFact } from "../src/launchpad/content-view";
 import { messages } from "../src/launchpad/messages";
 import { pageRoute } from "../src/launchpad/routes";
 import {
+  carriesOrganization,
   optionalRows,
   type StartFacts,
   startCount,
@@ -16,6 +17,7 @@ import {
   type VaultPageModel,
   type VaultPagePerson,
 } from "../src/launchpad/vault-page-view";
+import type { AiServices } from "../src/tools/ai";
 import type { VaultStatus } from "../src/vault/flow";
 
 // Nastavení → Začínáme (root decision 0201 points 1-3; the wireframe's
@@ -28,7 +30,7 @@ const en = messages("en");
 // The line beneath "Přihlásit kódem" (root decision 0201 point 10, wording
 // of 2026-10-22): the setting only for a code ChatGPT's page refuses.
 const byCodeHint =
-  "Kdyby stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT. U pracovního účtu ho povoluje jeho správce.";
+  "Kdyby stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT. U pracovního účtu ho povoluje admin jeho pracovního prostoru v ChatGPT.";
 
 const organization: ContentItem = {
   kind: "organization",
@@ -419,6 +421,60 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
       aiSignIn: { kind: "failed", tool: "codex", reason: "provider-unknown" },
     })?.steps[0]?.status,
   ).toBe("Přihlášení se nespustilo. Zkuste to prosím znovu.");
+  // Chat's default model could not be set after the sign-in (F51's addendum
+  // of 2026-11-24, Pablo's reviews of #1232): the sign-in stands, and the
+  // step names whose model it was meant to be, which is not always the AI
+  // just signed in.
+  const chatAfter = (chat: NonNullable<AiServices["chat"]>) => ({
+    ...connected,
+    aiSignIn: {
+      kind: "signed-in" as const,
+      tool: "claude" as const,
+      services: { t3: { state: "refreshed" as const, providers: [] }, chat },
+    },
+  });
+  for (const state of ["unavailable", "outdated"] as const)
+    expect(view(chatAfter({ state, ai: "claude" }))?.steps[0]).toMatchObject({
+      mark: "done",
+      warning:
+        "Přihlášení proběhlo, ale výchozí model Chatu se nepodařilo nastavit na Claude. Nová vlákna můžou začínat na jiném modelu; model vyberte v Chatu.",
+    });
+  // Codex already signed in: the model meant was ChatGPT's, said as such.
+  expect(
+    view(chatAfter({ state: "unavailable", ai: "codex" }))?.steps[0]?.warning,
+  ).toBe(
+    "Přihlášení proběhlo, ale výchozí model Chatu se nepodařilo nastavit na ChatGPT. Nová vlákna můžou začínat na jiném modelu; model vyberte v Chatu.",
+  );
+  expect(view(chatAfter({ state: "unavailable" }))?.steps[0]?.warning).toBe(
+    "Přihlášení proběhlo, ale výchozí model Chatu se nepodařilo nastavit. Nová vlákna můžou začínat na jiném modelu; model vyberte v Chatu.",
+  );
+  expect(
+    view(chatAfter({ state: "unavailable", ai: "claude" }), en)?.steps[0]
+      ?.warning,
+  ).toBe(
+    "You are signed in, but Chat's default model could not be set to Claude. New threads may start on another model; pick the model in Chat.",
+  );
+  // A Chat that did not turn the provider on says that first.
+  expect(
+    view({
+      ...connected,
+      aiSignIn: {
+        kind: "signed-in",
+        tool: "claude",
+        services: {
+          t3: { state: "failed", reason: "not-enabled", providers: ["claude"] },
+          chat: { state: "unavailable", ai: "claude" },
+        },
+      },
+    })?.steps[0]?.warning,
+  ).toBe("Chat nezapnul Claude. Zkontrolujte poskytovatele v Nastavení Chatu.");
+  // The recommended model set, or the person's own: nothing to say.
+  for (const chat of [
+    { state: "managed", ai: "codex" },
+    { state: "managed", ai: "claude" },
+    { state: "custom" },
+  ] as const)
+    expect(view(chatAfter(chat))?.steps[0]).not.toHaveProperty("warning");
   // Services that read it, or will by themselves: nothing to say.
   expect(
     view({
@@ -432,6 +488,97 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
   ).not.toHaveProperty("warning");
 });
 
+test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): the step says so and offers the sign-in again, by page and by code", () => {
+  const lapsed = {
+    provider: "codex" as const,
+    state: "signed-out" as const,
+    lapsed: true as const,
+  };
+  const choose = {
+    kind: "choose" as const,
+    cancel: false,
+    byCode: { hint: byCodeHint },
+  };
+  // The only AI here: the step is to do, with why and both sign-ins.
+  const alone = startView(
+    facts({
+      ai: "missing",
+      aiReading: {
+        state: "missing",
+        providers: [lapsed, { provider: "claude", state: "signed-out" }],
+      },
+    }),
+    cs,
+  );
+  expect(alone?.steps[0]).toEqual({
+    basic: "ai",
+    mark: "now",
+    title: "Připojit AI",
+    status: "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
+  });
+  expect(alone?.ai).toEqual(choose);
+  expect(
+    startView(
+      facts({
+        ai: "missing",
+        aiReading: { state: "missing", providers: [lapsed] },
+      }),
+      en,
+    )?.steps[0]?.status,
+  ).toBe("The ChatGPT sign-in here no longer works. Please sign in again.");
+  // Claude could not be checked: what Codex said is the one to act on.
+  const unknown = startView(
+    facts({
+      ai: "unknown",
+      aiReading: {
+        state: "unknown",
+        providers: [lapsed, { provider: "claude", state: "unknown" }],
+      },
+    }),
+    cs,
+  );
+  expect(unknown?.steps[0]?.status).toBe(
+    "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
+  );
+  expect(unknown?.ai).toEqual(choose);
+  // Claude works: the step stays done, with the line beside the account and
+  // "Přihlásit jiný účet" for ChatGPT.
+  const connected = startView(
+    facts({
+      ai: "connected",
+      aiReading: {
+        state: "connected",
+        providers: [
+          lapsed,
+          { provider: "claude", state: "signed-in", account: "a@example.com" },
+        ],
+      },
+    }),
+    cs,
+  );
+  expect(connected?.steps[0]).toEqual({
+    basic: "ai",
+    mark: "done",
+    title: "Připojit AI",
+    status: "Připojeno: Claude, a@example.com",
+    warning: "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
+  });
+  expect(connected?.ai).toEqual({ kind: "connected" });
+  // An ordinary sign-out says nothing more than before.
+  expect(
+    startView(
+      facts({
+        ai: "missing",
+        aiReading: {
+          state: "missing",
+          providers: [{ provider: "codex", state: "signed-out" }],
+        },
+      }),
+      cs,
+    )?.steps[0]?.status,
+  ).toBeNull();
+});
+
 test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-in by code beneath the two, the code and OpenAI's page while it waits, never for Claude, the Organization's AI or a Team Environment", () => {
   const view = (overrides: Partial<StartFacts>, copy = cs) =>
     startView(facts(overrides), copy);
@@ -441,7 +588,7 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
   // Beneath the choice, with the setting for a code ChatGPT's page refuses,
   // in both languages.
   expect(en.startAiByCodeSetting).toBe(
-    "If the ChatGPT page refuses the code, turn on sign-in with a code in your ChatGPT security settings. For a work account, its admin allows it.",
+    "If the ChatGPT page refuses the code, turn on sign-in with a code in your ChatGPT security settings. For a work account, the admin of its ChatGPT workspace allows it.",
   );
   for (const copy of [cs, en])
     for (const aiPlace of ["panel", "own"] as const)
@@ -633,6 +780,52 @@ test("a Team Environment has no Začínáme; the count shows only while a basic 
   ).toBeNull();
 });
 
+test("Poznejte moduly: the last optional row where the Environment carries an Organization, a button and no sentence, and it holds nothing up", () => {
+  const rows = (organization: boolean, copy = cs) =>
+    optionalRows(
+      {
+        preset: "hosted-organization-personal",
+        composio: "missing",
+        sshDevices: 0,
+        bitwarden: true,
+        organization,
+      },
+      copy,
+    );
+  expect(rows(true).at(-1)).toEqual({
+    id: "modules",
+    title: "Poznejte moduly",
+    text: null,
+    status: null,
+    action: { label: "Přehrát video", to: "modules-video" },
+  });
+  expect(rows(true, en).at(-1)).toMatchObject({
+    title: "Get to know modules",
+    action: { label: "Play video" },
+  });
+  expect(rows(false).map((row) => row.id)).not.toContain("modules");
+  // The rest stays as it was, in its order.
+  expect(rows(true).slice(0, -1)).toEqual([...rows(false)]);
+  // A work and an Automated Environment by their preset, before the
+  // Organization is here too; a computer once it holds one; never a Personal
+  // Environment, and nothing while the preset is not known.
+  for (const [preset, organizations, carries] of [
+    ["hosted-organization-personal", 0, true],
+    ["hosted-organization-personal", 1, true],
+    ["hosted-organization-steward", 0, true],
+    ["local", 0, false],
+    ["local", 1, true],
+    ["hosted-personal", 0, false],
+    ["hosted-personal", 1, false],
+    [null, 1, false],
+  ] as const)
+    expect([
+      preset,
+      organizations,
+      carriesOrganization(preset, organizations),
+    ]).toEqual([preset, organizations, carries]);
+});
+
 test("Volitelné: Composio where Tools offer it, SSH and ChatGPT Desktop on a Remote Environment", () => {
   expect(
     optionalRows(
@@ -751,13 +944,13 @@ test("the content step waits for AI even with GitHub connected (Pablo's review o
   ).toBe("now");
 });
 
-// "Trezor v Bitwardenu" (the wireframe's row of prototypes-lazurio 1eefc3d,
+// "Správce hesel v Bitwardenu" (the wireframe's row of prototypes-lazurio 1eefc3d,
 // F53's addendum of 2026-10-16, plan DEV-6665): exactly where Apps → Trezor
 // (F53's addendum of 2026-10-18) gives the steps for Bitwarden in Codex
 // Desktop and the person's browser, its "Návod" leads there, to their
 // section. No state: the extension is on
 // the person's computer, where the Environment cannot see it.
-test("Volitelné: Trezor v Bitwardenu where the Environment has a vault whose page gives the steps, leading to them", () => {
+test("Volitelné: Správce hesel v Bitwardenu where the Environment has a vault whose page gives the steps, leading to them", () => {
   const remote = {
     preset: "hosted-organization-personal",
     composio: "none",
@@ -774,8 +967,8 @@ test("Volitelné: Trezor v Bitwardenu where the Environment has a vault whose pa
     },
     {
       id: "bitwarden",
-      title: "Trezor v Bitwardenu",
-      text: "Hesla z Trezoru Prostředí i v ChatGPT Desktopu a ve vašem prohlížeči.",
+      title: "Správce hesel v Bitwardenu",
+      text: "Hesla ze Správce hesel Prostředí i v ChatGPT Desktopu a ve vašem prohlížeči.",
       status: null,
       action: { label: "Návod", to: "/vault", part: "bitwarden" },
     },
@@ -946,6 +1139,35 @@ test("GitHub connected badly: the step says it does not work and offers to conne
   );
 });
 
+// GitHub refusing a key the account lists (its Git operations in an
+// incident): nothing here is broken, so the step neither says "Připojení
+// nefunguje" nor offers to connect again, and says GitHub refuses it now.
+test("GitHub refusing a linked key: the step says GitHub refuses it now, not that the connection does not work, in both languages", () => {
+  const refused = startView(
+    facts({ ai: "connected", github: "unknown", githubRefused: true }),
+    cs,
+  );
+  expect(refused?.steps[1]).toEqual({
+    basic: "github",
+    mark: "later",
+    title: "GitHub",
+    status: cs.startGithubRefused,
+  });
+  expect(cs.startGithubRefused).toContain("GitHub teď připojení odmítá");
+  expect(refused?.github).toBeNull();
+  expect(
+    startView(
+      facts({ ai: "connected", github: "unknown", githubRefused: true }),
+      en,
+    )?.steps[1]?.status,
+  ).toBe(en.startGithubRefused);
+  // Without the refusal, an unknown GitHub is still being checked.
+  expect(
+    startView(facts({ ai: "connected", github: "unknown" }), cs)?.steps[1]
+      ?.status,
+  ).toBe(cs.startChecking);
+});
+
 test("the Automated Environment has the Začínáme of a work Environment: AI, then the persona's GitHub, then its Organization, and the count (F27's addendum of 2026-10-30)", () => {
   const automated = (overrides: Partial<StartFacts> = {}) =>
     facts({ preset: "hosted-organization-steward", ...overrides });
@@ -961,10 +1183,10 @@ test("the Automated Environment has the Začínáme of a work Environment: AI, t
     basic: "github",
     mark: "later",
     title: "GitHub",
-    status: "Nepřipojeno. Sem patří účet persony, ne váš.",
+    status: "Nepřipojeno. Sem patří účet Henryho Organizace, ne váš.",
   });
   expect(startView(automated(), en)?.steps[1]?.status).toBe(
-    "Not connected. The persona's account belongs here, not yours.",
+    "Not connected. The account of the Organization's Henry belongs here, not yours.",
   );
   expect(startCount(automated())).toBe("0/3");
   // The Organization's AI pool: done without any action.
@@ -1026,7 +1248,8 @@ test("the responsible user's own account on the Automated Environment: not done,
     basic: "github",
     mark: "failed",
     title: "GitHub",
-    status: "Je přihlášený váš vlastní účet @example. Sem patří účet persony.",
+    status:
+      "Je přihlášený váš vlastní účet @example. Sem patří účet Henryho Organizace.",
   });
   expect(view?.github).toEqual({ enabled: true, kind: "switch" });
   expect(view?.done).toBe(1);
@@ -1034,10 +1257,10 @@ test("the responsible user's own account on the Automated Environment: not done,
   expect(view?.steps[2]?.mark).toBe("later");
   expect(startCount(own())).toBe("1/3");
   expect(startView(own(), en)?.steps[1]?.status).toBe(
-    "Your own account @example is signed in. The persona's account belongs here.",
+    "Your own account @example is signed in. The account of the Organization's Henry belongs here.",
   );
   expect(startView(own({ githubLogin: null }), cs)?.steps[1]?.status).toBe(
-    "Je přihlášený váš vlastní účet. Sem patří účet persony.",
+    "Je přihlášený váš vlastní účet. Sem patří účet Henryho Organizace.",
   );
   expect(cs.startGithubSwitch).toBe("Přepnout účet");
   expect(en.startGithubSwitch).toBe("Switch account");

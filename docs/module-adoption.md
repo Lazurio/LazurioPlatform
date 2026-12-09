@@ -329,6 +329,7 @@ declared runtime, on top of the closed base `HOME`, `PATH` and optional `TMPDIR`
 | `COMPANYASCODE_ORGANIZATION_ROOT` | the Organization root | an Organization's module, not a Personalspace module |
 | `LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` | the loopback origin `<protocol>://<host>:<port>` of the entrypoint of a sibling module's default app, from its lease, read at this start (F26 addendum of 2026-10-10) | each `workspace/<slug>` the app declares in `required_module_slots` that is a module of its own Organization with a readable HTTP(S) default-app entrypoint; whether it runs is not asked (a required slot that is not there refuses the start) |
 | `LAZURIO_RUNTIME_SECRET_<NAME>` | the login password of the one item named exactly `<NAME>` in the Environment's vault, or the one hidden field of a Secure note of that name (F54), read before every start ([F46](decisions.md#f46--runtime-secrets-declared-names-read-from-the-environment-vault-before-every-start-fail-closed)) | each name of `lazurio.runtime` `secrets` and `optional_secrets` with a value, for an application of the Organization that owns the Environment; never to the preparation's processes |
+| `LAZURIO_ORGANIZATION_FILES_DIR` | a directory with the Organization root's files the runtime declares in `organization_files`, as committed at the root's `HEAD`, and `revision.json`, made before every start (Module Standard, The Organization's files) | an Organization's module that declares `organization_files` |
 | `NODE_PATH` | `<application directory>/node_modules` | always |
 | `NODE_ENV`, `ASTRO_DEV_BACKGROUND`, `ASTRO_PREVIEW_BACKGROUND` | `development`, `1`, `1` | always |
 
@@ -436,35 +437,6 @@ contracts remains the integrated milestone.
 Module-owned dependency/DB preparation and adaptation to the target standard follow
 [the architecture contract](../ARCHITECTURE.md#workspace-module-contract-and-first-usable-milestone).
 Do not replace that ownership with application-specific Platform DB provisioning.
-
-### Local draft verification — 2026-09-14
-
-The current integrated working tree passed `bun run check` on macOS ARM64 with
-Bun 1.4.2: 234 tests passed, one Windows-specific test was skipped, and none failed
-(235 tests across 42 files, 1525 assertions).
-Lint, TypeScript, the narrow public-input guard and standalone proof smoke passed.
-The separate Chromium harness passed in Czech and English: canonical inventory discovery
-and application selection in the panel, explicit frozen install and declared module preparation,
-start, healthy status, opening the synthetic page and stop through the browser, followed
-by the compiled CLI journey against the same lifecycle owner. Changing the selected
-module clears the preceding application result instead of showing stale readiness.
-
-Module preparation tests additionally run a declared script only after the install,
-refuse absent/option-like script selections, reject success when postconditions fail,
-and cancel a real preparation process with a live descendant. The retained guard
-reports group-stopped, the descendant's heartbeat stops, and partial synthetic data
-survives. This is POSIX local fixture evidence, not native Windows or arbitrary
-module/Git recovery qualification.
-
-This evidence applies to the local uncommitted draft and isolated synthetic fixtures,
-not an approved release or qualification of actual Organization bindings, either real
-candidate, clean-install, or VM/platform coverage. Repeat it on the exact review commit
-before treating it as commit-bound integration evidence.
-
-The canonical application inspection tests include the compiled CLI and exercise canonical-only acquisition,
-conflict quarantine, missing/foreign modules, invalid runtime and linked-parent refusal.
-Authenticated discovery tests reject browser-supplied directories and foreign origins,
-re-read changed canonical state and prove that discovery alone does not grant app control.
 
 ### Native artifact lifecycle runner
 
@@ -896,6 +868,8 @@ system that survive a Launchpad restart, and on macOS they stay bound to the ses
 Until 2026-11-01 this paragraph called the change a required amendment that remained
 open; the table of [required amendments](decisions.md#required-amendments-before-production-implementation)
 keeps that record.
+
+**Preview boundary (2026-10-20).** Normal module entry remains on stable `main`; development runs use separate loopback ports through the Environment browser. The target for stable entry is a built release: an app that declares its build starts from `main` as that build (F58), and one without still runs its declared dev command. See [the current contract](development-previews.md); do not replace this service to show a worktree.
 
 **What this does not mean.** It does not authorize installing units on any real
 Machine, does not make applications production deployments, does not make a service

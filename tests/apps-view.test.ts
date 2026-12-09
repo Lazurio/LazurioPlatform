@@ -37,6 +37,7 @@ import {
   toggleFavorite,
 } from "../src/launchpad/favorites";
 import { type MessageKey, messages } from "../src/launchpad/messages";
+import { newModuleBrief } from "../src/launchpad/new-module-view";
 import { shellDocument } from "../src/launchpad/shell-document";
 import type {
   Catalog,
@@ -416,7 +417,7 @@ test("the head links the Organization's name to its Dashboard; the personal spac
       () => "https://dashboard.lazurio.ai/orgs/example",
     ).link,
   ).toBeNull();
-  // The personal space is "Osobní", never a link; without a group the
+  // The personal space is "Buddy", never a link; without a group the
   // home is the Launchpad.
   const personal = appsScopes(
     {
@@ -431,14 +432,14 @@ test("the head links the Organization's name to its Dashboard; the personal spac
   if (personal === undefined) throw new Error("The fixture has one");
   expect(
     appsHeading(personal, cs, () => "https://dashboard.lazurio.ai/home"),
-  ).toEqual({ text: "Osobní", link: null });
+  ).toEqual({ text: "Buddy", link: null });
   expect(appsHeading(null, cs, dashboard)).toEqual({
-    text: "Apps",
+    text: "Aplikace",
     link: null,
   });
 });
 
-test("Přístup k modulu: the module in its Organization's Dashboard, for its Owners and Stewards only", () => {
+test("Přístup k modulu: the module in its Organization's Dashboard, for its Organization Owners and Module Maintainers only", () => {
   const bound = organization("example", [...example.modules], {
     forgeLogin: "Example-Org",
     repositories: example.repositories,
@@ -752,7 +753,7 @@ test("every vendored file has the hash its README records", async () => {
   const rows = [
     ...readme.matchAll(/\| `([^`]+)` \|(?: `[^`]+` \|)? `([0-9a-f]{64})` \|/g),
   ];
-  expect(rows.length).toBe(33);
+  expect(rows.length).toBe(37);
   for (const [, file, hash] of rows) {
     const bytes = await readFile(join(directory, file ?? ""));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(hash ?? "");
@@ -799,7 +800,7 @@ const switchOf = (
 const startsView = (starts: readonly PersonalStart[]) =>
   starts.map((start) => [start.key, start.name, start.text, start.target]);
 
-test("the personal space's starts: Chat and Automate lead where the switch's tabs do, or say its words where they do not run; Integrace and Soubory lead where the column does", () => {
+test("the personal space's starts: Chat and Automate lead where the switch's tabs do, or say its words where they do not run; Napojení and Soubory lead where the column does", () => {
   const chat = "https://t3code.example.lazurio.io/";
   const integrations = { kind: "route", href: "/integrations" } as const;
   const files = { kind: "route", href: "/files" } as const;
@@ -817,7 +818,7 @@ test("the personal space's starts: Chat and Automate lead where the switch's tab
     ],
     [
       "automate",
-      "Automate",
+      "Automatizace",
       "Nastavte, co se má dít samo",
       {
         kind: "app",
@@ -825,7 +826,7 @@ test("the personal space's starts: Chat and Automate lead where the switch's tab
         href: "https://mausbot.example.lazurio.io/",
       },
     ],
-    ["integrations", "Integrace", "Připojte poštu a kalendář", integrations],
+    ["integrations", "Napojení", "Připojte poštu a kalendář", integrations],
     ["files", "Soubory", "Nahrajte podklady pro agenty", files],
   ]);
   // Without MausBot, Automate is muted: no link, the switch's sentence.
@@ -843,8 +844,13 @@ test("the personal space's starts: Chat and Automate lead where the switch's tab
       "Zadejte agentovi první úkol",
       { kind: "app", app: "chat", href: chat },
     ],
-    ["automate", "Automate", "Automate v tomto Osobním Prostředí neběží", null],
-    ["integrations", "Integrace", "Připojte poštu a kalendář", integrations],
+    [
+      "automate",
+      "Automatizace",
+      "Automatizace v tomto Osobním Prostředí neběží",
+      null,
+    ],
+    ["integrations", "Napojení", "Připojte poštu a kalendář", integrations],
     ["files", "Soubory", "Nahrajte podklady pro agenty", files],
   ]);
   // A workstation runs neither Chat nor Automate (root decision 0185's
@@ -933,7 +939,7 @@ const homeView = (parts: readonly AppsHomePart[]) =>
   parts.map((part) =>
     part.kind === "empty"
       ? [part.kind, part.text]
-      : part.kind === "section"
+      : part.kind === "section" || part.kind === "shared"
         ? [part.kind, part.section.title, part.section.tiles.map((t) => t.name)]
         : [part.kind, part.title, part.starts.map((start) => start.key)],
   );
@@ -1066,7 +1072,7 @@ test("no starts but the holder's: not for a personal space held by no one here, 
 // 2026-10-13, plan DEV-6662 M1b): for its verified holder the Workspace is
 // always there and ends with the tile, which hands over the prompt
 // `new-personal-module` with the holder's login; the starts stay after it.
-const offerView = (parts: readonly AppsHomePart[]) =>
+const offerView = (parts: readonly AppsHomePart[], copy = cs) =>
   parts.map((part) =>
     part.kind === "section"
       ? [
@@ -1076,7 +1082,11 @@ const offerView = (parts: readonly AppsHomePart[]) =>
           part.section.tiles.map((t) => t.name),
           part.offer === null
             ? null
-            : [part.offer.id, part.offer.organization, part.offer.text],
+            : [
+                part.offer.id,
+                part.offer.organization,
+                newModuleBrief(part.offer, "", copy),
+              ],
         ]
       : part.kind === "empty"
         ? [part.kind, part.text]
@@ -1121,6 +1131,7 @@ test("the holder's personal Workspace is always there and ends with + Nový modu
         ...input,
         tabs: switchOf("en", "hosted-personal", personalWithEntry()),
       }),
+      en,
     ),
   ).toEqual([
     [
@@ -1196,7 +1207,8 @@ test("no personal tile but the holder's: not before the holder is known, not for
       }),
     ).toEqual([]);
   }
-  // An Organization: its own offer only for its Owner; a holder's login
+  // An Organization: its own offer only for its Organization Owner; a
+  // holder's login
   // changes nothing there.
   const group = appsScope(catalog, { view: "home" }, cs);
   if (group === null) throw new Error("The fixture has an Organization");
@@ -1220,33 +1232,68 @@ test("the offer: an Organization's Owner gets new-module, the personal space's h
     organizations: [value],
   });
   const organizationGroup = scopeOf(one(bound));
-  expect(
-    newModuleOffer(organizationGroup, cs, { owner: true, holder: null }),
-  ).toEqual({
-    id: "new-module",
-    organization: "Example-Org",
-    text: newModulePrompt("Example Company", "Example-Org", cs),
+  const admin = newModuleOffer(organizationGroup, {
+    owner: true,
+    holder: null,
   });
+  expect(admin).toEqual({
+    id: "new-module",
+    variant: "admin",
+    organization: "Example-Org",
+    name: "Example Company",
+  });
+  if (admin === null) throw new Error("An Owner gets the offer");
+  expect(newModuleBrief(admin, "", cs)).toBe(
+    newModulePrompt("Example Company", "Example-Org", cs),
+  );
+  // A member, a Steward too, gets the muted tile: the request to the Organization Admin.
+  const member = newModuleOffer(organizationGroup, {
+    owner: false,
+    member: true,
+    holder: null,
+  });
+  expect(member).toEqual({
+    id: "new-module-request",
+    variant: "member",
+    organization: "Example-Org",
+    name: "Example Company",
+  });
+  // The Owner's answer wins, and GitHub never says both.
+  expect(
+    newModuleOffer(organizationGroup, {
+      owner: true,
+      member: true,
+      holder: null,
+    })?.id,
+  ).toBe("new-module");
+  // Neither, a Team Environment among them: no tile.
   for (const input of [
     { owner: false, holder: null },
+    { owner: false, member: false, holder: null },
     { owner: false, holder: "example" },
   ])
-    expect(newModuleOffer(organizationGroup, cs, input)).toBeNull();
+    expect(newModuleOffer(organizationGroup, input)).toBeNull();
   // An Organization the manifest binds to no login: no link to make.
-  expect(
-    newModuleOffer(scopeOf(one(unbound)), cs, { owner: true, holder: null }),
-  ).toBeNull();
+  for (const input of [
+    { owner: true, holder: null },
+    { owner: false, member: true, holder: null },
+  ])
+    expect(newModuleOffer(scopeOf(one(unbound)), input)).toBeNull();
   const held = personalspace([]);
-  expect(
-    newModuleOffer(personalGroup(held), cs, {
-      owner: false,
-      holder: "example",
-    }),
-  ).toEqual({
-    id: "new-personal-module",
-    organization: "example",
-    text: newPersonalModulePrompt("example", cs),
+  const personal = newModuleOffer(personalGroup(held), {
+    owner: false,
+    holder: "example",
   });
+  expect(personal).toEqual({
+    id: "new-personal-module",
+    variant: "personal",
+    organization: "example",
+    name: null,
+  });
+  if (personal === null) throw new Error("The holder gets the offer");
+  expect(newModuleBrief(personal, "", cs)).toBe(
+    newPersonalModulePrompt("example", cs),
+  );
   // No holder, an Owner answer, a malformed login, a blocked space: none.
   for (const input of [
     { owner: false, holder: null },
@@ -1255,17 +1302,109 @@ test("the offer: an Organization's Owner gets new-module, the personal space's h
     { owner: false, holder: "-x" },
     { owner: false, holder: "" },
   ])
-    expect(newModuleOffer(personalGroup(held), cs, input)).toBeNull();
+    expect(newModuleOffer(personalGroup(held), input)).toBeNull();
   const blocked = personalspace([], {
     executable: false,
     reason: "personalspace-foreign",
   });
   expect(
-    newModuleOffer(personalGroup(blocked), cs, {
+    newModuleOffer(personalGroup(blocked), {
       owner: false,
       holder: "example",
     }),
   ).toBeNull();
+});
+
+test("a member's Workspace ends with the muted offer; without a module a member keeps the plain sentence over a Workspace of that one tile", () => {
+  const value = (modules: readonly string[]): Catalog => ({
+    kind: "catalog",
+    organizations: [
+      organization(
+        "example",
+        modules.map((id) => module(id)),
+        { forgeLogin: "Example-Org" },
+      ),
+    ],
+  });
+  const parts = (catalog: Catalog) => {
+    const scope = appsScope(catalog, { view: "home" }, cs);
+    if (scope === null) throw new Error("The fixture has an Organization");
+    return appsHomeParts(catalog, scope, cs, {
+      entry: null,
+      favorites: [],
+      setup: false,
+      tabs: [],
+      member: true,
+    });
+  };
+  const withModule = parts(value(["deals"]));
+  expect(
+    withModule.flatMap((part) =>
+      part.kind === "section" ? [part.offer?.variant ?? null] : [],
+    ),
+  ).toEqual(["member"]);
+  // The tile is the one way to ask for a first module.
+  const empty = parts(value([]));
+  expect(empty[0]).toEqual({ kind: "empty", text: cs.catalogNoModules });
+  expect(
+    empty.flatMap((part) =>
+      part.kind === "section"
+        ? [[part.section.kind, part.section.tiles.length, part.offer?.id]]
+        : [],
+    ),
+  ).toEqual([["workspace", 0, "new-module-request"]]);
+  // The line of the first run says what is next: no sentence, the tile stays.
+  const scope = appsScope(value([]), { view: "home" }, cs);
+  if (scope === null) throw new Error("The fixture has an Organization");
+  const setup = { entry: null, favorites: [], setup: true, tabs: [] };
+  expect(
+    appsHomeParts(value([]), scope, cs, { ...setup, member: true }).map(
+      (part) => part.kind,
+    ),
+  ).toEqual(["section"]);
+  // An Owner's empty Workspace: the tile, no sentence to ask anyone.
+  const owner = appsHomeParts(value([]), scope, cs, {
+    ...setup,
+    setup: false,
+    owner: true,
+  });
+  expect(owner.map((part) => part.kind)).toEqual(["section"]);
+  expect(owner[0]?.kind === "section" && owner[0].offer?.id).toBe("new-module");
+  // Neither, a Team or a public Environment among them: only the sentence.
+  expect(
+    appsHomeParts(value([]), scope, cs, { ...setup, setup: false }).map(
+      (part) => part.kind,
+    ),
+  ).toEqual(["empty"]);
+});
+
+test("a member with only production repositories gets the sentence and the Workspace of the muted tile too", () => {
+  const repository = {
+    slug: "firmware",
+    path: "productionspace/firmware",
+    checkedOut: true,
+    url: null,
+  };
+  const value: Catalog = {
+    kind: "catalog",
+    organizations: [
+      organization("example", [], {
+        forgeLogin: "Example-Org",
+        repositories: [repository],
+      }),
+    ],
+  };
+  const scope = appsScope(value, { view: "home" }, cs);
+  if (scope === null) throw new Error("The fixture has an Organization");
+  expect(
+    appsHomeParts(value, scope, cs, {
+      entry: null,
+      favorites: [],
+      setup: false,
+      tabs: [],
+      member: true,
+    }).map((part) => (part.kind === "section" ? part.section.kind : part.kind)),
+  ).toEqual(["empty", "workspace", "productionspace"]);
 });
 
 test("the personal module's prompt is the opening, a private repository on the holder's account and the skill, in both languages, with no procedure of its own", () => {

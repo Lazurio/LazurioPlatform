@@ -1,5 +1,5 @@
-import { readFile, readlink, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, readlink, realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { writeDurableFile } from "../update/durable-file";
 import { layout } from "../update/layout";
 import type { ProcessRunner } from "../update/self-check";
@@ -256,7 +256,13 @@ const browserMemoryBudget = Object.freeze([
  * - the first window at a thread window's size;
  * - permission prompts are denied, never shown where nobody sees them;
  * - the Lazurio extension (a window per tab, passkeys declined), with the
- *   feature that turns `--load-extension` off in branded builds disabled. */
+ *   feature that turns `--load-extension` off in branded builds disabled;
+ * - WebMCP: a page may register its tools (`document.modelContext` in Chrome
+ *   156) and an agent lists and calls them over DevTools (`agent-browser
+ *   webmcp list|invoke`). Chrome for Testing has both only behind these two
+ *   features, which agent-browser turns on only for a Chrome it starts
+ *   itself, never for this one on port 9222. A tool runs in its page with
+ *   that page's session, so it gives an agent speed, not rights. */
 export const browserFlags = Object.freeze([
   "--user-data-dir=%h/.local/share/lazurio-browser/profile",
   `--remote-debugging-port=${browserCdpPort}`,
@@ -273,6 +279,7 @@ export const browserFlags = Object.freeze([
   "--deny-permission-prompts",
   "--load-extension=%h/.local/share/lazurio-browser/extension",
   "--disable-features=DisableLoadExtensionCommandLineSwitch",
+  "--enable-features=WebMCPTesting,DevToolsWebMCPSupport",
 ]);
 
 /** The screen: Xvfb on `:1`, no TCP. `Type=simple` and a start that waits
@@ -293,6 +300,34 @@ export function renderDisplayUnit(): string {
     "",
     "[Install]",
     "WantedBy=default.target",
+    "",
+  ].join("\n");
+}
+
+/** The browser's language and time zone (F39's addendum of 2026-12-04): the
+ * unit reads them from this file of the browser's own folder, which
+ * convergence writes from the Folder's language (`browserLocaleText`). The
+ * unit's text never depends on the language, so a changed language restarts
+ * no browser; it applies at the browser's next start (a release, a restart
+ * of the Environment, a crash or the person closing it). */
+export const browserLocaleFile = ".local/share/lazurio-browser/locale.env";
+
+/** A Folder's language, as the browser takes it. */
+export type BrowserLocale = "cs" | "en";
+
+/** The environment file of a Folder language: the language Chrome speaks
+ * and sends (`--lang`, `--accept-lang`, read by the unit's command), its
+ * texts' language (`LANGUAGE`) and the time zone, by one rule while the
+ * Folder records no zone: Czech is `Europe/Prague`, English `UTC`. Unknown
+ * or none is English. Only the browser's process gets these; the machine,
+ * its logs and the agents stay in UTC. */
+export function browserLocaleText(locale: BrowserLocale | null): string {
+  const czech = locale === "cs";
+  return [
+    `LAZURIO_BROWSER_LANG=${czech ? "cs-CZ" : "en-US"}`,
+    `LAZURIO_BROWSER_ACCEPT_LANG=${czech ? "cs-CZ,cs,en-US,en" : "en-US,en"}`,
+    `LANGUAGE=${czech ? "cs" : "en"}`,
+    `TZ=${czech ? "Europe/Prague" : "UTC"}`,
     "",
   ].join("\n");
 }
@@ -319,7 +354,9 @@ export function renderBrowserUnit(local?: BrowserLocalEntry): string {
   const command = [
     `b=$$(ls -d ${chromeCandidates.join(" ")} 2>/dev/null | sort -V | tail -n 1)`,
     '[ -x "$$b" ] || exit 78',
-    `exec "$$b" ${browserLaunchFlags(local).map(shellWord).join(" ")} about:blank`,
+    // The language from the environment file (`browserLocaleFile`), English
+    // without one; `$$` keeps the expansion for the shell.
+    `exec "$$b" ${browserLaunchFlags(local).map(shellWord).join(" ")} --lang="$\${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$\${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}" about:blank`,
   ].join("; ");
   return [
     unitMarker,
@@ -332,6 +369,7 @@ export function renderBrowserUnit(local?: BrowserLocalEntry): string {
     "Type=simple",
     `Environment=DISPLAY=${browserDisplay}`,
     `Environment=LAZURIO_BROWSER_EXTENSION=${browserExtensionDigest}`,
+    `EnvironmentFile=-%h/${browserLocaleFile}`,
     `ExecStartPre=-/bin/rm -rf ${browserSessionsDirectory}`,
     `ExecStart=/bin/sh -c '${command}'`,
     "Restart=always",
@@ -439,6 +477,9 @@ export async function installEnvironmentBrowser(
     selector: string;
     run: ProcessRunner;
     env: Readonly<Record<string, string | undefined>>;
+    /** The Folder's language (F39's addendum of 2026-12-04); null when it
+     * cannot be read, and then the browser speaks English. */
+    locale?: BrowserLocale | null;
   }>,
 ): Promise<EnvironmentBrowser> {
   if (!input.hosted) return Object.freeze({ state: "skipped-not-hosted" });
@@ -452,6 +493,9 @@ export async function installEnvironmentBrowser(
     const home = input.env.HOME;
     if (home === undefined || !home.startsWith("/")) return failed("unit");
     await writeBrowserExtension(home);
+    // The language goes into its own file, never into a unit's text: a
+    // changed language rewrites only this file and restarts nothing.
+    await writeBrowserLocale(home, input.locale ?? null);
     for (const unit of browserUnits) {
       const existing = await readFile(
         join(input.directory, unit),
@@ -488,6 +532,19 @@ export async function installEnvironmentBrowser(
   return Object.freeze({ state: "enabled" });
 }
 
+/** Writes the browser's environment file when its text differs. */
+async function writeBrowserLocale(
+  home: string,
+  locale: BrowserLocale | null,
+): Promise<void> {
+  const path = join(home, browserLocaleFile);
+  const text = browserLocaleText(locale);
+  const existing = await readFile(path, "utf8").catch(() => undefined);
+  if (existing === text) return;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await writeDurableFile(dirname(path), basename(path), Buffer.from(text));
+}
+
 /** Like the entry units (F29): on a supervised base, for the declared
  * operator of a handover; undefined where there is nothing to converge (not
  * Linux, no user manager, no supervised Launchpad unit of this base). The
@@ -500,6 +557,9 @@ export async function convergeEnvironmentBrowser(
     run: ProcessRunner;
     hosted: () => Promise<boolean>;
     entry: () => Promise<BrowserEntry | undefined>;
+    /** The hosted operator Folder's language (F39's addendum of
+     * 2026-12-04). */
+    locale?: () => Promise<BrowserLocale | null>;
   }>,
 ): Promise<EnvironmentBrowser | undefined> {
   const directory = userUnitDirectory(input.env);
@@ -514,6 +574,9 @@ export async function convergeEnvironmentBrowser(
     selector: layout(input.base).selector,
     run: input.run,
     env: input.env,
+    locale: hosted
+      ? ((await input.locale?.().catch(() => null)) ?? null)
+      : null,
   });
 }
 
@@ -646,7 +709,261 @@ export const environmentBrowserReasons = [
   "browser-not-answering",
   "browser-view-not-answering",
   "browser-holder-unreadable",
+  "browser-policy-missing",
+  "browser-policy-unreadable",
+  "browser-policy-incomplete",
 ] as const;
+
+/** Where Chrome for Testing, the Environment browser, reads its managed
+ * policy on Linux (Machines `default-browser.ts` BROWSER_POLICY_PATH): the
+ * policy that keeps the pages of a person's Lazurio account out of it (#504),
+ * which Machines writes while the running browser maps the local entry. */
+export const browserPolicyPath =
+  "/etc/opt/chrome_for_testing/policies/managed/lazurio-environment-browser.json";
+
+/** The pages a policy for a browser that maps `base` to the local entry must
+ * block (Machines `environmentBrowserPolicy`): the Lazurio account pages
+ * (`lazurio.io`, another Environment, the sign-in service, the Dashboard),
+ * this Environment's Launchpad, T3 Code, Lazurio MausBot and view, and the
+ * sign-in of its bare host. Buddy's T3 is blocked only where it is routed,
+ * so it is not asked for. */
+export function requiredBrowserPolicyBlocks(base: string): string[] {
+  return [
+    "https://lazurio.io/",
+    "https://launchpad.another-environment.lazurio.io/",
+    "https://auth.lazurio.ai/",
+    "https://dashboard.lazurio.ai/",
+    `https://launchpad.${base}/`,
+    `https://t3code.${base}/`,
+    `https://mausbot.${base}/`,
+    `https://browser.${base}/`,
+    `https://${base}/oauth2/sign_in`,
+  ];
+}
+
+/** A filter of URLBlocklist or URLAllowlist as Chrome reads it,
+ * `[scheme://][.]host[:port][/path]` or `*`; null for one with a query or
+ * anything else this reader does not take. */
+type UrlFilter = Readonly<{
+  scheme: string | null;
+  host: string;
+  subdomains: boolean;
+  port: string | null;
+  path: string;
+}>;
+function urlFilter(text: string): UrlFilter | null {
+  if (text === "*")
+    return { scheme: null, host: "", subdomains: true, port: null, path: "" };
+  const written =
+    /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\.?)([^/:?@#\s]+)(?::(\d{1,5}))?(\/[^?@#\s]*)?$/i.exec(
+      text,
+    );
+  if (written === null) return null;
+  return {
+    scheme: written[1]?.toLowerCase() ?? null,
+    host: (written[3] ?? "").toLowerCase().replace(/\.+$/, ""),
+    subdomains: written[2] !== ".",
+    port: written[4] ?? null,
+    path: written[5] ?? "",
+  };
+}
+function filterMatches(filter: UrlFilter, url: URL): boolean {
+  const scheme = url.protocol.slice(0, -1);
+  const port = url.port || (scheme === "https" ? "443" : "80");
+  const host = url.hostname.replace(/\.+$/, "");
+  return (
+    (filter.scheme === null || filter.scheme === scheme) &&
+    (filter.port === null || filter.port === port) &&
+    (filter.host === "" ||
+      host === filter.host ||
+      (filter.subdomains && host.endsWith(`.${filter.host}`))) &&
+    url.pathname.startsWith(filter.path)
+  );
+}
+/** Whether `a` takes precedence over `b`, as Chrome decides between the
+ * filters that match one URL (components/url_matcher `url_util.cc`,
+ * `FilterTakesPrecedence`): an exact host before one with its subdomains,
+ * then the longer host, then the longer path; on a tie the allowlist. */
+function takesPrecedence(
+  a: UrlFilter & { allow: boolean },
+  b: UrlFilter & { allow: boolean },
+): boolean {
+  if (a.subdomains !== b.subdomains) return !a.subdomains;
+  if (a.host.length !== b.host.length) return a.host.length > b.host.length;
+  if (a.path.length !== b.path.length) return a.path.length > b.path.length;
+  return a.allow && !b.allow;
+}
+
+/** Whether a policy must block `url` for a browser that maps `base`
+ * (Machines `environmentBrowserPolicy`): any page of the sign-in service and
+ * the Dashboard; under `lazurio.io` any page but the Environment's own names,
+ * and of those its Launchpad, T3 Code, Lazurio MausBot and view, and its bare
+ * host's `/oauth2`. Buddy's T3 is blocked only where it is routed. */
+function mustBlock(url: URL, base: string): boolean {
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  const under = (domain: string) =>
+    host === domain || host.endsWith(`.${domain}`);
+  if (under("auth.lazurio.ai") || under("dashboard.lazurio.ai")) return true;
+  if (!under("lazurio.io")) return false;
+  if (host === base) return url.pathname.startsWith("/oauth2");
+  if (!host.endsWith(`.${base}`)) return true;
+  const label =
+    host
+      .slice(0, -(base.length + 1))
+      .split(".")
+      .pop() ?? "";
+  return ["launchpad", "t3code", "mausbot", "browser"].includes(label);
+}
+
+/** An allow rule for a colleague's application origin that Auth handed to
+ * the Environment's agents (Machines `browser-policy.py`): an exact host of
+ * `<module>.<Environment>.<zone>.lazurio.io` or longer, never under this
+ * Environment's own names and with no session label anywhere in it, and that
+ * host's whole `/oauth2` blocked beside it on every scheme and port. It is
+ * granted on purpose and ends with the agent's session, so it is no gap.
+ * Anything short of that is checked as any allow rule (Pablo's review of
+ * #1262). */
+function grantedAgentOrigin(
+  filter: UrlFilter,
+  blocked: readonly UrlFilter[],
+  base: string,
+): boolean {
+  const labels = filter.host.split(".");
+  return (
+    !filter.subdomains &&
+    filter.scheme === null &&
+    filter.port === null &&
+    filter.path === "" &&
+    filter.host.endsWith(".lazurio.io") &&
+    labels.length >= 5 &&
+    filter.host !== base &&
+    !filter.host.endsWith(`.${base}`) &&
+    !labels.some((label) =>
+      ["launchpad", "t3code", "mausbot", "browser", "buddy"].includes(label),
+    ) &&
+    blocked.some(
+      (block) =>
+        !block.subdomains &&
+        block.host === filter.host &&
+        block.path === "/oauth2" &&
+        block.scheme === null &&
+        block.port === null,
+    )
+  );
+}
+
+/** How a policy's text holds up for a browser that maps `base` (F39's
+ * addendum of 2026-11-25, Machines#1589): `missing` without a file,
+ * `unreadable` for a text that is no policy (no JSON, no object, no
+ * URLBlocklist of texts, an URLAllowlist that is no list of texts), else the
+ * pages it must block (`mustBlock`) that it lets through, none when it blocks
+ * them all. Chrome decides each page by its most specific filter
+ * (`takesPrecedence`), so a block is checked where it could lose: at every
+ * required page (`requiredBrowserPolicyBlocks`) and at the most general page
+ * of every allow rule, which catches an allow rule for a path or a subdomain
+ * inside a blocked range (Pablo's review of #1262). An allow rule this reader
+ * does not take counts as letting every page through, so doctor never calls a
+ * policy complete it cannot read. */
+export function browserPolicyGaps(
+  text: string | null,
+  base: string,
+): "missing" | "unreadable" | readonly string[] {
+  if (text === null) return "missing";
+  let policy: unknown;
+  try {
+    policy = JSON.parse(text);
+  } catch {
+    return "unreadable";
+  }
+  if (typeof policy !== "object" || policy === null || Array.isArray(policy))
+    return "unreadable";
+  const { URLBlocklist: blockedTexts, URLAllowlist: allowedTexts = [] } =
+    policy as { URLBlocklist?: unknown; URLAllowlist?: unknown };
+  const texts = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((entry) => typeof entry === "string");
+  if (!texts(blockedTexts) || !texts(allowedTexts)) return "unreadable";
+  // An allow rule this reader does not take may let any page through.
+  if (allowedTexts.some((entry) => urlFilter(entry) === null))
+    return requiredBrowserPolicyBlocks(base);
+  const read = (entries: string[], allow: boolean) =>
+    entries.flatMap((entry) => {
+      const filter = urlFilter(entry);
+      return filter === null ? [] : [{ ...filter, allow }];
+    });
+  const blocks = read(blockedTexts, false);
+  const allows = read(allowedTexts, true).filter(
+    (filter) => !grantedAgentOrigin(filter, blocks, base),
+  );
+  const filters = [...blocks, ...allows];
+  const blocked = (url: URL) => {
+    let winner: (UrlFilter & { allow: boolean }) | null = null;
+    for (const filter of filters)
+      if (
+        filterMatches(filter, url) &&
+        (winner === null || takesPrecedence(filter, winner))
+      )
+        winner = filter;
+    return winner !== null && !winner.allow;
+  };
+  const gaps = requiredBrowserPolicyBlocks(base).filter(
+    (page) => !blocked(new URL(page)),
+  );
+  for (const allow of allows) {
+    if (allow.host === "") continue;
+    const scheme = allow.scheme ?? "https";
+    if (scheme !== "http" && scheme !== "https") continue;
+    let url: URL;
+    try {
+      url = new URL(
+        `${scheme}://${allow.host}${allow.port === null ? "" : `:${allow.port}`}${allow.path === "" ? "/" : allow.path}`,
+      );
+    } catch {
+      continue;
+    }
+    if (mustBlock(url, base) && !blocked(url) && !gaps.includes(url.href))
+      gaps.push(url.href);
+  }
+  return gaps;
+}
+
+/** The resolver rule's argument anywhere in a command line, after its start,
+ * a space or a NUL. Chrome rewrites its main process's command line in
+ * `/proc` into one text, its arguments joined by spaces (measured with Chrome
+ * for Testing 156, 2026-11-25), so the argument is no element
+ * of a NUL-separated list there, and the rule holds spaces of its own. */
+const resolverRuleArgument =
+  /(?:^|[\s\0])--host-resolver-rules=MAP \*\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?) 127\.0\.0\.1:\d{1,5},/;
+
+/** The base the running Environment browser maps to the local entry, read
+ * from its main process's command line (`browserResolverRule`), in Chrome's
+ * own spelling or as NUL-separated arguments; null where it maps none, and
+ * where its process or command line cannot be read. */
+async function mappedBase(
+  run: ProcessRunner,
+  env: Readonly<Record<string, string | undefined>>,
+  read: (path: string) => Promise<string>,
+): Promise<string | null> {
+  const shown = await run(
+    [
+      "systemctl",
+      "--user",
+      "show",
+      "--property=MainPID",
+      "--value",
+      browserUnit,
+    ],
+    serviceCommandTimeoutMs,
+    serviceEnvironment(env),
+  ).catch(() => null);
+  if (shown === null || shown === "timeout" || shown.exitCode !== 0)
+    return null;
+  const pid = Number.parseInt(shown.stdout.trim(), 10);
+  if (!Number.isInteger(pid) || pid < 2 || String(pid) !== shown.stdout.trim())
+    return null;
+  const command = await read(`/proc/${pid}/cmdline`).catch(() => null);
+  if (command === null) return null;
+  return resolverRuleArgument.exec(command)?.[1] ?? null;
+}
 
 const probeTimeoutMs = 3_000;
 
@@ -665,6 +982,9 @@ export async function observeEnvironmentBrowser(
     entry: BrowserEntry | undefined;
     run: ProcessRunner;
     fetch: (url: string, init: RequestInit) => Promise<Response>;
+    /** Reads a file as text: the browser's arguments in `/proc` and its
+     * managed policy (`browserPolicyPath`); tests give their own. */
+    read?: (path: string) => Promise<string>;
   }>,
 ): Promise<EnvironmentBrowserObservation> {
   const skipped = (reason: string) =>
@@ -738,6 +1058,28 @@ export async function observeEnvironmentBrowser(
     `http://127.0.0.1:${input.entry.listenPort}/.lazurio/health`,
   );
   if (view === null) return warn("browser-view-not-answering");
+  // F39's addendum of 2026-11-25 (Machines#1589): a browser that maps the
+  // local entry relies on the policy to keep the sign-in, the Dashboard and
+  // every other Environment out of it, and to hand a blocked page off. One
+  // that runs without the policy, or with one that misses a filter, says so.
+  const read = input.read ?? ((path: string) => readFile(path, "utf8"));
+  const base = await mappedBase(input.run, input.env, read);
+  if (base !== null) {
+    const policy = await read(browserPolicyPath).catch((error: unknown) =>
+      (error as { code?: unknown }).code === "ENOENT" ? null : undefined,
+    );
+    const gaps =
+      policy === undefined ? "unreadable" : browserPolicyGaps(policy, base);
+    if (gaps === "missing")
+      return warn("browser-policy-missing", { path: browserPolicyPath });
+    if (gaps === "unreadable")
+      return warn("browser-policy-unreadable", { path: browserPolicyPath });
+    if (gaps.length > 0)
+      return warn("browser-policy-incomplete", {
+        path: browserPolicyPath,
+        missing: gaps.join(", "),
+      });
+  }
   // Root decision 0191 point 32: the tabs such a file held at the hub's last
   // reading of it do not end until it can be read again, and a file the hub
   // has not read since the view started holds none. Doctor cannot tell which.

@@ -15,6 +15,7 @@ import {
   integrationIdPattern,
   type PathChoice,
 } from "../integrations/path";
+import { lastingRefusal } from "../integrations/provider-refusal";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import type { IntegrationsTab } from "./routes";
@@ -145,9 +146,13 @@ function isServer(value: unknown): value is CustomServer {
     typeof server.name === "string" &&
     (server.kind === "remote" || server.kind === "command") &&
     (server.target === null || typeof server.target === "string") &&
-    (server.state === "ready" || states.has(server.state as string)) &&
+    (server.state === "ready" ||
+      server.state === "unconnected" ||
+      states.has(server.state as string)) &&
     (server.tools === null ||
-      (typeof server.tools === "number" && Number.isSafeInteger(server.tools)))
+      (typeof server.tools === "number" &&
+        Number.isSafeInteger(server.tools))) &&
+    (server.lasting === null || typeof server.lasting === "boolean")
   );
 }
 
@@ -266,7 +271,8 @@ export function attentionCount(overview: IntegrationsOverview | null): number {
  * always the apps a connected tool connects and the apps connected here. */
 export function offered(app: IntegrationApp): boolean {
   if (app.connected === true || app.accounts.length > 0) return true;
-  // An Organization's company app is offered for its Admin to set up.
+  // An Organization's company app is offered for an Organization Admin to
+  // set up.
   return app.path.path !== null || app.path.missing === "company-app";
 }
 
@@ -348,7 +354,8 @@ export type CardAction =
   | Readonly<{ kind: "set-up"; label: string }>
   | Readonly<{ kind: "allow"; label: string }>
   | Readonly<{ kind: "ask-admin"; label: string }>
-  /** The Admin's step where the Organization's Dashboard link is not
+  /** The Organization Admin's step where the Organization's Dashboard link
+   * is not
    * known here: one sentence saying where to find it, never a dead button. */
   | Readonly<{ kind: "where"; text: string }>
   | Readonly<{ kind: "none" }>;
@@ -373,7 +380,8 @@ type CardOptions = Readonly<{
   scope: IntegrationsOverview["scope"];
   admin: boolean;
   /** Whether the Organization's Dashboard link is known here, which the
-   * Admin's "Nastavit v Dashboardu" and "Povolit Composio" open. */
+   * Organization Admin's "Nastavit v Dashboardu" and "Povolit Composio"
+   * open. */
   dashboard: boolean;
   copy: Copy;
   /** Composio is signed in here but off for agents (the reading's
@@ -412,6 +420,10 @@ function knownCardView(
     own.length > 0 &&
     own.every((account) => account.state === "pending");
   const label = pathLabel(choice, copy);
+  // An app only an agent's harness connects (decision 0162's amendment of
+  // 2026-12-05): its card says so in place of its sentence, where it would
+  // otherwise show that sentence or say that nothing connects it.
+  const harness = app.harness !== undefined;
   // Composio signed in, but its "Používají agenti" off: the card says so in
   // the switch's words and opens Settings → Tools at Composio's switch,
   // instead of asking for a sign-in that is there (decision F42, note of
@@ -422,7 +434,11 @@ function knownCardView(
     options.composioOff === true
   )
     return {
-      line: copy.integrationsComposioOff,
+      // An app only a harness connects says that first: Composio would
+      // only read it (F42's addendum of 2026-12-05).
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsComposioOff,
       connected: false,
       pathLabel: null,
       action: {
@@ -442,7 +458,11 @@ function knownCardView(
     };
   if (choice.path === "direct" || choice.path === "composio")
     return {
-      line: waiting ? copy.integrationsFinishInBrowser : about,
+      line: waiting
+        ? copy.integrationsFinishInBrowser
+        : harness
+          ? copy.integrationsHarnessWrite
+          : about,
       connected: app.connected === true,
       pathLabel: app.connected === true ? label : null,
       action: {
@@ -459,7 +479,9 @@ function knownCardView(
     };
   if (choice.missing === "path")
     return {
-      line: copy.integrationsMissingPath,
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsMissingPath,
       connected: false,
       pathLabel: null,
       action: { kind: "none" },
@@ -480,8 +502,12 @@ function knownCardView(
       },
       composio: false,
     };
-  const line =
-    choice.missing === "company-app"
+  // An app only an agent's harness connects says so here too: Composio,
+  // which the action asks for, would only read it (F42's addendum of
+  // 2026-12-05).
+  const line = harness
+    ? copy.integrationsHarnessOnly
+    : choice.missing === "company-app"
       ? fill(copy.integrationsMissingCompanyApp, {
           provider: providerNames[choice.provider] ?? app.name,
         })
@@ -1063,6 +1089,38 @@ export function liveText(current: string, said: string): string | null {
   return current === said ? null : said;
 }
 
+/** What a provider answered when it refused to register Lazurio's client,
+ * from a route's `provider`: "HTTP 403", "registration_not_supported", or
+ * both; null where the answer says neither (#1092). */
+export function providerAnswer(provider: unknown): string | null {
+  if (typeof provider !== "object" || provider === null) return null;
+  const { status, error } = provider as Record<string, unknown>;
+  const parts = [
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? `HTTP ${status}`
+      : null,
+    typeof error === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(error)
+      ? error
+      : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** A refusal's line with the provider's answer after it, where known. */
+export function withProviderAnswer(
+  text: string,
+  provider: unknown,
+  copy: Copy,
+): string {
+  const answer = providerAnswer(provider);
+  return answer === null
+    ? text
+    : `${text} ${fill(copy.integrationsProviderAnswer, { answer })}`;
+}
+
 /** Why a connect did not start, from the route's `reason`: the line it
  * says, in its tone. `composio-signed-out` also opens Composio's sign-in
  * (the panel's part). `team` as `composioOrganizationLine`'s. */
@@ -1071,8 +1129,37 @@ export function refusalNote(
   overview: IntegrationsOverview | null,
   copy: Copy,
   team = false,
+  /** The app the connect was for, and the route's `provider` (#1092). */
+  refused: Readonly<{ app?: string; provider?: unknown }> = {},
 ): Note {
   const danger = (text: string): Note => ({ text, tone: "danger" });
+  if (reason === "registration-refused") {
+    const app =
+      refused.app === undefined
+        ? undefined
+        : (overview?.apps.find((item) => item.id === refused.app)?.name ??
+          overview?.custom.find((server) => server.id === refused.app)?.name ??
+          refused.app);
+    // Only an established refusal says that retrying will not help; any
+    // other answer may clear, so the person is told to try again.
+    const lasting = lastingRefusal(refused.provider);
+    return danger(
+      withProviderAnswer(
+        app === undefined
+          ? lasting
+            ? copy.integrationsRegistrationRefusedApp
+            : copy.integrationsRegistrationFailedApp
+          : fill(
+              lasting
+                ? copy.integrationsRegistrationRefused
+                : copy.integrationsRegistrationFailed,
+              { app },
+            ),
+        refused.provider,
+        copy,
+      ),
+    );
+  }
   if (reason === "name-required")
     return { text: copy.integrationsAccountNameHint, tone: "info" };
   if (reason === "composio-signed-out")
@@ -1099,9 +1186,14 @@ export function refusalNote(
 
 /** "Připojeno · 5 nástrojů", "Nepodařilo se spustit", "Spouštím…". */
 export function serverLine(server: CustomServer, copy: Copy): string {
+  // An Application's sign-in that expired says so; another server's
+  // expired account (a key refused, too) stays "could not start".
+  if (server.state === "expired" && server.lasting !== null)
+    return copy.integrationsMcpExpired;
   if (server.state === "failed" || server.state === "expired")
     return copy.integrationsMcpFailed;
   if (server.state === "pending") return copy.integrationsMcpPending;
+  if (server.state === "unconnected") return copy.integrationsMcpNotConnected;
   if (server.tools === null) return copy.integrationsMcpReady;
   return fill(copy.integrationsMcpTools, {
     tools: fill(
@@ -1115,6 +1207,17 @@ export function serverLine(server: CustomServer, copy: Copy): string {
       { count: String(server.tools) },
     ),
   });
+}
+
+/** Whether a custom server offers "Připojit znovu": an Organization's
+ * Application's connection (its sign-in is known, `lasting` not null) whose
+ * sign-in expired, or that does not last (Lazurio/LazurioPlatform#1076). */
+export function serverReconnects(server: CustomServer): boolean {
+  return (
+    server.lasting !== null &&
+    (server.state === "expired" ||
+      (server.state === "connected" && server.lasting === false))
+  );
 }
 
 /** The monogram of an app without a bundled icon: its first letter. */

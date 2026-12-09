@@ -1,14 +1,22 @@
 import { spawn } from "node:child_process";
+import { constants } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 import { userInfo } from "node:os";
+import { join } from "node:path";
+import { chatT3Home } from "../t3-links/settings";
 import {
   type AiProviderReading,
   type AiReading,
+  type AntigravityCacheEntry,
   aiState,
+  antigravityReading,
   claudeReading,
   codexReading,
+  enabledAntigravityInstances,
 } from "./ai";
 import type { ToolsEnvironment } from "./overview";
 import { resolveOnPath } from "./status";
+import { readSettings } from "./t3-settings";
 
 // Asks Codex and Claude Code whether an agent can work in this Environment
 // (root decision 0201 point 6; the rules are ai.ts). Codex is asked through
@@ -137,16 +145,21 @@ function toolEnv(environment: ToolsEnvironment): Record<string, string> {
 }
 
 /** One question to a short-lived app-server of this Environment's Codex,
- * as the operator: `{ result }` of its answer (absent when it answered with
- * an error), `not-installed` without `codex` on PATH, or `no-answer` when it
- * could not be asked, ended first or did not answer in time. */
+ * as the operator: `{ result }` of its answer, or `{ error }` when it
+ * answered with one, `not-installed` without `codex` on PATH, or
+ * `no-answer` when it could not be asked, ended first or did not answer in
+ * time. */
 export async function askCodex(
   environment: ToolsEnvironment,
   talk: Converse,
   timeoutMs: number,
   method: string,
   params: unknown,
-): Promise<Readonly<{ result?: unknown }> | "not-installed" | "no-answer"> {
+): Promise<
+  | Readonly<{ result?: unknown; error?: unknown }>
+  | "not-installed"
+  | "no-answer"
+> {
   const codex = await resolveOnPath(
     "codex",
     environment.path,
@@ -163,9 +176,11 @@ export async function askCodex(
   ).catch(() => "failed" as const);
   if (typeof lines === "string") return "no-answer";
   const answer = answerOf(lines.at(-1) ?? "") as
-    | { result?: unknown }
+    | { result?: unknown; error?: unknown }
     | undefined;
-  return { result: answer?.result };
+  return answer?.result === undefined && answer?.error !== undefined
+    ? { error: answer.error }
+    : { result: answer?.result };
 }
 
 export async function readCodex(
@@ -179,7 +194,7 @@ export async function readCodex(
   if (answer === "not-installed")
     return { provider: "codex", state: "not-installed" };
   if (answer === "no-answer") return { provider: "codex", state: "unknown" };
-  return codexReading(answer.result);
+  return codexReading(answer.result, answer.error);
 }
 
 export async function readClaude(
@@ -202,16 +217,84 @@ export async function readClaude(
     : claudeReading(result.stdout);
 }
 
-/** This Environment's AI, both CLIs asked side by side. */
+const maxCacheFileBytes = 512 * 1024;
+
+async function readCacheJson(path: string): Promise<unknown> {
+  try {
+    const stat = await lstat(path);
+    if (
+      !stat.isFile() ||
+      stat.isSymbolicLink() ||
+      stat.size > maxCacheFileBytes
+    )
+      return undefined;
+    const handle = await open(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const opened = await handle.stat();
+      if (
+        !opened.isFile() ||
+        opened.size > maxCacheFileBytes ||
+        opened.ino !== stat.ino ||
+        opened.dev !== stat.dev
+      )
+        return undefined;
+      return JSON.parse(await handle.readFile("utf8")) as unknown;
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads Lazurio Chat's Antigravity provider status for enabled instances
+ * (`~/.t3/userdata/settings.json` + `~/.t3/caches/<instanceId>.json`). Returns
+ * null when Antigravity is not enabled or the home is unavailable. */
+export async function readAntigravity(
+  environment: ToolsEnvironment,
+): Promise<AiProviderReading | null> {
+  if (!environment.home) return null;
+  const t3Home = join(environment.home, chatT3Home);
+  const settings = await readSettings(
+    [t3Home, join(t3Home, "userdata")],
+    join(t3Home, "userdata", "settings.json"),
+  );
+  if (settings === "unsafe") return null;
+  const instanceIds = enabledAntigravityInstances(settings.document);
+  if (instanceIds.length === 0) return null;
+  const cachesDir = join(t3Home, "caches");
+  const cachesSafe = await lstat(cachesDir).then(
+    (stat) => stat.isDirectory() && !stat.isSymbolicLink(),
+    () => false,
+  );
+  const entries: AntigravityCacheEntry[] = await Promise.all(
+    instanceIds.map(async (instanceId) => ({
+      instanceId,
+      cache: cachesSafe
+        ? await readCacheJson(join(cachesDir, `${instanceId}.json`))
+        : undefined,
+    })),
+  );
+  return antigravityReading(entries);
+}
+
+/** This Environment's AI, CLIs and enabled Chat providers asked side by side. */
 export async function readAi(
   environment: ToolsEnvironment,
   options: Readonly<{ converse?: Converse; timeoutMs?: number }> = {},
 ): Promise<AiReading> {
   const timeout = options.timeoutMs ?? 10_000;
-  const providers = await Promise.all([
+  const [codex, claude, antigravity] = await Promise.all([
     readCodex(environment, options.converse ?? converse, timeout),
     readClaude(environment, timeout),
+    readAntigravity(environment),
   ]);
+  const providers: readonly AiProviderReading[] = Object.freeze(
+    antigravity === null ? [codex, claude] : [codex, claude, antigravity],
+  );
   return Object.freeze({ state: aiState(providers), providers });
 }
 

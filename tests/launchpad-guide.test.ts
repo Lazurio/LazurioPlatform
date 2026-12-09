@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  appsHelp,
   drawnMarks,
+  helpVideoBoxes,
   type PageGuideFacts,
   pageGuide,
   pageHelpOf,
@@ -132,7 +134,7 @@ const locales = ["cs", "en"] as const;
 const pages: readonly (readonly [string, PageRoute])[] = [
   ["Apps", { view: "home" }],
   ["Apps of an Organization", { view: "organization", organization: "x" }],
-  ["Soubory", { view: "files", path: [] }],
+  ["Soubory", { view: "files", place: "documents", path: [] }],
   ["Integrace", { view: "integrations", tab: "all" }],
   ["Integrace, Připojené", { view: "integrations", tab: "connected" }],
   ["Integrace, an app's card", { view: "integrations", tab: "all", app: "a" }],
@@ -363,9 +365,10 @@ test("what each page's '?' plays is known in every kind, language and fact, and 
       // A "?" plays one thing: an explanation or a video, or waits.
       expect(guide.help !== null && guide.video !== null).toBe(false);
       if (guide.video !== null) {
+        expect(["vault", "home", "organization"]).toContain(route.view);
         expect({ name, video: guide.video }).toEqual({
-          name: "Trezor",
-          video: "vault-overview",
+          name,
+          video: route.view === "vault" ? "vault-overview" : "modules-overview",
         });
         continue;
       }
@@ -408,14 +411,34 @@ test("what each page's '?' plays is known in every kind, language and fact, and 
   });
   const help = (route: PageRoute, fields: Partial<PageGuideFacts> = {}) =>
     pageGuide(route, facts(fields), messages("cs")).help;
-  // Apps: the Environment, the agents' computer, as the prototype has it.
-  expect(help({ view: "home" })).toBe("environment");
-  expect(help({ view: "organization", organization: "a" })).toBe("environment");
-  // Soubory: the principle, in a Team Environment the Launchpad's own.
-  expect(help({ view: "files", path: [] })).toBe("files");
-  expect(help({ view: "files", path: [] }, { kind: "team" })).toBe(
-    "files-team",
+  // Apps: what a module is (F56's addendum (8) of 2026-11-05): the video in
+  // place, as Trezor has it, its "?" controlling the box; a Personal
+  // Environment hears the principle's adaptation, which is true of it.
+  const video = { help: null, video: "modules-overview", guides: [] };
+  for (const kind of [
+    "work",
+    "team",
+    "automated",
+    "workstation",
+    null,
+  ] as const)
+    expect(appsHelp(kind)).toEqual(video as never);
+  expect(pageGuide({ view: "home" }, facts(), messages("cs"))).toEqual(
+    video as never,
   );
+  expect(help({ view: "home" }, { kind: "personal" })).toBe("modules");
+  expect(
+    help({ view: "organization", organization: "a" }, { kind: "personal" }),
+  ).toBe("modules");
+  expect(
+    pageHelpStates({ view: "home" }, appsHelp("work"), false)["catalog-help"],
+  ).toEqual({ hidden: false, plays: null, controls: "apps-video" });
+  expect(helpVideoBoxes["vault-overview"]).toBe("vault-video");
+  // Soubory: the principle, in a Team Environment the Launchpad's own.
+  expect(help({ view: "files", place: "documents", path: [] })).toBe("files");
+  expect(
+    help({ view: "files", place: "documents", path: [] }, { kind: "team" }),
+  ).toBe("files-team");
   // Integrace: the principle; where Composio is allowed its model; on
   // Vlastní and its form the custom servers.
   const all = { view: "integrations", tab: "all" } as const;
@@ -1359,9 +1382,9 @@ test("Escape on Settings while the guide explains closes the explanation, not Se
 
 // What a removed sentence said that no step of its section's "?" says stays
 // beside its choice (Pablo's review of #503): what the preset is, what the
-// optional rows Composio and Trezor v Bitwardenu give, and what the evidence
+// optional rows Composio and Správce hesel v Bitwardenu give, and what the evidence
 // of a recovery carries before a person files it to the public repository.
-test("what no step says stays beside its choice: the preset, Composio, Trezor v Bitwardenu, the evidence", () => {
+test("what no step says stays beside its choice: the preset, Composio, Správce hesel v Bitwardenu, the evidence", () => {
   const hint = byId("preset-hint");
   expect(hint.attributes.get("data-message")).toBe("presetHint");
   expect(byId("preset").attributes.get("aria-describedby")).toBe("preset-hint");
@@ -1558,7 +1581,7 @@ test("Nástroje's '?' says only what its page can show: no steps on connecting w
   );
   // The vault's own row and a tool not offered here are no targets of
   // either step (Pablo's review of #503): a Team Environment with gh and
-  // Trezor v Bitwardenu alone, and one with a switched-on tool it does not
+  // Správce hesel v Bitwardenu alone, and one with a switched-on tool it does not
   // offer (listed only so that it can be switched off), say only what the
   // page is.
   const vaultRow = tool({ name: "bitwarden", command: "bw" });

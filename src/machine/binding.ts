@@ -3,20 +3,27 @@ import {
   type MachineAccount,
   type MachineAssignment,
   type MachineBinding,
+  type MachineComputers,
   type MachineEntry,
+  type MachineEnvironment,
   type MachineOwner,
   type MachinePeer,
   type MachineRelationships,
+  parseMachineComputers,
   parseMachineEntry,
+  parseMachineEnvironment,
   unknownAssignment,
 } from "../folder/machine-binding";
 import {
+  type MachineComputers as HandoverComputers,
   type MachineEntry as HandoverEntry,
+  type MachineEnvironmentType as HandoverEnvironment,
   type MachinePeer as HandoverPeer,
   type MachineRelationships as HandoverRelationships,
   type MachineContext,
   MachineContextError,
   type OrganizationAssignment,
+  type OrganizationWorkspaceContext,
   type PersonalMachineContext,
 } from "./context";
 
@@ -97,6 +104,29 @@ function relationships(input: HandoverRelationships): MachineRelationships {
   });
 }
 
+// The device channel, one member to one; the binding's parser checks it by
+// the wire rules again, so a projection that would not read back refuses.
+function computers(input: HandoverComputers): MachineComputers {
+  try {
+    return parseMachineComputers({
+      sessionCheckUrl: input.session_check_url,
+      assignedSubject: input.assigned_subject,
+    });
+  } catch {
+    throw new MachineContextError("machine-context-invalid");
+  }
+}
+
+// The type of the Environment, one member to one; the binding's parser checks
+// it again (and that only a workspace VM for one person carries it).
+function environment(input: HandoverEnvironment): MachineEnvironment {
+  try {
+    return parseMachineEnvironment({ type: input.type });
+  } catch {
+    throw new MachineContextError("machine-context-invalid");
+  }
+}
+
 // One member to one (docs/machine-handover.md#the-hosted-entry-decision-f16).
 // The binding's own parser checks every value by the wire rules again, so a
 // projection that would not read back refuses the handover instead of being
@@ -131,9 +161,14 @@ function entry(input: HandoverEntry): MachineEntry {
         ? {}
         : { signOutPath: input.sign_out.path }),
       ...(input.audience === undefined ? {} : { audience: input.audience }),
-      ...(input.buddy === undefined
+      ...(input.buddy?.external_origin === undefined
         ? {}
         : { buddyOrigin: input.buddy.external_origin }),
+      // Buddy GEN4 (plan LZD-0033): the folder the Folder writes and its
+      // profile.
+      ...(input.buddy !== undefined && "generation" in input.buddy
+        ? { buddyFolder: input.buddy.folder, buddyProfile: input.buddy.profile }
+        : {}),
     });
   } catch {
     throw new MachineContextError("machine-context-invalid");
@@ -196,6 +231,12 @@ export function machineBinding(
     ...(context.access_service === undefined
       ? {}
       : { accessService: accessService(context.access_service.origin) }),
+    ...(isPersonal(context) || context.computers === undefined
+      ? {}
+      : { computers: computers(context.computers) }),
+    ...(isPersonal(context) || context.environment === undefined
+      ? {}
+      : { environment: environment(context.environment) }),
   };
   if (isPersonal(context))
     return Object.freeze({
@@ -210,6 +251,13 @@ export function machineBinding(
       }),
       ...related,
     });
+  // A Sensitive Environment is an Organization's work VM for one person
+  // (Machines plan LZD-0059); the binding's parser checks the same again.
+  if (
+    context.environment !== undefined &&
+    context.owner.assignment?.kind !== "operator"
+  )
+    throw new MachineContextError("machine-context-invalid");
   return Object.freeze({
     contextDigest,
     kind: "workspace-vm",
@@ -221,6 +269,11 @@ export function machineBinding(
       ...(context.owner.assignment === undefined
         ? {}
         : { assignment: assignment(context.owner.assignment) }),
+      // The Organization's immutable GitHub id, where the handover names
+      // it: what proves a renamed Organization is the same one (#1281).
+      ...(context.owner.organization_id === undefined
+        ? {}
+        : { organizationId: context.owner.organization_id }),
     }),
     network,
     host: Object.freeze({
@@ -229,4 +282,17 @@ export function machineBinding(
     }),
     ...related,
   });
+}
+
+/** The handover's `owner.organization_key` of a work Environment, which the
+ * binding does not record: the adoption check and the refresh need it to
+ * recognize the one correction of the identity a refresh records
+ * (`ownerOrganizationCorrection`). Undefined anywhere else. */
+export function ownerOrganizationKey(
+  context: MachineContext,
+): string | undefined {
+  return context.machine.kind === "workspace-vm" &&
+    context.owner.kind === "organization"
+    ? (context as OrganizationWorkspaceContext).owner.organization_key
+    : undefined;
 }

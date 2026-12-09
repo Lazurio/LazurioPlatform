@@ -946,7 +946,9 @@ posixTest(
       }),
     ).rejects.toThrow("Workspace installation input snapshot is not qualified");
   },
-  15_000,
+  // It runs real Bun about a dozen times (install, check, dev, preflights):
+  // 14 s on an idle Linux host, so 15 s timed out on a loaded runner (#879).
+  60_000,
 );
 
 posixTest(

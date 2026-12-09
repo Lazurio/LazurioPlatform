@@ -25,12 +25,9 @@ import {
   mintChatPairing,
   publicEntry,
   standardPairingScopes,
-  t3PairUrl,
-  takesPairingScopes,
 } from "../src/launchpad/chat";
 import {
   chatHref,
-  chatPairLink,
   chatPromptHref,
   parseEntryAnswer,
   parsePromptHandoff,
@@ -83,12 +80,11 @@ const capabilitiesOutput = (operatorPairing: boolean) =>
     ...(operatorPairing ? { operatorPairing: true } : {}),
   });
 
-// A fake T3 launcher on a private PATH: it answers `t3 --version` (a T3 Code
-// that takes `--scope`) and `t3 lazurio capabilities` (with the operator
-// pairing when `operator`), refuses a `--json` to `t3 lazurio pairing` as
-// T3's CLI refuses a flag it does not know (Lazurio/t3code#84: the command
-// always prints JSON), records the arguments of the pairing call and answers
-// it as T3 does, or as told by `mode`.
+// A fake T3 launcher on a private PATH: it answers `t3 lazurio capabilities`
+// (with the operator pairing when `operator`), refuses a `--json` to `t3
+// lazurio pairing` as T3's CLI refuses a flag it does not know
+// (Lazurio/t3code#84: the command always prints JSON), records the arguments
+// of the pairing call and answers it as T3 does, or as told by `mode`.
 async function fakeLauncher(directory: string, mode: string, operator = false) {
   const script = join(directory, "t3");
   const outputs: Record<string, string> = {
@@ -103,10 +99,6 @@ async function fakeLauncher(directory: string, mode: string, operator = false) {
   await writeFile(
     script,
     `#!/bin/sh
-if [ "$1" = "--version" ]; then
-  echo 't3 v0.1.1-lazurio.1'
-  exit 0
-fi
 if [ "$1 $2" = "lazurio capabilities" ]; then
   echo '${capabilitiesOutput(operator)}'
   exit 0
@@ -128,16 +120,10 @@ ${outputs[mode]}
 
 // The calls of one pairing: the capabilities, then the pairing itself,
 // `operator` (`t3 lazurio pairing`, which always prints JSON) or standard
-// (`t3 --version`, then `t3 auth pairing create --json` with the scopes it
-// grants).
+// (`t3 auth pairing create --json` with the scopes it grants).
 const capabilitiesCall = (bin: string, home: string) => ({
   command: [join(bin, "t3"), "lazurio", "capabilities"],
   timeoutMs: 15_000,
-  env: { HOME: home, PATH: bin },
-});
-const versionCall = (bin: string, home: string) => ({
-  command: [join(bin, "t3"), "--version"],
-  timeoutMs: chatPairing.timeoutMs,
   env: { HOME: home, PATH: bin },
 });
 const standardScopeFlags = standardPairingScopes.flatMap((scope) => [
@@ -167,8 +153,8 @@ const pairingCall = (
   env: { HOME: home, PATH: bin },
 });
 
-// Buddy's own T3 Code on the Osobní Prostředí as Machines install it (F61's
-// addendum of 2026-10-22): the unit `lazurio-t3-buddy.service` naming its
+// Buddy GEN3's own T3 Code as Machines installed it (F61's addendum of
+// 2026-10-22), left behind: the unit `lazurio-t3-buddy.service` naming its
 // pinned runtime in `~/.t3-buddy/runtime/versions/<version>/t3`, which records
 // the arguments of the pairing call beside itself and answers as T3 does, or
 // as told by `mode`.
@@ -197,27 +183,6 @@ ${outputs[mode]}
   );
   return runtime;
 }
-
-// The pairing call on Buddy's origin: his own runtime, his own home, the
-// standard call with the Chat's standard scopes.
-const buddyPairingCall = (runtime: string, bin: string, home: string) => ({
-  command: [
-    runtime,
-    "auth",
-    "pairing",
-    "create",
-    "--base-dir",
-    join(home, ".t3-buddy"),
-    "--ttl",
-    "60s",
-    "--label",
-    "Lazurio · example",
-    "--json",
-    ...standardScopeFlags,
-  ],
-  timeoutMs: chatPairing.timeoutMs,
-  env: { HOME: home, PATH: bin },
-});
 
 async function hostedLaunchpad(
   options: Readonly<{
@@ -294,8 +259,10 @@ async function hostedLaunchpad(
     "sec-fetch-site": "same-origin",
     "content-type": "application/json",
   };
-  const pair = (headers: Record<string, string> = sameOrigin) =>
-    fetch(`${base}/api/chat/pair`, { method: "POST", headers, body: "{}" });
+  // A POST the page's own way, to `path`: the click's former pairing
+  // route, or any other.
+  const post = (path: string, headers: Record<string, string> = sameOrigin) =>
+    fetch(`${base}${path}`, { method: "POST", headers, body: "{}" });
   // T3 Code's web client asking on its own origin, as the gateway forwards
   // it here (Machines `ingress.ts` `shellRoute`): the Launchpad's Host, the
   // session cookie alone and the browser's own Fetch Metadata of a script's
@@ -320,7 +287,7 @@ async function hostedLaunchpad(
     valid,
     ownFetch,
     runs,
-    pair,
+    post,
     selfPair,
     async close() {
       await app.close();
@@ -379,55 +346,77 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "hosted: Chat mints a one-time pairing link on the recorded T3 Code origin with T3's own call",
+  "hosted: the Launchpad's click mints nothing: POST /api/chat/pair answers as any unknown route does and runs nothing",
   async () => {
     const hosted = await hostedLaunchpad();
     try {
-      const { entry, home, bin, runs, pair, valid } = hosted;
-      // Without a T3 launcher on PATH: named, nothing run; the page then
-      // follows the plain origin.
-      const missing = await pair();
-      expect([missing.status, await missing.json()]).toEqual([
-        409,
-        { kind: "blocked", reason: "t3-launcher-missing" },
-      ]);
-      expect(runs).toEqual([]);
-
+      const { home, bin, runs, post, valid } = hosted;
+      // Even with a launcher that would pair (the addendum of 2026-10-31 to
+      // the decision of 2026-10-17): the click's former route is gone.
       await fakeLauncher(bin, "ok");
-      // A state-changing request needs the same-origin proof as every other.
-      expect((await pair(valid)).status).toBe(401);
-      expect(runs).toEqual([]);
-      const paired = await pair();
-      const body = await paired.json();
-      expect([paired.status, body]).toEqual([
-        200,
-        {
-          kind: "chat-link",
-          url: `https://t3code.workspace.example.lazurio.io/pair#token=${credential}`,
-        },
+      for (const headers of [undefined, valid]) {
+        const removed = await post("/api/chat/pair", headers);
+        const unknown = await post("/api/chat/unknown", headers);
+        const [removedText, unknownText] = [
+          await removed.text(),
+          await unknown.text(),
+        ];
+        expect([removed.status, removedText]).toEqual([
+          unknown.status,
+          unknownText,
+        ]);
+        expect(removedText).not.toContain(credential);
+      }
+      // Behind the same-origin proof: not found. Without it: refused
+      // before any route, as every state-changing request.
+      const removed = await post("/api/chat/pair");
+      expect([removed.status, await removed.json()]).toEqual([
+        404,
+        { error: "not-found" },
       ]);
-      expect(body.url).toBe(t3PairUrl(entry.t3codeOrigin, credential));
-      expect(chatPairLink(body, entry.t3codeOrigin)).toBe(body.url);
+      expect((await post("/api/chat/pair", valid)).status).toBe(401);
+      expect(runs).toEqual([]);
+      expect(
+        await readFile(join(bin, "t3.calls"), "utf8").catch(() => ""),
+      ).toBe("");
+      expect(await readdir(home)).toEqual([".local"]);
+    } finally {
+      await hosted.close();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "hosted: T3 Code's own fetch gets the standard pairing with T3's own call where T3 Code offers no operator pairing, and never the output of a failed one",
+  async () => {
+    const hosted = await hostedLaunchpad();
+    try {
+      const { home, bin, runs, selfPair } = hosted;
+      await fakeLauncher(bin, "ok");
+      const answer = await selfPair();
+      expect([answer.status, await answer.json()]).toEqual([
+        200,
+        { kind: "chat-pairing", credential, expiresAt },
+      ]);
       // T3 Code's capabilities first; this one offers no operator pairing,
-      // so the resident's call (`R:launchpad/src/t3-chat-lib.mjs:75` over
-      // Machines' `t3 auth pairing create --base-dir ~/.t3`), labelled for
-      // the admitted person (the gateway named nobody here), with only HOME
-      // and PATH of this Launchpad's environment.
+      // so T3's standard call over Machines' `t3 auth pairing create
+      // --base-dir ~/.t3`, labelled for the admitted person (the gateway
+      // named nobody here), with only HOME and PATH of this Launchpad's
+      // environment.
       expect(runs).toEqual([
         capabilitiesCall(bin, home),
-        versionCall(bin, home),
         pairingCall(bin, home, "standard", "Lazurio"),
       ]);
       expect(
         (await readFile(join(bin, "t3.calls"), "utf8")).trim().split("\n"),
-      ).toEqual(runs[2]?.command.slice(1) ?? []);
+      ).toEqual(runs[1]?.command.slice(1) ?? []);
 
       // A failed call, output that is not the answer, a credential of
       // another shape or without a readable expiry: one reason, and the
       // tool's output never passed on.
       for (const mode of ["fail", "unreadable", "shape", "expiry"]) {
         await fakeLauncher(bin, mode);
-        const failed = await pair();
+        const failed = await selfPair();
         const text = await failed.text();
         expect([mode, failed.status, JSON.parse(text)]).toEqual([
           mode,
@@ -449,7 +438,7 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const hosted = await hostedLaunchpad({ username: "example" });
     try {
-      const { home, bin, runs, selfPair, pair } = hosted;
+      const { home, bin, runs, selfPair, post } = hosted;
       await fakeLauncher(bin, "ok", true);
       const answer = await selfPair();
       // What T3 Code's client accepts and nothing else (Lazurio/t3code#84):
@@ -473,17 +462,14 @@ test.skipIf(process.platform === "win32")(
       expect(
         (await readFile(join(bin, "t3.calls"), "utf8")).trim().split("\n"),
       ).toEqual(runs[1]?.command.slice(1) ?? []);
-      // The Launchpad's click mints through the same code: the same call.
+      // The Launchpad's click no longer mints: nothing more runs.
       runs.length = 0;
-      const clicked = await pair();
-      expect([clicked.status, (await clicked.json()).url]).toEqual([
-        200,
-        `https://t3code.workspace.example.lazurio.io/pair#token=${credential}`,
+      const clicked = await post("/api/chat/pair");
+      expect([clicked.status, await clicked.json()]).toEqual([
+        404,
+        { error: "not-found" },
       ]);
-      expect(runs).toEqual([
-        capabilitiesCall(bin, home),
-        pairingCall(bin, home, "operator", "Lazurio · example"),
-      ]);
+      expect(runs).toEqual([]);
       // Nothing is recorded: the home holds no token.
       expect(await readdir(home)).toEqual([".local"]);
     } finally {
@@ -608,7 +594,6 @@ test.skipIf(process.platform === "win32")(
         { kind: "chat-pairing", credential, expiresAt },
       ]);
       expect(runs).toEqual([
-        versionCall(bin, home),
         pairingCall(bin, home, "standard", "Lazurio · visitor"),
       ]);
     } finally {
@@ -659,9 +644,10 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-// Buddy's own T3 Code (F61's addendum of 2026-10-22): the gateway forwards
-// `/.lazurio/chat/pairing` of his origin here too, with the Launchpad's Host;
-// its Caddy names the host and scheme the browser addressed.
+// Buddy's origin: the gateway forwards `/.lazurio/chat/pairing` of his origin
+// here too, with the Launchpad's Host; its Caddy names the host and scheme the
+// browser addressed. Buddy GEN4's window there is the shared T3 Code, paired
+// as the Chat; Buddy GEN3's own T3 Code, which paired apart, is gone.
 const onOrigin = (origin: string) => {
   const { host, protocol } = new URL(origin);
   return {
@@ -671,13 +657,12 @@ const onOrigin = (origin: string) => {
 };
 
 test.skipIf(process.platform === "win32")(
-  "hosted: on exactly Buddy's recorded origin his own T3 Code pairs, with the runtime its unit names and the standard scopes, never the Chat's t3",
+  "hosted: on Buddy's recorded origin the pairing is the Chat's; his old runtime of his own T3 Code is never run",
   async () => {
     const hosted = await hostedLaunchpad({ username: "example", buddy: true });
     try {
       const { entry, home, bin, runs, ownFetch, selfPair } = hosted;
       expect(entry.buddyOrigin).toBe("https://buddy.example.lazurio.io");
-      // The Chat's launcher is on PATH and offers its operator pairing.
       await fakeLauncher(bin, "ok", true);
       const runtime = await buddyRuntime(home);
       const buddy = {
@@ -689,47 +674,11 @@ test.skipIf(process.platform === "win32")(
         200,
         "no-store",
       ]);
-      expect(await answer.text()).toBe(
-        `{"kind":"chat-pairing","credential":"${credential}","expiresAt":"${expiresAt}"}`,
-      );
-      // One call: his runtime, his home, the standard pairing with the
-      // Chat's standard scopes; T3 Code is not asked what it offers.
-      expect(runs).toEqual([buddyPairingCall(runtime, bin, home)]);
-      expect(
-        (await readFile(`${runtime}.calls`, "utf8")).trim().split("\n"),
-      ).toEqual(runs[0]?.command.slice(1) ?? []);
-
-      // The Chat's origin, the Launchpad's, Buddy's host over another
-      // scheme, a look-alike, a repeated header and no forwarded headers at
-      // all: the Chat's pairing, as before.
-      for (const headers of [
-        { ...ownFetch, ...onOrigin(entry.t3codeOrigin) },
-        { ...ownFetch, ...onOrigin(entry.externalOrigin) },
-        { ...ownFetch, ...onOrigin("http://buddy.example.lazurio.io") },
-        {
-          ...ownFetch,
-          "x-forwarded-host": "buddy.example.lazurio.io",
-        },
-        { ...ownFetch, ...onOrigin("https://buddy.other.lazurio.io") },
-        {
-          ...ownFetch,
-          ...onOrigin("https://buddy.example.lazurio.io"),
-          "x-forwarded-host":
-            "buddy.example.lazurio.io, buddy.example.lazurio.io",
-        },
-        ownFetch,
-      ]) {
-        runs.length = 0;
-        const chat = await selfPair(headers);
-        expect([headers, chat.status]).toEqual([headers, 200]);
-        expect([headers, runs]).toEqual([
-          headers,
-          [
-            capabilitiesCall(bin, home),
-            pairingCall(bin, home, "operator", "Lazurio · example"),
-          ],
-        ]);
-      }
+      expect(runs).toEqual([
+        capabilitiesCall(bin, home),
+        pairingCall(bin, home, "operator", "Lazurio · example"),
+      ]);
+      expect(await Bun.file(`${runtime}.calls`).exists()).toBe(false);
       // Buddy's origin still asks as a page's own fetch only.
       runs.length = 0;
       const navigated = await selfPair({
@@ -738,54 +687,6 @@ test.skipIf(process.platform === "win32")(
         "sec-fetch-dest": "document",
       });
       expect([navigated.status, runs]).toEqual([403, []]);
-    } finally {
-      await hosted.close();
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "hosted: without Buddy's own runtime nothing runs on his origin, not even the Chat's t3, and a failed call never passes its output on",
-  async () => {
-    const hosted = await hostedLaunchpad({ username: "example", buddy: true });
-    try {
-      const { home, bin, runs, ownFetch, selfPair } = hosted;
-      await fakeLauncher(bin, "ok", true);
-      const buddy = {
-        ...ownFetch,
-        ...onOrigin("https://buddy.example.lazurio.io"),
-      };
-      const missing = await selfPair(buddy);
-      expect([missing.status, await missing.json()]).toEqual([
-        409,
-        { kind: "blocked", reason: "buddy-t3-missing" },
-      ]);
-      // A unit that names the Chat's launcher is no runtime of his.
-      const units = join(home, ".config", "systemd", "user");
-      await mkdir(units, { recursive: true });
-      await writeFile(
-        join(units, "lazurio-t3-buddy.service"),
-        `[Service]\nExecStart=${join(bin, "t3")} serve --base-dir ${join(home, ".t3-buddy")}\n`,
-      );
-      const foreign = await selfPair(buddy);
-      expect([foreign.status, await foreign.json()]).toEqual([
-        409,
-        { kind: "blocked", reason: "buddy-t3-missing" },
-      ]);
-      expect(runs).toEqual([]);
-      for (const mode of ["fail", "unreadable"]) {
-        const runtime = await buddyRuntime(home, mode);
-        runs.length = 0;
-        const failed = await selfPair(buddy);
-        const text = await failed.text();
-        expect([mode, failed.status, JSON.parse(text)]).toEqual([
-          mode,
-          409,
-          { kind: "blocked", reason: "t3-pairing-failed" },
-        ]);
-        expect(text).not.toContain(credential);
-        expect(runs).toEqual([buddyPairingCall(runtime, bin, home)]);
-      }
     } finally {
       await hosted.close();
     }
@@ -899,27 +800,13 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("T3 Code takes the pairing's scopes from v0.1.0, by the version it prints", () => {
-  for (const [version, takes] of [
-    ["0.1.1-lazurio.1", true],
-    ["0.1.0-lazurio.5", true],
-    ["0.1.0-preview.20261021.2", true],
-    ["0.1.0", true],
-    ["1.0.0", true],
-    ["0.0.45-lazurio.9", false],
-    ["0.0.45-preview.20261015.1", false],
-    [null, null],
-  ] as const)
-    expect([version, takesPairingScopes(version)]).toEqual([version, takes]);
-  // Never the scopes that manage the Environment's access or its T3 Connect.
-  expect(standardPairingScopes).toHaveLength(13);
-  for (const scope of ["access:read", "access:write", "relay:write"])
-    expect(standardPairingScopes).not.toContain(scope);
-});
-
 test.skipIf(process.platform === "win32")(
-  "a standard pairing grants only its own scopes on a T3 Code that takes them, and with no version to read nobody is paired",
+  "a standard pairing grants only its own scopes, never those that manage access or T3 Connect",
   async () => {
+    // Never the scopes that manage the Environment's access or its T3 Connect.
+    expect(standardPairingScopes).toHaveLength(13);
+    for (const scope of ["access:read", "access:write", "relay:write"])
+      expect(standardPairingScopes).not.toContain(scope);
     const directory = await realpath(
       await mkdtemp(join(tmpdir(), "launchpad-chat-scopes-")),
     );
@@ -934,61 +821,37 @@ test.skipIf(process.platform === "win32")(
         true,
       ).entry;
       if (visited === undefined) throw new Error("The fixture has an entry");
-      // The pairing call a public Environment runs after `t3 --version`.
-      const mint = async (version: ToolProcessResult | "timeout") => {
-        const pairings: string[][] = [];
-        const environment: ToolsEnvironment = {
-          path: directory,
-          home: directory,
-          platform: process.platform,
-          run: async (command) => {
-            if (command[1] === "--version") return version;
-            pairings.push(command.slice(1));
-            return { exitCode: 0, stdout: pairingOutput, stderr: "" };
-          },
-        };
-        const pairing = await mintChatPairing(visited, environment);
-        return { kind: pairing.kind, pairings };
+      // The one call a public Environment runs: the standard pairing.
+      const calls: string[][] = [];
+      const environment: ToolsEnvironment = {
+        path: directory,
+        home: directory,
+        platform: process.platform,
+        run: async (command) => {
+          calls.push(command.slice(1));
+          return { exitCode: 0, stdout: pairingOutput, stderr: "" };
+        },
       };
-      const printed = (stdout: string, exitCode = 0) => ({
-        exitCode,
-        stdout,
-        stderr: "",
+      const pairing = await mintChatPairing(visited, environment);
+      expect(pairing.kind).toBe("chat-pairing");
+      expect(calls).toHaveLength(1);
+      const [call] = calls as [string[]];
+      expect(call.slice(0, 3)).toEqual(["auth", "pairing", "create"]);
+      expect(
+        call.flatMap((argument, index) =>
+          call[index - 1] === "--scope" ? [argument] : [],
+        ),
+      ).toEqual([...standardPairingScopes]);
+      // A T3 Code that refuses `--scope` pairs nobody.
+      const refused = await mintChatPairing(visited, {
+        ...environment,
+        run: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "Unrecognized flag: --scope",
+        }),
       });
-      const scopesOf = (pairings: string[][]) =>
-        pairings.map((call) =>
-          call.flatMap((argument, index) =>
-            call[index - 1] === "--scope" ? [argument] : [],
-          ),
-        );
-      for (const version of [
-        "t3 v0.1.1-lazurio.1",
-        "t3 v0.1.0-lazurio.5",
-        "t3 v0.1.0-preview.20261021.2",
-      ]) {
-        const { kind, pairings } = await mint(printed(version));
-        expect([version, kind, scopesOf(pairings)]).toEqual([
-          version,
-          "chat-pairing",
-          [[...standardPairingScopes]],
-        ]);
-      }
-      // An older T3 Code refuses `--scope`: its own pairing, as before.
-      const older = await mint(printed("t3 v0.0.45-lazurio.5"));
-      expect([older.kind, scopesOf(older.pairings)]).toEqual([
-        "chat-pairing",
-        [[]],
-      ]);
-      // No version to read: no pairing call at all.
-      for (const version of [
-        printed("t3 vnext"),
-        printed("", 1),
-        "timeout" as const,
-      ])
-        expect([version, await mint(version)]).toEqual([
-          version,
-          { kind: "blocked", pairings: [] },
-        ]);
+      expect(refused).toEqual({ kind: "blocked", reason: "t3-pairing-failed" });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -1098,8 +961,6 @@ test.skipIf(process.platform === "win32")(
               if (capabilities instanceof Error) throw capabilities;
               return capabilities;
             }
-            if (command[1] === "--version")
-              return { exitCode: 0, stdout: "t3 v0.1.1-lazurio.1", stderr: "" };
             if (command[1] === "lazurio" && json)
               return { exitCode: 1, stdout: "", stderr: "Unrecognized flag" };
             return { exitCode: 0, stdout: pairingOutput, stderr: "" };
@@ -1145,14 +1006,14 @@ test.skipIf(process.platform === "win32")(
           capabilities,
           {
             pairing: { kind: "chat-pairing", credential, expiresAt },
-            calls: ["lazurio capabilities", "--version", "auth pairing --json"],
+            calls: ["lazurio capabilities", "auth pairing --json"],
           },
         ]);
       // A public Environment: the standard pairing, and T3 Code is not even
       // asked what it offers.
       expect(await mint(visited, offered(true))).toEqual({
         pairing: { kind: "chat-pairing", credential, expiresAt },
-        calls: ["--version", "auth pairing --json"],
+        calls: ["auth pairing --json"],
       });
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -1160,7 +1021,7 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("the page accepts only the entry's shape and a pairing link on the recorded T3 Code origin", () => {
+test("the page accepts only the entry's shape, and its Chat entry is the recorded T3 Code origin as it is", () => {
   const entry = {
     launchpadOrigin: "https://launchpad.workspace.example.lazurio.io",
     t3codeOrigin: "https://t3code.workspace.example.lazurio.io",
@@ -1187,29 +1048,6 @@ test("the page accepts only the entry's shape and a pairing link on the recorded
     expect([answer, parseEntryAnswer(answer)]).toEqual([answer, null]);
   expect(chatHref(null)).toBeNull();
 
-  const link = `${entry.t3codeOrigin}/pair#token=${credential}`;
-  expect(
-    chatPairLink({ kind: "chat-link", url: link }, entry.t3codeOrigin),
-  ).toBe(link);
-  for (const url of [
-    `https://t3code.other.lazurio.io/pair#token=${credential}`,
-    `${entry.t3codeOrigin}/pair?token=${credential}`,
-    `${entry.t3codeOrigin}/pair?x=1#token=${credential}`,
-    `${entry.t3codeOrigin}/other#token=${credential}`,
-    `${entry.t3codeOrigin}/pair#token=short`,
-    `${entry.t3codeOrigin}/pair`,
-    `https://user@t3code.workspace.example.lazurio.io/pair#token=${credential}`,
-  ])
-    expect([
-      url,
-      chatPairLink({ kind: "chat-link", url }, entry.t3codeOrigin),
-    ]).toEqual([url, null]);
-  expect(
-    chatPairLink(
-      { kind: "blocked", reason: "t3-launcher-missing" },
-      entry.t3codeOrigin,
-    ),
-  ).toBeNull();
   // The server's projection carries exactly these three values.
   expect(
     publicEntry({
@@ -1224,41 +1062,41 @@ test("the page accepts only the entry's shape and a pairing link on the recorded
   expect(publicEntry(null)).toBeNull();
 });
 
-// "+ Nový modul" (Lazurio/t3code#35): the prompt by link, never its text.
-test("the link carries the prompt's id and the Organization's login in the fragment, on Chat's origin only", () => {
+// "+ Nový modul" (Lazurio/t3code#35): the prompt by link, never its text,
+// on Chat's plain origin without a pairing token (the addendum of 2026-10-31
+// to the decision of 2026-10-17): the fork keeps the link across its own
+// pairing.
+test("the link carries the prompt's id and the Organization's login in the fragment of Chat's plain origin, and no pairing token", () => {
   const origin = "https://t3code.workspace.example.lazurio.io";
   const prompt = { id: "new-module", organization: "Example-Org" };
-  const token = "Pairing_Token-0123456789abcdef";
-  expect(chatPromptHref(`${origin}/pair#token=${token}`, origin, prompt)).toBe(
-    `${origin}/pair#token=${token}&lazurio-prompt=new-module&lazurio-org=Example-Org`,
-  );
-  // Without a pairing: Chat's plain origin, which asks to pair first.
-  expect(chatPromptHref(origin, origin, prompt)).toBe(
+  expect(chatPromptHref(origin, prompt)).toBe(
     `${origin}/#lazurio-prompt=new-module&lazurio-org=Example-Org`,
   );
   // The personal space's "+ Nový modul": the person's own login.
   expect(
-    chatPromptHref(`${origin}/pair#token=${token}`, origin, {
+    chatPromptHref(origin, {
       id: "new-personal-module",
       organization: "example",
     }),
-  ).toBe(
-    `${origin}/pair#token=${token}&lazurio-prompt=new-personal-module&lazurio-org=example`,
-  );
-  // Never the text, and nothing in the query a server or log would see.
-  const href = new URL(
-    chatPromptHref(`${origin}/pair#token=${token}`, origin, prompt) ?? "",
-  );
-  expect(href.search).toBe("");
+  ).toBe(`${origin}/#lazurio-prompt=new-personal-module&lazurio-org=example`);
+  // Never the text, no token and nothing in the query a server or log would
+  // see: the root path, a fragment of exactly the two parameters.
+  const href = new URL(chatPromptHref(origin, prompt) ?? "");
+  expect([href.origin, href.pathname, href.search]).toEqual([origin, "/", ""]);
+  expect([...new URLSearchParams(href.hash.slice(1)).keys()]).toEqual([
+    "lazurio-prompt",
+    "lazurio-org",
+  ]);
   for (const [base, value] of [
-    ["https://t3code.other.lazurio.io/pair#token=x", prompt],
-    [`https://user@t3code.workspace.example.lazurio.io/`, prompt],
+    [`${origin}/pair`, prompt],
+    [`${origin}/`, prompt],
+    [`https://user@t3code.workspace.example.lazurio.io`, prompt],
     ["not a url", prompt],
     [origin, { id: "New Module", organization: "Example-Org" }],
     [origin, { id: "new-module", organization: "a/b" }],
     [origin, { id: "new-module", organization: "-x" }],
   ] as const)
-    expect(chatPromptHref(base, origin, value)).toBeNull();
+    expect([base, chatPromptHref(base, value)]).toEqual([base, null]);
   expect(
     parsePromptHandoff({ kind: "chat-prompt-handoff", accepted: true }),
   ).toBe(true);

@@ -1,9 +1,13 @@
 import { parse } from "node:path";
-import { ghStatus } from "../tools/gh-status";
+import { ghStatus, parseRateLimit, rateLimited } from "../tools/gh-status";
 import type { ToolsEnvironment } from "../tools/overview";
-import { resolveOnPath } from "../tools/status";
+import { type GithubLimit, resolveOnPath } from "../tools/status";
 import { githubLoginPattern, repositoryPattern } from "./model";
-import type { MembershipAnswer, RepositoryPermission } from "./role";
+import type {
+  BranchRules,
+  MembershipAnswer,
+  RepositoryPermission,
+} from "./role";
 
 // The GitHub side of content installation, through this Environment's own
 // GitHub sign-in: gh's (decision F19), found on the operator's PATH and run
@@ -41,6 +45,10 @@ export type ViewerAnswer =
 export type GitHubRepository = Readonly<{
   /** `<owner>/<name>` as GitHub spells it now. */
   fullName: string;
+  /** The repository's immutable id; it stays the same through a rename or
+   * transfer, and a redirect from an old `<owner>/<name>` answers it
+   * (#1281). Absent where an answer did not carry it. */
+  databaseId?: number;
   owner: Readonly<{ login: string; databaseId: number; kind: string }>;
   private: boolean;
   archived: boolean;
@@ -78,7 +86,23 @@ export type DeclarationAnswer =
 export type ContentGitHub = Readonly<{
   /** Who gh works as on this Environment. */
   viewer(): Promise<ViewerAnswer>;
+  /** How many of this adapter's requests GitHub refused for a rate limit
+   * so far (HTTP 403 or 429 whose answer names it, #1223), for diagnostics
+   * only: which operation the limit stopped is `observeLimit`'s
+   * (`limit-scope.ts`). */
+  rateLimitRefusals?(): number;
+  /** The limit GitHub's `rate_limit` names now (which GitHub does not
+   * count), or undefined when it does not answer. */
+  rateLimit?(): Promise<GithubLimit | undefined>;
+  /** The OAuth scopes of this sign-in's token (`parseTokenScopes`). */
+  tokenScopes(): Promise<readonly string[] | null>;
   repository(owner: string, name: string): Promise<RepositoryAnswer>;
+  /** Whether the repository can have branch rules, by its own answer (root
+   * decision 0232): its rulesets answer at all (`available`), or GitHub
+   * refuses them because the plan does not allow them for a private
+   * repository (`unavailable`); anything else is `unknown`. Only the Module
+   * role of `write` on an Organization's root depends on it. */
+  branchRules?(owner: string, name: string): Promise<BranchRules>;
   /** The viewer's membership in an Organization (an Owner is an active
    * `admin` membership). */
   membership(organization: string): Promise<MembershipAnswer>;
@@ -90,6 +114,23 @@ export type ContentGitHub = Readonly<{
   organizationRepositories(
     organization: string,
   ): Promise<readonly string[] | "unavailable">;
+  /** Every Organization membership of the viewer this sign-in can see
+   * (`GET user/memberships/orgs`), or `unavailable`. A 404 of `membership`
+   * is also what a sign-in that cannot see the membership gets; a listing
+   * that answers is what tells a confirmed absence from that. Only `lazurio
+   * organization role` reads it (#866). */
+  memberships?(): Promise<
+    | readonly Readonly<{
+        organization: string;
+        state: "active" | "pending";
+        role: "admin" | "member";
+      }>[]
+    | "unavailable"
+  >;
+  /** The Organization's active Owners as GitHub lists them to this identity
+   * (`GET orgs/<org>/members?role=admin`), without bot accounts, or
+   * `unavailable`. Only `lazurio organization role` reads it (#866). */
+  owners?(organization: string): Promise<readonly string[] | "unavailable">;
   /** The viewer's own repositories created from `template`, as
    * `<owner>/<name>`, or `unavailable`. */
   templateDerived(template: string): Promise<readonly string[] | "unavailable">;
@@ -190,6 +231,26 @@ const record = (value: unknown): Record<string, unknown> | null =>
 
 /** The `status` of a GitHub API error document gh prints on stdout
  * (`{"message":"Not Found",…,"status":"404"}`), when it is one. */
+// Who hears that GitHub refused a request for its rate limit: the
+// operations of a content run (`limit-scope.ts`, which sets it on the
+// server). Nothing here creates an async context, so this module stays safe
+// in the page's bundle, which includes it through the Tools' views.
+let limitRefusal: () => void = () => {};
+
+/** Sets who hears GitHub's refusals for its rate limit (`limit-scope.ts`). */
+export function onLimitRefusal(listener: () => void): void {
+  limitRefusal = listener;
+}
+
+function errorMessage(stdout: string): string {
+  try {
+    const message = record(JSON.parse(stdout))?.message;
+    return typeof message === "string" ? message : "";
+  } catch {
+    return "";
+  }
+}
+
 function errorStatus(stdout: string): string | null {
   try {
     const status = record(JSON.parse(stdout))?.status;
@@ -279,6 +340,25 @@ export function parseMembership(stdout: string): MembershipAnswer {
   }
 }
 
+/** The OAuth scopes GitHub names for the token of this answer (`gh api
+ * --include`: the status line and the headers, a blank line, the body), or
+ * null when it names none: a fine-grained token or a GitHub App's user token
+ * has no such header, and an answer other than 200 says nothing. */
+export function parseTokenScopes(stdout: string): readonly string[] | null {
+  const [head] = stdout.split(/\r?\n\r?\n/, 1);
+  const lines = (head ?? "").split(/\r?\n/);
+  if (!/^HTTP\/[0-9.]+ 200\b/.test(lines[0] ?? "")) return null;
+  const header = lines.find((line) => /^x-oauth-scopes:/i.test(line));
+  if (header === undefined) return null;
+  return Object.freeze(
+    header
+      .slice(header.indexOf(":") + 1)
+      .split(",")
+      .map((scope) => scope.trim())
+      .filter((scope) => scope !== ""),
+  );
+}
+
 export function parseRepository(stdout: string): GitHubRepository | null {
   try {
     const value = record(JSON.parse(stdout));
@@ -298,8 +378,12 @@ export function parseRepository(stdout: string): GitHubRepository | null {
       typeof value?.archived !== "boolean"
     )
       return null;
+    const id = value?.id;
     return Object.freeze({
       fullName,
+      ...(typeof id === "number" && Number.isSafeInteger(id) && id > 0
+        ? { databaseId: id }
+        : {}),
       owner: Object.freeze({
         login: owner.login,
         databaseId: owner.id,
@@ -374,12 +458,15 @@ export function ghContentGitHub(
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let located: Promise<string | undefined> | undefined;
+  // Requests GitHub refused for a rate limit (`rateLimitRefusals`).
+  let refusals = 0;
   const gh = () => {
     located ??= resolveOnPath("gh", environment.path, environment.platform);
     return located;
   };
   const env = () => {
     const value: Record<string, string> = {
+      ...environment.network,
       GH_PROMPT_DISABLED: "1",
       GH_NO_UPDATE_NOTIFIER: "1",
       NO_COLOR: "1",
@@ -410,10 +497,20 @@ export function ghContentGitHub(
       );
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0) return { kind: "ok", stdout: result.stdout };
+      const status = errorStatus(result.stdout);
+      // GitHub's answer itself: its status and its message (gh prints the
+      // body of an API error on stdout).
+      if (
+        (status === "403" || status === "429") &&
+        rateLimited(`${status} ${errorMessage(result.stdout)}`)
+      ) {
+        refusals += 1;
+        limitRefusal();
+      }
       return {
         kind: "error",
         exitCode: result.exitCode,
-        status: errorStatus(result.stdout),
+        status,
         stdout: result.stdout,
         stderr: result.stderr,
       };
@@ -457,6 +554,11 @@ export function ghContentGitHub(
     return `repos/${fullName}`;
   };
   return Object.freeze({
+    rateLimitRefusals: () => refusals,
+    async rateLimit(): Promise<GithubLimit | undefined> {
+      const answer = await run(["api", "rate_limit"]);
+      return answer.kind === "ok" ? parseRateLimit(answer.stdout) : undefined;
+    },
     async viewer(): Promise<ViewerAnswer> {
       const answer = await run(["api", "user"]);
       if (answer.kind === "ok") {
@@ -472,6 +574,10 @@ export function ghContentGitHub(
       )
         return { kind: "signed-out" };
       return { kind: "unavailable" };
+    },
+    async tokenScopes() {
+      const answer = await run(["api", "--include", "user"]);
+      return answer.kind === "ok" ? parseTokenScopes(answer.stdout) : null;
     },
     async repository(owner, name): Promise<RepositoryAnswer> {
       // The repository named to gh, as the brokered gh needs it (a person's
@@ -504,6 +610,25 @@ export function ghContentGitHub(
       )
         return { kind: "missing" };
       return { kind: "unavailable" };
+    },
+    async branchRules(owner, name): Promise<BranchRules> {
+      const answer = await run(
+        ["api", `${repositoryPath(owner, name)}/rulesets`],
+        { GH_REPO: `${owner}/${name}` },
+      );
+      if (answer.kind === "ok") return "available";
+      // GitHub's refusal for a private repository on a plan without branch
+      // rules: 403 "Upgrade to GitHub Pro or make this repository public to
+      // enable this feature."
+      if (
+        answer.kind === "error" &&
+        answer.status === "403" &&
+        /upgrade to github pro|make this repository public/i.test(
+          `${answer.stdout}\n${answer.stderr}`,
+        )
+      )
+        return "unavailable";
+      return "unknown";
     },
     async membership(organization): Promise<MembershipAnswer> {
       if (!githubLoginPattern.test(organization))
@@ -554,6 +679,46 @@ export function ghContentGitHub(
       const names = answer.stdout.split("\n").filter((line) => line !== "");
       return names.every((name) => repositoryPattern.test(name))
         ? Object.freeze(names)
+        : "unavailable";
+    },
+    async memberships() {
+      const answer = await run([
+        "api",
+        "--paginate",
+        "user/memberships/orgs?per_page=100",
+        "--jq",
+        ".[] | [.organization.login, .state, .role] | @tsv",
+      ]);
+      if (answer.kind !== "ok") return "unavailable";
+      const entries = [];
+      for (const line of answer.stdout.split("\n")) {
+        if (line === "") continue;
+        const [organization, state, role, ...rest] = line.split("\t");
+        if (
+          organization === undefined ||
+          !githubLoginPattern.test(organization) ||
+          (state !== "active" && state !== "pending") ||
+          (role !== "admin" && role !== "member") ||
+          rest.length !== 0
+        )
+          return "unavailable";
+        entries.push(Object.freeze({ organization, state, role }));
+      }
+      return Object.freeze(entries);
+    },
+    async owners(organization) {
+      if (!githubLoginPattern.test(organization)) return "unavailable";
+      const answer = await run([
+        "api",
+        "--paginate",
+        `orgs/${organization}/members?role=admin&per_page=100`,
+        "--jq",
+        '.[] | select(.type != "Bot") | .login',
+      ]);
+      if (answer.kind !== "ok") return "unavailable";
+      const logins = answer.stdout.split("\n").filter((line) => line !== "");
+      return logins.every((login) => githubLoginPattern.test(login))
+        ? Object.freeze(logins)
         : "unavailable";
     },
     async templateDerived(template) {

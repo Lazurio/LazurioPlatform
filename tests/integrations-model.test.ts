@@ -176,12 +176,14 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
           integration: "notion_mcp",
           label: "me@example.test",
           state: "connected",
+          lasting: null,
         },
         {
           id: "org/invoices/default",
           integration: "invoices",
           label: null,
           state: "failed",
+          lasting: null,
         },
       ],
     },
@@ -206,6 +208,7 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
       target: "https://invoices.example/mcp",
       state: "failed",
       tools: 4,
+      lasting: null,
     },
     {
       id: "files",
@@ -214,6 +217,7 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
       target: null,
       state: "ready",
       tools: null,
+      lasting: null,
     },
   ]);
 });
@@ -249,6 +253,7 @@ test("an integration with an app's slug and another target is a custom server, n
           integration: "notion-com",
           label: "victim@example.test",
           state: "connected",
+          lasting: null,
         },
       ],
     },
@@ -297,6 +302,7 @@ test("one app, one path: an older Composio account next to a direct one is spare
             integration: "notion-com",
             label: null,
             state: "connected",
+            lasting: null,
           },
         ],
       },
@@ -927,6 +933,7 @@ test("a Composio account links to its app's page in the person's Composio organi
           integration: "notion-com",
           label: null,
           state: "connected",
+          lasting: null,
         },
       ],
     },
@@ -1432,4 +1439,34 @@ test("the update of Composio is offered only where Composio is on here and not t
   expect(
     update({ composioUpdate: true, composio: { state: "unreadable" } }),
   ).toBe(true);
+});
+
+test("an app only an agent's harness connects names its official server for agents and has no direct path (#1092)", () => {
+  const harness: IntegrationsCatalog = {
+    ...catalog,
+    apps: [
+      ...catalog.apps,
+      {
+        id: "figma",
+        name: { cs: "Figma", en: "Figma" },
+        description: { cs: "Návrhy.", en: "Designs." },
+        category: "other",
+        composio: "figma",
+        direct: {
+          integration: "figma-com-mcp",
+          kind: "mcp",
+          endpoint: "https://mcp.figma.example/mcp",
+          auth: "harness",
+          verified: "2026-12-05",
+        },
+        verified: "2026-12-05",
+      },
+    ],
+  };
+  expect(find({ catalog: harness }, "figma")).toMatchObject({
+    path: { path: "composio", signIn: false },
+    harness: "https://mcp.figma.example/mcp",
+  });
+  // Every other app has no such field.
+  expect(find({ catalog: harness }, "github")).not.toHaveProperty("harness");
 });

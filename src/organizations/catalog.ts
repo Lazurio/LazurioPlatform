@@ -1,5 +1,6 @@
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { classifySlotAccess } from "../content/role";
 import { withFolderReadLock } from "../folder/lock";
 import {
   inspectCheckoutDirectory,
@@ -9,7 +10,9 @@ import { readFolderState } from "../folder/read-state";
 import {
   type MachineContext,
   type MachineContextSource,
+  type MachineService,
   type OrganizationWorkspaceContext,
+  type PersonalMachineContext,
   productionMachineContextSource,
   readMachineContext,
 } from "../machine/context";
@@ -42,12 +45,16 @@ import {
   type PersonalspaceHolderRead,
   personalspaceModuleIds,
   personalspaceName,
+  personalspaceWorkspaceTabs,
   unverifiedPersonalspace,
 } from "./personalspace";
 import {
   type AppDisplay,
   observeOrganizationApplications,
+  observeSharedModuleDisplay,
+  type SharedModuleDisplay,
 } from "./read-applications";
+import { readOrganizationDocuments } from "./read-documents";
 import type { OrganizationRootState } from "./root-resolution";
 import { type CatalogService, servicePage } from "./server-services";
 
@@ -115,7 +122,7 @@ export type ModuleReason =
 /** What the default app of a module says of itself for a page (decision
  * F36): its id, title, description, semantic icon key and tags, bounded and
  * display-only. The Module's own manifest stays the authority. */
-export type { AppDisplay } from "./read-applications";
+export type { AppDisplay, SharedModuleDisplay } from "./read-applications";
 
 export type CatalogApp = Readonly<{
   package: string;
@@ -183,6 +190,17 @@ export type CatalogModule = Readonly<{
    * directory that is there but cannot be read is not absent: its reason
    * says why. Never on a Personalspace module, which is found on disk. */
   absent?: true;
+  /** With `absent`, when the Organization's own declaration says why it is
+   * not here and no one needs to act on this Environment (issue #946):
+   * `restricted`, its slot (or one above it) is for the Organization Admin
+   * only, which content installation and synchronization leave out for any
+   * other role (`excluded_by_role_scope`); `no-repository`, its slot names
+   * no repository, so it is materialized for no one yet. `access-unknown`
+   * is the opposite: its access declaration (or one above it) cannot be
+   * classified, which installation blocks for every role, so it asks for
+   * attention whatever GitHub answered. Read from the declaration only;
+   * nothing is asked of GitHub. */
+  absence?: "restricted" | "no-repository" | "access-unknown";
 }>;
 
 export type CatalogTeam = Readonly<{ slug: string; displayName: string }>;
@@ -212,8 +230,9 @@ export type CatalogRepository = Readonly<{
    * otherwise. Nothing is fetched. */
   url: string | null;
   /** The services of this Environment that run from it, in the handover's
-   * order: only in Služby serveru (root decision 0209 point 6), never empty
-   * where present. */
+   * order: only in Služby serveru (root decision 0209 point 6) and in the
+   * Personalspace group of a Personal Environment with its own AI pool (root
+   * decision 0181, addendum of 2026-11-05), never empty where present. */
   services?: readonly CatalogService[];
 }>;
 
@@ -222,8 +241,9 @@ export type CatalogRepository = Readonly<{
  * `workspace/<Home>_GEN3/<module>` for context and kept up to date with the
  * rest of its content. Listed read-only, like a productionspace repository:
  * never a module of this Organization, never started, opened, prepared or
- * given a port, a secret or a hosted name, and its `lazurio.module.json`,
- * which names its home, is not read here. Its home Organization's rules,
+ * given a port, a secret or a hosted name. Of its declaration only its name
+ * and icon are used, read as an own module's (decision F67, addendum of
+ * 2026-11-22; `observeSharedModuleDisplay`). Its home Organization's rules,
  * review and Publication apply to it; a change goes as a pull request to its
  * home repository. */
 export type CatalogGuestModule = Readonly<{
@@ -243,6 +263,11 @@ export type CatalogGuestModule = Readonly<{
   checkedOut: boolean;
   /** Its GitHub page, as a repository's `url`; null otherwise. */
   url: string | null;
+  /** Its default app's title and icon, as an own module's `display`:
+   * present only when it is checked out and its declaration stands as an own
+   * module's would (decision F67, addendum of 2026-11-22). Without it the
+   * shared Module is named by `module`, its slot's id. */
+  display?: SharedModuleDisplay;
   /** Set by the Launchpad's catalog only, from the last synchronization:
    * GitHub refused this Environment's identity for a guest that is still
    * checked out (access lost). The checkout stays; Apps hides it (decision
@@ -262,6 +287,11 @@ export type CatalogOrganization = Readonly<{
    * (`organization.forge_binding.locator` with `forge: "github"`), present
    * only when it is one. Never the slug: the two may differ. */
   forgeLogin?: string;
+  /** The GitHub Organization's immutable id the same binding records
+   * (`organization.forge_binding.organization_id`, verified binding only):
+   * what still names the Organization after a GitHub rename changed its
+   * login (#1281). */
+  forgeOrganizationId?: number;
   state: OrganizationRootState | null;
   issues: readonly string[];
   executable: boolean;
@@ -274,7 +304,9 @@ export type CatalogOrganization = Readonly<{
   /** Its declared productionspace repositories, read-only, in declaration
    * order, and in Služby serveru after them the repositories only its
    * services name (root decision 0209 point 6); empty for an Organization
-   * that could not be read and for the Personalspace group. */
+   * that could not be read. The Personalspace group has none but the
+   * repository of a Personal Environment's own AI pool (root decision 0181,
+   * addendum of 2026-11-05). */
   repositories: readonly CatalogRepository[];
   /** Its declared guest Modules, read-only, in declaration order; present
    * only when it declares one. */
@@ -287,7 +319,9 @@ export type CatalogOrganization = Readonly<{
    * setting `workspace.tabs` (decision F32's addendum of 2026-10-16, root
    * decision 0194) as this Folder's root of it declares it. Present only
    * when its settings section is valid and declares them; a module named in
-   * no tab belongs to the first. Never on the Personalspace group. */
+   * no tab belongs to the first. On the Personalspace group, the same tabs
+   * from its own root's `lazurio.personalspace.json` (root decision 0261).
+   * Navigation and context only: a tab grants no access. */
   workspaceTabs?: readonly WorkspaceTab[];
 }>;
 
@@ -506,14 +540,123 @@ async function moduleReason(
 
 // The GitHub login of the canonical manifest's forge binding, when it is
 // one; the same field the legacy projection and the inventory read.
-function forgeLogin(organization: Data): Readonly<{ forgeLogin?: string }> {
+function forgeLogin(
+  organization: Data,
+): Readonly<{ forgeLogin?: string; forgeOrganizationId?: number }> {
   const binding = organization.forge_binding;
   if (!isRecord(binding) || binding.forge !== "github") return {};
   const locator = binding.locator;
-  return typeof locator === "string" &&
-    /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(locator)
-    ? { forgeLogin: locator }
-    : {};
+  if (
+    typeof locator !== "string" ||
+    !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(locator)
+  )
+    return {};
+  const id = binding.organization_id;
+  const number =
+    binding.binding_state === "verified" &&
+    typeof id === "string" &&
+    /^[1-9][0-9]{0,15}$/.test(id)
+      ? Number(id)
+      : undefined;
+  return number !== undefined && Number.isSafeInteger(number)
+    ? { forgeLogin: locator, forgeOrganizationId: number }
+    : { forgeLogin: locator };
+}
+
+/** The issues under which a root's declared identity is still certain: its
+ * projection digest is stale (`canonical_projection_hash_invalid`), its
+ * legacy projection drifted with parity proven (`legacy_projection_drift`),
+ * or the generated `company.gen3.json` diverges from what the canonical
+ * manifest projects (`normalized_semantics_conflict`). The resolution
+ * reaches each of them only after the canonical manifest parsed and its
+ * GitHub login agreed with the modules manifest's (`inspectCanonicalInventory`;
+ * otherwise `canonical_manifest_invalid`), so under these issues the two
+ * authored documents agree on who the Organization is; only the generated
+ * projection or its digest is out of date. Since LZD-0041 phase A a stale
+ * digest no longer makes a root `conflict`, so the edit of #1094 in a
+ * `transition` root (the canonical manifest edited, `company.gen3.json` not
+ * regenerated) is `normalized_semantics_conflict` next to it; without this
+ * the root would lose its name and send its Environment back to Začínáme.
+ * Under each of them `heldIdentity` still requires a present
+ * company.gen3.json to name the same slug and GitHub login, so a projection
+ * that names another Organization is never trusted (Pablo's review of
+ * #1114). Every other issue (an unreadable or invalid document, a legacy document
+ * that is malformed or names another Organization, a missing inventory)
+ * leaves the identity unknown, so the catalog never names, binds or hands to
+ * Composio an Organization it cannot be sure of (Pablo's review of LZD-0041). */
+const identityIssues: readonly string[] = Object.freeze([
+  "canonical_projection_hash_invalid",
+  "legacy_projection_drift",
+  "normalized_semantics_conflict",
+]);
+
+export const identityTrusted = (issues: readonly string[]): boolean =>
+  issues.length > 0 && issues.every((issue) => identityIssues.includes(issue));
+
+/** Whether a present company.gen3.json names the same Organization as the
+ * canonical manifest: the same slug and the same GitHub login (ignoring
+ * letter case, as the canonical contract does). An absent one agrees. */
+function legacyAgrees(
+  legacy: Readonly<{ kind: string; value?: unknown }>,
+  slug: string | undefined,
+  login: string | undefined,
+): boolean {
+  if (legacy.kind !== "present") return true;
+  const company = isRecord(legacy.value) ? legacy.value.company : undefined;
+  if (!isRecord(company)) return false;
+  return (
+    company.slug === slug &&
+    typeof company.github_org === "string" &&
+    typeof login === "string" &&
+    company.github_org.toLowerCase() === login.toLowerCase()
+  );
+}
+
+/** The identity a root that resolves but does not run still declares: its
+ * slug, display name and GitHub login from `lazurio.organization.json`,
+ * whatever else in its documents disagrees (LazurioPlatform#1094). Without
+ * it the catalog listed such a root as nameless and unbound, so the
+ * Launchpad took the Organization for content not prepared and sent a
+ * long-working Environment back to Začínáme, Composio could not name it and
+ * `lazurio update` never fast-forwarded the root, not even to its repair.
+ * Identity only: the entry stays not executable, with no modules. */
+async function heldIdentity(
+  directory: string,
+): Promise<
+  Readonly<{ organization?: string; displayName?: string; forgeLogin?: string }>
+> {
+  const documents = await readOrganizationDocuments(directory).catch(
+    () => null,
+  );
+  if (
+    documents?.kind !== "documents-observed" ||
+    documents.canonical.kind !== "present"
+  )
+    return {};
+  const organization = documents.canonical.value.organization;
+  if (!isRecord(organization)) return {};
+  const slug =
+    typeof organization.slug === "string" &&
+    /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(organization.slug)
+      ? organization.slug
+      : undefined;
+  const bound = forgeLogin(organization);
+  // A root that declares neither is no Organization this Folder can name.
+  if (slug === undefined && bound.forgeLogin === undefined) return {};
+  // A company.gen3.json that names another Organization (another slug or
+  // GitHub login) leaves the identity unknown: the documents do not agree
+  // on who the Organization is, whatever else differs (Pablo's review of
+  // #1114). Only a projection that agrees on both may differ elsewhere.
+  if (!legacyAgrees(documents.legacy, slug, bound.forgeLogin)) return {};
+  return {
+    ...(slug === undefined ? {} : { organization: slug }),
+    ...(typeof organization.display_name === "string"
+      ? { displayName: organization.display_name }
+      : slug === undefined
+        ? {}
+        : { displayName: slug }),
+    ...bound,
+  };
 }
 
 // The display of a module's default app, when its declaration was read.
@@ -582,9 +725,11 @@ export function repositoryPage(remote: unknown): string | null {
  * lists them (root decision 0209 point 6, Machines docs/server-services.md
  * §2.1), and the owning Organization as the handover names it: its GitHub
  * login (`owner.organization`) and its own slug (`owner.organization_key`),
- * where it gives one. */
+ * where it gives one. On a Personal Environment with an AI pool of its own
+ * (root decision 0181, addendum of 2026-11-05) `owner` is null: the pool is
+ * the person's, and the catalog lists it in the Personalspace group. */
 export type ServerServices = Readonly<{
-  owner: Readonly<{ login: string; key: string | null }>;
+  owner: Readonly<{ login: string; key: string | null }> | null;
   services: readonly Readonly<
     CatalogService & {
       /** Its repository's GitHub page, as a declared slot's `url` reads. */
@@ -593,14 +738,26 @@ export type ServerServices = Readonly<{
   >[];
 }>;
 
-/** What a handover gives the catalog: only on an Organization's work VM
- * whose assignment is `services`, Služby serveru, since only there is a
- * page's port this Environment's own loopback; only the services that name
- * a repository GitHub can have, in the handover's order. Null anywhere
- * else, so every other Environment's catalog stays as it was. */
+/** What a handover gives the catalog: on an Organization's work VM whose
+ * assignment is `services`, Služby serveru, and on a Personal Environment
+ * whose handover names its own AI pool (root decision 0181, addendum of
+ * 2026-11-05), since only there is a page's port this Environment's own
+ * loopback; only the services that name a repository GitHub can have, in
+ * the handover's order. Null anywhere else, and on a Personal Environment
+ * whose handover names no `services`, so every other Environment's catalog
+ * stays as it was. */
 export function serverServicesOf(
   context: MachineContext,
 ): ServerServices | null {
+  if (context.machine.kind === "personal-vm") {
+    const personal = context as PersonalMachineContext;
+    return personal.services === undefined
+      ? null
+      : Object.freeze({
+          owner: null,
+          services: catalogServices(personal.services),
+        });
+  }
   if (
     context.machine.kind !== "workspace-vm" ||
     context.owner.kind !== "organization" ||
@@ -613,30 +770,42 @@ export function serverServicesOf(
       login: work.owner.organization,
       key: work.owner.organization_key ?? null,
     }),
-    services: Object.freeze(
-      (work.services ?? []).flatMap((service) => {
-        const url =
-          service.repository === undefined
-            ? null
-            : repositoryPage(`https://github.com/${service.repository}`);
-        return url === null
-          ? []
-          : [
-              Object.freeze({
-                id: service.id,
-                kind: service.kind,
-                page: servicePage(service),
-                url,
-              }),
-            ];
-      }),
-    ),
+    services: catalogServices(work.services ?? []),
   });
 }
 
+// The services of a handover that name a repository GitHub can have, in its
+// order, each with its page and its repository's GitHub page.
+function catalogServices(
+  services: readonly Pick<
+    MachineService,
+    "id" | "kind" | "repository" | "page_port"
+  >[],
+): ServerServices["services"] {
+  return Object.freeze(
+    services.flatMap((service) => {
+      const url =
+        service.repository === undefined
+          ? null
+          : repositoryPage(`https://github.com/${service.repository}`);
+      return url === null
+        ? []
+        : [
+            Object.freeze({
+              id: service.id,
+              kind: service.kind,
+              page: servicePage(service),
+              url,
+            }),
+          ];
+    }),
+  );
+}
+
 /** This Environment's services from its root-custodied handover; none where
- * there is no readable handover (a workstation) or it is not Služby
- * serveru's. Never throws. */
+ * there is no readable handover (a workstation) or it is neither Služby
+ * serveru's nor a Personal Environment's with its own AI pool. Never
+ * throws. */
 export async function handoverServerServices(
   source: MachineContextSource = productionMachineContextSource,
 ): Promise<ServerServices | null> {
@@ -701,17 +870,20 @@ export function withServiceRepositories(
  * theirs (`Catalog.serverServices`): in the shape of an Organization named
  * as the handover names its owner, its own slug where it gives one (as the
  * shell document names the owner it does not hold), with no root here. */
-function serverServicesGroup(served: ServerServices): CatalogOrganization {
+function serverServicesGroup(
+  owner: NonNullable<ServerServices["owner"]>,
+  services: ServerServices["services"],
+): CatalogOrganization {
   return Object.freeze({
     directory: "",
-    organization: served.owner.key ?? served.owner.login,
+    organization: owner.key ?? owner.login,
     displayName: null,
     state: null,
     issues: Object.freeze([]),
     executable: false,
     teams: Object.freeze([]),
     modules: Object.freeze([]),
-    repositories: withServiceRepositories([], served.services),
+    repositories: withServiceRepositories([], services),
   });
 }
 
@@ -721,7 +893,8 @@ function serverServicesGroup(served: ServerServices): CatalogOrganization {
 // its Productionspace where the Folder holds it; in a group of their own
 // where it holds none, as on a services Environment whose Organization was
 // not installed (`serverServices`); and where two or more candidates answer,
-// nowhere, since which one is the owner is never guessed.
+// nowhere, since which one is the owner is never guessed. A Personal
+// Environment's own pool (no owner) is never an Organization's.
 function withServerServices(
   organizations: readonly CatalogOrganization[],
   served: ServerServices | null,
@@ -729,14 +902,18 @@ function withServerServices(
   organizations: readonly CatalogOrganization[];
   serverServices?: CatalogOrganization;
 }> {
-  if (served === null || served.services.length === 0) return { organizations };
+  if (served === null || served.owner === null || served.services.length === 0)
+    return { organizations };
   const owner = selectOwnerOrganization(
     { kind: "catalog", organizations },
     served.owner.login,
   );
   if (owner.kind === "ambiguous") return { organizations };
   if (owner.kind === "missing")
-    return { organizations, serverServices: serverServicesGroup(served) };
+    return {
+      organizations,
+      serverServices: serverServicesGroup(served.owner, served.services),
+    };
   return {
     organizations: organizations.map((entry) =>
       entry === owner.organization
@@ -750,6 +927,29 @@ function withServerServices(
         : entry,
     ),
   };
+}
+
+// A Personal Environment's own AI pool (root decision 0181, addendum of
+// 2026-11-05; decision F32's addendum of 2026-11-05) in the Personalspace
+// group, as Služby serveru's services are in their Organization's
+// Productionspace: one read-only repository entry carrying its services,
+// without a path. The pool runs on this Environment whatever the
+// Personalspace's state, so a group listed with a reason carries it too; a
+// Folder without a Personalspace group lists it nowhere, since the pool is
+// the person's and no Organization's. Services with an owner are not here.
+function withPersonalServices(
+  personalspace: CatalogOrganization,
+  served: ServerServices | null,
+): CatalogOrganization {
+  if (served === null || served.owner !== null || served.services.length === 0)
+    return personalspace;
+  return Object.freeze({
+    ...personalspace,
+    repositories: withServiceRepositories(
+      personalspace.repositories,
+      served.services,
+    ),
+  });
 }
 
 // The declared remote of a slot, as the legacy projection reads it.
@@ -793,6 +993,37 @@ async function isAbsent(root: string, path: string): Promise<boolean> {
   return false;
 }
 
+// Why an absent module's slot is meant to be absent, by the declaration
+// alone (issue #946): restricted when the slot or any declared slot above it
+// is, as content installation scopes it (`declaredChildren`); else
+// no-repository when the slot names no remote. A slot whose access cannot be
+// classified is access-unknown: installation blocks it, and that asks for
+// attention even when a synchronization recorded a denial for it.
+function absenceOf(
+  slots: readonly unknown[],
+  path: string,
+): CatalogModule["absence"] {
+  let restricted = false;
+  let own: unknown;
+  for (const slot of slots) {
+    if (!isRecord(slot) || typeof slot.path !== "string") continue;
+    const at = slot.path;
+    if (at !== path && !path.startsWith(`${at}/`)) continue;
+    const access = classifySlotAccess(slot);
+    if (access === "unknown") return "access-unknown";
+    if (access === "restricted") restricted = true;
+    if (at === path && own === undefined) own = slot;
+  }
+  if (restricted) return "restricted";
+  const remote = slotRemote(own);
+  return own !== undefined &&
+    (remote === undefined ||
+      remote === null ||
+      (typeof remote === "string" && remote.trim() === ""))
+    ? "no-repository"
+    : undefined;
+}
+
 /** One candidate directory, resolved read-only. Never throws. */
 export async function readCatalogOrganization(
   directory: string,
@@ -831,7 +1062,15 @@ export async function readCatalogOrganization(
         result.resolution,
         result.refused.file,
       );
-    return failed(name, result.kind, result.resolution);
+    // A root that resolves but does not run keeps its identity: the
+    // Organization is here, only its modules do not start
+    // (LazurioPlatform#1094).
+    const entry = failed(name, result.kind, result.resolution);
+    return (result.kind === "organization-conflict" ||
+      result.kind === "organization-not-executable") &&
+      identityTrusted(result.resolution.issues)
+      ? Object.freeze({ ...entry, ...(await heldIdentity(directory)) })
+      : entry;
   }
   const canonical = documents.canonical as Data;
   const organization = canonical.organization as Data;
@@ -879,6 +1118,7 @@ export async function readCatalogOrganization(
         const absent =
           entry.kind !== "module-observed" &&
           (await isAbsent(directory, entry.path));
+        const absence = absent ? absenceOf(slots, entry.path) : undefined;
         return [
           Object.freeze({
             organization: result.company,
@@ -898,6 +1138,7 @@ export async function readCatalogOrganization(
             ...(invalid ? { issues: Object.freeze(["teams-invalid"]) } : {}),
             ...(url === null ? {} : { url }),
             ...(absent ? { absent: true as const } : {}),
+            ...(absence === undefined ? {} : { absence }),
           } satisfies CatalogModule),
         ];
       }),
@@ -915,18 +1156,22 @@ export async function readCatalogOrganization(
     ),
   );
   const guests = await Promise.all(
-    (result.guests ?? []).map(
-      async (slot): Promise<CatalogGuestModule> =>
-        Object.freeze({
-          organization: result.company,
-          module: slot.id,
-          path: slot.path,
-          homeOrganization: slot.home,
-          guest: true,
-          checkedOut: await isCheckedOut(directory, slot.path),
-          url: repositoryPage(slotRemote(bySlotPath.get(slot.path))),
-        }),
-    ),
+    (result.guests ?? []).map(async (slot): Promise<CatalogGuestModule> => {
+      const checkedOut = await isCheckedOut(directory, slot.path);
+      const display = checkedOut
+        ? await observeSharedModuleDisplay(join(directory, slot.path))
+        : undefined;
+      return Object.freeze({
+        organization: result.company,
+        module: slot.id,
+        path: slot.path,
+        homeOrganization: slot.home,
+        guest: true,
+        checkedOut,
+        url: repositoryPage(slotRemote(bySlotPath.get(slot.path))),
+        ...(display === undefined ? {} : { display }),
+      });
+    }),
   );
   return Object.freeze({
     directory: name,
@@ -1023,6 +1268,7 @@ async function readCatalogPersonalspace(
   const group = (
     modules: readonly CatalogModule[],
     reason?: PersonalspaceReason,
+    workspaceTabs?: readonly WorkspaceTab[],
   ): CatalogOrganization =>
     Object.freeze({
       directory: personalspaceName,
@@ -1035,6 +1281,7 @@ async function readCatalogPersonalspace(
       teams: Object.freeze([]),
       modules: Object.freeze(modules),
       repositories: Object.freeze([]),
+      ...(workspaceTabs === undefined ? {} : { workspaceTabs }),
     });
   if (decided.kind === "blocked") return group([], decided.reason);
   const space = decided.directory;
@@ -1091,7 +1338,9 @@ async function readCatalogPersonalspace(
       });
     }),
   );
-  return group(modules);
+  // Its own arrangement, in the shape of an Organization's tabs (root
+  // decision 0261): read only from the held owner directory, like its modules.
+  return group(modules, undefined, await personalspaceWorkspaceTabs(space));
 }
 
 /** The catalog of one Folder. Throws only when the Folder itself is not a
@@ -1104,7 +1353,9 @@ async function readCatalogPersonalspace(
  * also lists the services `services` reads from the handover (root decision
  * 0209 point 6): in the Productionspace of the Organization that owns this
  * Machine, or in a group of their own where the Folder holds none
- * (`serverServices`). The Launchpad and `lazurio organization list` name
+ * (`serverServices`). On a Personal Environment with an AI pool of its own
+ * the Personalspace group lists it (root decision 0181, addendum of
+ * 2026-11-05). The Launchpad and `lazurio organization list` name
  * `handoverServerServices`, so both answer the same; every other reader
  * lists none. */
 export async function readFolderCatalog(
@@ -1127,7 +1378,9 @@ export async function readFolderCatalog(
     services().catch(() => null),
   ]);
   const withPersonalspace =
-    personalspace === undefined ? {} : { personalspace };
+    personalspace === undefined
+      ? {}
+      : { personalspace: withPersonalServices(personalspace, served) };
   // The Organizations with this Environment's services where they run: in
   // the owning Organization, or beside the Organizations in a group of
   // their own.

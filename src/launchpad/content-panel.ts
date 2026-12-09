@@ -1,4 +1,9 @@
-import type { ContentClient, ContentJob, ContentList } from "./content-client";
+import type {
+  ContentClient,
+  ContentJob,
+  ContentList,
+  ContentRef,
+} from "./content-client";
 import {
   type ContentFact,
   type ContentRow,
@@ -22,7 +27,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // sentence, the technical detail under "Podrobnosti" and where it leads:
 // "Vyřešit v Chatu" when an agent can work, "Připojit AI" while no AI is
 // connected, and for an Organization not prepared for this version, to
-// someone who cannot write its root, only that its Admin prepares it.
+// someone who cannot write its root, only that an Organization Admin
+// prepares it.
 // The content core decides availability, including the persona's own GitHub
 // account on an Automated Environment. A Team's brokered content stays with
 // its hosting. Every value from the server is drawn with textContent.
@@ -43,10 +49,11 @@ export function createContentPanel(
     /** The content or its preparation changed: the line, the tour and the
      * catalog follow. */
     changed: () => void;
-    /** Where a stop leads (first-run.ts `resolveOf`). */
-    resolveKind: () => Resolve;
-    /** "Vyřešit v Chatu". */
-    resolve: () => void;
+    /** Where a stop leads (first-run.ts `resolveOf`): an item's own, or the
+     * one shown first. */
+    resolveKind: (item?: ContentRef) => Resolve;
+    /** "Vyřešit v Chatu" for that row's item. */
+    resolve: (item: ContentRef) => void;
     /** "Připojit AI": the AI step of Začínáme. */
     connectAi: () => void;
   }>,
@@ -160,7 +167,7 @@ export function createContentPanel(
         resolve.type = "button";
         resolve.dataset.contentResolve = lead;
         resolve.addEventListener("click", () =>
-          lead === "chat" ? options.resolve() : options.connectAi(),
+          lead === "chat" ? options.resolve(view.item) : options.connectAi(),
         );
         actions.append(resolve);
       }
@@ -195,6 +202,7 @@ export function createContentPanel(
       modules: options.modules,
       pluralModules: options.pluralModules,
       resolve: options.resolveKind(),
+      resolveOf: (item) => options.resolveKind(item),
     });
     for (const place of places) {
       let button: HTMLButtonElement | null = null;
@@ -259,7 +267,9 @@ export function createContentPanel(
 
   /** Starts the installation of everything missing, or follows the one
    * already running. */
-  async function start() {
+  /** Starts the installation: of everything here, or of `items` alone (the
+   * items GitHub's rate limit stopped, once it answers again, #1223). */
+  async function start(items?: readonly ContentRef[]) {
     if (starting || following !== null) return;
     // Every start waits for its turn, whichever way it was asked for.
     if (options.blockedBy() !== null) {
@@ -270,7 +280,7 @@ export function createContentPanel(
     starting = true;
     message = null;
     render();
-    const answer = await options.client.install();
+    const answer = await options.client.install(items);
     starting = false;
     if (answer.kind === "started" || answer.kind === "running") {
       job = null;

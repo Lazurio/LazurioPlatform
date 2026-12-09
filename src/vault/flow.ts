@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { InstallFetch } from "../tools/install";
 import type { ToolRunner } from "../tools/status";
 import type { BwCli, BwFailure } from "./bw";
+import type { ConnectionCause } from "./connection";
 import type {
   VaultContext,
   VaultNeedsConnection,
@@ -108,13 +109,22 @@ export type {
 // organization, and invites the person into it once they asked
 // (invitee.ts).
 
+/** A 0197 pilot as the host reads it (legacy-0197/, frozen). A personal
+ * Environment's pilot, its person's and no Organization's, carries
+ * `personalVault`, the name its vault in the person's own Bitwarden gets
+ * (`personalVaultName`): its person may end the pilot by connecting that
+ * Bitwarden (connection.ts; F53's addendum of 2026-12-03). A Team's
+ * or an Organization's pilot never carries it. */
+export type HostPilotContext = PilotContext &
+  Readonly<{ personalVault?: string }>;
+
 /** Where the vault runs: trusted composition, never HTTP input. */
 export type VaultHost = Readonly<{
   /** The Environment's vault, a 0197 pilot's, a personal Environment's that
    * needs its person's connection, or why it has none here; read at the
    * start of every operation. */
   context: () => Promise<
-    VaultContext | PilotContext | VaultUnsupported | VaultNeedsConnection
+    VaultContext | HostPilotContext | VaultUnsupported | VaultNeedsConnection
   >;
   /** The state directory of one account: the vault's host and the key (the
    * own account itself; a 0197 pilot's Environment address). */
@@ -161,6 +171,14 @@ export type VaultJournalEntry = Readonly<{
     | "disconnect";
   outcome: string;
   reason?: string;
+  /** A connection the cloud refused or did not answer (connection.ts
+   * `ConnectionCause`, #959): where it stopped, the region asked, the HTTP
+   * status and the sign-in's allow-listed OAuth error and sign. */
+  stage?: ConnectionCause["stage"];
+  region?: ConnectionCause["region"];
+  status?: number;
+  error?: NonNullable<ConnectionCause["error"]>;
+  sign?: NonNullable<ConnectionCause["sign"]>;
   /** The Launchpad's own setup after its start. */
   trigger?: "start";
 }>;
@@ -352,7 +370,7 @@ async function ownState(
 export async function vaultAnswer(
   host: VaultHost,
 ): Promise<
-  VaultContext | PilotContext | VaultUnsupported | VaultNeedsConnection
+  VaultContext | HostPilotContext | VaultUnsupported | VaultNeedsConnection
 > {
   const context = await host.context();
   if (context.kind !== "pilot") return context;

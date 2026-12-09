@@ -174,6 +174,23 @@ The composition is:
 This precedence applies to style, not a new general instruction hierarchy.
 Existing presets and Organization instructions keep their current owners.
 
+The same section has a second form below the voice, „Vlastní pokyny pro agenty“
+("Own instructions for agents"; root decision 0233, decision F14's addendum of
+2026-11-06 and its implementation note of 2026-11-15). It is not a second voice:
+it starts empty, holds what the person tells agents about working with them, and
+is drawn only where a person has own instructions (`local`, `hosted-personal`,
+`hosted-organization-personal`), never on a Team Environment, an Environment with
+automations or a public one. It shows a counter of UTF-8 bytes against its bound
+of 4,096, Save, Cancel and Remove, and on a Work Environment the notice that the
+instructions belong to the Organization, before anything is saved. It saves
+through `POST /api/own-instructions/update`, which changes that text alone. Where
+the saved text changed elsewhere while the person wrote (an agent's `lazurio folder
+instructions add`, another tab), a reload shows that text next to the person's and
+nothing is saved before the person chooses which one holds. After
+a save the person may open a prepared issue with the text in this repository
+(„Poslat Lazuriu jako podnět“); nothing is sent by the product, and the form says
+before the click that opening the link hands the text to GitHub in the address.
+
 Voice presets or Marketplace templates are a possible later source of editor
 text, not a selected distribution mechanism yet. A future selection should fill
 the same editable draft and use the same Save and recovery path. It must not
@@ -228,8 +245,12 @@ The authored values live in **`<Folder>/.lazurio/preferences.json`** as optional
 keys resolve to product defaults; an empty map is omitted. The strict parser still
 reads schema 2. The first saved customization upgrades that Folder to 3; subsequent
 changes preserve 3, including resetting the last override. Other writers keep the
-map. The existing `customInstructions` field keeps its separate, unsupported
-composition contract; voice does not reuse it.
+map. The existing `customInstructions` field holds the person's own instructions
+for agents (root decision 0233, decision F14's addendum of 2026-11-06 and its
+implementation note of 2026-11-15); voice does not reuse it. The Folder renders
+them in their own section right after the voice, and the planner holds the active
+voice text and that section to one budget of 8,192 bytes, as the Organization
+Admin decided on 2026-11-15 (F14's implementation note of that date).
 
 **Generate the complete active voice into a named section near the beginning of
 `<Folder>/AGENTS.md`.** The first sentence states that it covers all authored

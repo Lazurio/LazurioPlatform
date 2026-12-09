@@ -5,6 +5,7 @@ import {
   planChatgptAppsChange,
   planFolderChange,
   planOrganizationSettingsChange,
+  planOwnInstructionsChange,
   planProfileChange,
   planToolsChange,
 } from "./change-profile";
@@ -72,8 +73,10 @@ type Inspect = (path: OutputPath) => ReturnType<typeof inspectOutput>;
 // the recorded profile, tools and notes and the recorded preset unless the
 // operator names the one the new handover offers (issue #107), or the
 // Organization settings the Launchpad applies (root decision 0194, F45),
-// which keep everything else. All run the one planner and the one
-// transaction below; only the input differs.
+// which keep everything else, or the person's own instructions for agents
+// at the expected revision (root decision 0233), which keep everything else
+// too. All run the one planner and the one transaction below; only the
+// input differs.
 export type FolderChangeRequest =
   | Readonly<{
       kind: "profile";
@@ -90,12 +93,22 @@ export type FolderChangeRequest =
       kind: "handover";
       machine: MachineBinding;
       preset?: PresetName;
+      /** The live handover's `owner.organization_key`: lets the planner
+       * record the one correction of the identity (`ownerOrganizationKey`
+       * of `FolderChange`). */
+      organizationKey?: string;
     }>
   | Readonly<{ kind: "organization-settings"; settings: unknown }>
   | Readonly<{
       kind: "chatgpt-apps";
       expectedRevision: number;
       allowed: unknown;
+    }>
+  | Readonly<{
+      kind: "own-instructions";
+      expectedRevision: number;
+      /** `{ text }`: the whole next text, or null to remove them. */
+      edit: unknown;
     }>;
 
 function planRequestedChange(
@@ -135,6 +148,14 @@ function planRequestedChange(
       request.allowed,
       inspect,
     );
+  if (request.kind === "own-instructions")
+    return planOwnInstructionsChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.edit,
+      inspect,
+    );
   // No caller-held revision: the refresh re-renders the recorded choices under
   // the lock from the current handover. Its one choice is the preset a changed
   // assignment now derives (`preset-derivation-changed`): the profile change
@@ -158,6 +179,9 @@ function planRequestedChange(
       notes: toolNotes(state.preferences),
       organizationSettings: folderOrganizationSettings(state.preferences),
       chatgptAppsAllowed: personalChatgptApps(state.preferences),
+      ...(request.organizationKey === undefined
+        ? {}
+        : { ownerOrganizationKey: request.organizationKey }),
     },
     inspect,
   );
@@ -298,6 +322,15 @@ export async function prepareFolderChangeLocked(
     kind: "prepared" as const,
     expectedRevision,
     nextRevision: plan.preferences.revision,
+    ...(plan.bindingCorrected === undefined
+      ? {}
+      : { bindingCorrected: plan.bindingCorrected }),
+    ...(plan.bindingRebound === undefined
+      ? {}
+      : { bindingRebound: plan.bindingRebound }),
+    ...(plan.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 

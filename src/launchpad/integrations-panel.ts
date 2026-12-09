@@ -22,6 +22,7 @@ import {
   type KeyList,
   newCustomForm,
   parseCustomSettings,
+  prefilledCustomForm,
   type RowList,
   removeRow,
   withArg,
@@ -68,6 +69,7 @@ import {
   removalStep,
   removalsRead,
   serverLine,
+  serverReconnects,
   sourceLines,
   tabLabels,
   toolStatesKey,
@@ -132,6 +134,10 @@ type CustomPage = Readonly<{
 
 export function createIntegrationsPanel(
   options: Readonly<{
+    /** The query of the page's first address, once (the address is reduced
+     * to its path at load): a new custom server's name and URL, as Apps
+     * links an Application's MCP server ("Připojit k agentům"). */
+    takeQuery?: () => string | null;
     get: (path: string) => Promise<{ value: unknown; ok: boolean }>;
     post: (
       path: string,
@@ -151,11 +157,11 @@ export function createIntegrationsPanel(
     /** A card's tool in Settings → Tools (Matěj 2026-10-28): its sign-in
      * over this page where it has one, else Settings → Tools at its row. */
     openTool: (tool: string) => void;
-    /** Whether the person is the Organization's Admin or Owner (GitHub's
-     * answer); false where it is not known. */
+    /** Whether the person is an Organization Admin or Organization Owner
+     * (GitHub's answer); false where it is not known. */
     admin: () => Promise<boolean>;
-    /** The Organization's page in the Dashboard, where its Admin sets up a
-     * company app and allows Composio; null where none is known. */
+    /** The Organization's page in the Dashboard, where an Organization Admin
+     * sets up a company app and allows Composio; null where none is known. */
     dashboard: () => string | null;
     /** Whether this is a Team Environment, whose Composio is signed in with
      * the Team's Composio account (decision F42, note of 2026-10-19). */
@@ -499,6 +505,7 @@ export function createIntegrationsPanel(
         session.window?.close();
         const name =
           overview?.apps.find((app) => app.id === session.app)?.name ??
+          overview?.custom.find((server) => server.id === session.app)?.name ??
           session.app;
         note = {
           text: fill(copy.integrationsConnectedNow, { app: name }),
@@ -572,7 +579,10 @@ export function createIntegrationsPanel(
     busy = new Set([...busy].filter((id) => id !== app));
     if (value.kind === "connected") {
       forming = null;
-      const name = overview?.apps.find((item) => item.id === app)?.name ?? app;
+      const name =
+        overview?.apps.find((item) => item.id === app)?.name ??
+        overview?.custom.find((server) => server.id === app)?.name ??
+        app;
       note = {
         text: fill(copy.integrationsConnectedNow, { app: name }),
         tone: "success",
@@ -581,7 +591,10 @@ export function createIntegrationsPanel(
       return;
     }
     const reason = value.reason;
-    note = refusalNote(reason, overview, copy, options.team());
+    note = refusalNote(reason, overview, copy, options.team(), {
+      app,
+      provider: value.provider,
+    });
     if (reason === "name-required") {
       formNeedsName = true;
       forming = app;
@@ -1057,7 +1070,7 @@ export function createIntegrationsPanel(
         state.append(label);
       }
       foot.append(state);
-      // The Admin's sentence stands alone in the foot, from its left edge.
+      // The Organization Admin's sentence stands alone in the foot, from its left edge.
     } else if (view.action.kind !== "where") foot.append(element("span"));
     if (view.action.kind === "where")
       foot.append(element("p", "integration-where", view.action.text));
@@ -1325,7 +1338,19 @@ export function createIntegrationsPanel(
           ),
           element("p", "row-status", serverLine(server, copy)),
         );
+        // An Application's connection signed in before it offered a lasting
+        // sign-in (Lazurio/LazurioPlatform#1076): said, with one click.
+        if (server.state === "connected" && server.lasting === false)
+          words.append(
+            element("p", "row-status warning", copy.integrationsMcpLapses),
+          );
         const controls = element("div", "row-control");
+        if (serverReconnects(server))
+          controls.append(
+            button(copy.integrationsMcpReconnect, "link-button", () => {
+              void reconnectServer(server);
+            }),
+          );
         controls.append(
           routeLink(
             customServerPath(server.id),
@@ -1363,6 +1388,27 @@ export function createIntegrationsPanel(
     section.setAttribute("aria-labelledby", "integrations-mcp-title");
     section.append(...nodes);
     return [section];
+  }
+
+  /** "Připojit znovu" of a custom server: its account signed in anew in a
+   * window of this browser, claimed in the click, as a new server's. */
+  async function reconnectServer(server: CustomServer) {
+    if (busy.has(server.id)) return;
+    const reserved = window.open("about:blank", "_blank");
+    busy = new Set([...busy, server.id]);
+    render();
+    let answer: { value: unknown; ok: boolean };
+    try {
+      answer = await options.post("/api/integrations/custom/reconnect", {
+        id: server.id,
+      });
+    } catch {
+      reserved?.close();
+      busy = new Set([...busy].filter((id) => id !== server.id));
+      say(options.copy().integrationsConnectFailed, "danger");
+      return;
+    }
+    await started(server.id, answer, reserved);
   }
 
   // --- The page of a custom MCP server (F42's addendum of 2026-10-11) -----
@@ -1822,14 +1868,23 @@ export function createIntegrationsPanel(
   /** Opens the page of a route: a new server's form, or reads a server's
    * settings into it. The same page shown again keeps its form. */
   function openCustom(server: string | null) {
-    if (custom !== null && custom.server === server) {
+    // A new server's page reached from Apps carries the Application's MCP
+    // server in its first address; it starts a filled-in form.
+    const query = server === null ? (options.takeQuery?.() ?? null) : null;
+    const prefill = query !== null && new URLSearchParams(query).has("url");
+    if (custom !== null && custom.server === server && !prefill) {
       drawCustom();
       return;
     }
     note = null;
     const page: CustomPage = {
       server,
-      form: server === null ? newCustomForm() : null,
+      form:
+        server === null
+          ? prefill
+            ? prefilledCustomForm(query ?? "")
+            : newCustomForm()
+          : null,
       failed: false,
       saving: false,
       status: "",
@@ -1907,7 +1962,12 @@ export function createIntegrationsPanel(
       custom = {
         ...(custom as CustomPage),
         saving: false,
-        status: customRefusal(value.reason ?? value.error, copy),
+        status: customRefusal(
+          value.reason ?? value.error,
+          copy,
+          form.id === null ? "add" : "update",
+          value.provider,
+        ),
       };
     } catch {
       reserved?.close();

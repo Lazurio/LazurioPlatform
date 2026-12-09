@@ -18,11 +18,13 @@ import {
 import { mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
 import {
+  environmentGlyph,
   environmentHref,
   environmentName,
   environmentWho,
   hereOf,
   initialsOf,
+  personalStandIn,
   railSpaces,
   spaceEnvironments,
   switcherList,
@@ -173,12 +175,100 @@ test("a workstation's document: this computer, every Organization of the Folder 
   expect(
     spaces.map((space) => [space.space, space.href, space.active, space.title]),
   ).toEqual([
-    ["personal", "/", false, "Osobní"],
+    ["personal", "/", false, "Buddy"],
     ["alpha", "/o/alpha", false, "Alpha Example"],
     ["beta", "/o/beta", true, "Beta Example"],
   ]);
   expect(spaces[1]?.avatar).toBe("https://github.com/alpha-forge.png?size=96");
   expect(spaces[2]?.initials).toBe("BE");
+  // Your personal space is Buddy where the document names him (root
+  // decision 0207, the prototype's rail and picker): his picture on the
+  // Organizations' square, your initials standing in; without him, your
+  // initials alone.
+  expect(spaces[0]?.avatar).toBeNull();
+  const buddy = "https://buddy.example-person.lazurio.io";
+  const withBuddy: Shell = { ...shell, buddy: { origin: buddy } };
+  const picture = `${buddy}/assets/avatar.webp`;
+  expect(
+    railSpaces(withBuddy, cs, { here: "beta", app: "apps", last: noLast })[0],
+  ).toMatchObject({ space: "personal", avatar: picture });
+  const personal = { ...current, kind: "personal" as const };
+  expect(environmentGlyph(withBuddy, personal, "personal", "Osobní")).toEqual({
+    kind: "avatar",
+    organization: "Osobní",
+    avatar: picture,
+    initials: withBuddy.operator.initials ?? "OS",
+  });
+  expect(
+    environmentGlyph(withBuddy, current, "personal", "Váš počítač").kind,
+  ).not.toBe("avatar");
+  const rows = switcherList({ ...withBuddy, environments: [personal] }, cs, {
+    kind: "picker",
+    here: "personal",
+    widened: false,
+    app: "apps",
+    query: "",
+  }).sections.flatMap((section) => section.rows);
+  expect(rows[0]?.glyph).toMatchObject({ kind: "buddy", picture });
+  // Where Buddy's picture is absent or does not load, your initials stand
+  // in, and the person icon where the document has none: never an empty mark.
+  expect(personalStandIn({ initials: "EX" })).toEqual({
+    kind: "initials",
+    text: "EX",
+  });
+  expect(personalStandIn({ initials: null })).toEqual({
+    kind: "icon",
+    icon: "user",
+  });
+  // Without your initials, the picker's glyph and its list's line carry the
+  // initials of the Environment's name, the text their mark falls back to.
+  const nameless: Shell = {
+    ...withBuddy,
+    operator: { ...withBuddy.operator, initials: null },
+    environments: [personal],
+  };
+  expect(environmentGlyph(nameless, personal, "personal", "Osobní")).toEqual({
+    kind: "avatar",
+    organization: "Osobní",
+    avatar: picture,
+    initials: initialsOf("Osobní"),
+  });
+  expect(
+    switcherList(nameless, cs, {
+      kind: "picker",
+      here: "personal",
+      widened: false,
+      app: "apps",
+      query: "",
+    }).sections.flatMap((section) => section.rows)[0]?.glyph,
+  ).toEqual({
+    kind: "buddy",
+    picture,
+    initials: initialsOf(environmentName(personal, cs)),
+  });
+  // Without Buddy and without your initials, all three draw the person icon
+  // as before.
+  const { buddy: _buddy, ...plain } = nameless;
+  expect(environmentGlyph(plain, personal, "personal", "Osobní")).toEqual({
+    kind: "icon",
+    icon: "user",
+  });
+  expect(
+    switcherList(plain, cs, {
+      kind: "picker",
+      here: "personal",
+      widened: false,
+      app: "apps",
+      query: "",
+    }).sections.flatMap((section) => section.rows)[0]?.glyph,
+  ).toEqual({ kind: "icon", icon: "user" });
+  expect(
+    railSpaces(plain, cs, { here: "personal", app: "apps", last: noLast })[0],
+  ).toMatchObject({ space: "personal", avatar: null, initials: null });
+  expect(personalStandIn({ initials: "" })).toEqual({
+    kind: "icon",
+    icon: "user",
+  });
   // The switch: Apps on this origin, the two others disabled with a reason.
   expect(
     switchTabs(shell, cs, "apps").map((tab) => [
@@ -190,7 +280,7 @@ test("a workstation's document: this computer, every Organization of the Folder 
   ).toEqual([
     ["chat", null, false, "Chat na tomto počítači neběží"],
     ["apps", "/", true, null],
-    ["automate", null, false, "Automate na tomto počítači neběží"],
+    ["automate", null, false, "Automatizace na tomto počítači neběží"],
   ]);
 });
 
@@ -482,6 +572,10 @@ test("a personal Remote Environment carries its owner's initials and photo and b
     catalog: catalog(organization("example")),
   });
   expect(shell.environments[0]?.organizations).toEqual([]);
+  // Whose it is, for the frame of 0248's addendum of 2026-11-15.
+  expect(shell.environments[0]?.owner).toBe("example");
+  expect(shell.environments[0]?.ownerIdentity).toEqual({ githubId: 12345 });
+  expect(shell.environments[0]?.services).toBeUndefined();
   expect(shell.operator.login).toBe("example");
   expect(shell.operator.initials).toBe("EX");
   expect(shell.operator.avatar).toBe("https://github.com/example.png?size=96");
@@ -639,14 +733,26 @@ test("several Organizations: a space's Environments, its last one remembered, th
   expect(
     one.map((section) => [section.space, section.title, section.head]),
   ).toEqual([["north", null, null]]);
+  // Under its headings (F36's addendum of 2026-11-03): People, your
+  // computer first, each person's work Environment by its person (their
+  // login, without their name), then Teams.
   expect(
     one[0]?.rows.map((row) => [row.id, row.name, row.who, row.current]),
   ).toEqual([
-    ["vm-0.north", "Team North", "", false],
-    ["vm-1.north", "Work", "assigned to @person-1", false],
-    ["vm-2.north", "Work", "assigned to @person-2", false],
-    ["vm-3.north", "Work", "assigned to @person-3", true],
     ["laptop", "Your computer", "", false],
+    ["vm-1.north", "person-1", "", false],
+    ["vm-2.north", "person-2", "", false],
+    ["vm-3.north", "person-3", "", true],
+    ["vm-0.north", "Team North", "Team Environment", false],
+  ]);
+  expect(
+    one[0]?.groups.map((group) => [
+      group.title,
+      group.rows.map((row) => row.id),
+    ]),
+  ).toEqual([
+    ["People", ["laptop", "vm-1.north", "vm-2.north", "vm-3.north"]],
+    ["Teams", ["vm-0.north"]],
   ]);
   // ⌘⇧E: every space, each Organization with its head; "All
   // Organizations" under the picker: every space by its title, no head. A

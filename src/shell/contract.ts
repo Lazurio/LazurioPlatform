@@ -24,6 +24,7 @@ import {
   environmentIdOf as environmentIdOfOrigin,
   isEnvironmentId as environmentIdRule,
 } from "../browser/contract/pure";
+import { parseBuddySignal, unavailableSignal } from "./buddy-signal";
 
 export const shellSchema = "lazurio.shell.v1";
 
@@ -67,10 +68,15 @@ export type ShellEnvironment = Readonly<{
   /** The GitHub login of the one person a work Environment is assigned to,
    * for its "who" line; null otherwise. */
   assignee: string | null;
+  /** The name of that person as their profile gives it (F36's addendum of
+   * 2026-11-03, additive in v1): the switcher names a person's Environment
+   * by them. Only beside an `assignee`; absent, the elements show the
+   * login. */
+  assigneeName?: string;
   apps: ShellApps;
   /** The Dashboard's display name, when the account names it (F37's
    * addendum of 2026-10-04): the purpose name, with an order number for a
-   * second Environment of the same Team, or an Admin's rename. Absent: the
+   * second Environment of the same Team, or an Organization Admin's rename. Absent: the
    * elements name it by `label` or its kind. */
   name?: string;
   /** The line saying whom it serves, as the Dashboard words it; absent: the
@@ -78,7 +84,67 @@ export type ShellEnvironment = Readonly<{
   who?: string;
   /** True when the account knows it is off. */
   offline?: boolean;
+  /** The login a personal Environment's owner is shown by (decision 0248's
+   * addendum of 2026-11-15, additive in v1): their GitHub login or Lazurio
+   * username. Display only, as `assignee` is: logins are no identity (a
+   * GitHub rename or relink changes one, and a GitHub login may equal
+   * another person's frozen username), so whose it is compares only
+   * `ownerIdentity`. Only on a personal one. */
+  owner?: string;
+  /** The verified identity of the one person the Environment belongs to
+   * (decision 0248's addendum of 2026-11-15, additive in v1): a personal
+   * Environment's owner or the person a work one is assigned to, by their
+   * Lazurio Auth subject and their immutable GitHub id where the Environment
+   * records them. The frame compares only this with the viewer's
+   * `ShellAccount.identity` (`env-frame.ts`). Absent where it records
+   * neither; then the page is framed. */
+  ownerIdentity?: ShellIdentity;
+  /** The services Environment of a server (root decision 0209), which
+   * people see as a work Environment and the frame of 0248's addendum marks
+   * as shared (additive in v1). Only on a work one; absent otherwise. */
+  services?: true;
 }>;
+
+/** A person's identity that survives a rename (decision 0248's addendum of
+ * 2026-11-15): the Lazurio Auth subject (`<issuer>/<sub>`, root decision
+ * 0192) and the immutable GitHub id, each where it is known and verified;
+ * at least one. Never a login or a username. */
+export type ShellIdentity = Readonly<{
+  subject?: string;
+  githubId?: number;
+}>;
+
+// The Lazurio Auth subject as the assignment receipt holds it
+// (`isAccountSubject` in machine-binding.ts).
+const identitySubject = /^https:\/\/[^\s/]+(?:\/[^\s/]+)*\/[^\s/]+$/;
+
+/** A `ShellIdentity` in its exact shape with at least one member; anything
+ * else is no identity (`undefined`), which the frame reads as unknown. */
+export function parseShellIdentity(value: unknown): ShellIdentity | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  const record = value as Record<string, unknown>;
+  const { subject, githubId } = record;
+  if (
+    Object.keys(record).some((key) => key !== "subject" && key !== "githubId")
+  )
+    return undefined;
+  const hasSubject =
+    typeof subject === "string" &&
+    subject.length <= 512 &&
+    identitySubject.test(subject);
+  const hasGithub =
+    typeof githubId === "number" &&
+    Number.isSafeInteger(githubId) &&
+    githubId >= 1;
+  if (subject !== undefined && !hasSubject) return undefined;
+  if (githubId !== undefined && !hasGithub) return undefined;
+  if (!hasSubject && !hasGithub) return undefined;
+  return Object.freeze({
+    ...(hasSubject ? { subject: subject as string } : {}),
+    ...(hasGithub ? { githubId: githubId as number } : {}),
+  });
+}
 
 export type ShellOrganization = Readonly<{
   /** The Organization slug, as the catalog names it. */
@@ -122,16 +188,15 @@ export type ShellSetupItem = Readonly<
  * whenever the Launchpad cannot tell GitHub's state. */
 export type ShellSetup = Readonly<{
   /** Buddy's step where the Environment has him (decision F65, additive in
-   * v1): `ready` when he is signed in and the person confirmed his names,
-   * `unknown` while that cannot be read. Absent: no Buddy here. */
+   * v1): `ready` when the person confirmed his names, `unknown` while that
+   * cannot be read. Absent: no Buddy here. */
   buddy?: "ready" | "missing" | "unknown";
   /** What Buddy's step needs next before the person met him (decision F60's
    * addendum of 2026-10-26, additive in v1), only with `buddy` `missing`
-   * while his names are not confirmed: `sign-in` until he is signed in, then
-   * `introduce`. Absent once the names are confirmed, a later sign-out
-   * included, whenever it is not known, and without Buddy. Never a name or a
-   * code. */
-  buddyNext?: "sign-in" | "introduce";
+   * while his names are not confirmed: `introduce`, his meeting. Absent
+   * once the names are confirmed, whenever it is not known, and without
+   * Buddy. Never a name or a code. */
+  buddyNext?: "introduce";
   /** Absent: not known. `ready`: an agent can work here (the person's
    * sign-in or the Organization's AI); additive in v1 (root decision 0201). */
   ai?: "ready" | "missing";
@@ -195,13 +260,41 @@ export type ShellTheme = Readonly<{
   dark?: ShellThemeValues;
 }>;
 
+/** The sign by Buddy GEN4's avatar (plan LZD-0033): whether he waits for
+ * the person, failed, has answered, is quiet, or cannot be read. */
+export type ShellBuddySignalState =
+  | "waiting"
+  | "failed"
+  | "answered"
+  | "quiet"
+  | "unavailable";
+
+/** The sign as the shell shows it: no thread id, nothing but what the
+ * avatar draws and the browser's notice needs. */
+export type ShellBuddySignal = Readonly<{
+  state: ShellBuddySignalState;
+  /** Since when the state holds (ISO); null where T3 Code names none. */
+  since: string | null;
+  /** What Buddy waits for, while `waiting`. */
+  request: Readonly<{ kind: "question" | "approval" }> | null;
+  /** Who started the turns `answered` is about. */
+  startedBy: "person" | "other" | null;
+}>;
+
 /** Buddy's bubble (root decision 0210, plan DEV-6676 P3, decision F60):
  * where the person's Buddy answers, the origin of his frame,
  * `https://buddy.<personal-dns-slug>.lazurio.io`, served by the person's
- * Osobní Prostředí. Only an address: never Buddy's name, character or state,
- * which stay his (Personalspace). Absent, the page shows the neutral guide of
- * Lazurio as before. */
-export type ShellBuddy = Readonly<{ origin: string }>;
+ * Osobní Prostředí. An address and, for Buddy GEN4, the sign by his avatar:
+ * never Buddy's name, character or what he said, which stay his
+ * (Personalspace). Absent, the page shows the neutral guide of Lazurio as
+ * before. */
+export type ShellBuddy = Readonly<{
+  origin: string;
+  /** The sign by his avatar (plan LZD-0033), only for Buddy GEN4 on the
+   * person's own Osobní Prostředí, whose Launchpad follows it; absent for
+   * Buddy GEN3 and wherever the account names him. */
+  signal?: ShellBuddySignal;
+}>;
 
 export type Shell = Readonly<{
   schema: typeof shellSchema;
@@ -365,7 +458,16 @@ export function parseShellBuddy(
 ): ShellBuddy | undefined | false {
   if (value === undefined || value === null) return undefined;
   if (!isRecord(value) || !isShellBuddyOrigin(value.origin)) return false;
-  return Object.freeze({ origin: value.origin });
+  // A sign it cannot read is unavailable, never quiet and never dropped.
+  const signal =
+    value.signal === undefined
+      ? undefined
+      : (parseBuddySignal(value.signal) ?? unavailableSignal);
+  return Object.freeze(
+    signal === undefined
+      ? { origin: value.origin }
+      : { origin: value.origin, signal },
+  );
 }
 
 /** Whether an entry's id is the one its Apps address gives it: an https
@@ -410,6 +512,8 @@ function environment(value: unknown): ShellEnvironment | null {
   if (!isRecord(value)) return null;
   const { id, label, kind, organizations, assignee, name, who, offline } =
     value;
+  const assigneeName = value.assigneeName;
+  const ownerIdentity = parseShellIdentity(value.ownerIdentity);
   const own = apps(value.apps);
   if (
     !isEnvironmentId(id) ||
@@ -439,6 +543,24 @@ function environment(value: unknown): ShellEnvironment | null {
     ...(typeof name === "string" ? { name } : {}),
     ...(typeof who === "string" ? { who } : {}),
     ...(offline === true ? { offline } : {}),
+    // The person's name (F36's addendum of 2026-11-03): only beside an
+    // assignee and only as display text; any other value is left out
+    // rather than refusing the Environment, so a producer's slip never
+    // costs the person their list.
+    ...(assignee !== null && text(assigneeName, 128) ? { assigneeName } : {}),
+    // Whose it is and whether it serves a server (0248's addendum of
+    // 2026-11-15): only in their exact shape and beside their kind; any
+    // other value is left out rather than refusing the Environment, and
+    // without them the frame is drawn, never left out (`env-frame.ts`).
+    ...(kind === "personal" && isLogin(value.owner)
+      ? { owner: value.owner }
+      : {}),
+    ...(ownerIdentity !== undefined && (kind === "personal" || kind === "work")
+      ? { ownerIdentity }
+      : {}),
+    ...(kind === "work" && value.services === true
+      ? { services: true as const }
+      : {}),
   });
 }
 
@@ -536,8 +658,7 @@ export function parseShellSetup(
     // Buddy's next part only beside his step that is missing.
     !(
       buddyNext === undefined ||
-      (buddy === "missing" &&
-        (buddyNext === "sign-in" || buddyNext === "introduce"))
+      (buddy === "missing" && buddyNext === "introduce")
     ) ||
     !(ai === undefined || ai === "ready" || ai === "missing") ||
     (github !== "connected" && github !== "missing") ||
@@ -803,6 +924,75 @@ export type AccountFavourite = Readonly<{
   id: string;
 }>;
 
+/** One application a colleague made available to the person from their
+ * Work Environment (decision 0231, plan LZD-0009 M6; the shape Lazurio Auth
+ * proposed in its contract `docs/application-roles.md`, Interfaces,
+ * `AccountSharedApplication`, decided here). The person opens only its
+ * interface, as an Application Admin or Application User; it is never a
+ * Module of theirs: no source, no Chat and no entry into the hosting
+ * Environment. The list is display only; the hosting Environment's gateway
+ * decides every request. */
+export type AccountSharedApplication = Readonly<{
+  /** The Organization's Dashboard slug, one of the document's
+   * `organizations`. */
+  organization: string;
+  /** The Module's slug, as Auth keys it. */
+  module: string;
+  /** The Module's display name from the Organization's manifest. */
+  name: string;
+  /** The application's https origin on the hosting Environment,
+   * `https://<module>.<hosting Environment's host>`: an origin exactly, no
+   * path, query or trailing slash. Never one of the person's own
+   * Environments, which list their Modules themselves. */
+  url: string;
+  /** The person's application role there: `admin` the Application Admin,
+   * `user` the Application User (decision 0234). */
+  role: "admin" | "user";
+  /** Who made it available: their login and, where the Dashboard knows it,
+   * their name, for a "shared by" line. */
+  host: Readonly<{ login: string | null; name?: string }>;
+}>;
+
+/** At most this many shared applications in one account document. */
+export const accountSharedApplicationsMax = 64;
+
+/** One Application the person may open (decision 0249): the released
+ * version of a Module at its Organization's own address
+ * (`https://<module>.<organization>.lazurio.app`, decision 0239), entered
+ * with the person's Lazurio account and no source code. Apps joins it with
+ * the tile of the same Module by `organization` and `module`: the tile then
+ * opens the Application, and the app this Environment runs from `main` is
+ * the Module's development version, in the tile's menu. A person with an
+ * application role but not the Module gets a tile of the Application alone
+ * (decision 0231). The list is display only; the Application's gateway
+ * decides every request. */
+export type AccountApplication = Readonly<{
+  /** The Organization's Dashboard slug, one of the document's
+   * `organizations`. */
+  organization: string;
+  /** The Module's slug, as Auth keys it. */
+  module: string;
+  /** The Application's display name. */
+  name: string;
+  /** The Application's https origin: an origin exactly, no path, query or
+   * trailing slash (`isAccountApplicationOrigin`). */
+  url: string;
+  /** The person's application role there (decision 0234). */
+  role: "admin" | "user";
+  /** The source's statement that the Application serves an MCP server at
+   * `<url>/mcp` (plan LZD-0037), taken from the Application's one source of
+   * truth (the Dashboard's producer, HumanAndMachine-ai/Dashboard#557). Apps
+   * offers to connect it only where its own probe also finds the
+   * Application's host admitting MCP sign-in for that origin; the probe
+   * cannot see behind the gateway, so a wrong statement shows after sign-in
+   * as a connection without tools (until the gateway answers `/mcp` only for
+   * an Application that declares it, HumanAndMachine-ai/Machines#1382). */
+  mcp?: boolean;
+}>;
+
+/** At most this many Applications in one account document. */
+export const accountApplicationsMax = 128;
+
 export type ShellAccount = Readonly<{
   schema: typeof accountSchema;
   /** The language `name` and `who` are worded in. */
@@ -822,14 +1012,151 @@ export type ShellAccount = Readonly<{
   favourites: Readonly<Record<string, readonly AccountFavourite[]>>;
   preferences: Readonly<{ openApps: "tab" | "same" }>;
   /** Buddy's bubble for the requesting Environment (decision F60, additive in
-   * v1): the Dashboard names it only where Buddy may show there, his own
-   * Osobní Prostředí or an Environment of the same tailnet (root decision
-   * 0210 point 6), and leaves it out everywhere else. Its origin is that of
+   * v1): the Dashboard names it for everyone who has Buddy, whatever network
+   * the request comes from (root decision 0210, addendum of 2026-11-25); the
+   * page alone decides whether it can reach his window. Its origin is that of
    * an Environment of kind `personal` the document lists. */
   buddy?: ShellBuddy;
+  /** The applications colleagues made available to the person (decision
+   * 0231, additive in v1): every effective availability of their
+   * Organizations that gives them entry to the application alone, in the
+   * Dashboard's order. Absent: none. Apps lists them as applications, never
+   * as Modules (`parseAccountSharedApplications`). */
+  sharedApplications?: readonly AccountSharedApplication[];
+  /** The Applications the person may open (decision 0249, additive in v1),
+   * in the Dashboard's order. Absent: none known. Apps joins each with the
+   * tile of its Module (`parseAccountApplications`). */
+  applications?: readonly AccountApplication[];
+  /** The verified identity of the person signed in (decision 0248's
+   * addendum of 2026-11-15, additive in v1): their Lazurio Auth subject and
+   * their immutable GitHub id where the account has one. The frame compares
+   * it with an Environment's `ownerIdentity`; absent, every page of an
+   * Environment is framed. */
+  identity?: ShellIdentity;
 }>;
 
 const accountPersonalSpace = "personal";
+
+/** An application's origin as the account names it: `https:`, and the
+ * origin exactly (`URL.origin`), so no credentials, path, query, fragment,
+ * trailing slash, default port or capitals. */
+export function isAccountApplicationOrigin(value: unknown): value is string {
+  if (!text(value, 512)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+/** The `sharedApplications` member of `lazurio.account.v1` (decision 0231):
+ * absent or null is none (`undefined`); otherwise a list of at most
+ * `accountSharedApplicationsMax` entries, each in its exact shape
+ * (`AccountSharedApplication`) and naming an Organization of
+ * `organizations` (by its slug, ignoring case) and an https origin
+ * (`isAccountApplicationOrigin`); `false` for anything else, which makes the
+ * whole document invalid, as `buddy` does. A host's name is display text
+ * only: a value that is no name is left out rather than refusing the entry,
+ * as the shell does with an Environment's `assigneeName`. Members it does
+ * not know are ignored. One reader for every consumer of the list: the
+ * shell's parser, Apps, and the Folder's list for agents (plan LZD-0009 M9,
+ * `src/agent-entry/relay.ts`). That list is the Environment's own read
+ * (`lazurio.environment-shared-applications.v1`), which lists no
+ * Organizations: with `organizations` null an entry names any Dashboard
+ * slug (`isShellSlug`). */
+export function parseAccountSharedApplications(
+  value: unknown,
+  organizations: readonly Pick<ShellOrganization, "slug">[] | null,
+): readonly AccountSharedApplication[] | undefined | false {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length > accountSharedApplicationsMax)
+    return false;
+  const slugs =
+    organizations === null
+      ? null
+      : new Set(organizations.map((entry) => entry.slug.toLowerCase()));
+  const read: AccountSharedApplication[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return false;
+    const { organization, module, name, url, role, host } = entry;
+    if (
+      typeof organization !== "string" ||
+      !(slugs === null
+        ? isShellSlug(organization)
+        : slugs.has(organization.toLowerCase())) ||
+      !isShellSlug(module) ||
+      !text(name, 128) ||
+      !isAccountApplicationOrigin(url) ||
+      (role !== "admin" && role !== "user") ||
+      !isRecord(host) ||
+      !(host.login === null || isLogin(host.login))
+    )
+      return false;
+    read.push(
+      Object.freeze({
+        organization,
+        module,
+        name,
+        url,
+        role,
+        host: Object.freeze({
+          login: host.login as string | null,
+          ...(text(host.name, 128) ? { name: host.name } : {}),
+        }),
+      }),
+    );
+  }
+  return Object.freeze(read);
+}
+
+/** The `applications` member of `lazurio.account.v1` (decision 0249):
+ * absent or null is none known (`undefined`); otherwise a list of at most
+ * `accountApplicationsMax` entries in their exact shape
+ * (`AccountApplication`), each naming an Organization of `organizations`
+ * (by its slug, ignoring case) and an https origin, with no Module twice in
+ * one Organization; `false` for anything else, which makes the whole
+ * document invalid, as `sharedApplications` does. Members it does not know
+ * are ignored. */
+export function parseAccountApplications(
+  value: unknown,
+  organizations: readonly Pick<ShellOrganization, "slug">[],
+): readonly AccountApplication[] | undefined | false {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length > accountApplicationsMax)
+    return false;
+  const slugs = new Set(organizations.map((entry) => entry.slug.toLowerCase()));
+  const seen = new Set<string>();
+  const read: AccountApplication[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return false;
+    const { organization, module, name, url, role, mcp } = entry;
+    if (
+      typeof organization !== "string" ||
+      !slugs.has(organization.toLowerCase()) ||
+      !isShellSlug(module) ||
+      !text(name, 128) ||
+      !isAccountApplicationOrigin(url) ||
+      (role !== "admin" && role !== "user")
+    )
+      return false;
+    const key = `${organization.toLowerCase()}/${module}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    // `mcp` is a hint: a value that is no boolean is left out, never the entry.
+    read.push(
+      Object.freeze({
+        organization,
+        module,
+        name,
+        url,
+        role,
+        ...(typeof mcp === "boolean" ? { mcp } : {}),
+      }),
+    );
+  }
+  return Object.freeze(read);
+}
 
 /** The account document, when the input is a valid `lazurio.account.v1`;
  * null otherwise, as a whole. The shared entries are read by the shell's own
@@ -837,11 +1164,13 @@ const accountPersonalSpace = "personal";
  * Dashboard answers it to every Environment), so an Environment's Apps
  * address and an Organization's Dashboard page are absolute https URLs,
  * never paths. The account-only members may be absent (`last` none,
- * `lastBySpace` and `favourites` empty, `openApps` `tab`, `buddy` none);
- * present, they have their exact shape and name only listed Environments and
- * Organizations: `buddy`'s origin (`parseShellBuddy`) is that of a listed
- * Environment of kind `personal`. Members this version does not know are
- * ignored. */
+ * `lastBySpace` and `favourites` empty, `openApps` `tab`, `buddy` none,
+ * `sharedApplications` and `applications` none); present, they have their exact shape and name
+ * only listed Environments and Organizations: `buddy`'s origin
+ * (`parseShellBuddy`) is that of a listed Environment of kind `personal`,
+ * and every shared application (`parseAccountSharedApplications`, at most
+ * `accountSharedApplicationsMax`) names a listed Organization and an https
+ * origin. Members this version does not know are ignored. */
 export function parseShellAccount(input: unknown): ShellAccount | null {
   if (!isRecord(input) || input.schema !== accountSchema) return null;
   const shared = entries(input);
@@ -943,6 +1272,23 @@ export function parseShellAccount(input: unknown): ShellAccount | null {
   )
     return null;
 
+  // The applications colleagues made available (decision 0231): each of an
+  // Organization the document lists, at an https origin.
+  const sharedApplications = parseAccountSharedApplications(
+    input.sharedApplications,
+    shared.organizations,
+  );
+  if (sharedApplications === false) return null;
+  const identity = parseShellIdentity(input.identity);
+
+  // The Applications the person may open (decision 0249): each of an
+  // Organization the document lists, at an https origin.
+  const applications = parseAccountApplications(
+    input.applications,
+    shared.organizations,
+  );
+  if (applications === false) return null;
+
   return Object.freeze({
     schema: accountSchema,
     locale: shared.locale,
@@ -954,6 +1300,11 @@ export function parseShellAccount(input: unknown): ShellAccount | null {
     favourites: Object.freeze(favourites),
     preferences: Object.freeze({ openApps }),
     ...(buddy === undefined ? {} : { buddy }),
+    ...(sharedApplications === undefined ? {} : { sharedApplications }),
+    ...(applications === undefined ? {} : { applications }),
+    // Left out when malformed rather than refusing the document: without it
+    // the frame is drawn, never left out.
+    ...(identity === undefined ? {} : { identity }),
   });
 }
 

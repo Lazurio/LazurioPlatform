@@ -49,9 +49,10 @@
 // stands without them and its messages with Buddy's frame
 // (buddy-protocol.ts, versioned on its own) are not promised. F60's
 // addendum of 2026-10-25 added `--lazurio-buddy-clearance`, which
-// `<lazurio-buddy>` sets on the document while its launcher is drawn, as the
-// rail sets `--lazurio-rail-width`: how wide the launcher's corner at the
-// window's right edge is, so a page keeps its own controls out of it.
+// `<lazurio-buddy>` sets on the document while its launcher is drawn in its
+// corner (since the addendum of 2026-11-14, which lets the person move him),
+// as the rail sets `--lazurio-rail-width`: how wide the launcher's corner at
+// the window's right edge is, so a page keeps its own controls out of it.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -67,7 +68,15 @@ export const shellElementInterface = Object.freeze({
     ]),
     // Where the guide draws (decision F56) and Buddy's bubble stands
     // (decision F60): the language of the guide.
-    "lazurio-buddy": Object.freeze(["lang"]),
+    // Since decision 0249's addendum of 2026-11-22 (additive in v1) it also
+    // draws the page's frame (0248's addendum): `version` names a Module's
+    // app ("staging" or "dev"), or "production" for an Application on an
+    // application host, which is never framed; absent on any other page.
+    // Whoever delivers the element names it. A Module app's page delivered
+    // without a version carries `delivered` instead (0249's addendum of
+    // 2026-12-06): a deliverer's mark for the narrowed account read
+    // (account.ts), never a host's attribute, so not listed here.
+    "lazurio-buddy": Object.freeze(["lang", "version"]),
     // Nová karta (decision F47 point 2): the strip the tab is for, the app's
     // tools as JSON (`[{id, label, key?, icon?}]`), whether the address bar
     // takes the keys, and the language.
@@ -120,8 +129,8 @@ export const shellElementInterface = Object.freeze({
   /** What the script declares in the document it is loaded into, once, and
    * not at all where the document has it already (F36's addendum of
    * 2026-10-13): the faces of the font families `fonts`, served at
-   * `/.lazurio/fonts/` (the families `--lz-font-sans` and `--lz-font-mono`
-   * name first); on the root, the vendored `tokens.css`, of which only the
+   * `/.lazurio/fonts/` (the families `--lz-font-sans`, `--lz-font-heading`
+   * and `--lz-font-mono` name first); on the root, the vendored `tokens.css`, of which only the
    * custom properties `tokens` are promised, never their values (the design
    * system may change or drop any other `--lz-*` name); and, where those
    * hold, the attribute of `theme` on `<html>` with its value. The names
@@ -129,7 +138,11 @@ export const shellElementInterface = Object.freeze({
    * black buttons, the grey steps it uses, the signal colours with the
    * surfaces it shows, the type and the controls' radius. */
   declares: Object.freeze({
-    fonts: Object.freeze(["Inter Tight Variable", "Geist Mono"]),
+    fonts: Object.freeze([
+      "Inter Variable",
+      "Inter Tight Variable",
+      "Geist Mono",
+    ]),
     tokens: Object.freeze([
       "--lz-surface",
       "--lz-paper",

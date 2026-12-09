@@ -1,7 +1,8 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { writeBuddyLayerLocked } from "./buddy-layer";
+import { writeAntigravitySkillsLocked } from "./antigravity-skills";
+import { checkBuddyLocked, writeBuddyLocked } from "./buddy-folder";
 import {
   FolderAdoptionError,
   handoverDirectories,
@@ -15,7 +16,11 @@ import {
   recordInitializationCreation,
 } from "./initialization-receipt";
 import { withFolderOperationLock, withFolderReadLock } from "./lock";
-import { type MachineBinding, machineIdentity } from "./machine-binding";
+import {
+  type MachineBinding,
+  ownerOrganizationCorrection,
+  sameMachine,
+} from "./machine-binding";
 import {
   createManualDirectory,
   verifyManualDirectory,
@@ -67,6 +72,10 @@ export type HandoverSource = Readonly<{
   preset: PresetName;
   machine: MachineBinding;
   profile: unknown;
+  /** The live handover's `owner.organization_key`, which the binding does
+   * not record: the adoption check needs it to recognize the one correction
+   * of the identity a refresh records (`ownerOrganizationCorrection`). */
+  organizationKey?: string;
 }>;
 
 // Fresh-path development initialization only. Never adopts an existing directory.
@@ -109,6 +118,9 @@ export async function initializeHandoverFolder(
           },
       machine: source.machine,
       profile: source.profile,
+      ...(source.organizationKey === undefined
+        ? {}
+        : { organizationKey: source.organizationKey }),
     },
     checkpoint,
     true,
@@ -134,6 +146,7 @@ async function initialize(
     preset: unknown;
     machine: MachineBinding | null;
     profile: unknown;
+    organizationKey?: string;
   }>,
   checkpoint: (step: InitializationStep) => Promise<void>,
   handover: boolean,
@@ -162,7 +175,12 @@ async function initialize(
   const state = join(folder, ".lazurio");
   const personalspace = workspacePreset(preferences.preset.name).personalspace;
   if (handover) {
-    const adopted = await adoptedHandoverFolder(folder, preferences.machine);
+    const adopted = await adoptedHandoverFolder(
+      folder,
+      preferences.machine,
+      adoptionReadWaitMs,
+      source.organizationKey,
+    );
     if (adopted) return adopted;
   }
   if (!newChoice)
@@ -180,6 +198,8 @@ async function initialize(
       await verifyHandoverLayout(folder, layout);
       await requireAdoptableLayout(folder, personalspace, true);
     }
+    // Buddy GEN4's folder can take his instructions, or nothing starts.
+    await checkBuddyLocked(folder, preferences.machine);
     const transaction = join(state, "transaction");
     await mkdir(transaction, { mode: 0o700 });
     const journal = JSON.stringify({
@@ -317,13 +337,20 @@ async function initialize(
       await syncDirectory(directory);
     await assertHeld();
     if (layout) await verifyHandoverLayout(folder, layout);
-    // Buddy's Lazurio layer follows the initialized state, outside its
-    // journal: it carries no ownership proof (`buddy-layer.ts`).
-    await writeBuddyLayerLocked(folder, assertHeld);
+    // Buddy's Lazurio layer and Antigravity's global skills follow the
+    // initialized state, outside its journal: neither carries an ownership
+    // digest (`buddy-layer.ts`, `antigravity-skills.ts`).
+    const buddy = await writeBuddyLocked(folder, assertHeld);
+    const antigravitySkills = await writeAntigravitySkillsLocked(
+      folder,
+      assertHeld,
+    );
     return {
       kind: "initialized" as const,
       revision: 1,
       preset: preferences.preset,
+      ...(buddy === undefined ? {} : { buddyFolder: buddy }),
+      ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
     };
   });
 }
@@ -364,10 +391,16 @@ export const adoptionReadWaitMs = 30_000;
 // adopted Folder (with the preset and the binding it already has); another
 // Machine's handover or unrecognized state is refused by name. Only the
 // ephemeral operation lock is written. `null` means no Folder state exists yet.
+// A binding that differs only by the one correction a refresh records (the
+// Owner Organization renamed on GitHub under the same recorded id,
+// `ownerOrganizationCorrection`) is the same Machine: it is reported adopted
+// with `bindingCorrection`, and nothing is written here; `machine
+// folder-refresh` records the correction.
 export async function adoptedHandoverFolder(
   folder: string,
   machine: MachineBinding | null,
   waitMs = adoptionReadWaitMs,
+  organizationKey: string | undefined = undefined,
 ) {
   const state = join(folder, ".lazurio");
   try {
@@ -388,14 +421,22 @@ export async function adoptedHandoverFolder(
     if (error instanceof Error && /busy/.test(error.message)) throw error;
     throw new FolderAdoptionError("state-unrecognized", ".lazurio");
   }
-  if (
-    JSON.stringify(machineIdentity(current.preferences.machine)) !==
-    JSON.stringify(machineIdentity(machine))
-  )
+  const recorded = current.preferences.machine;
+  const same = sameMachine(recorded, machine);
+  const correction = same
+    ? null
+    : ownerOrganizationCorrection(recorded, machine, organizationKey);
+  if (!same && correction === null)
     throw new FolderAdoptionError("binding-changed", ".lazurio");
   return {
     kind: "already-adopted" as const,
     revision: current.preferences.revision,
     preset: current.preferences.preset,
+    ...(correction === null
+      ? {}
+      : {
+          bindingCorrection: correction,
+          next: "Run lazurio machine folder-refresh: it records the Owner Organization's new GitHub login, which the handover names with the same Organization id.",
+        }),
   };
 }

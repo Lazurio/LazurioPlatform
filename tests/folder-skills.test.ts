@@ -20,6 +20,10 @@ import {
 import { inspectPreparation } from "../src/folder/inspect-preparation";
 import { withFolderOperationLock } from "../src/folder/lock";
 import {
+  moduleSentence,
+  moduleWebsiteExample,
+} from "../src/folder/manual-mechanisms";
+import {
   manifestOutputPaths,
   manualPaths,
   outputPaths,
@@ -47,6 +51,8 @@ import {
   refreshFolder,
   resumeProfileUpdate,
 } from "../src/folder/update-profile";
+import { personalAdoptionSince } from "../src/launchpad/marketplace";
+import { messages } from "../src/launchpad/messages";
 import {
   initializeMachineFolder,
   refreshMachineFolder,
@@ -110,10 +116,15 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     uiCraftClaude,
     ".agents/skills/admin-request/SKILL.md",
     ".claude/skills/admin-request/SKILL.md",
+    ".agents/skills/oponentura/SKILL.md",
+    ".claude/skills/oponentura/SKILL.md",
   ]);
   expect(outputPaths).toEqual(["AGENTS.md", ...manualPaths, ...skillPaths]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
-  expect(manifestOutputPaths[6]).toEqual(outputPaths);
+  expect(manifestOutputPaths[7]).toEqual(outputPaths);
+  expect(manifestOutputPaths[6]).toEqual(
+    outputPaths.filter((path) => !path.includes("/oponentura/")),
+  );
   expect(manifestOutputPaths[5]).toEqual([
     "AGENTS.md",
     ...manualBeforeSchema6,
@@ -143,8 +154,8 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(6);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6]);
+  expect(instructionManifestSchema).toBe(7);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7]);
 });
 
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
@@ -237,19 +248,37 @@ test("every Environment renders the skill new-module in its locale, the same byt
       expect(stacks.slice(0, moduleScaffoldStacks.length)).toEqual([
         ...moduleScaffoldStacks,
       ]);
-      // The data in repository-db first; a database (Neon) only later, never
-      // for a new module (root decision 0196 point 8).
+      // The generation says where the data lives (F69 point 8): repository-db
+      // for a new module with data, a database only later and never for a new
+      // module (root decision 0196 point 8), Dolt in the Organization's Server
+      // services as a decided target (root decision 0209), nothing outside it.
       for (const phrase of [
         "github:Lazurio/repository-db#v3.x.y",
         "`<slug>-data`",
         "`db/`",
-        "**Neon**",
+        "`app/v1`",
+        "`app/v2`",
+        "`data/v2/`",
+        "`app/v3`",
+        "`app/v4`",
+        "Dolt",
+        "`default_app`",
+        "`app/v<N+1>/`",
+        "Lazurio/LazurioPlatform#818",
         "0196",
+        "0209",
+        cs
+          ? "**Výchozí volba pro nový modul s daty**"
+          : "**The default for a new module with data**",
         cs
           ? "**U nového modulu databázi nikdy nezakládej.**"
           : "**Never create a database for a new module.**",
+        cs
+          ? "Neon ani jinou databázi mimo Organizaci nedoporučuj."
+          : "Do not recommend Neon or any other database outside the Organization.",
       ])
         expect([phrase, text.includes(phrase)]).toEqual([phrase, true]);
+      expect(text).not.toContain("**Neon**");
       // The plan before anything is created.
       expect(text).toContain(
         cs ? "## 4. Plán k potvrzení" : "## 4. The plan to confirm",
@@ -294,6 +323,126 @@ test("every Environment renders the skill new-module in its locale, the same byt
       // AGENTS.md points to the skill; the manual has no page for it.
       expect(outputs["AGENTS.md"]).toContain(newModuleLine[locale]);
       expect(outputs["AGENTS.md"]).not.toContain("manual/new-module.md");
+    }
+});
+
+// What agents tell people about modules (decision F14, addendum of
+// 2026-11-05): the one sentence, the website, the undo and Files on every
+// preset; templates, access and the request to the Admin where they exist.
+test("the skill new-module explains a module in the shared words on every preset, and templates, access and the request by what the preset holds", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const text = rendered(journey, locale)[codex];
+      const cs = locale === "cs";
+      const personal =
+        workspacePreset(journey.preset).personalspace === "present";
+      const organizations = journey.preset !== "hosted-personal";
+      const interview = text.indexOf(
+        cs ? "## 1. Rozhovor o účelu" : "## 1. The interview about the purpose",
+      );
+      for (const phrase of [
+        moduleSentence[locale],
+        moduleWebsiteExample[locale],
+        cs
+          ? "co je v historii modulu, jde vrátit"
+          : "what is in the module's history can be undone",
+        cs ? "**Soubory, nebo modul.**" : "**Files or a module.**",
+      ]) {
+        expect([phrase, text.indexOf(phrase) > 0]).toEqual([phrase, true]);
+        expect([phrase, text.indexOf(phrase) < interview]).toEqual([
+          phrase,
+          true,
+        ]);
+      }
+      expect(
+        text.includes(cs ? "výdaje domácnosti" : "household expenses"),
+      ).toBe(personal);
+      // The template before the stack, by the release's own adoption, where
+      // the Marketplace can add one.
+      const stacks = text.indexOf("- `vite-react`: ");
+      const template = text.indexOf(
+        cs ? "**Nejdřív šablona.**" : "**A template first.**",
+      );
+      expect(template > interview && template < stacks).toBe(organizations);
+      for (const phrase of [
+        "repos/Lazurio/marketplace/contents/index.json",
+        `.summary.${locale}`,
+        messages(locale).marketAdd,
+      ])
+        expect([phrase, text.includes(phrase)]).toEqual([
+          phrase,
+          organizations,
+        ]);
+      // The release's guide wherever a template can be adopted: into an
+      // Organization, or into the personal space for the templates listed
+      // there (root decision 0261), which a personal-only preset names.
+      expect(text.includes("`docs/adoption.md`")).toBe(
+        organizations || personal,
+      );
+      // Every preset with a personal space names the templates it takes, the
+      // one with Organizations beside it (`local`) too, and none says that
+      // templates do not go there (root decision 0261).
+      for (const id of Object.keys(personalAdoptionSince))
+        expect([id, text.includes(`\`${id}\``)]).toEqual([id, personal]);
+      expect(
+        text.includes(
+          cs
+            ? "Do osobního prostoru šablony zatím nejdou"
+            : "Templates do not go into a personal space yet",
+        ),
+      ).toBe(false);
+      expect(text).toContain(messages(locale).marketAppTemplates);
+      // Who gets the module and the way of a person without the role, only
+      // where the preset holds Organizations.
+      for (const phrase of cs
+        ? [
+            "kteří kolegové a které Teamy na něm budou pracovat",
+            "Přehledu Organizace → Moduly → Přístup",
+            "decisions 0186, 0232",
+            "`admin-request`",
+            "`manual/mechanisms.md`",
+            "obvykle do hodiny po merge slotu",
+            "agent ho nepřečte; jméno z manifestu Organizace vidět může",
+          ]
+        : [
+            "which colleagues and which Teams will work on it",
+            "the Organization's Dashboard → Modules → Access",
+            "decisions 0186, 0232",
+            "`admin-request`",
+            "`manual/mechanisms.md`",
+            "within an hour of the slot's merge",
+            "the agent cannot read it; its name may still show in the Organization's manifest",
+          ])
+        expect([phrase, text.includes(phrase)]).toEqual([
+          phrase,
+          organizations,
+        ]);
+      expect(text).not.toContain(
+        cs ? "ať ho založí Owner" : "suggest an Owner creates it",
+      );
+      // The check-access button comes with the Launchpad's own change.
+      expect(text).not.toContain(cs ? "Zkontrolovat přístupy" : "Check access");
+    }
+});
+
+test("the skill module-standard says what the N of app/vN means and the skill admin-request names a new module and a Module role", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const cs = locale === "cs";
+      expect(outputs[standardCodex]).toContain(
+        cs
+          ? "`N` neříká kvalitu, ale kde leží data"
+          : "`N` says not quality but where the data lives",
+      );
+      expect(outputs[standardCodex]).toContain("`docs/module-standard.md`");
+      const { description } = frontmatter(
+        outputs[".agents/skills/admin-request/SKILL.md"] ?? "",
+      );
+      for (const phrase of cs
+        ? ["nový modul (s potvrzeným popisem)", "roli modulu"]
+        : ["a new module (with a confirmed description)", "a Module role"])
+        expect([phrase, description.includes(phrase)]).toEqual([phrase, true]);
     }
 });
 
@@ -407,14 +556,19 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
     ],
   ).toBe(digest);
   expect(
-    parseInstructionManifest(manifest(6, outputPaths)).outputs[
+    parseInstructionManifest(manifest(6, manifestOutputPaths[6])).outputs[
       "manual/mechanisms.md"
+    ],
+  ).toBe(digest);
+  expect(
+    parseInstructionManifest(manifest(7, outputPaths)).outputs[
+      ".claude/skills/oponentura/SKILL.md"
     ],
   ).toBe(digest);
   // Each schema has one set: no skills in a schema 2 manifest, only
   // new-module in a schema 3 manifest, no ui-craft in schema 4, no
-  // mechanisms.md, admin.md or admin-request in schema 5, every output in
-  // schema 6, and no other schema.
+  // mechanisms.md, admin.md or admin-request in schema 5, no oponentura in
+  // schema 6, every output in schema 7, and no other schema.
   expect(() => parseInstructionManifest(manifest(2, outputPaths))).toThrow();
   expect(() =>
     parseInstructionManifest(manifest(3, manifestOutputPaths[2])),
@@ -431,7 +585,11 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
   expect(() =>
     parseInstructionManifest(manifest(6, manifestOutputPaths[5])),
   ).toThrow();
-  expect(() => parseInstructionManifest(manifest(7, outputPaths))).toThrow();
+  expect(() => parseInstructionManifest(manifest(6, outputPaths))).toThrow();
+  expect(() =>
+    parseInstructionManifest(manifest(7, manifestOutputPaths[6])),
+  ).toThrow();
+  expect(() => parseInstructionManifest(manifest(8, outputPaths))).toThrow();
 });
 
 // A personal Remote Environment's Folder, as in the refresh tests: hosted, so
@@ -514,7 +672,7 @@ async function expectCurrent(folder: string) {
   const manifest = JSON.parse(
     await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
   );
-  expect(manifest.schemaVersion).toBe(6);
+  expect(manifest.schemaVersion).toBe(7);
   expect(manifest.templateRevision).toBe(instructionTemplateRevision);
   expect(Object.keys(manifest.outputs)).toEqual([...outputPaths]);
 }
@@ -859,4 +1017,49 @@ test("henry-review and module-standard render on every preset with the same sect
         expect(standard).toContain(rule);
     }
   }
+});
+
+test("every Environment renders the skill oponentura in its locale, the same bytes for Codex and Claude Code: another vendor's model designs its own way without the author's, a deletion list, nothing changed, a decision without reading the review (Matěj 2026-11-29 and 2026-12-02)", () => {
+  const oponenturaCodex = ".agents/skills/oponentura/SKILL.md" as const;
+  const oponenturaClaude = ".claude/skills/oponentura/SKILL.md" as const;
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const text = outputs[oponenturaCodex];
+      const cs = locale === "cs";
+      expect(outputs[oponenturaClaude]).toBe(text);
+      const { name, description } = frontmatter(text);
+      expect(name).toBe("oponentura");
+      expect(description.length).toBeLessThan(1024);
+      // It triggers on a proposed mechanism and leaves bug fixes alone.
+      for (const word of cs
+        ? ["návrh mechanismu", "jiného dodavatele", "Nepoužívej"]
+        : ["proposed mechanism", "another vendor", "Do not use"])
+        expect([word, description.includes(word)]).toEqual([word, true]);
+      expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
+      for (const line of cs
+        ? [
+            "Nejdřív si zapiš vlastní náčrt",
+            "**Nepošli** svůj náčrt",
+            "jen čti soubory a git na daném commitu",
+            "git show <commit>:<cesta>",
+            "**seznam mazání**",
+            "celou cestu oponenta i svůj zapečetěný náčrt",
+            "co po ní zůstane v kódu",
+            "Musí jít rozhodnout bez čtení oponentury",
+            "Oponentura není ověření ani schválení",
+          ]
+        : [
+            "First write down your own sketch",
+            "**Do not send** your sketch",
+            "read only files and git at the given commit",
+            "git show <commit>:<path>",
+            "**a deletion list**",
+            "the opponent's whole way and your sealed sketch",
+            "what it leaves in the code",
+            "It must be possible to decide without reading the review",
+            "The review is neither verification nor approval",
+          ])
+        expect([line, text.includes(line)]).toEqual([line, true]);
+    }
 });

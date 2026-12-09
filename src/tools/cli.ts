@@ -24,6 +24,7 @@ import {
 import { hostedEnvironmentReader } from "./github-gate";
 import type { InstallEnvironment } from "./install";
 import type { LoginEnvironment, SignInPage } from "./login";
+import { networkEnvironmentOf } from "./network-environment";
 import {
   normalizeToolNote,
   quoteToolNote,
@@ -134,7 +135,8 @@ tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
   https://auth.openai.com/codex/device, valid 15 minutes, which you enter on
   any device; it needs no Environment browser. If OpenAI's page refuses the
   code, turn sign-in with a code on in your ChatGPT security settings (for a
-  work account, its admin allows it) and enter the same code again; the
+  work account, the admin of its ChatGPT workspace allows it) and enter the
+  same code again; the
   command waits until it expires. Claude has no sign-in with a code. Where the
   Organization provides AI (Codex's provider needs no sign-in) codex is not
   signed in (blocked, organization-provided). A code of Claude's code page
@@ -352,9 +354,16 @@ export async function runToolsCommand(
       login: {
         ...base,
         // codex and claude (F19's addendum of 2026-10-15): the running
-        // services that read a new sign-in.
-        reload: (tool, signedIn) =>
-          reloadAiServices({ ...tools, tool, signedIn, env: context.env }),
+        // services that read a new sign-in, and on a hosted Environment
+        // the Chat defaults that follow it (F51's addendum of 2026-11-24).
+        reload: async (tool, signedIn) =>
+          reloadAiServices({
+            ...tools,
+            tool,
+            signedIn,
+            env: context.env,
+            folder: await context.hostedFolder?.().catch(() => undefined),
+          }),
         ...context.login,
       },
       write: context.write ?? ((line) => console.log(line)),
@@ -490,26 +499,41 @@ const sshText = (
   team: boolean,
   isPublic: boolean,
 ): string =>
-  signIn.ssh === undefined
-    ? ""
-    : team || isPublic
-      ? `, ${(isPublic ? publicGithubPhrase : teamGithubPhrase).en}${
-          githubActionRefused({
-            brokered: true,
-            tool: "gh",
-            action: "logout",
-            signIn,
-          })
-            ? ""
-            : "; a personal account is signed in here: lazurio tools logout gh"
-        }`
-      : signIn.ssh.state === "linked"
-        ? ", SSH key linked"
-        : signIn.ssh.state === "not-linked"
-          ? ", SSH key not linked: lazurio tools login gh --ssh-key"
-          : ", SSH key not verified";
+  // GitHub refuses requests until the rate limit resets (#1223).
+  signIn.limit !== undefined
+    ? `, GitHub refuses requests for now: ${
+        signIn.limit.kind === "secondary"
+          ? "its secondary rate limit (too many requests at once), which usually passes within minutes"
+          : signIn.limit.kind === "hourly"
+            ? `the hourly rate limit is used up${
+                signIn.limit.reset === undefined
+                  ? ""
+                  : ` (resets at ${signIn.limit.reset})`
+              }`
+            : "its rate limit"
+      }; nothing to sign in again`
+    : signIn.ssh === undefined
+      ? ""
+      : team || isPublic
+        ? `, ${(isPublic ? publicGithubPhrase : teamGithubPhrase).en}${
+            githubActionRefused({
+              brokered: true,
+              tool: "gh",
+              action: "logout",
+              signIn,
+            })
+              ? ""
+              : "; a personal account is signed in here: lazurio tools logout gh"
+          }`
+        : signIn.ssh.state === "linked"
+          ? ", SSH key linked"
+          : signIn.ssh.state === "not-linked"
+            ? ", SSH key not linked: lazurio tools login gh --ssh-key"
+            : signIn.ssh.reason === "refused"
+              ? ", SSH key linked, GitHub refuses it now (likely a GitHub outage, githubstatus.com)"
+              : ", SSH key not verified";
 
-const signInText = (
+export const signInText = (
   signIn: ToolSignIn,
   team: boolean,
   isPublic = false,
@@ -575,6 +599,7 @@ async function runFolderToolsCommand(
             path: context.env.PATH,
             home: context.env.HOME,
             xdg: xdgOf(context.env),
+            network: networkEnvironmentOf(context.env),
             run: runTool,
           },
         )

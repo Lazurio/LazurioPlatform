@@ -58,7 +58,7 @@ import services from "./fixtures/machine-context-services.json";
 // Root decision 0209 (plan DEV-6674): every Proxmox server of an Organization
 // has one services Environment `services-NN`, to people "Služby serveru"
 // ("Server services"): a work Environment of the Organization that only its
-// Owners and Admins enter. Machines gives it the closed handover assignment
+// Organization Admins enter. Machines gives it the closed handover assignment
 // {"kind": "services"} and lists its services (Machines
 // docs/server-services.md §2 and §2.1). The fixture is shaped like that
 // handover with example names only: its Team is the broker's GitHub Team
@@ -106,11 +106,27 @@ test("the vendored schema has Machines' closed `services` assignment and the Org
       required: ["id", "kind"],
     },
   });
-  // Only the Organization branch carries either.
+  // Only the Organization branch carries the assignment and its list; the
+  // personal branch's `services` is a Personal Environment's own AI pool
+  // alone (root decision 0181, addendum of 2026-11-05; Machines #1099,
+  // tests/personal-ai-pool.test.ts): one at most, of one fixed kind.
   const personalVm = defs.personal_vm as {
-    properties: Record<string, unknown>;
+    properties: Record<string, Record<string, unknown>>;
   };
-  expect("services" in personalVm.properties).toBe(false);
+  expect(personalVm.properties.services).toMatchObject({
+    type: "array",
+    maxItems: 1,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "kind", "repository", "page_port"],
+      properties: {
+        id: { const: "ai-pool" },
+        kind: { const: "ai-pool" },
+        repository: { const: "Lazurio/CLIProxyAPI" },
+      },
+    },
+  });
 });
 
 test("a services Environment's handover is read exactly as written and observed with no authority", () => {
@@ -407,7 +423,10 @@ test("the shell names Služby serveru a work Environment, never a Team one, assi
       kind: "work",
       organizations: ["example"],
       assignee: null,
+      // Shared, for the frame of 0248's addendum of 2026-11-15.
+      services: true,
     });
+    expect(environment.owner).toBeUndefined();
     expect(shell.operator).toEqual({
       initials: null,
       login: null,
@@ -430,14 +449,14 @@ test("the shell names Služby serveru a work Environment, never a Team one, assi
   expect(environmentKind(team, servicesBinding)).toBe("work");
   // A Team Environment of the same preset stays a Team one.
   expect(environmentKind(team, bindings.assignedTeam)).toBe("team");
-  expect(
-    shellDocument({
-      preset: team,
-      machine: bindings.assignedTeam as MachineBinding,
-      locale: "cs",
-      catalog,
-    }).environments[0]?.kind,
-  ).toBe("team");
+  const teamShell = shellDocument({
+    preset: team,
+    machine: bindings.assignedTeam as MachineBinding,
+    locale: "cs",
+    catalog,
+  });
+  expect(teamShell.environments[0]?.kind).toBe("team");
+  expect(teamShell.environments[0]?.services).toBeUndefined();
 });
 
 test("Toto Prostředí says the kind, whose it is and who works there in a person's words, and the assignment for support", () => {
@@ -452,7 +471,7 @@ test("Toto Prostředí says the kind, whose it is and who works there in a perso
   expect(czech.facts).toEqual([
     ["Druh", "Pracovní Prostředí se službami serveru"],
     ["Patří", "Example"],
-    ["Pracuje v něm", "Owneři a Admini Organizace"],
+    ["Pracuje v něm", "Admini Organizace"],
   ]);
   expect(czech.support).toContainEqual(["Přiřazení", "Služby serveru"]);
   expect(czech.support).toContainEqual(["Team", "server-services"]);
@@ -463,7 +482,7 @@ test("Toto Prostředí says the kind, whose it is and who works there in a perso
   expect(english.facts).toEqual([
     ["Kind", "Work Environment with the server's services"],
     ["Belongs to", "Example"],
-    ["Who works in it", "Owners and Admins of the Organization"],
+    ["Who works in it", "Organization Admins"],
   ]);
   expect(english.support).toContainEqual(["Assignment", "Server services"]);
   // No technical word and no Team kind in what a person reads.
@@ -495,13 +514,13 @@ test("the generated Folder tells agents who enters Služby serveru, that the Tea
   const czech = render(servicesBinding, "cs");
   const agents = czech["AGENTS.md"];
   expect(agents).toContain(
-    "- Přiřazení: Služby serveru (decision 0209). Vstupují sem jen Owneři a Admini Organizace",
+    "- Přiřazení: Služby serveru (decision 0209). Vstupují sem jen Admini Organizace",
   );
   expect(agents).toContain(
     "uživatelům je to ale Pracovní Prostředí jménem Služby serveru, nikdy Týmové.",
   );
   expect(agents).toContain(
-    "- Uživatel: Owner nebo Admin Organizace, který je právě připojený.",
+    "- Uživatel: Admin Organizace, který je právě připojený.",
   );
   expect(agents).not.toContain("- Uživatel: člen Teamu");
   // A named person publishes, as from a Team Environment (root 0209 (c)).
@@ -520,7 +539,7 @@ test("the generated Folder tells agents who enters Služby serveru, that the Tea
     "- Assignment: Server services (decision 0209).",
   );
   expect(english["AGENTS.md"]).toContain(
-    "- User: whichever Owner or Admin of the Organization is connected now.",
+    "- User: whichever Organization Admin is connected now.",
   );
   expect(english["manual/this-machine.md"]).toContain(
     "This, though, is Server services (decision 0209)",

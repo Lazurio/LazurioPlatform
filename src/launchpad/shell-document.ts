@@ -12,6 +12,7 @@ import { readFolderState } from "../folder/read-state";
 import { readMachineContext } from "../machine/context";
 import { type Catalog, readFolderCatalog } from "../organizations/catalog";
 import type { PersonalspaceHolderRead } from "../organizations/personalspace";
+import type { BuddySignal } from "../shell/buddy-signal";
 import {
   dashboardSlug,
   environmentIdOf,
@@ -20,13 +21,14 @@ import {
   parseShell,
   type Shell,
   type ShellEnvironmentKind,
+  type ShellIdentity,
   type ShellOrganization,
   type ShellSetup,
   type ShellTheme,
   shellSchema,
   workstationId,
 } from "../shell/contract";
-import { initialsOf } from "../shell/view";
+import { githubPhoto, initialsOf } from "../shell/view";
 import { messages } from "./messages";
 import { isPublicEnvironment } from "./public-environment";
 
@@ -77,6 +79,10 @@ export const presetKinds: Readonly<Record<PresetName, ShellEnvironmentKind>> = {
   "hosted-organization-personal": "work",
   "hosted-organization-team": "team",
   "hosted-organization-steward": "automated",
+  // Shown as a work Environment until the shell contract carries the
+  // Sensitive kind (its own wording is the next step of Machines plan
+  // LZD-0059, with the apps that read the shell contract).
+  "hosted-organization-sensitive": "work",
 };
 
 /** The kind people are shown for this Environment: its preset's, except two
@@ -109,6 +115,36 @@ export function operatorLogin(machine: MachineBinding | null): string | null {
   if (assignment !== undefined && "account" in assignment)
     return assignment.account.username;
   return assignedPerson(assignment)?.githubLogin ?? null;
+}
+
+/** The verified identity of the one person the Environment belongs to, for
+ * the frame of decision 0248's addendum of 2026-11-15: a personal
+ * Environment's owner and the person a work one is assigned to, by the
+ * Lazurio Auth subject and the immutable GitHub id the binding records,
+ * never by a login or a username. A Team Environment, Henry, the services
+ * Environment of a server and a workstation name nobody; an assignment
+ * that records neither gives none, and the page is framed. */
+export function ownerIdentity(
+  machine: MachineBinding | null,
+  kind: ShellEnvironmentKind,
+): ShellIdentity | null {
+  if (machine === null) return null;
+  const owner = machine.owner;
+  if (kind === "personal") {
+    if (owner.kind === "principal") return { githubId: owner.githubId };
+    if (owner.kind === "account") {
+      return owner.github === null
+        ? { subject: owner.subject }
+        : { subject: owner.subject, githubId: owner.github.id };
+    }
+    return null;
+  }
+  if (kind !== "work" || owner.kind !== "organization") return null;
+  const assignment = owner.assignment;
+  if (assignment === undefined || assignment.kind !== "operator") return null;
+  if (!("account" in assignment)) return { githubId: assignment.githubId };
+  const { subject, github } = assignment.account;
+  return github === null ? { subject } : { subject, githubId: github.id };
 }
 
 /** The GitHub photo of that person, only by a GitHub login the binding
@@ -186,8 +222,6 @@ export function shellName(name: string | null, slug: string): string {
 }
 
 const origin = (value: string) => `${value}/`;
-const githubPhoto = (login: string) =>
-  `https://github.com/${encodeURIComponent(login)}.png?size=96`;
 
 /** The name of a Team-bound Environment: a Team Environment is its Team's
  * ("Team Sales"), an Automated Environment its persona's Team ("Steward"),
@@ -313,7 +347,10 @@ export function ownerOrganization(
  * `ownerKey` the owning Organization's own slug as the Machine handover
  * names it (`owner.organization_key`), when it does; `theme` the
  * Environment's theme (root decision 0208, `shellThemeOf` of its record),
- * which `/.lazurio/shell.json` and the page's boot document always carry. */
+ * which `/.lazurio/shell.json` and the page's boot document always carry.
+ * `buddyOpen` whether Buddy runs and the person has his persona (F60's
+ * addendum of 2026-11-09, `buddyOpen` in buddy-gate.ts): his bubble only
+ * then, and never where the caller does not say so. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -324,6 +361,10 @@ export function shellDocument(
     setup?: ShellSetup;
     ownerKey?: string | null;
     theme?: ShellTheme;
+    buddyOpen?: boolean;
+    /** Buddy GEN4's sign as the Launchpad follows it (signal.ts); absent
+     * for Buddy GEN3. */
+    buddySignal?: BuddySignal;
   }>,
 ): Shell {
   const { machine } = input;
@@ -374,6 +415,7 @@ export function shellDocument(
       ? held
       : [ownerEntry, ...held.filter((entry) => entry !== ownerEntry)];
   const login = operatorLogin(machine);
+  const identity = ownerIdentity(machine, kind);
   const id = environmentId(machine);
   const document = {
     schema: shellSchema,
@@ -403,6 +445,13 @@ export function shellDocument(
             ? []
             : organizations.map((organization) => organization.slug),
         assignee: assigneeLogin(machine, kind),
+        // Whose it is, for the frame of 0248's addendum of 2026-11-15: a
+        // personal Environment's owner, and the services Environment's mark.
+        ...(kind === "personal" && login !== null ? { owner: login } : {}),
+        ...(identity === null ? {} : { ownerIdentity: identity }),
+        ...(kind === "work" && isServerServices(machine)
+          ? { services: true as const }
+          : {}),
         apps:
           entry === undefined
             ? { apps: "/", chat: null, automate: null }
@@ -428,9 +477,20 @@ export function shellDocument(
     ...(visitors ? { audience: "public" as const } : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
     // Buddy's bubble on the person's own Osobní Prostředí, where the gateway
-    // routes his frame (decision F60); everywhere else the account says.
-    ...(kind === "personal" && entry?.buddyOrigin !== undefined
-      ? { buddy: { origin: entry.buddyOrigin } }
+    // routes his frame (decision F60), only once he runs and the person has
+    // his persona (F60's addendum of 2026-11-09): before that his frame
+    // would show the gateway's error, and Začínáme is the way to him.
+    // Everywhere else the account says.
+    // Buddy GEN4's sign rides with his origin where the Launchpad follows it.
+    ...(kind === "personal" &&
+    entry?.buddyOrigin !== undefined &&
+    input.buddyOpen === true
+      ? {
+          buddy:
+            input.buddySignal === undefined
+              ? { origin: entry.buddyOrigin }
+              : { origin: entry.buddyOrigin, signal: input.buddySignal },
+        }
       : {}),
   };
   // The producer's own output passes the same parser as every consumer's.

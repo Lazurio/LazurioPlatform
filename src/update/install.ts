@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import {
   type BrowserEntry,
+  type BrowserLocale,
   convergeEnvironmentBrowser,
   type EnvironmentBrowser,
   environmentBrowserFailed,
@@ -164,6 +165,9 @@ export type InstallInput = Readonly<{
   /** The handover's `entry.browser`, asked only on a supervised hosted base
    * (decision F38); absent: none, so nothing is converged. */
   browserEntry?: (() => Promise<BrowserEntry | undefined>) | undefined;
+  /** The hosted operator Folder's language for the Environment browser
+   * (F39's addendum of 2026-12-04); absent: English. */
+  browserLocale?: (() => Promise<BrowserLocale | null>) | undefined;
   /** Tests only: the runner of Codex and Claude Code for the agents' MCP
    * server `computer` (decision F59); absent, the processes themselves. */
   tools?: ToolRunner | undefined;
@@ -511,6 +515,7 @@ async function install(input: InstallInput): Promise<InstallResult> {
       run: input.run ?? runProcess,
       hosted,
       entry: input.browserEntry ?? (async () => undefined),
+      locale: input.browserLocale ?? (async () => null),
     }).catch(() => environmentBrowserFailed("unit"));
   // Computer Use on the same screen (decision F59), after the browser's
   // units, so its unit binds to a screen that is there.

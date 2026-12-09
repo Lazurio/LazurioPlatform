@@ -22,8 +22,9 @@ import { designTokens } from "./design-tokens";
 // fallback); it is only ever read with the design system's value as
 // fallback.
 
-/** The tokens, scoped to the element. */
-export const hostTokens = designTokens.replace(":root", ":host");
+/** The tokens, scoped to the element: the selector of the file's one rule,
+ * at the start of its line, so a comment naming the root never takes it. */
+export const hostTokens = designTokens.replace(/^:root(?=\s*\{)/m, ":host");
 
 /** The colour roles bound to the shell's names, the element's own text, and
  * an Organization's mark (its avatar or initials). */
@@ -49,6 +50,9 @@ export const baseCss = `
   --shell-mark: var(--lazurio-raised, var(--lz-white));
   --shell-mark-ink: var(--lazurio-ink, var(--lz-ink));
   --shell-mark-line: var(--lazurio-line, var(--lz-line));
+  /* The ring that parts an Organization's badge from a person's photo: the
+     colour of what the head sits on (F39's addendum of 2026-11-16). */
+  --shell-badge-ring: var(--lazurio-surface, var(--lz-paper));
   --shell-inverse: var(--lazurio-ink, var(--lz-ink));
   --shell-inverse-ink: var(--lazurio-surface, var(--lz-white));
 }
@@ -60,4 +64,6 @@ a, button, input { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .org-mark { display: grid; flex: none; place-items: center; overflow: hidden; border-radius: var(--lz-radius-sm); background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-weight: var(--lz-weight-akce); letter-spacing: 0.02em; }
 .org-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A person's photo (F36's addendum of 2026-11-03): round. */
+.org-mark.person-mark { border-radius: 50%; }
 `;

@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { handoverBrowserEntry } from "../browser/entry";
 import {
+  type BrowserLocale,
   convergeEnvironmentBrowser,
   type EnvironmentBrowser,
 } from "../browser/units";
@@ -38,13 +39,17 @@ import {
   parseFolderStateRefusal,
 } from "../folder/state-error";
 import { FolderStateUnreadable } from "../folder/state-fields";
-import { LaunchpadStartRefused } from "../launchpad/start-check";
+import {
+  LaunchpadStartRefused,
+  readStartState,
+} from "../launchpad/start-check";
 import { hostedOperatorFolder } from "../machine/operator";
 import {
   createModuleOperations,
   type ModuleHost,
   processModuleHost,
 } from "../modules/module-operations";
+import { provisionDeclaredTools } from "../organization-settings/tools";
 import type { PersonalspaceHolderRead } from "../organizations/personalspace";
 import type { AccessServiceLocation } from "../ssh-access/access-service";
 import {
@@ -56,6 +61,7 @@ import {
   type ReadRoutesSource,
   type RoutesDeclaration,
 } from "../ssh-access/routes";
+import { toolsEnvironmentOf } from "../tools/overview";
 import { runTool } from "../tools/status";
 import {
   type AttestationVerifier,
@@ -85,6 +91,7 @@ import {
 import {
   type FolderRefreshOutcome,
   refreshFolderWhenBehind,
+  resumePreparedTransaction,
 } from "./folder-refresh";
 import {
   embeddedFixture,
@@ -236,6 +243,12 @@ export type CliContext = Readonly<{
         personalspace?: PersonalspaceHolderRead | undefined;
       }>)
     | undefined;
+  /** Where `lazurio update` provisions the tools the Environment's
+   * Organization declares (decision F73): this process's PATH and home in
+   * production. Absent: no such part (tests of the other parts). */
+  organizationTools?:
+    | ((folder: string) => NonNullable<UpdateParts["organizationTools"]>)
+    | undefined;
 }>;
 
 export const processContext = (): CliContext =>
@@ -256,6 +269,13 @@ export const processContext = (): CliContext =>
       host: processModuleHost(process.env, process.platform, process.execPath),
       personalspace: processPersonalspaceHolder(process.env, process.platform),
     }),
+    organizationTools: (folder: string) => (onStep, published) =>
+      provisionDeclaredTools(
+        folder,
+        toolsEnvironmentOf(process.env, process.platform, runTool),
+        onStep,
+        published,
+      ),
   });
 
 const usage = (message: string): CommandOutput =>
@@ -323,6 +343,19 @@ const firstInstallVerifier =
 const hostedOperator = (context: CliContext) => async () =>
   context.hostedFolder !== undefined &&
   (await context.hostedFolder().catch(() => undefined)) !== undefined;
+
+/** The hosted operator Folder's language, which the Environment browser
+ * speaks (F39's addendum of 2026-12-04); null without such a Folder or when
+ * it cannot be read, and the browser then speaks English. */
+const hostedFolderLocale =
+  (context: CliContext) => async (): Promise<BrowserLocale | null> => {
+    const folder = await context.hostedFolder?.().catch(() => undefined);
+    if (folder === undefined) return null;
+    const state = await readStartState(folder, { locked: false }).catch(
+      () => null,
+    );
+    return state?.preferences.profile.locale ?? null;
+  };
 
 /** What install and update report of Executor for this base (decision F44,
  * addendum of 2026-10-11): its state, read where the context names where
@@ -408,6 +441,12 @@ export async function updateEnvironment(
     env: context.env,
     run: context.run,
   });
+  // The Folder's refresh and the recovery of a prepared transaction run
+  // detached from this process on a supervised Linux base, as the
+  // Launchpad's own update does: an agent's tool call that ends, a session
+  // that closes or a caller's limit then cannot cut them off inside the
+  // Folder's transaction (#1205).
+  const detachRefresh = service !== null && context.platform === "linux";
   return Object.freeze({
     base,
     identity: context.identity,
@@ -429,6 +468,18 @@ export async function updateEnvironment(
         env: context.env,
         operatorFolder: context.hostedFolder,
         run: context.run,
+        detach: detachRefresh,
+      }),
+    resumeFolder: (resumed) =>
+      resumePreparedTransaction({
+        base,
+        folder: resumed,
+        // The recovery renders nothing; the revision is the refresh's input.
+        product: "",
+        env: context.env,
+        operatorFolder: context.hostedFolder,
+        run: context.run,
+        detach: detachRefresh,
       }),
     entryUnits: () =>
       convergeEntryUnits({
@@ -446,6 +497,7 @@ export async function updateEnvironment(
         run: context.run ?? runProcess,
         hosted: hostedOperator(context),
         entry: () => handoverBrowserEntry(),
+        locale: hostedFolderLocale(context),
       }),
     computerUnits: () =>
       convergeComputerUse({
@@ -876,6 +928,7 @@ export async function runInstallCommand(
         values.folder === undefined ? undefined : { folder: values.folder },
       hosted: hostedOperator(context),
       browserEntry: () => handoverBrowserEntry(),
+      browserLocale: hostedFolderLocale(context),
       executor: executorReport(context, base),
       release:
         directory === undefined
@@ -943,7 +996,10 @@ function folderParts(
   context: CliContext,
   base: string,
   folder: string | undefined,
-): Pick<UpdateParts, "content" | "tools" | "builds"> | null {
+): Pick<
+  UpdateParts,
+  "content" | "organizationTools" | "tools" | "builds"
+> | null {
   if (context.modules === undefined || folder === undefined) return null;
   const { host, personalspace } = context.modules();
   const content = host.dataMounts;
@@ -959,9 +1015,17 @@ function folderParts(
         ? contentNotRun("not-installed")
         : syncContent(
             folder,
-            { ...content, lockDirectory: contentLockDirectory(base) },
+            {
+              ...content,
+              lockDirectory: contentLockDirectory(base),
+              retire: (organization, path) =>
+                operations.retire(organization, path),
+            },
             { onProgress },
           ),
+    ...(context.organizationTools === undefined
+      ? {}
+      : { organizationTools: context.organizationTools(folder) }),
     tools: {
       pins: (moved) => operations.runtimePins(moved),
       resolve: operations.resolveBun,
@@ -1118,10 +1182,18 @@ const refusalNext: Readonly<Record<string, string>> = {
 /** The Folder refresh of the run in words, for agents: nothing when none was
  * needed or it changed nothing. */
 function refreshLines(outcome: FolderRefreshOutcome | null): string[] {
-  if (outcome === null || outcome.state === "unchanged") return [];
+  const withheld =
+    outcome?.personTextWithheld === true
+      ? [
+          "The user's own voice and instructions are saved but do not fit next to this version's rules in AGENTS.md, so they are set aside and the default voice applies. Tell the user: they shorten them in Settings (Communication voice and Own instructions).",
+        ]
+      : [];
+  if (outcome === null) return [];
+  if (outcome.state === "unchanged") return withheld;
   if (outcome.state === "refreshed")
     return [
       "Refreshed the Folder's generated files (AGENTS.md, manual/, the skills) for this version.",
+      ...withheld,
     ];
   const named = `${outcome.reason ?? "internal"}${outcome.path === undefined ? "" : `: ${outcome.path}`}`;
   if (outcome.state === "failed")

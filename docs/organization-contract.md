@@ -11,6 +11,9 @@ decision [0145](decision-register.md#0145--the-organization-manifest-compatibili
 ends the compatibility window of the legacy `company.gen3.json`. This repository
 is the contract's authority (decision 0225): this document and the readers that
 apply it.
+What the root repository around the manifests holds, which files Lazurio
+manages in it and how it checks itself is the
+[Organization Root Standard](organization-root-standard.md).
 
 ## Who holds the contract
 
@@ -32,7 +35,9 @@ apply it.
   Core validates Organization manifests on a person's computer against its own
   `lazurio/lazurio.organization.v1.schema.json` until it pins the schema of this
   repository by commit and SHA-256. It never extends the contract on its own.
-- **Known gaps.** The GEN3 Root's own schema does not define
+- **Known gaps.** The GEN3 Root's own schema does not define `settings.tools`
+  (F73) until its Core follows this repository, so its `lazurio organization
+  check` refuses a manifest that declares tools. It also does not define
   `settings.workspace.tabs`, which `organizationSettings` reads ([F32](decisions.md#f32--teams-are-not-a-presentation-axis-of-the-launchpad-an-environment-is-one-workspace),
   addendum of 2026-10-16): a manifest with tabs fails that schema while this
   repository's readers and schema accept them.
@@ -74,9 +79,18 @@ validated as the authored manifest and never a second schema:
   `sha256-canonical-json-v1` digest already pinned for conversion preview. Exact digest
   equality proves `transition` parity; a legacy document that round-trips through the
   pure conversion to the same projection is `projection_drift`; every other
-  divergence, an unreadable or malformed document, a stale declared digest or a
-  missing inventory is `conflict`. This recognizes drift only where parity is
-  proven and is stricter than the Root's Core, never looser.
+  divergence, an unreadable or malformed document or a missing inventory is
+  `conflict`. This recognizes drift only where parity is proven.
+- The declared digest (`compatibility.legacy_projection.sha256`) is optional and never
+  decides a state (LZD-0041 phase A, after Platform 0.1.23). A root without
+  `company.gen3.json` is `current` and runs, whether or not it declares the digest; a root
+  with `company.gen3.json` is resolved by parity as above (`transition`, `projection_drift`
+  or `conflict`), whatever its digest. A stale declared digest is reported as the
+  issue `canonical_projection_hash_invalid` next to the state the documents give,
+  because readers older than this Platform (the Root's Core, Platform 0.1.23 and
+  earlier) still resolve it as `conflict`; `lazurio organization check --write`
+  rewrites it for them, and `lazurio module create` keeps writing the projection and
+  its digest until phase C1 of LZD-0041.
 - Execution admission (`resolveOrganizationApplication`, hence Launchpad/CLI
   `prepare`, `clean-prepare` and `start`, and `executable` in the Folder catalog)
   asks one rule, `isExecutableOrganizationState` in
@@ -120,8 +134,13 @@ Decision 0194 adds the optional, closed `settings` section of
 tree and the schema's `$defs.organizationSettings` states it. Its settings are
 `integrations.composio.allowed`, `integrations.chatgpt_apps.allowed`,
 `integrations.microsoft365` (`tenant_id`, `client_id`, `apps`, `callbacks`),
-the Dashboard's own `access_requests.enabled`, and `workspace.tabs`, which the
-GEN3 Root's schema lacks (see the known gaps above).
+the Dashboard's own `access_requests.enabled`, `workspace.tabs`, which the
+GEN3 Root's schema lacks (see the known gaps above), and `tools`, the tools the
+Organization's work Environments have ([F73](decisions.md#f73--an-organizations-tools-declared-in-its-settings-installed-and-kept-at-their-minimum-by-lazurio-update-in-its-environments)):
+a list of `{ tool, minimum }`, each a tool the catalog has a recipe for
+(`organizationToolIds`) with a `major.minor.patch` minimum, each tool once. The
+recipe (installer, update, version) is the catalog's, never the manifest's, so
+the leaf refuses any other key.
 
 - `parseCanonicalOrganization` accepts the section and keeps it as authored but
   never judges it. `organizationSettings` (`src/organizations/organization-settings.ts`)
@@ -189,10 +208,11 @@ reason.
   - `module_port_pool.start` does not exceed `end`;
   - two Workspace tabs never share a name (in NFC, ignoring letter case), and a
     module is in one tab at most;
+  - a tool is declared once in `settings.tools`;
   - a tab name has at most 40 UTF-16 code units: a name of 21 to 40 characters
     outside the Basic Multilingual Plane, such as emoji, passes only the schema;
-  - the declared projection digest is the digest of the projection of this
-    manifest and its inventory;
+  - the declared projection digest, where one is declared, is the digest of the
+    projection of this manifest and its inventory (reported, not decisive);
   - `modules.manifest.json` exists, is well formed and names the same
     Organization, and `company.gen3.json`, while it exists, is this manifest's
     projection;

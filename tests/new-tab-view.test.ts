@@ -4,15 +4,25 @@ import {
   browserTimes,
   addressBarTarget as resolveAddress,
 } from "../src/browser/contract/pure";
+import { guestName, guestStone } from "../src/launchpad/apps-view";
 import type { PublicEntry } from "../src/launchpad/chat";
+import { messages } from "../src/launchpad/messages";
 import {
   actionFailure,
   afterRestart,
   ago,
+  catalogChangeKey,
   catalogModuleLook,
+  catalogRefresher,
   closeOutcome,
   closeWarning,
+  coresText,
+  cpuModel,
+  cpuTone,
+  diskModel,
+  diskTone,
   fill,
+  formatDisk,
   formatMemory,
   hideAnswered,
   hideAsked,
@@ -946,6 +956,21 @@ const entry: PublicEntry = {
 };
 
 describe("running Modules, Navrhované and the notes", () => {
+  test("the words that name Apps say it in the page's language: Aplikace in Czech (F36's addendum of 2026-11-06)", () => {
+    // Zastavit's title and the panel's close for a tab Apps holds name the
+    // place the switch names: Aplikace, in its cases.
+    expect(cs.stopTitle).toBe(
+      "Uvolní paměť; otevřením z Aplikací se Modul spustí znovu",
+    );
+    expect(cs.closeInLaunchpad).toBe("Zavřít v Aplikacích");
+    expect(newTabCopy("en").stopTitle).toBe(
+      "Frees memory; opening it from Apps starts the Module again",
+    );
+    // No Czech word of the page still says Apps.
+    expect(Object.values(cs).filter((text) => /\bApps\b/.test(text))).toEqual(
+      [],
+    );
+  });
   test("Spuštěné Moduly: the heaviest first, named as Apps names them from the boot catalog, else by id, with Zastavit's route", () => {
     const unit = (module: string, memory: number | null) => ({
       org: "example",
@@ -1229,6 +1254,7 @@ describe("Aktualizovat: the run's rows per module", () => {
           part: "content",
           root: "organizations/example_GEN3",
           path: "workspace/deals",
+          kind: "module",
           step: "checking",
         },
       ],
@@ -1286,7 +1312,7 @@ describe("Aktualizovat: the run's rows per module", () => {
     ]);
   });
 
-  test("up to date, a data mount folded into its module, a module not in the catalog by its id, an absent one left out", () => {
+  test("up to date, a data mount folded into its module, a module not in the catalog by its path, an absent one left out", () => {
     expect(
       rows(
         job(
@@ -1307,8 +1333,683 @@ describe("Aktualizovat: the run's rows per module", () => {
       ),
     ).toEqual([
       ["knowledgebase", "done", "Hotovo, verze ccccccc"],
-      ["orders", "current", "Aktuální"],
+      // Never by the last segment of its path (F67's addendum of 2026-11-21).
+      ["workspace/orders", "current", "Aktuální"],
     ]);
+  });
+
+  // The kinds of repository (the Module Standard, decision F67's addendum of
+  // 2026-11-21), on the lines a run of this Environment's shape gives: its
+  // own Mission Control with its data and its own Knowledgebase beside the
+  // shared Modules of HumanAndMachine-ai, one of them absent here.
+  const home = "HumanAndMachine-ai";
+  const shared = (slug: string) => `workspace/${home}_GEN3/${slug}`;
+  const sharedGuest = (slug: string) => ({
+    organization: "example",
+    module: slug,
+    path: shared(slug),
+    homeOrganization: home,
+    guest: true as const,
+    checkedOut: true,
+    url: null,
+  });
+  const hosting: Catalog = {
+    kind: "catalog",
+    organizations: [
+      {
+        ...example,
+        modules: [
+          catalogModule("mission-control", {
+            path: "mission-control",
+            display: {
+              id: "mission-control",
+              title: "Mission Control",
+              tags: [],
+            },
+          }),
+          ...example.modules,
+        ],
+        guests: ["deals", "knowledgebase", "mission-control", "clients"].map(
+          sharedGuest,
+        ),
+      },
+    ],
+  };
+  // A line as `lazurio update --json` gives it: a data repository with its
+  // Module (`parent`), a shared Module's and its data's with their home and
+  // slot slug.
+  const own = (path: string, extra: Record<string, unknown> = {}) => ({
+    ...where(path),
+    ...extra,
+  });
+  const data = (parent: string, extra: Record<string, unknown> = {}) => ({
+    ...where(`${parent}/db`),
+    kind: "data",
+    branch: "v3",
+    parent,
+    ...extra,
+  });
+  const sharedModule = (slug: string, extra: Record<string, unknown> = {}) => ({
+    ...where(shared(slug)),
+    home,
+    module: slug,
+    ...extra,
+  });
+  const sharedData = (slug: string, extra: Record<string, unknown> = {}) =>
+    data(shared(slug), { home, module: slug, ...extra });
+  const shown = (read: UpdateJob, copy = cs, from: Catalog = hosting) =>
+    updateView(read, from, copy).rows.map((row) => [
+      row.name,
+      row.state,
+      row.text,
+      row.badge?.text ?? null,
+    ]);
+
+  test("three data repositories (the own Mission Control's, a shared Mission Control's, a shared Clients') make no row \"db\": each stands in its Module's row", () => {
+    const run = job(
+      [
+        own(".", { result: "current" }),
+        own("mission-control", { result: "current" }),
+        own("workspace/knowledgebase", { result: "current" }),
+        sharedModule("deals", {
+          result: "absent",
+          reason: "repository-denied",
+        }),
+        sharedModule("knowledgebase", { result: "current" }),
+        sharedModule("mission-control", { result: "current" }),
+        sharedModule("clients", { result: "current" }),
+        data("mission-control", { result: "fast-forwarded", to: sha("c") }),
+        sharedData("deals", { result: "absent" }),
+        sharedData("mission-control", {
+          result: "fast-forwarded",
+          to: sha("d"),
+        }),
+        sharedData("clients", { result: "fast-forwarded", to: sha("e") }),
+      ],
+      "succeeded",
+    );
+    const view = shown(run);
+    expect(view.map(([name]) => name)).not.toContain("db");
+    expect(view).toEqual([
+      ["Mission Control", "done", "Hotovo, verze ccccccc", null],
+      ["knowledgebase", "current", "Aktuální", null],
+      [`${home} / knowledgebase`, "current", "Aktuální", "nasdílený"],
+      [
+        `${home} / mission-control`,
+        "done",
+        "Hotovo, verze ddddddd",
+        "nasdílený",
+      ],
+      [`${home} / clients`, "done", "Hotovo, verze eeeeeee", "nasdílený"],
+    ]);
+    // The keys are all different: no two repositories of different Modules
+    // share a row.
+    const keys = updateView(run, hosting, cs).rows.map((row) => row.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test('an own Module and a shared Module with the same slug are two rows, the shared one "HumanAndMachine-ai / mission-control" with the badge', () => {
+    const lines = [
+      own("mission-control", { step: "fetching", to: sha("a") }),
+      sharedModule("mission-control", { result: "current" }),
+    ];
+    expect(shown(job(lines))).toEqual([
+      [
+        "Mission Control",
+        "fetching",
+        "Nalezena novější verze aaaaaaa, stahuje se",
+        null,
+      ],
+      [`${home} / mission-control`, "current", "Aktuální", "nasdílený"],
+    ]);
+    const row = updateView(job(lines), hosting, en).rows[1];
+    expect(row?.badge).toEqual({
+      text: "shared",
+      hint: "A Module of another Organization, read here only. Changes belong to its home Organization, and GitHub decides who can read it.",
+    });
+    // The badge is Apps' own word, in both languages.
+    expect(cs.updateShared).toBe(messages("cs").appsGuestBadge);
+    expect(en.updateShared).toBe(messages("en").appsGuestBadge);
+    expect(cs.updateSharedHint).toBe(messages("cs").appsGuestHint);
+    expect(en.updateSharedHint).toBe(messages("en").appsGuestHint);
+    // The line alone names it where the catalog does not list the shared
+    // Module; the catalog's guest names it for a line that does not say its
+    // home (an older run's).
+    expect(shown(job(lines), cs, catalog)[1]).toEqual([
+      `${home} / mission-control`,
+      "current",
+      "Aktuální",
+      "nasdílený",
+    ]);
+    expect(
+      shown(job([{ ...where(shared("mission-control")), result: "current" }])),
+    ).toEqual([
+      [`${home} / mission-control`, "current", "Aktuální", "nasdílený"],
+    ]);
+  });
+
+  test('a shared Module whose declaration the catalog read is named and drawn as Apps draws it: "HumanAndMachine-ai / Mission Control" (F67, addendum of 2026-11-22)', () => {
+    const named: Catalog = {
+      kind: "catalog",
+      organizations: [
+        {
+          ...example,
+          guests: [
+            {
+              ...sharedGuest("mission-control"),
+              display: {
+                id: "humanandmachine-ai-mission-control-v3",
+                title: "Mission Control v3",
+                icon: "control",
+                tags: [],
+              },
+            },
+            sharedGuest("clients"),
+          ],
+        },
+      ],
+    };
+    const lines = [
+      sharedModule("mission-control", { result: "current" }),
+      sharedData("mission-control", { result: "fast-forwarded", to: sha("d") }),
+      sharedModule("clients", { result: "current" }),
+    ];
+    expect(shown(job(lines, "succeeded"), cs, named)).toEqual([
+      [
+        `${home} / Mission Control`,
+        "done",
+        "Hotovo, verze ddddddd",
+        "nasdílený",
+      ],
+      // Without its declaration read, still its slot's id.
+      [`${home} / clients`, "current", "Aktuální", "nasdílený"],
+    ]);
+    const [row] = updateView(job(lines, "succeeded"), named, cs).rows;
+    const guest = named.organizations[0]?.guests?.[0];
+    if (guest === undefined) throw new Error("no guest");
+    expect(row?.stone).toBe(guestStone(guest).src);
+    // The same name and stone as its tile in Apps.
+    expect(guestName(guest)).toBe("Mission Control");
+  });
+
+  test("an open page reads the catalog again when a run clones a shared Module or moves it, and when the run ends, so its row gets the name Apps gives it (the review of #1187)", () => {
+    const withGuest = (display?: { title: string }): Catalog => ({
+      kind: "catalog",
+      organizations: [
+        {
+          ...example,
+          guests: [
+            {
+              ...sharedGuest("mission-control"),
+              ...(display === undefined
+                ? {}
+                : {
+                    display: {
+                      id: "mc",
+                      title: display.title,
+                      tags: [],
+                    },
+                  }),
+            },
+          ],
+        },
+      ],
+    });
+    // The page as it opened: the shared Module not cloned here yet.
+    const before = withGuest();
+    const run = (running: boolean, lines: Record<string, unknown>[]) =>
+      ({ id: "run", running, lines }) as unknown as UpdateJob;
+    const checking = run(true, [
+      sharedModule("mission-control", { step: "checking" }),
+    ]);
+    const fetching = run(true, [
+      sharedModule("mission-control", { step: "fetching", to: sha("a") }),
+    ]);
+    const cloned = run(true, [
+      sharedModule("mission-control", {
+        result: "materialized",
+        to: sha("a"),
+      }),
+    ]);
+    const over = run(false, [
+      sharedModule("mission-control", {
+        result: "materialized",
+        to: sha("a"),
+      }),
+    ]);
+    // Steps alone never ask for the catalog again; a clone does, and the
+    // run's end does once more.
+    expect(catalogChangeKey(fetching)).toBe(catalogChangeKey(checking));
+    expect(catalogChangeKey(cloned)).not.toBe(catalogChangeKey(fetching));
+    expect(catalogChangeKey(over)).not.toBe(catalogChangeKey(cloned));
+    expect(catalogChangeKey(null)).toBe("");
+    // With the catalog the page had, the row is its slug; with the one read
+    // again after the clone, its name, as in Apps.
+    expect(shown(cloned, cs, before)[0]?.[0]).toBe(`${home} / mission-control`);
+    const after = withGuest({ title: "Mission Control v3" });
+    expect(shown(cloned, cs, after)[0]?.[0]).toBe(`${home} / Mission Control`);
+    // A later run that moves it (its default app renamed): the key changes
+    // again, and the catalog read then names the row anew.
+    const moved = run(true, [
+      sharedModule("mission-control", {
+        result: "fast-forwarded",
+        to: sha("b"),
+      }),
+    ]);
+    const movedAgain = run(true, [
+      sharedModule("mission-control", {
+        result: "fast-forwarded",
+        to: sha("c"),
+      }),
+    ]);
+    expect(catalogChangeKey(moved)).not.toBe(catalogChangeKey(over));
+    expect(catalogChangeKey(movedAgain)).not.toBe(catalogChangeKey(moved));
+    expect(shown(moved, cs, withGuest({ title: "Plans v4" }))[0]?.[0]).toBe(
+      `${home} / Plans`,
+    );
+  });
+
+  // The open page's refresher with a scripted Launchpad: each read answers
+  // the next of `answers` (null: refused or invalid), retries wait on a
+  // hand-run timer.
+  const refresherWorld = (answers: (Catalog | null)[]) => {
+    const reads: number[] = [];
+    const applied: Catalog[] = [];
+    const timers: (() => void)[] = [];
+    const refresher = catalogRefresher({
+      read: async () => {
+        reads.push(reads.length);
+        return answers.shift() ?? null;
+      },
+      apply: (read) => applied.push(read),
+      later: (run) => timers.push(run),
+      retryMs: 5_000,
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const tick = async () => {
+      const run = timers.shift();
+      run?.();
+      await settle();
+    };
+    return { refresher, reads, applied, timers, settle, tick };
+  };
+  const finished = (to: string) =>
+    ({
+      id: "run",
+      running: false,
+      lines: [sharedModule("mission-control", { result: "materialized", to })],
+    }) as unknown as UpdateJob;
+  const running = {
+    id: "run",
+    running: true,
+    lines: [sharedModule("mission-control", { step: "checking" })],
+  } as unknown as UpdateJob;
+  const catalogNamed = (title: string): Catalog => ({
+    kind: "catalog",
+    organizations: [
+      {
+        ...example,
+        guests: [
+          {
+            ...sharedGuest("mission-control"),
+            display: { id: "mc", title, tags: [] },
+          },
+        ],
+      },
+    ],
+  });
+  const titleOf = (read: Catalog | undefined) =>
+    read?.organizations[0]?.guests?.[0]?.display?.title;
+
+  test("an open page reads the catalog on its first reading of the update whatever its boot document carried: a synchronization may have ended between the two (the review of #1187)", async () => {
+    // The boot catalog was read before a run cloned the shared Module and
+    // ended; the page's first reading is that completed run, and polling
+    // stops after it.
+    const world = refresherWorld([catalogNamed("Mission Control v3")]);
+    world.refresher.observe(finished(sha("a")));
+    await world.settle();
+    expect(world.reads.length).toBe(1);
+    expect(titleOf(world.applied[0])).toBe("Mission Control v3");
+    const read = world.applied[0];
+    if (read === undefined) throw new Error("no catalog");
+    expect(shown(finished(sha("a")), cs, read)[0]?.[0]).toBe(
+      `${home} / Mission Control`,
+    );
+    // Nothing changes after: no further read.
+    world.refresher.observe(finished(sha("a")));
+    await world.settle();
+    expect(world.reads.length).toBe(1);
+    // Without any run at all, and with a run under way, too.
+    for (const job of [null, running]) {
+      const other = refresherWorld([catalogNamed("Mission Control v3")]);
+      other.refresher.observe(job);
+      await other.settle();
+      expect(other.applied.length).toBe(1);
+    }
+  });
+
+  test("a refused or invalid catalog read is retried until one succeeds, also after the run ended, and the change is recorded only then (the review of #1187)", async () => {
+    const world = refresherWorld([
+      catalogNamed("Mission Control"),
+      null,
+      null,
+      catalogNamed("Mission Control v3"),
+    ]);
+    // The first reading: one read, which succeeds.
+    world.refresher.observe(running);
+    await world.settle();
+    expect(world.reads.length).toBe(1);
+    expect(world.applied.length).toBe(1);
+    // The run clones it and ends; the page stops polling after this.
+    world.refresher.observe(finished(sha("a")));
+    await world.settle();
+    expect(world.reads.length).toBe(2);
+    expect(world.applied.length).toBe(1);
+    // The same reading again while a retry waits asks nothing more.
+    world.refresher.observe(finished(sha("a")));
+    await world.settle();
+    expect(world.reads.length).toBe(2);
+    expect(world.timers.length).toBe(1);
+    // The timer retries; refused again, it waits again; then it succeeds.
+    await world.tick();
+    expect(world.reads.length).toBe(3);
+    expect(world.timers.length).toBe(1);
+    await world.tick();
+    expect(world.reads.length).toBe(4);
+    expect(world.applied.length).toBe(2);
+    expect(world.timers.length).toBe(0);
+    // Recorded now: the same change asks nothing more.
+    world.refresher.observe(finished(sha("a")));
+    await world.settle();
+    expect(world.reads.length).toBe(4);
+    // A retry that fell due while the page was hidden (its timer ran without
+    // trying): shown again, it tries now, and a refusal waits again.
+    const hidden = refresherWorld([
+      catalogNamed("Mission Control"),
+      null,
+      null,
+      catalogNamed("Clients"),
+    ]);
+    hidden.refresher.observe(running);
+    await hidden.settle();
+    hidden.refresher.observe(finished(sha("a")));
+    await hidden.settle();
+    expect(hidden.reads.length).toBe(2);
+    hidden.timers.shift();
+    hidden.refresher.retry();
+    await hidden.settle();
+    expect(hidden.reads.length).toBe(3);
+    expect(hidden.timers.length).toBe(1);
+    await hidden.tick();
+    expect(titleOf(hidden.applied.at(-1))).toBe("Clients");
+    // A change seen while a read is under way is read for after it.
+    const racing = refresherWorld([
+      catalogNamed("Mission Control"),
+      catalogNamed("Plans v4"),
+    ]);
+    racing.refresher.observe(running);
+    racing.refresher.observe(finished(sha("a")));
+    racing.refresher.observe(finished(sha("b")));
+    await racing.settle();
+    await racing.settle();
+    expect(racing.reads.length).toBe(2);
+    expect(titleOf(racing.applied.at(-1))).toBe("Plans v4");
+  });
+
+  // Every line of a row: its first and its further findings (the review of
+  // #1184).
+  const said = (read: UpdateJob, copy = cs) =>
+    updateView(read, hosting, copy).rows.map((row) => [
+      row.name,
+      row.state,
+      [row.text, ...(row.more ?? [])],
+    ]);
+  const buildFailed = (module: string) => ({
+    part: "build",
+    organization: "example",
+    module,
+    app: "app/v1/package.json",
+    result: "failed",
+    reason: "build-script-failed",
+  });
+
+  test("a data repository whose state differs from its Module's says so on its Module's row as \"Data: …\"; the Module's own finding and its data's are both said", () => {
+    const dirty = { result: "blocked", reason: "dirty" };
+    expect(
+      shown(
+        job(
+          [
+            own("mission-control", { result: "current" }),
+            data("mission-control", dirty),
+            sharedModule("clients", { result: "current" }),
+            sharedData("clients", {
+              result: "denied",
+              reason: "repository-denied",
+            }),
+          ],
+          "succeeded",
+        ),
+      ),
+    ).toEqual([
+      [
+        "Mission Control",
+        "finding",
+        "Data: Hlavní verze má rozpracované změny, a tak se sama neaktualizuje",
+        null,
+      ],
+      [
+        `${home} / clients`,
+        "finding",
+        "Data: GitHub k němu toto Prostředí nepustil",
+        "nasdílený",
+      ],
+    ]);
+    expect(
+      shown(
+        job(
+          [
+            own("mission-control", { result: "current" }),
+            data("mission-control", {
+              result: "unavailable",
+              reason: "remote-unavailable",
+            }),
+          ],
+          "succeeded",
+        ),
+        en,
+      ),
+    ).toEqual([
+      [
+        "Mission Control",
+        "finding",
+        "Data: GitHub is not answering; try again in a moment",
+        null,
+      ],
+    ]);
+    // The Module's own finding first, its data's on a line of its own.
+    expect(
+      said(
+        job(
+          [
+            own("mission-control", {
+              result: "blocked",
+              reason: "wrong-branch",
+            }),
+            data("mission-control", dirty),
+          ],
+          "succeeded",
+        ),
+      ),
+    ).toEqual([
+      [
+        "Mission Control",
+        "finding",
+        [
+          "Hlavní verze je na jiné větvi, a tak se sama neaktualizuje",
+          "Data: Hlavní verze má rozpracované změny, a tak se sama neaktualizuje",
+        ],
+      ],
+    ]);
+  });
+
+  test("a data finding never hides a failed build: both are said, each on a line of its own", () => {
+    expect(
+      said(
+        job(
+          [
+            own("mission-control", { result: "current" }),
+            data("mission-control", { result: "blocked", reason: "dirty" }),
+            buildFailed("mission-control"),
+          ],
+          "succeeded",
+        ),
+        en,
+      ),
+    ).toEqual([
+      [
+        "Mission Control",
+        "finding",
+        [
+          "Data: Its main version has unfinished changes, so it does not update by itself",
+          "The new version could not be built; the previous one keeps running",
+        ],
+      ],
+    ]);
+  });
+
+  test("the Module's own finding, its data's and a failed build together: three lines in that order", () => {
+    const lines = [
+      sharedModule("clients", { result: "blocked", reason: "wrong-branch" }),
+      sharedData("clients", { result: "denied", reason: "repository-denied" }),
+      own("mission-control", { result: "denied", reason: "repository-denied" }),
+      data("mission-control", {
+        result: "denied",
+        reason: "repository-denied",
+      }),
+      buildFailed("mission-control"),
+    ];
+    expect(said(job(lines, "succeeded"))).toEqual([
+      [
+        `${home} / clients`,
+        "finding",
+        [
+          "Hlavní verze je na jiné větvi, a tak se sama neaktualizuje",
+          "Data: GitHub k němu toto Prostředí nepustil",
+        ],
+      ],
+      [
+        "Mission Control",
+        "finding",
+        [
+          "GitHub k němu toto Prostředí nepustil",
+          "Data: GitHub k němu toto Prostředí nepustil",
+          "Novou verzi se nepodařilo sestavit; dál běží předchozí",
+        ],
+      ],
+    ]);
+    // Progress stays the row's one line while a repository is under way.
+    expect(
+      said(
+        job([
+          ...lines,
+          own("mission-control", { step: "fetching", to: sha("f") }),
+        ]),
+      )[1],
+    ).toEqual([
+      "Mission Control",
+      "fetching",
+      ["Nalezena novější verze fffffff, stahuje se"],
+    ]);
+  });
+
+  test("each line keeps its repository as declared, and a row lists its repositories for its tooltip, never in its name", () => {
+    const repository = (name: string) => ({ repository: name });
+    const read = job(
+      [
+        own(".", { result: "blocked", reason: "dirty" }),
+        own("mission-control", {
+          result: "current",
+          ...repository("Example/mission-control"),
+        }),
+        data("mission-control", {
+          result: "current",
+          ...repository("Example/mission-control-data"),
+        }),
+        sharedModule("mission-control", {
+          result: "current",
+          ...repository(`${home}/mission-control`),
+        }),
+        sharedData("mission-control", {
+          result: "current",
+          ...repository(`${home}/mission-control-data`),
+        }),
+      ].map((line, index) =>
+        index === 0 ? { ...line, ...repository("Example/example_GEN3") } : line,
+      ),
+      "succeeded",
+    );
+    expect(
+      read.lines.map((line) =>
+        line.part === "content" ? line.repository : undefined,
+      ),
+    ).toEqual([
+      "Example/example_GEN3",
+      "Example/mission-control",
+      "Example/mission-control-data",
+      `${home}/mission-control`,
+      `${home}/mission-control-data`,
+    ]);
+    expect(
+      updateView(read, hosting, cs).rows.map((row) => [
+        row.name,
+        row.repositories,
+      ]),
+    ).toEqual([
+      ["Example Company", ["Example/example_GEN3"]],
+      [
+        "Mission Control",
+        ["Example/mission-control", "Example/mission-control-data"],
+      ],
+      [
+        `${home} / mission-control`,
+        [`${home}/mission-control`, `${home}/mission-control-data`],
+      ],
+    ]);
+  });
+
+  test("an absent shared Module and its data are left out as an absent Module is, never folded into the own Module of its slug", () => {
+    expect(
+      shown(
+        job(
+          [
+            own("workspace/deals", { result: "current" }),
+            sharedModule("deals", {
+              result: "absent",
+              reason: "repository-denied",
+            }),
+            sharedModule("clients", { result: "current" }),
+            sharedData("deals", { result: "absent" }),
+          ],
+          "succeeded",
+        ),
+      ),
+    ).toEqual([
+      ["Deals", "current", "Aktuální", null],
+      [`${home} / clients`, "current", "Aktuální", "nasdílený"],
+    ]);
+    // The other way round: the own Deals absent here, the shared one
+    // present, is the shared one's row alone.
+    expect(
+      shown(
+        job(
+          [
+            own("workspace/deals", { result: "absent" }),
+            sharedModule("deals", { result: "current" }),
+          ],
+          "succeeded",
+        ),
+      ),
+    ).toEqual([[`${home} / deals`, "current", "Aktuální", "nasdílený"]]);
   });
 
   test("findings in plain words, never a code: unfinished work, another branch, GitHub refusing or silent, a failed build; a blocked root by its Organization", () => {
@@ -1402,6 +2103,221 @@ describe("Aktualizovat: the run's rows per module", () => {
         expect(sentence).not.toMatch(/[a-z]+-[a-z]+-?[a-z]*|\//);
         expect(copy.update).not.toBe("");
       }
+  });
+
+  test("the Organization's tools: each one's step while it runs, then installed, raised, or a finding that names its stage and reason and links its official installation", () => {
+    const tool = (line: Record<string, unknown>) => ({
+      part: "organization-tools",
+      minimum: "1.89.0",
+      ...line,
+    });
+    const cargoFailed = tool({
+      tool: "cargo",
+      result: "failed",
+      stage: "install",
+      reason: "exit-1",
+      detail: "curl: (6) Could not resolve host",
+      source: "https://rustup.rs",
+    });
+    // A failed installation survives the parser with what the row needs.
+    expect(job([cargoFailed], "succeeded").lines).toEqual([
+      {
+        part: "organization-tools",
+        tool: "cargo",
+        minimum: "1.89.0",
+        result: "failed",
+        stage: "install",
+        reason: "exit-1",
+        source: "https://rustup.rs",
+      },
+    ]);
+    const view = updateView(
+      job(
+        [
+          { ...where("."), result: "current" },
+          cargoFailed,
+          tool({
+            tool: "pnpm",
+            minimum: "11.0.0",
+            result: "installed",
+            version: "12.21.0",
+            onPath: true,
+          }),
+          { part: "product", result: "current", version: "0.1.22" },
+        ],
+        "succeeded",
+      ),
+      catalog,
+      cs,
+    );
+    expect(
+      view.rows.map((row) => [row.name, row.state, row.text, row.link]),
+    ).toEqual([
+      [
+        "cargo",
+        "finding",
+        "Instalace nedoběhla: skončila s chybovým kódem 1",
+        { href: "https://rustup.rs", text: "Oficiální instalace" },
+      ],
+      ["pnpm", "done", "Nainstalována verze 12.21.0", undefined],
+      ["Lazurio", "current", "Aktuální, verze 0.1.22", undefined],
+    ]);
+    // While it runs: its step.
+    expect(rows(job([tool({ tool: "cargo", step: "updating" })]), en)).toEqual([
+      ["cargo", "building", "Raising to minimum 1.89.0"],
+    ]);
+    expect(
+      rows(
+        job([tool({ tool: "pnpm", minimum: "11.0.0", step: "installing" })]),
+      ),
+    ).toEqual([["pnpm", "building", "Instaluje se, minimum 11.0.0"]]);
+    const text = (line: Record<string, unknown>, copy = en) =>
+      updateView(job([line], "succeeded"), catalog, copy).rows.map(
+        (row) => row.text,
+      );
+    // At the minimum on the PATH: nothing to say.
+    expect(
+      text(tool({ tool: "cargo", result: "current", version: "1.90.0" })),
+    ).toEqual([]);
+    expect(
+      text(
+        tool({
+          tool: "cargo",
+          result: "current",
+          version: "1.90.0",
+          onPath: false,
+        }),
+      ),
+    ).toEqual([
+      "Version 1.90.0 is installed, but ~/.local/bin is not on this PATH, so commands do not find it",
+    ]);
+    expect(
+      text(
+        tool({
+          tool: "cargo",
+          result: "updated",
+          from: "1.80.0",
+          version: "1.92.0",
+          onPath: true,
+        }),
+      ),
+    ).toEqual(["Raised from version 1.80.0 to 1.92.0"]);
+    expect(
+      text(
+        tool({
+          tool: "cargo",
+          result: "below-minimum",
+          version: "1.70.0",
+          reason: "foreign-installation",
+          path: "/usr/bin/cargo",
+          source: "https://rustup.rs",
+        }),
+      ),
+    ).toEqual([
+      "Version 1.70.0 at /usr/bin/cargo was installed another way and is below minimum 1.89.0; Lazurio leaves it as it is. Update it where it came from",
+    ]);
+    expect(
+      text(
+        tool({
+          tool: "cargo",
+          minimum: "1.95.0",
+          result: "failed",
+          stage: "update",
+          reason: "stable-below-minimum:1.90.0",
+          source: "https://rustup.rs",
+        }),
+        cs,
+      ),
+    ).toEqual([
+      "Aktualizace nedoběhla: nejnovější stable je 1.90.0, pod minimem 1.95.0; zvolený toolchain zůstal",
+    ]);
+    expect(
+      text(
+        tool({
+          tool: "pnpm",
+          minimum: "11.0.0",
+          result: "failed",
+          stage: "verify",
+          reason: "below-minimum-after:10.0.0",
+          source: "https://pnpm.io/installation",
+        }),
+      ),
+    ).toEqual([
+      "It did not pass the check: afterwards version 10.0.0 is still below minimum 11.0.0",
+    ]);
+    expect(
+      text(
+        tool({
+          tool: "pnpm",
+          result: "failed",
+          stage: "install",
+          reason: "something-new",
+        }),
+      ),
+    ).toEqual(["The installation did not finish: reason something-new"]);
+    // An entry in ~/.local/bin that does not run it: named, never "not on this PATH" (#1030).
+    expect(
+      text(
+        tool({
+          tool: "cargo",
+          minimum: "1.89.0",
+          result: "failed",
+          stage: "link",
+          reason: "link-occupied",
+          source: "https://rustup.rs",
+        }),
+        cs,
+      ),
+    ).toEqual([
+      "Nepodařilo se ho propojit do ~/.local/bin: ~/.local/bin/cargo už existuje a nástroj nespouští; Lazurio ho nechává, jak je. Odstraňte ho a příští aktualizace nástroj propojí",
+    ]);
+    // The part as a whole: why it did not check, or that it failed.
+    expect(
+      rows(
+        job(
+          [
+            {
+              part: "organization-tools",
+              result: "not-run",
+              reason: "not-published",
+            },
+          ],
+          "succeeded",
+        ),
+      ),
+    ).toEqual([
+      [
+        "Nástroje Organizace",
+        "finding",
+        "Nezkontrolovány: kořen Organizace není na verzi, kterou publikovala, a instaluje se jen publikovaná deklarace",
+      ],
+    ]);
+    expect(
+      text({
+        part: "organization-tools",
+        result: "failed",
+        reason: "operation-failed",
+      }),
+    ).toEqual(["They could not be checked"]);
+    // A link is only ever an https address.
+    expect(
+      updateView(
+        job(
+          [
+            tool({
+              tool: "cargo",
+              result: "failed",
+              stage: "install",
+              reason: "timeout",
+              source: "javascript:alert(1)",
+            }),
+          ],
+          "succeeded",
+        ),
+        catalog,
+        en,
+      ).rows[0]?.link,
+    ).toBeUndefined();
   });
 
   test("Lazurio: started, then updated once the restarted Launchpad runs that version; busy and failed in words", () => {
@@ -1647,5 +2563,173 @@ describe("Aktualizovat: the run's rows per module", () => {
       }
     for (const copy of [cs, en])
       expect(copy.updateBunUnknown).not.toMatch(/[a-z]+-[a-z]+|\/|\{/);
+  });
+});
+
+// ---- Disk and processor (F47 point 7, its addendum of 2026-11-12) ----------
+
+describe("the disk and the processor of Přehled", () => {
+  const cs = newTabCopy("cs");
+  const en = newTabCopy("en");
+  const GiB = 1024 * 1024 * 1024;
+  const disk = (total: number, free: number) => ({
+    total: total * GiB,
+    used: (total - free) * GiB,
+    free: free * GiB,
+  });
+
+  test("a disk warns under 15 % or 8 GiB free and is bad under 5 % or 2 GiB, whichever comes first", () => {
+    const tones = (total: number, frees: number[]) =>
+      frees.map((free) => diskTone(disk(total, free)));
+    // 60 GB, one slot: the share comes first.
+    expect(tones(60, [30, 9.1, 8.9, 3.1, 2.9, 0])).toEqual([
+      "ok",
+      "ok",
+      "warn",
+      "warn",
+      "bad",
+      "bad",
+    ]);
+    // A big disk by its share too, with 8 GiB and 2 GiB far below.
+    expect(tones(1000, [200, 140, 49])).toEqual(["ok", "warn", "bad"]);
+    // A small one by its gigabytes.
+    expect(tones(20, [9, 7.9, 1.9])).toEqual(["ok", "warn", "bad"]);
+    // The 40 MB that started this.
+    expect(
+      diskTone({ total: 60 * GiB, used: 60 * GiB, free: 40 * 1024 * 1024 }),
+    ).toBe("bad");
+  });
+
+  test("a disk's size reads like the memory up to 100 GB, then whole gigabytes and terabytes", () => {
+    expect(formatDisk(59.6 * GiB, "cs")).toBe("59,6 GB");
+    expect(formatDisk(745.3 * GiB, "cs")).toBe("745 GB");
+    expect(formatDisk(1900 * GiB, "cs")).toBe("1,9 TB");
+    expect(formatDisk(1900 * GiB, "en")).toBe("1.9 TB");
+    expect(formatDisk(40 * 1024 * 1024, "en")).toBe("40 MB");
+  });
+
+  test("the disk block: used of total, the bar, Volno, the home folder on a disk of its own, and the hint by its tone", () => {
+    expect(diskModel({ ...disk(60, 30), home: null }, cs, "cs")).toEqual({
+      title: "Disk Prostředí",
+      value: { strong: "30 GB", rest: "z 60 GB", title: null },
+      percent: 50,
+      tone: "ok",
+      parts: [{ text: "Volno 30 GB", title: cs.diskFreeTitle }],
+      hint: null,
+    });
+    const warn = diskModel({ ...disk(60, 6), home: null }, en, "en");
+    expect(warn).toMatchObject({
+      title: "Environment disk",
+      value: { strong: "54 GB", rest: "of 60 GB" },
+      percent: 90,
+      tone: "warn",
+      hint: en.diskHint,
+    });
+    // The home folder on its own disk: a part, and its tone counts.
+    const home = diskModel({ ...disk(60, 30), home: disk(100, 1) }, cs, "cs");
+    expect(home?.parts.map((part) => part.text)).toEqual([
+      "Volno 30 GB",
+      "Domovská složka: volno 1 GB",
+    ]);
+    expect(home?.tone).toBe("bad");
+    expect(home?.hint).toBe(cs.diskFullHint);
+    expect(diskModel(null, cs, "cs")).toBeNull();
+  });
+
+  test("the processor warns from a 5-minute average of 90 %, never bad, and an unknown average never warns", () => {
+    const cpu = (percent: number | null) => ({ percent, cores: 4, load: 1 });
+    expect([0, 89, 90, 100].map((percent) => cpuTone(cpu(percent)))).toEqual([
+      "ok",
+      "ok",
+      "warn",
+      "warn",
+    ]);
+    expect(cpuTone(cpu(null))).toBe("ok");
+  });
+
+  test("the processor block: its 5-minute average said as such, its cores, and the hint", () => {
+    expect(cpuModel({ percent: 23, cores: 4, load: 0.8 }, cs)).toEqual({
+      title: "Procesor Prostředí",
+      value: {
+        strong: "23 %",
+        rest: "průměr za 5 min",
+        title:
+          "Zátěž procesoru za posledních 5 minut vůči počtu jader. Je to vážený průměr a počítá i úlohy, které čekají na disk.",
+      },
+      percent: 23,
+      tone: "ok",
+      parts: [{ text: "4 jádra", title: null }],
+      hint: null,
+    });
+    expect(cpuModel({ percent: 97, cores: 8, load: 9.1 }, en)).toMatchObject({
+      title: "Environment CPU",
+      value: { strong: "97%", rest: "5-min average" },
+      tone: "warn",
+      parts: [{ text: "8 cores" }],
+      hint: en.cpuHint,
+    });
+    // Only the cores known: no value, no bar.
+    expect(cpuModel({ percent: null, cores: 2, load: null }, cs)).toMatchObject(
+      {
+        value: { strong: "", rest: null },
+        percent: null,
+        parts: [{ text: "2 jádra" }],
+      },
+    );
+    expect(cpuModel({ percent: null, cores: null, load: 1 }, cs)).toBeNull();
+    expect(cpuModel(null, cs)).toBeNull();
+    expect([1, 2, 4, 5, 24].map((n) => coresText(n, cs))).toEqual([
+      "1 jádro",
+      "2 jádra",
+      "4 jádra",
+      "5 jader",
+      "24 jader",
+    ]);
+    expect([1, 2].map((n) => coresText(n, en))).toEqual(["1 core", "2 cores"]);
+  });
+
+  test("the answer's disk and processor are read field by field; anything else, or none at all, is unknown", () => {
+    const memory = {
+      total: 8 * GiB,
+      used: 4 * GiB,
+      browser: null,
+      core: { launchpad: null, t3code: null },
+      modules: 0,
+      rest: null,
+    };
+    const read = (extra: Record<string, unknown>) =>
+      parseOverview({
+        hub: "connected",
+        tabs: [],
+        memory,
+        modules: [],
+        ...extra,
+      });
+    expect(
+      read({
+        disk: { ...disk(60, 30), home: disk(100, 50) },
+        cpu: { percent: 23.4, cores: 4, load: 0.8 },
+      }),
+    ).toMatchObject({
+      disk: { ...disk(60, 30), home: disk(100, 50) },
+      cpu: { percent: 23, cores: 4, load: 0.8 },
+    });
+    // A Launchpad that does not read them, and values of another shape.
+    expect(read({})).toMatchObject({ disk: null, cpu: null });
+    expect(
+      read({
+        disk: { total: 0, used: 0, free: 0 },
+        cpu: { percent: "a lot", cores: 0, load: -1 },
+      }),
+    ).toMatchObject({ disk: null, cpu: null });
+    expect(
+      read({
+        disk: { ...disk(60, 30), home: "elsewhere" },
+        cpu: { cores: 4.5, percent: 130 },
+      }),
+    ).toMatchObject({
+      disk: { home: null },
+      cpu: { percent: 100, cores: null, load: null },
+    });
   });
 });

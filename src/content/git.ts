@@ -2,6 +2,7 @@ import { lstat, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectGitCheckout } from "../providers/git-checkout";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 import { type CommitIdentity, identitySettings } from "./commit-identity";
@@ -117,7 +118,29 @@ export type ContentGit = Readonly<{
   /** Fast-forwards the checked-out branch to `commit`; never a merge, a
    * stash, a hook or a reset. Whether `HEAD` is `commit` afterwards. */
   fastForward(directory: string, commit: string): Promise<boolean>;
+  /** Points `origin` of the checkout from GitHub's `from` (`<owner>/<name>`)
+   * to `to`, keeping the URL's form (SSH or HTTPS) and its `.git`: only
+   * when the one `remote.origin.url` names `from` now. Whether it names
+   * `to` afterwards. Only a synchronization that proved both name the same
+   * repository by its id calls it (#1281). */
+  setOrigin?(directory: string, from: string, to: string): Promise<boolean>;
 }>;
+
+/** `url` with its GitHub coordinate `from` replaced by `to`, in the same
+ * form; null when `url` is not exactly a github.com URL of `from`. */
+export function rewrittenOrigin(
+  url: string,
+  from: string,
+  to: string,
+): string | null {
+  const match =
+    /^(https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]+?)(\.git)?$/.exec(
+      url,
+    );
+  if (match === null || !repositoryPattern.test(to)) return null;
+  if ((match[2] as string).toLowerCase() !== from.toLowerCase()) return null;
+  return `${match[1]}${to}${match[3] ?? ""}`;
+}
 
 /** Where a synchronization reads a present checkout's remote:
  * `configured`, its `origin` with git's configuration as it is (a Team
@@ -212,11 +235,13 @@ const testOrigin = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/;
 const passed =
   /^(SSH_AUTH_SOCK|GIT_SSH|GIT_SSH_COMMAND|GIT_CONFIG_GLOBAL|GIT_CONFIG_NOSYSTEM|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_[0-9]+|GIT_CONFIG_VALUE_[0-9]+|XDG_CONFIG_HOME)$/;
 
-/** The part of a process environment git is given. */
+/** The part of a process environment git is given: SSH, the injected
+ * configuration and the XDG configuration home, and the proxy and
+ * certificate variables (`networkEnvironmentOf`, #479). */
 export function gitEnvironmentOf(
   env: Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
-  const value: Record<string, string> = {};
+  const value: Record<string, string> = networkEnvironmentOf(env);
   for (const [name, entry] of Object.entries(env))
     if (entry !== undefined && passed.test(name)) value[name] = entry;
   return value;
@@ -667,6 +692,35 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       if (!merged.ok) return false;
       return (
         (await read(directory, ["rev-parse", "--verify", "HEAD"])) === commit
+      );
+    },
+    async setOrigin(directory, from, to) {
+      const urls = await read(directory, [
+        "config",
+        "--local",
+        "--no-includes",
+        "--get-all",
+        "remote.origin.url",
+      ]);
+      if (urls === null || urls.includes("\n")) return false;
+      const next = rewrittenOrigin(urls, from, to);
+      if (next === null) return false;
+      const written = await write(directory, [
+        "remote",
+        "set-url",
+        "--",
+        "origin",
+        next,
+      ]);
+      if (!written.ok) return false;
+      return (
+        (await read(directory, [
+          "config",
+          "--local",
+          "--no-includes",
+          "--get-all",
+          "remote.origin.url",
+        ])) === next
       );
     },
     async clone(request) {

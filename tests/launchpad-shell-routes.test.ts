@@ -25,6 +25,17 @@ import { freePort } from "./fixtures/ports";
 
 const posixTest = test.skipIf(process.platform === "win32");
 
+// The handover of a fixture Folder is the fixture's own. Without these, the
+// Launchpad reads the live `/etc/lazurio/lazurio.machine.json` of the machine
+// the suite runs on, for the owner's own slug, the tailnet and the services,
+// so on an installed Remote Environment the host's Organization replaces the
+// fixture's (#670). The fixture names none of them, as on a clean runner.
+const fixtureHandover = {
+  ownerKey: async () => null,
+  offlineTailnet: async () => null,
+  serverServices: async () => null,
+};
+
 test("the shell script defines the elements and nothing of a Folder", () => {
   expect(shellSource).toContain('customElements.define("lazurio-rail"');
   expect(shellSource).toContain("lazurio-column-head");
@@ -39,7 +50,13 @@ posixTest(
   "locally: the script and fonts without the token, the document only with it",
   async () => {
     await folderFixture(async (folder) => {
-      const app = await startLaunchpad(folder);
+      const app = await startLaunchpad(
+        folder,
+        undefined,
+        undefined,
+        undefined,
+        fixtureHandover,
+      );
       const session = new URL(app.url);
       const token = session.hash.slice(1);
       try {
@@ -173,7 +190,7 @@ posixTest(
         undefined,
         undefined,
         undefined,
-        {},
+        fixtureHandover,
         toolsEnvironmentOf(
           { PATH: join(home, "bin"), HOME: home },
           process.platform,
@@ -266,6 +283,7 @@ posixTest(
         "__Secure-lazurio-workspace=valid"
           ? new Response("ok")
           : new Response("no", { status: 401 }),
+      ...fixtureHandover,
     });
     const base = `http://127.0.0.1:${port}`;
     const host = "launchpad.workspace.example.lazurio.io";
@@ -330,6 +348,7 @@ posixTest(
       expect(await answered.json()).toEqual({
         kind: "organization-owner",
         owner: false,
+        member: false,
       });
       // The Steward's question of "Přístup k modulu" (S15): the same.
       const maintain = `${base}/api/organizations/example/modules/deals/maintain`;
@@ -372,6 +391,7 @@ posixTest(
     });
     const app = await startLaunchpad(folder, undefined, undefined, undefined, {
       fetcher: async () => new Response("ok"),
+      ...fixtureHandover,
     });
     const base = `http://127.0.0.1:${port}`;
     const valid = {
@@ -426,7 +446,13 @@ posixTest(
         displayName: "\u{1F680}".repeat(65),
         modules: [{ id: "site" }],
       });
-      const app = await startLaunchpad(folder);
+      const app = await startLaunchpad(
+        folder,
+        undefined,
+        undefined,
+        undefined,
+        fixtureHandover,
+      );
       const session = new URL(app.url);
       const token = session.hash.slice(1);
       try {

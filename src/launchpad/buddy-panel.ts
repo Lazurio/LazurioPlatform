@@ -1,9 +1,8 @@
 import type { BuddyPersonaShown } from "../buddy/persona-save";
-import { buddyPartNode, drawnKey, faceNode } from "./buddy-dialog";
+import { drawnKey, faceNode } from "./buddy-dialog";
 import {
   type BuddyStepFacts,
   buddyNameOf,
-  buddySignInRow,
   buddyStateView,
   draftChanged,
   draftOf,
@@ -12,7 +11,6 @@ import {
   type PersonaDraft,
   type PersonaSaveResult,
   saveLine,
-  telegramRow,
   withForm,
   withYourName,
 } from "./buddy-view";
@@ -24,18 +22,13 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // prototypes-lazurio #90), only on an Osobní Prostředí with Buddy: what
 // Začínáme's "Seznamte se s Buddym" set, changed here.
 //
-//   Stav               his name and whether he works, waits for his
-//                      sign-in or does not run; Přihlášení k ChatGPT with
-//                      ⋯ → Přihlásit znovu and Odhlásit (after a confirm)
-//                      once he is signed in, Přihlásit before.
+//   Stav               his name and whether he works or does not run, and
+//                      his introduction to play again; Buddy GEN4 has no
+//                      sign-in of his own.
 //   Jméno a oslovení   his name, Vyká vám / Tyká vám, the person's name with
 //                      how he writes it and Opravit; Uložit saves it, and
 //                      while it waits for him to be idle one quiet line
 //                      says so.
-//   Kanály             Telegram (decision F66): Nepřipojeno, Připojuje se…,
-//                      Čeká na vaši zprávu or Připojeno: @bot, and one
-//                      action: Připojit, Pokračovat (with Zrušit) or Odpojit
-//                      (after a confirm).
 //
 // No model, no reason code. Every value is drawn with textContent; the form
 // is built again only for another persona, so a field keeps its caret.
@@ -51,16 +44,6 @@ const element = <K extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
-const icon = (name: string) => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  node.setAttribute("class", "icon");
-  node.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `#i-${name}`);
-  node.append(use);
-  return node;
-};
-
 export function createBuddyPanel(
   options: Readonly<{
     copy: () => Copy;
@@ -70,20 +53,10 @@ export function createBuddyPanel(
     facts: () => BuddyStepFacts;
     /** His picture (`<origin>/assets/avatar.webp`); null without it. */
     avatar: () => string | null;
-    /** A new code, its dialog open on the first screen alone. */
-    signIn: () => void;
-    cancel: () => void;
-    /** The dialog on the code that is on its way. */
-    resume: () => void;
-    signOut: () => Promise<boolean>;
     save: (draft: PersonaDraft) => Promise<PersonaSaveResult>;
-    /** His Telegram: "Připojit Telegram" from its start, back where it
-     * stands, or off. */
-    telegram: Readonly<{
-      open: () => void;
-      resume: () => void;
-      disconnect: () => Promise<boolean>;
-    }>;
+    /** Buddy GEN4's introduction again, its beats alone (the guide to
+     * Buddy). */
+    introduce: () => void;
   }>,
 ) {
   const find = <T extends HTMLElement>(selector: string): T => {
@@ -96,21 +69,9 @@ export function createBuddyPanel(
   ];
   const notHere = find<HTMLElement>("#buddy-not-here");
   const stateCard = find<HTMLElement>("#buddy-state");
-  const channelsCard = find<HTMLElement>("#buddy-channels");
   const form = find<HTMLFormElement>("#buddy-persona");
-  const confirm = find<HTMLDialogElement>("#buddy-confirm");
-  const confirmTitle = find<HTMLElement>("#buddy-confirm-title");
-  const confirmText = find<HTMLElement>("#buddy-confirm-text");
-  const confirmStatus = find<HTMLElement>("#buddy-confirm-status");
-  const confirmOk = find<HTMLButtonElement>("#buddy-confirm-ok");
-  const confirmCancel = find<HTMLButtonElement>("#buddy-confirm-cancel");
 
   let stateDrawn: string | null = null;
-  let channelsDrawn: string | null = null;
-  // What the confirm dialog's main button does now: sign out, or take his
-  // bot off Telegram; true once it did.
-  let confirmAction: (() => Promise<boolean>) | null = null;
-  let confirmFailed = "";
   // The persona the form was built for (with the page's language), and
   // what the person typed since.
   let formFor: string | null = null;
@@ -119,7 +80,6 @@ export function createBuddyPanel(
   let fixing = false;
   let saving = false;
   let lastSave: PersonaSaveResult | null = null;
-  let closeMenu: (() => void) | null = null;
 
   const button = (
     label: string,
@@ -134,71 +94,13 @@ export function createBuddyPanel(
 
   // ---- Stav ----
 
-  /** ⋯ beside the sign-in: Přihlásit znovu, Odhlásit. */
-  function menu(copy: Copy): HTMLElement {
-    const box = element("div", "tile-menu buddy-menu");
-    const toggle = element("button", "tile-menu-button");
-    toggle.type = "button";
-    toggle.setAttribute("aria-haspopup", "menu");
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.setAttribute("aria-label", copy.buddyMenuLabel);
-    toggle.append(icon("more"));
-    const list = element("div", "tile-menu-list");
-    list.setAttribute("role", "menu");
-    list.hidden = true;
-    const close = () => {
-      list.hidden = true;
-      box.classList.remove("is-open");
-      toggle.setAttribute("aria-expanded", "false");
-      if (closeMenu === close) closeMenu = null;
-    };
-    const item = (label: string, act: () => void, danger = false) => {
-      const node = element(
-        "button",
-        danger ? "tile-menu-item danger" : "tile-menu-item",
-        label,
-      );
-      node.type = "button";
-      node.setAttribute("role", "menuitem");
-      node.addEventListener("click", () => {
-        close();
-        toggle.focus();
-        act();
-      });
-      return node;
-    };
-    list.append(
-      item(copy.buddySignInAgain, options.signIn),
-      item(copy.buddySignOut, () => askSignOut(), true),
-    );
-    toggle.addEventListener("click", () => {
-      if (!list.hidden) return close();
-      closeMenu?.();
-      list.hidden = false;
-      box.classList.add("is-open");
-      toggle.setAttribute("aria-expanded", "true");
-      closeMenu = close;
-      list.querySelector<HTMLElement>("button")?.focus();
-    });
-    box.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || list.hidden) return;
-      event.preventDefault();
-      close();
-      toggle.focus();
-    });
-    box.append(toggle, list);
-    return box;
-  }
-
   function drawState(copy: Copy) {
     const facts = options.facts();
-    const state = buddyStateView(facts.reading, copy, facts.refused);
-    const row = buddySignInRow(facts, copy);
+    const state = buddyStateView(facts.reading, copy);
     const name = buddyNameOf(facts.reading);
-    const key = drawnKey([state, row, name, options.avatar()]);
+    const key = drawnKey([state, name, options.avatar()]);
     if (key === stateDrawn) return;
     stateDrawn = key;
-    closeMenu?.();
 
     const who = element("div", "row buddy-who");
     const main = element("div", "row-main buddy-who-main");
@@ -211,153 +113,11 @@ export function createBuddyPanel(
     word.append(dot, state.word);
     main.append(face, named, word);
     who.append(main);
-
-    const signIn = element("div", "row buddy-sign-in-row");
-    const signMain = element("div", "row-main");
-    const parts = element("ul", "buddy-parts buddy-parts-plain");
-    parts.append(buddyPartNode(row.part, copy));
-    const controls = element("div", "row-control");
-    switch (row.controls) {
-      case "menu":
-        controls.append(menu(copy));
-        break;
-      case "sign-in":
-        controls.append(
-          button(copy.buddySignInShort, options.signIn, "primary"),
-        );
-        break;
-      case "sign-in-other":
-        controls.append(
-          button(copy.buddySignInOther, options.signIn, "primary"),
-        );
-        break;
-      case "resume":
-        controls.append(
-          button(copy.buddyCancel, options.cancel),
-          button(copy.buddyContinue, options.resume, "primary"),
-        );
-        break;
-      case "new-code":
-        controls.append(button(copy.buddyNewCode, options.signIn, "primary"));
-        break;
-      case "none":
-        break;
-    }
-    signMain.append(parts, controls);
-    signIn.append(signMain);
-    stateCard.replaceChildren(who, signIn);
-  }
-
-  /** The confirm dialog for one action: its words and what it does. */
-  function askConfirm(
-    words: Readonly<{
-      title: string;
-      text: string;
-      ok: string;
-      failed: string;
-    }>,
-    action: () => Promise<boolean>,
-  ) {
-    const copy = options.copy();
-    confirmTitle.textContent = words.title;
-    confirmText.textContent = words.text;
-    confirmStatus.textContent = "";
-    confirmOk.textContent = words.ok;
-    confirmCancel.textContent = copy.buddyCancel;
-    confirmOk.disabled = false;
-    confirmAction = action;
-    confirmFailed = words.failed;
-    if (typeof confirm.showModal === "function") confirm.showModal();
-    else confirm.setAttribute("open", "");
-    confirmTitle.focus({ preventScroll: true });
-  }
-  function askSignOut() {
-    const copy = options.copy();
-    askConfirm(
-      {
-        title: copy.buddySignOutTitle,
-        text: copy.buddySignOutText,
-        ok: copy.buddySignOut,
-        failed: copy.buddySignOutFailed,
-      },
-      options.signOut,
-    );
-  }
-  function askDisconnect() {
-    const copy = options.copy();
-    askConfirm(
-      {
-        title: copy.telegramDisconnectTitle,
-        text: copy.telegramDisconnectText,
-        ok: copy.telegramDisconnect,
-        failed: copy.telegramDisconnectFailed,
-      },
-      options.telegram.disconnect,
-    );
-  }
-  confirmCancel.addEventListener("click", () => confirm.close());
-  confirmOk.addEventListener("click", async () => {
-    const action = confirmAction;
-    if (action === null) return;
-    confirmOk.disabled = true;
-    const done = await action();
-    if (done) {
-      confirm.close();
-      return;
-    }
-    confirmOk.disabled = false;
-    confirmStatus.textContent = confirmFailed;
-  });
-
-  // ---- Kanály ----
-
-  /** Telegram's row: its state and its one action. */
-  function drawChannels(copy: Copy) {
-    const telegram = options.facts().reading?.telegram;
-    const row = telegramRow(telegram, copy);
-    const key = drawnKey([row, copy.telegramTitle]);
-    if (key === channelsDrawn) return;
-    channelsDrawn = key;
-    const node = element("div", "row buddy-channel");
-    const main = element("div", "row-main");
-    const text = element("div", "buddy-channel-text");
-    const state = element("p", "buddy-state");
-    state.dataset.tone = row.tone;
-    if (row.busy) {
-      const turning = element("span", "spinner");
-      turning.setAttribute("aria-hidden", "true");
-      state.append(turning);
-    } else {
-      const dot = element("span", "buddy-dot");
-      dot.setAttribute("aria-hidden", "true");
-      state.append(dot);
-    }
-    state.append(row.line);
-    text.append(element("p", "row-title", copy.telegramTitle), state);
-    if (row.quiet !== undefined)
-      text.append(element("p", "buddy-line", row.quiet));
-    const controls = element("div", "row-control");
-    switch (row.action) {
-      case "connect":
-        controls.append(
-          button(copy.telegramConnect, options.telegram.open, "primary"),
-        );
-        break;
-      case "continue":
-        controls.append(
-          button(copy.buddyCancel, () => void options.telegram.disconnect()),
-          button(copy.telegramContinue, options.telegram.resume, "primary"),
-        );
-        break;
-      case "disconnect":
-        controls.append(button(copy.telegramDisconnect, askDisconnect));
-        break;
-      case "none":
-        break;
-    }
-    main.append(text, controls);
-    node.append(main);
-    channelsCard.replaceChildren(node);
+    // His introduction can be played again from here.
+    const again = element("div", "row-control");
+    again.append(button(copy.buddyTourAgain, options.introduce));
+    who.append(again);
+    stateCard.replaceChildren(who);
   }
 
   // ---- Jméno a oslovení ----
@@ -365,8 +125,10 @@ export function createBuddyPanel(
   /** The line under the names: the last save, or that a change waits. */
   function statusLine(copy: Copy): string {
     const pending = options.facts().reading?.persona?.pending === true;
-    if (lastSave?.kind === "saved")
+    if (lastSave?.kind === "saved") {
+      if (lastSave.unapplied === true) return copy.buddyNotApplied;
       return pending ? copy.buddyPending : copy.buddySaved;
+    }
     if (lastSave !== null) return saveLine(lastSave, copy) ?? "";
     return pending ? copy.buddyPending : "";
   }
@@ -557,15 +319,7 @@ export function createBuddyPanel(
     if (!here) return;
     drawState(copy);
     drawPersona(copy);
-    drawChannels(copy);
   }
-
-  document.addEventListener("click", (event) => {
-    if (closeMenu === null) return;
-    const target = event.target;
-    if (target instanceof Node && stateCard.contains(target)) return;
-    closeMenu();
-  });
 
   return Object.freeze({ render });
 }

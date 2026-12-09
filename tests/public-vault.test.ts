@@ -1,16 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -54,6 +47,7 @@ import type { ToolRunner } from "../src/tools/status";
 import type { VaultUnsupportedReason } from "../src/vault/context";
 import type { VaultHost } from "../src/vault/flow";
 import { processVaultHost } from "../src/vault/host";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { ownContext } from "./fixtures/fake-vault";
 import { binding } from "./fixtures/machine-bindings";
 import services from "./fixtures/machine-context-services.json";
@@ -851,14 +845,7 @@ async function headlessChrome(executable: string) {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 15_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   return {
     async open(url: string, options: Readonly<{ javascript?: false }> = {}) {
       const { targetId } = (await cdp.send("Target.createTarget", {
@@ -1138,7 +1125,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
       await browser.close();
     }
   },
-  60_000,
+  90_000,
 );
 
 test.skipIf(!posix || uid === 0)(

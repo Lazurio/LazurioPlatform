@@ -4,6 +4,7 @@ import { type ContentFact, contentFact } from "../src/launchpad/content-view";
 import {
   appsSetupLine,
   autoStartStep,
+  basicState,
   basicsDone,
   composioFact,
   contentBlockedBy,
@@ -12,6 +13,7 @@ import {
   firstProgress,
   freshTourProgress,
   githubFact,
+  githubRefused,
   hasOnboarding,
   idleAutoStart,
   nextBasic,
@@ -415,7 +417,8 @@ test("the stops speak the wireframe's words", () => {
     stop("prepare", { ...prepared, content: failed(organization) }),
   ).toMatchObject({ title: "Příprava se nepovedla", text: "Tady je, co dál." });
   expect(stop("apps", prepared)).toMatchObject({
-    text: "Aplikace vašich modulů.",
+    title: "Moduly",
+    text: "Postup, data a aplikace každé oblasti práce.",
     next: "next",
   });
   expect(stop("settings", prepared)).toMatchObject({
@@ -513,7 +516,7 @@ test("the line in Apps: AI first, then GitHub, then the content, a run, a stop",
   expect(line({ ...stopped, resolve: "admin" })).toEqual({
     tone: "failed",
     icon: "warning",
-    text: "Example Company ještě není připravená. Připravuje ji Admin.",
+    text: "Example Company ještě není připravená. Připravuje ji Admin Organizace.",
     actions: [{ action: "install-content", label: "Zkusit znovu" }],
   });
   // An Organization without a display name is named by its login.
@@ -553,7 +556,10 @@ test("GitHub from the Tools reading of the profile shown", () => {
       installed: boolean;
       signIn?: {
         state: "signed-in" | "signed-out" | "unknown";
-        ssh?: { state: "linked" | "not-linked" | "unknown" };
+        ssh?: {
+          state: "linked" | "not-linked" | "unknown";
+          reason?: "refused";
+        };
       };
     }>,
     revision = 1,
@@ -584,6 +590,19 @@ test("GitHub from the Tools reading of the profile shown", () => {
   // Whether SSH works could not be read: not known, never connected.
   expect(githubFact(ghSignedIn("unknown"), 1)).toBe("unknown");
   expect(githubFact(ghSignedIn(), 1)).toBe("unknown");
+  // GitHub refuses a key the account lists: not known broken, and
+  // Začínáme says GitHub refuses it.
+  const refused = reading({
+    installed: true,
+    signIn: {
+      state: "signed-in",
+      ssh: { state: "unknown", reason: "refused" },
+    },
+  });
+  expect(githubFact(refused, 1)).toBe("unknown");
+  expect(githubRefused(refused)).toBe(true);
+  expect(githubRefused(ghSignedIn("unknown"))).toBe(false);
+  expect(githubRefused(ghSignedIn("not-linked"))).toBe(false);
   // Not installed: "Připojit" installs it first.
   expect(githubFact(reading({ installed: false }), 1)).toBe("missing");
   for (const [overview, revision] of [
@@ -750,17 +769,17 @@ test("the responsible user's own account is the missing GitHub basic: the count,
   expect(appsSetupLine(automated({}), cs)).toEqual({
     tone: "info",
     icon: "key",
-    text: "Na GitHubu je přihlášený váš vlastní účet, sem patří účet persony.",
+    text: "Na GitHubu je přihlášený váš vlastní účet, sem patří účet Henryho Organizace.",
     actions: [{ action: "open-start", label: "Přepnout účet" }],
   });
   expect(appsSetupLine(automated({}), en)?.text).toBe(
-    "GitHub is signed in with your own account; the persona's belongs here.",
+    "GitHub is signed in with your own account; the account of the Organization's Henry belongs here.",
   );
   // The persona's account not there yet: the line names it.
   expect(appsSetupLine(automated({ github: "missing" }), cs)).toEqual({
     tone: "info",
     icon: "key",
-    text: "Účet persony na GitHubu není připojený.",
+    text: "Účet Henryho Organizace na GitHubu není připojený.",
     actions: [{ action: "sign-in-gh", label: "Připojit GitHub" }],
   });
   // A start request never signs anyone out: only the step's own button.
@@ -798,12 +817,12 @@ test("the tour's GitHub stops name the persona's account on the Automated Enviro
     tourStop(step, fresh(preset, { ai: "organization" }), apps, cs);
   expect(at("hosted-organization-steward", "gear")).toMatchObject({
     target: "gear",
-    title: "Připojte GitHub persony",
-    text: "Agenti pracují pod jejím účtem.",
+    title: "Připojte GitHub Henryho",
+    text: "Agenti pracují pod jeho účtem.",
   });
   expect(at("hosted-organization-steward", "github")).toMatchObject({
     target: "start-github",
-    title: "Připojte účet persony",
+    title: "Připojte účet Henryho",
     text: "Váš vlastní účet sem nepatří.",
   });
   expect(at("hosted-organization-personal", "gear")).toMatchObject({
@@ -822,7 +841,7 @@ test("the tour's GitHub stops name the persona's account on the Automated Enviro
       en,
     ),
   ).toMatchObject({
-    title: "Connect the persona's account",
+    title: "Connect Henry's account",
     text: "Your own account does not belong here.",
   });
 });
@@ -1285,4 +1304,42 @@ test("the content never starts by itself when GitHub arrives without SSH; it sta
       work({ ai: "connected", github: "connected" }),
     ]),
   ).toEqual([2]);
+});
+
+test("an Organization here whose root resolves conflict keeps the basics done and says so in Apps with Chat (#1094)", () => {
+  const conflicted = {
+    state: "ready",
+    conflicted: {
+      kind: "organization",
+      login: "example",
+      name: "Example",
+      state: "present",
+      reason: "organization-conflict",
+    },
+  } as const;
+  const facts = fresh("hosted-organization-personal", {
+    ai: "organization",
+    github: "connected",
+    content: conflicted,
+  });
+  // Začínáme does not take it back: every basic is done.
+  expect(nextBasic(facts)).toBeNull();
+  expect(basicState(facts, "content")).toBe("done");
+  expect(appsSetupLine(facts, cs)).toEqual({
+    tone: "failed",
+    icon: "warning",
+    text: "Moduly Organizace Example teď nejdou spustit: její dokumenty si odporují. Agent v Chatu to opraví.",
+    actions: [{ action: "resolve-in-chat", label: "Vyřešit v Chatu" }],
+  });
+  // Where the Environment has no onboarding there is no such line.
+  expect(
+    appsSetupLine(
+      fresh("hosted-organization-team", {
+        ai: "organization",
+        github: "connected",
+        content: conflicted,
+      }),
+      cs,
+    ),
+  ).toBeNull();
 });

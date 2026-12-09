@@ -8,8 +8,20 @@ import type {
   CatalogRepository,
 } from "../organizations/catalog";
 import { catalogOrganizationKey } from "../organizations/catalog-selection";
+import type {
+  AccountApplication,
+  AccountSharedApplication,
+} from "../shell/contract";
 import { icon } from "../shell/icons";
 import { initialsOf, type SwitchTab } from "../shell/view";
+import {
+  type AccessLine,
+  accessLine,
+  addedNames,
+  parseAccessCheck,
+  removedNames,
+  shownModules,
+} from "./access-check";
 import {
   type Account,
   type AccountFavourites,
@@ -20,6 +32,7 @@ import { appLinkTarget, startThenOpen } from "./app-opening";
 import {
   type AppsHomePart,
   type AppsSection,
+  type AppsSharedSection,
   type AppsTab,
   type AppsTile,
   appsHeading,
@@ -29,14 +42,23 @@ import {
   appsSectionHead,
   appsSpaceOf,
   favoriteTiles,
+  groupDashboardSlug,
   guestLook,
+  guestName,
   moduleAccessTarget,
   moduleDescription,
   moduleName,
   moduleStone,
   type NewModuleOffer,
   type PersonalStart,
+  type SharedApplicationTile,
+  type ShareHere,
+  type ShareInput,
+  sharedApplicationsSection,
+  shareTarget,
+  type TileApplications,
   type TileTarget,
+  tileShareTarget,
   tileTarget,
   workspaceTabsTarget,
 } from "./apps-view";
@@ -48,6 +70,7 @@ import {
   catalogStatus,
   guestFacts,
   moduleFacts,
+  moduleRoute,
   organizationName,
   organizationRoute,
   parseCatalog,
@@ -92,13 +115,6 @@ export type NewModulePrompt = PromptLink & Readonly<{ text: string }>;
  * Začínáme's AI step opened instead (root decision 0201 point 3). */
 export type NewModuleOutcome = "handed-over" | "copied" | "failed" | "needs-ai";
 
-const newModuleSay: Readonly<Record<NewModuleOutcome, MessageKey>> = {
-  "handed-over": "appsNewModuleOpened",
-  copied: "appsNewModuleCopied",
-  failed: "appsNewModuleCopyFailed",
-  "needs-ai": "appsNewModuleNeedsAi",
-};
-
 /** The current Environment as the Apps home names it under the
  * Organization: its name by what it is for and its kind's icon. */
 export type HomeEnvironment = Readonly<{
@@ -121,14 +137,17 @@ export type HomeEnvironment = Readonly<{
 // in a short message. The "⋯" menu at a tile's top right stars it, leads to
 // the module's overview (a repository's GitHub page), which carries the
 // module lifecycle (slice P5) over `/api/modules/<org>/<module>/…`, the same
-// core as `lazurio module`, and for the Organization's Owners and Stewards
-// to the module's access in the Organization's Dashboard (S15). Favourites
+// core as `lazurio module`, and for Organization Owners and Module
+// Maintainers to the module's access in the Organization's Dashboard (S15). Favourites
 // are the account's (S12) when it can be read, else this browser's. Where this
-// Environment's GitHub identity is an Owner of the Organization, Workspace
-// ends with "+ Nový modul". In the personal space its holder sees, "Co
+// Environment's GitHub identity is an Organization Owner, Workspace
+// ends with "+ Nový modul", muted for an Organization Member, and Zkontrolovat přístupy runs
+// the Organization's synchronization now. In the personal space its holder sees, "Co
 // dalšího tu můžete dělat" follows everything else: links into Chat,
 // Automate, Integrace and Soubory (root decision 0185's addendum of
-// 2026-10-13). In Služby serveru a service repository's tile opens its
+// 2026-10-13). In Služby serveru, and in the personal space of a Personal
+// Environment with its own AI pool (root decision 0181, addendum of
+// 2026-11-05), a service repository's tile opens its
 // service's page in the right panel, and its menu leads to its own page
 // (root decision 0209 point 6, decision F32's addendum of 2026-10-24).
 // Teams are shown nowhere (decision F32). Every value from the server is
@@ -165,10 +184,12 @@ export function createCatalogPanel(
      * Organization the Folder cannot read); the shell takes this
      * Environment's own space. */
     space: (space: string | null) => void;
-    /** "+ Nový modul": hands the prepared prompt to Chat, by link where
-     * Chat takes it, otherwise through the clipboard; resolves to what
-     * happened. */
-    newModule: (prompt: NewModulePrompt) => Promise<NewModuleOutcome>;
+    /** "+ Nový modul": opens its dialog (new-module-dialog.ts) for the offer
+     * of this tile, the focus going back to `from`. */
+    newModule: (offer: NewModuleOffer, from: HTMLElement) => void;
+    /** Whether Zkontrolovat přístupy runs here: not in a Team Environment,
+     * where a synchronization clones nothing, nor on a public one. */
+    checksAccess: () => boolean;
     /** Reads the person's account once (account.ts): null when it is
      * unavailable. */
     readAccount: () => Promise<Account | null>;
@@ -177,6 +198,10 @@ export function createCatalogPanel(
     /** The Dashboard page of an Organization slug, as the shell document
      * names it, or null. */
     dashboard: (slug: string) => string | null;
+    /** This Environment as the shell document names it (its current
+     * Environment), for "Zpřístupnit kolegům" and to leave its own
+     * applications out of the shared ones; null until it is read. */
+    here: () => ShareHere | null;
     /** The switch Chat · Apps · Automate of this Environment as the column
      * head draws it (`switchTabs`), for the personal space's starts; empty
      * until the shell document is read. */
@@ -218,20 +243,40 @@ export function createCatalogPanel(
   // A sentence about the last tile opened on a workstation (starting,
   // failed), shown in the status line until the next move.
   let notice: string | null = null;
-  // Whether this Environment's GitHub identity is an Owner of an
-  // Organization, by its route key: read once per page, never assumed.
-  // The Owner answers this page holds (owner-answer.ts); a catalog read
+  // Zkontrolovat přístupy: the page it runs on, whether it still runs and
+  // what its line says, until the page moves on.
+  let access: Readonly<{
+    page: string;
+    busy: boolean;
+    line: AccessLine;
+  }> | null = null;
+  // Whether this Environment's GitHub identity is an Organization Owner, by
+  // the Organization's route key: read once per page, never assumed.
+  // The Organization Owner answers this page holds (owner-answer.ts); a catalog read
   // drops them all.
   const owners = createOwnerAnswers();
-  // Whether it may maintain a module's repository (a Steward's "Přístup k
-  // modulu"), by the Organization's route key and the module id: asked only
+  // Whether it is an active Organization Member and no Organization Owner,
+  // from the same answer:
+  // the muted "+ Nový modul" (F36's addendum of 2026-11-05).
+  const members = createOwnerAnswers();
+  // Whether it may maintain a module's repository (a Module Maintainer's
+  // "Přístup k modulu"), by the Organization's route key and the module id: asked only
   // when the person reaches for a module's menu, never for every tile.
   const maintainers = createOwnerAnswers();
   // The person's account (root decision 0185 S12, S18): undefined until it
   // is read once, null when it is unavailable (today's behaviour stays:
-  // favourites in this browser, apps in a new tab).
+  // favourites in this browser, apps in a new tab). With it, who is at the
+  // browser (for "Zpřístupnit kolegům") and the applications colleagues
+  // made available to them (decision 0231), null where the document is not
+  // valid as a whole.
   let account:
-    | Readonly<{ openApps: OpenApps; favourites: AccountFavourites }>
+    | Readonly<{
+        openApps: OpenApps;
+        favourites: AccountFavourites;
+        login: string | null;
+        sharedApplications: readonly AccountSharedApplication[] | null;
+        applications: readonly AccountApplication[];
+      }>
     | null
     | undefined;
   void options
@@ -246,6 +291,9 @@ export function createCatalogPanel(
                 value.favourites,
                 options.writeAccount,
               ),
+              login: value.login,
+              sharedApplications: value.sharedApplications,
+              applications: value.applications,
             };
     })
     .catch(() => {
@@ -253,6 +301,19 @@ export function createCatalogPanel(
     })
     .finally(() => render());
   const openMode = (): OpenApps => account?.openApps ?? "tab";
+  // The Applications the person may open (decision 0249), matched with this
+  // group's Module tiles by its Dashboard slug; none until the account is read.
+  const tileApplications = (group: CatalogGroupEntry): TileApplications => ({
+    slug: account ? groupDashboardSlug(group, options.dashboard) : null,
+    list: account?.applications ?? [],
+  });
+  // "Zpřístupnit kolegům" (decision 0231): what shareTarget needs besides
+  // the Module and its page here, where the Dashboard leads back.
+  const shareInput = (): ShareInput => ({
+    here: options.here(),
+    viewer: account?.login ?? null,
+    dashboard: options.dashboard,
+  });
   let lifecycle: LifecycleState | null = null;
   // Why a tile's Open was refused, for the overview it then shows; taken once
   // (lifecycleShown).
@@ -485,12 +546,24 @@ export function createCatalogPanel(
   // a plain click starts it first (without the script the link is the
   // overview).
   function openLink(
-    target: Extract<TileTarget, { kind: "hosted" } | { kind: "start" }>,
+    target: Extract<
+      TileTarget,
+      { kind: "hosted" } | { kind: "start" } | { kind: "application" }
+    >,
     name: string,
     className: string,
   ): HTMLAnchorElement {
     const copy = options.copy();
     const link = element("a", className);
+    // A Module's Application (decision 0249) is no app of this Environment:
+    // it always opens in a new tab, without a frame (decision 0248).
+    if (target.kind === "application") {
+      link.title = copy.appsOpenApplicationNamed.replace("{name}", name);
+      link.href = target.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    }
     const mode = openMode();
     link.title = (
       mode === "same" ? copy.appsOpenAppNamedSame : copy.appsOpenAppNamed
@@ -616,11 +689,12 @@ export function createCatalogPanel(
   });
 
   // "Přístup k modulu" (root decision 0185 S15, issue #151): the module in
-  // its Organization's Dashboard, in this window, for the Organization's
-  // Owners (the Owner answer of "+ Nový modul") and Stewards (GitHub's
+  // its Organization's Dashboard, in this window, for Organization
+  // Owners (the Organization Owner answer of "+ Nový modul") and Module
+  // Maintainers (GitHub's
   // `maintain` on the module's repository); moduleAccessTarget says where
   // and whether. The Dashboard decides again with its own live read: the item
-  // grants nothing. A Steward's answer is asked once it is older than the
+  // grants nothing. A Module Maintainer's answer is asked once it is older than the
   // server's cache; `settled` runs when it arrives.
   function askMaintainer(
     group: CatalogGroupEntry,
@@ -651,6 +725,30 @@ export function createCatalogPanel(
       .catch(() => maintainers.settle(organization, module, ask, false))
       .finally(settled);
   }
+  // Whether an Application's host admits MCP sign-in for it, by the
+  // Launchpad's probe, asked once per origin while the page is open.
+  const mcpAnswers = new Map<string, Promise<boolean>>();
+  const offersMcp = (origin: string): Promise<boolean> => {
+    let answer = mcpAnswers.get(origin);
+    if (answer === undefined) {
+      answer = options
+        .post("/api/apps/mcp-probe", { origin })
+        .then(
+          ({ value, ok }) =>
+            ok &&
+            typeof value === "object" &&
+            value !== null &&
+            (value as { admits?: unknown }).admits === true,
+        )
+        .catch(() => false);
+      // An Application that could not be asked is asked again later.
+      void answer.then((offers) => {
+        if (!offers) mcpAnswers.delete(origin);
+      });
+      mcpAnswers.set(origin, answer);
+    }
+    return answer;
+  };
   const maintainerOf = (group: CatalogGroupEntry, item: AppsTile) => {
     if (catalog === null || item.kind !== "module") return false;
     const organization = catalogOrganizationKey(catalog, group.organization);
@@ -726,6 +824,41 @@ export function createCatalogPanel(
       info.addEventListener("click", close);
       list.append(info);
     }
+    // The Module's development version (decision 0249): where the tile opens
+    // its Application, this Environment's app from `main`, for the people who
+    // build it; a tile here means the Module is in this Environment.
+    if (item.kind === "module" && item.development !== null) {
+      const development = openLink(
+        item.development,
+        item.name,
+        "tile-menu-item",
+      );
+      development.title = copy.appsDevelopmentHint;
+      development.setAttribute("role", "menuitem");
+      development.append(svg("external"), copy.appsDevelopment);
+      development.addEventListener("click", close);
+      list.append(development);
+    }
+    // "Připojit k agentům" (plan LZD-0037): where the account says the
+    // Application offers an MCP server, the page of Integrace that connects
+    // it to this Environment's agents, filled in; the person confirms and
+    // signs in there. Beside the account's `mcp`, the item waits in its
+    // place, hidden, until this Environment's probe finds the Application's
+    // host admitting MCP sign-in for that origin. A plain link in this window: the
+    // page's own moves keep only the path, and the form reads the query.
+    if (item.kind === "module" && item.agents !== null) {
+      const agents = element("a", "tile-menu-item");
+      agents.href = item.agents.path;
+      agents.title = copy.appsConnectAgentsHint;
+      agents.setAttribute("role", "menuitem");
+      agents.append(svg("bot"), copy.appsConnectAgents);
+      agents.addEventListener("click", close);
+      agents.hidden = true;
+      list.append(agents);
+      void offersMcp(item.agents.origin).then((offers) => {
+        agents.hidden = !offers;
+      });
+    }
     // A guest Module's repository on GitHub, beside its overview.
     if (item.kind === "guest" && item.guest.url !== null) {
       const github = element("a", "tile-menu-item");
@@ -737,8 +870,23 @@ export function createCatalogPanel(
       github.addEventListener("click", close);
       list.append(github);
     }
+    // "Zpřístupnit kolegům" (decision 0231): the Assigned User of this Work
+    // Environment makes the application available in the Organization's
+    // Dashboard, in this window, and comes back to the Module's page. Right
+    // after the overview, before the access items, which may join the open
+    // menu later.
+    const share = tileShareTarget(item, group, shareInput());
+    if (share !== null) {
+      const link = element("a", "tile-menu-item");
+      link.href = share;
+      link.title = copy.appsShareHint;
+      link.setAttribute("role", "menuitem");
+      link.append(svg("key"), copy.appsShare);
+      link.addEventListener("click", close);
+      list.append(link);
+    }
     // Whether the menu could ever offer it (a module, a Dashboard page),
-    // before any Steward answer.
+    // before any Module Maintainer answer.
     const reachable =
       moduleAccessTarget(item, group, options.dashboard, {
         owner: true,
@@ -764,7 +912,7 @@ export function createCatalogPanel(
     };
     showAccess();
     // "Přesunout do karty" (decision F32's addendum of 2026-10-16): the
-    // Organization's Owner arranges the tabs in its Dashboard.
+    // Organization Owner arranges the tabs in its Dashboard.
     const tabs = workspaceTabsTarget(item, group, options.dashboard, owner);
     if (tabs !== null) {
       const link = element("a", "tile-menu-item");
@@ -774,7 +922,8 @@ export function createCatalogPanel(
       link.addEventListener("click", close);
       list.append(link);
     }
-    // A Steward's answer is asked when the person reaches for the menu, and
+    // A Module Maintainer's answer is asked when the person reaches for the
+    // menu, and
     // the item joins the open menu when it comes.
     const reach = () => {
       if (reachable && !owner)
@@ -837,69 +986,88 @@ export function createCatalogPanel(
     return wrap;
   }
 
-  // "+ Nový modul" (2026-10-04): the last tile of Workspace, only where this
-  // Environment's GitHub identity is an Owner of the Organization; before
-  // the first module, the Owner's Workspace has only it (#376). In the
-  // personal space, the same tile for its verified holder, with the prompt
+  // "+ Nový modul" (2026-10-04): the last tile of Workspace. An Organization
+  // Owner gets it as it was; before the first module, the Organization
+  // Owner's Workspace has only it (#376). An Organization Member, a Module
+  // Maintainer too, gets it muted with
+  // a lock (F36's addendum of 2026-11-05): a button, never disabled, since
+  // the dialog tells them what happens and sends the Organization Admin a request. In the
+  // personal space, the Organization Owner's tile for its verified holder, with the prompt
   // `new-personal-module` (root decision 0185's addendum of 2026-10-13);
-  // `newModuleOffer` in apps-view.ts decides who gets which. It hands
-  // the wireframe's prompt to Chat: where Chat takes a prompt by link
-  // (Lazurio/t3code#35) it opens with the prompt in a new thread's composer,
-  // not sent; otherwise the prompt goes to the clipboard and Chat opens,
-  // where the person pastes it into a new chat (ui.ts `handOver`).
+  // `newModuleOffer` in apps-view.ts decides who gets which. The tile opens
+  // the dialog; the dialog hands the brief to Chat (ui.ts `handOver`).
   function newModuleTile(offer: NewModuleOffer): HTMLElement {
     const copy = options.copy();
-    const button = element("button", "tile tile--new is-button");
+    const member = offer.variant === "member";
+    const button = element(
+      "button",
+      `tile tile--new is-button${member ? " tile--request" : ""}`,
+    );
     button.type = "button";
+    button.setAttribute("aria-haspopup", "dialog");
     const mark = element("span", "tile-mark tile-mark--new");
-    mark.append(svg("plus"));
+    mark.append(svg(member ? "lock" : "plus"));
     const text = element("span", "tile-body");
     text.append(
       element("span", "tile-name", copy.appsNewModule),
-      element("span", "tile-desc", copy.appsNewModuleSub),
+      element(
+        "span",
+        "tile-desc",
+        member ? copy.appsNewModuleRequestSub : copy.appsNewModuleSub,
+      ),
     );
     button.append(mark, text);
     button.dataset.prompt = offer.id;
-    button.addEventListener("click", async () => {
-      const outcome = await options.newModule(offer);
-      say(options.copy()[newModuleSay[outcome]]);
-    });
+    button.dataset.guide = "apps-new-module";
+    button.addEventListener("click", () => options.newModule(offer, button));
     return button;
   }
 
-  // Whether this Environment may found modules in an Organization: GitHub's
-  // own answer through the Launchpad, fail closed, asked again once it is
-  // older than the server's cache or the bound login changed.
-  function ownerOf(value: Catalog, group: CatalogGroupEntry): boolean {
+  // This Environment's place in an Organization: GitHub's own answer through
+  // the Launchpad, fail closed, asked again once it is older than the
+  // server's cache or the bound login changed. An Organization Owner founds
+  // modules, an Organization Member asks the Organization Admin for them.
+  function roleOf(
+    value: Catalog,
+    group: CatalogGroupEntry,
+  ): Readonly<{ owner: boolean; member: boolean }> {
+    const none = { owner: false, member: false };
     const login = group.organization.forgeLogin;
-    if (group.sections === null || login === undefined) return false;
+    if (group.sections === null || login === undefined) return none;
     const organization = catalogOrganizationKey(value, group.organization);
-    if (organization === null) return false;
+    if (organization === null) return none;
     const { owner, ask } = owners.read(organization, login);
-    if (ask !== null)
+    const { owner: member, ask: memberAsk } = members.read(organization, login);
+    const settle = (answer: { owner?: unknown; member?: unknown }) => {
+      if (ask !== null)
+        owners.settle(organization, login, ask, answer.owner === true);
+      if (memberAsk !== null)
+        members.settle(organization, login, memberAsk, answer.member === true);
+    };
+    if (ask !== null || memberAsk !== null)
       void options
         .get(`/api/organizations/${encodeURIComponent(organization)}/owner`)
         .then(({ value: answer, ok }) =>
-          owners.settle(
-            organization,
-            login,
-            ask,
-            ok &&
-              !!answer &&
-              typeof answer === "object" &&
-              (answer as { owner?: unknown }).owner === true,
+          settle(
+            ok && answer && typeof answer === "object"
+              ? (answer as { owner?: unknown; member?: unknown })
+              : {},
           ),
         )
-        .catch(() => owners.settle(organization, login, ask, false))
+        .catch(() => settle({}))
         .finally(() => {
           wakeForOwners();
           // Drawn again only when the answer changes what is shown.
-          if (owners.peek(organization, login) !== owner) render();
+          if (
+            owners.peek(organization, login) !== owner ||
+            members.peek(organization, login) !== member
+          )
+            render();
         });
-    return owner;
+    return { owner, member };
   }
 
-  // Wakes the page when the earliest Owner answer expires, so that a shown
+  // Wakes the page when the earliest Organization Owner answer expires, so that a shown
   // "+ Nový modul" is asked again without any navigation.
   let ownerWake: ReturnType<typeof setTimeout> | undefined;
   function wakeForOwners() {
@@ -925,6 +1093,12 @@ export function createCatalogPanel(
       .querySelector<HTMLButtonElement>('.workspace-tab[aria-selected="true"]')
       ?.focus();
 
+  // Where the guide's principle Moduly points at a module.
+  const markFirstModule = (grid: HTMLElement) => {
+    const first = grid.querySelector<HTMLElement>('.tile[data-kind="module"]');
+    if (first !== null) first.dataset.guide = "apps-module";
+  };
+
   function section(
     value: AppsSection,
     group: CatalogGroupEntry,
@@ -949,6 +1123,7 @@ export function createCatalogPanel(
       top.append(element("span", "section-count", head.end.count));
       grid.append(...value.tiles.map((item) => tile(item, group, owner)));
       if (offer !== null) grid.append(newModuleTile(offer));
+      markFirstModule(grid);
       part.append(top, grid);
       return part;
     }
@@ -1018,6 +1193,7 @@ export function createCatalogPanel(
     grid.append(...selected.tiles.map((item) => tile(item, group, owner)));
     // "+ Nový modul" stays with the first tab, where a new module lands.
     if (offer !== null && selected === first) grid.append(newModuleTile(offer));
+    markFirstModule(grid);
     panel.append(grid);
     part.append(top, panel);
     return part;
@@ -1047,6 +1223,7 @@ export function createCatalogPanel(
       copy,
       options.entry(),
       favoritesOf(group),
+      tileApplications(group),
     );
     if (items.length === 0) {
       favoritesBox.replaceChildren(
@@ -1075,6 +1252,83 @@ export function createCatalogPanel(
     favoritesBox.replaceChildren(label, list);
   }
 
+  // --- Zkontrolovat přístupy --------------------------------------------
+
+  // A person who was just given a module sees it at once instead of within
+  // the hour (decision F36's addendum of 2026-11-05): the Organization's
+  // synchronization runs now, the catalog is read again and the line under
+  // the head says what is new, in the page's live status line.
+  const accessPage = () => JSON.stringify(options.route());
+  async function checkAccess(key: string, login: string) {
+    if (access?.busy === true) return;
+    const page = accessPage();
+    const before = shownModules(catalog, login);
+    access = {
+      page,
+      busy: true,
+      line: { text: options.copy().accessChecking, tone: "quiet" },
+    };
+    render();
+    let answer: ReturnType<typeof parseAccessCheck> = null;
+    try {
+      answer = parseAccessCheck(
+        (
+          await options.post(
+            `/api/organizations/${encodeURIComponent(key)}/sync`,
+            {},
+          )
+        ).value,
+      );
+    } catch {
+      answer = null;
+    }
+    if (answer?.state === "checked") await refresh();
+    const names =
+      answer?.state === "checked"
+        ? addedNames(answer.added, before, shownModules(catalog, login))
+        : [];
+    const removed =
+      answer?.state === "checked"
+        ? removedNames(answer.removed, catalog, login)
+        : [];
+    access = {
+      page,
+      busy: false,
+      line: accessLine(answer, names, options.copy(), removed),
+    };
+    render();
+  }
+
+  // The button, where this Organization has it (`checksAccess`). Pressed, it
+  // stays a button that keeps the focus; a second press waits for the first.
+  function accessButton(group: CatalogGroupEntry | null): HTMLElement[] {
+    const login = group?.organization.forgeLogin;
+    if (
+      catalog === null ||
+      group === null ||
+      group.sections === null ||
+      login === undefined ||
+      !options.checksAccess()
+    )
+      return [];
+    const key = catalogOrganizationKey(catalog, group.organization);
+    if (key === null) return [];
+    const copy = options.copy();
+    const busy = access?.busy === true;
+    const button = element("button", "ghost access-check");
+    button.type = "button";
+    button.title = copy.accessHourly;
+    button.dataset.guide = "apps-access";
+    if (busy) {
+      button.setAttribute("aria-disabled", "true");
+      const spinner = element("span", "spinner");
+      spinner.setAttribute("aria-hidden", "true");
+      button.append(spinner, copy.accessChecking);
+    } else button.append(svg("refresh"), copy.accessCheck);
+    button.addEventListener("click", () => void checkAccess(key, login));
+    return [button];
+  }
+
   // --- The head: the Organization, and the Environment under it ---------
 
   function drawHead(group: CatalogGroupEntry | null) {
@@ -1094,7 +1348,12 @@ export function createCatalogPanel(
     heading.dataset.pageHeading = "";
     const where = element("div", "apps-where");
     const title = element("div", "apps-title-row");
-    title.append(heading, ...(help === null ? [] : [help]));
+    title.append(
+      heading,
+      ...(help === null ? [] : [help]),
+      // In an empty space the button stands under its sentence instead.
+      ...(emptyShown ? [] : accessButton(group)),
+    );
     where.append(title);
     const environment = options.environment();
     if (environment !== null) {
@@ -1162,9 +1421,12 @@ export function createCatalogPanel(
     return box;
   }
 
+  // Whether the Apps home shows its plain sentence of an empty space.
+  let emptyShown = false;
   function appsHome(value: Catalog, group: CatalogGroupEntry | null): Node[] {
     const copy = options.copy();
     const parts: Node[] = [];
+    emptyShown = false;
     const setup = options.setupLine();
     if (setup !== null) parts.push(setupLineNode(setup));
     if (group === null)
@@ -1176,9 +1438,9 @@ export function createCatalogPanel(
       group.organization.reason !== undefined
     )
       parts.push(statusLine(group.status));
-    // An Owner's Workspace shows even before its first module, ending with
-    // "+ Nový modul" (#376), so the Owner answer comes first.
-    const owner = ownerOf(value, group);
+    // An Organization Owner's Workspace shows even before its first module, ending with
+    // "+ Nový modul" (#376), so GitHub's answer comes first.
+    const { owner, member } = roleOf(value, group);
     // The rest in the order appsHomeParts gives: the plain sentence of an
     // empty space, the sections, and the personal space's starts last.
     for (const part of appsHomeParts(value, group, copy, {
@@ -1188,23 +1450,88 @@ export function createCatalogPanel(
       setup: setup !== null,
       tabs: options.tabs(),
       owner,
+      member,
+      // Nothing about them until the account is read, and nothing when it
+      // cannot be (decision 0231).
+      shared: sharedApplicationsSection(
+        group,
+        account?.sharedApplications ?? null,
+        copy,
+        { dashboard: options.dashboard, current: options.here()?.id ?? null },
+      ),
+      applications: tileApplications(group),
     }))
       parts.push(
         part.kind === "empty"
-          ? element("p", "intro", part.text)
+          ? emptySpace(part.text, group)
           : part.kind === "section"
             ? section(part.section, group, owner, part.offer)
-            : startsSection(part),
+            : part.kind === "shared"
+              ? sharedSection(part.section)
+              : startsSection(part),
       );
     return parts;
+  }
+
+  // "Sdílené aplikace" (decision 0231, plan LZD-0009 M6): what colleagues
+  // made available from their Work Environments, as applications and never
+  // as Modules. A tile is one link to the application's origin, opened where
+  // the account says, as a module's app; it has no "⋯" menu, no star and no
+  // overview, so nothing leads to its source, a Chat or the hosting
+  // Environment. The gateway there decides every request.
+  function sharedSection(value: AppsSharedSection): HTMLElement {
+    const part = element("section", "apps-section");
+    part.dataset.section = "shared";
+    const top = element("div", "section-head");
+    top.append(
+      element("h2", "section-pill", value.title),
+      element("span", "section-count", value.count),
+    );
+    const grid = element("div", "tile-grid");
+    grid.append(...value.tiles.map(sharedTile));
+    part.append(top, grid);
+    return part;
+  }
+  function sharedTile(item: SharedApplicationTile): HTMLElement {
+    const copy = options.copy();
+    const mode = openMode();
+    const link = element("a", "tile");
+    link.dataset.kind = "shared";
+    link.dataset.role = item.roleKey;
+    link.href = item.href;
+    const where = appLinkTarget(mode);
+    if (where.target !== null) link.target = where.target;
+    link.rel = where.rel;
+    link.title = (
+      mode === "same" ? copy.appsSharedOpenSame : copy.appsSharedOpen
+    ).replace("{name}", () => item.name);
+    link.style.setProperty("--stone-accent", item.stone.accent);
+    const text = element("span", "tile-body");
+    text.append(
+      element("span", "tile-name", item.name),
+      element("span", "tile-desc", item.host),
+      element("span", "tile-role", item.role),
+    );
+    link.append(stoneImage(item.stone.src, 48, "tile-stone"), text);
+    return link;
+  }
+
+  // The sentence of an empty space, with Zkontrolovat přístupy where the
+  // person waits for a module of the Organization.
+  function emptySpace(text: string, group: CatalogGroupEntry): HTMLElement {
+    emptyShown = true;
+    const box = element("div", "apps-empty");
+    box.append(element("p", "intro", text), ...accessButton(group));
+    return box;
   }
 
   // "Co dalšího tu můžete dělat" (root decision 0185's addendum of
   // 2026-10-13, #359): after the personal space's modules, a quiet title,
   // never a third section pill, over one tile per start. Each is only a link
   // into the app that owns it. Chat and Automate are the switch's own
-  // links: a plain click announces `lazurio-app` as their tab does, so the
-  // page pairs the browser on the way (ui.ts); Integrace and Soubory move
+  // links: a plain click announces `lazurio-app` as their tab does and
+  // follows the plain origin, where the app pairs the browser itself
+  // (ui.ts); Integrace and Soubory move
   // within the page as the column's items do. A start whose app does not run
   // here is no link: muted, it says why in the switch's words.
   function startsSection(
@@ -1345,6 +1672,22 @@ export function createCatalogPanel(
     );
     top.append(stoneImage(moduleStone(module).src, 64, "module-stone"), text);
     const target = tileTarget(value, organization, module, options.entry());
+    // Beside the application, its Assigned User's "Zpřístupnit kolegům"
+    // (decision 0231), before its primary Open.
+    const share = shareTarget(
+      scope,
+      module,
+      target,
+      moduleRoute(value, organization, module),
+      shareInput(),
+    );
+    if (share !== null) {
+      const link = element("a", "button module-share");
+      link.href = share;
+      link.title = copy.appsShareHint;
+      link.append(svg("key"), copy.appsShare);
+      top.append(link);
+    }
     if (target.kind === "hosted" || target.kind === "start") {
       const open = openLink(
         target,
@@ -1388,7 +1731,9 @@ export function createCatalogPanel(
   // per service of this Environment from it, with where it runs and the
   // address of its page. With one page the head opens it, as the tile does;
   // with more, each card opens its own. No app lifecycle, branches or log:
-  // a repository has no app.
+  // a repository has no app. A Personal Environment's own AI pool (root
+  // decision 0181, addendum of 2026-11-05) has the same page in the
+  // Personalspace group, in the person's words ("Váš AI pool").
   function repositoryView(
     value: Catalog,
     scope: CatalogGroupEntry | null,
@@ -1403,9 +1748,10 @@ export function createCatalogPanel(
     heading.dataset.pageHeading = "";
     const text = element("div", "module-head-text");
     const services = repository.services ?? [];
+    const personal = scope?.sections === null;
     text.append(
       heading,
-      element("p", "module-meta", servicesText(services, copy)),
+      element("p", "module-meta", servicesText(services, copy, personal)),
     );
     const mark = element("span", "module-mark");
     mark.setAttribute("aria-hidden", "true");
@@ -1448,7 +1794,9 @@ export function createCatalogPanel(
       top,
       group(copy.appsRepositoryAbout, about),
       ...services.map((service) => {
-        const card = factsCard(serviceFacts(service, environment, copy));
+        const card = factsCard(
+          serviceFacts(service, environment, copy, personal),
+        );
         // Several pages: each card opens its own, under its address.
         if (service.page !== null && pages.length > 1)
           card.lastElementChild
@@ -1474,7 +1822,7 @@ export function createCatalogPanel(
     back.append(svg("chevron-left"), copy.appsAll);
     const look = guestLook(guest, copy);
     const top = element("div", "module-head");
-    const heading = element("h1", "module-title", guest.module);
+    const heading = element("h1", "module-title", guestName(guest));
     heading.tabIndex = -1;
     heading.dataset.pageHeading = "";
     const badge = element("span", "section-badge", copy.appsGuestBadge);
@@ -1696,13 +2044,20 @@ export function createCatalogPanel(
   function render(route: PageRoute = options.route()) {
     const copy = options.copy();
     openMenu?.();
+    // A finished check's line belongs to the page it ran on.
+    if (access?.busy === false && access.page !== JSON.stringify(route))
+      access = null;
     status.textContent =
       notice ??
+      access?.line.text ??
       (state === "loading"
         ? copy.catalogLoading
         : state === "failed"
           ? copy.catalogLoadFailed
           : "");
+    if (notice === null && access !== null)
+      status.dataset.tone = access.line.tone;
+    else delete status.dataset.tone;
     if (catalog === null) {
       favoritesBox.replaceChildren();
       body.replaceChildren();
@@ -1750,6 +2105,8 @@ export function createCatalogPanel(
     // keeps it.
     const tabFocused =
       document.activeElement?.classList.contains("workspace-tab") === true;
+    const accessFocused =
+      document.activeElement?.classList.contains("access-check") === true;
     if (selection.kind !== "module") lifecycle = null;
     // A module's and a service repository's page draw their own head.
     const ownPage =
@@ -1757,9 +2114,10 @@ export function createCatalogPanel(
       selection.kind === "repository" ||
       selection.kind === "guest";
     head.hidden = ownPage;
-    if (!ownPage) drawHead(scope);
-    body.replaceChildren(
-      ...(selection.kind === "ambiguous"
+    // The body first: the head's button stands where the body leaves it.
+    emptyShown = false;
+    const shown =
+      selection.kind === "ambiguous"
         ? ambiguousView(catalog, selection.candidates)
         : selection.kind === "module"
           ? moduleView(catalog, scope, selection.organization, selection.module)
@@ -1767,9 +2125,12 @@ export function createCatalogPanel(
             ? repositoryView(catalog, scope, selection.repository)
             : selection.kind === "guest"
               ? guestView(catalog, scope, selection.guest)
-              : appsHome(catalog, scope)),
-    );
+              : appsHome(catalog, scope);
+    if (!ownPage) drawHead(scope);
+    body.replaceChildren(...shown);
     if (tabFocused) focusTab();
+    if (accessFocused)
+      document.querySelector<HTMLElement>(".access-check")?.focus();
     const action = body.querySelector<HTMLButtonElement>(
       "[data-module-action]",
     );
@@ -1801,6 +2162,7 @@ export function createCatalogPanel(
    * and on a language change). */
   async function refresh() {
     owners.clear();
+    members.clear();
     maintainers.clear();
     // Only the first read shows that it is reading; a later one keeps the
     // page as it is until its answer.
@@ -1877,7 +2239,7 @@ export function createCatalogPanel(
         : found.modules.filter((module) => module.absent !== true).length;
     },
     /** The key of the Folder's one Organization (a work Environment's),
-     * for its Owner question; null with none or several. */
+     * for its Organization Owner question; null with none or several. */
     soleOrganization(): string | null {
       if (catalog === null || catalog.organizations.length !== 1) return null;
       const [organization] = catalog.organizations;

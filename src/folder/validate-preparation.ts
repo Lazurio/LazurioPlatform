@@ -120,14 +120,23 @@ export async function validatePreparation(
   // The staged binding is part of the transition: a refresh carries the
   // re-projected binding of the same Machine, a profile change the recorded
   // one; the staged enabled tools and notes are the requested or the
-  // recorded ones, and the staged Organization settings the applied or the
-  // recorded ones.
+  // recorded ones, the staged own instructions likewise, and the staged
+  // Organization settings the applied or the recorded ones. A refresh that
+  // recorded the one correction of the identity
+  // (`ownerOrganizationCorrection`) checked the handover's
+  // `owner.organization_key` under the lock when it prepared; the journal
+  // does not carry the key, so the transition is regenerated with the staged
+  // Owner Organization as the key: the staged binding must still differ from
+  // the previous one by nothing but that Organization, and anything else
+  // stays `binding-changed`.
+  const staged = preferences.machine;
   const plan = await planFolderChange(
     previousPreferences,
     previousManifest,
     previousPreferences.revision,
     {
       agentVoice: preferences.agentVoice ?? null,
+      ownInstructions: preferences.customInstructions,
       preset: preferences.preset.name,
       profile: preferences.profile,
       machine: preferences.machine,
@@ -135,6 +144,9 @@ export async function validatePreparation(
       notes: toolNotes(preferences),
       organizationSettings: folderOrganizationSettings(preferences),
       chatgptAppsAllowed: personalChatgptApps(preferences),
+      ...(staged?.owner.kind === "organization"
+        ? { ownerOrganizationKey: staged.owner.organization }
+        : {}),
     },
     async (path) => recordedFile(previousManifest.outputs, path),
   );

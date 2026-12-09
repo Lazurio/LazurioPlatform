@@ -30,6 +30,14 @@ export type ShellCopy = Readonly<{
    * voice, "Druh Prostředí stačí"): Osobní, Pracovní or Týmové, and on your
    * own computer, which has no kind, Váš počítač. */
   kinds: Readonly<Record<ShellEnvironmentKind, string>>;
+  /** The kind as a label, under a name that does not say it: Osobní,
+   * Pracovní or Týmové Prostředí, Váš počítač (the column head and a Team's
+   * line in the switcher, F36's addendum of 2026-11-03). */
+  kindLabels: Readonly<Record<ShellEnvironmentKind, string>>;
+  /** The headings of an Organization's Environments in the switcher (F36's
+   * addendum of 2026-11-03): the people they are assigned to, the Teams,
+   * and the Organization's own (server services, automations). */
+  groups: Readonly<{ people: string; teams: string; organization: string }>;
   /** A work Environment assigned to someone other than the viewer. */
   assignedTo: string;
   /** An Environment known not to run. */
@@ -98,12 +106,29 @@ export type ShellCopy = Readonly<{
    * (root decision 0199); his name is not known here, so he is "your
    * Buddy". The window's close button. */
   buddyNew: string;
+  /** The sign by Buddy GEN4's avatar, in words for assistive technology. */
+  buddyWaiting: string;
+  buddyFailed: string;
+  buddyAnswered: string;
+  buddyUnavailable: string;
+  /** The launcher's menu (right click, long press, the menu key) and the
+   * browser's notices of Buddy GEN4's sign. */
+  buddyNotices: string;
+  buddyNoticesBlocked: string;
+  buddyNoticesAllow: string;
+  buddyNoticeQuestion: string;
+  buddyNoticeApproval: string;
+  buddyNoticeFailed: string;
+  buddyNoticeAnswered: string;
   buddyHello: string;
-  buddyNeedsSignIn: string;
   buddyNeedsMeeting: string;
-  buddySignIn: string;
   buddyMeet: string;
   buddyClose: string;
+  /** Buddy did not load here: no session at his origin, or no tailnet;
+   * the page cannot tell which (#1382). */
+  buddyUnreached: string;
+  /** The one step from there: his own page, where his gateway signs in. */
+  buddyOpen: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -126,6 +151,8 @@ const en: ShellCopy = {
   signOut: "Sign out",
   names: byKind((kind) => kindShort(kind, "en")),
   kinds: byKind((kind) => kindShort(kind, "en")),
+  kindLabels: byKind((kind) => kindLabel(kind, "en")),
+  groups: { people: "People", teams: "Teams", organization: "Organization" },
   assignedTo: "assigned to {login}",
   offline: "offline",
   pick: "{name}, switch Environment",
@@ -167,26 +194,44 @@ const en: ShellCopy = {
   guideName: "Lazurio guide",
   guideDocs: "Documentation",
   buddyNew: "Buddy, 1 new message",
+  buddyWaiting: "Buddy is waiting for you",
+  buddyFailed: "Buddy: something went wrong",
+  buddyAnswered: "Buddy has answered",
+  buddyUnavailable: "Buddy cannot be reached right now",
+  buddyNotices: "Show notifications",
+  buddyNoticesBlocked: "The browser blocks notifications",
+  buddyNoticesAllow: "Allow notifications in the browser",
+  buddyNoticeQuestion: "Buddy has a question for you.",
+  buddyNoticeApproval: "Buddy is waiting for your approval.",
+  buddyNoticeFailed: "Something went wrong. Have a look at Buddy.",
+  buddyNoticeAnswered: "Buddy has answered.",
   buddyHello: "Hi, I'm your Buddy.",
-  buddyNeedsSignIn: "Sign me in to ChatGPT so I can answer you.",
   buddyNeedsMeeting:
     "Let's get to know each other, so I know what to call you.",
-  buddySignIn: "Sign Buddy in",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
+  buddyUnreached:
+    "Buddy did not load here. You may not be signed in to Buddy, or your tailnet may be off.",
+  buddyOpen: "Open Buddy",
 };
 
 const cs: ShellCopy = {
   rail: "Organizace",
   dashboard: "Přehled",
   jump: "Přejít na Prostředí",
-  personal: "Osobní",
+  personal: "Buddy",
   addOrganization: "Přidat organizaci",
   account: "Lazurio účet",
   accountSettings: "Nastavení účtu",
   signOut: "Odhlásit",
-  names: byKind((kind) => kindShort(kind, "cs")),
+  // The personal Environment is Buddy in the rail and the picker (root
+  // decision 0207 point 1); in a sentence its kind stays Osobní.
+  names: byKind((kind) =>
+    kind === "personal" ? "Buddy" : kindShort(kind, "cs"),
+  ),
   kinds: byKind((kind) => kindShort(kind, "cs")),
+  kindLabels: byKind((kind) => kindLabel(kind, "cs")),
+  groups: { people: "Lidé", teams: "Týmy", organization: "Organizace" },
   assignedTo: "přiřazeno {login}",
   offline: "offline",
   pick: "{name}, přepnout Prostředí",
@@ -205,10 +250,10 @@ const cs: ShellCopy = {
   close: "zavřít",
   switchLabel: "Aplikace {tohoto}",
   chat: "Chat",
-  apps: "Apps",
-  automate: "Automate",
+  apps: "Aplikace",
+  automate: "Automatizace",
   chatMissing: "Chat {v tomto} neběží",
-  automateMissing: "Automate {v tomto} neběží",
+  automateMissing: "Automatizace {v tomto} neběží",
   setupPrompt: "Dokončit nastavení ({done} ze {total})",
   publicNotice:
     "{Toto} je veřejné a sdílené a kdykoli se může smazat nebo založit znovu. Když se přihlásíte ke svému účtu, po použití se odhlaste, protože ostatní vidí, co tu necháte; ke GitHubu se tu přihlásit nejde.",
@@ -224,12 +269,24 @@ const cs: ShellCopy = {
   guideName: "Průvodce Lazuriem",
   guideDocs: "Dokumentace",
   buddyNew: "Buddy, 1 nová zpráva",
+  buddyWaiting: "Buddy na vás čeká",
+  buddyFailed: "Buddy: něco se nepovedlo",
+  buddyAnswered: "Buddy odpověděl",
+  buddyUnavailable: "Buddy teď není dostupný",
+  buddyNotices: "Zobrazovat oznámení",
+  buddyNoticesBlocked: "Oznámení prohlížeč blokuje",
+  buddyNoticesAllow: "Povolit oznámení v prohlížeči",
+  buddyNoticeQuestion: "Buddy se vás na něco ptá.",
+  buddyNoticeApproval: "Buddy čeká na vaše svolení.",
+  buddyNoticeFailed: "Něco se nepovedlo. Podívejte se k Buddymu.",
+  buddyNoticeAnswered: "Buddy odpověděl.",
   buddyHello: "Ahoj, já jsem váš Buddy.",
-  buddyNeedsSignIn: "Abych vám mohl odpovídat, přihlaste mě k ChatGPT.",
   buddyNeedsMeeting: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-  buddySignIn: "Přihlásit Buddyho",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
+  buddyUnreached:
+    "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
+  buddyOpen: "Otevřít Buddyho",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

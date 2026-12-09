@@ -259,12 +259,23 @@ async function threadWorld() {
     },
     run: async (command) => {
       calls.push([...command]);
+      // agent-browser records the tab `tab <id>` bound the session to.
+      const tab = command.indexOf("tab");
+      if (tab > 0 && command[tab - 1] === "--no-pin-tab")
+        await bind(
+          command[command.indexOf("--session") + 1] as string,
+          command[tab + 1] as string,
+        );
       return { exitCode: 0, stdout: "" };
     },
     targets: async () => new Set(pages.keys()),
     cdp: async (method, params) => {
       calls.push([method, params]);
       return { targetId: id(0x900) };
+    },
+    navigate: async (targetId, url) => {
+      calls.push(["Page.navigate", targetId, url]);
+      return "started";
     },
     ...(withPages ? { pages: async () => pages } : {}),
   });
@@ -372,6 +383,7 @@ test("two threads whose names differ by a trailing -2 are two threads: neither e
     session: "t3-thread",
     targetId: id(0x900),
     created: true,
+    navigation: "started",
   });
   // A holder file whose strip names another thread holds nothing here.
   await writeFile(

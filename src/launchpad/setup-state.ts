@@ -93,8 +93,14 @@ export function createGithubProbe(
       env[name] = value;
     const run = (command: readonly string[], timeoutMs: number) =>
       environment.run(command, timeoutMs, env);
-    const { signIn, scopes } = await ghStatus(run, gh, timeout);
-    if (signIn.state !== "signed-in") return readingOf(signIn);
+    const { signIn, scopes } = await ghStatus(
+      run,
+      gh,
+      timeout,
+      environment.sshProofs,
+    );
+    if (signIn.state !== "signed-in" || signIn.limit !== undefined)
+      return readingOf(signIn);
     const [keygen, ssh] = await Promise.all([
       resolveOnPath("ssh-keygen", environment.path, environment.platform),
       resolveOnPath("ssh", environment.path, environment.platform),
@@ -182,6 +188,9 @@ function readingOf(signIn: ToolSignIn): GithubReading {
   if (signIn.state === "signed-out") return { state: "missing", account: null };
   if (signIn.state !== "signed-in") return unknownReading;
   const account = signIn.account ?? null;
+  // Signed in while GitHub's rate limit is used up (#1223): connected, as
+  // Začínáme counts it; nothing is to sign in again.
+  if (signIn.limit !== undefined) return { state: "connected", account };
   return {
     state:
       signIn.ssh?.state === "linked"
@@ -202,15 +211,16 @@ export type GithubProbe = ReturnType<typeof createGithubProbe>;
  * revalidating): until the first reading ends the document carries no
  * `setup`, which v1 allows. `forget` drops it where it changed (a sign-in or
  * sign-out of gh, an installation of the content, a profile change) and
- * reads it again at once; a reading that was running then is not kept. */
-export function createSetupCache(
-  read: () => Promise<ShellSetup | undefined>,
+ * reads it again at once; a reading that was running then is not kept.
+ * The server keeps Buddy's `buddyOpen` beside it from the same reading
+ * (`T`), so the two never come from different moments. */
+export function createSetupCache<T = ShellSetup>(
+  read: () => Promise<T | undefined>,
   options: Readonly<{ ttlMs?: number; now?: () => number }> = {},
 ) {
   const ttl = options.ttlMs ?? 30_000;
   const now = options.now ?? Date.now;
-  let known: Readonly<{ setup: ShellSetup | undefined; at: number }> | null =
-    null;
+  let known: Readonly<{ setup: T | undefined; at: number }> | null = null;
   let generation = 0;
   let reading: Readonly<{ generation: number; done: Promise<void> }> | null =
     null;
@@ -234,7 +244,7 @@ export function createSetupCache(
   return {
     /** What is known now, at once; a reading starts in the background when
      * there is none or it is older than the TTL. */
-    peek(): ShellSetup | undefined {
+    peek(): T | undefined {
       if (known === null || now() - known.at >= ttl) void refresh();
       return known?.setup;
     },

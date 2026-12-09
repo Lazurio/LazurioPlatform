@@ -25,6 +25,7 @@ import {
   moduleStackProfile,
   personalModulePortPool,
   planModuleScaffold,
+  replaceModuleSlotText,
   reservedModuleSlugs,
   scaffoldBunVersion,
   scaffoldZodVersion,
@@ -130,19 +131,56 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // in `check` and names its profile in its README, and Bun is 1.4.4, so only
 // `none` keeps the root's hash; before it they were ddb885f1… (vite-react),
 // ed2e5210… (astro), 43278ddd… (astro-starlight), ac73b3f7… (bun-service)
-// and 4d7a1b23… (python-uv).
+// and 4d7a1b23… (python-uv). Since the tools for agents (Module Standard,
+// MS-16) a bun-service answers /mcp with its tool registry
+// (`src/agent-tools.ts` and its test); before it bun-service was 7b725564….
+// Since the stack profiles' release 2027.01 (module-kit v0.5.0) every stack
+// with a Bun app or a Python app pins v0.5.0 and its README names 2027.01;
+// before it they were 30ea162d… (vite-react), 19a02de5… (astro), 3af81980…
+// (astro-starlight), 3b836cc9… (bun-service) and 805de1ea… (python-uv).
+// Since the stack profiles' release 2027.02 (module-kit v0.6.0) they pin v0.6.0
+// and name 2027.02; before it they were 68f06ccb… (vite-react), a7b32d90…
+// (astro), 4b57e3cf… (astro-starlight), b1d07a62… (bun-service) and
+// d79d8624… (python-uv).
+// Since the stack profiles' release 2027.03 (repository-db v3.4.0 in app-data)
+// every Bun stack names 2027.03; before it they were 7d9bac72… (vite-react),
+// e4745a5d… (astro), b16be9b7… (astro-starlight) and 6c2386ba…
+// (bun-service). python-uv names no profile release and keeps its hash.
+// Since the stack profiles' release 2027.04 (module-kit v0.7.0, the DEV
+// frame) every stack with an app pins v0.7.0 and every Bun stack names
+// 2027.04, and vite-react registers viteDevFramePlugin; before it they were
+// 232b011f… (vite-react), 23417bec… (astro), 07fa36e6… (astro-starlight),
+// 0db66850… (bun-service) and 446af188… (python-uv).
+// Since the stack profiles' release 2027.05 (module-kit v0.9.0, the unix
+// socket of an Application host) every stack with an app pins v0.9.0, every
+// Bun stack names 2027.05, and the servers of bun-service, vite-react --data
+// and python-uv listen through endpoint and serveOptions; before it they were
+// 23f90f7e… (vite-react), 4cc04fba… (astro), 31d558bf… (astro-starlight),
+// 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
+// Application host's socket beside host and port, so `none` changes too;
+// before it `none` was 3b74e3ee…, the root's hash.
+// Since the stack profiles' release 2027.06 (module-kit v0.10.0, the view
+// preview of a Module version) every stack with an app pins v0.10.0 and every
+// Bun stack names 2027.06; `none` does not change. Before it they were
+// 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
+// d03a9f04… (bun-service) and 422fc0c4… (python-uv).
+// Since the stacks whose fresh Module is ready-for-live get the job
+// lazurio-readiness (#1463) vite-react, astro and astro-starlight change;
+// bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
+// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:6a18f1687e5d56ae8f2d6bb2b0a46c018d6770121b8a468b1c0ce1c25e65efda",
+    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
   astro:
-    "sha256:88557027d216599bf7778766a40cd67b6b913380bb5abc96e772922777db3c4c",
+    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
   "astro-starlight":
-    "sha256:5eed7b22eeade5208effb00f70e4988d0b17acd831f07e0178aea3accc5b0ead",
+    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
   "bun-service":
-    "sha256:988457d075c7449beee4ad613f6eb4b1dd541c9fca0cd8c12e2388c10fa22f76",
+    "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
-    "sha256:90056d267db80fce4fbdf867fdcb2568f9b4ecf967be12ffad52c8366017ff50",
-  none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
+    "sha256:378c581446dbbc5738ab08bf3b303ee7ef9389ae1d856a903c8eb902e0bdced2",
+  none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
 describe("planModuleScaffold, the Organization form", () => {
@@ -154,7 +192,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:dfb5ab9c44210a17c84560b0195f049181289c37978a7f6110a725fc02ccb3ad",
+      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
     );
   });
 
@@ -734,6 +772,105 @@ describe("insertModuleSlotText", () => {
   });
 });
 
+describe("an Organization's root-level application slot (#1436)", () => {
+  test("placement root: the slot and its data at the root's own paths, never for a person", () => {
+    const result = plan({
+      slug: "mission-control",
+      placement: "root",
+      teams: ["core"],
+      data: true,
+    });
+    expect(result.modulePath).toBe("mission-control");
+    expect(result.slot).toMatchObject({
+      path: "mission-control",
+      slug: "mission-control",
+      space: "root",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control.git",
+        branch: "main",
+      },
+    });
+    expect(result.data?.repository).toBe("mission-control-data");
+    expect(result.data?.slot).toMatchObject({
+      path: "mission-control/db",
+      slug: "mission-control-data",
+      materialization: "repository_db_mount",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control-data.git",
+        branch: "v3",
+      },
+    });
+    expect(
+      plan({ slug: "design-system", placement: "root", stack: "none" }).slot
+        .path,
+    ).toBe("design-system");
+    // Only the root-level applications, and only an Organization's.
+    expectCode(
+      () => plan({ slug: "infra", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => plan({ slug: "portal", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => personal({ slug: "mission-control", placement: "root" }),
+      "invalid_owner",
+    );
+    // A workspace module still never takes one.
+    expectCode(() => plan({ slug: "design-system" }), "reserved_slug");
+  });
+
+  test("replaceModuleSlotText writes the slot over the declared one and keeps every other byte", () => {
+    const text = [
+      "{",
+      '  "module_slots": [',
+      '    { "path": "workspace/billing" },',
+      "    {",
+      '      "path": "mission-control",',
+      '      "status": "planned_slot"',
+      "    },",
+      '    { "path": "mission-control/db" }',
+      "  ]",
+      "}",
+      "",
+    ].join("\n");
+    const slot = {
+      path: "mission-control",
+      status: "active",
+      teams: ["core"],
+    };
+    const next = replaceModuleSlotText(text, slot);
+    expect(next).toBe(
+      text.replace(
+        '{\n      "path": "mission-control",\n      "status": "planned_slot"\n    }',
+        '{\n      "path": "mission-control",\n      "status": "active",\n      "teams": [\n        "core"\n      ]\n    }',
+      ),
+    );
+    // Never a second slot of a path, never a slot that is not declared.
+    expectCode(
+      () =>
+        replaceModuleSlotText(text, {
+          path: "design-system",
+          status: "active",
+        }),
+      "manifest_insert_failed",
+    );
+    const twice = text.replace(
+      '{ "path": "workspace/billing" }',
+      '{ "path": "mission-control" }',
+    );
+    expectCode(
+      () => replaceModuleSlotText(twice, slot),
+      "manifest_insert_failed",
+    );
+    expectCode(
+      () => replaceModuleSlotText("not json", slot),
+      "manifest_invalid",
+    );
+  });
+});
+
 describe("insertModulePortPoolText", () => {
   test("declares the pool right before module_slots and keeps every other byte", () => {
     const next = insertModulePortPoolText(
@@ -893,7 +1030,7 @@ describe("a new module and its stack profile", () => {
     const pkg = JSON.parse(file(result, "app/v3/package.json"));
     expect(pkg.dependencies.zod).toBe(scaffoldZodVersion);
     expect(pkg.dependencies["@lazurio/repository-db"]).toBe(
-      "github:Lazurio/repository-db#v3.2.6",
+      "github:Lazurio/repository-db#v3.4.0",
     );
     expect(file(result, "README.md")).toContain(stackProfileUrl("app-data"));
     expect(file(result, "AGENTS.md")).toContain(stackProfileUrl("app-data"));
@@ -1087,10 +1224,27 @@ describe("planModuleScaffold with data (--data)", () => {
     expect(pkg.scripts["validate:db"]).toBe(
       "bun run src/validate-data.ts ../../db/data",
     );
+    // A static stack with data gets its own server (layer `_data_server`):
+    // the built version runs `start`, the health is the server's deep one and
+    // the static fallback goes, since the server serves the build.
+    expect(pkg.scripts.start).toBe("bun --no-env-file run src/server.ts");
+    expect(pkg.scripts.dev).toBe("bun --no-env-file run src/server.ts");
+    expect(pkg.lazurio.runtime.start_script).toBe("start");
+    expect(pkg.lazurio.runtime.static_fallback).toBeUndefined();
+    expect(pkg.lazurio.runtime.listeners[0].health.path).toBe("/healthz");
+    expect(file(result, "app/v3/src/server.ts")).toContain("repositoryDbStore");
+    expect(file(result, "app/v3/src/app-server.ts")).toContain("appAccess(");
     delete pkg.dependencies["@lazurio/repository-db"];
     delete pkg.dependencies.zod;
     delete pkg.scripts["validate:data"];
     delete pkg.scripts["validate:db"];
+    delete pkg.scripts.start;
+    pkg.scripts.dev = before.scripts.dev;
+    delete pkg.lazurio.runtime.start_script;
+    pkg.lazurio.runtime.static_fallback =
+      before.lazurio.runtime.static_fallback;
+    pkg.lazurio.runtime.listeners[0].health.path =
+      before.lazurio.runtime.listeners[0].health.path;
     pkg.scripts.check = before.scripts.check;
     expect(pkg).toEqual(before);
     expect(file(result, ".gitignore")).toBe(
@@ -1100,34 +1254,53 @@ describe("planModuleScaffold with data (--data)", () => {
     expect(file(result, "AGENTS.md")).toContain("`portal-data`");
     expect(file(result, "AGENTS.md")).toContain("bun run validate:db");
     // Beside the generation, the layer _data adds the schemas of the
-    // collections, the validation of the data and its test, and seed/; of the
-    // other files only those four differ: the README names the profile
-    // app-data.
+    // collections, the validation of the data and its test, seed/, the data
+    // port with its repository-db implementation and contract test, and the
+    // registry of tools for agents with its test; of the other files only
+    // those four differ: the README names the profile app-data.
     const moved = without.files.map((entry) => ({
       path: atGeneration(entry.path),
       content: atGeneration(entry.content),
     }));
     const added = [
       "app/v3/seed/.gitkeep",
+      "app/v3/src/agent-tools.test.ts",
+      "app/v3/src/agent-tools.ts",
+      "app/v3/src/data/repository-db-store.ts",
+      "app/v3/src/data/store.ts",
       "app/v3/src/domain/collections.ts",
       "app/v3/src/validate-data.ts",
       "app/v3/tests/data.test.ts",
+      "app/v3/tests/store-contract.test.ts",
+    ];
+    // The own server of a static stack with data (layer `_data_server`).
+    const ownServer = [
+      "app/v3/src/app-server.test.ts",
+      "app/v3/src/app-server.ts",
+      "app/v3/src/server.ts",
     ];
     expect(result.files.map((entry) => entry.path)).toEqual(
-      [...moved.map((entry) => entry.path), ...added].sort(),
+      [...moved.map((entry) => entry.path), ...added, ...ownServer].sort(),
     );
     for (const path of added)
       expect(file(result, path)).toBe(
-        moduleTemplates.layers._data?.find(
-          (entry) =>
-            `app/v3/${entry.path
-              .slice("app/v1/".length)
-              .replace("dot-", ".")
-              .replace(/\.tmpl$/, "")}` === path,
-        )?.content ?? "",
+        moduleTemplates.layers._data
+          ?.find(
+            (entry) =>
+              `app/v3/${entry.path
+                .slice("app/v1/".length)
+                .replace("dot-", ".")
+                .replace(/\.tmpl$/, "")}` === path,
+          )
+          ?.content.replaceAll("{{slug}}", "portal")
+          .replaceAll("{{app_generation}}", "v3")
+          .replaceAll("{{listener_id}}", "app") ?? "",
       );
     const changed = result.files
-      .filter((entry) => !added.includes(entry.path))
+      .filter(
+        (entry) =>
+          !added.includes(entry.path) && !ownServer.includes(entry.path),
+      )
       .filter(
         (entry) =>
           moved.find((other) => other.path === entry.path)?.content !==
@@ -1140,6 +1313,8 @@ describe("planModuleScaffold with data (--data)", () => {
       "AGENTS.md",
       "README.md",
       "app/v3/package.json",
+      // The own server's start contract: a deep health (503 without db/) and /mcp.
+      "app/v3/tests/start.test.ts",
     ]);
     expect(result.data).toEqual({
       repository: "portal-data",

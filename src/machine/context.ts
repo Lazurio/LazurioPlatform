@@ -5,6 +5,7 @@ import Ajv2020 from "ajv/dist/2020";
 import type { MachineAccount } from "../folder/machine-binding";
 import { readCustodiedDeclarationBytes } from "../providers/owned-json";
 import { parseUniqueJson } from "../providers/unique-json";
+import { embeddedFixture } from "../update/identity";
 import {
   AssignmentReceiptError,
   type AuthSourcedHandover,
@@ -63,7 +64,8 @@ export type MachineRelationships<Zone extends MachineZone = MachineZone> =
 // Environment with the operator's shape, never the persona. `services` (root
 // decision 0209, Machines docs/server-services.md §2) is the services
 // Environment of a Proxmox server, "Služby serveru": a work Environment of the
-// Organization that only its Owners and Admins enter; like `team` it names
+// Organization that only its Organization Admins enter (root decision 0228);
+// like `team` it names
 // nobody.
 // `{kind: operator, account}` only as the Platform resolves a free work
 // Environment's assignee from its receipt (root decision 0216): their
@@ -99,6 +101,19 @@ export type MachineService = Readonly<{
     | "dns01";
   repository?: string;
   page_port?: number;
+}>;
+// A Personal Environment's own AI pool (root decision 0181, addendum of
+// 2026-11-05; Machines workloads/workspace-vm/personal-ai-pool.ts): at most
+// one, the fork it runs and the loopback port of its Management Center, never
+// a hostname. Only the personal branch carries it, never on an auth-sourced
+// handover, and Machines writes it only for a Platform that reads it. The
+// catalog lists it in the Personalspace group (`serverServicesOf` in
+// src/organizations/catalog.ts, decision F32's addendum of 2026-11-05).
+export type PersonalMachineService = Readonly<{
+  id: "ai-pool";
+  kind: "ai-pool";
+  repository: "Lazurio/CLIProxyAPI";
+  page_port: number;
 }>;
 // How the Machine is entered through its workspace gateway, rendered by
 // Machines from the same route catalog as the gateway (Machines 0.12.93).
@@ -138,7 +153,17 @@ export type MachineEntry = Readonly<{
   environment_relay?: Readonly<{ socket: string }>;
   sign_out?: Readonly<{ path: string }>;
   audience?: "public";
-  buddy?: Readonly<{ external_origin: string; listen_port: number }>;
+  // Buddy GEN4 (plan LZD-0033, Machines#1398): `generation: 4`, his folder
+  // and profile, and his window's origin where kept, served by the shared
+  // T3 Code; no port of his own.
+  buddy?:
+    | Readonly<{ external_origin: string; listen_port: number }>
+    | Readonly<{
+        generation: 4;
+        folder: string;
+        profile: "buddy" | "employee";
+        external_origin?: string;
+      }>;
 }>;
 // This Environment's own vault (root decision 0198 point 1, DEV-6631 contract
 // C2): the network's Lazurio Vaultwarden, the technical account the network
@@ -178,6 +203,9 @@ export type OrganizationWorkspaceContext = Readonly<{
     kind: "organization";
     organization: string;
     organization_key?: string;
+    /** The GitHub Organization's immutable id (#1281), where Machines
+     * writes it. */
+    organization_id?: number;
     team?: string;
     assignment?: OrganizationAssignment;
   }>;
@@ -191,11 +219,24 @@ export type OrganizationWorkspaceContext = Readonly<{
   network?: MachineNetwork;
   relationships?: MachineRelationships<"work">;
   access_service?: MachineAccessService;
+  // The device channel of the Assigned User (HumanAndMachine-ai/Auth
+  // docs/device-channel-entry.md): where the Launchpad checks the gateway
+  // helper's session proof and whose sessions it accepts. Machines writes it
+  // only together with the attach route, for a Platform that reads it.
+  computers?: MachineComputers;
+  // The type of the Environment (Machines plan LZD-0059): only a Sensitive
+  // Environment's handover carries it, and it never changes.
+  environment?: MachineEnvironmentType;
   entry?: MachineEntry;
   vault?: MachineVault;
   services?: readonly MachineService[];
   installed: MachineInstalled;
   account: null;
+}>;
+export type MachineEnvironmentType = Readonly<{ type: "sensitive" }>;
+export type MachineComputers = Readonly<{
+  session_check_url: string;
+  assigned_subject: string;
 }>;
 export type PersonalMachineContext = Readonly<{
   schema_version: "lazurio.machine.v1";
@@ -228,6 +269,7 @@ export type PersonalMachineContext = Readonly<{
   access_service?: MachineAccessService;
   entry?: MachineEntry;
   vault?: MachineVault;
+  services?: readonly PersonalMachineService[];
   installed: MachineInstalled;
   account: null;
 }>;
@@ -282,6 +324,25 @@ function freeze(value: unknown): void {
   }
 }
 
+/** Whether this Platform reads every shape of a schema-valid handover. The
+ * vendored schema (Machines#1398) also accepts shapes whose reader is not
+ * implemented here yet, which Machines writes only for a Platform at or above
+ * their minimum: a personal owner keyed on the Lazurio account (plan PCH M4,
+ * the pair issuer + subject) and Buddy's origin in the personal zone (PCH M1).
+ * Such a handover is refused whole, never projected into a binding that
+ * would drop or misread them. */
+function readHere(input: unknown): boolean {
+  const document = input as {
+    owner?: { kind?: unknown };
+    entry?: { buddy?: { external_origin?: unknown } };
+  };
+  if (document.owner?.kind === "lazurio-account") return false;
+  const buddy = document.entry?.buddy?.external_origin;
+  if (typeof buddy === "string" && buddy.endsWith(".personal.lazurio.io"))
+    return false;
+  return true;
+}
+
 /** A handover the vendored schema accepts, auth-sourced or not. */
 export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
   try {
@@ -290,6 +351,7 @@ export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
     if (!validate(input)) throw new Error("Schema mismatch");
+    if (!readHere(input)) throw new Error("Not read by this Platform");
     freeze(input);
     return input;
   } catch {
@@ -350,14 +412,21 @@ export function assignedMachineContext(
  * that root. Production is Linux, `/` and root; a test names a private
  * directory it owns instead, so the same custody checks, parser and schema
  * read real files there. A parameter only: no CLI flag or environment
- * variable reaches it. */
+ * variable reaches it. The one other way is the build of a test's compiled
+ * product: a FIXTURE build (never a release) may carry the directory as its
+ * define (`FixtureBuild.machineRoot`), so that it does not read the handover
+ * of the host it runs on. */
 export type MachineContextSource = Readonly<{
   platform: string;
   root: string;
   custodian: number;
 }>;
 export const productionMachineContextSource: MachineContextSource =
-  Object.freeze({ platform: process.platform, root: "/", custodian: 0 });
+  Object.freeze({
+    platform: process.platform,
+    root: embeddedFixture()?.machineRoot ?? "/",
+    custodian: 0,
+  });
 
 // Read-only. A root-issued identity is descriptive context, never an access grant.
 // The production location/custodian cannot be overridden through CLI/env flags.
@@ -401,7 +470,10 @@ export async function readMachineHandover(
  * auth-sourced handover. The digest stays the handover's: the receipt's
  * facts a context takes are written once, at the first binding, except a
  * work assignee's current GitHub link, which a refresh records like any
- * other assignment. */
+ * other assignment. `generation` is the assignment generation the receipt
+ * bound, which an agent's hand-over names (Lazurio Auth
+ * docs/agent-application-entry.md, LZD-0009 M9); null for a handover that
+ * is not auth-sourced (a `v2` Work Environment has none). */
 export async function readMachineContext(
   source: MachineContextSource = productionMachineContextSource,
 ) {
@@ -411,6 +483,7 @@ export async function readMachineContext(
       context: observed.context,
       digest: observed.digest,
       authSourced: false,
+      generation: null as number | null,
     });
   let receipt: Buffer | null;
   try {
@@ -423,10 +496,20 @@ export async function readMachineContext(
       throw new MachineContextError("machine-context-custody");
     receipt = null;
   }
+  const context = assignedMachineContext(observed.context, receipt);
+  // The receipt passed `assignedMachineContext`, so it is there and closed.
+  const { generation } = parseAssignmentReceipt(
+    parseUniqueJson(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        receipt as Buffer,
+      ),
+    ),
+  );
   return Object.freeze({
-    context: assignedMachineContext(observed.context, receipt),
+    context,
     digest: observed.digest,
     authSourced: true,
+    generation: generation as number | null,
   });
 }
 

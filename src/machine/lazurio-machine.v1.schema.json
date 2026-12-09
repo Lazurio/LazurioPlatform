@@ -30,6 +30,7 @@
             "kind": { "const": "organization" },
             "organization": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "organization_key": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "organization_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
             "team": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "assignment": { "$ref": "#/$defs/organization_assignment" }
           }
@@ -50,6 +51,14 @@
         "network": { "$ref": "#/$defs/network" },
         "relationships": { "allOf": [{ "$ref": "#/$defs/relationships" }, { "type": "object", "properties": { "zone": { "const": "work" } } }] },
         "access_service": { "$ref": "#/$defs/access_service" },
+        "computers": { "$ref": "#/$defs/computers" },
+        "environment": {
+          "description": "The type of the Environment (Machines plan LZD-0059, environment-type.ts): present only on a Sensitive Environment, a purpose-built type of an Organization work VM assigned to one person; it never changes. Absent: today's Environment.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "sensitive" } }
+        },
         "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`). An Organization work VM never carries `buddy`.", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_work" },
         "services": {
@@ -118,6 +127,18 @@
               }
             },
             {
+              "description": "Plan PCH M4: a personal Environment keyed on its owner's Lazurio account, without GitHub: the account is the pair issuer + subject (root decisions 0192 and 0244), never the subject alone; username is its display name. Machines emits it only for a pinned Platform at or above PLATFORM_HANDOVER_LAZURIO_ACCOUNT_OWNER_MINIMUM. A reader vendoring an earlier schema refuses a document carrying it.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "issuer", "subject", "username"],
+              "properties": {
+                "kind": { "const": "lazurio-account" },
+                "issuer": { "type": "string", "maxLength": 255, "pattern": "^https://[^\\s]+$" },
+                "subject": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+                "username": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$" }
+              }
+            },
+            {
               "description": "A free personal Environment (root decision 0216, Machines docs/free-environments.md §5.4): its owner follows its assignment in Lazurio Auth. Until the first binding it is the provider that holds the estate (`host`); from the first binding on, for good, the receipt's first assignee. The receipt (`assignment_receipt`) names that person; this document never does.",
               "type": "object",
               "additionalProperties": false,
@@ -147,6 +168,22 @@
         "access_service": { "$ref": "#/$defs/access_service" },
         "entry": { "description": "The entry of the guest: finished values (`entry`), or on an auth-sourced document their templates (`entry_template`).", "type": "object" },
         "vault": { "$ref": "#/$defs/vault_personal" },
+        "services": {
+          "description": "The Personal Environment's own AI pool (root decision 0181, addendum of 2026-11-05; Machines workloads/workspace-vm/personal-ai-pool.ts), rendered only for a Platform that reads it: its id and kind, the public fork it runs and the loopback port of its Management Center, which the Environment browser opens. One service at most, never with a hostname.",
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "repository", "page_port"],
+            "properties": {
+              "id": { "const": "ai-pool" },
+              "kind": { "const": "ai-pool" },
+              "repository": { "const": "Lazurio/CLIProxyAPI" },
+              "page_port": { "type": "integer", "minimum": 18400, "maximum": 18499 }
+            }
+          }
+        },
         "installed": { "$ref": "#/$defs/installed" },
         "account": { "$ref": "#/$defs/account" }
       },
@@ -156,7 +193,8 @@
         "properties": {
           "assignment_receipt": { "$ref": "#/$defs/assignment_receipt" },
           "entry": { "$ref": "#/$defs/entry_template" },
-          "vault": false
+          "vault": false,
+          "services": false
         }
       },
       "else": {
@@ -384,7 +422,7 @@
           }
         },
         "environment_relay": {
-          "description": "The Environment relay of this Machine (DEV-6653, contract C3; root decision 0194 point 3), present only on an Organization work VM that declares its own identity at the Lazurio issuer: a unix socket only the operator account can reach, on which the Launchpad server asks the Dashboard as this Environment with exactly GET /organization/settings and POST /organization/settings/report. The Environment's key and tokens stay with the gateway.",
+          "description": "The Environment relay of this Machine (DEV-6653, contract C3; root decision 0194 point 3; LZD-0009 M9), present on every Environment with its own identity at the Lazurio issuer, of both kinds: a unix socket only the operator account (and a free Environment's person) can reach, on which the Launchpad and the Folder ask as this Environment. With the DEV-6653 workload identity of a work VM it answers GET /organization/settings and POST /organization/settings/report (the Dashboard); with the identity the Environment's agents act with (a free Environment's stock identity, a v2 Work Environment's own identity) also GET /shared-applications (the Dashboard's list of colleagues' applications) and POST /agent-entry/hand-over (Lazurio Auth's one-time hand-over), each with that identity's token of its one platform scope. Every other path answers 404. The Environment's keys and tokens stay with the gateway.",
           "type": "object",
           "additionalProperties": false,
           "required": ["socket"],
@@ -407,13 +445,29 @@
         },
         "buddy": {
           "description": "Buddy on this personal VM (root decision 0210): his own T3 Code instance in its Buddy mode, present only on a personal VM whose roster routes it; an Organization work VM never carries it. The gateway admits only the owner to it; without a session it serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. Its origin has the same base host as launchpad.external_origin, which a reader must check. A reader vendoring an earlier schema refuses a document carrying it.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["external_origin", "listen_port"],
-          "properties": {
-            "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io.", "type": "string", "maxLength": 57, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.lazurio\\.io$" },
-            "listen_port": { "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.", "type": "integer", "minimum": 1024, "maximum": 65535 }
-          }
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["external_origin", "listen_port"],
+              "properties": {
+                "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" },
+                "listen_port": { "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.", "type": "integer", "minimum": 1024, "maximum": 65535 }
+              }
+            },
+            {
+              "description": "Buddy GEN4 (plan LZD-0033, Machines#1330): his person is converted, Buddy is a thread of the shared T3 Code in `folder`, which the Platform writes for `profile` (buddy or employee). The origin of his window is present where the lane keeps it; the gateway sends it to the shared T3 Code, so there is no port of his own (R3). A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["generation", "folder", "profile"],
+              "properties": {
+                "generation": { "const": 4 },
+                "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
+                "profile": { "enum": ["buddy", "employee"] },
+                "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" }
+              }
+            }
+          ]
         }
       }
     },
@@ -515,7 +569,7 @@
           }
         },
         "environment_relay": {
-          "description": "The Environment relay of this Machine (DEV-6653, contract C3; root decision 0194 point 3), present only on an Organization work VM that declares its own identity at the Lazurio issuer: a unix socket only the operator account can reach, on which the Launchpad server asks the Dashboard as this Environment with exactly GET /organization/settings and POST /organization/settings/report. The Environment's key and tokens stay with the gateway.",
+          "description": "The Environment relay of this Machine (DEV-6653, contract C3; root decision 0194 point 3; LZD-0009 M9), present on every Environment with its own identity at the Lazurio issuer, of both kinds: a unix socket only the operator account (and a free Environment's person) can reach, on which the Launchpad and the Folder ask as this Environment. With the DEV-6653 workload identity of a work VM it answers GET /organization/settings and POST /organization/settings/report (the Dashboard); with the identity the Environment's agents act with (a free Environment's stock identity, a v2 Work Environment's own identity) also GET /shared-applications (the Dashboard's list of colleagues' applications) and POST /agent-entry/hand-over (Lazurio Auth's one-time hand-over), each with that identity's token of its one platform scope. Every other path answers 404. The Environment's keys and tokens stay with the gateway.",
           "type": "object",
           "additionalProperties": false,
           "required": ["socket"],
@@ -541,23 +595,44 @@
         },
         "buddy": {
           "description": "Buddy on this personal VM (root decision 0210): his own T3 Code instance in its Buddy mode, present only on a personal VM whose roster routes it; an Organization work VM never carries it. The gateway admits only the owner to it; without a session it serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. Its origin has the same base host as launchpad.external_origin, which a reader must check. A reader vendoring an earlier schema refuses a document carrying it.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["external_origin", "listen_port"],
-          "properties": {
-            "external_origin": {
-              "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
-              "type": "string",
-              "maxLength": 57,
-              "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["external_origin", "listen_port"],
+              "properties": {
+                "external_origin": {
+                  "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
+                  "type": "string",
+                  "maxLength": 57,
+                  "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
+                },
+                "listen_port": {
+                  "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.",
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 65535
+                }
+              }
             },
-            "listen_port": {
-              "description": "Loopback port on 127.0.0.1 Buddy's T3 instance listens on, the one the gateway proxies to.",
-              "type": "integer",
-              "minimum": 1024,
-              "maximum": 65535
+            {
+              "description": "Buddy GEN4 (plan LZD-0033, Machines#1330), as in the entry.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["generation", "folder", "profile"],
+              "properties": {
+                "generation": { "const": 4 },
+                "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
+                "profile": { "enum": ["buddy", "employee"] },
+                "external_origin": {
+                  "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
+                  "type": "string",
+                  "maxLength": 57,
+                  "pattern": "^https://buddy\\.\\{dns_slug\\}\\.lazurio\\.io$"
+                }
+              }
             }
-          }
+          ]
         }
       }
     },
@@ -585,6 +660,25 @@
           "type": "string",
           "maxLength": 265,
           "pattern": "^http://(?=[^:]{1,253}:8444$)[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\\.[a-z]{2,63}:8444$"
+        }
+      }
+    },
+    "computers": {
+      "description": "The device channel of the Environment's Assigned User (HumanAndMachine-ai/Auth docs/device-channel-entry.md; Machines device-channel.ts, docs/machine-identity.md#computers): where the Launchpad checks the session proof the gateway's helper passes with an attached computer, and the subject of the Assigned User whose sessions it accepts. Present only together with the gateway's attach route: on a work Environment assigned to one person with at least one approved device, for a pinned LazurioPlatform that reads it; a reader vendoring an earlier schema refuses a document carrying it. It carries no token or proof.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_check_url", "assigned_subject"],
+      "properties": {
+        "session_check_url": {
+          "description": "The helper's check on loopback: GET with X-Lazurio-Computer-Session answers 200 {subject, deviceId, expiresIn[, username]} for a session it holds, 404 for any other proof; anything else means the check cannot be made.",
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^http://127\\.0\\.0\\.1:[1-9][0-9]{3,4}(?:/[A-Za-z0-9._~-]+)+$"
+        },
+        "assigned_subject": {
+          "description": "The Lazurio subject (Keycloak user id) of the Environment's Assigned User: the only subject whose session the Launchpad accepts.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       }
     },

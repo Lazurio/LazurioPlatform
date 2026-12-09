@@ -1,4 +1,9 @@
-import { filesUrlPath, parseUrlPath } from "../files/rules";
+import {
+  type FilesPlace,
+  filesUrlPath,
+  parseUrlPath,
+  placeOfPath,
+} from "../files/rules";
 import { customServerIdPattern } from "../integrations/custom-server";
 import { integrationIdPattern } from "../integrations/path";
 import { isServiceId } from "../organizations/server-services";
@@ -70,9 +75,14 @@ export type PageRoute =
    * 2026-10-18): `/vault`, and `/vault/requests/<id>` the page of one
    * agent's secret request (`request`, decision F54). */
   | Readonly<{ view: "vault"; request?: string }>
+  /** Brain (working name; plan LZD-0033 R11b), the map of the person's
+   * memory, a page of the Apps column under Trezor on a Personal
+   * Environment: `/memory`. */
+  | Readonly<{ view: "memory" }>
   /** A folder of the Documents folder (decision F35): `/files` is the
-   * folder itself, `/files/<name>/<name>` one below it. */
-  | Readonly<{ view: "files"; path: readonly string[] }>
+   * folder itself, `/files/<name>/<name>` one below it; the same under
+   * `/downloads` for the Downloads folder (F35's addendum of 2026-12-03). */
+  | Readonly<{ view: "files"; place: FilesPlace; path: readonly string[] }>
   /** The Marketplace of the Environment, at the foot of the Apps column
    * (decision F36 addendum of 2026-10-04, plan DEV-6593): `/marketplace`
    * is its catalog, `/marketplace/<offer>` one offer's detail. Whether the
@@ -106,6 +116,7 @@ export type PageFrame =
   | "files"
   | "integrations"
   | "vault"
+  | "memory"
   | "marketplace"
   | "settings";
 export const routeFrame = (route: PageRoute): PageFrame =>
@@ -117,9 +128,11 @@ export const routeFrame = (route: PageRoute): PageFrame =>
         ? "integrations"
         : route.view === "vault"
           ? "vault"
-          : route.view === "marketplace"
-            ? "marketplace"
-            : "catalog";
+          : route.view === "memory"
+            ? "memory"
+            : route.view === "marketplace"
+              ? "marketplace"
+              : "catalog";
 
 /** Trezor's old addresses in Settings (F54 as amended on 2026-10-18): what
  * `lazurio vault request` printed into agents' threads before, which keep
@@ -143,10 +156,13 @@ export const pagePaths: readonly string[] = [
   "/service/:id",
   "/files",
   "/files/*",
+  "/downloads",
+  "/downloads/*",
   "/integrations",
   "/integrations/*",
   "/vault",
   "/vault/requests/:id",
+  "/memory",
   "/marketplace",
   "/marketplace/:offer",
   "/settings",
@@ -160,6 +176,9 @@ export function settingsPath(section: SettingsSection): string {
 
 /** Trezor's page in the Apps column. */
 export const vaultPath = "/vault";
+
+/** Brain's page in the Apps column (plan LZD-0033 R11b). */
+export const memoryPath = "/memory";
 
 export function organizationPath(organization: string): string {
   return `/o/${encodeURIComponent(organization)}`;
@@ -253,12 +272,18 @@ export function pageRoute(pathname: string): PageRoute {
   // A Files path keeps its encoding until the rules decode it; one they
   // refuse (a hidden name, an encoded separator) opens the Documents
   // folder itself. The server checks every path again on its platform.
-  if (pathname === "/files" || pathname.startsWith("/files/")) {
-    const parsed = parseUrlPath(pathname.slice("/files".length), "linux");
-    return { view: "files", path: "segments" in parsed ? parsed.segments : [] };
+  const files = placeOfPath(pathname);
+  if (files !== null) {
+    const parsed = parseUrlPath(files.rest, "linux");
+    return {
+      view: "files",
+      place: files.place,
+      path: "segments" in parsed ? parsed.segments : [],
+    };
   }
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/marketplace") return { view: "marketplace" };
+  if (path === memoryPath) return { view: "memory" };
   if (path.startsWith("/marketplace/")) {
     const parts = path.slice("/marketplace/".length).split("/");
     const offer = parts.length === 1 ? segment(parts[0]) : null;
@@ -361,7 +386,7 @@ export function routePath(route: PageRoute): string {
     return repositoryPath(route.organization, route.repository);
   if (route.view === "guest")
     return guestPath(route.organization, route.home, route.module);
-  if (route.view === "files") return filesUrlPath(route.path);
+  if (route.view === "files") return filesUrlPath(route.path, route.place);
   if (route.view === "integrations")
     return route.form !== undefined
       ? customServerPath(route.form.server)
@@ -370,6 +395,7 @@ export function routePath(route: PageRoute): string {
     return route.offer === undefined
       ? "/marketplace"
       : `/marketplace/${encodeURIComponent(route.offer)}`;
+  if (route.view === "memory") return memoryPath;
   if (route.view === "vault")
     return route.request === undefined
       ? vaultPath
@@ -398,8 +424,10 @@ export function routeTitle(
   route: PageRoute,
   copy: Readonly<Record<MessageKey, string>>,
   displayName: (organization: string) => string | undefined = () => undefined,
+  // The page names an offer in its own language (marketplace-panel.ts,
+  // ui.ts); without it, the built-in copy's English name.
   offerTitle: (offer: string) => string | undefined = (offer) =>
-    offerById(builtInMarketplace, offer)?.title,
+    offerById(builtInMarketplace, offer)?.title.en,
 ): Readonly<{ heading: string; document: string }> {
   if (route.view === "home")
     return { heading: copy.homeTitle, document: copy.title };
@@ -461,6 +489,11 @@ export function routeTitle(
           : `${folder} · ${copy.filesTitle} — ${copy.title}`,
     };
   }
+  if (route.view === "memory")
+    return {
+      heading: copy.memoryTitle,
+      document: `${copy.memoryTitle} — ${copy.title}`,
+    };
   if (route.view === "vault")
     return {
       heading: copy.vaultPageTitle,

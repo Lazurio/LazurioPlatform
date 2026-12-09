@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { personalspaceName } from "../organizations/personalspace";
+import { rootApplicationPaths } from "../organizations/repository-slots";
+import readinessJobTemplate from "./readiness-job.yml.tmpl" with {
+  type: "text",
+};
 
 // The single generator of a new Lazurio Module (decision F52; root decision
 // 0171, addendum of 2026-10-13, point 3): a pure plan of the module's files,
@@ -36,7 +40,7 @@ const templateAppDirectory = "app/v1";
  * (`docs/stack-profiles.md`, decision F69). The templates' exact pins are this
  * release's; changing one is a new release of the profiles, never a quiet
  * bump. */
-export const stackProfilesRelease = "2026.11";
+export const stackProfilesRelease = "2027.06";
 
 /** The Bun version a new module pins: the common base of the stack profiles
  * (`docs/stack-profiles.md`), not this repository's own toolchain. The
@@ -47,10 +51,48 @@ export const scaffoldBunVersion = "1.4.4";
  * one released repository-db a module with data depends on (`--data`; the
  * Module Standard: one released tag, `MS-10`), all from the stack profiles. */
 export const defaultScaffoldVersions = Object.freeze({
-  moduleKit: "0.2.0",
+  moduleKit: "0.10.0",
   uv: "0.11.6",
-  repositoryDb: "3.2.6",
+  repositoryDb: "3.4.0",
 });
+
+/** The released `lazurio` whose `module readiness` a new module's CI runs as
+ * the check run `lazurio-readiness`, which the application host requires on
+ * the commit it deploys (docs/module-readiness.md, "The check run
+ * lazurio-readiness"). The SHA-256 is of that release's `lazurio-linux-x64`
+ * (its `manifest.json`), so the job runs only the binary reviewed here. Move
+ * both together, in a pull request of their own, when the readiness rules
+ * change. */
+export const scaffoldReadinessLazurio = Object.freeze({
+  version: "0.1.37",
+  linuxX64Sha256:
+    "7f5dfbd454b1ef2f8cb858661253481bdf7b8996403eb062fad615c9e8e0736e",
+});
+
+/** The stacks whose freshly generated Module is ready-for-live, and only
+ * these get the job lazurio-readiness in their check.yml: in any other the
+ * job would fail every pull request until its template is fixed (#1481).
+ * Add a stack here in the same pull request that makes it ready-for-live;
+ * tests/module-readiness-check.test.ts checks both lists against the
+ * readiness of a generated Module. */
+export const scaffoldReadinessStacks: readonly string[] = Object.freeze([
+  "vite-react",
+  "vite-react --data",
+  "astro",
+  "astro-starlight",
+]);
+
+/** The job lazurio-readiness of a Module's check.yml with the pinned
+ * release (`src/modules/readiness-job.yml.tmpl`); docs/module-readiness.md shows
+ * the same job for an existing Module. */
+export function scaffoldReadinessJob(): string {
+  return readinessJobTemplate
+    .replaceAll("{{lazurio_version}}", scaffoldReadinessLazurio.version)
+    .replaceAll(
+      "{{lazurio_linux_x64_sha256}}",
+      scaffoldReadinessLazurio.linuxX64Sha256,
+    );
+}
 
 /** The schema library of a module with data (`--data`): Zod is the one
  * source of the shape of its records (profile `app-data`,
@@ -169,6 +211,18 @@ export const personalLayer = "_personal";
  * (`validate:data`) and its test, and the empty `seed/`. */
 export const dataLayer = "_data";
 
+/** The layer a module with data gets over a stack whose app is otherwise a
+ * static build: its own server, so the data, the tools for agents and the
+ * built interface run in one process (profile `app-data`; Module Standard,
+ * Applications of an Organization). Only `vite-react` for now: an Astro
+ * stack's development run is `astro dev`, which cannot hold the data in the
+ * same process; until that is solved its readiness says
+ * `data-without-server`. */
+export const dataServerLayer = "_data_server";
+
+/** Static stacks that get their own server with data. */
+const staticBuildStacks: readonly string[] = ["vite-react"];
+
 /** Every template layer directory under `src/modules/templates/`. */
 export const moduleScaffoldLayers: readonly string[] = Object.freeze([
   ...new Set([
@@ -176,6 +230,7 @@ export const moduleScaffoldLayers: readonly string[] = Object.freeze([
       (stack): readonly string[] => stack.layers,
     ),
     dataLayer,
+    dataServerLayer,
     personalLayer,
   ]),
 ]);
@@ -289,12 +344,19 @@ export type ScaffoldLease = Readonly<{
   port: number;
 }>;
 
+/** Where a new module is placed: an Organization's (or a Personalspace's)
+ * `workspace/<slug>`, or one of an Organization's root-level application
+ * slots (`rootApplicationPaths`: `mission-control`, `design-system`) at
+ * `<slug>`, which only the Organization's root declares
+ * (Lazurio/LazurioPlatform#1436). */
+export type ModulePlacement = "workspace" | "root";
+
 /** The slot of a new module in `modules.manifest.json`, in the order its
  * members are written. */
 export type ModuleSlot = Readonly<{
   path: string;
   slug: string;
-  space: "workspace";
+  space: ModulePlacement;
   teams?: readonly string[];
   category: string;
   default_access: "expected" | "private";
@@ -331,6 +393,12 @@ export type DataSlot = Readonly<{
   git: Readonly<{ url: string; branch: typeof dataBranch }>;
 }>;
 
+/** A slot as `modules.manifest.json` declares it: a new module's
+ * (`ModuleSlot`, `DataSlot`), or a declared root-level slot that a new
+ * module founds, its own members kept. */
+export type SlotDeclaration = Readonly<Record<string, unknown>> &
+  Readonly<{ path: string }>;
+
 /** A new module's data: its repository `<owner>/<slug>-data`, mounted as the
  * module's `db/` on `v3`, and the engine its app depends on. */
 export type ScaffoldData = Readonly<{
@@ -360,6 +428,10 @@ export type ModuleScaffoldInput = Readonly<{
   /** A data repository for the module (`--data`): a stack with a Bun app
    * only. */
   data?: boolean | undefined;
+  /** Default `workspace`. `root`: an Organization's root-level application
+   * slot, whose slug is one of `rootApplicationPaths`; its declared slots
+   * are the caller's, which leaves them out of `existingSlots`. */
+  placement?: ModulePlacement | undefined;
   pool: PortPool | null;
   /** The slots already declared, by the manifests the caller reads. */
   existingSlots: readonly unknown[];
@@ -411,9 +483,16 @@ export function planModuleScaffold(
 ): ModuleScaffoldPlan {
   const stack = assertStack(input.stack);
   const spec: StackSpec = stacks[stack];
-  const slug = assertSlug(input.slug);
+  const placement = input.placement ?? "workspace";
+  const slug = assertSlug(input.slug, placement);
   const displayName = normalizeDisplayName(input.displayName, slug);
   const owner = normalizeOwner(input.owner);
+  if (placement === "root" && owner.kind !== "organization")
+    throw new ModuleScaffoldError(
+      "invalid_owner",
+      "Only an Organization has root-level application slots.",
+    );
+  const modulePath = placement === "root" ? slug : `workspace/${slug}`;
   const teams = normalizeTeams(input.teams ?? [], owner);
   const pinned = normalizeVersions(input.versions);
   const data = input.data === true;
@@ -479,7 +558,15 @@ export function planModuleScaffold(
     port: lease ? String(lease.port) : "",
     bun_version: pinned.bun,
     module_kit_version: pinned.moduleKit,
+    // The own server of a static stack with data answers client routes with
+    // index.html only for a single-page app.
+    static_spa: stack === "vite-react" ? "true" : "false",
     uv_version: pinned.uv,
+    lazurio_readiness_job: scaffoldReadinessStacks.includes(
+      `${stack}${data ? " --data" : ""}`,
+    )
+      ? `\n${scaffoldReadinessJob()}`
+      : "",
     stack_profile: profile ?? "",
     stack_profile_release: stackProfilesRelease,
     stack_profile_url: profile === null ? "" : stackProfileUrl(profile),
@@ -498,6 +585,7 @@ export function planModuleScaffold(
   const layers = [
     ...spec.layers,
     ...(data ? [dataLayer] : []),
+    ...(data && staticBuildStacks.includes(stack) ? [dataServerLayer] : []),
     ...(personal ? [personalLayer] : []),
   ];
   for (const layer of layers) {
@@ -533,7 +621,14 @@ export function planModuleScaffold(
     content: `${JSON.stringify(moduleManifest(owner.name, slug, lease, appPackage), null, 2)}\n`,
   });
   const engine = `github:Lazurio/repository-db#v${pinned.repositoryDb ?? defaultScaffoldVersions.repositoryDb}`;
-  if (data) withData(files, slug, engine, appDirectory);
+  if (data)
+    withData(
+      files,
+      slug,
+      engine,
+      appDirectory,
+      staticBuildStacks.includes(stack),
+    );
   const sorted = [...files.values()].sort((left, right) =>
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
   );
@@ -566,7 +661,7 @@ export function planModuleScaffold(
     module: slug,
     stack,
     displayName,
-    modulePath: `workspace/${slug}`,
+    modulePath,
     files: Object.freeze(sorted),
     appDirectory: lease === null ? null : appDirectory,
     generatedByInstall: Object.freeze(
@@ -579,6 +674,8 @@ export function planModuleScaffold(
     toolchain: spec.toolchain,
     slot: moduleSlot({
       slug,
+      modulePath,
+      placement,
       displayName,
       stack,
       category: spec.category,
@@ -591,6 +688,7 @@ export function planModuleScaffold(
           repository: `${slug}-data`,
           slot: dataSlot({
             slug,
+            modulePath,
             displayName,
             category: spec.category,
             teams,
@@ -619,6 +717,7 @@ function withData(
   slug: string,
   engine: string,
   appDirectory: string,
+  ownServer: boolean,
 ) {
   const appPackage = `${appDirectory}/package.json`;
   const app = files.get(appPackage);
@@ -630,6 +729,13 @@ function withData(
   const pkg = JSON.parse(app.content) as {
     scripts?: Record<string, string>;
     dependencies?: Record<string, string>;
+    lazurio?: {
+      runtime?: {
+        start_script?: string;
+        static_fallback?: string;
+        listeners?: { health?: { kind: string; path?: string } }[];
+      };
+    };
   };
   const scripts = pkg.scripts ?? {};
   if (scripts.check === undefined)
@@ -639,8 +745,25 @@ function withData(
     );
   // The records this repository carries are checked in CI; db/ is a
   // repository of its own that CI does not check out.
+  // A static stack with data gets its own server (layer `_data_server`): the
+  // built version runs `start`, which serves the build it is handed, and the
+  // health is the server's deep one.
+  const runtime = pkg.lazurio?.runtime;
+  if (ownServer && runtime) {
+    runtime.start_script = "start";
+    delete runtime.static_fallback;
+    for (const listener of runtime.listeners ?? [])
+      if (listener.health?.kind === "http") listener.health.path = "/healthz";
+  }
   pkg.scripts = {
     ...scripts,
+    // The development run is the same server, bundling the interface itself.
+    ...(ownServer
+      ? {
+          dev: "bun --no-env-file run src/server.ts",
+          start: "bun --no-env-file run src/server.ts",
+        }
+      : {}),
     check: `${scripts.check} && bun run validate:data`,
     "validate:data": "bun run src/validate-data.ts seed",
     "validate:db": "bun run src/validate-data.ts ../../db/data",
@@ -759,7 +882,7 @@ export function templateTargetPath(path: string): string {
  */
 export function insertModuleSlotText(
   manifestText: string,
-  slot: ModuleSlot | DataSlot,
+  slot: SlotDeclaration,
 ): string {
   let document: unknown;
   try {
@@ -809,6 +932,63 @@ export function insertModuleSlotText(
     throw new ModuleScaffoldError(
       "manifest_insert_failed",
       "The slot could not be inserted into modules.manifest.json verifiably; the file was left unchanged.",
+    );
+  return next;
+}
+
+/**
+ * Replaces the one slot of a `modules.manifest.json` whose `path` is
+ * `slot.path` with `slot`, without touching any other byte: the entry is
+ * written in place, indented like the one it replaces. The result is parsed
+ * back and must equal the original document with exactly that slot replaced
+ * (a declared root-level slot a new module founds, #1436).
+ */
+export function replaceModuleSlotText(
+  manifestText: string,
+  slot: SlotDeclaration,
+): string {
+  let document: unknown;
+  try {
+    document = JSON.parse(manifestText);
+  } catch (error) {
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      `modules.manifest.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const slots = (document as { module_slots?: unknown } | null)?.module_slots;
+  if (!Array.isArray(slots))
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      "modules.manifest.json has no module_slots array.",
+    );
+  const indices = slots.flatMap((item: unknown, position: number) =>
+    (item as { path?: unknown } | null)?.path === slot.path ? [position] : [],
+  );
+  const [index] = indices;
+  if (index === undefined || indices.length > 1)
+    throw new ModuleScaffoldError(
+      "manifest_insert_failed",
+      `modules.manifest.json does not declare exactly one slot ${slot.path}; the file was left unchanged.`,
+    );
+  const scanner = jsonScanner(manifestText);
+  const root = scanner.object(scanner.skipWhitespace(0));
+  const entry = root.entries.find((item) => item.key === "module_slots");
+  const element =
+    entry === undefined ? undefined : scanner.array(entry.valueStart)[index];
+  if (element === undefined)
+    throw new ModuleScaffoldError(
+      "manifest_invalid",
+      "modules.manifest.json has no module_slots array.",
+    );
+  const indent = lineIndent(manifestText, element.start);
+  const next = `${manifestText.slice(0, element.start)}${indentJson(slot, indent)}${manifestText.slice(element.end)}`;
+  const expected = structuredClone(document) as { module_slots: unknown[] };
+  expected.module_slots[index] = slot;
+  if (JSON.stringify(JSON.parse(next)) !== JSON.stringify(expected))
+    throw new ModuleScaffoldError(
+      "manifest_insert_failed",
+      "The slot could not be replaced in modules.manifest.json verifiably; the file was left unchanged.",
     );
   return next;
 }
@@ -892,8 +1072,14 @@ export function assertStack(value: unknown): ModuleStack {
   );
 }
 
-/** The slug of a new module, or `invalid_slug` / `reserved_slug`. */
-export function assertSlug(value: unknown): string {
+/** The slug of a new module, or `invalid_slug` / `reserved_slug`. With
+ * `placement` `root`, the slug is one of an Organization's root-level
+ * application slots (`rootApplicationPaths`), which a workspace module never
+ * takes. */
+export function assertSlug(
+  value: unknown,
+  placement: ModulePlacement = "workspace",
+): string {
   if (
     typeof value !== "string" ||
     !slugPattern.test(value) ||
@@ -904,6 +1090,14 @@ export function assertSlug(value: unknown): string {
       `The slug ${JSON.stringify(value)} is not lowercase kebab-case (${slugPattern.source}, at most ${slugMaxLength} characters).`,
       "Use lowercase letters, digits and hyphens, starting with a letter, for example customer-portal.",
     );
+  if (placement === "root") {
+    if (rootApplicationPaths.has(value)) return value;
+    throw new ModuleScaffoldError(
+      "reserved_slug",
+      `${value} is not a root-level application slot of an Organization (${[...rootApplicationPaths].join(", ")}).`,
+      "Create the module in workspace/ instead.",
+    );
+  }
   if (reservedModuleSlugs.includes(value))
     throw new ModuleScaffoldError(
       "reserved_slug",
@@ -1173,6 +1367,7 @@ function moduleManifest(
 
 function dataSlot(input: {
   slug: string;
+  modulePath: string;
   displayName: string;
   category: string;
   teams: readonly string[];
@@ -1182,7 +1377,7 @@ function dataSlot(input: {
   const repository = `${input.owner.githubLogin}/${input.slug}-data`;
   const url = `git@github.com:${repository}.git`;
   return Object.freeze({
-    path: `workspace/${input.slug}/db`,
+    path: `${input.modulePath}/db`,
     slug: `${input.slug}-data`,
     ...(input.teams.length > 0
       ? { teams: Object.freeze([...input.teams]) }
@@ -1192,7 +1387,7 @@ function dataSlot(input: {
     required_roles: Object.freeze(personal ? ["owner"] : ["*"]),
     source_of_truth: "repository-db:v3" as const,
     status: "active" as const,
-    notes: `${input.displayName}: data Modulu v repository-db (${repository}, větev ${dataBranch}), připojená jako db/ Modulu workspace/${input.slug}. Publikace dat je repository-db publish do ${dataBranch}, oddělená od PR kódu Modulu.`,
+    notes: `${input.displayName}: data Modulu v repository-db (${repository}, větev ${dataBranch}), připojená jako db/ Modulu ${input.modulePath}. Publikace dat je repository-db publish do ${dataBranch}, oddělená od PR kódu Modulu.`,
     materialization: "repository_db_mount" as const,
     repository_db: Object.freeze({
       repo: repository,
@@ -1209,6 +1404,8 @@ function dataSlot(input: {
 
 function moduleSlot(input: {
   slug: string;
+  modulePath: string;
+  placement: ModulePlacement;
   displayName: string;
   stack: ModuleStack;
   category: string;
@@ -1217,9 +1414,9 @@ function moduleSlot(input: {
 }): ModuleSlot {
   const personal = input.owner.kind === "personal";
   return Object.freeze({
-    path: `workspace/${input.slug}`,
+    path: input.modulePath,
     slug: input.slug,
-    space: "workspace" as const,
+    space: input.placement,
     ...(input.teams.length > 0
       ? { teams: Object.freeze([...input.teams]) }
       : {}),

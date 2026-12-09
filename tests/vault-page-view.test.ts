@@ -5,6 +5,7 @@ import {
   bitwardenGuide,
   bitwardenReveal,
   bitwardenTarget,
+  connectionAnswerText,
   connectionFilled,
   connectionPictures,
   connectionRefusalText,
@@ -21,7 +22,7 @@ import {
 } from "../src/launchpad/vault-page-view";
 import type { VaultStatus } from "../src/vault/flow";
 
-// Settings → Vault, Nastavení → Trezor (root decision 0198 point 5): the
+// Settings → Vault, Nastavení → Správce hesel (root decision 0198 point 5): the
 // page's pure part, on answers of the server's shapes. Its HTTP behaviour
 // is tests/launchpad-vault-page.test.ts.
 
@@ -343,7 +344,7 @@ test("a person whose sign-in carried no Lazurio username: the vault opens, and o
   expect(
     vaultPageView(model(connected(), { environment: "team" }), unnamed, cs)
       .hint,
-  ).toBe("Trezor tohoto Prostředí používají jen jeho agenti.");
+  ).toBe("Správce hesel tohoto Prostředí používají jen jeho agenti.");
 });
 
 test("the vault's state: the items in Czech plural, the creation, no answer, and the links kept while it does not answer", () => {
@@ -406,8 +407,89 @@ test("the vault's state: the items in Czech plural, the creation, no answer, and
     state: "revoked",
     ...facts,
   });
-  expect(gone.row?.line).toBe("Trezor byl odebrán");
+  expect(gone.row?.line).toBe("Správce hesel byl odebrán");
   expect(gone.actions).toEqual([]);
+});
+
+test("a personal Environment's 0197 pilot shows its collection and the section that ends it; a Team's or a work Environment's pilot does not", () => {
+  const pilotStatus = {
+    ...connected(4),
+    name: null,
+    origin: "pilot-0197",
+    organization: "Example Organization",
+  } as const;
+  // The page's answer carries it only as `true`.
+  const page = {
+    kind: "vault-page",
+    status: pilotStatus,
+    setup: null,
+    environment: "personal",
+    name: "Osobní example",
+  };
+  expect(parseVaultPage({ ...page, endsPilot: true })).toEqual({
+    status: pilotStatus,
+    setup: null,
+    environment: "personal",
+    name: "Osobní example",
+    endsPilot: true,
+  });
+  expect(parseVaultPage({ ...page, endsPilot: false })).not.toHaveProperty(
+    "endsPilot",
+  );
+  expect(parseVaultPage({ ...page, endsPilot: "yes" })).toBeNull();
+  const ending = model(pilotStatus, {
+    name: "Osobní example",
+    endsPilot: true,
+  });
+  const view = vaultPageView(
+    ending,
+    { kind: "unknown", reason: "no-vault" },
+    cs,
+  );
+  expect(view.row).toMatchObject({ title: "Example Organization" });
+  expect(labels(view).map(([control]) => control)).toEqual(["open"]);
+  expect(view.connect).toEqual({ vault: "Osobní example", endsPilot: true });
+  expect(view.disconnect).toBe(false);
+  // A pilot that no longer syncs ends the same way, before the person's
+  // answer is there.
+  for (const state of [
+    {
+      ...facts,
+      origin: "pilot-0197",
+      name: null,
+      state: "failed",
+      stage: "sync",
+      reason: "sso-required",
+      fallback: "agent",
+    },
+    { ...facts, origin: "pilot-0197", name: null, state: "revoked" },
+  ] as const)
+    expect(
+      vaultPageView(
+        model(
+          { kind: "vault-status", ...state },
+          { name: "Osobní example", endsPilot: true },
+        ),
+        null,
+        cs,
+      ).connect,
+    ).toEqual({ vault: "Osobní example", endsPilot: true });
+  // A Team's, a work Environment's or an unmarked pilot: as before.
+  for (const environment of ["team", "work", "personal"] as const)
+    expect(
+      vaultPageView(model(pilotStatus, { environment }), null, cs).connect,
+    ).toBeNull();
+  // An Environment that is no pilot never shows "ends the pilot".
+  expect(
+    vaultPageView(model(connected(), { endsPilot: true }), member, cs).connect,
+  ).toBeNull();
+  // The refusal of a connection not confirmed says what to do.
+  expect(connectionRefusalText("pilot-0197", cs)).toBe(
+    "Nejdřív potvrďte přechod na váš Bitwarden.",
+  );
+  expect(connectionRefusalText("pilot-0197", en)).toBe(
+    "First confirm the switch to your Bitwarden.",
+  );
 });
 
 test("this computer says so in one line; a 0197 pilot opens its collection; a Team or Automated Environment only its agents use", () => {
@@ -421,7 +503,7 @@ test("this computer says so in one line; a 0197 pilot opens its collection; a Te
       cs,
     ),
   ).toEqual({
-    note: "Trezor na tomto počítači není.",
+    note: "Správce hesel na tomto počítači není.",
     row: null,
     actions: [],
     hint: null,
@@ -458,7 +540,7 @@ test("this computer says so in one line; a 0197 pilot opens its collection; a Te
     );
     expect(view.actions).toEqual([]);
     expect(view.hint).toBe(
-      "Trezor tohoto Prostředí používají jen jeho agenti.",
+      "Správce hesel tohoto Prostředí používají jen jeho agenti.",
     );
   }
   // A network whose vault does not require the Lazurio sign-in of people
@@ -470,7 +552,7 @@ test("this computer says so in one line; a 0197 pilot opens its collection; a Te
   );
   expect(ungated.actions).toEqual([]);
   expect(ungated.hint).toBe(
-    "Trezor tohoto Prostředí používají jen jeho agenti.",
+    "Správce hesel tohoto Prostředí používají jen jeho agenti.",
   );
   expect(
     parseVaultMembership({
@@ -690,7 +772,7 @@ test("after a disconnect, one line says that the vault and its passwords stay in
     cs,
   );
   expect(disconnectedLine(waiting, true, cs)).toBe(
-    "Trezor i hesla zůstaly ve vašem Bitwardenu.",
+    "Správce hesel i hesla ve vašem Bitwardenu zůstaly.",
   );
   expect(disconnectedLine(waiting, true, en)).toBe(
     "Your vault and its passwords stay in your Bitwarden.",
@@ -769,7 +851,7 @@ test("the connection's words: the title, the picture of the vault, one line, two
   // The picture: the vault by the name it gets, and Bitwarden's screens.
   expect(connectionPictures("Osobní jana", cs)).toEqual({
     label:
-      "Trezor Osobní jana mezi vaším Bitwardenem a agenty v tomto Prostředí",
+      "Správce hesel Osobní jana mezi vaším Bitwardenem a agenty v tomto Prostředí",
     steps: [
       {
         name: "signup",
@@ -822,7 +904,7 @@ test("the connection's words: the title, the picture of the vault, one line, two
     "Váš e-mail v Bitwardenu",
     "Pozvat mě",
     "Posílá se…",
-    "Trezor i hesla v Bitwardenu zůstanou.",
+    "Správce hesel zůstane a hesla v Bitwardenu také.",
   ]);
   expect([
     en.vaultInviteTitle,
@@ -955,7 +1037,7 @@ test("the connection's and the invitation's refusals say what to do next in one 
     ],
     [
       "not-connected",
-      "Trezor ještě není hotový, zkuste to za chvíli.",
+      "Správce hesel ještě není hotový, zkuste to za chvíli.",
       "The vault is not ready yet; try again in a moment.",
     ],
     [
@@ -1005,7 +1087,93 @@ test("the connection's and the invitation's refusals say what to do next in one 
   ).toBe(false);
 });
 
-test("every text of the Trezor page's markup is a message of both languages", () => {
+// #959: an organization's API key and a refusal whose answer is known say
+// what Bitwarden answered and what to do by it; a cause that is not one
+// shows nothing of itself.
+test("an organization's key and the cloud's refusal by its answer say what to do, in both languages, and show nothing but the status and an allow-listed error", () => {
+  const cause = (fields: Record<string, unknown>) => ({
+    stage: "token",
+    region: "eu",
+    status: 400,
+    error: null,
+    sign: null,
+    ...fields,
+  });
+  expect([
+    connectionRefusalText("client-id-organization", cs),
+    connectionRefusalText("client-id-organization", en),
+  ]).toEqual([
+    "Toto je klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení → Zabezpečení → Klíče → Zobrazit klíč API.",
+    "This is an organization's API key. Copy the personal API key of the agents' account from Settings → Security → Keys → View API key.",
+  ]);
+  for (const [fields, czech, english] of [
+    [
+      { error: "invalid_grant" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 400, invalid_grant). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 400, invalid_grant). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { status: 403, error: "access_denied" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 403, access_denied). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 403, access_denied). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { status: 403 },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 403). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 403). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+    [
+      { error: "other" },
+      "Bitwarden přihlášení tohoto účtu odmítl (HTTP 400). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+      "Bitwarden refused to sign this account in (HTTP 400). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+    ],
+  ] as const)
+    expect([
+      connectionRefusalText("account-refused", cs, cause(fields)),
+      connectionRefusalText("account-refused", en, cause(fields)),
+    ]).toEqual([czech, english]);
+  // The cloud's refusal of Lazurio's client version: a reason of its own,
+  // Lazurio's bug, never the account's.
+  for (const withCause of [
+    null,
+    cause({ error: "other", sign: "client-version" }),
+  ])
+    expect([
+      connectionRefusalText("client-version", cs, withCause),
+      connectionRefusalText("client-version", en, withCause),
+    ]).toEqual([
+      "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
+      "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem; please report it as a Lazurio bug.",
+    ]);
+  // A cause that is not one: the words without an answer, nothing of it.
+  for (const broken of [
+    null,
+    "HTTP 400",
+    cause({ status: "400" }),
+    cause({ status: 42 }),
+    cause({ status: 400.5 }),
+    cause({ error: "Secret words of a server" }),
+    cause({ sign: "captcha" }),
+  ])
+    expect(connectionRefusalText("account-refused", cs, broken)).toBe(
+      "Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu.",
+    );
+  // A v2 account refused at the sign-in keeps the words of keys of another
+  // form: the account cannot be connected.
+  expect(
+    connectionRefusalText(
+      "unsupported-keys",
+      cs,
+      cause({ error: "other", sign: "v2-encryption" }),
+    ),
+  ).toBe("Tento účet nejde připojit, založte pro agenty nový.");
+  expect(connectionAnswerText(cause({ error: "invalid_scope" }))).toEqual({
+    answer: "HTTP 400, invalid_scope",
+    sign: null,
+  });
+});
+
+test("every text of the Správce hesel page's markup is a message of both languages", () => {
   const html = readFileSync(
     new URL("../src/launchpad/index.html", import.meta.url),
     "utf8",
@@ -1181,10 +1349,10 @@ test("every picture the connection's steps show is in the page once per language
 
 // Bitwarden in Codex Desktop and the person's own browser (F53's addendum of
 // 2026-10-16, plan DEV-6665): the steps under "V Codex Desktopu a ve vašem
-// prohlížeči" on Nastavení → Trezor, for an Organization's Lazurio
+// prohlížeči" on Nastavení → Správce hesel, for an Organization's Lazurio
 // Vaultwarden (root decision 0203 point 1) and a personal Environment's own
-// Bitwarden (point 7), and where there are none. Začínáme's row "Trezor v
-// Bitwardenu" follows `bitwardenTarget` (tests/start-view.test.ts).
+// Bitwarden (point 7), and where there are none. Začínáme's row "Správce hesel
+// v Bitwardenu" follows `bitwardenTarget` (tests/start-view.test.ts).
 const work = (
   status: VaultStatus = connected(),
   fields: Partial<VaultPageModel> = {},
@@ -1582,11 +1750,11 @@ test("no step asks the person to compose their address, whatever the answer", ()
 // An Environment without a vault (DEV-6631, F53's addendum of 2026-10-17):
 // one line says why it has none, in place of the vault. A public
 // Organization's Environment has none on purpose (`no-tailnet`); any other's
-// is not set up yet and its Organization's Admin sets it up (`no-vault`).
+// is not set up yet and an Organization Admin sets it up (`no-vault`).
 // How a vault works in an Organization is the approved video the page's "?"
 // plays in place (decision F56's addendum of 2026-10-18,
 // tests/launchpad-guide.test.ts), no longer a section of the page.
-test("an Environment without a vault says why: none on purpose in a public Organization, set up by the Organization's Admin anywhere else", () => {
+test("an Environment without a vault says why: none on purpose in a public Organization, set up by an Organization Admin anywhere else", () => {
   const unsupported = (
     reason: Extract<VaultStatus, { state: "unsupported" }>["reason"],
   ) =>
@@ -1606,12 +1774,12 @@ test("an Environment without a vault says why: none on purpose in a public Organ
     [
       cs,
       "Tato Organizace je veřejná ukázka a skutečná hesla do ní nepatří, proto v ní trezor záměrně není. Všechno ostatní funguje jako ve skutečné Organizaci.",
-      "Trezor tohoto Prostředí není nastavený. Nastaví ho Admin Organizace a pak ho najdete tady.",
+      "Správce hesel tohoto Prostředí není nastavený. Nastaví ho Admin Organizace a pak ho najdete tady.",
     ],
     [
       en,
       "This Organization is a public demo and real passwords do not belong in it, so it has no vault on purpose. Everything else works as in a real Organization.",
-      "This Environment's vault is not set up. The Organization's Admin sets it up, and then you will find it here.",
+      "This Environment's vault is not set up. An Organization Admin sets it up, and then you will find it here.",
     ],
   ] as const) {
     expect(vaultPageView(unsupported("no-tailnet"), null, copy)).toEqual({

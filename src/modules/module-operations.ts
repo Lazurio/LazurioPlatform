@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { access, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { sleepTimes } from "../browser/people/sleep";
 import {
@@ -31,7 +31,9 @@ import {
   resolvePersonalspaceApplication,
   unverifiedPersonalspace,
 } from "../organizations/personalspace";
+import { observeModuleDirectory } from "../organizations/read-applications";
 import { checkoutRefusal } from "../providers/checkout-custody";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
 import { resolveOnPath, runTool } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
@@ -60,6 +62,7 @@ import {
   buildKeyOf,
   buildLockFile,
   listBuildStates,
+  moduleBuildDirectory,
   openBuildStore,
   staticServerFiles,
   staticServerServes,
@@ -99,6 +102,14 @@ import {
 } from "./service-manager-process";
 import { createSessionRunner } from "./session-runner";
 import { declaredSiblings, RequiredSlotRefused } from "./sibling-origins";
+import {
+  clearStopRecord,
+  readStopRecord,
+  type StopRecord,
+  type StopRecordKey,
+  stopRecordDirectory,
+  writeStopRecord,
+} from "./stop-record";
 import {
   applicationCoordinationLockFile,
   applicationUnitName,
@@ -150,6 +161,13 @@ export type ModuleHost = Readonly<{
   /** PATH of a started application. */
   path: string;
   tmpdir?: string | undefined;
+  /** The proxy and certificate variables of this process
+   * (`networkEnvironmentOf`, #479): a module's preparation and checks and
+   * the fetch of the Bun it pins reach the network the way this process
+   * does. Never the started application (F26 point 3) nor a build, whose
+   * environment `systemd-run` takes on its command line. Empty or absent:
+   * nothing of it. */
+  network?: Readonly<Record<string, string>> | undefined;
   /** The user manager's runtime directory (`XDG_RUNTIME_DIR`), on Linux. */
   runtimeDirectory: string | undefined;
   /** This executable: the session runner's process guard. */
@@ -234,6 +252,7 @@ export function processModuleHost(
     home,
     path,
     tmpdir: env.TMPDIR,
+    network: networkEnvironmentOf(env),
     runtimeDirectory,
     platformExecutable,
     runnerKind: () => {
@@ -412,6 +431,9 @@ export type ModuleAnswer = Readonly<{
    * left it as it is, for this reason (`syncBlockedReasons`). Absent
    * otherwise. */
   sync?: Readonly<{ result: "blocked"; reason: string }>;
+  /** A stopped app: who stopped it last and why (LazurioPlatform#1035),
+   * from its stop record; absent when none is kept. */
+  lastStop?: StopRecord;
 }>;
 
 /** One built app's answer when `lazurio update` builds what changed (root
@@ -624,8 +646,48 @@ export function createModuleOperations(input: {
    * decision through this Environment's gh. Without one, no Personalspace
    * module runs (`personalspace-unverified`). */
   personalspace?: PersonalspaceHolderRead;
+  /** Where each app's last stop reason is kept (`stopRecordDirectory`);
+   * null keeps none. A test seam; by default the account's state. */
+  stopRecords?: string | null;
+  /** One structured line per automatic or explicit stop, with its reason
+   * (LazurioPlatform#1035). By default the Launchpad's journal (its
+   * stdout); the CLI keeps only the record, so its `--json` stays clean. */
+  journal?: (line: Readonly<Record<string, unknown>>) => void;
 }) {
   const { folder, owner, host } = input;
+  const stopRecords =
+    input.stopRecords === undefined
+      ? stopRecordDirectory(host.home)
+      : input.stopRecords;
+  const journal =
+    input.journal ??
+    (owner === "launchpad"
+      ? (line: Readonly<Record<string, unknown>>) =>
+          console.log(JSON.stringify(line))
+      : () => undefined);
+  const stopKey = (target: Target): StopRecordKey => ({
+    folder,
+    organization: target.organization,
+    module: target.module,
+    app: target.app,
+  });
+  // Every stop says who and why, in the journal and in the app's record.
+  async function recordStop(
+    target: Target,
+    record: StopRecord,
+    unit: string | null,
+  ) {
+    const kept = await writeStopRecord(stopRecords, stopKey(target), record);
+    journal({
+      scope: "module-stop",
+      organization: target.organization,
+      module: target.module,
+      app: target.app,
+      ...(unit === null ? {} : { unit }),
+      ...record,
+      recorded: kept,
+    });
+  }
   const holder = input.personalspace ?? unverifiedPersonalspace;
   // The catalog with its Personalspace group decided where the group can be
   // selected (its name, or for `ensure` an id the Personalspace alone may
@@ -935,12 +997,22 @@ export function createModuleOperations(input: {
 
   // A module's own data mounts, as this Folder's Environment reads GitHub:
   // anonymously on a public Environment (decision F55's addendum of
-  // 2026-10-17), otherwise through its gh.
-  function provideModuleData(
+  // 2026-10-17), otherwise through its gh. A Personalspace module's by the
+  // same rule (root decision 0261), each cloned one the holder's own private
+  // repository, by the holder decided again now (#186, root decision 0091).
+  async function provideModuleData(
     dataMounts: DataMountHost,
     organizationDirectory: string,
     moduleDirectory: string,
+    personalspace: boolean,
   ) {
+    let owner: string | undefined;
+    if (personalspace) {
+      const decided = await holder(folder).catch(() => null);
+      if (decided?.kind !== "held")
+        throw new Error("Personalspace holder not decided");
+      owner = decided.login;
+    }
     return provideDataMounts({
       folder,
       organizationDirectory,
@@ -951,6 +1023,7 @@ export function createModuleOperations(input: {
         const scope = contentScope(recorded.preset, recorded.machine);
         return scope.allowed && scope.github === "anonymous";
       },
+      ...(owner === undefined ? {} : { owner }),
     });
   }
 
@@ -964,6 +1037,7 @@ export function createModuleOperations(input: {
         host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
       path: host.path,
       tmpdir: host.tmpdir,
+      network: host.network,
     });
     return resolver(pinned);
   };
@@ -992,6 +1066,7 @@ export function createModuleOperations(input: {
         resolveBun,
         platformExecutable: host.platformExecutable,
         environment,
+        network: host.network,
         runner,
         ...(target.personalspace
           ? {
@@ -1005,7 +1080,7 @@ export function createModuleOperations(input: {
         ...(cacheRoot === undefined
           ? {}
           : { staticServer: () => staticServerFiles(cacheRoot) }),
-        ...(target.personalspace || host.dataMounts === undefined
+        ...(host.dataMounts === undefined
           ? {}
           : {
               provideData: (moduleDirectory: string) =>
@@ -1013,6 +1088,7 @@ export function createModuleOperations(input: {
                   host.dataMounts as DataMountHost,
                   organizationDirectory,
                   moduleDirectory,
+                  target.personalspace,
                 ),
             }),
         ...(kind === "systemd-user"
@@ -1042,6 +1118,22 @@ export function createModuleOperations(input: {
     // module's checkout that the checkout rule refused (decision F23) are
     // named by their reason and file; any other throw is `operation-failed`.
     const failed = (error: unknown) => moduleFailure(operation, target, error);
+    // A start that leaves the app running retires its last stop reason.
+    if (operation === "start") {
+      const run = action;
+      action = async (lifecycle) => {
+        const result = await run(lifecycle);
+        const answer = result as Partial<ModuleAnswer> | null;
+        if (
+          answer?.kind === "module" &&
+          answer.state !== undefined &&
+          answer.state !== "stopped" &&
+          answer.state !== "ended"
+        )
+          await clearStopRecord(stopRecords, stopKey(target));
+        return result;
+      };
+    }
     if (owner === "launchpad") {
       try {
         let lifecycle = held.get(target.organizationDirectory);
@@ -1138,17 +1230,19 @@ export function createModuleOperations(input: {
       ),
     );
 
-  // The other checkouts a build reads, by their Organization-relative path:
-  // the module's own data mounts and the slots its app requires. Null when
-  // the Organization manifest cannot be read. None for an app with its own
-  // server, which reads its data at run time: its key is the module's
-  // commit, so a data-only pull neither builds nor restarts it (decision
-  // F58, addendum of 2026-10-21).
+  // The other checkouts a build reads, by their path relative to the
+  // module's space: the module's own data mounts and, in an Organization,
+  // the slots its app requires (a Personalspace has none to check). Null
+  // when the manifest cannot be read. None for an app with its own server,
+  // which reads its data at run time: its key is the module's commit, so a
+  // data-only pull neither builds nor restarts it (decision F58, addendum of
+  // 2026-10-21). A Personalspace module's data key its build as an
+  // Organization's do (root decision 0261).
   async function buildInputs(
     target: Target,
     plan: Plan,
   ): Promise<BuildInput[] | null> {
-    if (target.personalspace || plan.runtime.server !== null) return [];
+    if (plan.runtime.server !== null) return [];
     const read = (host.builds as NonNullable<ModuleHost["builds"]>)
       .readCheckout;
     const paths = new Set<string>();
@@ -1156,13 +1250,15 @@ export function createModuleOperations(input: {
       for (const mount of await moduleDataMounts(
         target.organizationDirectory,
         target.moduleDirectory,
+        target.personalspace,
       ))
         if (mount !== null) paths.add(mount.path);
     } catch {
       return null;
     }
     const slots = plan.runtime.optional.required_module_slots;
-    if (Array.isArray(slots)) for (const slot of slots) paths.add(slot);
+    if (!target.personalspace && Array.isArray(slots))
+      for (const slot of slots) paths.add(slot);
     const inputs: BuildInput[] = [];
     for (const path of [...paths].sort()) {
       const head = await read(join(target.organizationDirectory, path), {
@@ -1606,8 +1702,31 @@ export function createModuleOperations(input: {
         // read the app leaves it as that made it.
         if (inUse.get(key) !== seen) return;
         inUse.delete(key);
-        if (status.kind === "status" && status.state === "running")
-          await lifecycle.stop(selection);
+        if (status.kind !== "status" || status.state !== "running") return;
+        const unit = status.service?.unit ?? null;
+        const stopped = await lifecycle.stop(selection);
+        if (stopped.kind === "group-stopped")
+          await recordStop(
+            target,
+            {
+              reason: "asleep",
+              by: "launchpad-sweep",
+              at: new Date(at).toISOString(),
+              unusedSince: new Date(seen).toISOString(),
+              idleMinutes: Math.round(sleepTimes.idleMs / 60_000),
+            },
+            unit,
+          );
+        else
+          journal({
+            scope: "module-stop",
+            organization: target.organization,
+            module: target.module,
+            app: target.app,
+            reason: "asleep",
+            by: "launchpad-sweep",
+            result: stopped.kind,
+          });
       });
     }
   }
@@ -1781,7 +1900,8 @@ export function createModuleOperations(input: {
       ...(build === undefined ? {} : { build }),
       ...(sync === null ? {} : { sync }),
     };
-    if (status.kind === "not-managed")
+    if (status.kind === "not-managed") {
+      const lastStop = await readStopRecord(stopRecords, stopKey(target));
       return Object.freeze({
         ...base,
         outcome: pending ?? status.kind,
@@ -1789,7 +1909,9 @@ export function createModuleOperations(input: {
         healthy: false,
         service: null,
         runtime: null,
+        ...(lastStop === null ? {} : { lastStop }),
       });
+    }
     if (status.kind !== "status") return blocked(refusedAs, status.kind, where);
     const service =
       "service" in status && status.service
@@ -2165,6 +2287,52 @@ export function createModuleOperations(input: {
   //   and prepares when the check fails (decisions F25, F34).
   // - P9 `--source worktree:<name>` selects another checkout; until then every
   //   verb runs the module's own checkout.
+  // Stop one app; stopping one that does not run is `not-managed`.
+  async function stop(
+    name: string,
+    options: ModuleOptions = {},
+  ): Promise<ModuleAnswer | ModuleBlocked> {
+    const prepared = await prepare("stop", name, options);
+    if ("kind" in prepared) return prepared;
+    const { target, runner: kind, selection } = prepared;
+    return operate("stop", kind, target, async (lifecycle) => {
+      const before = await lifecycle.status(selection);
+      const stopped = await lifecycle.stop(selection);
+      if (stopped.kind !== "group-stopped" && stopped.kind !== "not-managed")
+        return blocked("stop", stopped.kind, {
+          organization: target.organization,
+          module: target.module,
+          app: target.app,
+        });
+      inUse.delete(useKey(target));
+      // Only a Stop that ended a run replaces the reason kept for it.
+      if (stopped.kind === "group-stopped" && before.kind === "status")
+        await recordStop(
+          target,
+          {
+            reason: "stop-requested",
+            by: owner,
+            at: new Date().toISOString(),
+          },
+          "service" in before && before.service ? before.service.unit : null,
+        );
+      return Object.freeze({
+        kind: "module" as const,
+        operation: "stop" as const,
+        organization: target.organization,
+        module: target.module,
+        app: target.app,
+        runner: kind,
+        survivesLaunchpadRestart: kind === "systemd-user",
+        outcome: stopped.kind,
+        state: "stopped" as const,
+        healthy: false,
+        service: null,
+        runtime: null,
+      });
+    });
+  }
+
   return Object.freeze({
     /** Start the module's app (its default, or `app`) unless it runs. */
     async start(
@@ -2572,37 +2740,118 @@ export function createModuleOperations(input: {
       return latest;
     },
     /** Stop the app; stopping one that does not run is `not-managed`. */
-    async stop(
-      name: string,
-      options: ModuleOptions = {},
-    ): Promise<ModuleAnswer | ModuleBlocked> {
-      const prepared = await prepare("stop", name, options);
-      if ("kind" in prepared) return prepared;
-      const { target, runner: kind, selection } = prepared;
-      return operate("stop", kind, target, async (lifecycle) => {
-        const stopped = await lifecycle.stop(selection);
-        if (stopped.kind !== "group-stopped" && stopped.kind !== "not-managed")
-          return blocked("stop", stopped.kind, {
-            organization: target.organization,
-            module: target.module,
-            app: target.app,
-          });
-        inUse.delete(useKey(target));
-        return Object.freeze({
-          kind: "module" as const,
-          operation: "stop" as const,
-          organization: target.organization,
-          module: target.module,
-          app: target.app,
-          runner: kind,
-          survivesLaunchpadRestart: kind === "systemd-user",
-          outcome: stopped.kind,
-          state: "stopped" as const,
-          healthy: false,
-          service: null,
-          runtime: null,
-        });
-      });
+    stop,
+    /** Before a module's copy leaves because access ended (decision F72):
+     * every app it declares stopped and its builds gone, which hold its
+     * content too. False, and the copy stays, whenever it is not certain that
+     * nothing of the module runs: it is not one module here, its declaration
+     * cannot be read (the catalog then lists no apps, which is not knowing
+     * none), an app could not be stopped, the service manager does not say
+     * what runs, or something runs that no module of the Organization
+     * declares, such as an app started before its declaration changed. */
+    /** The loopback address of a Module app's entrypoint, by the id the
+     * gateway ensures it by: where the Launchpad fetches a page it delivers
+     * in STAGING (src/launchpad/module-page.ts). From the catalog and the
+     * app's declaration only, never from a request; null for an unknown id
+     * or a declaration that cannot be read now. */
+    async entrypoint(
+      id: string,
+    ): Promise<Readonly<{ host: string; port: number }> | null> {
+      const target = await resolveId(id, Date.now() + ensureWaitMsDefault);
+      if ("kind" in target) return null;
+      const plan = await readModuleApplication(
+        target.moduleDirectory,
+        target.app,
+      ).catch(() => null);
+      if (plan?.kind !== "declared-runtime-plan") return null;
+      const listener = plan.listeners.find(
+        (candidate) => candidate.role === "entrypoint",
+      );
+      return listener === undefined
+        ? null
+        : Object.freeze({ host: listener.host, port: listener.port });
+    },
+    async retire(login: string, path: string): Promise<boolean> {
+      if (closing) return false;
+      let kind: RunnerKind;
+      let catalog: Catalog;
+      try {
+        // Only the service manager says what runs, whoever started it.
+        kind = await host.runnerKind();
+        if (kind !== "systemd-user") return false;
+        catalog = await readCatalog(folder, false);
+      } catch {
+        return false;
+      }
+      const organization = catalog.organizations.find(
+        (entry) => entry.forgeLogin?.toLowerCase() === login.toLowerCase(),
+      );
+      const module = organization?.modules.find((entry) => entry.path === path);
+      if (
+        organization === undefined ||
+        organization.organization === null ||
+        module === undefined
+      )
+        return false;
+      const slug = organization.organization;
+      const root = join(folder, "organizations", organization.directory);
+      const observed = await observeModuleDirectory(
+        join(root, path),
+        (declared) =>
+          declared.company === slug && declared.id === module.module,
+      ).catch(() => null);
+      if (observed?.kind !== "module-observed") return false;
+      const name = `${slug}/${module.module}`;
+      for (const app of observed.apps)
+        if (
+          app.kind === "runtime-declared" &&
+          (await stop(name, { app: app.package })).kind !== "module"
+        )
+          return false;
+      // What the service manager still runs must be another module's.
+      let others: ReadonlySet<string>;
+      let listed: Awaited<ReturnType<ApplicationRunner["list"]>>;
+      try {
+        const runner = host.createRunner(kind, root);
+        others = new Set(
+          organization.modules
+            .filter((entry) => entry.path !== path)
+            .flatMap((entry) =>
+              entry.apps.map((app) =>
+                runner.identify({
+                  company: slug,
+                  module: entry.module,
+                  package: app.package,
+                }),
+              ),
+            ),
+        );
+        listed = await runner.list();
+      } catch {
+        return false;
+      }
+      if (
+        listed.kind !== "listed" ||
+        listed.applications.some(
+          (application) =>
+            application.state === "running" && !others.has(application.id),
+        )
+      )
+        return false;
+      if (host.builds === undefined) return true;
+      try {
+        await rm(
+          moduleBuildDirectory(
+            host.builds.cacheRoot,
+            organization.organization,
+            module.module,
+          ),
+          { recursive: true, force: true },
+        );
+        return true;
+      } catch {
+        return false;
+      }
     },
     /** The owner's view: state, health, the service identity and the link. */
     async status(

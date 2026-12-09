@@ -8,6 +8,7 @@ import {
   organizationSettings,
   organizationSettingsIssueCodes,
   organizationSettingsKeys,
+  personalspaceSettings,
 } from "../src/organizations/organization-settings";
 import type { readOrganizationDocuments } from "../src/organizations/read-documents";
 import { resolveOrganizationRootDocuments } from "../src/organizations/root-resolution";
@@ -22,7 +23,9 @@ import {
   microsoft365,
   microsoft365Refusals,
   fixtureInventory as modules,
+  organizationTools,
   tenantId,
+  toolsRefusals,
   workspaceTabs,
   workspaceTabsRefusals,
 } from "./fixtures/organization-manifests";
@@ -38,6 +41,8 @@ const ungoverned: OrganizationSettingsEntry[] = [
   { key: "integrations.microsoft365.client_id", governed: false, value: null },
   { key: "integrations.microsoft365.apps", governed: false, value: null },
   { key: "integrations.microsoft365.callbacks", governed: false, value: null },
+  { key: "integrations.microsoft365.send_mail", governed: false, value: null },
+  { key: "tools", governed: false, value: null },
   { key: "workspace.tabs", governed: false, value: null },
 ];
 const issue = (
@@ -53,6 +58,8 @@ test("the settings vocabulary is the upstream one", () => {
     "integrations.microsoft365.client_id",
     "integrations.microsoft365.apps",
     "integrations.microsoft365.callbacks",
+    "integrations.microsoft365.send_mail",
+    "tools",
     "workspace.tabs",
   ]);
   expect(organizationSettingsIssueCodes).toEqual([
@@ -271,9 +278,33 @@ test("the Microsoft 365 company app is identifiers beside Composio, and never re
         governed: true,
         value: [callback],
       },
+      {
+        key: "integrations.microsoft365.send_mail",
+        governed: false,
+        value: null,
+      },
+      { key: "tools", governed: false, value: null },
       { key: "workspace.tabs", governed: false, value: null },
     ],
     issues: [],
+  });
+  // Sending turned on is one more governed leaf; a setting written before
+  // it existed stays valid.
+  const sending = {
+    integrations: { microsoft365: { ...microsoft365, send_mail: true } },
+  };
+  const verdict = organizationSettings(
+    parseCanonicalOrganization(manifest(sending)),
+  );
+  expect(verdict.status).toBe("valid");
+  expect(
+    verdict.effective?.find(
+      (entry) => entry.key === "integrations.microsoft365.send_mail",
+    ),
+  ).toEqual({
+    key: "integrations.microsoft365.send_mail",
+    governed: true,
+    value: true,
   });
   // No callback registered yet: every Environment signs in through its
   // Environment browser.
@@ -312,6 +343,56 @@ test("the Workspace tabs are one setting: ordered names, each module in one tab 
       organizationSettings(parseCanonicalOrganization(manifest(settings))),
       name,
     ).toEqual({ status: "invalid", values: null, effective: null, issues });
+});
+
+// Root decision 0261 (#751): a Personalspace arranges its Workspace by the
+// same setting in its own root's `lazurio.personalspace.json`, judged by the
+// same tree and tab rules, with the same issues at the same pointers.
+test("a Personalspace's tabs are the same setting: the same verdict at the same pointers", () => {
+  expect(
+    personalspaceSettings({ settings: { workspace: { tabs: workspaceTabs } } }),
+  ).toEqual({
+    status: "valid",
+    values: { workspace: { tabs: workspaceTabs } },
+    issues: [],
+  });
+  // An empty file, or empty settings, arranges nothing.
+  for (const file of [{}, { settings: {} }])
+    expect(personalspaceSettings(file)).toEqual({
+      status: "valid",
+      values: {},
+      issues: [],
+    });
+  for (const [name, settings, issues] of workspaceTabsRefusals)
+    expect(personalspaceSettings({ settings }), name).toEqual({
+      status: "invalid",
+      values: null,
+      issues,
+    });
+  // Nothing else of an Organization's settings exists for one person, and
+  // the file holds nothing beside them.
+  expect(
+    personalspaceSettings({
+      settings: {
+        workspace: { tabs: workspaceTabs },
+        tools: [{ tool: "pnpm", minimum: "9.0.0" }],
+      },
+      owner: "someone",
+    }),
+  ).toEqual({
+    status: "invalid",
+    values: null,
+    issues: [
+      issue("settings_field_unknown", "/owner"),
+      issue("settings_field_unknown", "/settings/tools"),
+    ],
+  });
+  for (const file of [null, [], "tabs"])
+    expect(personalspaceSettings(file)).toEqual({
+      status: "invalid",
+      values: null,
+      issues: [issue("settings_type_invalid", "")],
+    });
 });
 
 // "Žádosti o přístup" (root decision 0204, addendum of 2026-10-17 afternoon,
@@ -371,6 +452,12 @@ test("access requests are accepted and ignored: the other settings beside them s
         governed: true,
         value: [callback],
       },
+      {
+        key: "integrations.microsoft365.send_mail",
+        governed: false,
+        value: null,
+      },
+      { key: "tools", governed: false, value: null },
       { key: "workspace.tabs", governed: true, value: tabs },
     ],
     issues: [],
@@ -410,6 +497,28 @@ test("ChatGPT apps are one boolean leaf beside Composio, and absent is not gover
   }
   // `allowed` is required once the group is there, and only a boolean.
   for (const [name, settings, issues] of chatgptAppsRefusals)
+    expect(
+      organizationSettings(parseCanonicalOrganization(manifest(settings))),
+      name,
+    ).toEqual({ status: "invalid", values: null, effective: null, issues });
+});
+
+// Decision F73: an Organization declares the tools its work Environments
+// have, each a catalog tool with its minimum version; the recipe (official
+// installer, update, verification) stays the catalog's, never the
+// manifest's.
+test("the Organization's tools are one setting: catalog tools with a minimum, each once", () => {
+  const verdict = organizationSettings(
+    parseCanonicalOrganization(manifest({ tools: organizationTools })),
+  );
+  expect(verdict.status).toBe("valid");
+  expect(verdict.values).toEqual({ tools: organizationTools });
+  expect(verdict.effective?.at(-2)).toEqual({
+    key: "tools",
+    governed: true,
+    value: organizationTools,
+  });
+  for (const [name, settings, issues] of toolsRefusals)
     expect(
       organizationSettings(parseCanonicalOrganization(manifest(settings))),
       name,

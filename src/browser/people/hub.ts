@@ -1,6 +1,5 @@
-import { randomBytes } from "node:crypto";
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { downloadName } from "../../files/rules";
 import { type Hold, type Holds, noHolds } from "../contract/node";
 import type {
   AwakeReason,
@@ -11,14 +10,20 @@ import type {
 } from "../contract/platform";
 import {
   type BootTime,
+  blockedNavigationError,
   browserBounds,
   browserTimes,
   handOffAddress,
   navigableAddress,
+  ownBrowserAddress,
   stripAppOf,
 } from "../contract/pure";
 import type { CdpConnection, CdpEvent } from "./cdp";
 import type { CookieSweep } from "./cookies";
+import type { DownloadSeams } from "./downloads";
+import type { Upload } from "./files";
+import { FrameSessions, frameAutoAttach } from "./frame-sessions";
+import { type FoundPicker, Pickers, pickerKeyKinds } from "./pickers";
 import {
   type PressureReading,
   pressureOrder,
@@ -54,6 +59,15 @@ import {
   sleepTimes,
   unsavedInputScript,
 } from "./sleep";
+import {
+  answerChooser,
+  type Chooser,
+  deliverFiles,
+  newToken,
+  readChooserAsk,
+  sweepUploads,
+  ViewerTokens,
+} from "./uploads";
 
 /** The view service's hold on the Environment browser (decision F39): every
  * page target with one DevTools session each, the people who view which tab,
@@ -109,6 +123,14 @@ export type HubSeams = Readonly<{
    * `sweepCookies`), each time the hub reaches the browser: the view's
    * start, an upgrade, a restarted browser. */
   sweepCookies?: (cdp: CdpConnection) => Promise<CookieSweep>;
+  /** This Environment's id (C3), from the view's origin: which names under
+   * `lazurio.io` are its own when the hub tells a page that only the
+   * person's own browser opens (C20). Absent or null: none is. */
+  environment?: string | null;
+  /** Where the browser's downloads are kept (F39's addendum of 2026-12-01):
+   * the hub has Chrome save into its folder and offers each completed file
+   * to the tab's viewers. Absent: the hub leaves downloads as they are. */
+  downloads?: DownloadSeams;
   /** Where uploaded files wait until the page reads them. */
   uploadDirectory: string;
   /** The virtual screen; no window grows past it. */
@@ -122,6 +144,9 @@ export type HubSeams = Readonly<{
   releaseGraceMs?: number;
   holdsEveryMs?: number;
   reconnectMs?: number;
+  /** How often the hub looks again for a download that a reconnect left
+   * without events (F39's addendum of 2026-12-01). */
+  downloadSweepMs?: number;
   /** Overridable for tests and measurements: how many frames a viewer that
    * acknowledges may have unacknowledged (`frameWindow`), and how long a
    * viewer may hold Chrome without progress before it no longer holds the
@@ -276,6 +301,18 @@ type Tab = {
   askedAt: number;
   /** The main frame's coming navigation is the page's own doing. */
   selfNavigation: boolean;
+  /** The people's input to the page, in the order it came: the next waits
+   * until the one before has been sent to Chrome, never for its answer. */
+  input: Promise<void>;
+  /** A person's touch that began on a control with a pop-up (#970): shown
+   * as the view's picker if the touch ends as a tap. */
+  tap: Readonly<{
+    viewer: Viewer;
+    found: FoundPicker;
+    x: number;
+    y: number;
+    moved: boolean;
+  }> | null;
   /** The hub is looking whether the tab may sleep (decision F57). */
   checking: boolean;
   /** It is falling asleep: its page was asked to close. */
@@ -333,12 +370,6 @@ const selfNavigations: ReadonlySet<string> = new Set([
   "scriptInitiated",
   "reload",
 ]);
-
-type FileChooser = {
-  targetId: string;
-  backendNodeId: number;
-  multiple: boolean;
-};
 
 const viewWorld = "lazurio-view";
 // The page side of copy and cut (F39 point 6): the remote selection, read in
@@ -471,6 +502,10 @@ export function clampSize(size: ViewSize): ViewSize {
   };
 }
 
+/** How often the hub looks again for a download a reconnect left without
+ * events (F39's addendum of 2026-12-01). */
+const downloadSweepMs = 5_000;
+
 export class BrowserHub {
   private cdp: CdpConnection | null = null;
   /** The GitHub login of the browser's kept github.com sign-in at the last
@@ -480,7 +515,13 @@ export class BrowserHub {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly tabs = new Map<string, Tab>();
   private readonly bySession = new Map<string, string>();
-  private readonly fileChoosers = new Map<string, FileChooser>();
+  private readonly fileChoosers = new Map<string, Chooser>();
+  /** The chooser tokens whose upload is being answered right now. */
+  private readonly answering = new Set<string>();
+  /** The sessions of the tabs' frames of other sites (#973), and the tokens
+   * viewers drop and paste files with. */
+  private readonly frames = new FrameSessions();
+  private readonly uploadTokens = new ViewerTokens<Viewer>();
   /** Page targets discovery reported on the current connection. */
   private seen = new Set<string>();
   private discovered = false;
@@ -531,6 +572,21 @@ export class BrowserHub {
    * caller waits for the first one's tab. */
   private readonly opening = new Map<string, Promise<string | null>>();
   private stateRead = false;
+  /** F39's addendum of 2026-12-01: the folder this hub has Chrome save
+   * downloads into (null before it is set, or where there is none), and the
+   * downloads under way by their GUID: the tab that began each (null when
+   * only the browser named it) and the name its page suggested. */
+  private incoming: string | null = null;
+  private readonly downloads = new Map<
+    string,
+    Readonly<{ tab: string | null; name: string; connection: number }>
+  >();
+  /** Counts the hub's connections to the browser: Chrome tells a download's
+   * events only to the connection that saw it begin. */
+  private connection = 0;
+  private sweepTimer: ReturnType<typeof setTimeout> | null = null;
+  private sweeping = false;
+  private sweepAgain = false;
   /** The last address of every tab by its id, least recently seen first
    * (F57's addendum of 2026-11-03), and its writing. */
   private readonly remembered = new Map<string, RememberedTab>();
@@ -553,6 +609,7 @@ export class BrowserHub {
   private readonly releaseGraceMs: number;
   private readonly holdsEveryMs: number;
   private readonly reconnectMs: number;
+  private readonly downloadSweepMs: number;
   private readonly frameWindow: number;
   private readonly stallMs: number;
   private readonly idleSleepMs: number;
@@ -563,14 +620,26 @@ export class BrowserHub {
   private readonly pressureEveryMs: number;
   private readonly pressureCoolDownMs: number;
   private readonly pressureQuietMs: number;
+  /** The view's own pickers for the pop-ups no screencast shows (#970). */
+  private readonly pickers: Pickers;
 
   constructor(private readonly seams: HubSeams) {
+    this.pickers = new Pickers({
+      send: () => {
+        const cdp = this.cdp;
+        return cdp === null
+          ? null
+          : (method, params, session) => cdp.send(method, params, session);
+      },
+      log: (line) => seams.log(line),
+    });
     this.graceMs = seams.graceMs ?? browserTimes.viewerGraceMs;
     this.unviewedGraceMs =
       seams.unviewedGraceMs ?? browserTimes.unviewedGraceMs;
     this.releaseGraceMs = seams.releaseGraceMs ?? browserTimes.releaseGraceMs;
     this.holdsEveryMs = seams.holdsEveryMs ?? browserTimes.holdsEveryMs;
     this.reconnectMs = seams.reconnectMs ?? browserTimes.reconnectMs;
+    this.downloadSweepMs = seams.downloadSweepMs ?? downloadSweepMs;
     this.frameWindow = seams.frameWindow ?? frameWindow;
     this.stallMs = seams.stallMs ?? stallMs;
     this.idleSleepMs = seams.idleSleepMs ?? sleepTimes.idleMs;
@@ -629,6 +698,8 @@ export class BrowserHub {
 
   stop(): void {
     this.stopped = true;
+    if (this.sweepTimer !== null) clearTimeout(this.sweepTimer);
+    this.sweepTimer = null;
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     if (this.holdsTimer !== null) clearInterval(this.holdsTimer);
     if (this.pressureTimer !== null) clearInterval(this.pressureTimer);
@@ -1106,6 +1177,10 @@ export class BrowserHub {
     const sleeper = this.sleeping.get(id) ?? this.reopenable(id);
     if (sleeper !== undefined && sleeper.falling === null) {
       this.waitFor(sleeper, viewer);
+      viewer.send({
+        t: "upload-token",
+        token: this.uploadTokens.issue(viewer),
+      });
       const { record } = sleeper;
       viewer.send({
         t: "info",
@@ -1127,6 +1202,7 @@ export class BrowserHub {
     tab.usedAt = Date.now();
     if (this.shown(viewer)) tab.viewedAt = tab.usedAt;
     this.review(tab);
+    viewer.send({ t: "upload-token", token: this.uploadTokens.issue(viewer) });
     viewer.send({
       t: "browser",
       state:
@@ -1145,6 +1221,7 @@ export class BrowserHub {
   }
 
   detach(id: string, viewer: Viewer): void {
+    this.uploadTokens.forget(viewer);
     const waiting = this.waiting.get(viewer);
     if (waiting !== undefined) {
       this.waiting.delete(viewer);
@@ -1158,6 +1235,8 @@ export class BrowserHub {
     if (this.shown(viewer)) tab.viewedAt = Date.now();
     tab.viewers.delete(viewer);
     tab.flows.delete(viewer);
+    this.pickers.forgetViewer(viewer);
+    if (tab.tap?.viewer === viewer) tab.tap = null;
     if (tab.lastActor === viewer) tab.lastActor = null;
     tab.usedAt = Date.now();
     if (tab.viewers.size > 0) {
@@ -1254,67 +1333,13 @@ export class BrowserHub {
         return null;
       });
     switch (message.t) {
-      case "mouse": {
-        this.acted(tab, viewer);
-        if (message.type === "mouseReleased") this.selectionSoon(tab);
-        await call("Input.dispatchMouseEvent", {
-          type: message.type,
-          x: message.x,
-          y: message.y,
-          button: message.button,
-          buttons: message.buttons,
-          clickCount: message.clickCount,
-          modifiers: message.modifiers,
-          ...(message.type === "mouseWheel"
-            ? { deltaX: message.deltaX ?? 0, deltaY: message.deltaY ?? 0 }
-            : {}),
-        });
-        return;
-      }
-      case "key": {
-        this.acted(tab, viewer);
-        if (
-          message.type === "keyUp" ||
-          message.key === "Control" ||
-          message.key === "Meta"
-        )
-          this.selectionSoon(tab);
-        const typing = message.type === "keyDown" && message.text !== undefined;
-        await call("Input.dispatchKeyEvent", {
-          type: typing
-            ? "keyDown"
-            : message.type === "keyDown"
-              ? "rawKeyDown"
-              : "keyUp",
-          key: message.key,
-          code: message.code,
-          windowsVirtualKeyCode: message.keyCode,
-          nativeVirtualKeyCode: message.keyCode,
-          modifiers: message.modifiers,
-          location: message.location,
-          autoRepeat: message.repeat,
-          isKeypad: message.location === 3,
-          ...(typing
-            ? { text: message.text, unmodifiedText: message.text }
-            : {}),
-        });
-        return;
-      }
+      case "mouse":
+      case "key":
       case "text":
-        this.acted(tab, viewer);
-        await call("Input.insertText", { text: message.text });
-        return;
       case "touch":
-        this.acted(tab, viewer);
-        await call("Input.dispatchTouchEvent", {
-          type: message.type,
-          touchPoints: message.points.map((point) => ({
-            x: point.x,
-            y: point.y,
-            id: point.id,
-          })),
-          modifiers: message.modifiers,
-        });
+      case "pick":
+      case "pick-cancel":
+        await this.input(tab, viewer, message, call);
         return;
       case "nav": {
         if (message.action === "reload") await call("Page.reload");
@@ -1356,54 +1381,326 @@ export class BrowserHub {
     }
   }
 
-  /** Puts uploaded files on the input that asked for them. False when the
-   * token is unknown or the browser refused. */
-  async upload(
-    id: string,
-    token: string,
-    files: readonly File[],
-  ): Promise<boolean> {
-    const chooser = this.fileChoosers.get(token);
+  /** A person's input to the page, in order (`Tab.input`). A press, a tap
+   * or a key that would open a pop-up Chrome draws outside the page shows
+   * the view's own picker instead (#970); the input itself still reaches
+   * the page. Only this input is looked at: an agent's never comes here. */
+  private async input(
+    tab: Tab,
+    viewer: Viewer,
+    message: Extract<
+      ClientMessage,
+      { t: "mouse" | "key" | "text" | "touch" | "pick" | "pick-cancel" }
+    >,
+    call: (
+      method: string,
+      params?: Record<string, unknown>,
+    ) => Promise<Record<string, unknown> | null>,
+  ): Promise<void> {
+    const before = tab.input;
+    let sent!: () => void;
+    tab.input = new Promise((resolve) => {
+      sent = resolve;
+    });
+    await before;
+    let dispatched: Promise<unknown> = Promise.resolve();
+    let after: (() => void) | null = null;
+    try {
+      switch (message.t) {
+        case "mouse": {
+          this.acted(tab, viewer);
+          if (message.type === "mouseReleased") this.selectionSoon(tab);
+          if (message.type === "mousePressed" && message.button === "left") {
+            const found = await this.pickers
+              .atPoint(tab, message.x, message.y, false)
+              .catch(() => null);
+            if (found !== null) this.showPicker(tab, viewer, found);
+          }
+          if (message.type === "mouseReleased")
+            after = () => this.pickers.disarm(tab);
+          dispatched = call("Input.dispatchMouseEvent", {
+            type: message.type,
+            x: message.x,
+            y: message.y,
+            button: message.button,
+            buttons: message.buttons,
+            clickCount: message.clickCount,
+            modifiers: message.modifiers,
+            ...(message.type === "mouseWheel"
+              ? { deltaX: message.deltaX ?? 0, deltaY: message.deltaY ?? 0 }
+              : {}),
+          });
+          break;
+        }
+        case "key": {
+          this.acted(tab, viewer);
+          if (
+            message.type === "keyUp" ||
+            message.key === "Control" ||
+            message.key === "Meta"
+          )
+            this.selectionSoon(tab);
+          if (message.type === "keyDown") {
+            const kinds = pickerKeyKinds(message.key, message.modifiers);
+            if (kinds.length > 0) {
+              const found = await this.pickers
+                .focused(tab, message.key, kinds)
+                .catch(() => null);
+              if (found !== null) {
+                this.showPicker(tab, viewer, found);
+                after = () => this.pickers.disarm(tab);
+              }
+            }
+          }
+          const typing =
+            message.type === "keyDown" && message.text !== undefined;
+          dispatched = call("Input.dispatchKeyEvent", {
+            type: typing
+              ? "keyDown"
+              : message.type === "keyDown"
+                ? "rawKeyDown"
+                : "keyUp",
+            key: message.key,
+            code: message.code,
+            windowsVirtualKeyCode: message.keyCode,
+            nativeVirtualKeyCode: message.keyCode,
+            modifiers: message.modifiers,
+            location: message.location,
+            autoRepeat: message.repeat,
+            isKeypad: message.location === 3,
+            ...(typing
+              ? { text: message.text, unmodifiedText: message.text }
+              : {}),
+          });
+          break;
+        }
+        case "text":
+          this.acted(tab, viewer);
+          dispatched = call("Input.insertText", { text: message.text });
+          break;
+        case "touch": {
+          this.acted(tab, viewer);
+          await this.touched(tab, viewer, message);
+          dispatched = call("Input.dispatchTouchEvent", {
+            type: message.type,
+            touchPoints: message.points.map((point) => ({
+              x: point.x,
+              y: point.y,
+              id: point.id,
+            })),
+            modifiers: message.modifiers,
+          });
+          if (message.type === "touchEnd" || message.type === "touchCancel")
+            after = this.tapEnded(tab, message.type === "touchEnd");
+          break;
+        }
+        case "pick":
+          this.acted(tab, viewer);
+          await this.pickers.pick(tab.targetId, viewer, message);
+          break;
+        case "pick-cancel":
+          await this.pickers.cancel(tab.targetId, viewer, message.token);
+          break;
+      }
+    } finally {
+      sent();
+    }
+    await dispatched;
+    after?.();
+  }
+
+  /** A touch on a control with a pop-up: guarded at its start, shown if it
+   * ends as a tap (a touch that moves is a scroll, as in the view). */
+  private async touched(
+    tab: Tab,
+    viewer: Viewer,
+    message: Extract<ClientMessage, { t: "touch" }>,
+  ): Promise<void> {
+    const [point] = message.points;
+    if (message.type === "touchStart") {
+      tab.tap = null;
+      if (message.points.length !== 1 || point === undefined) {
+        this.pickers.disarm(tab);
+        return;
+      }
+      const found = await this.pickers
+        .atPoint(tab, point.x, point.y, true)
+        .catch(() => null);
+      if (found !== null)
+        tab.tap = { viewer, found, x: point.x, y: point.y, moved: false };
+      return;
+    }
+    if (message.type !== "touchMove" || tab.tap === null) return;
+    const moved =
+      message.points.length !== 1 ||
+      point === undefined ||
+      Math.hypot(point.x - tab.tap.x, point.y - tab.tap.y) > 10;
+    if (moved) tab.tap = { ...tab.tap, moved: true };
+  }
+
+  /** The end of a touch: a tap shows its picker; anything else lets its
+   * guard go once the page had its chance to see the tap's mouse events. */
+  private tapEnded(tab: Tab, ended: boolean): () => void {
+    const tap = tab.tap;
+    tab.tap = null;
+    if (tap !== null && ended && !tap.moved && tab.viewers.has(tap.viewer)) {
+      this.showPicker(tab, tap.viewer, tap.found);
+      return () => undefined;
+    }
+    return () => this.pickers.disarm(tab);
+  }
+
+  private showPicker(tab: Tab, viewer: Viewer, found: FoundPicker): void {
+    viewer.send(this.pickers.show(tab.targetId, viewer, found));
+  }
+
+  /** The tab's document changed or it ended: its open pickers close. */
+  private closePickers(tab: Tab, ended: boolean): void {
+    tab.tap = null;
+    for (const { viewer, token } of this.pickers.closeTab(tab.targetId, ended))
+      if (tab.viewers.has(viewer as Viewer))
+        (viewer as Viewer).send({ t: "picker-closed", token });
+  }
+
+  /** Gives the page the files a person uploaded (#973): to the input whose
+   * chooser the token names, or, with a viewer's token, as that viewer's
+   * drop or paste. False when the token is unknown, the upload does not fit
+   * or the browser refused. A chooser's token is good once. */
+  async upload(id: string, token: string, upload: Upload): Promise<boolean> {
     const tab = this.resolve(id);
     const cdp = this.cdp;
-    if (
-      chooser === undefined ||
-      tab === undefined ||
-      chooser.targetId !== tab.targetId ||
-      tab === undefined ||
-      tab.sessionId === null ||
-      cdp === null ||
-      files.length === 0 ||
-      (!chooser.multiple && files.length > 1)
-    )
+    if (tab === undefined || cdp === null || tab.sessionId === null)
       return false;
-    this.fileChoosers.delete(token);
-    await this.sweepUploads();
-    const directory = join(this.seams.uploadDirectory, token);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const paths: string[] = [];
-    for (const [index, file] of files.entries()) {
-      const name = basename(file.name).replace(/[^\w.@+-]/g, "_") || "file";
-      const folder = join(directory, String(index));
-      await mkdir(folder, { mode: 0o700 });
-      const path = join(folder, name.slice(0, 200));
-      await writeFile(path, new Uint8Array(await file.arrayBuffer()), {
-        mode: 0o600,
+    const send = (
+      method: string,
+      params?: Readonly<Record<string, unknown>>,
+      sessionId?: string,
+    ) => cdp.send(method, params, sessionId);
+    const root = this.seams.uploadDirectory;
+    const log = (line: string) => this.seams.log(line);
+    const chooser = this.fileChoosers.get(token);
+    if (chooser !== undefined) {
+      // Its session is the page's, or its frame's while that frame lives.
+      if (
+        upload.delivery.kind !== "chooser" ||
+        chooser.targetId !== tab.targetId ||
+        (chooser.session !== tab.sessionId &&
+          this.frames.get(chooser.session)?.tab !== tab.targetId)
+      )
+        return false;
+      // One answer at a time; the token stays until the files are on the
+      // input, so a person whose upload failed can choose again and retry.
+      if (this.answering.has(token)) return false;
+      this.answering.add(token);
+      try {
+        await sweepUploads(root);
+        const done = await answerChooser(send, chooser, upload, root, log);
+        if (done && this.fileChoosers.get(token) === chooser) {
+          this.fileChoosers.delete(token);
+          this.broadcast(tab, { t: "files-closed", token });
+        }
+        return done;
+      } finally {
+        this.answering.delete(token);
+      }
+    }
+    const viewer = this.uploadTokens.viewer(token);
+    if (viewer === undefined || !tab.viewers.has(viewer)) return false;
+    this.acted(tab, viewer);
+    await sweepUploads(root);
+    return deliverFiles(
+      send,
+      {
+        session: tab.sessionId,
+        mainFrameId: tab.mainFrameId,
+        frameSession: (frameId) =>
+          this.frames.ofFrame(tab.targetId, frameId)?.session,
+      },
+      upload,
+      root,
+      log,
+    );
+  }
+
+  /** A page or one of its frames asked for files (F39 point 7). Nobody
+   * views it: dropped, never Chrome's own window. No input (#973): nothing
+   * can take files, Chrome tells the page the choice was cancelled, and the
+   * viewers are told why. Else the input's ask is read on the session the
+   * chooser came on, which also answers it. */
+  private chooserOpened(
+    tab: Tab,
+    session: string,
+    p: Readonly<Record<string, unknown>>,
+  ): void {
+    if (tab.viewers.size === 0) {
+      this.seams.log(`file chooser on ${tab.targetId} with no viewer`);
+      return;
+    }
+    const backendNodeId = p.backendNodeId;
+    if (typeof backendNodeId !== "number") {
+      this.seams.log(`file chooser without an input on ${tab.targetId}`);
+      this.broadcast(tab, { t: "files-refused", reason: "no-input" });
+      return;
+    }
+    const cdp = this.cdp;
+    if (cdp === null) return;
+    void readChooserAsk(
+      (method, params, sessionId) => cdp.send(method, params, sessionId),
+      session,
+      backendNodeId,
+      p.mode,
+    ).then((ask) => {
+      if (this.tabs.get(tab.targetId) !== tab) return;
+      const token = newToken();
+      this.fileChoosers.set(token, {
+        targetId: tab.targetId,
+        session,
+        backendNodeId,
+        ask,
       });
-      paths.push(path);
+      this.broadcast(tab, {
+        t: "files",
+        multiple: ask.multiple,
+        token,
+        ...(ask.accept === null ? {} : { accept: ask.accept }),
+        ...(ask.directory ? { directory: true } : {}),
+      });
+    });
+  }
+
+  /** A frame of another site attached under a page's session or a frame's
+   * (#973): its file choosers are the view's too, and so are its frames'. */
+  private frameAttached(
+    parent: string,
+    p: Readonly<Record<string, unknown>>,
+  ): void {
+    const cdp = this.cdp;
+    const info = p.targetInfo as { type?: unknown; targetId?: unknown };
+    const session = p.sessionId;
+    if (cdp === null || typeof session !== "string" || info?.type !== "iframe")
+      return;
+    const tab = this.frames.get(parent)?.tab ?? this.bySession.get(parent);
+    if (tab === undefined || typeof info.targetId !== "string") {
+      void cdp
+        .send("Target.detachFromTarget", { sessionId: session })
+        .catch(() => undefined);
+      return;
     }
-    try {
-      await cdp.send(
-        "DOM.setFileInputFiles",
-        { files: paths, backendNodeId: chooser.backendNodeId },
-        tab.sessionId,
-      );
-    } catch (error) {
-      this.seams.log(`setFileInputFiles failed: ${String(error)}`);
-      return false;
-    }
-    this.broadcast(tab, { t: "files-closed", token });
-    return true;
+    this.frames.add(tab, parent, session, info.targetId);
+    void (async () => {
+      try {
+        await cdp.send("Page.enable", {}, session);
+        await cdp.send(
+          "Page.setInterceptFileChooserDialog",
+          { enabled: true },
+          session,
+        );
+        await cdp.send("Target.setAutoAttach", frameAutoAttach, session);
+      } catch (error) {
+        if (this.frames.get(session) !== undefined)
+          this.seams.log(`frame ${info.targetId} incomplete: ${String(error)}`);
+      }
+    })();
   }
 
   // ---- The connection ------------------------------------------------------
@@ -1423,6 +1720,7 @@ export class BrowserHub {
       return;
     }
     this.cdp = cdp;
+    this.connection += 1;
     cdp.onEvent((event) => this.event(event));
     cdp.onClose(() => {
       if (this.cdp !== cdp) return;
@@ -1445,6 +1743,8 @@ export class BrowserHub {
       return;
     }
     this.seams.log("browser connected");
+    await this.saveDownloads(cdp);
+    if (this.cdp !== cdp) return;
     if (this.seams.sweepCookies !== undefined) {
       try {
         const swept = await this.seams.sweepCookies(cdp);
@@ -1523,6 +1823,9 @@ export class BrowserHub {
   private lost(): void {
     this.seams.log("browser connection lost");
     this.bySession.clear();
+    this.frames.clear();
+    for (const tab of this.tabs.values()) this.closePickers(tab, true);
+    this.pickers.reset();
     for (const tab of this.tabs.values()) {
       // A page asked to close meanwhile: the reconnect tells whether it
       // fell asleep (decision F57); the request's answer cannot wait.
@@ -1566,7 +1869,29 @@ export class BrowserHub {
       case "Target.targetDestroyed":
         this.gone(String(p.targetId));
         return;
+      case "Browser.downloadWillBegin":
+        if (event.sessionId === undefined)
+          this.downloadBegan(String(p.guid), null, p.suggestedFilename);
+        return;
+      case "Browser.downloadProgress":
+        if (
+          event.sessionId === undefined &&
+          (p.state === "completed" || p.state === "canceled")
+        )
+          void this.downloadEnded(
+            String(p.guid),
+            p.state,
+            typeof p.filePath === "string" ? p.filePath : null,
+          );
+        return;
+      case "Target.attachedToTarget":
+        // Only the frames this hub's sessions auto-attach (#973); a session
+        // of the browser's own (`Target.attachToTarget`) names none.
+        if (event.sessionId !== undefined)
+          this.frameAttached(event.sessionId, p);
+        return;
       case "Target.detachedFromTarget": {
+        this.frames.remove(String(p.sessionId));
         const targetId = this.bySession.get(String(p.sessionId));
         this.bySession.delete(String(p.sessionId));
         const tab =
@@ -1575,11 +1900,20 @@ export class BrowserHub {
           tab.sessionId = null;
           tab.screencast = null;
           this.forgetAcks(tab);
+          this.frames.removeTab(tab.targetId);
         }
         return;
       }
     }
     if (event.sessionId === undefined) return;
+    const frame = this.frames.get(event.sessionId);
+    if (frame !== undefined) {
+      // A frame's session says only its file choosers (frame-sessions.ts).
+      const owner = this.tabs.get(frame.tab);
+      if (owner !== undefined && event.method === "Page.fileChooserOpened")
+        this.chooserOpened(owner, event.sessionId, p);
+      return;
+    }
     const targetId = this.bySession.get(event.sessionId);
     const tab = targetId === undefined ? undefined : this.tabs.get(targetId);
     if (tab === undefined) return;
@@ -1655,6 +1989,8 @@ export class BrowserHub {
         unsavedAt: null,
         askedAt: 0,
         selfNavigation: false,
+        input: Promise.resolve(),
+        tap: null,
         checking: false,
         fall: null,
       };
@@ -1745,6 +2081,8 @@ export class BrowserHub {
       // left to Chrome's own windows (F39 point 7).
       await call("Page.enable");
       await call("Page.setInterceptFileChooserDialog", { enabled: true });
+      // Its frames of other sites are targets of their own (#973).
+      await call("Target.setAutoAttach", frameAutoAttach);
       const tree = await call("Page.getFrameTree");
       const frame = (tree.frameTree as { frame?: { id?: unknown } })?.frame;
       tab.mainFrameId = typeof frame?.id === "string" ? frame.id : null;
@@ -2145,6 +2483,7 @@ export class BrowserHub {
               id?: string;
               parentId?: string;
               loaderId?: string;
+              url?: string;
               unreachableUrl?: string;
             }
           | undefined;
@@ -2157,14 +2496,39 @@ export class BrowserHub {
           typeof frame?.loaderId === "string" &&
           frame.unreachableUrl !== undefined
         ) {
-          const url = handOffAddress(
-            tab.failed.get(frame.loaderId),
-            frame.unreachableUrl,
-          );
+          const failed = tab.failed.get(frame.loaderId);
+          // C18 hands off no address with credentials; a blocked page of
+          // C20 is still offered, without them (F39's addendum of
+          // 2026-11-25).
+          const url =
+            handOffAddress(failed, frame.unreachableUrl) ??
+            (failed === blockedNavigationError
+              ? ownBrowserAddress(
+                  frame.unreachableUrl,
+                  this.seams.environment ?? null,
+                )
+              : null);
           if (url !== null) this.broadcast(tab, { t: "hand-off", url });
+        } else if (typeof frame?.url === "string") {
+          // A page that only the person's own browser opens (C20), which the
+          // browser reached all the same: the gateway's local entry answers
+          // it with its page "Otevřete to ve svém prohlížeči", and without
+          // the policy the sign-in or the Dashboard loads itself (F39's
+          // addendum of 2026-11-25, Machines#1589). The view offers it in
+          // the person's own browser as C18 does, without the credentials,
+          // and the tab goes back to where it was.
+          const own = ownBrowserAddress(
+            frame.url,
+            this.seams.environment ?? null,
+          );
+          if (own !== null) {
+            this.broadcast(tab, { t: "hand-off", url: own });
+            void this.leaveOwnBrowserPage(tab);
+          }
         }
         tab.world = null;
         tab.document += 1;
+        this.closePickers(tab, false);
         // A navigation is use (decision F57), unless the page made it itself
         // (a refresh by its meta tag or header, or its script), and the new
         // document's input counts from now.
@@ -2237,26 +2601,200 @@ export class BrowserHub {
         tab.dialog = null;
         this.broadcast(tab, { t: "dialog-closed" });
         return;
-      case "Page.fileChooserOpened": {
-        if (tab.viewers.size === 0) {
-          // Nobody to pick a file: dropped, never Chrome's own window.
-          this.seams.log(`file chooser on ${tab.targetId} with no viewer`);
-          return;
-        }
-        const token = randomBytes(12).toString("hex");
-        this.fileChoosers.set(token, {
-          targetId: tab.targetId,
-          backendNodeId: Number(p.backendNodeId),
-          multiple: p.mode === "selectMultiple",
-        });
-        this.broadcast(tab, {
-          t: "files",
-          multiple: p.mode === "selectMultiple",
-          token,
-        });
+      case "Page.fileChooserOpened":
+        if (event.sessionId !== undefined)
+          this.chooserOpened(tab, event.sessionId, p);
         return;
-      }
+      case "Page.downloadWillBegin":
+        this.downloadBegan(String(p.guid), tab.targetId, p.suggestedFilename);
+        return;
     }
+  }
+
+  // ---- Downloads (F39's addendum of 2026-12-01) ---------------------------
+
+  /** Has Chrome save every download into the hub's folder under its GUID,
+   * and tell this connection when one begins and ends, with the file's path.
+   * At each connection, and again after a download that landed elsewhere:
+   * another client's folder lasts only while that client is connected, and
+   * Chrome then falls back to its own `~/Downloads`. */
+  private async saveDownloads(cdp: CdpConnection): Promise<void> {
+    const seams = this.seams.downloads;
+    if (seams === undefined) return;
+    try {
+      const incoming = await seams.incoming();
+      if (incoming === null || this.cdp !== cdp) return;
+      await cdp.send("Browser.setDownloadBehavior", {
+        behavior: "allowAndName",
+        downloadPath: incoming,
+        eventsEnabled: true,
+      });
+      this.incoming = incoming;
+    } catch (error) {
+      this.seams.log(`downloads left to the browser: ${String(error)}`);
+      return;
+    }
+    await this.sweepDownloads();
+  }
+
+  /** The downloads whose events this connection never gets (Pablo's review
+   * of #1367): Chrome tells a download's end only to the client connected
+   * when it ends, and a new connection hears nothing of one that began
+   * before it. So at each connection the hub looks into its folder. A file
+   * named by a GUID alone completed: it is kept under the name the hub
+   * knew (`download` when the view itself restarted meanwhile) and offered
+   * to nobody, since who viewed its tab when it ended is not known. One
+   * still written that began before this connection is looked for again
+   * until it ends. A download from before that is neither there nor written
+   * any more was cancelled, and the hub forgets it. One that began on this
+   * connection is left to its events. */
+  private async sweepDownloads(): Promise<void> {
+    const seams = this.seams.downloads;
+    const incoming = this.incoming;
+    if (seams === undefined || incoming === null) return;
+    // A connection that comes while a sweep runs gets a sweep of its own
+    // after it: the running one read the folder before (Pablo's review of
+    // #1367).
+    if (this.sweeping) {
+      this.sweepAgain = true;
+      return;
+    }
+    this.sweeping = true;
+    try {
+      do {
+        this.sweepAgain = false;
+        await this.sweepOnce(seams, incoming);
+      } while (this.sweepAgain && !this.stopped);
+    } catch (error) {
+      this.seams.log(
+        `the downloads folder could not be read: ${String(error)}`,
+      );
+    } finally {
+      this.sweeping = false;
+    }
+  }
+
+  /** One look into the hub's folder, judged by the connection it began on:
+   * a download that began on an earlier one gets no events any more. */
+  private async sweepOnce(
+    seams: DownloadSeams,
+    incoming: string,
+  ): Promise<void> {
+    const connection = this.connection;
+    const found = await seams.sweep(incoming);
+    const fromBefore = (guid: string) =>
+      (this.downloads.get(guid)?.connection ?? 0) < connection;
+    for (const guid of found.completed) {
+      if (!fromBefore(guid)) continue;
+      const begun = this.downloads.get(guid);
+      this.downloads.delete(guid);
+      const kept = await seams
+        .keep(join(incoming, guid), begun?.name || "download", true)
+        .catch((error) => {
+          this.seams.log(`a download could not be kept: ${String(error)}`);
+          return null;
+        });
+      if (kept !== null)
+        this.seams.log(
+          "kept a download that ended while the hub was not connected; nobody is offered it",
+        );
+    }
+    // From before and neither written nor completed in the folder: it was
+    // cancelled, or it went into another client's folder, whose path only
+    // its lost end would have named.
+    const running = new Set(found.running);
+    const completed = new Set(found.completed);
+    for (const [guid, begun] of [...this.downloads])
+      if (
+        begun.connection < connection &&
+        !running.has(guid) &&
+        !completed.has(guid)
+      )
+        this.downloads.delete(guid);
+    if (
+      found.running.some(fromBefore) &&
+      this.sweepTimer === null &&
+      !this.stopped
+    )
+      this.sweepTimer = setTimeout(() => {
+        this.sweepTimer = null;
+        void this.sweepDownloads();
+      }, this.downloadSweepMs);
+  }
+
+  /** A download began: Chrome names it on the tab's session (the tab) and
+   * on the browser's (only the frame); both suggest its name. No bound drops
+   * one before its end (Pablo's review of #1367): its event ends it, or the
+   * sweep after a reconnect does, or a restart of the browser, which ends
+   * them all. */
+  private downloadBegan(guid: string, tab: string | null, name: unknown): void {
+    const known = this.downloads.get(guid);
+    this.downloads.set(guid, {
+      tab: tab ?? known?.tab ?? null,
+      name: typeof name === "string" ? name : (known?.name ?? ""),
+      connection: known?.connection ?? this.connection,
+    });
+  }
+
+  /** A download ended. A completed file is kept in the Documents folder,
+   * whoever began it and whether anyone views its tab; the tab's viewers at
+   * this moment are offered it, or told that it did not download. */
+  private async downloadEnded(
+    guid: string,
+    state: "completed" | "canceled",
+    filePath: string | null,
+  ): Promise<void> {
+    const begun = this.downloads.get(guid);
+    this.downloads.delete(guid);
+    // Those who view the tab when the download ends, and no one who comes
+    // later (Pablo's review of #1367): keeping a large file takes time.
+    const tab = begun?.tab == null ? undefined : this.tabs.get(begun.tab);
+    const audience = new Set(tab?.viewers ?? []);
+    const seams = this.seams.downloads;
+    const incoming = this.incoming;
+    if (state === "canceled") {
+      if (begun !== undefined)
+        for (const viewer of audience)
+          viewer.send({
+            t: "download-failed",
+            name: downloadName(begun.name, process.platform),
+          });
+      return;
+    }
+    if (seams === undefined || incoming === null) return;
+    // Chrome 156 names the file; with `allowAndName` into this hub's folder
+    // it lies there under its GUID.
+    const file = filePath ?? join(incoming, guid);
+    const own = dirname(file) === incoming;
+    let kept: Awaited<ReturnType<DownloadSeams["keep"]>> = null;
+    try {
+      kept = await seams.keep(
+        file,
+        begun?.name || (own ? "download" : basename(file)),
+        own,
+      );
+    } catch (error) {
+      this.seams.log(`a download could not be kept: ${String(error)}`);
+    }
+    if (!own) {
+      this.seams.log(
+        "a download landed outside the hub's folder (another client set one, or Chrome's own default): kept, and the browser saves into the hub's folder again",
+      );
+      const cdp = this.cdp;
+      if (cdp !== null) await this.saveDownloads(cdp);
+    }
+    // Gone meanwhile (the client that chose its place moved it), or kept
+    // where the Environment has no Files page: nothing to offer.
+    if (kept === null || kept.url === null || tab === undefined) return;
+    // Of the audience, those who still view the tab.
+    for (const viewer of audience)
+      if (tab.viewers.has(viewer))
+        viewer.send({
+          t: "downloaded",
+          name: kept.name,
+          size: kept.size,
+          url: kept.url,
+        });
   }
 
   // ---- Window size ---------------------------------------------------------
@@ -3285,10 +3823,12 @@ export class BrowserHub {
       this.browserId !== null &&
       browser !== this.browserId
     ) {
-      // The browser restarted: no tab of it comes back, asleep or awake.
+      // The browser restarted: no tab of it comes back, asleep or awake, and
+      // no download of it ends (F39's addendum of 2026-12-01).
       for (const sleeper of [...this.sleeping.values()])
         this.endSleeper(sleeper);
       this.aliases.clear();
+      this.downloads.clear();
     }
     if (browser !== null) this.browserId = browser;
     this.persist();
@@ -3434,8 +3974,10 @@ export class BrowserHub {
     if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
     this.publishTabs();
     if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
+    this.frames.removeTab(targetId);
     for (const [token, chooser] of this.fileChoosers)
       if (chooser.targetId === targetId) this.fileChoosers.delete(token);
+    this.closePickers(tab, true);
     if (fellAsleep && sleeper !== undefined) {
       const fall = tab.fall;
       tab.fall = null;
@@ -3478,6 +4020,66 @@ export class BrowserHub {
     tab.metaTimer = null;
   }
 
+  /** Takes a tab off a page that only the person's own browser opens (C20):
+   * back to the latest entry of its history before it that is no such page,
+   * or to `about:blank` where there is none. Only while the tab is still on
+   * such a page: a person or an agent that went on meanwhile keeps their
+   * page. Chrome answers "Not attached to an active page" while a navigation
+   * to another site swaps the page's process at its commit (measured with
+   * Chrome for Testing 156), so a call that fails is asked again a little
+   * later, a few times at most. */
+  private async leaveOwnBrowserPage(tab: Tab): Promise<void> {
+    const environment = this.seams.environment ?? null;
+    const attempts = 8;
+    for (let attempt = 1; ; attempt += 1) {
+      const cdp = this.cdp;
+      const session = tab.sessionId;
+      if (
+        cdp === null ||
+        session === null ||
+        this.tabs.get(tab.targetId) !== tab
+      )
+        return;
+      try {
+        const history = await cdp.send(
+          "Page.getNavigationHistory",
+          {},
+          session,
+        );
+        const index = Number(history.currentIndex);
+        const entries = (
+          Array.isArray(history.entries) ? history.entries : []
+        ) as { id?: unknown; url?: unknown }[];
+        if (ownBrowserAddress(entries[index]?.url, environment) === null)
+          return;
+        for (let at = Math.min(index, entries.length) - 1; at >= 0; at -= 1) {
+          const entry = entries[at];
+          if (
+            typeof entry?.id === "number" &&
+            ownBrowserAddress(entry.url, environment) === null
+          ) {
+            await cdp.send(
+              "Page.navigateToHistoryEntry",
+              { entryId: entry.id },
+              session,
+            );
+            return;
+          }
+        }
+        await cdp.send("Page.navigate", { url: "about:blank" }, session);
+        return;
+      } catch (error) {
+        if (attempt >= attempts) {
+          this.seams.log(
+            `leaving a page for the own browser failed: ${String(error)}`,
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+      }
+    }
+  }
+
   // ---- To the viewers ------------------------------------------------------
 
   private broadcast(tab: Tab, message: ServerMessage): void {
@@ -3495,19 +4097,5 @@ export class BrowserHub {
 
   private sendInfo(tab: Tab, viewer: Viewer): void {
     viewer.send({ t: "info", ...tab.info });
-  }
-
-  /** Removes upload folders older than an hour. */
-  private async sweepUploads(): Promise<void> {
-    const root = this.seams.uploadDirectory;
-    await mkdir(root, { recursive: true, mode: 0o700 }).catch(() => undefined);
-    const names = await readdir(root).catch(() => [] as string[]);
-    const old = Date.now() - 3_600_000;
-    for (const name of names) {
-      const path = join(root, name);
-      const info = await stat(path).catch(() => null);
-      if (info !== null && info.mtimeMs < old)
-        await rm(path, { recursive: true, force: true }).catch(() => undefined);
-    }
   }
 }

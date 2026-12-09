@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { quotedLaunchpadLabels } from "../src/folder/manual-mechanisms";
+import { heldCzechLabels } from "../src/folder/held-labels";
+import {
+  moduleSentence,
+  quotedLaunchpadLabels,
+} from "../src/folder/manual-mechanisms";
 import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import { messages } from "../src/launchpad/messages";
@@ -104,11 +108,13 @@ test("the chapters quote the Launchpad's labels from its own catalog and leak no
     const text = `${outputs["manual/mechanisms.md"]}\n${outputs["manual/admin.md"]}`;
     const catalog = messages(locale);
     for (const key of quotedLaunchpadLabels)
-      expect([locale, key, text.includes(catalog[key])]).toEqual([
+      expect([
         locale,
         key,
-        true,
-      ]);
+        text.includes(
+          (locale === "cs" ? heldCzechLabels[key] : undefined) ?? catalog[key],
+        ),
+      ]).toEqual([locale, key, true]);
     expect(text).not.toMatch(/\{(toto|tomto|this|tohoto|v tomto)\}/);
   }
 });
@@ -123,8 +129,8 @@ test("every decision the chapters and the skill cite is in the register, and a s
       number,
       statusOf.has(number) || pendingInRegister.has(number),
     ]).toEqual([number, true]);
-  // "(decision 0228, not yet deployed)", "(decision 0229, not yet deployed)",
-  // "(decision 0192, target model)".
+  // "(decision 0239, not yet deployed)", "(decision 0229, not yet deployed)",
+  // "(decision 0245, target model)".
   const claims = [
     ...text.matchAll(
       /decisions? (\d{4}), (not yet deployed|proposed|target model)/g,
@@ -142,6 +148,83 @@ test("every decision the chapters and the skill cite is in the register, and a s
 test("a decision leaves the pending list once the register has it", () => {
   for (const number of pendingInRegister)
     expect([number, statusOf.has(number)]).toEqual([number, false]);
+});
+
+// Decision F14, addendum of 2026-11-05: the chapter explains modules in the
+// words the skill new-module uses, and no text of a Folder says what the code
+// no longer does (`src/content/sync.ts`, F9's addendum of 2026-11-01).
+test("the chapter explains modules, and no generated text says the product does not synchronize or recommends a database outside the Organization", () => {
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(environment, locale);
+      const cs = locale === "cs";
+      const chapter = outputs["manual/mechanisms.md"] ?? "";
+      for (const phrase of [
+        cs ? "## Moduly" : "## Modules",
+        moduleSentence[locale],
+        cs ? "### Kde leží data" : "### Where the data lives",
+        "`data/v2/`",
+        "`<slug>-data`",
+        "Dolt",
+        "`admin-request`",
+        "`new-module`",
+        "`docs/adoption.md`",
+        "`lazurio organization sync`",
+        "`restricted`",
+        cs
+          ? "Přehledu Organizace → Moduly → Přístup"
+          : "Dashboard → Modules → Access",
+        "`~/Documents/`",
+        // The manifest names every module, so only reading is out of reach.
+        cs
+          ? "agent ho nepřečte; jméno z manifestu Organizace vidět může"
+          : "the agent cannot read it; its name may still show in the Organization's manifest",
+      ])
+        expect([phrase, chapter.includes(phrase)]).toEqual([phrase, true]);
+      // A copy goes on proof (decision F72): the chapter says when and where.
+      expect(chapter).toContain(
+        cs
+          ? "smaže i s neuloženou prací a worktrees"
+          : "unsaved work and worktrees included",
+      );
+      const all = Object.values(outputs).join("\n");
+      expect(all).not.toContain(
+        cs
+          ? "Odebrání přístupu ale nesmaže kopii"
+          : "Revoking access does not delete a copy",
+      );
+      for (const claim of [
+        "Synchronizaci obsahu produkt zatím neumí",
+        "The product does not synchronize",
+        "Synchronizaci repozitářů Organizací produkt zatím neumí",
+        "doporučujeme **Neon**",
+        "we recommend **Neon**",
+      ])
+        expect([claim, all.includes(claim)]).toEqual([claim, false]);
+      const holdsOrganizations = environment.preset !== "hosted-personal";
+      expect(
+        (outputs["manual/troubleshooting.md"] ?? "").includes(
+          "`lazurio organization sync`",
+        ),
+      ).toBe(holdsOrganizations);
+    }
+});
+
+test("a template's copy belongs to its target: the Organization's module, or in the personal space the person's own (root decision 0261)", () => {
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const text = rendered(environment, locale)["manual/mechanisms.md"] ?? "";
+      expect(text).not.toContain(
+        locale === "cs"
+          ? "takže je to vždy vlastní modul Organizace"
+          : "so it is always the Organization's own module",
+      );
+      expect(text).toContain(
+        locale === "cs"
+          ? "v osobním prostoru osobní modul člověka, který nepatří žádné Organizaci"
+          : "in a personal space the person's own personal module, which belongs to no Organization",
+      );
+    }
 });
 
 test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, except on a public Environment", () => {

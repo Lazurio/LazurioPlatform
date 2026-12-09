@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderBuddyLayer } from "../src/folder/buddy";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import {
   initializeFolder,
@@ -19,8 +18,6 @@ import {
 } from "../src/folder/initialize-folder";
 import { renderManual } from "../src/folder/manual";
 import {
-  buddyLayerPaths,
-  buddyRulesPath,
   manualPaths,
   type OutputPath,
   outputFile,
@@ -34,8 +31,11 @@ import {
 } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import {
+  aiSignInRouting,
   buddyChatRouting,
   buddyPublicationRules,
+  buddyWindowRouting,
+  launchpadRouting,
   networkLine,
   ownSignInIdentity,
   publicationRules,
@@ -125,7 +125,22 @@ test("device admission and desktop handoff distinguish personal and Organization
       expect(manual).not.toContain(
         "V Přehledu Organizace zkontroluj oba počítače",
       );
+      // Who approves a device for a Personal Environment: in a Conglomerate
+      // today the host owner's reviewed change, as the target the
+      // Organization Admin (decision 0245); in Lazurio's personal tailnet the
+      // person, as the target (decision 0246). No Personal Environment is
+      // without a tailnet.
       expect(manual).toContain(
+        locale === "cs"
+          ? "cílově ho schvaluje Admin Organizace jako každé zařízení (decision 0245)"
+          : "as the target, the Organization Admin approves it like any device (decision 0245)",
+      );
+      expect(manual).toContain(
+        locale === "cs"
+          ? "V osobním tailnetu Lazuria si zařízení cílově schvaluje jeho uživatel sám (decision 0246)"
+          : "In Lazurio's personal tailnet, as the target, its user approves their own devices (decision 0246)",
+      );
+      expect(manual).not.toContain(
         locale === "cs"
           ? "Osobní Prostředí bez tailnetu a SSH"
           : "A personal Environment without tailnet or SSH",
@@ -345,7 +360,13 @@ test("a personal VM names reachable peers neutrally from the record and requires
 
   // No relationships in the handover: nothing is guessed.
   expect(section(render(bindings.personal))).toContain(
-    "The handover records no peer this Environment may reach over SSH; do not look for one, tell the user.",
+    "The handover records no other peer this Environment may reach over SSH; do not look for one beyond the managed routes, tell the user.",
+  );
+  // Managed routes are distinguished from the handover's peers: an
+  // Environment with one is assigned and used without confirmation, also
+  // when the handover lists no peer (review of #826).
+  expect(section(render(bindings.personal))).toContain(
+    "an Environment with a managed route is assigned to the user and you do not confirm it; use it even when the handover lists no such peer.",
   );
 
   // A work VM of a foreign zone, peers of an unknown zone and a client device
@@ -640,13 +661,15 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-// How the Operator sees an agent's work follows the handover, never a guess
-// (decision F14 addendum 2026-10-02). Only ChatGPT Desktop's built-in browser
-// reaches a `localhost` port of the Environment, through a tunnel it opens
-// itself and that OpenAI does not document; T3 Code and Lazurio MausBot
-// forward nothing. Without SSH no client reaches `localhost`; without recorded
-// peers the handover's silence is said. A workstation has no such section.
-test("previews follow how the Operator connects: only ChatGPT Desktop over SSH reaches localhost, and only through its built-in browser", () => {
+// How the user sees work in progress (F22 addendum of 2026-10-20): it runs
+// beside the stable application, never in its place, and the Environment
+// browser shows it where the entry routes one. Without that browser the
+// handover decides, never a guess (decision F14 addendum 2026-10-02): only
+// ChatGPT Desktop's built-in browser reaches a `localhost` port of the
+// Environment, through a tunnel it opens itself and that OpenAI does not
+// document; T3 Code and Lazurio MausBot forward nothing. A workstation has no
+// such section and opens the preview in its own browser.
+test("previews run beside the stable application: in the Environment browser where it is routed, otherwise as the user connects", () => {
   const { team: _, ...owner } = organization.owner;
   const gatewayOnly = binding({
     ...organization,
@@ -665,54 +688,79 @@ test("previews follow how the Operator connects: only ChatGPT Desktop over SSH r
       ],
     },
   });
-  const render = (machine: typeof bindings.related) =>
+  const render = (machine: typeof bindings.related | null) =>
     renderOutputs({
-      preset: "hosted-organization-personal",
+      preset: machine === null ? "local" : "hosted-organization-personal",
       machine,
-      profile: presetProfile("hosted-organization-personal", "linux"),
+      profile: presetProfile(
+        machine === null ? "local" : "hosted-organization-personal",
+        "linux",
+      ),
     });
+  const withBrowser = render(bindings.organizationBrowser);
+  expect(withBrowser["AGENTS.md"]).toContain(
+    "- Never run an application in progress in place of the stable one from `main` (its `runtime.url`): run it from the worktree on its own loopback port and show it in a new tab of the Environment browser (`manual/this-machine.md`).",
+  );
+  expect(withBrowser["manual/this-machine.md"]).toContain(
+    "as the point Development preview of the section The Environment browser below describes.",
+  );
+  expect(withBrowser["manual/this-machine.md"]).not.toContain(
+    "open the preview in its built-in browser",
+  );
+
   const overSsh = render(bindings.related);
   expect(overSsh["AGENTS.md"]).toContain(
-    "- The user connects here over SSH. Only the built-in browser of ChatGPT Desktop (formerly Codex Desktop) opens `localhost` from here, through a tunnel it opens to the port itself; T3 Code and Lazurio MausBot forward no port.",
+    "run it from the worktree on its own loopback port; `manual/this-machine.md` says how to show it.",
   );
+  // The SSH line about `localhost` is gone: the Environment browser opens it.
+  expect(overSsh["AGENTS.md"]).not.toContain("connects here over SSH");
   const machine = overSsh["manual/this-machine.md"];
   for (const sentence of [
     "Per the handover, the user connects here over SSH.",
     "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, T3 Code on the web or in its desktop app, and Lazurio MausBot.",
     "the user may be working in another one meanwhile.",
+    // Plan LZD-0025 B9: the client is told per message, never inferred.
+    "T3 Code tells you with a `<message_origin>` line at its start. Without it (ChatGPT Desktop, an older T3 Code, a message from an unknown client), never infer the client from this manual or from the user connecting here over SSH, never write it into a record, and ask when something depends on it.",
     "OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
     "When you run in T3 Code or Lazurio MausBot, no port reaches the user.",
+    "- **Starting a preview.** Run work in progress from the worktree beside the stable application",
   ])
     expect(machine).toContain(sentence);
   // The claim the review rejected: forwarding is not a documented fact.
   expect(machine).not.toContain(
     "Codex forwards the port to the operator itself",
   );
-  const browserOnly = render(gatewayOnly);
-  expect(browserOnly["AGENTS.md"]).toContain(
-    "- The user does not connect here over SSH: they cannot open `localhost` from here and no port is forwarded.",
+  const browserOnly = render(gatewayOnly)["manual/this-machine.md"];
+  expect(browserOnly).toContain(
+    "the user does not connect here over SSH, so they cannot see `localhost` from here.",
   );
-  expect(browserOnly["manual/this-machine.md"]).toContain(
-    "the user cannot open them and no client forwards them.",
-  );
-  expect(browserOnly["manual/this-machine.md"]).not.toContain(
-    "built-in browser",
-  );
-  const unknown = render(bindings.organization);
-  expect(unknown["AGENTS.md"]).toContain(
-    "- `localhost` exists only here. Only the built-in browser of ChatGPT Desktop (formerly Codex Desktop) connected over SSH opens it",
-  );
-  expect(unknown["manual/this-machine.md"]).toContain(
+  expect(browserOnly).not.toContain("built-in browser");
+  expect(render(bindings.organization)["manual/this-machine.md"]).toContain(
     "The handover does not record where the user connects from.",
   );
-  for (const journey of journeys)
+  expect(render(null)["AGENTS.md"]).toContain(
+    "run it from the worktree on its own loopback port and open it in this computer's browser (`manual/working-here.md`).",
+  );
+  for (const journey of journeys) {
+    const outputs = renderOutputs({
+      preset: journey.preset,
+      machine: journey.machine,
+      profile: presetProfile(journey.preset, journey.os),
+    });
     expect(
-      renderManual({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os),
-      })["manual/this-machine.md"].includes("## How the user works with you"),
+      outputs["manual/this-machine.md"].includes(
+        "## How the user works with you",
+      ),
     ).toBe(journey.machine !== null);
+    expect(outputs["manual/working-here.md"]).toContain(
+      "## Stable applications and development previews",
+    );
+    // Work in progress never takes the stable application's place.
+    for (const text of Object.values(outputs))
+      expect(text).not.toContain(
+        "Start a module's application in progress (`lazurio module start`)",
+      );
+  }
 });
 
 // A work Environment belongs to the Organization and serves work only; the
@@ -811,13 +859,13 @@ test("with a hosted entry agents hand over the Files link; without one the full 
             "nikdy cestu `/home/…`",
             `stránce Soubory Launchpadu (\`${origin}/files\`)`,
             "Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit.",
-            "Soubor mimo `~/Documents` nebo se jménem začínajícím tečkou odkaz nemá",
+            "Soubor mimo `~/Documents` a `~/Downloads` nebo se jménem začínajícím tečkou odkaz nemá",
           ]
         : [
             "never a `/home/…` path",
             `Files page (\`${origin}/files\`)`,
             "The link is not public: only someone who may sign in to this Environment opens it.",
-            "A file outside `~/Documents`, or with a name that starts with a dot, has no link",
+            "A file outside `~/Documents` and `~/Downloads`, or with a name that starts with a dot, has no link",
           ])
         expect(manual).toContain(sentence);
       expect(
@@ -902,8 +950,12 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
         );
         expect(text).toContain(
           cs
-            ? "a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu; o heslo, token ani kód nežádej."
-            : "and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves; never ask for a password, token or code.",
+            ? "a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu" +
+                (github === "brokered" ? "" : " (AI v Začínáme)") +
+                "; o heslo, token ani kód nežádej."
+            : "and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves" +
+                (github === "brokered" ? "" : " (AI in Začínáme)") +
+                "; never ask for a password, token or code.",
         );
         expect(text).toContain(
           cs
@@ -954,18 +1006,76 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
     }
 });
 
-// Decision F14's addendum of 2026-10-26 (Matěj: "otevři mi chat s Buddym"
-// opens Buddy's chat in ChatGPT Desktop's panel beside the chat, as "otevři
-// Lazurio" opens the Launchpad there; root decision 0210). Where the recorded
-// entry names Buddy's origin (decision F60), which only the person's own
-// Osobní Prostředí carries, AGENTS.md and the manual name his chat at exactly
-// that address, right after the Launchpad's lines: what the user calls it,
-// opened beside the chat in ChatGPT Desktop and linked in another client,
-// never in the Environment browser, and never a channel to Buddy. Without his
-// origin nothing names it.
-test("where the entry names Buddy's origin, agents open his chat for the user beside the chat in ChatGPT Desktop and never write to him", () => {
-  const origin = "https://buddy.example.lazurio.io";
-  const withOrigin = [
+// Where the user finds Buddy GEN4 (plan LZD-0033): where the binding says
+// this Osobní Prostředí has moved to him (`buddyFolder`), AGENTS.md and the
+// manual say, right after the Launchpad's lines, that he is in a window in
+// this Environment's Lazurio opened from the figure, with no address of his
+// own, and agents never write to him (root decision 0210). Buddy GEN3's
+// address (`buddyOrigin`, decision F60) is no longer named anywhere, and an
+// Environment not moved yet gets no line about the window.
+test("where the binding names Buddy GEN4, agents point the user to his window in Lazurio and never write to him; no file names Buddy GEN3's address", () => {
+  const gen4 = binding({
+    ...personal,
+    relationships: personalRelationships,
+    entry: {
+      ...entries.personal,
+      buddy: {
+        generation: 4,
+        folder: "/home/operator/Buddy",
+        profile: "buddy",
+      },
+    },
+  });
+  expect(gen4.entry?.buddyFolder).toBe("/home/operator/Buddy");
+  const window = {
+    cs: "- Buddy je v okně v Lazuriu tohoto Prostředí",
+    en: "- Buddy is in a window in this Environment's Lazurio",
+  } as const;
+  // The rule that agents never message Buddy stays beside it (root decision
+  // 0210, its night addendum of 2026-10-20, point 4).
+  const noChannel = {
+    cs: "nehledáš cestu, jak mu poslat zprávu nebo ho upozornit",
+    en: "do not look for a way to send Buddy a message or notify Buddy",
+  } as const;
+  for (const locale of ["cs", "en"] as const) {
+    const outputs = renderOutputs({
+      preset: "hosted-personal",
+      machine: gen4,
+      profile: presetProfile("hosted-personal", "linux", { locale }),
+    });
+    for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
+      const lines = outputs[path].split("\n");
+      const naming = lines.filter((line) => line.startsWith(window[locale]));
+      expect(naming).toEqual([buddyWindowRouting[locale]]);
+      const [line = ""] = naming;
+      expect(line).toContain(
+        locale === "cs"
+          ? "postavička vpravo dole"
+          : "the figure at the bottom right",
+      );
+      expect(line).toContain(
+        locale === "cs" ? "Vlastní adresu nemá" : "no address of its own",
+      );
+      // Right after the Launchpad's lines: the Launchpad, its GitHub line on
+      // the person's own sign-in and, in the manual, where AI signs in.
+      const at = lines.indexOf(line);
+      const ai = path === "manual/this-machine.md" ? 1 : 0;
+      expect(lines[at - 2 - ai]).toStartWith(
+        locale === "cs"
+          ? "- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio;"
+          : "- This Environment's Launchpad (call it Lazurio towards users;",
+      );
+      expect(lines[at - 1 - ai]).toStartWith("- GitHub: ");
+      if (ai === 1) expect(lines[at - 1]).toStartWith("- AI (");
+    }
+    expect(outputs["AGENTS.md"]).toContain(noChannel[locale]);
+    expect(outputs["AGENTS.md"]).toContain("`~/Buddy`");
+  }
+  // An Environment not moved to Buddy GEN4 keeps Buddy GEN3's chat routing
+  // (decision F14's addendum of 2026-10-26) until its move (plan LZD-0033
+  // R9): one line with his recorded address in AGENTS.md and the manual, and
+  // no line about the window.
+  const gen3 = [
     personalWithEntry(20000, false, false, true),
     personalWithEntry(20000, true, true, true),
     binding({
@@ -974,121 +1084,54 @@ test("where the entry names Buddy's origin, agents open his chat for the user be
       entry: withBuddy(entries.personal),
     }),
   ];
-  const contract = {
-    cs: [
-      `- Chat s Buddym, jeho konverzace s uživatelem, je na \`${origin}\`.`,
-      "Tato adresa pochází z handoveru tohoto Environmentu: jinou neskládej a nikdy místo ní nedávej `localhost` ani `127.0.0.1`.",
-      "Otevřená přímo vede rovnou do jeho konverzace.",
-      "Když uživatel řekne „chat s Buddym“, „Buddy“ nebo Buddyho jméno (`persona.buddyName` z `lazurio buddy persona --json`), myslí tím tento chat.",
-      "Když ho chce a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz.",
-      "Přihlašuje se do něj uživatel sám.",
-      "V prohlížeči Environmentu ho nikdy neotevírej, ani přes `preview_open`.",
-      "Chat otevíráš jen uživateli: nic do něj nepiš a nic v něm nedělej, s Buddym dál nekomunikuješ (decision 0210).",
-      "Chce-li uživatel Buddymu něco říct, otevři mu chat a napíše mu sám.",
-    ],
-    en: [
-      `- Buddy's chat, his conversation with the user, is at \`${origin}\`.`,
-      "This address comes from this Environment's handover: never compose another one and never give `localhost` or `127.0.0.1` instead.",
-      "Opened directly, it goes straight to his conversation.",
-      "When the user says “chat with Buddy”, “Buddy” or Buddy's name (`persona.buddyName` from `lazurio buddy persona --json`), they mean this chat.",
-      "When they want it and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link.",
-      "The user signs in to it themselves.",
-      "Never open it in the Environment browser, not even with `preview_open`.",
-      "You open the chat only for the user: write nothing in it and do nothing in it, and you still do not communicate with Buddy (decision 0210).",
-      "When the user wants to tell Buddy something, open the chat for them and they write to him themselves.",
-    ],
-  } as const;
-  const opening = {
-    cs: "- Chat s Buddym, jeho konverzace s uživatelem, je na",
-    en: "- Buddy's chat, his conversation with the user, is at",
-  } as const;
-  // The rule that agents never message Buddy stays beside it (root decision
-  // 0210, its night addendum of 2026-10-20, point 4).
-  const noChannel = {
-    cs: "nehledáš cestu, jak mu poslat zprávu nebo ho upozornit",
-    en: "do not look for a way to send Buddy a message or notify Buddy",
-  } as const;
-  for (const machine of withOrigin) {
-    expect(machine?.entry?.buddyOrigin).toBe(origin);
-    // Every preset where Buddy can exist: a personal VM takes this one only.
-    expect(allowedPresets(machine)).toEqual(["hosted-personal"]);
-    for (const preset of allowedPresets(machine))
-      for (const locale of ["cs", "en"] as const) {
-        const outputs = renderOutputs({
-          preset,
-          machine,
-          profile: presetProfile(preset, "linux", { locale }),
-        });
-        for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
-          const lines = outputs[path].split("\n");
-          const naming = lines.filter((line) => line.includes(origin));
-          expect(naming).toEqual([buddyChatRouting(origin)[locale]]);
-          const [line = ""] = naming;
-          for (const sentence of contract[locale])
-            expect(line).toContain(sentence);
-          // Right after the Launchpad's lines: the Launchpad, then its
-          // GitHub line on the person's own sign-in.
-          const at = lines.indexOf(line);
-          expect(lines[at - 2]).toStartWith(
-            locale === "cs"
-              ? "- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio;"
-              : "- This Environment's Launchpad (call it Lazurio towards users;",
-          );
-          expect(lines[at - 1]).toStartWith("- GitHub: ");
-        }
-        expect(outputs["AGENTS.md"]).toContain(noChannel[locale]);
-        // His origin names his chat and nothing else: no other file of the
-        // Folder carries it.
-        for (const [path, text] of Object.entries(outputs))
-          if (path !== "AGENTS.md" && path !== "manual/this-machine.md")
-            expect(text).not.toContain(origin);
-      }
-  }
-  // Without Buddy's origin nothing names his chat: every preset with a hosted
-  // entry, with the Environment browser, public and try-01, and every
-  // journey without an entry.
-  const withoutOrigin = (
-    [
-      { preset: "hosted-personal", machine: bindings.personalEntry },
-      { preset: "hosted-personal", machine: bindings.personalBrowser },
-      {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationEntry,
-      },
-      {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationBrowser,
-      },
-      {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationPublic,
-      },
-      { preset: "hosted-organization-personal", machine: tryBinding() },
-      { preset: "hosted-organization-team", machine: bindings.teamEntry },
-      { preset: "hosted-organization-team", machine: bindings.teamBrowser },
-      { preset: "hosted-organization-team", machine: bindings.teamPublic },
-      { preset: "hosted-organization-team", machine: tryBinding() },
-      {
-        preset: "hosted-organization-steward",
-        machine: bindings.automatedEntry,
-      },
-    ] as const
-  ).map((environment) => ({ ...environment, os: "linux" as const }));
-  for (const { preset, machine, os } of [...withoutOrigin, ...journeys]) {
-    expect(machine?.entry?.buddyOrigin).toBeUndefined();
+  const origin = "https://buddy.example.lazurio.io";
+  for (const machine of gen3) {
+    expect(machine.entry?.buddyOrigin).toBe(origin);
     for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset: "hosted-personal",
+        machine,
+        profile: presetProfile("hosted-personal", "linux", { locale }),
+      });
+      for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
+        const lines = outputs[path].split("\n");
+        expect(lines.filter((line) => line.includes(origin))).toEqual([
+          buddyChatRouting(origin)[locale],
+        ]);
+      }
+      for (const text of Object.values(outputs))
+        expect(text).not.toContain(window[locale]);
+    }
+  }
+  // Buddy GEN4 and every Environment without Buddy name no Buddy GEN3 address.
+  const without = [
+    { preset: "hosted-personal" as const, machine: gen4, os: "linux" as const },
+    ...allowedPresets(tryBinding()).map((preset) => ({
+      preset,
+      machine: tryBinding(),
+      os: "linux" as const,
+    })),
+    ...journeys,
+  ];
+  for (const { preset, machine, os } of without)
+    for (const locale of ["cs", "en"] as const) {
+      if (
+        machine?.entry?.buddyOrigin !== undefined &&
+        machine.entry.buddyFolder === undefined
+      )
+        continue;
       const outputs = renderOutputs({
         preset,
         machine,
         profile: presetProfile(preset, os, { locale }),
       });
       for (const text of Object.values(outputs)) {
-        expect(text).not.toContain("https://buddy.");
-        expect(text).not.toContain("lazurio buddy persona");
-        expect(text).not.toContain(opening[locale]);
+        expect(text).not.toContain("- Chat s Buddym, jeho konverzace");
+        expect(text).not.toContain("- Buddy's chat, his conversation");
+        if (machine?.entry?.buddyFolder === undefined)
+          expect(text).not.toContain(window[locale]);
       }
     }
-  }
 });
 
 // Decision F19 addendum 2026-10-04: the agent clones a missing module of the
@@ -1318,8 +1361,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
       const workingHere = outputs["manual/working-here.md"];
       expect(outputs["AGENTS.md"]).toContain(
         locale === "cs"
-          ? "- Když na něco nemáš práva nebo GitHub odmítne push, práci nezahazuj."
-          : "- When you lack the rights for something or GitHub refuses a push, never discard the work.",
+          ? "- Chybí-li právo nebo GitHub odmítne push, zachovej práci"
+          : "- If a right is missing or GitHub refuses a push, preserve the work",
       );
       for (const sentence of locale === "cs"
         ? [
@@ -1369,8 +1412,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
         ),
         workingHere.includes(
           locale === "cs"
-            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu"
-            : "- In a Team Environment never merge, not even on “Publish” in the thread",
+            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu: předej pull request tomu, koho uživatel jmenuje, jako při každém předání níže; stálý mandát Organizace k předání Henrymu tu neplatí (decision 0222)."
+            : "- In a Team Environment never merge, not even on “Publish” in the thread: hand the pull request to whoever the user names, as in every handover below; an Organization's standing mandate to hand over to Henry does not apply here (decision 0222).",
         ),
       ]).toEqual([journey.preset, locale, !team, !team, team]);
       // AGENTS.md says it too, after the Publication block every preset
@@ -1442,7 +1485,7 @@ test("agents ask people through the harness's question tool, and the handoff's c
       // are in the manual's safe habits.
       for (const part of cs
         ? [
-            "si vyžádej nástrojem svého harnessu na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`, Hermes `clarify`), nikdy jen textem ve zprávě",
+            "si vyžádej nástrojem svého harnessu na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen textem ve zprávě",
             "(ověřovací kód, přihlášení, potvrzení)",
             "2–4 volby, doporučenou první s označením „(Doporučeno)“, kontext ve zprávě nad otázkou.",
             "Nejdřív udělej, co na odpovědi nezávisí",
@@ -1452,7 +1495,7 @@ test("agents ask people through the harness's question tool, and the handoff's c
             "Otázky v `manual/working-here.md`",
           ]
         : [
-            "through your harness's question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`, Hermes `clarify`), never only in a message",
+            "through your harness's question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never only in a message",
             "(a verification code, a sign-in, a confirmation)",
             "2–4 options, the recommended one first marked “(Recommended)”, the context in the message above.",
             "First do what does not depend on the answer",
@@ -1773,7 +1816,7 @@ test("an Organization's Environment asks who needs a secret before it names one 
             "**A collection is a drawer, not a lock.**",
             "Never separate access by collections",
             "“Not every vault is the same.",
-            "**Only the Organization's Admin brings an Environment into a shared vault.**",
+            "**Only the Organization Admin brings an Environment into a shared vault.**",
             "`lazurio vault status --json` prints the account's address as `account`; the Vault page does not show it yet",
             "what agents fetched or used meanwhile stays with them",
             "  - (a) ",
@@ -1900,7 +1943,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.os, locale];
       const identity = githubIdentity(environment.preset, environment.machine);
       const isPublic = identity === "none";
@@ -1908,10 +1950,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         environment.os === "windows"
           ? "`[DateTime]::UtcNow.ToString('u')`"
           : "`date -u`";
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const pattern of retired)
           expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
             ...where,
@@ -2157,22 +2196,18 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const team = environment.preset === "hosted-organization-team";
       const where = [environment.preset, environment.os, isPublic, locale];
       const block = `${publicationRules.map((line) => line[locale]).join("\n")}\n`;
       const consent = `${buddyPublicationRules.map((line) => line[locale]).join("\n")}\n`;
-      const worktree = publicationRules[0]?.[locale] ?? "";
       expect([
         ...where,
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-        count(layer[buddyRulesPath], consent),
-        count(layer[buddyRulesPath], worktree),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1, 1, 0]);
+      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -2214,20 +2249,7 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
             : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
         ),
       ]).toEqual([...where, !team]);
-      // Buddy's own "never" line and the line for work he hands over say the
-      // same consent.
-      expect([
-        ...where,
-        layer[buddyRulesPath].includes(
-          locale === "cs"
-            ? "- Publikuješ jen se souhlasem uživatele: na „publikuj“, nebo když ti to dovolil předem."
-            : "- You publish only with the user's consent: on “publish”, or when they allowed it in advance.",
-        ),
-      ]).toEqual([...where, true]);
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
             ...where,
@@ -2324,13 +2346,16 @@ test("threads do not coordinate, the Environment's network is never switched, an
       // agent switched it (Pablo's review of #754).
       expect([
         ...where,
-        count(agents, networkLine(hosted)[locale]),
+        count(
+          agents,
+          networkLine(hosted, environment.preset === "hosted-personal")[locale],
+        ),
         count(agents, "`100.64.0.x`"),
         count(
           agents,
           locale === "cs"
-            ? "s pinnutým host klíčem a po ověření aktivního tailnetu, nikdy na holou adresu"
-            : "with a pinned host key and the active tailnet checked, never to a bare",
+            ? "s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou"
+            : "pinned key, active tailnet checked, never",
         ),
         machine.includes(
           locale === "cs"
@@ -2451,8 +2476,11 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",
             "vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení",
             "patří do handoffu pod „Ověřeno“ (decision 0178)",
-            "Každý pull request má assignee, který ho dotáhne do `main`",
-            "Pull request bez assignee je nedotažený a nemerguje se; žádost o review je jen kontrola (decision 0222).",
+            "Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222).",
+            // The default assignee and the standing mandate (0222 amendment of 2026-12-01).
+            "Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení",
+            "nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`",
+            "Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola.",
             "jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu.",
             "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné",
             "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
@@ -2468,8 +2496,10 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself",
             "never create one of your own, otherwise ask the user for one sign-in",
             "goes under “Verified” in the handoff (decision 0178)",
-            "Every pull request has an assignee who takes it to `main`",
-            "A pull request without an assignee is unfinished and is not merged; a review request is only a check (decision 0222).",
+            "From Ready, every pull request has an assignee who takes it to `main` (decision 0222).",
+            "By default it is the user whose agent opened the pull request: that agent watches it until it is merged",
+            "or under a standing mandate the Organization recorded in its `AGENTS.md`",
+            "A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check.",
             "its `commit.oid` equals the head SHA and it was submitted after that commit.",
             "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
             "- **No terminal.** Never ask the user to open a terminal or paste commands into one",
@@ -2548,14 +2578,10 @@ test("every statement that the Lazurio account holds entry also names the existi
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.machine?.name, locale];
       const statements = (text: string) =>
         text.split("\n").filter((line) => authority[locale].test(line));
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const line of statements(text))
           expect([...where, path, line.includes(existingPath[locale])]).toEqual(
             [...where, path, true],
@@ -2722,17 +2748,17 @@ test("the remaining rules of the Root's inventory each have one place in the man
       en: "so a module with restricted rights always has a server part and the browser never reaches its store.",
     },
     {
-      // Decision 0213, where access is decided.
+      // Decision 0246 (it consolidates 0243), where access is decided.
       path: "manual/lazurio.md",
       on: every,
-      cs: "Organizace může své Environmenty přepnout z tailnetu na veřejné DNS (decision 0213, zčásti nasazené): lidé pak vstupují z internetu jen branou každého Environmentu, s Lazurio účtem, členstvím a grantem místo schváleného zařízení, a ze svých zařízení dostanou jen webové rozhraní (Launchpad, chat, Lazurio MausBot, Buddy), ne SSH, desktopové T3 Code ani trezor.",
-      en: "An Organization may switch its Environments from the tailnet to public DNS (decision 0213, partly deployed): people then enter from the internet, only through each Environment's gateway, with the Lazurio account, membership and a grant in place of an approved device, and from their devices they get only the web interface (the Launchpad, chat, Lazurio MausBot, Buddy), no SSH, desktop T3 Code or vault.",
+      cs: "Do každého Environmentu se vstupuje jen přes tailnet (decision 0246, cílový model; přechod není dokončený): do Environmentů Organizace přes tailnet jejího Conglomerate se zařízením, které schválil Admin Organizace, do Osobního Prostředí mimo Conglomerate přes osobní tailnet Lazuria, kde Admin není a zařízení si cílově schvaluje jeho uživatel sám.",
+      en: "Every Environment is entered only through a tailnet (decision 0246, target model; the transition is not complete): an Organization's Environments through its Conglomerate's tailnet with a device the Organization Admin approved, a Personal Environment outside a Conglomerate through Lazurio's personal tailnet, which has no Admin and where, as the target, its user approves their own devices.",
     },
     {
       path: "manual/lazurio.md",
       on: every,
-      cs: "obsluhuje `<app>.<vm>.<org>.lazurio.io` dostupné z tailnetu, s veřejným DNS i z internetu (Kdo rozhoduje o přístupu výše);",
-      en: "serves `<app>.<vm>.<org>.lazurio.io` reachable from the tailnet, with public DNS also from the internet (Who decides access above);",
+      cs: "obsluhuje `<app>.<vm>.<org>.lazurio.io` dostupné z tailnetu (Kdo rozhoduje o přístupu výše);",
+      en: "serves `<app>.<vm>.<org>.lazurio.io` reachable from the tailnet (Who decides access above);",
     },
     {
       // Every rewrite of a branch, not only a fork's.
@@ -2858,5 +2884,215 @@ test("the remaining rules of the Root's inventory each have one place in the man
         ...where,
         environment.preset !== "hosted-personal",
       ]);
+    }
+});
+
+// Where ChatGPT and Claude sign in (root decision 0201, F19's addendum of
+// 2026-10-15): an agent that read only the gh line sent the user to Tools,
+// which has no AI sign-in (2026-11-03). Every Environment with Začínáme says
+// it; a Team Environment, whose hosting prepares its AI, does not.
+test("the manual says AI signs in at Začínáme, never Tools, and AGENTS.md names Začínáme, where the Environment has Začínáme", () => {
+  const origin = "https://launchpad.example.lazurio.io";
+  for (const identity of ["own-sign-in", "persona-account"] as const) {
+    const ai = aiSignInRouting(origin, identity);
+    expect(ai?.cs).toContain(
+      `Nastavení → Začínáme \`${origin}/settings/start\``,
+    );
+    expect(ai?.cs).toContain("Nástroje přihlášení k AI nenabízejí");
+    expect(ai?.en).toContain(
+      `Settings → Začínáme \`${origin}/settings/start\``,
+    );
+    expect(ai?.en).toContain("Tools offers no AI sign-in");
+    const [launchpad] = launchpadRouting(
+      "hosted-organization-personal",
+      origin,
+      identity,
+    );
+    expect(launchpad?.cs).toContain("(AI v Začínáme)");
+    expect(launchpad?.en).toContain("(AI in Začínáme)");
+  }
+  // A Team Environment has no Začínáme: neither the line nor the hint.
+  for (const identity of ["brokered-organization", "none"] as const) {
+    expect(aiSignInRouting(origin, identity)).toBeNull();
+    const [launchpad] = launchpadRouting(
+      "hosted-organization-team",
+      origin,
+      identity,
+    );
+    expect(launchpad?.cs).not.toContain("Začínáme");
+    expect(launchpad?.en).not.toContain("Začínáme");
+  }
+});
+
+// F39's addenda of 2026-11-14 and 2026-11-15: right after the sign-in point,
+// wherever the Environment has the view, agents read that a card payment is
+// the user's own in the view, with the card never filled, saved or read by
+// them, and then that payments through the browser and Chrome's other windows
+// over the page are declined.
+test("the browser section says, right after sign-in, that the user pays by card in the view, then that payments through the browser and Chrome's windows are declined, and how to save a PDF", () => {
+  const heads = {
+    cs: {
+      card: "- **Platba kartou.**",
+      cardWords: [
+        "platbu dělá uživatel sám ve své záložce v pohledu: je to jeho Publikace",
+        "Ověření u banky (3D Secure)",
+        // Pablo's review of #994: where the bank's check shows, as measured
+        // with the view, and the way out when it does not.
+        "ve vyskakovacím okně, ukáže se v pohledu přes stránku",
+        "lištu „Stránka otevřela novou záložku“ s tlačítkem Otevřít",
+        "požádej uživatele, ať zaplatí ve vlastním prohlížeči",
+        "nikdy nevyplňuj, neukládej ani nečti",
+        "nežádej o ně v chatu",
+        // The protection as doctor reads it, and what happens when it fails.
+        "kontrola `browser-payment-cards` v `lazurio doctor`",
+        "„Save card?“",
+        "nikdy na ně neklikej, ani přes Computer Use",
+      ],
+      cardNot: [
+        "Ověření u banky (3D Secure) se ukáže ve stránce",
+        "Prohlížeč kartu neuloží ani nedoplní",
+      ],
+      point: "- **Google Pay a okna Chromu.**",
+      before: "- **Přihlášení a ověření.**",
+      pdf: "`agent-browser --cdp 9222 --session <sezení> pdf <soubor>`",
+      // Pablo's review of #984: no site is promised to offer another way.
+      may: "Stránka pak může nabídnout jiný způsob platby",
+      fallback: "zaplatí ve vlastním prohlížeči",
+      promise: "Stránka pak nabídne",
+    },
+    en: {
+      card: "- **Paying by card.**",
+      cardWords: [
+        "the user makes it themselves in their tab in the view: it is their Publication",
+        "the bank's check (3D Secure)",
+        "in a pop-up, the view shows it over the page",
+        'the bar "The page opened a new tab" with its Open button',
+        "ask the user to pay in their own browser",
+        "Never fill in, save or read",
+        "never ask for them in the chat",
+        "the check `browser-payment-cards` of `lazurio doctor`",
+        '"Save card?"',
+        "never click it, not through Computer Use either",
+      ],
+      cardNot: [
+        "The bank's check (3D Secure) shows in the page",
+        "The browser neither saves nor fills cards",
+      ],
+      point: "- **Google Pay and Chrome's windows.**",
+      before: "- **Sign-in and verification.**",
+      pdf: "`agent-browser --cdp 9222 --session <session> pdf <file>`",
+      may: "The page may then offer another way to pay",
+      fallback: "they pay in their own browser",
+      promise: "The page then offers",
+    },
+  } as const;
+  for (const locale of ["cs", "en"] as const) {
+    const words = heads[locale];
+    const manualOf = (
+      preset:
+        | "hosted-organization-personal"
+        | "hosted-personal"
+        | "hosted-organization-team",
+      machine: typeof bindings.organizationBrowser,
+    ) =>
+      renderManual({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      })["manual/this-machine.md"] as string;
+    for (const [preset, machine] of [
+      ["hosted-organization-personal", bindings.organizationBrowser],
+      ["hosted-personal", bindings.personalBrowser],
+      ["hosted-organization-team", bindings.teamBrowser],
+    ] as const) {
+      const lines = manualOf(preset, machine).split("\n");
+      const card = lines.findIndex((line) => line.startsWith(words.card));
+      expect(card).toBeGreaterThan(0);
+      expect(lines[card - 1]?.startsWith(words.before)).toBe(true);
+      for (const phrase of words.cardWords)
+        expect(lines[card]).toContain(phrase);
+      for (const phrase of words.cardNot)
+        expect(lines[card]).not.toContain(phrase);
+      const at = lines.findIndex((line) => line.startsWith(words.point));
+      expect(at).toBe(card + 1);
+      expect(lines[at]).toContain(words.pdf);
+      expect(lines[at]).toContain(words.may);
+      expect(lines[at]).toContain(words.fallback);
+      expect(lines[at]).not.toContain(words.promise);
+    }
+    // No view, no point.
+    const withoutView = manualOf(
+      "hosted-organization-personal",
+      bindings.organization,
+    );
+    expect(withoutView).not.toContain(words.card);
+    expect(withoutView).not.toContain(words.point);
+  }
+});
+
+// Lazurio/LazurioPlatform #1274, the issue route: every Environment with a
+// GitHub identity offers the user once to file their bug or idea about
+// Lazurio and has the guide to a fixable report; a public Environment, which
+// has no identity to file with, offers nothing and has neither. The English
+// text names the options in English, and the attribution is the identity the
+// agent acts under, never "their account".
+test("the offer to file the user's bug and the guide to a fixable report render only where a GitHub identity can file, in each locale's own words (#1274)", () => {
+  const environments = [
+    ...journeys.map((journey) => ({ ...journey, files: true })),
+    {
+      preset: "hosted-organization-team",
+      machine: bindings.teamPublic,
+      os: "linux",
+      files: false,
+    },
+    {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationPublic,
+      os: "linux",
+      files: false,
+    },
+  ] as const;
+  const offer = {
+    cs: "Chybu Lazuria od uživatele mu jednou nabídni zapsat",
+    en: "Offer once to file the user's Lazurio bug",
+  };
+  const guide = {
+    cs: "### Hlášení, které jde opravit bez doptávání",
+    en: "### A report that can be fixed without asking back",
+  };
+  const asked = {
+    cs: "„Zapsat do Lazuria“ (Doporučeno) a „Nezapisovat“",
+    en: "“File it in Lazurio” (Recommended) and “Don't file it”",
+  };
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset: environment.preset,
+        machine: environment.machine,
+        profile: presetProfile(environment.preset, environment.os, { locale }),
+      });
+      const manual = outputs["manual/working-here.md"];
+      const label = [environment.preset, environment.files, locale];
+      expect([...label, outputs["AGENTS.md"].includes(offer[locale])]).toEqual([
+        ...label,
+        environment.files,
+      ]);
+      expect([...label, manual.includes(guide[locale])]).toEqual([
+        ...label,
+        environment.files,
+      ]);
+      expect([...label, manual.includes(asked[locale])]).toEqual([
+        ...label,
+        environment.files,
+      ]);
+      expect([...label, /their GitHub account/.test(manual)]).toEqual([
+        ...label,
+        false,
+      ]);
+      if (locale === "en")
+        expect([
+          ...label,
+          /Zapsat do Lazuria|Nezapisovat/.test(manual),
+        ]).toEqual([...label, false]);
     }
 });

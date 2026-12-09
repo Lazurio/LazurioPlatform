@@ -84,6 +84,19 @@ export const microsoft365CallbacksMax = 255;
 export const workspaceTabNamePattern =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what it refuses.
   /^(?=[^\u0000-\u001f\u007f]{1,40}$)[^\s\u0000-\u001f\u007f](?:.*[^\s\u0000-\u001f\u007f])?$/;
+/** The tools an Organization may declare for its work Environments
+ * (`settings.tools`, decision F73): the catalog tools Lazurio knows how to
+ * install and keep at a minimum by their official path
+ * (`src/tools/organization-tools.ts`). A tool joins this list only with its
+ * recipe, in one pull request of this repository. */
+export const organizationToolIds = Object.freeze(["cargo", "pnpm"] as const);
+export type OrganizationToolId = (typeof organizationToolIds)[number];
+/** A minimum version: `major.minor.patch`, numbers only. */
+export const toolMinimumPattern =
+  /^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})$/;
+/** At most this many declared tools. */
+export const organizationToolsMax = 32;
+
 /** A module of a tab, by its `lazurio.module.v1` id. */
 export const workspaceModulePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /** At most this many tabs: a row a person reads at a glance. */
@@ -104,27 +117,29 @@ export const workspaceTabsMax = 12;
 // `chatgpt_apps` ("Aplikace z ChatGPT", decision F42's addendum of
 // 2026-10-27) is whether agents may use the apps, plugins and connectors of
 // the person's ChatGPT account in Codex: absent and `false` are off.
-const contract = objectNode({
-  // The Organization's own tabs inside Apps' Workspace (decision F32's
-  // addendum of 2026-10-16): in order, each a name and the modules in it; a
-  // module the Organization put in no tab is in the first one.
-  workspace: objectNode(
-    {
-      tabs: arrayLeaf(
-        objectNode(
-          {
-            name: stringLeaf(workspaceTabNamePattern),
-            modules: arrayLeaf(stringLeaf(workspaceModulePattern), {
-              maxItems: 500,
-            }),
-          },
-          ["name", "modules"],
-        ),
-        { minItems: 1, maxItems: workspaceTabsMax },
+// The Workspace's own tabs inside Apps (decision F32's addendum of
+// 2026-10-16): in order, each a name and the modules in it; a module put in
+// no tab is in the first one. One leaf for an Organization's settings and a
+// Personalspace's (`personalspaceSettings`, root decision 0261).
+const workspaceNode = objectNode(
+  {
+    tabs: arrayLeaf(
+      objectNode(
+        {
+          name: stringLeaf(workspaceTabNamePattern),
+          modules: arrayLeaf(stringLeaf(workspaceModulePattern), {
+            maxItems: 500,
+          }),
+        },
+        ["name", "modules"],
       ),
-    },
-    ["tabs"],
-  ),
+      { minItems: 1, maxItems: workspaceTabsMax },
+    ),
+  },
+  ["tabs"],
+);
+const contract = objectNode({
+  workspace: workspaceNode,
   integrations: objectNode({
     composio: objectNode({ allowed: booleanLeaf }, ["allowed"]),
     chatgpt_apps: objectNode({ allowed: booleanLeaf }, ["allowed"]),
@@ -136,11 +151,37 @@ const contract = objectNode({
         callbacks: arrayLeaf(stringLeaf(launchpadCallbackPattern), {
           maxItems: microsoft365CallbacksMax,
         }),
+        // Whether agents may send mail the person approved (decision F42
+        // addendum (c), addendum of 2026-11-17): Outlook's mail part asks
+        // for `Mail.Send`, which the tenant's admin consents to. Absent and
+        // `false` are off; optional, so a setting written before stays valid.
+        send_mail: booleanLeaf,
       },
       ["tenant_id", "client_id", "apps", "callbacks"],
     ),
   }),
   access_requests: objectNode({ enabled: booleanLeaf }, ["enabled"]),
+  // The tools the Organization's work Environments have (decision F73):
+  // each a catalog tool and the minimum version `lazurio update` keeps it
+  // at. A tool is declared once (checked by `toolsIssues`).
+  tools: arrayLeaf(
+    objectNode(
+      {
+        tool: enumItem(organizationToolIds),
+        minimum: stringLeaf(toolMinimumPattern),
+      },
+      ["tool", "minimum"],
+    ),
+    { minItems: 1, maxItems: organizationToolsMax },
+  ),
+});
+/** The file a Personalspace's own settings live in, in its root beside
+ * `personal.gen3.json` (root decision 0261, Lazurio/LazurioPlatform#751). */
+export const personalspaceSettingsFile = "lazurio.personalspace.json";
+// The whole of that file: `settings` and in it only what applies to one
+// person's space, today the Workspace's tabs, by the same leaf.
+const personalspaceContract = objectNode({
+  settings: objectNode({ workspace: workspaceNode }),
 });
 /** Top-level settings of the Dashboard alone: checked, never kept. */
 const dashboardOnly = Object.freeze(["access_requests"]);
@@ -154,6 +195,8 @@ export const organizationSettingsKeys = Object.freeze([
   "integrations.microsoft365.client_id",
   "integrations.microsoft365.apps",
   "integrations.microsoft365.callbacks",
+  "integrations.microsoft365.send_mail",
+  "tools",
   "workspace.tabs",
 ] as const);
 export type OrganizationSettingsKey = (typeof organizationSettingsKeys)[number];
@@ -171,6 +214,8 @@ export type Microsoft365Setting = Readonly<{
   client_id: string;
   apps: readonly string[];
   callbacks: readonly string[];
+  /** Whether agents may send mail the person approved; absent is off. */
+  send_mail?: boolean;
 }>;
 
 /** A key name that looks like it carries a secret. The Microsoft 365 company
@@ -203,7 +248,8 @@ export const organizationSettingsIssueCodes = Object.freeze([
 ] as const);
 export type OrganizationSettingsIssue = Readonly<{
   code: (typeof organizationSettingsIssueCodes)[number];
-  /** JSON Pointer into `lazurio.organization.json`. */
+  /** JSON Pointer into `lazurio.organization.json` (or, from
+   * `personalspaceSettings`, into `lazurio.personalspace.json`). */
   path: string;
 }>;
 
@@ -214,8 +260,15 @@ export type WorkspaceTab = Readonly<{
   modules: readonly string[];
 }>;
 
+/** One tool the Organization declares (decision F73). */
+export type OrganizationTool = Readonly<{
+  tool: OrganizationToolId;
+  minimum: string;
+}>;
+
 export type OrganizationSettingsValues = Readonly<{
   workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
+  tools?: readonly OrganizationTool[];
   integrations?: Readonly<{
     composio?: Readonly<{ allowed: boolean }>;
     chatgpt_apps?: Readonly<{ allowed: boolean }>;
@@ -226,7 +279,8 @@ export type OrganizationSettingValue =
   | boolean
   | string
   | readonly string[]
-  | readonly WorkspaceTab[];
+  | readonly WorkspaceTab[]
+  | readonly OrganizationTool[];
 export type OrganizationSettingsEntry = Readonly<{
   key: OrganizationSettingsKey;
   /** `false`: the Organization does not govern it and the Environment decides. */
@@ -262,7 +316,10 @@ export function organizationSettings(manifest: Data): OrganizationSettings {
     });
   const issues: OrganizationSettingsIssue[] = [];
   validate(manifest.settings, contract, "/settings", issues);
-  if (issues.length === 0) workspaceIssues(manifest.settings, issues);
+  if (issues.length === 0) {
+    workspaceIssues(manifest.settings, issues);
+    toolsIssues(manifest.settings, issues);
+  }
   if (issues.length > 0)
     return deepFreeze({
       status: "invalid" as const,
@@ -279,6 +336,46 @@ export function organizationSettings(manifest: Data): OrganizationSettings {
     status: "valid" as const,
     values,
     effective: effective(values),
+    issues: [] as const,
+  });
+}
+
+/** The verdict of a Personalspace's `lazurio.personalspace.json` (root
+ * decision 0261): the Organization's `settings.workspace.tabs`, checked by the
+ * same closed tree and the same tab rules, with issues at the same JSON
+ * Pointers. The file holds `settings` and nothing else; an Organization's
+ * other settings do not exist for one person's space, so they are unknown
+ * fields. As with an Organization, nothing applies from an invalid file. */
+export function personalspaceSettings(file: unknown):
+  | Readonly<{
+      status: "valid";
+      values: Readonly<{
+        workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
+      }>;
+      issues: readonly [];
+    }>
+  | Readonly<{
+      status: "invalid";
+      values: null;
+      issues: readonly OrganizationSettingsIssue[];
+    }> {
+  const issues: OrganizationSettingsIssue[] = [];
+  validate(file, personalspaceContract, "", issues);
+  if (issues.length === 0 && isRecord(file) && Object.hasOwn(file, "settings"))
+    workspaceIssues(file.settings, issues);
+  if (issues.length > 0)
+    return deepFreeze({
+      status: "invalid" as const,
+      values: null,
+      issues: issues.sort(compareIssues),
+    });
+  const settings =
+    isRecord(file) && isRecord(file.settings) ? file.settings : {};
+  return deepFreeze({
+    status: "valid" as const,
+    values: structuredClone(settings) as Readonly<{
+      workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
+    }>,
     issues: [] as const,
   });
 }
@@ -469,6 +566,24 @@ function workspaceIssues(
         });
       modules.add(module);
     });
+  });
+}
+
+// What the closed tree cannot say about the tools: a tool is declared once.
+function toolsIssues(
+  settings: unknown,
+  issues: OrganizationSettingsIssue[],
+): void {
+  const tools = (settings as OrganizationSettingsValues).tools;
+  if (tools === undefined) return;
+  const seen = new Set<string>();
+  tools.forEach((entry, index) => {
+    if (seen.has(entry.tool))
+      issues.push({
+        code: "settings_value_invalid",
+        path: `/settings/tools/${index}/tool`,
+      });
+    seen.add(entry.tool);
   });
 }
 

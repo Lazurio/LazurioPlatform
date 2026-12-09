@@ -3,6 +3,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -23,8 +24,11 @@ import {
   navigableAddress,
 } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
+import { incomingFiles } from "../src/browser/people/downloads";
 import {
   browserExtensionFiles,
+  browserExtensionWorker,
+  browserExtensionWorkerOf,
   writeBrowserExtension,
 } from "../src/browser/people/extension";
 import {
@@ -125,6 +129,14 @@ class FakeBrowser {
    * hub asks a page to close: an agent can come at that very moment. */
   onUnsavedRead: ((target: string) => void) | null = null;
   onPageClose: ((target: string) => void) | null = null;
+  /** How many times `Page.getNavigationHistory` fails first, as Chrome's
+   * does while a navigation swaps the page's process. */
+  historyFailures = 0;
+  /** What `Page.getNavigationHistory` answers, where a test names it. */
+  history: {
+    currentIndex: number;
+    entries: { id: number; url?: string }[];
+  } | null = null;
 
   /** Chrome's first window (the unit starts it with `about:blank`), which
    * the hub keeps as its own blank window unless `blank` is false. */
@@ -273,7 +285,18 @@ class FakeBrowser {
       case "Page.getFrameTree":
         return { frameTree: { frame: { id: `F-${sessionId}` } } };
       case "Page.getNavigationHistory":
-        return { currentIndex: 1, entries: [{ id: 1 }, { id: 2 }, { id: 3 }] };
+        if (this.historyFailures > 0) {
+          this.historyFailures -= 1;
+          throw new Error(
+            "Page.getNavigationHistory: Not attached to an active page",
+          );
+        }
+        return (
+          this.history ?? {
+            currentIndex: 1,
+            entries: [{ id: 1 }, { id: 2 }, { id: 3 }],
+          }
+        );
       case "Page.captureScreenshot":
         return { data: jpeg.toString("base64") };
       case "Page.getLayoutMetrics":
@@ -372,6 +395,10 @@ async function serve(
     identity?: (() => Promise<EnvironmentIdentity | null>) | undefined;
     /** The cookie sweep at each connection (#504). */
     sweepCookies?: HubSeams["sweepCookies"];
+    /** Where the browser's downloads are kept (F39's addendum of
+     * 2026-12-01), and how soon the hub looks into its folder again. */
+    downloads?: HubSeams["downloads"];
+    downloadSweepMs?: number;
     /** Decision F57's times and what the hub writes down. */
     idleSleepMs?: number;
     sleepCloseMs?: number;
@@ -407,6 +434,12 @@ async function serve(
       ...(options.sweepCookies === undefined
         ? {}
         : { sweepCookies: options.sweepCookies }),
+      ...(options.downloads === undefined
+        ? {}
+        : { downloads: options.downloads }),
+      ...(options.downloadSweepMs === undefined
+        ? {}
+        : { downloadSweepMs: options.downloadSweepMs }),
       holds:
         options.holds ??
         (async () => {
@@ -1371,12 +1404,142 @@ test("a navigation the browser's policy blocks is offered to the viewer's own br
   expect(view.of("hand-off")).toEqual([
     { t: "hand-off", url: "https://auth.lazurio.ai/realms/lazurio/account" },
   ]);
+  // Blocked with credentials in the address: C18 offers no such address,
+  // but a page of C20 is still handed off, without them (Pablo's review of
+  // #1262); a blocked page outside C20 with credentials stays as C18 says.
+  failAndCommit(
+    "L4",
+    "https://user:secret@Dashboard.lazurio.ai/x",
+    "net::ERR_BLOCKED_BY_ADMINISTRATOR",
+  );
+  failAndCommit(
+    "L5",
+    "https://user:secret@github.com/login",
+    "net::ERR_BLOCKED_BY_ADMINISTRATOR",
+  );
+  await until(() => view.of("hand-off").length > 1);
+  await settle();
+  expect(view.of("hand-off")).toEqual([
+    { t: "hand-off", url: "https://auth.lazurio.ai/realms/lazurio/account" },
+    { t: "hand-off", url: "https://dashboard.lazurio.ai/x" },
+  ]);
   // The hub navigated nowhere for it.
   expect(browser.called("Page.navigate")).toEqual([]);
   expect(browser.called("Target.createTarget")).toEqual([]);
   // Once nobody views the tab, the Network domain goes off again.
   view.socket.close();
   await until(() => browser.called("Network.disable").length > 0);
+});
+
+// F39's addendum of 2026-11-25 (C20, Machines#1589): without the policy a page
+// that only the person's own browser opens still loads, the local entry's
+// "Otevřete to ve svém prohlížeči" or the page itself. The hub offers it to
+// the viewer's own browser as C18 does, without credentials, and takes the
+// tab back to the latest entry before it that is no such page, or to
+// about:blank. The view's origin names this Environment (`pilot.example`).
+test("without the policy, a page only the person's own browser opens is handed off and the tab goes back", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser);
+  const session = `S-${id(1)}`;
+  const view = await person(base, id(1));
+  await until(() => browser.called("Network.enable").length > 0);
+  const commit = (url: string, parentId?: string) =>
+    browser.emit(
+      "Page.frameNavigated",
+      {
+        frame: {
+          id: parentId === undefined ? `F-${session}` : "child",
+          ...(parentId === undefined ? {} : { parentId }),
+          loaderId: `L-${url}`,
+          url,
+        },
+        type: "Navigation",
+      },
+      session,
+    );
+  const launchpad =
+    "https://launchpad.pilot.example.lazurio.io/integrations/app/neon";
+  // This Environment's module, another web and a subframe on the Launchpad:
+  // nothing, and the hub navigates nowhere.
+  commit("https://forecast.pilot.example.lazurio.io/");
+  commit("https://example.com/");
+  commit(launchpad, `F-${session}`);
+  await settle();
+  expect(view.of("hand-off")).toEqual([]);
+  expect(browser.called("Page.navigateToHistoryEntry")).toEqual([]);
+  // The Launchpad after the module and the Dashboard: handed off once, and
+  // back past the Dashboard to the module.
+  browser.history = {
+    currentIndex: 2,
+    entries: [
+      { id: 11, url: "https://forecast.pilot.example.lazurio.io/" },
+      { id: 12, url: "https://dashboard.lazurio.ai/" },
+      { id: 13, url: launchpad },
+    ],
+  };
+  commit(launchpad);
+  await until(() => browser.called("Page.navigateToHistoryEntry").length > 0);
+  expect(view.of("hand-off")).toEqual([{ t: "hand-off", url: launchpad }]);
+  expect(browser.called("Page.navigateToHistoryEntry")).toEqual([
+    {
+      method: "Page.navigateToHistoryEntry",
+      params: { entryId: 11 },
+      sessionId: session,
+    },
+  ]);
+  // The Dashboard with credentials in the address, with no history before
+  // it: handed off without them, and the tab goes to about:blank.
+  browser.history = {
+    currentIndex: 0,
+    entries: [{ id: 21, url: "https://dashboard.lazurio.ai/x" }],
+  };
+  commit("https://user:secret@Dashboard.lazurio.ai/x");
+  await until(() => browser.called("Page.navigate").length > 0);
+  expect(view.of("hand-off")).toEqual([
+    { t: "hand-off", url: launchpad },
+    { t: "hand-off", url: "https://dashboard.lazurio.ai/x" },
+  ]);
+  expect(browser.called("Page.navigate")).toEqual([
+    {
+      method: "Page.navigate",
+      params: { url: "about:blank" },
+      sessionId: session,
+    },
+  ]);
+  // Back on the module: nothing more.
+  commit("https://forecast.pilot.example.lazurio.io/");
+  await settle();
+  expect(view.of("hand-off")).toHaveLength(2);
+  expect(browser.called("Page.navigate")).toHaveLength(1);
+  expect(browser.called("Page.navigateToHistoryEntry")).toHaveLength(1);
+  // While the commit swaps the page's process Chrome answers "Not attached
+  // to an active page": asked again, the tab still goes back.
+  browser.historyFailures = 2;
+  browser.history = {
+    currentIndex: 1,
+    entries: [
+      { id: 31, url: "https://forecast.pilot.example.lazurio.io/" },
+      { id: 32, url: "https://pilot.example.lazurio.io/oauth2/sign_in" },
+    ],
+  };
+  commit("https://pilot.example.lazurio.io/oauth2/sign_in");
+  await until(() => browser.called("Page.navigateToHistoryEntry").length > 1);
+  expect(browser.called("Page.navigateToHistoryEntry").at(-1)?.params).toEqual({
+    entryId: 31,
+  });
+  // A tab that went on before the hub could take it back keeps its page.
+  browser.history = {
+    currentIndex: 1,
+    entries: [
+      { id: 41, url: "https://launchpad.pilot.example.lazurio.io/" },
+      { id: 42, url: "https://forecast.pilot.example.lazurio.io/" },
+    ],
+  };
+  commit("https://launchpad.pilot.example.lazurio.io/");
+  await until(() => view.of("hand-off").length > 3);
+  await settle();
+  expect(browser.called("Page.navigateToHistoryEntry")).toHaveLength(2);
+  expect(browser.called("Page.navigate")).toHaveLength(1);
 });
 
 // #504: the view sweeps the browser's cookies each time it reaches it, before
@@ -1476,8 +1639,10 @@ test("a file chooser is answered with the person's files; without a viewer it is
   if (set === undefined) throw new Error("no setFileInputFiles");
   expect(set.params.backendNodeId).toBe(42);
   const [path] = set.params.files as string[];
-  // Only the base name survives, so a name cannot leave the upload folder.
-  expect(path?.endsWith("/0/x.pdf")).toBe(true);
+  // The path separators go, so a name cannot leave the upload's own folder;
+  // the rest of the name stays the person's (#973).
+  expect(path?.endsWith("/0/faktura ..x.pdf")).toBe(true);
+  expect(path?.startsWith(join(root ?? "", "uploads"))).toBe(true);
   expect(await readFile(path as string, "utf8")).toBe("obsah faktury");
   await until(() => view.of("files-closed").length > 0);
   // The token is single-use.
@@ -2792,6 +2957,312 @@ test("the extension declines passkeys and leaves other credentials alone", async
   );
 });
 
+/** Runs one of the extension's scripts of the page's world against a scope
+ * that stands for the page's globals. */
+const runPageScript = (name: string, scope: object) =>
+  new Function(
+    "globalThis",
+    "window",
+    "DOMException",
+    browserExtensionFiles[name] as string,
+  )(scope, scope, DOMException);
+
+const reason = (promise: Promise<unknown>) =>
+  promise.then(
+    (value) => ({ resolved: value }),
+    (error: DOMException) => ({ name: error.name, message: error.message }),
+  );
+
+test("the extension declines payments through the browser: no payment app is ready and show() is refused", async () => {
+  const original: string[] = [];
+  class PaymentRequest {
+    static securePaymentConfirmationAvailability() {
+      original.push("spc");
+      return Promise.resolve("available");
+    }
+    canMakePayment() {
+      original.push("canMakePayment");
+      return Promise.resolve(true);
+    }
+    hasEnrolledInstrument() {
+      original.push("hasEnrolledInstrument");
+      return Promise.resolve(true);
+    }
+    show() {
+      original.push("show");
+      return Promise.resolve({ methodName: "https://google.com/pay" });
+    }
+    abort() {
+      original.push("abort");
+      return Promise.resolve();
+    }
+  }
+  runPageScript("payment.js", { PaymentRequest });
+  const request = new PaymentRequest();
+  expect(await request.canMakePayment()).toBe(false);
+  expect(await request.hasEnrolledInstrument()).toBe(false);
+  const shown = await reason(request.show());
+  expect(shown).toMatchObject({ name: "NotSupportedError" });
+  expect((shown as { message: string }).message).toContain(
+    "Choose another way to pay",
+  );
+  expect(await PaymentRequest.securePaymentConfirmationAvailability()).toBe(
+    "unavailable-feature-not-enabled",
+  );
+  // What does not open a window stays the browser's.
+  await request.abort();
+  expect(original).toEqual(["abort"]);
+});
+
+test("the extension's payment script adds nothing a browser does not have", () => {
+  // No Payment Request at all: nothing to do, nothing thrown.
+  expect(() => runPageScript("payment.js", {})).not.toThrow();
+  // A browser without hasEnrolledInstrument or Secure Payment Confirmation
+  // gets neither.
+  class PaymentRequest {
+    canMakePayment() {
+      return Promise.resolve(true);
+    }
+    show() {
+      return Promise.resolve({});
+    }
+  }
+  runPageScript("payment.js", { PaymentRequest });
+  expect("hasEnrolledInstrument" in PaymentRequest.prototype).toBe(false);
+  expect("securePaymentConfirmationAvailability" in PaymentRequest).toBe(false);
+});
+
+/** What the window script reads of a key event. */
+type KeyLike = {
+  key: string;
+  code: string;
+  keyCode: number;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  preventDefault: () => void;
+};
+
+/** The page's globals as Chrome 156 has them, each recording what reached
+ * the browser itself. */
+function chromeGlobals() {
+  const original: string[] = [];
+  const listeners: {
+    type: string;
+    listener: (event: KeyLike) => void;
+    capture: boolean;
+  }[] = [];
+  class MediaDevices {
+    getDisplayMedia() {
+      original.push("getDisplayMedia");
+      return Promise.resolve("display");
+    }
+    getUserMedia() {
+      original.push("getUserMedia");
+      return Promise.resolve("camera");
+    }
+  }
+  class CredentialsContainer {
+    get(options: unknown) {
+      original.push(`get ${JSON.stringify(options)}`);
+      return Promise.resolve("credential");
+    }
+    create(options: unknown) {
+      original.push(`create ${JSON.stringify(options)}`);
+      return Promise.resolve("created");
+    }
+  }
+  const DigitalCredential = {
+    userAgentAllowsProtocol: (_protocol: string) => true,
+  };
+  class USB {
+    requestDevice() {
+      original.push("usb");
+      return Promise.resolve("device");
+    }
+    getDevices() {
+      original.push("usb getDevices");
+      return Promise.resolve([]);
+    }
+  }
+  class Serial {
+    requestPort() {
+      original.push("serial");
+      return Promise.resolve("port");
+    }
+  }
+  class HID {
+    requestDevice() {
+      original.push("hid");
+      return Promise.resolve(["device"]);
+    }
+  }
+  class Bluetooth {
+    requestDevice() {
+      original.push("bluetooth");
+      return Promise.resolve("device");
+    }
+  }
+  class EyeDropper {
+    open() {
+      original.push("eyedropper");
+      return Promise.resolve({ sRGBHex: "#000000" });
+    }
+  }
+  const scope = {
+    print: () => original.push("print"),
+    addEventListener: (
+      type: string,
+      listener: (event: KeyLike) => void,
+      capture?: boolean,
+    ) => listeners.push({ type, listener, capture: capture === true }),
+    MediaDevices,
+    CredentialsContainer,
+    DigitalCredential,
+    USB,
+    Serial,
+    HID,
+    Bluetooth,
+    EyeDropper,
+  };
+  return { original, listeners, scope };
+}
+
+test("the extension answers Chrome's windows over the page as a person's close, and leaves the rest to the browser", async () => {
+  const { original, listeners, scope } = chromeGlobals();
+  runPageScript("sheets.js", scope);
+  const { MediaDevices, CredentialsContainer, USB, Serial, HID } = scope;
+  const { Bluetooth, EyeDropper, DigitalCredential } = scope;
+
+  // The print preview: print() does nothing.
+  scope.print();
+
+  // A screen to share is refused; a camera is the browser's (no window).
+  const devices = new MediaDevices();
+  expect(await reason(devices.getDisplayMedia())).toMatchObject({
+    name: "NotAllowedError",
+  });
+  expect(await devices.getUserMedia()).toBe("camera");
+
+  // A sign-in through an identity provider's button, FedCM's active mode
+  // (once "button"), ends as when a person closes Chrome's dialog: Chrome 156
+  // gives the page NetworkError "Error retrieving a token." then.
+  const credentials = new CredentialsContainer();
+  const provider = { configURL: "https://idp.example/fedcm.json" };
+  for (const mode of ["active", "button"])
+    expect(
+      await reason(
+        credentials.get({ identity: { mode, providers: [provider] } }),
+      ),
+    ).toEqual({ name: "NetworkError", message: "Error retrieving a token." });
+  // FedCM's passive mode shows a corner that leaves the page usable: the
+  // browser's.
+  expect(await credentials.get({ identity: { providers: [provider] } })).toBe(
+    "credential",
+  );
+  // A digital wallet is refused, both ways; a password stays the browser's.
+  const digital = { digital: { requests: [] } };
+  expect(await reason(credentials.get(digital))).toMatchObject({
+    name: "NotAllowedError",
+  });
+  expect(await reason(credentials.create(digital))).toMatchObject({
+    name: "NotAllowedError",
+  });
+  expect(DigitalCredential.userAgentAllowsProtocol("openid4vp-v1")).toBe(false);
+  expect(await credentials.get({ password: true })).toBe("credential");
+
+  // A device to choose: an empty choice, as when a person closes the
+  // chooser. Devices already granted are the browser's.
+  expect(await reason(new USB().requestDevice())).toMatchObject({
+    name: "NotFoundError",
+  });
+  expect(await reason(new Serial().requestPort())).toMatchObject({
+    name: "NotFoundError",
+  });
+  expect(await new HID().requestDevice()).toEqual([]);
+  expect(await reason(new Bluetooth().requestDevice())).toMatchObject({
+    name: "NotFoundError",
+  });
+  await new USB().getDevices();
+
+  // The eyedropper: cancelled.
+  expect(await reason(new EyeDropper().open())).toMatchObject({
+    name: "AbortError",
+  });
+
+  expect(original).toEqual([
+    "getUserMedia",
+    `get ${JSON.stringify({ identity: { providers: [provider] } })}`,
+    `get {"password":true}`,
+    "usb getDevices",
+  ]);
+  expect(listeners.map(({ type, capture }) => ({ type, capture }))).toEqual([
+    { type: "keydown", capture: true },
+  ]);
+});
+
+test("the extension keeps Ctrl+P (and the view's Cmd+P) from Chrome's print preview, and every other key from nothing", () => {
+  const { listeners, scope } = chromeGlobals();
+  runPageScript("sheets.js", scope);
+  const keydown = listeners.find(({ type }) => type === "keydown");
+  // Bun has no KeyboardEvent: the fields the script reads, as Chrome sets
+  // them, and the one method it calls.
+  const press = (init: {
+    key: string;
+    code: string;
+    ctrlKey?: boolean;
+    shiftKey?: boolean;
+    altKey?: boolean;
+  }) => {
+    let prevented = false;
+    keydown?.listener({
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      keyCode: init.code === "KeyP" ? 80 : 0,
+      ...init,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    return prevented;
+  };
+  expect(press({ key: "p", code: "KeyP", ctrlKey: true })).toBe(true);
+  // With Shift, Chrome's system print dialog; another layout's letter on the
+  // same key still has its code.
+  expect(press({ key: "P", code: "KeyP", ctrlKey: true, shiftKey: true })).toBe(
+    true,
+  );
+  expect(press({ key: "з", code: "KeyP", ctrlKey: true })).toBe(true);
+  expect(press({ key: "p", code: "KeyP" })).toBe(false);
+  expect(press({ key: "o", code: "KeyO", ctrlKey: true })).toBe(false);
+  // AltGr is Ctrl+Alt on Linux: a character, not a shortcut.
+  expect(press({ key: "p", code: "KeyP", ctrlKey: true, altKey: true })).toBe(
+    false,
+  );
+});
+
+test("the extension's passkey, payment and window scripts run together: each declines its own and leaves the others' to the browser", async () => {
+  const { original, scope } = chromeGlobals();
+  const page = { ...scope, PublicKeyCredential: undefined };
+  runPageScript("webauthn.js", page);
+  runPageScript("payment.js", page);
+  runPageScript("sheets.js", page);
+  const credentials = new scope.CredentialsContainer();
+  expect(
+    await reason(
+      credentials.get({ publicKey: { challenge: new Uint8Array(1) } }),
+    ),
+  ).toMatchObject({ name: "NotAllowedError" });
+  expect(
+    await reason(
+      credentials.get({ identity: { mode: "active", providers: [] } }),
+    ),
+  ).toMatchObject({ name: "NetworkError" });
+  expect(await credentials.get({ password: true })).toBe("credential");
+  expect(original).toEqual([`get {"password":true}`]);
+});
+
 test("the extension turns Chrome's own context menu off even when the page stops the event, and the page's own menu still opens", () => {
   // A small model of DOM dispatch on one target under the window: capture
   // listeners of the window first, then the target's, then the window's
@@ -2830,19 +3301,55 @@ test("the extension turns Chrome's own context menu off even when the page stops
   expect(event.defaultPrevented).toBe(true);
 });
 
-test("the extension moves a second tab of a window into a window of its own", async () => {
+/** A stand-in for the `chrome` the extension's worker sees: tabs and windows
+ * for the tab mover, the runtime's start events and every setting of
+ * `chrome.privacy.services`, recording what the worker sets. */
+function workerChrome(
+  options: Readonly<{
+    windows?: Map<number, { type: string; tabs: number }>;
+  }> = {},
+) {
   const moved: unknown[] = [];
-  let listener:
-    | ((tab: { id?: number; windowId?: number }) => Promise<void>)
-    | undefined;
-  const windows = new Map([
-    [1, { type: "normal", tabs: 2 }],
-    [2, { type: "popup", tabs: 2 }],
-    [3, { type: "normal", tabs: 1 }],
-  ]);
+  const set: { setting: string; details: unknown }[] = [];
+  const listeners = {
+    created: [] as ((tab: {
+      id?: number;
+      windowId?: number;
+    }) => Promise<void>)[],
+    startup: [] as (() => unknown)[],
+    installed: [] as (() => unknown)[],
+  };
+  let failSet = false;
+  const windows = options.windows ?? new Map();
+  // What Chrome answers for the card setting after the worker asked for it:
+  // by default the worker's own value, held by the extension.
+  let effective: { value: unknown; levelOfControl: string } | "throws" = {
+    value: false,
+    levelOfControl: "controlled_by_this_extension",
+  };
+  const changed: ((details: {
+    value: unknown;
+    levelOfControl: string;
+  }) => unknown)[] = [];
+  const setting = (name: string) => ({
+    set: async (details: unknown) => {
+      if (failSet) throw new Error("the setting cannot be changed");
+      set.push({ setting: name, details });
+    },
+    get: async () => {
+      if (effective === "throws") throw new Error("unreadable");
+      return effective;
+    },
+    onChange: {
+      addListener: (fn: (typeof changed)[number]) => changed.push(fn),
+    },
+  });
   const chrome = {
     tabs: {
-      onCreated: { addListener: (fn: typeof listener) => (listener = fn) },
+      onCreated: {
+        addListener: (fn: (typeof listeners.created)[number]) =>
+          listeners.created.push(fn),
+      },
       query: async ({ windowId }: { windowId: number }) =>
         Array.from({ length: windows.get(windowId)?.tabs ?? 0 }),
     },
@@ -2850,14 +3357,228 @@ test("the extension moves a second tab of a window into a window of its own", as
       get: async (windowId: number) => windows.get(windowId),
       create: async (options: unknown) => moved.push(options),
     },
+    runtime: {
+      onStartup: {
+        addListener: (fn: () => unknown) => listeners.startup.push(fn),
+      },
+      onInstalled: {
+        addListener: (fn: () => unknown) => listeners.installed.push(fn),
+      },
+    },
+    privacy: {
+      services: {
+        autofillCreditCardEnabled: setting("autofillCreditCardEnabled"),
+        autofillAddressEnabled: setting("autofillAddressEnabled"),
+        passwordSavingEnabled: setting("passwordSavingEnabled"),
+      },
+    },
   };
-  new Function("chrome", browserExtensionFiles["background.js"] as string)(
+  const run = () =>
+    new Function(
+      "chrome",
+      browserExtensionFiles[browserExtensionWorker] as string,
+    )(chrome);
+  return {
     chrome,
-  );
+    moved,
+    set,
+    listeners,
+    run,
+    failSets: () => {
+      failSet = true;
+    },
+    answers: (answer: typeof effective) => {
+      effective = answer;
+    },
+    changed,
+  };
+}
+
+/** What the worker recorded of its last attempt (`lazurioPaymentCards`). */
+const recorded = async () =>
+  await (globalThis as { lazurioPaymentCards?: Promise<unknown> })
+    .lazurioPaymentCards;
+
+test("the extension moves a second tab of a window into a window of its own", async () => {
+  const worker = workerChrome({
+    windows: new Map([
+      [1, { type: "normal", tabs: 2 }],
+      [2, { type: "popup", tabs: 2 }],
+      [3, { type: "normal", tabs: 1 }],
+    ]),
+  });
+  worker.run();
+  const [listener] = worker.listeners.created;
   await listener?.({ id: 10, windowId: 1 });
   await listener?.({ id: 11, windowId: 2 });
   await listener?.({ id: 12, windowId: 3 });
-  expect(moved).toEqual([{ tabId: 10, focused: false }]);
+  expect(worker.moved).toEqual([{ tabId: 10, focused: false }]);
+});
+
+test("the extension turns Chrome's saving and filling of payment cards off at every start of its worker, and nothing else", async () => {
+  const worker = workerChrome();
+  worker.run();
+  await settle();
+  // At once when the worker runs: the first start after an update, before any
+  // event, and every later wake of the worker.
+  const off = {
+    setting: "autofillCreditCardEnabled",
+    details: { value: false },
+  };
+  expect(worker.set).toEqual([off]);
+  // And on Chrome's start and the extension's install or update.
+  expect(worker.listeners.startup).toHaveLength(1);
+  expect(worker.listeners.installed).toHaveLength(1);
+  await worker.listeners.startup[0]?.();
+  await worker.listeners.installed[0]?.();
+  expect(worker.set).toEqual([off, off, off]);
+  // Passwords and addresses stay Chrome's: no other setting is touched.
+  expect(new Set(worker.set.map(({ setting }) => setting))).toEqual(
+    new Set(["autofillCreditCardEnabled"]),
+  );
+});
+
+test("a setting Chrome refuses leaves the worker running: tabs still move", async () => {
+  const worker = workerChrome({
+    windows: new Map([[1, { type: "normal", tabs: 2 }]]),
+  });
+  worker.failSets();
+  expect(() => worker.run()).not.toThrow();
+  await settle();
+  await worker.listeners.startup[0]?.();
+  expect(worker.set).toEqual([]);
+  await worker.listeners.created[0]?.({ id: 10, windowId: 1 });
+  expect(worker.moved).toEqual([{ tabId: 10, focused: false }]);
+  // A Chrome without chrome.privacy (no permission) is the same.
+  const bare = workerChrome();
+  (bare.chrome as { privacy?: unknown }).privacy = undefined;
+  expect(() => bare.run()).not.toThrow();
+  await settle();
+  await bare.listeners.installed[0]?.();
+});
+
+// Pablo's review of #994: a refused or overridden setting is never taken for
+// a protection. After asking, the worker reads back what Chrome applies and
+// records it (`globalThis.lazurioPaymentCards`, which doctor awaits before its
+// own read): protected only when the value is off and held by this extension.
+test("the worker reads back the card setting Chrome applies and records it as protected only when it is off and held by the extension", async () => {
+  try {
+    const worker = workerChrome();
+    worker.run();
+    expect(await recorded()).toEqual({
+      protected: true,
+      value: false,
+      levelOfControl: "controlled_by_this_extension",
+    });
+    // A policy or another extension wins over the extension's value.
+    for (const answer of [
+      { value: true, levelOfControl: "not_controllable" },
+      { value: true, levelOfControl: "controlled_by_other_extensions" },
+      { value: false, levelOfControl: "controlled_by_other_extensions" },
+      { value: false, levelOfControl: "controllable_by_this_extension" },
+    ]) {
+      const other = workerChrome();
+      other.answers(answer);
+      other.run();
+      expect(await recorded()).toEqual({ protected: false, ...answer });
+    }
+    // A refused setting is read back as well, never assumed.
+    const refused = workerChrome();
+    refused.failSets();
+    refused.answers({
+      value: true,
+      levelOfControl: "controllable_by_this_extension",
+    });
+    refused.run();
+    expect(await recorded()).toEqual({
+      protected: false,
+      value: true,
+      levelOfControl: "controllable_by_this_extension",
+    });
+    // Unreadable, or no chrome.privacy at all.
+    const unreadable = workerChrome();
+    unreadable.answers("throws");
+    unreadable.run();
+    expect(await recorded()).toEqual({
+      protected: false,
+      reason: "unreadable",
+    });
+    const bare = workerChrome();
+    (bare.chrome as { privacy?: unknown }).privacy = undefined;
+    bare.run();
+    expect(await recorded()).toEqual({
+      protected: false,
+      reason: "no-setting",
+    });
+  } finally {
+    delete (globalThis as { lazurioPaymentCards?: unknown })
+      .lazurioPaymentCards;
+  }
+});
+
+test("when another holder lets go of the card setting, the worker takes it back; its own change sets nothing again", async () => {
+  try {
+    const worker = workerChrome();
+    worker.run();
+    await settle();
+    expect(worker.set).toHaveLength(1);
+    expect(worker.changed).toHaveLength(1);
+    const [onChange] = worker.changed;
+    // Its own value, held: nothing to do (no loop on its own change).
+    await onChange?.({
+      value: false,
+      levelOfControl: "controlled_by_this_extension",
+    });
+    // A policy or another extension holds it: nothing the extension can do,
+    // and its record says so (measured: a worker that started before another
+    // extension turned saving on still recorded its own success).
+    await onChange?.({ value: true, levelOfControl: "not_controllable" });
+    await settle();
+    expect(worker.set).toHaveLength(1);
+    expect(await recorded()).toEqual({
+      protected: false,
+      value: true,
+      levelOfControl: "not_controllable",
+    });
+    // Another extension or a policy let go: the extension takes it back.
+    await onChange?.({
+      value: true,
+      levelOfControl: "controllable_by_this_extension",
+    });
+    await settle();
+    expect(worker.set).toHaveLength(2);
+    expect(await recorded()).toMatchObject({ protected: true });
+  } finally {
+    delete (globalThis as { lazurioPaymentCards?: unknown })
+      .lazurioPaymentCards;
+  }
+});
+
+test("a changed worker comes with a new file name and a new version, which Chrome needs to run it in a profile that ran the earlier one", () => {
+  const current = browserExtensionWorkerOf(
+    browserExtensionFiles[browserExtensionWorker] as string,
+  );
+  expect(current.file).toBe(browserExtensionWorker);
+  expect(current.file).toMatch(/^background-[0-9a-f]{12}\.js$/);
+  // A version Chrome accepts: up to four integers 0–65535, no leading zero.
+  const valid = /^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){0,3}$/;
+  expect(current.version).toMatch(valid);
+  for (const part of current.version.split("."))
+    expect(Number(part)).toBeLessThanOrEqual(65535);
+  // One character more: another name and another version.
+  const changed = browserExtensionWorkerOf(
+    `${browserExtensionFiles[browserExtensionWorker]}\n`,
+  );
+  expect(changed.file).not.toBe(current.file);
+  expect(changed.version).not.toBe(current.version);
+  expect(changed.version).toMatch(valid);
+  // The same text: the same name and version, so an unchanged release never
+  // registers the worker again.
+  expect(
+    browserExtensionWorkerOf(
+      browserExtensionFiles[browserExtensionWorker] as string,
+    ),
+  ).toEqual(current);
 });
 
 test("the extension is written next to the profile and only when it differs", async () => {
@@ -2870,22 +3591,65 @@ test("the extension is written next to the profile and only when it differs", as
       "utf8",
     ),
   ) as {
+    version: string;
     permissions?: unknown;
+    background: { service_worker: string };
     content_scripts: { js: string[]; world?: string; run_at: string }[];
   };
-  // No permission at all, and the passkey script runs before the page.
-  expect(manifest.permissions).toBeUndefined();
+  // One permission, for Chrome's card setting (F39's addendum of 2026-11-15).
+  expect(manifest.permissions).toEqual(["privacy"]);
+  // The worker the manifest names is this release's, at its version.
+  expect(manifest.background).toEqual({
+    service_worker: browserExtensionWorker,
+  });
+  expect(manifest.version).toBe(
+    browserExtensionWorkerOf(
+      browserExtensionFiles[browserExtensionWorker] as string,
+    ).version,
+  );
+  // The passkey, payment and window scripts run in the page's world before
+  // the page, in every frame: also one made from a blob: or data: address,
+  // where a page can print or pay as well (measured on Chrome 156: such a
+  // frame printed without the fallback).
   expect(manifest.content_scripts[0]).toMatchObject({
-    js: ["webauthn.js"],
+    js: ["webauthn.js", "payment.js", "sheets.js"],
     world: "MAIN",
     run_at: "document_start",
+    all_frames: true,
+    match_about_blank: true,
+    match_origin_as_fallback: true,
   });
   // The menu script runs in the extension's own world, at the start too.
   expect(manifest.content_scripts[1]).toMatchObject({
     js: ["menu.js"],
     run_at: "document_start",
+    all_frames: true,
+    match_origin_as_fallback: true,
   });
   expect(manifest.content_scripts[1]?.world).toBeUndefined();
+  // Every script the manifest names is written.
+  expect(manifest.content_scripts.flatMap(({ js }) => js).sort()).toEqual(
+    Object.keys(browserExtensionFiles)
+      .filter((name) => name.endsWith(".js") && name !== browserExtensionWorker)
+      .sort(),
+  );
+});
+
+test("an earlier release's worker is removed; nothing else in the directory is", async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "extension-")));
+  const directory = join(root, ".local/share/lazurio-browser/extension");
+  await mkdir(directory, { recursive: true });
+  // What a release before F39's addendum of 2026-11-15 left, and the worker
+  // of another release since.
+  await writeFile(join(directory, "background.js"), "// earlier\n");
+  await writeFile(join(directory, "background-0123456789ab.js"), "// other\n");
+  await writeFile(join(directory, "notes.txt"), "kept\n");
+  expect(await writeBrowserExtension(root)).toBe(true);
+  expect((await readdir(directory)).sort()).toEqual(
+    [...Object.keys(browserExtensionFiles), "notes.txt"].sort(),
+  );
+  // Nothing left to remove or write: unchanged.
+  expect(await writeBrowserExtension(root)).toBe(false);
 });
 
 test("serve takes exactly a loopback port and an origin", () => {
@@ -3739,13 +4503,20 @@ test("an address past the bound is never remembered, so nothing is written that 
     tab(2, { url: "https://example.com/short" }),
   ]);
   await serve(browser, { remembered });
-  await until(() => String(written).includes("https://example.com/short"));
+  // Each write waits out the hub's 2 s quiet period first; give it room.
+  await until(
+    () => String(written).includes("https://example.com/short"),
+    5_000,
+  );
   expect(String(written)).not.toContain(long);
   // Tab 2 moves to a long address: its old one is not its page any more.
   browser.emit("Target.targetInfoChanged", {
     targetInfo: { ...tab(2, { url: long }), type: "page", attached: false },
   });
-  await until(() => !String(written).includes("https://example.com/short"));
+  await until(
+    () => !String(written).includes("https://example.com/short"),
+    5_000,
+  );
   for (const n of [1, 2]) {
     browser.targets.delete(id(n));
     browser.emit("Target.targetDestroyed", { targetId: id(n) });
@@ -3780,7 +4551,12 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
     rememberKeepMs: 400,
     rememberRefreshMs: 100,
   });
-  await until(() => String(written).includes("https://example.com/ends"));
+  // The first write waits for the hub's start; a loaded macOS runner has
+  // needed more than 2 s for it (#1229), while every later wait is short.
+  await until(
+    () => String(written).includes("https://example.com/ends"),
+    10_000,
+  );
   browser.targets.delete(id(2));
   browser.emit("Target.targetDestroyed", { targetId: id(2) });
   // Nothing else changes: the beat alone lets the ended tab go.
@@ -3802,4 +4578,473 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
   await until(() => opened(browser, "https://example.com/stays") !== undefined);
   await until(() => view.of("browser").some((m) => m.state === "connected"));
   expect(view.of("closed")).toEqual([]);
+}, 20_000);
+
+// ---- Downloads to the person's computer (F39's addendum of 2026-12-01) -------
+
+// The hub has Chrome save every download into its own folder and keeps each
+// completed file in ~/Downloads (downloads.ts, against a real
+// folder in environment-browser-downloads.test.ts); here the folder is a
+// fake that records what the hub asked of it. The events are Chrome 156's
+// (scripts/proof-browser-downloads.ts).
+const incoming = "/home/x/Downloads/.incoming";
+const filesLink = (name: string) =>
+  `https://launchpad.example.lazurio.io/downloads/${encodeURIComponent(name)}`;
+
+function fakeDownloads(
+  answer: (
+    file: string,
+    name: string,
+    own: boolean,
+  ) => Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> = (
+    _file,
+    name,
+  ) => ({ name, size: 13, url: filesLink(name) }),
+  folder: string | null = incoming,
+) {
+  const kept: [string, string, boolean][] = [];
+  /** What the hub's folder holds, as Chrome names the files. */
+  const files: { completed: string[]; running: string[] } = {
+    completed: [],
+    running: [],
+  };
+  return {
+    kept,
+    files,
+    seams: {
+      sweep: async () => ({
+        completed: [...files.completed],
+        running: [...files.running],
+      }),
+      incoming: async () => folder,
+      keep: async (file: string, name: string, own: boolean) => {
+        kept.push([file, name, own]);
+        // The hub's own file is moved out of its folder.
+        if (own)
+          files.completed = files.completed.filter(
+            (guid) => `${incoming}/${guid}` !== file,
+          );
+        return answer(file, name, own);
+      },
+    },
+  };
+}
+
+/** A download of a tab as Chrome reports it: the tab's session and the
+ * browser's name it when it begins, the browser's says where the file is
+ * when it completes. */
+function download(
+  browser: FakeBrowser,
+  target: string | null,
+  guid: string,
+  name: string,
+) {
+  const begin = {
+    frameId: "F",
+    guid,
+    url: "https://example.com/file",
+    suggestedFilename: name,
+  };
+  if (target !== null)
+    browser.emit("Page.downloadWillBegin", begin, `S-${target}`);
+  browser.emit("Browser.downloadWillBegin", begin);
+  return {
+    completed: (filePath: string | undefined = `${incoming}/${guid}`) => {
+      if (target !== null)
+        browser.emit(
+          "Page.downloadProgress",
+          { guid, totalBytes: 13, receivedBytes: 13, state: "completed" },
+          `S-${target}`,
+        );
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 13,
+        receivedBytes: 13,
+        state: "completed",
+        ...(filePath === undefined ? {} : { filePath }),
+      });
+    },
+    canceled: () =>
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 100_000,
+        receivedBytes: 0,
+        state: "canceled",
+      }),
+  };
+}
+
+const behavior = {
+  method: "Browser.setDownloadBehavior",
+  params: {
+    behavior: "allowAndName",
+    downloadPath: incoming,
+    eventsEnabled: true,
+  },
+};
+
+test("the hub has Chrome save downloads into its folder and offers a completed file to the tab's viewers", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([behavior]);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g1", "faktura.pdf").completed();
+  await until(() => view.of("downloaded").length > 0);
+  await settle();
+  // Offered once, though Chrome says it twice (the tab's and the browser's
+  // session); moved from the hub's folder under the page's name.
+  expect(view.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "faktura.pdf",
+      size: 13,
+      url: filesLink("faktura.pdf"),
+    },
+  ]);
+  expect(folder.kept).toEqual([[`${incoming}/g1`, "faktura.pdf", true]]);
+  // The hub's own folder: nothing to set again.
+  expect(browser.called("Browser.setDownloadBehavior")).toHaveLength(1);
+  // Without the path in the event (an older Chrome) the file lies in the
+  // hub's folder under its GUID.
+  download(browser, id(1), "g2", "faktura.pdf").completed(undefined);
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([`${incoming}/g2`, "faktura.pdf", true]);
+});
+
+test("a file that landed in another client's folder is copied, offered, and the hub's folder is set again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g3", "export.csv").completed(
+    "/home/x/Documents/ukol/5ebc5574",
+  );
+  await until(() => view.of("downloaded").length > 0);
+  expect(folder.kept).toEqual([
+    ["/home/x/Documents/ukol/5ebc5574", "export.csv", false],
+  ]);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+  expect(logs.some((line) => line.includes("landed outside"))).toBe(true);
+  // Chrome's own ~/Downloads after such a client went away: the same.
+  download(browser, id(1), "g4", "a.pdf").completed("/home/x/Downloads/a.pdf");
+  await until(() => view.of("downloaded").length > 1);
+  expect(folder.kept[1]).toEqual(["/home/x/Downloads/a.pdf", "a.pdf", false]);
+});
+
+test("a download nobody views is kept and offered to nobody, a later viewer gets nothing, a cancelled one is told", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = await person(base, id(1));
+  // An agent's window nobody views: the file is kept all the same.
+  download(browser, id(2), "g5", "report.pdf").completed();
+  await until(() => folder.kept.length > 0);
+  await settle();
+  expect(folder.kept).toEqual([[`${incoming}/g5`, "report.pdf", true]]);
+  expect(first.of("downloaded")).toEqual([]);
+  // Someone views that tab only after it completed: no offer.
+  const late = await person(base, id(2));
+  await settle(50);
+  expect(late.of("downloaded")).toEqual([]);
+  // Only the browser's session named it (a frame the hub has no session
+  // of): kept, offered to nobody.
+  download(browser, null, "g6", "frame.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle();
+  expect(first.of("downloaded")).toEqual([]);
+  // The server broke it off: the viewers are told, with a servable name.
+  download(browser, id(1), "g7", ".tajne.zip").canceled();
+  await until(() => first.of("download-failed").length > 0);
+  expect(first.of("download-failed")).toEqual([
+    { t: "download-failed", name: "tajne.zip" },
+  ]);
+  expect(folder.kept).toHaveLength(2);
+});
+
+test("a file that could not be kept, or that no Files page serves, is offered to nobody", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let answer: Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> =
+    null;
+  const folder = fakeDownloads(() => answer);
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  // Gone meanwhile: the agent that chose its place renamed it.
+  download(browser, id(1), "g8", "a.pdf").completed("/agent/g8");
+  await until(() => folder.kept.length > 0);
+  answer = { name: "b.pdf", size: 1, url: null };
+  download(browser, id(1), "g9", "b.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle(50);
+  expect(view.of("downloaded")).toEqual([]);
+  expect(view.of("download-failed")).toEqual([]);
+});
+
+test("without a usable folder, or without the seam, the hub leaves the browser's downloads alone", async () => {
+  for (const downloads of [fakeDownloads(undefined, null).seams, undefined]) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { base } = await serve(
+      browser,
+      downloads === undefined ? {} : { downloads },
+    );
+    const view = await person(base, id(1));
+    download(browser, id(1), "g10", "a.pdf").completed(
+      "/home/x/Downloads/a.pdf",
+    );
+    await settle(50);
+    expect(browser.called("Browser.setDownloadBehavior")).toEqual([]);
+    expect(view.of("downloaded")).toEqual([]);
+    view.socket.close();
+    await service?.stop();
+    service = undefined;
+  }
+});
+
+test("after a reconnect to the browser the hub sets its folder again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  await serve(browser, { downloads: fakeDownloads().seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+});
+
+// Pablo's review of #1367: the offer goes to those who view the tab when the
+// download ends, however long keeping the file takes.
+test("a slow keep offers the file to the viewers at its end who still view the tab, never to one who came later", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      await gate;
+      return kept;
+    },
+  };
+  const { base } = await serve(browser, { downloads: slow });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const stays = await person(base, id(1));
+  const leaves = await person(base, id(1));
+  download(browser, id(1), "g11", "velky.zip").completed();
+  await until(() => folder.kept.length > 0);
+  // While the file is being kept, one viewer goes and another comes.
+  leaves.socket.close();
+  await leaves.closed;
+  const late = await person(base, id(1));
+  await settle(50);
+  release();
+  await until(() => stays.of("downloaded").length > 0);
+  await settle(50);
+  expect(stays.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "velky.zip",
+      size: 13,
+      url: filesLink("velky.zip"),
+    },
+  ]);
+  expect(late.of("downloaded")).toEqual([]);
+  expect(leaves.of("downloaded")).toEqual([]);
+});
+
+test("many downloads at once each keep their name and their offer", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const count = 70;
+  const all = Array.from({ length: count }, (_, n) =>
+    download(browser, id(1), `m${n}`, `soubor-${n}.pdf`),
+  );
+  // The first one begun ends last.
+  for (const one of [...all.slice(1), all[0]]) one?.completed();
+  await until(() => view.of("downloaded").length === count);
+  expect(folder.kept.map(([, name]) => name).sort()).toEqual(
+    Array.from({ length: count }, (_, n) => `soubor-${n}.pdf`).sort(),
+  );
+  expect(view.of("downloaded").at(-1)?.name).toBe("soubor-0.pdf");
+});
+
+// Pablo's review of #1367: Chrome tells a download's end only to the
+// connection that saw it begin, and replays nothing to a new one (measured on
+// Chrome 156: the file goes from <guid>.crdownload to <guid> in the hub's
+// folder all the same).
+test("a download that ends while the hub is away is kept at the reconnect and offered to nobody; one still written is kept when it ends", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const guids = {
+    ended: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    running: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02",
+    cancelled: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e03",
+  };
+  download(browser, id(1), guids.ended, "skoncil.pdf");
+  download(browser, id(1), guids.running, "bezi.zip");
+  download(browser, id(1), guids.cancelled, "zrusen.pdf");
+  // The hub is away; meanwhile one ends, one goes on, one is cancelled.
+  browser.drop();
+  folder.files.completed = [guids.ended];
+  folder.files.running = [guids.running];
+  await until(() => browser.connections > 1);
+  await until(() => folder.kept.length > 0);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${guids.ended}`, "skoncil.pdf", true],
+  ]);
+  expect(
+    logs.some((line) => line.includes("while the hub was not connected")),
+  ).toBe(true);
+  // The one still written ends later, with no event: the hub looks again.
+  folder.files.completed = [guids.running];
+  folder.files.running = [];
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([
+    `${incoming}/${guids.running}`,
+    "bezi.zip",
+    true,
+  ]);
+  await settle(60);
+  expect(folder.kept).toHaveLength(2);
+  // Who viewed the tab when they ended is not known: no offer.
+  expect(view.of("downloaded")).toEqual([]);
+  // The cancelled one was forgotten: should its GUID ever turn up, it has
+  // no name any more.
+  folder.files.completed = [guids.cancelled];
+  browser.drop();
+  await until(() => folder.kept.length > 2);
+  expect(folder.kept[2]).toEqual([
+    `${incoming}/${guids.cancelled}`,
+    "download",
+    true,
+  ]);
+});
+
+test("a reconnect during a sweep that is still keeping a file gets a sweep of its own", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = true;
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      if (gated) await gate;
+      return kept;
+    },
+  };
+  await serve(browser, { downloads: slow, downloadSweepMs: 20 });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01";
+  const second = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02";
+  download(browser, id(1), first, "prvni.pdf");
+  browser.drop();
+  folder.files.completed = [first];
+  await until(() => browser.connections > 1);
+  // The first sweep keeps the first file, slowly; meanwhile a second
+  // download begins, the hub is away again, and the download ends.
+  await until(() => folder.kept.length > 0);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  download(browser, id(1), second, "druhy.pdf");
+  browser.drop();
+  folder.files.completed = [second];
+  await until(() => browser.connections > 2);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 2);
+  gated = false;
+  release();
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${first}`, "prvni.pdf", true],
+    [`${incoming}/${second}`, "druhy.pdf", true],
+  ]);
+});
+
+// The limit F39's addendum names: Chrome says where a download into another
+// client's folder lies only in the event of its end; when the hub misses
+// that event, nothing can find the file.
+test("a download into another client's folder that ends while the hub is away is left where it is", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "2c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01", "jinde.pdf");
+  // It ends in the agent's folder while the hub is away; the hub's own
+  // folder holds nothing of it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  // The hub's folder is set again at the reconnect, as at every connection.
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  await settle(80);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("a download into another client's folder still written at the reconnect is never found, and its end is never heard", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(
+    browser,
+    id(1),
+    "3c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    "bezi-jinde.zip",
+  );
+  // Still written in the agent's folder when the hub comes back: its own
+  // folder holds nothing of it, so the sweep neither keeps nor waits for it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  // It ends later; Chrome tells the end only to the connection it began on.
+  await settle(120);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {
+  expect(
+    incomingFiles([
+      "0A8F2C1E-1B2C-4D3E-8F40-5A6B7C8D9E01",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02.crdownload",
+      "faktura.pdf",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e0.crdownload",
+      "x0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e04",
+      ".lazurio-upload-ab.part",
+    ]),
+  ).toEqual({
+    completed: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01"],
+    running: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02"],
+  });
 });

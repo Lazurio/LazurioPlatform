@@ -1,4 +1,9 @@
-import { ModuleKitError, viteServerOptions, viteShutdownPlugin } from "@lazurio/module-kit";
+import {
+  ModuleKitError,
+  viteDevFramePlugin,
+  viteServerOptions,
+  viteShutdownPlugin,
+} from "@lazurio/module-kit";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -27,7 +32,11 @@ export default defineConfig(({ command }) => {
       process.exitCode = 0;
     });
   return {
-    plugins: [react(), viteShutdownPlugin()],
+    // viteDevFramePlugin: only in a DEV run from a worktree, where the agent
+    // sets LAZURIO_RUNTIME_SHELL_SCRIPT, the page gets Lazurio's shell and
+    // <lazurio-buddy version="dev">, which draws the blue dashed DEV frame
+    // (decision 0249). A build, STAGING and PROD get nothing.
+    plugins: [react(), viteShutdownPlugin(), viteDevFramePlugin()],
     // No .env* files on the start path (standard 4.3).
     envDir: false,
     ...(server ? { server, preview: server } : {}),

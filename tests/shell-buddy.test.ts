@@ -19,6 +19,7 @@ import {
 } from "../src/shell/buddy-bubble";
 import {
   buddyClearanceProperty,
+  buddyMenuPlace,
   launcherClearance,
   launcherOnPage,
 } from "../src/shell/buddy-element";
@@ -47,6 +48,7 @@ import {
   parseShellAccount,
   type Shell,
   type ShellAccount,
+  type ShellBuddySignal,
   type ShellEnvironmentKind,
 } from "../src/shell/contract";
 import {
@@ -112,6 +114,8 @@ test("the vector files are this contract's, and every export of the protocol has
     "buddyContext",
     "buddyContextKind",
     "createBuddyContextSender",
+    "createBuddyLayoutSender",
+    "createBuddyShownSender",
     "parseBuddyContext",
   ]);
   for (const name of Object.keys(protocol))
@@ -421,6 +425,7 @@ test("the handover's entry.buddy projects Buddy's origin into the binding, and i
       machine: recorded,
       locale: "cs",
       catalog: { kind: "catalog", organizations: [] },
+      buddyOpen: true,
     }).buddy,
   ).toEqual({ origin: "https://buddy.example.lazurio.io" });
   // A handover without it projects exactly as before.
@@ -473,7 +478,7 @@ test("entry.buddy is refused on an Organization's VM, beside another Machine's b
     refused(buddyOf(buddy));
 });
 
-test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes him; nowhere else", () => {
+test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes him and he is open; nowhere else", () => {
   const catalog = { kind: "catalog", organizations: [] } as const;
   const recorded = parseMachineBinding(
     withBuddy(personalEntry, "https://buddy.example.lazurio.io"),
@@ -483,6 +488,7 @@ test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes
     machine: recorded,
     locale: "cs",
     catalog,
+    buddyOpen: true,
   });
   expect(own.current).toBe("example");
   expect(own.buddy).toEqual({ origin: "https://buddy.example.lazurio.io" });
@@ -495,7 +501,28 @@ test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes
   ] as const)
     expect(
       Object.hasOwn(
-        shellDocument({ preset, machine, locale: "cs", catalog }),
+        shellDocument({
+          preset,
+          machine,
+          locale: "cs",
+          catalog,
+          buddyOpen: true,
+        }),
+        "buddy",
+      ),
+    ).toBe(false);
+  // While Buddy is not open, or the caller does not say he is, his entry
+  // alone names no bubble (F60's addendum of 2026-11-09).
+  for (const buddyOpen of [false, undefined])
+    expect(
+      Object.hasOwn(
+        shellDocument({
+          preset: "hosted-personal",
+          machine: recorded,
+          locale: "cs",
+          catalog,
+          ...(buddyOpen === undefined ? {} : { buddyOpen }),
+        }),
         "buddy",
       ),
     ).toBe(false);
@@ -712,6 +739,7 @@ function fakeBubble(
     known?: readonly string[];
     tour?: boolean;
     plays?: boolean;
+    probe?: (probe: number) => void;
   }> = {},
 ) {
   const log = {
@@ -730,10 +758,13 @@ function fakeBubble(
     path: "/files",
     playing: null as string | null,
     meeting: null as BuddyMeeting | null,
+    signal: null as ShellBuddySignal | null,
+    viewing: true,
   };
   const frame = windowOf(log.posted);
   const session = options.session ?? memory();
   const bubble = createBuddyBubble({
+    ...(options.probe === undefined ? {} : { probe: options.probe }),
     origin: () => page.origin,
     facts: () => ({
       shell: page.shell,
@@ -744,6 +775,7 @@ function fakeBubble(
       theme: "light",
     }),
     meeting: () => page.meeting,
+    signal: () => page.signal,
     frameWindow: () => (log.drawn.at(-1)?.frame ? frame : null),
     session,
     draw: (model) => {
@@ -752,6 +784,7 @@ function fakeBubble(
     focus: (target) => {
       log.focus.push(target);
     },
+    viewing: () => page.viewing,
     guide: {
       known: () => options.known ?? principleIds,
       playing: () => page.playing,
@@ -774,6 +807,276 @@ function fakeBubble(
       .filter((message) => message.type === "lazurio.buddy.context");
   return { bubble, log, page, frame, session, last, fromFrame, contexts };
 }
+
+test("the frame hears whether his window shows it: after its ready, on every open and close, never the same twice, and it stays alive (F60 point 3)", () => {
+  const { bubble, last, fromFrame, log, page } = fakeBubble();
+  const shown = () =>
+    log.posted
+      .map(({ message, target }) => ({
+        message: message as { type: string; v?: number; shown?: boolean },
+        target,
+      }))
+      .filter(({ message }) => message.type === "lazurio.buddy.shown")
+      .map(({ message, target }) => {
+        expect<unknown>(message).toEqual({
+          type: "lazurio.buddy.shown",
+          v: 1,
+          shown: message.shown,
+        });
+        expect(target).toBe(buddy);
+        return message.shown;
+      });
+  bubble.update();
+  bubble.toggle();
+  const frame = last()?.frame;
+  // Nothing before the frame says it is ready.
+  expect(shown()).toEqual([]);
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(shown()).toEqual([true]);
+  // `shown` and the size go before the context: a frame takes a context
+  // without `shown` for an older host's.
+  expect(
+    log.posted
+      .map(({ message }) => (message as { type: string }).type)
+      .filter((type) => type.startsWith("lazurio.buddy.")),
+  ).toEqual([
+    "lazurio.buddy.shown",
+    "lazurio.buddy.layout",
+    "lazurio.buddy.context",
+  ]);
+  // The person closes the window on the same page: the frame stays and
+  // hears it, so an answer that comes now stays unread.
+  bubble.toggle();
+  expect(last()).toMatchObject({ layout: "closed", frame });
+  expect(shown()).toEqual([true, false]);
+  bubble.changed();
+  expect(shown()).toEqual([true, false]);
+  // Opened again: shown, without loading anew.
+  bubble.toggle();
+  expect(last()?.frame).toBe(frame);
+  expect(shown()).toEqual([true, false, true]);
+  // The window steps aside for an explanation the frame asked for, and
+  // returns.
+  fromFrame({ type: "lazurio.guide.play", v: 1, explainer: "files" });
+  bubble.guided({ type: "started", explainer: "files" });
+  page.playing = null;
+  bubble.guided({ type: "done", explainer: "files" });
+  expect(shown()).toEqual([true, false, true, false, true]);
+  // A frame loaded anew (a sign-in) hears it again.
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(shown()).toEqual([true, false, true, false, true, true]); // Never to an origin that is no Buddy's, never `*`.
+  const none: Posted[] = [];
+  const star = protocol.createBuddyShownSender({
+    origin: "*",
+    frame: () => windowOf(none),
+    shown: () => true,
+  });
+  expect(star.ready()).toBe(false);
+  expect(none).toEqual([]);
+});
+
+test("the frame hears it is shown only while the person looks at the page: blur, another tab and focus coming back (#1151)", () => {
+  const { bubble, fromFrame, log, page } = fakeBubble();
+  const shown = () =>
+    log.posted
+      .map(({ message }) => message as { type: string; shown?: boolean })
+      .filter((message) => message.type === "lazurio.buddy.shown")
+      .map((message) => message.shown);
+  bubble.update();
+  bubble.toggle();
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(shown()).toEqual([true]);
+  // The person moves to another window: the open window shows nothing.
+  page.viewing = false;
+  bubble.viewingChanged();
+  expect(shown()).toEqual([true, false]);
+  // Said again without a change: nothing new.
+  bubble.viewingChanged();
+  expect(shown()).toEqual([true, false]);
+  // Back, or into Buddy's frame (the page still has the focus): shown.
+  page.viewing = true;
+  bubble.viewingChanged();
+  expect(shown()).toEqual([true, false, true]);
+  // Closed while the person looks: not shown, and looking away adds nothing.
+  bubble.toggle();
+  page.viewing = false;
+  bubble.viewingChanged();
+  expect(shown()).toEqual([true, false, true, false]);
+});
+
+test("a frame hidden behind his hello hears it is not shown: the frame exists, the meeting returns, the hello opens, the meeting ends", () => {
+  const { bubble, last, fromFrame, log, page } = fakeBubble();
+  const shown = () =>
+    log.posted
+      .map(({ message }) => message as { type: string; shown?: boolean })
+      .filter((message) => message.type === "lazurio.buddy.shown")
+      .map((message) => message.shown);
+  bubble.update();
+  bubble.toggle();
+  const frame = last()?.frame;
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(shown()).toEqual([true]);
+  // The meeting returns: the open window closes.
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
+  bubble.update();
+  expect(last()).toMatchObject({ layout: "closed", frame });
+  expect(shown()).toEqual([true, false]);
+  // The hello opens in the panel; the frame stays hidden behind it, so it
+  // hears nothing that would read his answers as seen.
+  bubble.toggle();
+  expect(last()?.layout).toBe("panel");
+  expect(last()?.meeting).not.toBeNull();
+  expect(shown()).toEqual([true, false]);
+  // The meeting ends: the window closes, and the frame still is not shown.
+  page.meeting = null;
+  bubble.update();
+  expect(last()?.layout).toBe("closed");
+  expect(shown()).toEqual([true, false]);
+  // Only the next open shows the frame again.
+  bubble.toggle();
+  expect(last()).toMatchObject({ layout: "panel", meeting: null, frame });
+  expect(shown()).toEqual([true, false, true]);
+});
+
+test("a frame loaded anew behind his hello hears its ready answered, that it is hidden, and stays hidden until opened", () => {
+  const { bubble, last, fromFrame, log, page } = fakeBubble();
+  const sent = () =>
+    log.posted
+      .map(({ message }) => message as { type: string; shown?: boolean })
+      // The size has its own test below.
+      .filter(
+        (message) =>
+          message.type.startsWith("lazurio.buddy.") &&
+          message.type !== "lazurio.buddy.layout",
+      )
+      .map((message) =>
+        message.type === "lazurio.buddy.shown"
+          ? `shown:${message.shown}`
+          : message.type,
+      );
+  bubble.update();
+  bubble.toggle();
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(sent()).toEqual(["shown:true", "lazurio.buddy.context"]);
+  // The meeting returns: the window closes.
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
+  bubble.update();
+  expect(sent()).toEqual([
+    "shown:true",
+    "lazurio.buddy.context",
+    "shown:false",
+  ]);
+  // The kept frame loads anew (a sign-in) while the hello is shown: its
+  // ready is answered, hidden first, then the context.
+  bubble.toggle();
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(sent().slice(3)).toEqual(["shown:false", "lazurio.buddy.context"]);
+  // It still asks for nothing while the hello is shown.
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "fullscreen" });
+  expect(last()?.layout).toBe("panel");
+  // The meeting ends with the window closed: nothing more, it stays hidden.
+  page.meeting = null;
+  bubble.update();
+  expect(last()?.layout).toBe("closed");
+  expect(sent().slice(3)).toEqual(["shown:false", "lazurio.buddy.context"]);
+  // Opened: shown.
+  bubble.toggle();
+  expect(sent().slice(5)).toEqual(["shown:true"]);
+});
+
+test("every context the frame hears comes after its current shown, also to a frame loaded anew before the host saw its ready", () => {
+  const { bubble, fromFrame, log, page } = fakeBubble();
+  const sent = () =>
+    log.posted
+      .map(({ message }) => message as { type: string; shown?: boolean })
+      // The size has its own test below.
+      .filter(
+        (message) =>
+          message.type.startsWith("lazurio.buddy.") &&
+          message.type !== "lazurio.buddy.layout",
+      )
+      .map((message) =>
+        message.type === "lazurio.buddy.shown"
+          ? `shown:${message.shown}`
+          : message.type,
+      );
+  bubble.update();
+  bubble.toggle();
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  bubble.toggle();
+  expect(sent()).toEqual([
+    "shown:true",
+    "lazurio.buddy.context",
+    "shown:false",
+  ]);
+  // The hidden frame loads anew; before the host handles its new ready,
+  // the page changes: the context goes, with shown before it.
+  page.path = "/settings/general";
+  bubble.changed();
+  expect(sent().slice(3)).toEqual(["shown:false", "lazurio.buddy.context"]);
+  // Its ready then: shown and the context again, shown once.
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(sent().slice(5)).toEqual(["shown:false", "lazurio.buddy.context"]);
+  // A change of the window alone is one shown.
+  bubble.toggle();
+  expect(sent().slice(7)).toEqual(["shown:true"]);
+});
+
+test("the frame hears the size his window shows: after its ready, before every context and on every change, also one the host made by itself (F60's addendum of 2026-11-21)", () => {
+  const { bubble, fromFrame, log, page } = fakeBubble();
+  const sizes = () =>
+    log.posted
+      .map(({ message, target }) => ({
+        message: message as { type: string; mode?: string },
+        target,
+      }))
+      .filter(({ message }) => message.type === "lazurio.buddy.layout")
+      .map(({ message, target }) => {
+        expect<unknown>(message).toEqual({
+          type: "lazurio.buddy.layout",
+          v: 1,
+          mode: message.mode,
+        });
+        expect(target).toBe(buddy);
+        return message.mode;
+      });
+  bubble.update();
+  bubble.toggle();
+  // Nothing before the frame says it is ready.
+  expect(sizes()).toEqual([]);
+  fromFrame({ type: "lazurio.buddy.ready", v: 1 });
+  expect(sizes()).toEqual(["panel"]);
+  // The frame asks for full screen and hears the size the host took.
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "fullscreen" });
+  expect(sizes()).toEqual(["panel", "fullscreen"]);
+  // Escape on the page makes the window small by itself: the frame hears it.
+  expect(bubble.escape()).toBe(true);
+  expect(sizes()).toEqual(["panel", "fullscreen", "panel"]);
+  // A change of the page alone repeats the size before its context.
+  page.path = "/settings/general";
+  bubble.changed();
+  expect(sizes()).toEqual(["panel", "fullscreen", "panel", "panel"]);
+  // Closed by the person, and opened again.
+  bubble.toggle();
+  bubble.toggle();
+  expect(sizes()).toEqual([
+    "panel",
+    "fullscreen",
+    "panel",
+    "panel",
+    "closed",
+    "panel",
+  ]);
+  // Never to an origin that is no Buddy's, never `*`.
+  const none: Posted[] = [];
+  const star = protocol.createBuddyLayoutSender({
+    origin: "*",
+    frame: () => windowOf(none),
+    layout: () => "fullscreen",
+  });
+  expect(star.ready()).toBe(false);
+  expect(none).toEqual([]);
+});
 
 test("without Buddy's origin the bubble draws nothing, makes no frame and hears nothing", () => {
   const { bubble, log, fromFrame } = fakeBubble({ origin: null });
@@ -798,6 +1101,7 @@ test("with Buddy's origin: the launcher with his picture, no frame before the fi
       expanded: false,
       away: false,
       badge: null,
+      sign: null,
       spot: false,
     },
     frame: null,
@@ -1060,6 +1364,7 @@ test("while Buddy is out presenting the guide his launcher waits empty, and show
     expanded: false,
     away: true,
     badge: null,
+    sign: null,
     spot: false,
   });
   // Said once; the window, the frame and the focus are as they were.
@@ -1232,19 +1537,22 @@ test("<lazurio-buddy> makes its shadow root only through the guide's layer or th
   expect(view).not.toContain("credentialless");
 });
 
-test("the launcher stands in the same corner in every app with Buddy's figure at 40 x 44 px, the page keeps that corner free while it is drawn, and full screen covers the window (F60's addendum of 2026-10-25)", () => {
-  // The prototype's place and figure: 22 px from the right and bottom edges
-  // in the Launchpad, Chat and Automate alike, the figure inside the 58 px
-  // disc with its pixels kept sharp rather than filling it.
+test("the launcher starts in the same corner in every app with Buddy's figure free at 48 x 52 px, the page keeps that corner free while it is drawn, and full screen covers the window (F60's addenda of 2026-10-25 and 2026-11-14)", () => {
+  // The prototype's corner: 22 px from the right and bottom edges in the
+  // Launchpad, Chat and Automate alike, the launcher's box 58 px; his figure
+  // stands free in it, no disc, with its pixels kept sharp.
   expect(buddyLauncherSize).toBe(58);
   expect(buddyLauncherOffset).toEqual({ right: 22, bottom: 22 });
-  expect(buddyLauncherFigure).toEqual({ width: 40, height: 44 });
+  expect(buddyLauncherFigure).toEqual({ width: 48, height: 52 });
   expect(buddyBubbleCss).not.toContain("data-app");
   expect(buddyBubbleCss).toContain(
     ".bubble { --buddy-right: var(--lazurio-buddy-right, 22px); --buddy-bottom: var(--lazurio-buddy-bottom, 22px);",
   );
   expect(buddyBubbleCss).toContain(
-    ".launcher img { display: block; width: 40px; height: 44px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }",
+    ".launcher img { display: block; width: 48px; height: 52px; object-fit: contain; image-rendering: pixelated; pointer-events: none;",
+  );
+  expect(buddyBubbleCss).toContain(
+    "background: transparent; color: var(--lz-ink); cursor: grab; touch-action: none;",
   );
   // Full screen covers the whole window; the frame keeps its own reading
   // width, and nothing is left around it to dim or click.
@@ -1318,8 +1626,11 @@ test("the launcher's corner follows the host's `hidden` too: hidden, the clearan
   // `launcherOnPage` with its host on every draw.
   const elements = await readFile("src/shell/elements.ts", "utf8");
   const view = await readFile("src/shell/buddy-element.ts", "utf8");
-  expect(elements).toContain('static observedAttributes = ["lang", "hidden"];');
-  expect(view).toContain("clearance(launcherOnPage(model, host));");
+  expect(elements).toContain(
+    'static observedAttributes = ["lang", "hidden", "version"];',
+  );
+  expect(view).toContain("onPage = launcherOnPage(model, host);");
+  expect(view).toContain('clearance(onPage && place === "home");');
 });
 
 // ---- Before the person met Buddy (F60's addendum of 2026-10-26) -------------
@@ -1328,7 +1639,7 @@ test("the launcher's corner follows the host's `hidden` too: hidden, the clearan
 // Prostředí, until his step needs nothing before the meeting, the launcher
 // shows "1" and his window his hello and one action to Začínáme; no frame of
 // his chat is made then. The Launchpad opens his window at the meeting's end
-// and lifts the launcher over its dialog while the dialog shows where he is.
+// and lifts the launcher over its dialog while the dialog shows his signs.
 
 const meetHref =
   "https://launchpad.ada.lazurio.io/settings/start#lazurio-start=meet-buddy";
@@ -1336,11 +1647,11 @@ const meetHref =
 test("the shell document says what Buddy's step needs next only beside his missing step; anything else is no document", () => {
   const own = shellOf("personal", {
     buddy: { origin: buddy },
-    setup: { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+    setup: { buddy: "missing", buddyNext: "introduce", github: "missing" },
   });
   expect(own.setup).toEqual({
     buddy: "missing",
-    buddyNext: "sign-in",
+    buddyNext: "introduce",
     github: "missing",
   });
   // Absent: as every document before it.
@@ -1349,11 +1660,12 @@ test("the shell document says what Buddy's step needs next only beside his missi
   });
   expect(Object.hasOwn(before.setup ?? {}, "buddyNext")).toBe(false);
   for (const setup of [
-    { buddy: "ready", buddyNext: "sign-in", github: "missing" },
+    { buddy: "ready", buddyNext: "introduce", github: "missing" },
     { buddy: "unknown", buddyNext: "introduce", github: "missing" },
-    { buddyNext: "sign-in", github: "missing" },
-    { buddy: "missing", buddyNext: "telegram", github: "missing" },
-    { buddy: "missing", buddyNext: "Sign-in", github: "missing" },
+    { buddyNext: "introduce", github: "missing" },
+    // Buddy's own sign-in is gone: no document asks for it.
+    { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+    { buddy: "missing", buddyNext: "Introduce", github: "missing" },
     { buddy: "missing", buddyNext: null, github: "missing" },
     { buddy: "missing", buddyNext: 1, github: "missing" },
   ])
@@ -1366,25 +1678,18 @@ test("the shell document says what Buddy's step needs next only beside his missi
 test("Buddy's step before the meeting counts only on a page of his own Osobní Prostředí, with Začínáme on the Apps address the document names", () => {
   const ownWith = (setup: Record<string, unknown>) =>
     shellOf("personal", { buddy: { origin: buddy }, setup });
-  const signIn = ownWith({
+  const meet = ownWith({
     buddy: "missing",
-    buddyNext: "sign-in",
+    buddyNext: "introduce",
     github: "missing",
   });
-  expect(buddyMeeting(signIn, buddy, null)).toEqual({
-    step: "sign-in",
+  expect(buddyMeeting(meet, buddy, null)).toEqual({
+    step: "introduce",
     href: meetHref,
     lang: "cs",
   });
-  expect(buddyMeeting(signIn, buddy, "en")?.lang).toBe("en");
-  expect(buddyMeeting(signIn, buddy, "de")?.lang).toBe("cs");
-  expect(
-    buddyMeeting(
-      ownWith({ buddy: "missing", buddyNext: "introduce", github: "missing" }),
-      buddy,
-      null,
-    )?.step,
-  ).toBe("introduce");
+  expect(buddyMeeting(meet, buddy, "en")?.lang).toBe("en");
+  expect(buddyMeeting(meet, buddy, "de")?.lang).toBe("cs");
   // Met, or nothing said: the bubble is as before.
   for (const setup of [
     { buddy: "ready", github: "missing" },
@@ -1403,37 +1708,40 @@ test("Buddy's step before the meeting counts only on a page of his own Osobní P
   // a work page, whatever its own document says.
   const work = mergeAccount(
     shellOf("work", {
-      setup: { buddy: "missing", buddyNext: "sign-in", github: "missing" },
+      setup: { buddy: "missing", buddyNext: "introduce", github: "missing" },
     }),
     accountOf({ buddy: { origin: buddy } }),
   );
   expect(buddyMeeting(work, buddy, null)).toBeNull();
   // Another person's Buddy, or none: nothing.
-  expect(buddyMeeting(signIn, "https://buddy.bob.lazurio.io", null)).toBeNull();
-  expect(buddyMeeting(signIn, null, null)).toBeNull();
+  expect(buddyMeeting(meet, "https://buddy.bob.lazurio.io", null)).toBeNull();
+  expect(buddyMeeting(meet, null, null)).toBeNull();
   expect(buddyMeeting(null, buddy, null)).toBeNull();
   // A document a page drew itself is read by the same rules: his next part
   // only beside his missing step, and Začínáme only at an https Apps
   // address, never a path the page would resolve against another origin.
   const drawn = (setup: object, apps = "https://launchpad.ada.lazurio.io/") =>
     ({
-      ...signIn,
+      ...meet,
       setup,
-      environments: signIn.environments.map((entry) => ({
+      environments: meet.environments.map((entry) => ({
         ...entry,
         apps: { ...entry.apps, apps },
       })),
     }) as Shell;
   expect(
     buddyMeeting(
-      drawn({ buddy: "ready", buddyNext: "sign-in", github: "missing" }),
+      drawn({ buddy: "ready", buddyNext: "introduce", github: "missing" }),
       buddy,
       null,
     ),
   ).toBeNull();
   expect(
     buddyMeeting(
-      drawn({ buddy: "missing", buddyNext: "sign-in", github: "missing" }, "/"),
+      drawn(
+        { buddy: "missing", buddyNext: "introduce", github: "missing" },
+        "/",
+      ),
       buddy,
       null,
     ),
@@ -1444,7 +1752,7 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
   const session = memory();
   session.setItem(buddyLayoutKey, "fullscreen");
   const { bubble, page, last, log, fromFrame } = fakeBubble({ session });
-  page.meeting = { step: "sign-in", href: meetHref, lang: "cs" };
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
   bubble.update();
   expect(last()?.launcher).toEqual({
     avatar: `${buddy}/assets/avatar.webp`,
@@ -1452,15 +1760,16 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
     expanded: false,
     away: false,
     badge: "1",
+    sign: null,
     spot: false,
   });
   expect(last()?.meeting).toEqual({
-    step: "sign-in",
+    step: "introduce",
     hello: "Ahoj, já jsem váš Buddy.",
-    // A one-letter word never ends a line ("k ChatGPT").
-    line: "Abych vám mohl odpovídat, přihlaste mě k\u00a0ChatGPT.",
-    action: "Přihlásit Buddyho",
+    line: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
+    action: "Seznámit se",
     href: meetHref,
+    newTab: false,
     close: "Zavřít",
   });
   // His window: the panel, whatever size the tab remembers, and no frame.
@@ -1480,13 +1789,6 @@ test("before the meeting: the launcher shows 1 and his window his hello and one 
   expect(bubble.escape()).toBe(true);
   expect(last()?.layout).toBe("closed");
   expect(last()?.launcher.badge).toBe("1");
-  // Signed in, not introduced: the meeting.
-  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
-  bubble.changed();
-  expect(last()?.meeting).toMatchObject({
-    line: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-    action: "Seznámit se",
-  });
   // In English.
   page.meeting = { step: "introduce", href: meetHref, lang: "en" };
   bubble.changed();
@@ -1619,4 +1921,311 @@ test("his 1, his hello and the lift in the bubble's own styles: the design syste
   expect(elements).toContain(
     ["detail: { href: `$", "{target.pathname}$", "{target.hash}` },"].join(""),
   );
+});
+
+test("Buddy GEN4's sign on the launcher: a badge and words per state, none while quiet, open or out, and never over the meeting's 1", () => {
+  const { bubble, page, last } = fakeBubble();
+  const sign = (state: ShellBuddySignal["state"]): ShellBuddySignal => ({
+    state,
+    since: "2026-11-19T16:00:00.000Z",
+    request: state === "waiting" ? { kind: "question" } : null,
+    startedBy: "person",
+  });
+  bubble.update();
+  // Buddy GEN3, or no sign followed: the launcher as before.
+  expect(last()?.launcher.sign).toBeNull();
+  expect(last()?.launcher.badge).toBeNull();
+  const shown: [ShellBuddySignal["state"], string | null, string][] = [
+    ["waiting", "?", "Buddy na vás čeká"],
+    ["failed", "!", "Buddy: něco se nepovedlo"],
+    ["answered", "", "Buddy odpověděl"],
+    ["unavailable", "", "Buddy teď není dostupný"],
+    ["quiet", null, "Buddy"],
+  ];
+  for (const [state, badge, label] of shown) {
+    page.signal = sign(state);
+    bubble.update();
+    expect({
+      state,
+      sign: last()?.launcher.sign,
+      badge: last()?.launcher.badge,
+      label: last()?.launcher.label,
+    }).toEqual({
+      state,
+      sign: state === "quiet" ? null : state,
+      badge,
+      label,
+    });
+  }
+  // A sign the page cannot read is drawn as unavailable, never as quiet:
+  // the shell's parser and the stream give `unavailable`, which shows.
+  page.signal = sign("unavailable");
+  bubble.update();
+  expect(last()?.launcher.sign).toBe("unavailable");
+  // While his window shows or he is out, the launcher says nothing more.
+  page.signal = sign("waiting");
+  bubble.toggle();
+  expect(last()?.launcher.sign).toBeNull();
+  bubble.toggle();
+  expect(last()?.launcher.sign).toBe("waiting");
+  bubble.guideOut(true);
+  expect(last()?.launcher.sign).toBeNull();
+  bubble.guideOut(false);
+  // Before the meeting his "1" stays, whatever a sign says.
+  page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
+  bubble.update();
+  expect(last()?.launcher).toMatchObject({ badge: "1", sign: null });
+});
+
+test("the launcher's menu stands beside the launcher where it is, moved or not, and within the viewport", () => {
+  const viewport = { width: 1280, height: 760 };
+  const menu = { width: 200, height: 44 };
+  const launcher = (left: number, top: number) => ({
+    left,
+    top,
+    width: 58,
+    height: 58,
+  });
+  // At home in the bottom right corner: above him, right edges together.
+  expect(buddyMenuPlace(launcher(1198, 678), menu, viewport)).toEqual({
+    left: 1056,
+    top: 626,
+  });
+  // Moved to the top left: below him, and never off the left edge.
+  expect(buddyMenuPlace(launcher(4, 4), menu, viewport)).toEqual({
+    left: 8,
+    top: 70,
+  });
+  // On a phone, against the right edge and a short viewport.
+  expect(
+    buddyMenuPlace(
+      launcher(330, 20),
+      { width: 260, height: 44 },
+      {
+        width: 390,
+        height: 100,
+      },
+    ),
+  ).toEqual({ left: 122, top: 48 });
+  // A menu wider than the viewport still starts at its margin.
+  expect(
+    buddyMenuPlace(
+      launcher(300, 300),
+      { width: 500, height: 44 },
+      {
+        width: 390,
+        height: 760,
+      },
+    ).left,
+  ).toBe(8);
+});
+
+// Root decision 0210, addendum of 2026-11-25: Buddy's figure stands on every
+// page of a person who has him. Where his picture failed or did not come
+// within the bound, the page cannot tell no session at his origin from no
+// tailnet (#1382): his window says both, makes no frame, tells no frame it is
+// shown, and offers his own page in a new tab, where his gateway signs in.
+test("not reached: the launcher stays, his window names both causes and offers his own page in a new tab; reached again, the frame opens", () => {
+  const { bubble, last, page } = fakeBubble();
+  page.shell = { ...page.shell, locale: "cs" };
+  bubble.update();
+  expect(last()?.launcher).toBeDefined();
+  bubble.reachability(false);
+  // The figure is still there.
+  expect(last()?.origin).toBe(page.origin as string);
+  bubble.toggle();
+  const off = last();
+  expect(off?.layout).toBe("panel");
+  expect(off?.frame).toBeNull();
+  expect(off?.meeting).toEqual({
+    step: "unreached",
+    hello: expect.any(String),
+    line: "Buddy se tu nenačetl. Nejspíš nejste přihlášení u Buddyho, nebo nemáte zapnutý tailnet.",
+    action: "Otevřít Buddyho",
+    href: `${page.origin}/`,
+    newTab: true,
+    close: "Zavřít",
+  });
+  // Reached: the open window closes, and the next click opens the frame.
+  bubble.reachability(true);
+  expect(last()?.layout).toBe("closed");
+  expect(last()?.meeting).toBeNull();
+  bubble.toggle();
+  expect(last()?.frame).not.toBeNull();
+  expect(last()?.meeting).toBeNull();
+});
+
+test("not known yet is not unreached, and another origin starts unknown again", () => {
+  const { bubble, last, page } = fakeBubble();
+  bubble.update();
+  bubble.toggle();
+  expect(last()?.frame).not.toBeNull();
+  bubble.toggle();
+  bubble.reachability(false);
+  page.origin = "https://buddy.other.lazurio.io";
+  bubble.update();
+  bubble.toggle();
+  expect(last()?.meeting).toBeNull();
+  expect(last()?.frame).not.toBeNull();
+});
+
+// Review of #1253: every open waits for its own fresh probe, so a tailnet
+// turned on or lost is noticed there; only the answer to that probe opens
+// the window, never an earlier probe's, another origin's or the picture's
+// own load; the page's own opens (`open`) pass the same gate.
+test("a click before the answer opens nothing; its answer opens the frame or the card", () => {
+  const asked: number[] = [];
+  const reachedOk = fakeBubble({ probe: (probe) => asked.push(probe) });
+  reachedOk.bubble.update();
+  reachedOk.bubble.toggle();
+  expect(asked).toHaveLength(1);
+  expect(reachedOk.last()?.frame ?? null).toBeNull();
+  expect(reachedOk.last()?.layout).toBe("closed");
+  reachedOk.bubble.reachability(true, asked[0]);
+  expect(reachedOk.last()?.frame).not.toBeNull();
+  expect(reachedOk.last()?.meeting).toBeNull();
+
+  const reachedNot = fakeBubble({ probe: (probe) => asked.push(probe) });
+  reachedNot.bubble.update();
+  reachedNot.bubble.toggle();
+  reachedNot.bubble.reachability(false, asked.at(-1));
+  expect(reachedNot.last()?.frame ?? null).toBeNull();
+  expect(reachedNot.last()?.meeting?.step).toBe("unreached");
+  expect(reachedNot.last()?.layout).toBe("panel");
+});
+
+test("every open asks afresh: a tailnet turned on or lost right after an answer is noticed", () => {
+  const asked: number[] = [];
+  const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
+  bubble.update();
+  bubble.toggle();
+  bubble.reachability(true, asked.at(-1));
+  expect(last()?.frame).not.toBeNull();
+  bubble.toggle(); // closes
+  // Lost a second later: the next open asks again and shows the card.
+  bubble.toggle();
+  expect(asked).toHaveLength(2);
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.meeting?.step).toBe("unreached");
+  bubble.toggle(); // closes
+  // Turned on again: the next open asks again and opens his frame.
+  bubble.toggle();
+  expect(asked).toHaveLength(3);
+  bubble.reachability(true, asked.at(-1));
+  expect(last()?.meeting).toBeNull();
+  expect(last()?.layout).not.toBe("closed");
+});
+
+test("only the answer to this open's probe opens the window: not the picture's load, not an earlier probe, not another origin's", () => {
+  const asked: number[] = [];
+  const { bubble, last, page } = fakeBubble({
+    probe: (probe) => asked.push(probe),
+  });
+  bubble.update();
+  bubble.toggle();
+  const first = asked.at(-1) as number;
+  // The picture's own (cached) load says yes while the probe is pending.
+  bubble.reachability(true);
+  expect(last()?.layout).toBe("closed");
+  expect(last()?.frame ?? null).toBeNull();
+  // The probe's no wins.
+  bubble.reachability(false, first);
+  expect(last()?.meeting?.step).toBe("unreached");
+  bubble.toggle(); // closes
+  // A later open; the earlier probe's late yes changes nothing.
+  bubble.toggle();
+  const second = asked.at(-1) as number;
+  expect(second).not.toBe(first);
+  bubble.reachability(true, first);
+  expect(last()?.layout).toBe("closed");
+  bubble.reachability(false, second);
+  expect(last()?.meeting?.step).toBe("unreached");
+  bubble.toggle(); // closes
+  // Another origin: the earlier origin's probe answers nothing.
+  bubble.toggle();
+  const third = asked.at(-1) as number;
+  page.origin = "https://buddy.other.lazurio.io";
+  bubble.update();
+  bubble.reachability(true, third);
+  expect(last()?.frame ?? null).toBeNull();
+  expect(last()?.layout).toBe("closed");
+});
+
+test("the page's own open (a notice, the end of the meeting) passes the same gate", () => {
+  const asked: number[] = [];
+  const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
+  bubble.update();
+  expect(bubble.open()).toBe(true);
+  expect(asked).toHaveLength(1);
+  expect(last()?.frame ?? null).toBeNull();
+  // A second open while it waits asks nothing more.
+  expect(bubble.open()).toBe(true);
+  expect(asked).toHaveLength(1);
+  bubble.reachability(false, asked[0]);
+  expect(last()?.meeting?.step).toBe("unreached");
+  expect(last()?.frame ?? null).toBeNull();
+});
+
+// #1382: the person comes back from Buddy's own page, where they signed in.
+// While his window says he did not load, coming back asks afresh, and a yes
+// opens his frame without a reload; a closed window or a shown frame asks
+// nothing.
+test("coming back while his window says he did not load asks again, and a yes opens his frame", () => {
+  const asked: number[] = [];
+  const { bubble, last } = fakeBubble({ probe: (probe) => asked.push(probe) });
+  bubble.update();
+  // Nothing open: coming back asks nothing.
+  bubble.returned();
+  expect(asked).toHaveLength(0);
+  bubble.toggle();
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.meeting?.step).toBe("unreached");
+  expect(asked).toHaveLength(1);
+  // Back from his page: a fresh probe; its no keeps the card.
+  bubble.returned();
+  expect(asked).toHaveLength(2);
+  bubble.reachability(false, asked.at(-1));
+  expect(last()?.meeting?.step).toBe("unreached");
+  expect(last()?.layout).toBe("panel");
+  // Signed in there: back again, the probe's yes opens the frame.
+  bubble.returned();
+  expect(asked).toHaveLength(3);
+  bubble.reachability(true, asked.at(-1));
+  expect(last()?.meeting).toBeNull();
+  expect(last()?.frame).not.toBeNull();
+  expect(last()?.layout).not.toBe("closed");
+  // His frame shows: coming back asks nothing more.
+  bubble.returned();
+  expect(asked).toHaveLength(3);
+});
+
+// Review of #1383: the person comes back and closes his window before the
+// fresh probe answers; the answer, yes or no, opens nothing.
+test("closing his window before the return's probe answers keeps it closed, whatever the answer", () => {
+  for (const answer of [true, false]) {
+    const asked: number[] = [];
+    const { bubble, last } = fakeBubble({
+      probe: (probe) => asked.push(probe),
+    });
+    bubble.update();
+    bubble.toggle();
+    bubble.reachability(false, asked.at(-1));
+    expect(last()?.meeting?.step).toBe("unreached");
+    bubble.returned();
+    expect(asked).toHaveLength(2);
+    bubble.toggle(); // closes before the answer
+    expect(last()?.layout).toBe("closed");
+    bubble.reachability(answer, asked.at(-1));
+    expect(last()?.layout).toBe("closed");
+    expect(last()?.frame ?? null).toBeNull();
+    // The next click asks afresh and opens as usual.
+    bubble.toggle();
+    expect(asked).toHaveLength(3);
+    bubble.reachability(true, asked.at(-1));
+    expect(last()?.frame).not.toBeNull();
+  }
+});
+
+test("the card's missing action is hidden by the stylesheet too", () => {
+  expect(buddyBubbleCss).toContain(".meet-action[hidden] { display: none; }");
 });

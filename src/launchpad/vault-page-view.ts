@@ -5,6 +5,11 @@ import type {
 import type { BitwardenRegion } from "../vault/endpoints";
 import type { VaultPhase, VaultStatus, vaultAnswer } from "../vault/flow";
 import type { VaultMemberState, VaultMemberUnknown } from "../vault/members";
+import {
+  isTokenError,
+  isTokenSign,
+  type TokenSign,
+} from "../vault/token-answer";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
@@ -115,9 +120,13 @@ export type VaultPageModel = Readonly<{
   setup: VaultPhase | null;
   environment: VaultEnvironmentKind | null;
   /** The name a personal Environment's own Bitwarden vault gets once its
-   * person connects it (`Osobní <login>`), while it waits for them; null
-   * otherwise. */
+   * person connects it (`Osobní <login>`), while it waits for them or reads
+   * its 0197 pilot (`endsPilot`); null otherwise. */
   name: string | null;
+  /** A personal Environment's 0197 pilot, whose person may end it by
+   * connecting their own Bitwarden (F53's proposed addendum of
+   * 2026-12-03); absent otherwise. */
+  endsPilot?: true;
 }>;
 
 /** A vault's name as Bitwarden takes one: 1 to 50 characters on one
@@ -141,11 +150,14 @@ export function parseVaultPage(input: unknown): VaultPageModel | null {
     return null;
   const name = input.name ?? null;
   if (name !== null && !isVaultName(name)) return null;
+  const endsPilot = input.endsPilot ?? false;
+  if (typeof endsPilot !== "boolean") return null;
   return {
     status,
     setup: input.setup as VaultPhase | null,
     environment: input.environment as VaultEnvironmentKind | null,
     name,
+    ...(endsPilot ? { endsPilot: true as const } : {}),
   };
 }
 
@@ -301,8 +313,11 @@ export type VaultPageView = Readonly<{
   hint: string | null;
   /** The section that connects a personal Environment's own Bitwarden,
    * while its person has not connected it (root decision 0203 point 7):
-   * `vault` is the name its vault gets, which its picture shows. */
-  connect: Readonly<{ vault: string }> | null;
+   * `vault` is the name its vault gets, which its picture shows. On a
+   * personal Environment's 0197 pilot `endsPilot`: the section says that
+   * the pilot ends and its items stay in the old vault, and connects only
+   * once the person confirms it (F53's addendum of 2026-12-03). */
+  connect: Readonly<{ vault: string; endsPilot?: true }> | null;
   /** "Chcete hesla agentů vidět i ve svém Bitwardenu?": the invitation the
    * person of a connected personal Environment's own Bitwarden may ask for,
    * while they have not (F53's amendment of 2026-10-16, (2)). */
@@ -373,7 +388,7 @@ function rowLine(
  * - an Environment without a vault: why, in place of the vault (how a vault
  *   works in an Organization is the "?"'s video). A public Organization's
  *   Environment (`no-tailnet`) has none on purpose; any other's (`no-vault`)
- *   is not set up yet, and its Organization's Admin sets it up;
+ *   is not set up yet, and an Organization Admin sets it up;
  * - otherwise the vault's row: its name and the item count,
  *   "Zakládání trezoru…" while a setup runs, "Neodpovídá" when the vault
  *   does not answer;
@@ -384,7 +399,9 @@ function rowLine(
  *   where their answer carries it; not known, "Otevřít trezor", and when the
  *   sign-in did not carry the person's Lazurio username, a line that says
  *   so and asks them to sign in again. A 0197 pilot has "Otevřít trezor" to
- *   its collection. A Team or Automated Environment, or a network whose
+ *   its collection; a personal Environment's pilot also the section that
+ *   connects the person's own Bitwarden, which ends the pilot once they
+ *   confirm it (`endsPilot`). A Team or Automated Environment, or a network whose
  *   vault does not require the Lazurio sign-in of people yet, adds nobody: a
  *   line says so, and the row has no action.
  */
@@ -455,14 +472,27 @@ export function vaultPageView(
       row,
       view,
     });
-  if (setup !== null || links.open === null) return view({ row });
+  // A personal Environment's 0197 pilot: its collection as before, and the
+  // section that ends it by connecting the person's own Bitwarden, whatever
+  // state the pilot is in (one that no longer syncs too).
+  const ending: Partial<VaultPageView> =
+    model.endsPilot === true && status.origin === "pilot-0197"
+      ? {
+          connect: {
+            vault: model.name ?? copy.vaultPageTitle,
+            endsPilot: true,
+          },
+        }
+      : {};
+  if (setup !== null || links.open === null) return view({ row, ...ending });
   const open: VaultPageAction = {
     control: "open",
     label: copy.vaultPageOpen,
     href: links.open,
     primary: true,
   };
-  if (status.origin === "pilot-0197") return view({ row, actions: [open] });
+  if (status.origin === "pilot-0197")
+    return view({ row, actions: [open], ...ending });
   if (person === null) return view({ row });
   // Nobody is added here yet (a Team or Automated Environment, or a network
   // whose vault does not require the Lazurio sign-in of people yet): only
@@ -835,25 +865,66 @@ export function disconnectedLine(
   return disconnected && view.connect !== null ? copy.vaultDisconnected : null;
 }
 
+/** What Bitwarden answered a refused connection, as the page shows it:
+ * "HTTP <status>", and the OAuth error where it is one of the allow-list's
+ * (`tokenErrors`); null for a cause that is not one (connection.ts
+ * `ConnectionCause`), read from the answer, so nothing else ever shows. */
+export function connectionAnswerText(cause: unknown): Readonly<{
+  answer: string;
+  sign: TokenSign | null;
+}> | null {
+  if (typeof cause !== "object" || cause === null) return null;
+  const { status, error, sign } = cause as Record<string, unknown>;
+  if (
+    typeof status !== "number" ||
+    !Number.isInteger(status) ||
+    status < 100 ||
+    status > 599 ||
+    !(error === null || isTokenError(error)) ||
+    !(sign === null || isTokenSign(sign))
+  )
+    return null;
+  return {
+    answer:
+      error === null || error === "other"
+        ? `HTTP ${status}`
+        : `HTTP ${status}, ${error}`,
+    sign,
+  };
+}
+
 /** Why a connection was refused, in the page's words: one sentence that
  * says what to do, and for a wrong master password a second one that names
  * both values to paste again, since the form empties the secret ones as
- * they are sent; null for none. */
+ * they are sent. An organization's key and a refusal whose answer is known
+ * (`cause`, #959) say what Bitwarden answered and what to do by it: any
+ * refusal of the account names the status and the error and sends the
+ * person to the agents' account in Bitwarden; a client version it refuses
+ * (`client-version`) is Lazurio's, never the account's. Null for none. */
 export function connectionRefusalText(
   reason: unknown,
   copy: Copy,
+  cause: unknown = null,
 ): string | null {
   switch (reason) {
     case "client-id-invalid":
       return copy.vaultConnectClientIdInvalid;
+    case "client-id-organization":
+      return copy.vaultConnectClientIdOrganization;
     case "client-secret-invalid":
       return copy.vaultConnectClientSecretInvalid;
     case "password-invalid":
       return copy.vaultConnectPasswordInvalid;
     case "invalid-credentials":
       return copy.vaultConnectInvalidCredentials;
-    case "account-refused":
-      return copy.vaultConnectAccountRefused;
+    case "account-refused": {
+      const known = connectionAnswerText(cause);
+      return known === null
+        ? copy.vaultConnectAccountRefused
+        : fill(copy.vaultConnectAccountRefusedAnswer, { answer: known.answer });
+    }
+    case "client-version":
+      return copy.vaultConnectClientVersion;
     case "wrong-password":
       return copy.vaultConnectWrongPassword;
     case "owns-organization":
@@ -868,8 +939,11 @@ export function connectionRefusalText(
       return copy.vaultConnectBusy;
     case "connected":
       return copy.vaultConnectConnected;
-    case "not-offered":
+    // Only a personal Environment's pilot shows the form: the person has not
+    // confirmed that it ends.
     case "pilot-0197":
+      return copy.vaultConnectPilotUnconfirmed;
+    case "not-offered":
     case "not-connected":
       return copy.vaultConnectNotOffered;
     case "failed":

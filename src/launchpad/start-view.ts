@@ -5,6 +5,8 @@ import {
   type AiReading,
   aiProviderName,
   aiServicesReady,
+  chatModelReady,
+  isAiProvider,
 } from "../tools/ai";
 import { type AiSignIn, type AiSignInPlace, idleAiSignIn } from "./ai-sign-in";
 import { moduleName } from "./apps-view";
@@ -143,6 +145,17 @@ export type StartFacts = TourFacts &
     aiChoosing?: boolean;
     /** The GitHub login gh is signed in with, when it names one. */
     githubLogin: string | null;
+    /** GitHub refuses this Environment's key over SSH although the account
+     * lists it (`githubRefused`): an outage of GitHub's, not a link to make
+     * again. Absent as false. */
+    githubRefused?: boolean;
+    /** GitHub's used-up rate limit (`githubLimitReset`), as this page's
+     * clock says its reset ("21:34"); null where GitHub did not say when.
+     * Absent where gh is not limited (#1223). */
+    githubLimitTime?: string | null;
+    /** Which limit GitHub names (`GithubLimit.kind`): the hourly one, the
+     * secondary one (too many at once), or absent where it does not say. */
+    githubLimitKind?: "hourly" | "secondary";
     /** GitHub's sign-in this page runs, its window open or closed (#516):
      * waiting for the person's code, or finishing (the SSH key). Absent
      * when none runs. */
@@ -160,9 +173,11 @@ function accountLabel(reading: AiProviderReading, copy: Copy): string | null {
   const name =
     reading.provider === "claude"
       ? "Claude"
-      : reading.method === "api-key"
-        ? copy.startAiApiKey
-        : "ChatGPT";
+      : reading.provider === "antigravity"
+        ? "Antigravity"
+        : reading.method === "api-key"
+          ? copy.startAiApiKey
+          : "ChatGPT";
   return reading.account === undefined ? name : `${name}, ${reading.account}`;
 }
 
@@ -199,6 +214,19 @@ function aiServicesWarning(signIn: AiSignIn, copy: Copy): string | undefined {
   if (aiServicesReady(signIn.services)) return undefined;
   // Chat names its providers after the CLIs.
   const t3 = signIn.services.t3;
+  const t3Ready = ["refreshed", "not-installed", "not-supported"].includes(
+    t3.state,
+  );
+  if (
+    t3Ready &&
+    signIn.services.appServer?.state !== "failed" &&
+    !chatModelReady(signIn.services)
+  )
+    return signIn.services.chat?.ai === undefined
+      ? copy.startAiChatModel
+      : fill(copy.startAiChatModelOf, {
+          ai: aiProviderName[signIn.services.chat.ai],
+        });
   const named = (cli: AiProvider) => (cli === "codex" ? "Codex" : "Claude");
   if (t3.state === "driver-mismatch")
     return fill(copy.startAiChatMismatch, { provider: named(signIn.tool) });
@@ -222,11 +250,19 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
   const signIn = facts.aiSignIn ?? idleAiSignIn;
   const place = facts.aiPlace ?? "own";
   const ready = facts.ai === "organization" || facts.ai === "connected";
+  // Codex holds an OpenAI sign-in that no longer works (revoked, expired or
+  // stored half): the step says so, and its sign-in is offered again.
+  const lapsed = (facts.aiReading?.providers ?? []).some(
+    (reading) => reading.lapsed === true,
+  );
   const mark: StartMark = ready ? "done" : "now";
   // A CLI that is not installed cannot sign in: its button is left out,
   // and so is the one whose click just said so.
-  const absent = (facts.aiReading?.providers ?? [])
-    .filter((reading) => reading.state === "not-installed")
+  const absent: AiProvider[] = (facts.aiReading?.providers ?? [])
+    .filter(
+      (reading): reading is AiProviderReading & { provider: AiProvider } =>
+        isAiProvider(reading.provider) && reading.state === "not-installed",
+    )
     .map((reading) => reading.provider);
   if (
     signIn.kind === "failed" &&
@@ -316,7 +352,8 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     const warning =
       signIn.kind === "failed"
         ? aiFailure(signIn, copy)
-        : aiServicesWarning(signIn, copy);
+        : (aiServicesWarning(signIn, copy) ??
+          (lapsed ? copy.startAiLapsed : undefined));
     return [
       {
         ...base,
@@ -354,9 +391,19 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
   switch (facts.ai) {
     // Only the title and the two sign-ins (Matěj, 2026-10-16).
     case "missing":
-      return [{ ...base, mark: "now", status: null }, choose];
+      return [
+        { ...base, mark: "now", status: lapsed ? copy.startAiLapsed : null },
+        choose,
+      ];
     case "unknown":
-      return [{ ...base, mark: "now", status: copy.startAiUnknown }, choose];
+      return [
+        {
+          ...base,
+          mark: "now",
+          status: lapsed ? copy.startAiLapsed : copy.startAiUnknown,
+        },
+        choose,
+      ];
     case "loading":
       return [
         { ...base, mark: "now", status: copy.startChecking },
@@ -381,6 +428,27 @@ function githubStep(facts: StartFacts, copy: Copy): [StartStep, GithubAction] {
       },
       { enabled: true, kind: "open" },
     ];
+  // Signed in, and GitHub refuses requests until its hourly rate limit
+  // resets (#1223): still connected, so the step stays done and offers
+  // nothing to connect again; it says why GitHub answers nothing now.
+  if (facts.github === "limited") {
+    const connected =
+      facts.githubLogin === null
+        ? copy.startGithubConnectedPlain
+        : fill(copy.startGithubConnected, { login: facts.githubLogin });
+    // Only what GitHub said: the hourly limit and its reset, the secondary
+    // one, or a limit of an unknown kind (Pablo's review of #1224).
+    const limit =
+      facts.githubLimitKind === "secondary"
+        ? copy.startGithubLimitSecondary
+        : facts.githubLimitKind === undefined
+          ? copy.startGithubLimitOther
+          : facts.githubLimitTime === undefined ||
+              facts.githubLimitTime === null
+            ? copy.startGithubLimit
+            : fill(copy.startGithubLimitUntil, { time: facts.githubLimitTime });
+    return [{ ...base, mark: "done", status: `${connected}. ${limit}` }, null];
+  }
   if (facts.github === "connected")
     return [
       {
@@ -393,8 +461,20 @@ function githubStep(facts: StartFacts, copy: Copy): [StartStep, GithubAction] {
       },
       null,
     ];
+  // The key is on the account and GitHub refuses it anyway: nothing here to
+  // reconnect, and the step does not say it is broken or still checking.
   if (facts.github === "unknown")
-    return [{ ...base, mark: "later", status: copy.startChecking }, null];
+    return [
+      {
+        ...base,
+        mark: "later",
+        status:
+          facts.githubRefused === true
+            ? copy.startGithubRefused
+            : copy.startChecking,
+      },
+      null,
+    ];
   // Offered once an agent can help (an AI not known is not claimed missing);
   // before, the step waits, its number saying the order.
   const ready = facts.ai !== "missing" && facts.ai !== "loading";
@@ -459,6 +539,12 @@ function contentStep(facts: StartFacts, copy: Copy): StartStep {
   if (content === "none")
     return { ...base, mark: "done", status: copy.startContentNothing };
   if (content === "ready") return { ...base, mark: "done", status: null };
+  // It waits for GitHub's rate limit (#1223), also after a run it stopped.
+  if (
+    (content === "missing" || content === "failed") &&
+    contentBlockedBy(facts) === "github-limit"
+  )
+    return { ...base, mark: "later", status: copy.startContentGithubLimit };
   if (content === "failed") return { ...base, mark: "failed", status: null };
   if (content === "loading" || content === "unknown")
     return { ...base, mark: "later", status: copy.startChecking };
@@ -479,14 +565,7 @@ export function startView(facts: StartFacts, copy: Copy): StartView | null {
   const buddy =
     facts.buddy === undefined
       ? null
-      : buddyStep(
-          facts.buddyStep ?? {
-            reading: null,
-            signIn: { kind: "idle" },
-            now: 0,
-          },
-          copy,
-        );
+      : buddyStep(facts.buddyStep ?? { reading: null }, copy);
   const steps: StartStep[] = [
     ...(buddy === null
       ? []
@@ -535,10 +614,11 @@ export function startCount(facts: TourFacts): string | null {
  * where its button leads (a Settings path, or Trezor in Apps) or what it
  * opens. */
 export type OptionalRow = Readonly<{
-  id: "composio" | "phone" | "ssh" | "bitwarden" | "codex";
+  id: "composio" | "phone" | "ssh" | "bitwarden" | "codex" | "modules";
   title: string;
-  /** What it gives, at the choice: no step of Začínáme's "?" says it. */
-  text: string;
+  /** What it gives, at the choice: no step of Začínáme's "?" says it. Null
+   * where its title says it all. */
+  text: string | null;
   status: string | null;
   /** One sentence under it on why it cannot be done yet and what comes
    * first: Composio while its organization cannot be told (decision F42). */
@@ -546,12 +626,24 @@ export type OptionalRow = Readonly<{
   /** None once it is done (Composio connected), or while it cannot be. */
   action: Readonly<{
     label: string;
-    to: "composio" | `/settings/${string}` | typeof vaultPath;
+    to: "composio" | "modules-video" | `/settings/${string}` | typeof vaultPath;
     /** The part of that page the button brings into view: Apps → Trezor's
      * steps for Bitwarden. */
     part?: "bitwarden";
   }> | null;
 }>;
+
+/** Whether this Environment carries an Organization, as the video of modules
+ * speaks of one: a work or Automated Environment by its preset, also before
+ * its Organization is downloaded; your computer once its Folder holds one;
+ * never a Personal Environment. */
+export const carriesOrganization = (
+  preset: string | null,
+  organizations: number,
+): boolean =>
+  preset === "local"
+    ? organizations > 0
+    : preset !== null && preset !== "hosted-personal";
 
 /** "Volitelné": Composio where Tools offer it; on a Remote Environment SSH
  * from the person's own computer (`sshDevices`: how many devices have a
@@ -560,7 +652,11 @@ export type OptionalRow = Readonly<{
  * "Trezor v Bitwardenu" where Apps → Trezor gives the steps that add the
  * Environment's vault to Bitwarden in ChatGPT Desktop and the person's browser
  * (`bitwarden`, `offersBitwarden`; F53's addendum of 2026-10-16): no state
- * either, since the extension is on the person's computer. */
+ * either, since the extension is on the person's computer. Last, where the
+ * Environment carries an Organization (`organization`, `carriesOrganization`),
+ * "Poznejte moduly" with the video of modules (F56's addendum (8) of
+ * 2026-11-05): no state, no sentence and nothing it waits for. No row here
+ * counts towards the basics, so it holds nothing up. */
 export function optionalRows(
   input: Readonly<{
     preset: string | null;
@@ -570,6 +666,7 @@ export function optionalRows(
     /** Telefon přes ChatGPT (decision F71): shown only where pairing is
      * offered, with how many phones are paired; absent or null hides it. */
     phone?: Readonly<{ ready: boolean; devices: number }> | null;
+    organization?: boolean;
   }>,
   copy: Copy,
 ): readonly OptionalRow[] {
@@ -657,6 +754,14 @@ export function optionalRows(
       status: null,
       action: { label: copy.startGuide, to: "/settings/ssh" },
     });
+  if (input.organization === true)
+    rows.push({
+      id: "modules",
+      title: copy.startModulesTitle,
+      text: null,
+      status: null,
+      action: { label: copy.guideVideoPlay, to: "modules-video" },
+    });
   return rows;
 }
 
@@ -719,7 +824,7 @@ export function demoStartView(
     rows: [
       {
         id: "apps",
-        title: "Apps",
+        title: copy.appsTitle,
         text: copy.demoAppsText,
         status: null,
         action: { label: copy.startOpen, href: "/" },

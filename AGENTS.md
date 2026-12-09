@@ -1,6 +1,6 @@
 # Lazurio Platform: implementation contract
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 This repository develops and distributes Lazurio Platform. A source checkout is not an
 installed user's Lazurio Environment and must not be treated as the active installation.
@@ -12,8 +12,14 @@ keys, personal/Organization/customer data, or private operational logs. Check st
 content, history and artifact contents before sharing. Follow `docs/public-development.md`.
 Do not invent a secret store or hide harmless implementation details.
 
-Read `ARCHITECTURE.md`, `docs/decisions.md`, `docs/migration-and-recovery.md` and
-`docs/acceptance.md` before implementation. Read `docs/update.md`, the accepted
+Read `ARCHITECTURE.md`, `docs/migration-and-recovery.md` and `docs/acceptance.md`
+before implementation. Read decisions through the register, not through
+`docs/decisions.md`: in `docs/decision-register.md` find the numbered decisions on
+your task's topic and read each of those entries in full, since its text, not its
+`Status`, `Applies to` and `Related` alone, is the norm; from `docs/decisions.md`
+read only the F decisions that the register or the code at the place you change
+refers to, and in a long one the addendum that concerns that place.
+Read `docs/update.md`, the accepted
 contract for product update, before any distribution work, and `docs/release-cycle.md`
 for the build, qualification and promotion lifecycle and the two distinct test paths, `docs/profile-evidence.md` for optional measurement
 and `docs/hosted-assistance.md` before any hosted advice/execution work. Read
@@ -45,6 +51,8 @@ through every harness or of perfect style adherence.
 Organization-specific meanings stay in their Organization; teach agents how to find
 them rather than copying them into the product. See `docs/folder-context-routing.md`.
 
+
+For development previews, follow [stable applications and development previews](docs/development-previews.md). Keep the normal module address on stable `main`; run the worktree on a separate loopback port and show it through the Environment browser. Do not replace the main service or register a preview hostname. Stable entry targets built releases: an app that declares its build starts from `main` as that build (F58), one without still runs its dev script.
 
 Work on a review branch in an owner-scoped worktree, preserve all unrelated work,
 commit only scoped changes, open a PR and report exact validation. Primary `main`

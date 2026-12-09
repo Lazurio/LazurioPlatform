@@ -287,6 +287,8 @@ const failureText: Record<string, string> = {
   "tool-exit": "the tool ended without completing the sign-in",
   "not-confirmed":
     "the tool did not complete it: its status does not say signed in, so it was stopped",
+  revoked:
+    "WhatsApp refused or ended the link right after pairing; on the phone, under Linked devices, remove this device if it is listed and pair again",
   "invalid-phone":
     "the phone number is not an international number (+ country code and number)",
   "spawn-failed": "the tool could not be started",
@@ -461,6 +463,23 @@ export function aiServicesLines(tool: string, services: AiServices): string[] {
     case "not-installed":
       break;
   }
+  // Chat's default model (F51's addendum of 2026-11-24), where it was asked:
+  // whose it is, which is not always the AI just signed in.
+  const chat = services.chat;
+  const whose =
+    chat?.ai === undefined ? undefined : `${aiProviderName[chat.ai]}'s model`;
+  if (chat?.state === "managed")
+    lines.push(
+      whose === undefined
+        ? "New threads in Chat start on the Platform's recommended model."
+        : `New threads in Chat start on ${whose}.`,
+    );
+  if (chat?.state === "custom")
+    lines.push("Chat keeps the default model chosen in Chat.");
+  if (chat?.state === "outdated" || chat?.state === "unavailable")
+    lines.push(
+      `Chat's default model could NOT be set${whose === undefined ? "" : ` to ${whose}`}: new threads may start on another model. Run \`lazurio chat defaults --apply\`, or pick the model in Chat.`,
+    );
   return lines;
 }
 
@@ -509,7 +528,7 @@ function loginLines(
           `  2. Enter the code  ${challenge.code}`,
           ...(chatgpt
             ? [
-                "The code is valid for 15 minutes. If ChatGPT's page refuses it, turn sign-in with a code on in your ChatGPT security settings (for a work account, its admin allows it) and enter it again.",
+                "The code is valid for 15 minutes. If ChatGPT's page refuses it, turn sign-in with a code on in your ChatGPT security settings (for a work account, the admin of its ChatGPT workspace allows it) and enter it again.",
                 "Waiting for you to enter the code. Ctrl-C cancels.",
               ]
             : ["Waiting for you to finish in the browser. Ctrl-C cancels."]),

@@ -47,6 +47,14 @@ const hang = `hang() {
 }
 `;
 
+// The system's own ssh-keygen, when this runner has one: it only generates
+// and reads files under the temporary home it is given with `-f`, and it
+// never uses the network.
+const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin";
+export const realSshKeygen: string | null = Bun.which("ssh-keygen", {
+  PATH: systemPath,
+});
+
 const scripts: Record<string, string> = {
   gh: `#!/bin/sh
 echo "$@" >> "$HOME/gh.calls"
@@ -86,7 +94,9 @@ auth)
     kill "$(cat "$HOME/gh.child")" 2>/dev/null
     [ -f "$HOME/gh.fail" ] && exit 1
     if [ "$2" = login ]; then echo octocat > "$HOME/gh.state"; scopes="gist read:org repo"; else scopes=$(cat "$HOME/gh.scopes" 2>/dev/null); fi
-    extra=$(after --scopes "$@") && scopes="$scopes $extra"
+    # gh takes --scopes as a comma-separated list (shell only: PATH has no tr).
+    # gh.noscopes: the flow completes, but the account grants none of them.
+    if [ ! -f "$HOME/gh.noscopes" ] && extra=$(after --scopes "$@"); then old="$IFS"; IFS=,; for s in $extra; do scopes="$scopes $s"; done; IFS="$old"; fi
     echo "$scopes" > "$HOME/gh.scopes"
     echo "✓ Authentication complete." >&2
     exit 0;;
@@ -95,6 +105,24 @@ auth)
     if [ "$3" = "--json" ]; then
       if [ -f "$HOME/gh.nojson" ]; then echo "unknown flag: --json" >&2; echo "Usage:  gh auth status [flags]" >&2; exit 1; fi
       [ "$*" = "auth status --json hosts" ] || { echo "Unknown JSON field" >&2; exit 1; }
+      # $HOME/gh.limited: the account's rate limit is used up, and gh's check
+      # of the token gets GitHub's 403 (#1223); $HOME/gh.unauthorized: the
+      # token is revoked (401). gh calls both an invalid token.
+      if [ -f "$HOME/gh.state" ] && [ -f "$HOME/gh.limited" ]; then
+        printf '{"hosts":{"github.com":[{"state":"error","error":"HTTP 403: API rate limit exceeded for user ID 583231. If you reach out to GitHub Support for help, please include the request ID 82E2:159193:66F69F:6C4BD8:6AEB0B8A and timestamp 2026-11-23 21:05:00 UTC. (https://api.github.com/)","active":true,"host":"github.com","login":"%s","tokenSource":"keyring","gitProtocol":"ssh"}]}}\n' "$(cat "$HOME/gh.state")"
+        exit 0
+      fi
+      # $HOME/gh.unreachable: gh's check of the token never reached GitHub.
+      # The message goes in through %s: bash's printf (macOS /bin/sh) turns
+      # a backslash-escaped quote in a format into a bare one, breaking the JSON.
+      if [ -f "$HOME/gh.state" ] && [ -f "$HOME/gh.unreachable" ]; then
+        printf '{"hosts":{"github.com":[{"state":"error","error":"%s","active":true,"host":"github.com","login":"%s","tokenSource":"keyring","gitProtocol":"ssh"}]}}\n' 'Get \\"https://api.github.com/\\": dial tcp: lookup api.github.com: no such host' "$(cat "$HOME/gh.state")"
+        exit 0
+      fi
+      if [ -f "$HOME/gh.state" ] && [ -f "$HOME/gh.unauthorized" ]; then
+        printf '{"hosts":{"github.com":[{"state":"error","error":"HTTP 401: Bad credentials (https://api.github.com/)","active":true,"host":"github.com","login":"%s","tokenSource":"keyring","gitProtocol":"ssh"}]}}\n' "$(cat "$HOME/gh.state")"
+        exit 0
+      fi
       if [ -f "$HOME/gh.state" ]; then
         scopes=""; for s in $(cat "$HOME/gh.scopes" 2>/dev/null); do scopes="$scopes, $s"; done
         printf '{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"%s","tokenSource":"keyring","scopes":"%s","gitProtocol":"ssh"}]}}\n' "$(cat "$HOME/gh.state")" "\${scopes#, }"
@@ -105,6 +133,14 @@ auth)
       # read that a sign-out overtakes.
       hang auth-status
       exit 0
+    fi
+    if [ -f "$HOME/gh.state" ] && [ -f "$HOME/gh.limited" ]; then
+      echo "github.com"
+      echo "  X Failed to log in to github.com account $(cat "$HOME/gh.state") (keyring)"
+      echo "  - Active account: true"
+      echo "  - The token in keyring is invalid."
+      echo "HTTP 403: API rate limit exceeded for user ID 583231. (https://api.github.com/)" >&2
+      exit 1
     fi
     if [ -f "$HOME/gh.state" ]; then
       echo "github.com"
@@ -120,6 +156,19 @@ auth)
   logout) rm -f "$HOME/gh.state" "$HOME/gh.scopes"; echo "✓ Logged out of github.com account octocat" >&2; exit 0;;
   esac;;
 api)
+  # $HOME/gh.limited: GitHub answers only its rate limit, which it does not
+  # count; its content is the reset (Unix seconds), empty for a secondary
+  # limit that leaves core requests.
+  if [ -f "$HOME/gh.limited" ]; then
+    if [ "$2" = rate_limit ]; then
+      reset=$(cat "$HOME/gh.limited")
+      if [ -n "$reset" ]; then printf '{"resources":{"core":{"limit":5000,"used":5000,"remaining":0,"reset":%s}}}\n' "$reset"; else echo '{"resources":{"core":{"limit":5000,"used":12,"remaining":4988,"reset":1795000000}}}'; fi
+      exit 0
+    fi
+    # gh prints the body of an API error on stdout, its line on stderr.
+    echo '{"message":"API rate limit exceeded for user ID 583231.","documentation_url":"https://docs.github.com/rest/overview/resources-in-the-rest-api#rate-limiting","status":"403"}'
+    echo "gh: API rate limit exceeded for user ID 583231. (HTTP 403)" >&2; exit 1
+  fi
   case "$2" in
   meta)
     hang api-meta
@@ -174,12 +223,33 @@ hang ssh
 # $HOME/ssh.unreachable: no route to GitHub at all (a network without it).
 [ -f "$HOME/ssh.unreachable" ] && { echo "ssh: connect to host github.com port 22: Network is unreachable" >&2; exit 255; }
 grep -qF "${githubHostKeys[0]?.split(" ")[1]}" "$HOME/.ssh/known_hosts" 2>/dev/null || { echo "Host key verification failed." >&2; exit 255; }
+# -v: the debug lines OpenSSH writes for each key it offers and the one the
+# server accepts, with the key's fingerprint.
+verbose=0
+for arg in "$@"; do [ "$arg" = "-v" ] && verbose=1; done
+# $HOME/ssh.refusals: GitHub in an incident refuses that many connections
+# more with "Permission denied", whatever the key, then answers again.
+refuse=0
+if [ -f "$HOME/ssh.refusals" ]; then
+  left=$(cat "$HOME/ssh.refusals")
+  if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$HOME/ssh.refusals"; refuse=1; fi
+fi
 for name in id_rsa id_ecdsa id_ed25519; do
   pub="$HOME/.ssh/$name.pub"
   [ -f "$pub" ] || continue
+  # $HOME/ssh.unoffered: keys ssh does not offer (a private key it refuses
+  # to load, a configuration that leaves it out), one name a line.
+  [ -f "$HOME/ssh.unoffered" ] && grep -qxF "$name" "$HOME/ssh.unoffered" && continue
   read -r t k rest < "$pub"; key="$t $k"
+  fingerprint=""
+  [ "$verbose" = 1 ] && fingerprint=$("${realSshKeygen ?? "ssh-keygen"}" -lf "$pub" | cut -d' ' -f2)
+  [ "$verbose" = 1 ] && echo "debug1: Offering public key: $HOME/.ssh/$name $t $fingerprint" >&2
+  [ "$refuse" = 1 ] && continue
   if [ -f "$HOME/gh.foreign" ] && grep -qxF "$key" "$HOME/gh.foreign"; then echo "Hi someone-else! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1; fi
-  if [ ! -f "$HOME/ssh.fail" ] && [ -f "$HOME/gh.keys" ] && cut -f3 "$HOME/gh.keys" | grep -qxF "$key"; then echo "Hi octocat! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1; fi
+  if [ ! -f "$HOME/ssh.fail" ] && [ -f "$HOME/gh.keys" ] && cut -f3 "$HOME/gh.keys" | grep -qxF "$key"; then
+    [ "$verbose" = 1 ] && echo "debug1: Server accepts key: $HOME/.ssh/$name $t $fingerprint" >&2
+    echo "Hi octocat! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1
+  fi
 done
 echo "git@github.com: Permission denied (publickey)." >&2
 exit 255
@@ -270,14 +340,6 @@ esac
 exit 1
 `,
 };
-
-// The system's own ssh-keygen, when this runner has one: it only generates
-// and reads files under the temporary home it is given with `-f`, and it
-// never uses the network.
-const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin";
-export const realSshKeygen: string | null = Bun.which("ssh-keygen", {
-  PATH: systemPath,
-});
 
 /** The system's own git, when this runner has one: behind the wrapper of
  * `fakeLoginTools(…, { git: true })` it reads and writes only the

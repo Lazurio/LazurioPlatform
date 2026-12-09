@@ -30,12 +30,14 @@ import { instructionTemplateRevision } from "../src/folder/render";
 import {
   refreshFolder,
   resumeProfileUpdate,
+  updateOwnInstructions,
   updateProfile,
 } from "../src/folder/update-profile";
 import {
   initializeMachineFolder,
   refreshMachineFolder,
 } from "../src/machine/cli";
+import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
 import {
   assignments,
   automationAssignment,
@@ -132,7 +134,7 @@ async function preferences(folder: string) {
 
 for (const locale of ["cs", "en"] as const)
   test.skipIf(process.platform === "win32")(
-    `a handover that adds a work VM peer is rendered into the ${locale} AGENTS.md and the manual; the same handover again is unchanged`,
+    `a handover that adds a work VM peer is rendered into the ${locale} manual (AGENTS.md points there); the same handover again is unchanged`,
     async () => {
       const { parent, folder } = await setup();
       try {
@@ -156,9 +158,12 @@ for (const locale of ["cs", "en"] as const)
           code: 0,
           result: { kind: "refreshed", revision: 2 },
         });
+        // The peers live in the manual only; AGENTS.md points there
+        // (Lazurio/LazurioPlatform#755, Matěj 2026-12-06).
         const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
-        expect(agents).toContain(workVmLine[locale]);
-        expect(agents).toContain("example-laptop");
+        expect(agents).not.toContain(workVmLine[locale]);
+        expect(agents).not.toContain("example-laptop");
+        expect(agents).toContain("`manual/this-machine.md`");
         const manual = await readFile(
           join(folder, "manual", "this-machine.md"),
           "utf8",
@@ -178,26 +183,43 @@ for (const locale of ["cs", "en"] as const)
           await readFile(join(folder, "personalspace", "keep"), "utf8"),
         ).toBe("synthetic work");
 
-        // Identical handover, and one that only rewrote `installed`: nothing
-        // is written, the revision stays, the recorded binding stays.
+        // The identical handover: nothing is written, the revision stays, the
+        // recorded binding stays.
         const settled = await snapshot(folder);
-        for (const machine of [after, reapplied])
-          expect(await refreshMachineFolder(folder, machine)).toEqual({
-            code: 0,
-            result: { kind: "unchanged" },
-          });
+        expect(await refreshMachineFolder(folder, after)).toEqual({
+          code: 0,
+          result: { kind: "unchanged" },
+        });
         expect(await snapshot(folder)).toEqual(settled);
+        // One that only rewrote `installed` renders the same Folder and is
+        // recorded by its digest alone (issue #111).
+        expect(await refreshMachineFolder(folder, reapplied)).toEqual({
+          code: 0,
+          result: {
+            kind: "refreshed",
+            revision: 3,
+            bindingRebound: "handover-digest",
+          },
+        });
+        const rebound = await snapshot(folder);
+        for (const path of outputPaths)
+          expect(rebound.files[path]).toBe(settled.files[path]);
+        expect(await preferences(folder)).toEqual({
+          ...refreshed,
+          revision: 3,
+          machine: JSON.parse(JSON.stringify(reapplied)),
+        });
 
         // The refreshed binding is carried forward by a later profile change.
         const other = locale === "cs" ? "en" : "cs";
         expect(
-          await updateProfile(folder, 2, {
+          await updateProfile(folder, 3, {
             profile: { ...initial.profile, locale: other },
           }),
-        ).toEqual({ kind: "updated", revision: 3 });
-        expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-          workVmLine[other],
-        );
+        ).toEqual({ kind: "updated", revision: 4 });
+        expect(
+          await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+        ).toContain(workVmLine[other]);
       } finally {
         await rm(parent, { recursive: true, force: true });
       }
@@ -366,9 +388,9 @@ for (const stop of ["prepared", "applied"] as const)
         expect(await readFile(join(folder, "foreign-root"), "utf8")).toBe(
           "not ours",
         );
-        expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-          workVmLine.en,
-        );
+        expect(
+          await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+        ).toContain(workVmLine.en);
         expect((await preferences(folder)).machine).toEqual(
           JSON.parse(JSON.stringify(after)),
         );
@@ -447,33 +469,46 @@ test.skipIf(process.platform === "win32")(
         "manual/this-machine.md": "",
       });
       expect(rest(files)).toEqual(rest(plainFiles));
-      // The same handover again, or one that only rewrote `installed`.
+      // The same handover again is unchanged.
       const settled = await snapshot(folder);
-      for (const machine of [
-        pinned,
-        binding(personalHandover([laptop, assignedVm], "2026-09-23T00:00:00Z")),
-      ])
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "unchanged" },
-        });
+      expect(await refreshMachineFolder(folder, pinned)).toEqual({
+        code: 0,
+        result: { kind: "unchanged" },
+      });
       expect(await snapshot(folder)).toEqual(settled);
+      // One that only rewrote `installed` is recorded by its digest alone
+      // (issue #111): the peer's members stay byte for byte.
+      const reapplied = binding(
+        personalHandover([laptop, assignedVm], "2026-09-23T00:00:00Z"),
+      );
+      expect(await refreshMachineFolder(folder, reapplied)).toEqual({
+        code: 0,
+        result: {
+          kind: "refreshed",
+          revision: 3,
+          bindingRebound: "handover-digest",
+        },
+      });
+      expect(await recordedMachine(folder)).toBe(
+        JSON.stringify({ ...pinned, contextDigest: reapplied.contextDigest }),
+      );
       // A profile change carries the recorded binding forward byte for byte.
       const { profile } = await preferences(folder);
       expect(
-        await updateProfile(folder, 2, {
+        await updateProfile(folder, 3, {
           profile: {
             ...profile,
             locale: profile.locale === "cs" ? "en" : "cs",
           },
         }),
-      ).toEqual({ kind: "updated", revision: 3 });
-      expect(await recordedMachine(folder)).toBe(JSON.stringify(pinned));
+      ).toEqual({ kind: "updated", revision: 4 });
+      expect(await recordedMachine(folder)).toBe(JSON.stringify(reapplied));
     } finally {
       await rm(parent, { recursive: true, force: true });
       await rm(plain.parent, { recursive: true, force: true });
     }
   },
+  30_000,
 );
 
 test.skipIf(process.platform === "win32")(
@@ -628,8 +663,9 @@ test.skipIf(process.platform === "win32")(
           if (step === "AGENTS.md") throw new Error("interrupted");
         }),
       ).rejects.toThrow("interrupted");
+      // AGENTS.md names no peer since #755; it points to the manual.
       expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-        workVmLine.en,
+        "`manual/this-machine.md`, section Relationships",
       );
       const partial = await pending(folder);
       expect(partial.files["manual/this-machine.md"]).not.toContain(
@@ -902,6 +938,113 @@ async function renderedBy(folder: string, revision: string) {
     JSON.stringify({ ...manifest, templateRevision: revision, outputs }),
   );
 }
+
+// The live case of #755: a Folder of an older template revision whose saved
+// voice and own instructions no longer fit next to this template. The refresh
+// goes through, sets the person's text aside whole and says so; a second
+// refresh keeps saying so; a longer text the person enters is refused.
+for (const locale of ["cs", "en"] as const)
+  test.skipIf(process.platform === "win32")(
+    `a refresh over the AGENTS.md limit sets the person's text aside in ${locale} and reports it (#755)`,
+    async () => {
+      const { parent, folder } = await setup();
+      try {
+        await rm(join(folder, "personalspace"), { recursive: true });
+        const work = binding({
+          ...organization,
+          owner: { ...organization.owner, assignment: assignments.operator },
+          entry: handoverEntry("workspace.example.lazurio.io"),
+        });
+        await initializeMachineFolder(folder, work, { ...noChoices, locale });
+        const voice = { overrides: { [locale]: "ě".repeat(4096) } };
+        const own = "x".repeat(4096);
+        const path = join(folder, ".lazurio", "preferences.json");
+        await writeFile(
+          path,
+          JSON.stringify({
+            ...(await preferences(folder)),
+            schemaVersion: 3,
+            agentVoice: voice,
+            customInstructions: own,
+          }),
+        );
+        await renderedBy(folder, "base-instructions-106");
+        expect(await refreshMachineFolder(folder, work)).toEqual({
+          code: 0,
+          result: { kind: "refreshed", revision: 2, personTextWithheld: true },
+        });
+        const kept = await preferences(folder);
+        expect(kept.agentVoice).toEqual(voice);
+        expect(kept.customInstructions).toBe(own);
+        const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
+        expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(32 * 1024);
+        expect(agents).not.toContain(own);
+        expect(agents).not.toContain("ě".repeat(64));
+        expect(agents).toContain(
+          locale === "cs"
+            ? "Vlastní tón a pokyny uživatele jsou uložené"
+            : "The user's own voice and instructions are saved",
+        );
+        const manifest = JSON.parse(
+          await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+        );
+        expect(manifest.templateRevision).toBe(instructionTemplateRevision);
+        expect(await refreshFolder(folder, work)).toEqual({
+          kind: "unchanged",
+          personTextWithheld: true,
+        });
+        // `lazurio update` on the current Folder reports it too, decided by
+        // this version's own renderer without a child.
+        expect(
+          await refreshFolderWhenBehind({
+            base: join(parent, "base"),
+            folder,
+            product: instructionTemplateRevision,
+            env: {},
+            run: async () => {
+              throw new Error("a current Folder needs no child");
+            },
+          }),
+        ).toEqual({ state: "unchanged", personTextWithheld: true });
+        // A prepared transaction the recovery finished, its answer lost: the
+        // update still reports the set-aside text.
+        await mkdir(join(folder, ".lazurio", "transaction"), {
+          recursive: true,
+        });
+        await writeFile(
+          join(folder, ".lazurio", "transaction", "prepared.json"),
+          JSON.stringify({ nextRevision: 3 }),
+        );
+        const resumes: string[][] = [];
+        expect(
+          await refreshFolderWhenBehind({
+            base: join(parent, "base"),
+            folder,
+            product: instructionTemplateRevision,
+            env: {},
+            run: async (argv) => {
+              resumes.push(argv.slice(1));
+              await rm(join(folder, ".lazurio", "transaction"), {
+                recursive: true,
+              });
+              return "timeout";
+            },
+          }),
+        ).toEqual({ state: "refreshed", personTextWithheld: true });
+        expect(resumes.map((command) => command[0])).toEqual([
+          "profile-resume",
+        ]);
+        // A new text of the same length is the person's change: refused.
+        const longer = await updateOwnInstructions(folder, 2, {
+          text: "z".repeat(4096),
+        });
+        expect(longer.kind).toBe("blocked");
+        expect(await preferences(folder)).toEqual(kept);
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+  );
 
 for (const locale of ["cs", "en"] as const)
   test.skipIf(process.platform === "win32")(

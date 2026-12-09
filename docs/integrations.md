@@ -71,7 +71,7 @@ the sign-in is the user's consent, so they send the link to its card.
 4. Through Composio where it is allowed (`composioPolicyOf`, below), after
    signing the user's Composio account in where it is not signed in yet.
 5. Without either: an Organization's company app
-   first (its Admin sets it up in the Dashboard, anyone else asks the Admin), then
+   first (its Organization Admin sets it up in the Dashboard, anyone else asks the Organization Admin), then
    Composio not allowed (whoever decides allows it, anyone else asks), then the
    app's own tool, else nothing.
 
@@ -103,8 +103,8 @@ records (`composioPolicyOf(preset, settings)`, decision F45): on an Organization
 Environment whose Organization says `integrations.composio.allowed: false` it is
 `{allowed: false, source: "organization"}`, so no app goes through Composio, its
 accounts are not asked for, and an app only Composio connects says the company has
-it off (its Admin: "Povolit Composio", which opens the Organization in the
-Dashboard; anyone else: "Požádat Admina"). Where the Organization says `true` it is
+it off (its Organization Admin: "Povolit Composio", which opens the Organization in the
+Dashboard; anyone else: "Požádat Admina Organizace"). Where the Organization says `true` it is
 `{allowed: true, source: "organization"}`; where it says nothing, and on a personal
 Environment or the user's own computer, `{allowed: true, source: "environment"}`,
 as since F18. The page, the rule and the reading read only this; a test may give
@@ -285,6 +285,32 @@ it is said.
   Executor resolves no header from its environment, so there are no headers from
   environment variables. Without keys the address is probed and a server that needs
   a sign-in starts it; with keys it is probed with them.
+- **A save that does not go through adds nothing** (#1345). Executor writes the
+  server before its sign-in starts or its account is created; when that later
+  step fails, the Launchpad removes the server again, so the same save can be
+  tried again. The page says why where it can: the server's sign-in service
+  refused to register Lazurio (`registration-refused`, with the provider's
+  HTTP status or error code where Executor reports it, #1092), or the server could not
+  be connected (`connect-failed`). Where the server cannot be removed again
+  either, the answer is `added-unconnected` and the page says the server is
+  there without an account, to be removed in Vlastní and added again; where
+  the outcome is not known (an answer to the write, to the account's creation
+  or to the removal was lost, timed out or was not JSON, or Executor stopped
+  answering), the answer is `added-uncertain`: nothing is removed by a guess at
+  its slug, a server whose account may exist is never removed, and the page
+  says what to check in the list before removing anything (connected: done;
+  not connected: remove and add again; not listed: add again).
+  `added-unconnected` is only said where the failed step answered and the
+  removal was refused. A change of a server that exists
+  (`custom/update`) that fails says the server stays and may be changed in part
+  and not connected, never that it was not added; an Executor that stopped
+  answering past the probe is `changed-executor-unavailable`. The journal's
+  `custom-add` and `custom-update` lines of a failure name the `step` (`probe`,
+  `write`, `sign-in`, `connection`; for a change also `rename`, `config`,
+  `account-remove`), the answer's `status` and Executor's error tag (`error`),
+  never a value or a message; `custom-add` also `server: removed`, `kept`, `unknown` or
+  `none`. A remote server listed without any account (a sign-in that was never
+  finished) reads "Nepřipojeno", never "Připojeno · N nástrojů".
 - **Keys.** Every value of an environment variable, the Bearer token and every header
   value is a key: it goes only to this Environment's Executor, as the values of the
   server's one account (`org/default`), the Bearer token as `Authorization: Bearer
@@ -311,6 +337,20 @@ it is said.
 - **Checked twice.** The page and the server share the rules
   (`src/integrations/custom-server.ts`): what the page refuses as the user types, the
   route refuses before Executor is asked.
+- **An Organization's Application: a lasting connection** (Lazurio/LazurioPlatform#1076).
+  For a server at `https://<module>.<organization>.lazurio.app/mcp`, the reading tells
+  `lasting`: whether its sign-in was granted `offline_access`, read from the scopes
+  Executor recorded for it (`oauthScope` of `GET /api/connections`). Executor asks for
+  the scopes the Application's protected-resource metadata offer, which hold
+  `offline_access` since 2026-11-19, so a new connection lasts. One signed in before
+  holds only the issuer's sign-in session (7 days idle, 30 at most) and then expires;
+  nothing converts it. The row then says "Toto připojení časem vyprší. Když ho
+  připojíte znovu, vydrží i delší přestávky." and offers "Připojit znovu", which signs
+  the same account (`org/default`) in again (`POST /api/integrations/custom/reconnect`,
+  `{id}`, answered as a connect); an expired Application's sign-in says "Přihlášení
+  vypršelo" and offers the same. `lasting` is null for every other server and where
+  Executor recorded no scope; a server with keys or a command is never signed in
+  again.
 
 ## Composio (`composio` 0.4.x)
 
@@ -773,7 +813,8 @@ Lazurio's side by itself.
   `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`:
   any other host would receive the authorization response. Closed: no other key,
   so never a `client_secret`. Each leaf is one report item
-  (`integrations.microsoft365.tenant_id`, …).
+  (`integrations.microsoft365.tenant_id`, …). `send_mail` (optional boolean) turns
+  sending of approved mail on.
 - **One integration, built from pinned specs.** Once the Folder recorded the
   setting (F45), the Launchpad applies it to Executor: ONE OpenAPI integration
   `m365` and one manual client `microsoft365` of the Environment. `apps` chooses
@@ -781,7 +822,7 @@ Lazurio's side by itself.
 
   | App | Parts (Executor's curated Graph specs) | Delegated scopes beyond `openid profile email offline_access User.Read` |
   | --- | --- | --- |
-  | Outlook (`outlook`) | mail, calendar | `Mail.ReadWrite`, `Calendars.ReadWrite` |
+  | Outlook (`outlook`) | mail, calendar | `Mail.ReadWrite`, `Calendars.ReadWrite`; `Mail.Send` where `send_mail` is on |
   | OneDrive (`one_drive`) | files | `Files.ReadWrite.All` |
   | SharePoint (`share_point`) | files, sites (walking a library's folders needs the files' drive items) | `Files.ReadWrite.All`, `Sites.Read.All` |
 
@@ -793,11 +834,25 @@ Lazurio's side by itself.
   components (a component several parts define identically kept once, any other
   overlap `spec-conflict`), replaces their own security schemes with one of the
   union of the scopes, and gives Executor the document as a blob (all four:
-  13.2 million characters, 2,825 paths, under Executor's 32 MiB). The integration's
-  description names the document's id, so applying again downloads nothing while
-  it matches; other apps rebuild it in place. The auth template names the tenant
-  (never `common`) and the union of the scopes. No `Mail.Send`, no
-  `MailboxSettings.ReadWrite`. Applying never touches an account.
+  13.2 million characters, 2,799 paths, or 2,805 with sending, under Executor's
+  32 MiB). The integration's description names the document's id, so applying
+  again downloads nothing while it matches; other apps rebuild it in place. The
+  auth template names the tenant (never `common`) and the union of the scopes.
+  Never `MailboxSettings.ReadWrite` or `Mail.Send.Shared`. Applying never touches
+  an account.
+- **Sending only a draft, only where it is on** (F42 addendum of 2026-11-17).
+  The optional `send_mail` adds `Mail.Send` to Outlook's mail part, which the
+  tenant's admin consents to. The document never carries the operations that
+  send at once (`sendMail`, a message's `reply`, `replyAll`, `forward`), and a
+  draft's `…/messages/{message-id}/send` only where `send_mail` is on, so an
+  agent can send only a draft that lies in the person's mailbox. When it sends,
+  and that the text is the one the person approved (a changed draft needs a new
+  consent), is the Publication rule. The trimmed document checks only the
+  operation, not the draft's text, and is not a barrier against an agent that
+  reads the connection's token. Microsoft's delegated scopes are
+  additive: once the tenant consented to `Mail.Send`, tokens carry it whether
+  or not Lazurio asks, so the document, not the requested scopes, decides
+  what Executor can send.
 - **One sign-in, every app.** Executor 1.6.10 takes a sign-in's scopes from the
   integration's auth template and keeps one token pair per connection, which every
   operation of the integration uses: one Microsoft sign-in connects mail, calendar,
@@ -809,7 +864,7 @@ Lazurio's side by itself.
 - **Where the user signs in.** Where `callbacks` lists this Launchpad's own
   callback, the sign-in returns to it in a window of the user's own browser.
   Otherwise it returns to Executor's callback on localhost
-  (`http://localhost:4789/api/oauth/callback`; the Admin registers
+  (`http://localhost:4789/api/oauth/callback`; the tenant's admin registers
   `http://localhost/api/oauth/callback` once, Entra ignores a localhost address's
   port but matches its path) in the [Environment browser](environment-browser.md). That browser is the
   agents' too, so once such a sign-in ends (connected or not) the Launchpad clears
@@ -836,7 +891,7 @@ Lazurio's side by itself.
   revoke its sessions, disable the app or remove its consent).
 - **IT consent.** The tenant's admin consents once, for everyone. A sign-in that
   says administrator approval is required (`AADSTS65001`, `AADSTS90094`) means the
-  tenant lacks consent to a scope this release asks for; the Organization's Admin
+  tenant lacks consent to a scope this release asks for; the tenant's admin
   adds it, and the user connects again.
 
 ## ChatGPT apps ("Aplikace z ChatGPT")
@@ -847,7 +902,7 @@ way to an app beside the Integrace, so they are off unless someone allowed them:
 
 | Environment | Who decides | Where | Absent |
 | --- | --- | --- | --- |
-| An Organization's (work, Team, Automated) | the Organization's Admin | `settings.integrations.chatgpt_apps.allowed` in the Organization's manifest, edited in the Dashboard, delivered and recorded in the Folder by F45 | off |
+| An Organization's (work, Team, Automated) | the Organization Admin | `settings.integrations.chatgpt_apps.allowed` in the Organization's manifest, edited in the Dashboard, delivered and recorded in the Folder by F45 | off |
 | Personal, and the person's own computer | the person | `chatgptAppsAllowed` in `.lazurio/preferences.json`, the switch at the foot of Apps → Integrace → Vše, `lazurio integrations chatgpt-apps allow\|disallow` | off |
 
 Where they are not allowed, Lazurio writes `[apps._default] enabled = false` and
@@ -912,7 +967,8 @@ lists and focuses that card even where nothing connects the app here), the
 accounts of Composio toolkits the catalog does not know (named from the toolkit),
 and the custom MCP
 servers (address without userinfo or query, which may carry a key; a command
-server's line is not shown). A source that cannot be read is said so and never
+server's line is not shown; `lasting` for an Organization's Application:
+[above](#custom-mcp-servers-vlastní)). A source that cannot be read is said so and never
 taken for "nothing connected"; only a Folder that cannot be read fails the route
 (500).
 
@@ -982,12 +1038,12 @@ switch focused (`tools.reveal`, Matěj 2026-10-28), and a connect is refused as
 | Route | Body | Answer |
 | --- | --- | --- |
 | `GET /api/integrations[?refresh=1]` | | the reading |
-| `POST /api/integrations/connect` | `{app, name?, account?}` | `{kind: "authorize", session, url}` (a window of this browser), `{kind: "authorize", session, view}` (the Environment browser's tab), `{kind: "connected", app}`, or `409 {kind: "blocked", reason}`: `app-unknown`, `path-unavailable`, `composio-signed-out`, `composio-organization` (Composio works in no organization of this Environment's Organization's name), `name-required`, `name-taken`, `account-unknown`, `executor-unavailable`, `browser-unavailable`, `integration-conflict` (Executor holds the app's slug for another server), `still-failing` (Executor cannot use the account, read back after the attempt), `connect-failed` |
+| `POST /api/integrations/connect` | `{app, name?, account?}` | `{kind: "authorize", session, url}` (a window of this browser), `{kind: "authorize", session, view}` (the Environment browser's tab), `{kind: "connected", app}`, or `409 {kind: "blocked", reason}`: `app-unknown`, `path-unavailable`, `composio-signed-out`, `composio-organization` (Composio works in no organization of this Environment's Organization's name), `name-required`, `name-taken`, `account-unknown`, `executor-unavailable`, `browser-unavailable`, `integration-conflict` (Executor holds the app's slug for another server), `still-failing` (Executor cannot use the account, read back after the attempt), `registration-refused` (the provider's authorization server refused to register Lazurio's client for every address it was offered, with `provider: {status?, error?}`: the HTTP status or the RFC 7591 error code Executor reports, never the provider's own text; the card names the app and gives that answer, and says that trying again will not help only for an established refusal (a 4xx other than 408, 425 or 429, or an OAuth error other than a temporary one); a 5xx, a timeout, a rate limit or no known answer asks the person to try again later, and the journal's `connect` line carries `providerStatus` and `providerError`, #1092), `connect-failed` (the journal's `connect` line carries Executor's status and error tag where known) |
 | `POST /api/integrations/poll` | `{session}` | `pending`, `{kind: "connected", app}` or `{kind: "ended", reason: failed\|expired\|cancelled}`; 404 for an unknown session |
 | `POST /api/integrations/cancel` | `{session}` | `{kind: "cancelled"}`; an OAuth flow is cancelled in Executor too |
 | `GET /api/integrations/oauth/callback?state=…&code=…` | | an authorization server's return in the user's own browser (a Remote Environment): `state`, `code`, `error`, `error_description`, `domain` and `site`, each once and at most 8 KiB, are handed to Executor's callback once, only for a sign-in started here for this address that still waits (anything else stays here); a page saying how it went, without a script, a link or anything of the return (200), or that the sign-in is no longer valid (400 where no sign-in here has the state) |
 | `POST /api/integrations/disconnect` | `{app, path, account, confirm: true}` | `{kind: "disconnected"}`, `400 confirm-required` without `confirm: true`, or blocked `account-unknown`, `disconnect-unsupported`, `executor-unavailable`, `disconnect-failed`, `composio-organization` |
-| `POST /api/integrations/custom/add` | STDIO `{type: "stdio", name, command, args: [string], env: [{name, value}], cwd?}`; Streamable HTTP `{type: "http", name, url, bearer?, headers: [{name, value}]}` | like connect; a remote server without keys that needs OAuth starts its sign-in; `400 {error: "invalid-server", problems}` for what the form refuses |
+| `POST /api/integrations/custom/add` | STDIO `{type: "stdio", name, command, args: [string], env: [{name, value}], cwd?}`; Streamable HTTP `{type: "http", name, url, bearer?, headers: [{name, value}]}` | like connect; a remote server without keys that needs OAuth starts its sign-in; `400 {error: "invalid-server", problems}` for what the form refuses; when a step after Executor wrote the server fails (its sign-in cannot start: `registration-refused` where the authorization server refuses Lazurio's client for every address, else `connect-failed`; or its connection), the server is removed again (`added-unconnected` where it cannot be, `added-uncertain` where the write's outcome is not known) and the journal's `custom-add` line names the reason, the failed step, the answer's status and Executor's error tag, and `server: removed` or `kept` (#1345) |
 | `GET /api/integrations/custom/server?id=<slug>` | | its edit form: `{kind: "custom-server", id, type, name, …}` with the command, the arguments and the working directory, or the address without userinfo or query, and its keys by name (`env`, `bearer`, `headers`), never a value; `409 account-unknown` for a catalog app's integration |
 | `POST /api/integrations/custom/update` | `{id, …}` as the add, a stored key's `value` (and `bearer`) `null` to keep it | `{kind: "saved", app}`, or `authorize` when the server now signs in; `409` `type-fixed`, `account-unknown`, `executor-unavailable`, `connect-failed`; `400 keys-required` when a kept key must come again (another key changed, or the address did), refused before any probe; `400 invalid-server` for what the form refuses |
 | `POST /api/integrations/custom/remove` | `{id, confirm: true}` | `{kind: "removed"}`; a catalog app's integration is never removed as custom |
@@ -1013,6 +1069,19 @@ MCP endpoint, how it signs in and when the probe verified it), its tool and the
 date it was built. Executor's catalog is partly AI-generated, so a direct path is
 written only where the probe of the official endpoint verified it; a company
 app's API path only from Executor's own curated specs.
+
+Since 2026-12-05 (decision 0162's amendment, F42's addendum of that day) a curated
+entry may set how its server signs in where the probe cannot tell (`auth` in
+`scripts/integrations-apps.ts`, checked by hand and dated in a comment):
+`harness` for Figma, whose provider admits only the MCP clients of its own
+catalog (Executor's registration gets 403; Claude Code's and Codex's succeed),
+and `needs-app` for Dropbox (403 `registration_not_supported`; Composio reads and
+writes its files) and WordPress.com, which refuses every dynamic registration. A `harness` app has no direct path: its card offers Composio where
+it is allowed and says that the person's agent connects writing in Claude Code or
+Codex, and where Composio is not allowed it says that the agent connects the app,
+beside the step that asks for Composio; `lazurio integrations list --json` gives it a `harness` field with the
+official MCP endpoint, and the Folder's manual tells agents how to add it on the
+person's request. Catalog version 2.
 
 ### Refreshing it (maintainers)
 

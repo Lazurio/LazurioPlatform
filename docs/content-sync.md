@@ -14,7 +14,10 @@ Declared data mounts are included when clean. `lazurio organization install`,
 absent repositories as described in [Installation](#installation--implemented-2026-10-04);
 since [F9's addendum of 2026-11-01](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)
 synchronization also clones a declared module or data mount that is absent once this
-Environment's identity can read it ([Synchronization](#synchronization--implemented-2026-10-24)). This document is the contract for both operations and for
+Environment's identity can read it ([Synchronization](#synchronization--implemented-2026-10-24)), and since
+[F72](decisions.md#f72--a-module-whose-access-proved-to-have-ended-leaves-the-environment)
+it removes a module or data mount whose access proved to have ended on a Work Environment
+with an assigned person ([Access ended](#access-ended--decided-2026-11-06)). This document is the contract for both operations and for
 their separation from product update. See
 [decision F9](decisions.md#f9--update-lazurio-and-synchronize-content-are-separate-operations).
 
@@ -24,7 +27,7 @@ their separation from product update. See
 | --- | --- | --- |
 | Subject | Installed product bytes | Organization repositories declared by an Organization |
 | Contract | [Product update](update.md) | This document |
-| Entry | `lazurio update --version`, the pill; and the last part of `lazurio update` and Aktualizovat | `lazurio organization sync`, the Launchpad's hourly round and the Open of one module; and the first part of `lazurio update` and Aktualizovat |
+| Entry | `lazurio update --version`, the pill; and the last part of `lazurio update` and Aktualizovat | `lazurio organization sync`, the Launchpad's hourly round, the Open of one module and Apps' Zkontrolovat přístupy; and the first part of `lazurio update` and Aktualizovat |
 | Lock | Product activation exclusion | Per-Folder content exclusion |
 | Outcome | Selected version, or preserved previous version with a reason | Per-repository result list |
 
@@ -48,7 +51,7 @@ and then every hour (root decision 0212 point 4; one parameter, `contentSyncEver
 build sweep it already runs every 5 minutes (decision F58 point 7), which then builds
 whatever a synchronization brought. It also runs whenever a user or an authorized Task
 Agent invokes `lazurio organization sync`, and, since [F9's second amendment](decisions.md#second-amendment-of-2026-10-24-one-lazurio-update-composes-content-builds-and-lazurio-itself)
-(root decision 0212 points 3, 4 and 7), at three more callers of the same core:
+(root decision 0212 points 3, 4 and 7), at more callers of the same core:
 
 - **`lazurio update`**, which agents run before every task: every Organization the
   Environment holds, as its first part, before the builds and Lazurio itself.
@@ -62,6 +65,11 @@ Agent invokes `lazurio organization sync`, and, since [F9's second amendment](de
   whose checkout or Organization root the last round left blocked (the hourly round tries
   those again), and nowhere the Environment keeps no content (`createOpenSync` in
   `src/content/open-sync.ts`).
+- **Zkontrolovat přístupy** in Apps ([F36's addendum of
+  2026-11-05](decisions.md#f36-addendum-of-2026-11-05-a-new-module-explains-itself-a-member-asks-the-organization-admin-access-is-checked-at-once)):
+  that Organization alone, now, on a person's press; a run under way holds the content lock
+  and the press answers so. Never on a Team Environment, whose synchronization clones
+  nothing, or a public one.
 
 Nothing else synchronizes: no first render, status request, health check, login,
 `lazurio update --version` or installation fetches anything. Of an absent repository,
@@ -107,7 +115,9 @@ fast-forward relation. Implemented on 2026-10-24: [Synchronization](#synchroniza
 
 **Dirty or wrong-branch checkouts block by default.** Synchronization reports the
 exact repository and reason and changes nothing in it. It does not create a recovery
-stash, does not switch branches and does not reset.
+stash, does not switch branches and does not reset. The one exception is a copy whose
+access proved to have ended ([Access ended](#access-ended--decided-2026-11-06)): unsaved
+work does not keep it.
 
 This is a deliberate change from the legacy engine, which stores dirty work in a
 recovery stash and returns the checkout to `main`. Preserved bytes in a stash still
@@ -162,7 +172,8 @@ meant to use, as selected by its [workspace preset](workspace-presets.md):
   (B7 amendment of 2026-10-18, #488).
 
 Denied, revoked or unavailable access stops that repository's operation and preserves
-local content. Synchronization never substitutes another identity, reuses a peer's
+local content, unless the access proved to have ended on an Environment where a copy
+goes ([Access ended](#access-ended--decided-2026-11-06)). Synchronization never substitutes another identity, reuses a peer's
 credential or treats a present checkout as proof of access. GitHub stays the authority.
 
 ## After content changes
@@ -192,7 +203,7 @@ Each repository returns exactly one of `materialized`, `fast-forwarded`, `curren
 destination), `denied`, `unavailable` or `failed`, with locale-neutral reason codes.
 Synchronization adds `absent` (declared, not in the Folder and not cloned by it: this
 identity cannot read it, `repository-denied`, or it is restricted, below a module that is
-not here, or on a Team Environment) and
+not here, or on a Team Environment; `access-ended` in the run that removed its copy) and
 answers `blocked` with `dirty`, `wrong-branch`, `ahead`, `diverged`, `detached`,
 `operation-in-progress` or `unexpected-checkout`.
 CLI and Launchpad invoke the same use case and return equivalent results.
@@ -223,7 +234,7 @@ that, its workspace modules and root-level applications (`mission-control`,
 `design-system`) on `main` and their declared data mounts on their declared branch,
 those with a GitHub remote, four at a time. A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
-a guest Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
+a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
 mount are workspace children like any other, through the same identity and rules.
 
 **Per repository** (`syncCheckout`), never interactive (`GIT_TERMINAL_PROMPT=0`, no
@@ -260,7 +271,8 @@ primary checkout of the declared repository and read its remote (not one blocked
 own state): GitHub is asked once,
 the clone goes to a temporary sibling on the declared branch and is published by a
 no-replace rename. `materialized` with `to` when it is; `absent` with `repository-denied`
-when this identity cannot read it, quietly (no doctor finding, `since` kept), and asked
+when this identity cannot read it, quietly (no doctor warning: the module's check is the
+note `skipped module-not-shared`, issue #946; `since` kept), and asked
 again at the next round. Modules run before data mounts, so both arrive in one run.
 
 GitHub refusing the identity (`repository-denied`), the network or GitHub not answering
@@ -272,7 +284,14 @@ it the sweep's round is `busy` and changes nothing, and the next sweep tries aga
 
 **The record.** The last answer per repository (with `since` for a lasting non-current
 answer) is written whole, by a rename, beside the content lock in the install base:
-`<base>/content/sync-<digest of the Folder>.json`. A run for one Organization replaces
+`<base>/content/sync-<digest of the Folder>.json`. An answer and each step of its
+repository name the repository as declared (`repository`, `<owner>/<name>`: a slot's
+remote, the root's `root_repository.locator`, which is read from its checkout before it
+is synchronized) and where it belongs, from the slots: a data mount its Module (`parent`), a
+shared Module and its data mount their home Organization (`home`) and slot slug
+(`module`), as `lazurio update --json` carries them
+([update](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself), F67's
+addendum of 2026-11-21). A run for one Organization replaces
 only that Organization's entries. The doctor's `content-sync` check reads it: a warning
 per blocked checkout (`sync-dirty`, `sync-wrong-branch`, …) and per one denied,
 unavailable or failed for a day (`sync-denied`, `sync-unavailable`, `sync-failed`),
@@ -299,6 +318,124 @@ replaced) and an `onProgress` listener that hears `checking`, `fetching` and
 answer for each repository as it happens. The Open of one module uses the first;
 `lazurio update` and Aktualizovat the second ([When it runs](#when-it-runs)).
 
+**After a GitHub rename (#1281).** A rename changes an Organization's login; its id and its
+repositories' ids stay. GitHub redirects the old `<owner>/<name>` until someone takes the old
+login and creates a repository of the same name, so a login alone never proves anything here.
+- *Origins.* A checkout whose origin names another owner than expected is pointed to the
+  declared repository (the root: its own name under the login the Organization is kept under)
+  only when GitHub answers the origin and the declared path with the same repository id; the
+  URL keeps its form (SSH or HTTPS) and the entry records `origin: {from, to}`. Any other answer
+  stays `unexpected-checkout`. The origin changes before the checkout's own state is looked at,
+  so a push from a blocked checkout never goes to a namesake.
+- *Which Organization.* A Work Environment keeps its handover's Organization by its login, and
+  by its id where the handover names one (`owner.organization_id`): a root that declares that id
+  in `forge_binding.organization_id` is kept under the login GitHub answers for its repository.
+  Without the id in the handover, a root that declares another login which GitHub confirms for
+  the root's repository with the declared Organization id is `blocked`
+  `organization-renamed` on the root's entry, and nothing changes until the Environment's
+  update; so is a root that still declares the earlier login while GitHub answers its repository
+  under the handover's new one. A root whose origin GitHub answers under an Organization of
+  another id than the root declares, or whose declared id contradicts the handover's, is
+  `unexpected-checkout`: someone else holds that login, or it is another Organization. A
+  synchronization named by the new login (Apps' access check, a module's Open) runs once the id
+  proves the root is the handover's. A root that declares an id is read only after GitHub names
+  its origin's owner by that id: when GitHub gives no such answer, the root is `unavailable`
+  `owner-unverified` and untouched, because git may still reach a namesake; so is a root whose
+  checkout could not be read for that check. The root is then synchronized only from exactly the origin
+  GitHub answered for; any other origin only when GitHub answers it with that same repository id.
+- *The handover.* `machine folder-refresh` records a new Owner login as the same Environment only
+  when the recorded binding and the handover name the same Organization id (`owner-renamed`);
+  the id itself is no part of the identity, yet once recorded it must be named again: a handover
+  with no id or another one under the same login is another Machine (`sameMachine`). A Folder that records an id takes no other
+  correction: a missing or contradicting live id is another Owner, whatever its
+  `organization_key` says.
+- *The other readers of the Organization* (#1287): content status (`/api/content`), Organization
+  settings, Composio's organization rule and the Organization tools select the handover's
+  Organization by the same id rule (`selectOwnerOrganization`, `organizationsOf`): under another
+  login by the same `forge_binding.organization_id`, never against another id. Without the id in
+  the handover they select by login as before.
+- *Installation.* `accountAccess` takes a root GitHub answers under another login as this
+  Organization's when a root of the Folder declares one of the two logins with that
+  Organization's id.
+
+## Access ended — decided 2026-11-06
+
+Matěj's decision of 2026-11-06 ([root decision 0232](decision-register.md#0232--access-to-a-module-has-levels-an-organization-admin-locks-a-module-and-a-lost-grant-removes-the-environments-copy),
+[F72](decisions.md#f72--a-module-whose-access-proved-to-have-ended-leaves-the-environment)):
+when access to a module has ended, its copy leaves the Environment, always, with its
+unsaved work. "Always" means no exception for unsaved work, never a removal on a doubt:
+deleting cannot be undone, so a copy goes only on proof. `src/content/access-ended.ts`.
+
+**The rule.** A copy goes when two synchronizations in a row, at least 30 minutes apart
+(`removalConfirmAfterMs`), each proved all of this:
+
+1. The identity: `gh`'s viewer is the person the handover names, by their immutable
+   GitHub id.
+2. The token: GitHub names the scope `repo` for it (`X-OAuth-Scopes` of `GET /user`), which
+   reaches every repository the person may read. A fine-grained token or a GitHub App's
+   user token may be limited to chosen repositories: it names the person, reads the root
+   and answers 404 for a module the person may read, and it has no such header, so it
+   never proves anything and the copy stays.
+3. The control: in the same run that identity reads the Organization's root repository
+   through GitHub's API, and a private repository of the same owner: the root when it is
+   private, else another repository the root declares. A public root proves nothing: a
+   token whose single sign-on for the Organization is missing or expired reads it and
+   answers 404 for every private repository. No such repository answers: no proof.
+4. The answer: GitHub's API answers 404 for the repository, in GitHub's own error body.
+   `git ls-remote` is no proof: its refusal may be a key or a helper.
+
+The first proof is recorded on the repository's entry (`removal`: when, the identity, the
+repository). A later proof within the 30 minutes keeps it and removes nothing, so a press
+of Zkontrolovat přístupy is no second proof. Every other answer in between clears it and
+the count starts over: no network, 5xx, a rate limit (403 or 429), an invalid or missing
+token (401), a signed-out `gh`, another viewer, a token without `repo`, a public root with no private repository that answers, a root that does not answer or answers
+as another owner's, a repository that answers at all, an unreadable answer, a run stopped at
+its root. An unreadable record is no proof either. With the hourly round, a copy goes about
+an hour after access ended.
+
+**Where.** Only a repository the Organization itself owns, a module or a data mount of a
+declared slot, on a Work Environment that names its person
+(`hosted-organization-personal` with an `operator` assignment that has a GitHub id). Never
+the Organization's root, the Personalspace, anything no slot declares, `productionspace/`
+or `infra`, and never on the person's own computer (`local`).
+
+| Not removed | Why |
+| --- | --- |
+| A shared Module of another Organization (F67) | The root's answer proves nothing about another owner's repository, so a refusal cannot be told from a token that lost that Organization. It stays hidden in Apps and is never run |
+| A Team Environment | Its content is the hosting's, and its answers come from a broker, not from GitHub |
+| A Henry Environment, Server services | gh signs in as Henry's account or the Organization's app, and the handover records no id to prove it against |
+| A public Environment | It has no identity |
+
+**The removal.** Under the content lock, the module's apps stop first through `retire`
+(for a data mount, those of its module) and its builds in the account's cache go, since
+they hold its content. `retire` answers yes only when it is certain that nothing of the
+module runs: the module's declaration was read (an unreadable one lists no apps in the
+catalog, which is not knowing none), each app stopped, the service manager listed what runs
+and everything it listed is another module's. Anything else keeps the copy, and the proof,
+for a later run. Every step from the Folder down to the slot must be a real directory, and
+the checkout is proved once more as the primary checkout of exactly this repository. Then
+the exact operation goes into a journal file beside the record, the checkout is renamed
+beside itself, so nothing half-deleted looks like a checkout, and deleted. A later run
+finishes only what a journal entry names, of this Folder, with its exact name and with
+no link above it; a directory that only looks like a removal is never touched, and a
+journal that does not hold stays with nothing deleted. Its linked worktrees below the slot go with it. One
+registered outside the slot is never touched and is counted in the trace. A module's
+data mount below it goes with it.
+
+**After it.** The slot stays declared and is `absent` (`access-ended` in that run,
+`repository-denied` after). The entry keeps `removed` (when, the repository, the commit,
+whether its primary checkout held uncommitted changes, its worktrees) while the slot stays absent, and a later
+clone ends it. Access given back clones the module afresh. Zkontrolovat přístupy says
+for a week which modules left, and `lazurio organization sync` prints `removal-pending` at
+a first proof.
+
+**Known limits.** GitHub does not tell a deleted repository from a refused one: a
+repository deleted on GitHub counts as access ended. A person who left the Organization no
+longer reads its root, so nothing proves anything and their copies stay until the
+Organization Admin reassigns the Environment. The same holds where the root is public and the last private
+repository this identity could read is the one that went. An agent working in the copy at that moment loses its
+directory.
+
 ## Installation — implemented 2026-10-04
 
 Matěj's decision of 2026-10-04 (root decision 0188, [F9 addendum](decisions.md#addendum-of-2026-10-04-content-installation-the-personalspace-and-the-presets)):
@@ -319,17 +456,17 @@ The content follows the Environment's kind, which is the Folder's recorded prese
 | Personal Remote Environment | `hosted-personal` | Only the user's Personalspace, never an Organization repository; gh must work as the handover's owner (`github-identity-mismatch`) |
 | Work Environment of one user, Automated Environment | `hosted-organization-personal`, `hosted-organization-steward` | Only the Organization of its handover (`owner.organization`), never a Personalspace |
 | Team Environment | `hosted-organization-team` | Prepared by the hosting (Machines); the operation answers `prepared-by-hosting` and does nothing |
-| Public Environment (`entry.audience` `public`) | any | Only the Organization of its handover, read anonymously as a reader ([below](#a-public-environment-anonymous-reading)); never a Personalspace |
+| Public Environment (`entry.audience` `public`) | any | Only the Organization of its handover, read anonymously as a Module Reader ([below](#a-public-environment-anonymous-reading)); never a Personalspace |
 
 The Automated Environment uses the ordinary explicit installation under its
-signed-in persona account (F9 amendment of 2026-10-12). Its preset describes the
+signed-in account of the Organization's Henry (F9 amendment of 2026-10-12). Its preset describes the
 working arrangement and responsible user; it does not require a hosting archive,
-prove a Steward role, or grant repository access. Its repositories are ordinary
+prove a Module Maintainer role, or grant repository access. Its repositories are ordinary
 Git clones, including tracked internal symlinks. CLI and Settings → This Environment
 use this same core; the content response owns UI availability. Since [F27's addendum
 of 2026-10-30](decisions.md#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment)
 Začínáme offers and starts it there too, as on a work Environment: after the AI and
-the persona's GitHub, by itself in an open Launchpad view that saw one of them arrive,
+Henry's GitHub account, by itself in an open Launchpad view that saw one of them arrive,
 and the install route refuses `ai-missing` while the AI is provably missing.
 
 A request for an item the kind never holds is refused as a whole
@@ -347,25 +484,58 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    for it through that account: it must exist, be readable and belong to the login.
    Then the user's **live role** in the Organization (review of root decision 0188,
    as the resident `lazurio organization install --role builder|steward` scopes it,
-   and the Reader of decision F9's addendum of 2026-10-05),
-   which GitHub must confirm through the same account before anything is cloned:
-   **Admin** by an active Owner membership (`GET /user/memberships/orgs/<org>`, role
-   `admin`, as `organization-owner.ts` reads it), **Steward** by `maintain` on the root
-   repository (the Steward's grant, as `module-maintainer.ts` reads it), **Builder** by
-   `write` on it (the resident's Builder gate reads WRITE), **Reader** by `read` or
-   `triage` on it together with an active membership (any role, not pending): a public
-   root answers `read` to every account, so the permission alone names no one of the
-   Organization, and an outside collaborator who only reads is not a Reader. The CLI
-   matches the resident and adds the Reader: `lazurio organization install <login>` is
-   the Admin installation (the full one) and runs only for a verified Admin;
-   `lazurio organization install <login> --role builder|steward|reader` is the
-   role-scoped one (anyone may choose a narrower role GitHub confirms); `--role admin`
-   does not exist. The resident CLI knows no `--role reader`. The Launchpad picks the
-   form from the live role, in the order Admin, Steward, Builder, Reader. A role GitHub
-   does not confirm, the bare form for anyone but a verified Admin (its failure names
-   the `--role` forms), or a live resolution that finds none of the four fails closed
-   with `role-unverified`. The role decides scope only, never access, and nothing is
-   recorded. A Reader's clones are ordinary clones: they are read-only because GitHub
+   and the Module Reader of decision F9's addendum of 2026-10-05),
+   which GitHub must confirm through the same account before anything is cloned. The
+   roles carry the names and identifiers of root decision 0234. Below the Organization
+   Admin they are the Module role on the Organization's root repository, the one
+   repository the scope is read from; a Module's own repository may give the same person
+   another Module role. They map to GitHub's answers as root decision 0232 maps a
+   repository's permission:
+
+   | Role | Identifier | GitHub confirms it by |
+   | --- | --- | --- |
+   | Organization Admin | `organization-admin` | an active Organization Owner membership (`GET /user/memberships/orgs/<org>`, GitHub's organization role `admin`, as `organization-owner.ts` reads it); in GEN4 the Organization Admin is a role of Lazurio that Lazurio Auth holds (decision 0245); until it is deployed, an active Organization Owner membership stands only for this installation scope and for the Admin's administrative acts (the approval of devices, the AI source, the answers to requests and the roles of applications) and never for access to Environments (decision 0234) |
+   | Module Maintainer | `module-maintainer` | `maintain` on the root repository (the grant `module-maintainer.ts` reads), or `write` on it where it cannot have branch rules |
+   | Module Contributor | `module-contributor` | `write` on it where it can have branch rules, or where GitHub does not say (the resident's `builder` gate reads WRITE) |
+   | Module Reader | `module-reader` | `read` or `triage` on it together with an active membership (any role, not pending) |
+
+   Whether the root can have branch rules is its own answer, asked only where the role
+   depends on it (for `write`, and for `write` or more when `--role module-contributor`
+   is asked): a public repository always can; for a private one `GET repos/<owner>/<name>/rulesets`
+   answering at all is yes, GitHub's 403 that the plan does not allow it ("Upgrade to
+   GitHub Pro or make this repository public") is no, and anything else is unknown. An
+   unknown answer names `write` by the lower role, the Module Contributor, so
+   `--role module-maintainer` with `write` fails closed there; `--role module-contributor`
+   with `write` or more where the root cannot have branch rules is confirmed as the Module
+   Maintainer, because the Module Contributor does not exist there. The install scope is
+   the same for every Module role.
+
+   A public root answers `read` to every account, so the permission alone names no one
+   of the Organization, and an outside collaborator who only reads is not a Module
+   Reader. The CLI matches the resident and adds the Module Reader:
+   `lazurio organization install <login>` is the Organization Admin's installation (the
+   full one) and runs only for a verified Organization Admin;
+   `lazurio organization install <login> --role module-contributor|module-maintainer|module-reader`
+   is the role-scoped one (anyone may choose a narrower role GitHub confirms);
+   `--role admin` and `--role organization-admin` do not exist. The former values
+   `builder`, `steward` and `reader` are deprecated aliases of `module-contributor`,
+   `module-maintainer` and `module-reader` until the option's migration (root decision
+   0234): each still installs exactly as its replacement and prints one line on stderr,
+   `lazurio: --role builder is deprecated; use --role module-contributor (decision 0234)`,
+   so that `--json` output on stdout stays the result only. Any other value is a usage
+   error. The resident CLI knows no `--role reader`. The Launchpad picks the form from
+   the live role, in the order Organization Admin, Module Maintainer, Module Contributor,
+   Module Reader. A role GitHub does not confirm, the bare form for anyone but a
+   verified Organization Admin (its failure names the `--role` forms), or a live
+   resolution that finds none of the four fails closed with `role-unverified`. The
+   confirmed role is the item's `role` in the result and appears in the `access` step's
+   detail (`as <login> (module-contributor, restricted slots excluded)`);
+   `lazurio organization role <Organization>` prints the same identifiers from the same
+   core, and under the JSON key `admins` the active Organization Owners as GitHub lists
+   them: until the Organization Admin role in Lazurio Auth is deployed, the Admin's
+   administrative acts fall to them and a request for the Admin reaches them, and the
+   list says nothing about who may enter an Environment (decisions 0234 and 0245). The role decides scope only, never access, and nothing is
+   recorded. A Module Reader's clones are ordinary clones: they are read-only because GitHub
    refuses the account's pushes, and nothing in installation, the product update or
    the doctor asks for write on a repository (pulling a clean checkout with
    `git pull --ff-only` needs read only).
@@ -388,15 +558,16 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    its module (B7, amended 2026-10-17): materialized on its declared `git.branch`
    (often `v3`) by the same function as the modules when the module is materialized or
    present in this install, `excluded` when it is not; an empty directory at its place
-   counts as absent. A guest Module of another Organization
+   counts as absent. A shared Module of another Organization
    (`workspace/<Home>_GEN3/<module>` with `home_organization`, decision F67) and its data
    mount (`…/<module>/db`) are children like a workspace module and its mount, cloned
    with this Environment's identity; a repository it cannot read is `denied` for that
-   slot alone. A guest is never prepared. A present checkout is reported as for any child (`present`, or
+   slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or
    `blocked` for another repository) and never changed. `infra` and a database slot
-   declared otherwise are left out (`excluded`). The role scope comes first: a restricted (Admin-only,
-   `default_access` `restricted` or `private`) slot and every slot below it are in
-   scope only for a verified Admin; for a Steward, Builder or Reader they are
+   declared otherwise are left out (`excluded`). The role scope comes first: a restricted
+   (Organization Admin only, `default_access` `restricted` or `private`) slot and every
+   slot below it are in scope only for a verified Organization Admin; for a Module
+   Maintainer, Module Contributor or Module Reader they are
    `excluded_by_role_scope` without any provider operation. A slot whose access
    declaration (its own or one above it) is malformed (`classifySlotAccess` →
    `unknown`) is `blocked` (`access-classification-unknown`) for every role, also
@@ -405,10 +576,10 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    not answer), materialized like the root, or reported `present` (a checkout of the
    same repository) or `blocked` (anything else there). One child's result never
    stops its siblings; unreachable children are reported, not failures of the run.
-   Unlike the resident's role gate, a Builder's or Steward's missing WRITE on one
-   child repository does not block the whole install: the role is confirmed on the
-   root, and each child is cloned when it can be read. A Reader gets the same children
-   as a Builder, cloned with read.
+   Unlike the resident's role gate, a Module Contributor's or Module Maintainer's
+   missing WRITE on one child repository does not block the whole install: the role is
+   confirmed on the root, and each child is cloned when it can be read. A Module Reader
+   gets the same children as a Module Contributor, cloned with read.
 4. **preparation** — the declared preparation (`lazurio.preparation`, decision F34)
    of each module this run cloned, through the module core's `prepare` (the same as
    `lazurio module prepare`). Production Space repositories are never prepared. A
@@ -417,7 +588,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    fails (F34). Nothing cloned: `skipped`.
 5. **check** — the doctor's checks of this Organization in the catalog
    (`catalogChecks`): the Organization must be executable; modules with a reason are
-   counted in the detail.
+   counted in the detail. A module the install left out by intent (`denied`,
+   `excluded_by_role_scope`, `no-repository`) is a note, not a reason (issue #946).
 
 ### A public Environment: anonymous reading
 
@@ -430,11 +602,14 @@ member is no longer `prepared-by-hosting`. The same five steps run, with these
 differences only (`scope.github` `anonymous` in `src/content/model.ts`):
 
 - **access** asks GitHub nothing: no gh account, no repository, membership or
-  declaration read. The role is the Reader's (restricted slots and what is below them
-  `excluded_by_role_scope`); only the Reader's role may be asked for, any other one
-  fails closed (`role-unverified`), the CLI's bare Admin form included. The root is the
-  one the Folder holds, the named `--root`, or the name candidate `<login>/<login>_GEN3`;
-  there is no scan, which would read the Organization's listing and one declaration
+  declaration read. The role is the Module Reader's (`module-reader`; restricted slots
+  and what is below them `excluded_by_role_scope`); only `module-reader` (or its
+  deprecated alias `reader`) may be asked for, any other role fails closed
+  (`role-unverified`), the CLI's bare Organization Admin form included. The root is the
+  one the Folder holds, the named `--root`, or the name candidates `<login>/<login>_GEN4`
+  and then `<login>/<login>_GEN3` (LZD-0041 G1): the GEN4 candidate is cloned first, and
+  when its clone fails or does not declare itself the root, the GEN3 candidate is cloned
+  instead; there is no scan, which would read the Organization's listing and one declaration
   per repository through GitHub's unauthenticated API (60 requests an hour per
   address, shared by every visitor of that address). The candidate is verified in the
   clone, as every source is (`root-declaration-mismatch`). The handover names the
@@ -558,9 +733,10 @@ read (status, catalog) removes anything.
 
 ### Surfaces
 
-- `lazurio organization install <github-login> [--role builder|steward|reader] [--root <owner>/<repository>] [--folder <Folder>] [--json]`
+- `lazurio organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository>] [--folder <Folder>] [--json]`
   (`--root` is the explicit source of [the root](#where-the-root-repository-is), verified
-  the same way)
+  the same way; `builder`, `steward` and `reader` are deprecated aliases of `--role`
+  with a notice on stderr)
   and `lazurio personalspace install [--folder <Folder>] [--json]`: one line per step
   event (`{"kind":"content-step","item":…,"key":…,"state":…,"detail"?,"code"?}` with
   `--json`), then the result (`{"kind":"content-install","state":…,"items":[…],"failure"?}`).
@@ -581,8 +757,8 @@ read (status, catalog) removes anything.
   2026-10-15](decisions.md#f36-addendum-of-2026-10-15-začínáme-the-basics-from-live-facts-ai-first-root-decision-0201)):
   the content never starts before an agent could help with it.
 - `GET /api/content/root-access?org=<login>`: `{ kind: "root-access", write }`, whether
-  this Environment's GitHub identity can prepare that Organization's root (an active Owner,
-  or `write` on `<login>/<login>_GEN3`). Only for the Organization whose newest installation
+  this Environment's GitHub identity can prepare that Organization's root (an active
+  Organization Owner, or `write` on `<login>/<login>_GEN3`). Only for the Organization whose newest installation
   stopped at `root-not-found` or `organization-unreadable`; for any other the same
   `write: false` without asking GitHub.
 - `GET /api/content/jobs/<id>`: `{ id, state: running|succeeded|failed, steps, failure? }`;
@@ -623,7 +799,7 @@ list of sources in order:
 | --- | --- | --- | --- |
 | `explicit`: the CLI's `--root <owner>/<repository>` | Named | Next source | `root-declaration-mismatch`, no other source |
 | `dashboard`: the Dashboard's Organization record (**target; not wired yet**) | Named | Next source | `root-declaration-mismatch`, no other source |
-| `name-candidate`: `<login>/<login>_GEN3`, the resident's name (interim) | Discovery | Next source | Next source |
+| `name-candidate`: `<login>/<login>_GEN4`, then `<login>/<login>_GEN3` (LZD-0041 G1; interim) | Discovery | Next candidate, then next source | Next candidate, then next source |
 | `scan`: the Organization's repositories this account can read, not archived (interim) | Discovery | `root-not-found` | Exactly one that declares itself is accepted; several are `root-ambiguous` |
 
 A named source that names a repository of another owner is `root-owner-mismatch`

@@ -213,7 +213,7 @@ posixTest(
       // Operator's own sign-in.
       const after = await readFile(join(folder, "AGENTS.md"), "utf8");
       expect(before).toContain(
-        "- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. Entry to Environments is to be held by the Lazurio account (the target of decision 0192); until that move is done, the existing path decides, a Team Environment's GitHub Team, say (`manual/lazurio.md`).",
+        "- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. Entry to Environments is to be held by the Lazurio account (the target of decision 0247); until that move is done, the existing path decides, a Team Environment's GitHub Team, say (`manual/lazurio.md`).",
       );
       expect(after).not.toContain("the user's own sign-ins");
       expect(after).toContain("- Identity: no GitHub identity.");
@@ -369,7 +369,7 @@ for (const preset of publicPresets)
     );
     expect(
       tourStop("apps", { ...facts, audience: undefined }, apps, cs).text,
-    ).toBe("Aplikace vašich modulů.");
+    ).toBe("Postup, data a aplikace každé oblasti práce.");
     // The other stops say what they say everywhere.
     for (const step of ["automate", "settings"] as const)
       expect(tourStop(step, facts, apps, cs)).toEqual(
@@ -387,7 +387,7 @@ test("Začínáme of a public Environment: Apps, a module and Chat, which says A
     rows: [
       {
         id: "apps",
-        title: "Apps",
+        title: "Aplikace",
         text: "Aplikace modulů této Organizace.",
         status: null,
         action: { label: "Otevřít", href: "/" },
@@ -469,6 +469,8 @@ test("a public Environment withholds Integrace, Trezor without its vault and Nas
     "/settings/vault",
     "/settings/vault/requests/abcdefghijklmnopqrstuvwx",
     "/settings/tools",
+    // A public Environment has no person's memory (plan LZD-0033 R11b).
+    "/memory",
   ])
     expect([path, withheldInPublic(pageRoute(path))]).toEqual([path, true]);
   for (const path of [

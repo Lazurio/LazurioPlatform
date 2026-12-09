@@ -1,4 +1,15 @@
-import { pageAccountJson, pageReentry, sessionRefused } from "../shell/account";
+import { catalogOrganizationKey } from "../organizations/catalog-selection";
+import {
+  browserStore,
+  pageAccountJson,
+  pageReentry,
+  sessionRefused,
+} from "../shell/account";
+import {
+  browserNoticesSeams,
+  enableBuddyNotices,
+  readLaunchpadNoticesChoice,
+} from "../shell/buddy-notice";
 import { buddyAvatarSource } from "../shell/buddy-protocol";
 import {
   currentEnvironment,
@@ -13,11 +24,17 @@ import {
   provideGuides,
   provideShell,
 } from "../shell/elements";
+import { principleIn } from "../shell/guide-content";
 import { shellMessages } from "../shell/messages";
 import { environmentName, switchTabs } from "../shell/view";
 import { type AiReading, parseAiAnswer } from "../tools/ai";
 import type { ToolsOverview } from "../tools/overview";
 import { accountWriter, readAccount } from "./account";
+import {
+  type AgentEntryAnswer,
+  agentEntryView,
+  parseAgentEntryAnswer,
+} from "./agent-entry-view";
 import {
   aiSignInPlace,
   createAiSignIn,
@@ -29,31 +46,41 @@ import { bootElementId, parseBoot } from "./boot";
 import { createBrowserPanel } from "./browser-panel";
 import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
-import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
+import { createBuddyDialog } from "./buddy-dialog";
 import { createBuddyPanel } from "./buddy-panel";
-import { createTelegramDialog } from "./buddy-telegram-dialog";
-import { type BuddyStepFacts, buddyFact, meetStart } from "./buddy-view";
+import {
+  type BuddyStepFacts,
+  buddyFact,
+  readGuideNoticesState,
+} from "./buddy-view";
 import { createCatalogPanel, type NewModuleOutcome } from "./catalog-panel";
 import type { PublicEntry } from "./chat";
 import {
+  awaitsBuddyReading,
   chatHref,
-  chatPairLink,
   chatPromptHref,
   isNoEntry,
-  mausbotPairLink,
   type PromptLink,
   parseEntryAnswer,
   parsePromptHandoff,
 } from "./chat-view";
+import { createComputersPanel } from "./computers-panel";
 import { createConnectionsPanel } from "./connections-panel";
 import { parseConnectionsOverview } from "./connections-view";
-import { type ContentTransport, createContentClient } from "./content-client";
+import {
+  type ContentRef,
+  type ContentTransport,
+  createContentClient,
+} from "./content-client";
 import { createContentPanel } from "./content-panel";
 import {
+  createRootAccess,
+  jobStops,
   organizationArrived,
   prepareContext,
   preparePrompt,
   presentOrganizations,
+  sameRef,
 } from "./content-view";
 import { createFilesPanel } from "./files-panel";
 import {
@@ -61,13 +88,19 @@ import {
   type AutoStart,
   appsSetupLine,
   autoStartStep,
+  buddyLaterIn,
   composioFact,
   contentBlockedBy,
   createComposioOrganizationReader,
   githubAccount,
   githubFact,
+  githubLimitKind,
+  githubLimitReset,
+  githubRefused,
+  githubUnsettled,
   hasOnboarding,
   idleAutoStart,
+  keepBuddyLater,
   nextBasic,
   personaGithub,
   readFragment,
@@ -88,13 +121,19 @@ import { createColumn, keepCornerFree } from "./layout";
 import {
   environmentFacts,
   type Fact,
+  isServerServicesView,
   type MachineView,
   presetChoice,
 } from "./machine-view";
 import { createMarketplacePanel } from "./marketplace-panel";
 import type { MarketplaceAnswer } from "./marketplace-refresh";
+import { createMemoryPanel } from "./memory-panel";
+import { memoryListed } from "./memory-view";
 import { type MessageKey, messages } from "./messages";
 import { moduleCopy } from "./module-view";
+import { createNewModuleDialog } from "./new-module-dialog";
+import { parseBriefAnswer } from "./new-module-view";
+import { ownInstructionsPanel } from "./own-instructions-panel";
 import { createHelpVideo } from "./page-help";
 import { isPublicEnvironment, publicRoute } from "./public-environment";
 import { createRecoveryPanel } from "./recovery-panel";
@@ -114,13 +153,23 @@ import { createThemePanel } from "./theme-panel";
 import { withAppsTheme } from "./theme-view";
 import { createToolsPanel } from "./tools-panel";
 import {
+  clockTime,
+  createGithubRecheck,
+  createLimitRefresh,
   organizationChoices,
   organizationRule,
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
+import {
+  forgetStarted,
+  readMemory,
+  rememberClosed,
+  rememberLater,
+  rememberStarted,
+} from "./update-notice";
 import type { PillStatus } from "./update-pill";
-import { pillView, pillVisible } from "./update-view";
+import { type CardView, placement, updateCard } from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
 import {
   bitwardenTarget,
@@ -141,6 +190,9 @@ import { type VoiceView, voicePanel } from "./voice-panel";
 const fragment = readFragment(location.hash);
 const token = fragment.token;
 let pendingStart: StartRequest | null = fragment.start;
+// The first address's query, before the address is reduced to its path: a
+// custom server Apps fills in for Integrace (plan LZD-0037), read once.
+let firstQuery: string | null = location.search === "" ? null : location.search;
 history.replaceState(null, "", location.pathname);
 // Local: the fragment token is the credential. Hosted (no token): the
 // gateway's session cookie is, sent by the browser itself; a denial (a 401,
@@ -207,8 +259,8 @@ const kindOf = (document: Shell | null): ShellEnvironmentKind | null =>
   document === null ? null : (currentEnvironment(document)?.kind ?? null);
 let copy = messages(locale, kindOf(boot?.shell ?? null));
 // The recorded entry's public parts (`GET /api/entry`); null on a workstation
-// and until read. The pairing of Chat and Automate, the tiles' module
-// origins and the Recovery page's T3 Code link.
+// and until read. The tiles' module origins, Chat's origin for
+// "+ Nový modul" and the Recovery page's T3 Code link.
 let entry: PublicEntry | null = boot?.entry ?? null;
 // Whether Chat on this Environment takes a prepared prompt by link
 // (`GET /api/chat/prompt-handoff`, Lazurio/t3code#35): read alongside the
@@ -252,8 +304,10 @@ let guideOff = false;
 /** What Settings → Nástroje's "?" can point at, as the tools panel last
  * drew it; null until the tools are read (`tools`'s `drawn`). */
 let toolTargets: ToolGuideTargets | null = null;
-/** The "?" of the page now shown when it opens a video (Trezor's). */
+/** The "?" of the page now shown when it opens a video, and that video's
+ * box (guides.ts `helpVideoBoxes`). */
 let videoHelp: HTMLButtonElement | null = null;
+let videoBox: string | null = null;
 function drawGuide(route: PageRoute) {
   const guide = pageGuide(
     route,
@@ -278,7 +332,14 @@ function drawGuide(route: PageRoute) {
   provideGuides(guideOff ? null : guide.guides);
   buddy?.setAttribute("lang", locale);
   const states = pageHelpStates(route, guide, guideOff);
+  const titles =
+    principleIn("modules", locale, kindOf(shellDocument))
+      ?.steps.map((step) => step.text)
+      .join(". ") ?? "";
+  for (const line of [appsVideoLine, startVideoLine])
+    if (line !== null) line.textContent = titles;
   videoHelp = null;
+  videoBox = null;
   for (const id of Object.keys(pageHelps) as PageHelpId[]) {
     const help = pageHelps[id];
     if (help === null) continue;
@@ -288,8 +349,12 @@ function drawGuide(route: PageRoute) {
     else delete help.dataset.guideHelp;
     if (state.controls !== null) {
       videoHelp = help;
+      videoBox = state.controls;
       help.setAttribute("aria-controls", state.controls);
-      help.setAttribute("aria-expanded", String(vaultVideo.open));
+      help.setAttribute(
+        "aria-expanded",
+        String(helpVideos[state.controls]?.open ?? false),
+      );
     } else {
       help.removeAttribute("aria-controls");
       help.removeAttribute("aria-expanded");
@@ -299,13 +364,24 @@ function drawGuide(route: PageRoute) {
   }
   // Trezor's video stands open first where its words are true (F56's
   // addendum (4) of 2026-10-19); a new page is a new visit.
-  vaultVideo.draw(videoHelp, JSON.stringify(route));
+  for (const [box, video] of Object.entries(helpVideos))
+    video.draw(box === videoBox ? videoHelp : null, JSON.stringify(route));
+  // Začínáme's stays while the page does; a move closes it.
+  startVideo.draw(
+    route.view === "settings" && route.section === "start"
+      ? startVideoBox
+      : null,
+    JSON.stringify(route),
+  );
 }
 // The documentation of the Launchpad's "Guide" (the root Launchpad's
 // `guideDocumentationUrl`), in the page's language.
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
+// The update card, once it exists: drawn again when the Environment's kind
+// becomes known, so its words never change under a person's eyes.
+let drawUpdate: (() => void) | undefined;
 // The page shows once it is drawn (F36's addendum of 2026-10-08, the
 // stylesheet's `data-ready`): its language known, the shell document drawn
 // or known to be missing, and what its frame shows first read (Apps the
@@ -355,6 +431,7 @@ async function readShell() {
     if (named !== copy) {
       copy = named;
       if (labelled) relabel();
+      drawUpdate?.();
     }
     catalog.render();
     // A theme changed elsewhere (`lazurio theme`, another tab) is shown in
@@ -364,11 +441,14 @@ async function readShell() {
     // The rail stays empty; the page itself works without it.
   } finally {
     shellRead = true;
+    drawUpdate?.();
     // The kind the explanations are chosen by may be known only now.
     if (framed) drawGuide(shell.route());
     drawMachine();
-    // Buddy is known from the shell document: read him once.
+    // Buddy is known from the entry: read him once, and his bubble once the
+    // server's first reading ended.
     readBuddy();
+    followBuddyReading();
     if (framed) drawBuddy();
     firstRun();
     showWhenDrawn();
@@ -442,15 +522,25 @@ const catalog = createCatalogPanel({
         element.setAttribute("space", space);
     }
   },
-  newModule: (prompt) => handOver(prompt),
+  newModule: (offer, from) => newModuleDialog.open(offer, from),
+  checksAccess: () =>
+    kindOf(shellDocument) !== "team" && !isPublicEnvironment(entry),
   // The person's account through this Environment's gateway (account.ts):
-  // plain same-origin requests, never with the Launchpad's local token.
-  readAccount: () => readAccount(),
+  // plain same-origin requests, never with the Launchpad's local token. The
+  // page's one read, asked in the Folder's language as the boot document
+  // says it (the shell document's `locale`), as the shell's elements ask
+  // (F37's addendum of 2026-11-03); a workstation's page, which has no
+  // boot document and no relay, asks without it.
+  readAccount: () => readAccount(() => pageAccountJson(boot?.locale ?? null)),
   writeAccount: accountWriter(),
   dashboard: (slug) =>
     shellDocument?.organizations.find(
       (organization) => organization.slug.toLowerCase() === slug.toLowerCase(),
     )?.dashboard ?? null,
+  // This Environment as its shell document names it, for "Zpřístupnit
+  // kolegům" and the shared applications (decision 0231).
+  here: () =>
+    shellDocument === null ? null : currentEnvironment(shellDocument),
   // The switch as the column head draws it, for the personal space's starts
   // (root decision 0185's addendum of 2026-10-13): this Environment's own
   // apps, which the person's account never changes (src/shell/merge.ts).
@@ -513,22 +603,32 @@ const buddyClient = createBuddyClient({
   changed: () => drawBuddy(),
 });
 let buddyAsked = false;
+// Buddy is here where the recorded entry names his origin (decision F60):
+// the shell document names it only once he runs and has his persona (F60's
+// addendum of 2026-11-09), and Začínáme is where the person meets him
+// before that.
 const buddyHere = (): boolean =>
-  shellDocument?.buddy !== undefined && !buddyClient.absent();
-const buddyFacts = (): BuddyStepFacts => {
-  const refused = buddyClient.refused();
-  return {
-    reading: buddyClient.reading(),
-    signIn: buddyClient.signIn(),
-    now: Date.now(),
-    ...(refused === undefined ? {} : { refused }),
-  };
-};
+  entry?.buddyOrigin !== undefined && !buddyClient.absent();
+const buddyFacts = (): BuddyStepFacts => ({ reading: buddyClient.reading() });
 /** Reads Buddy once the page knows he is here, and again when asked. */
 function readBuddy(again = false) {
   if (!buddyHere() || (buddyAsked && !again)) return;
   buddyAsked = true;
   void buddyClient.read();
+}
+// GitHub's used-up rate limit for Začínáme (#1223): its reset as this
+// page's clock says it, null where GitHub did not say; nothing otherwise.
+function githubLimitFact(): {
+  githubLimitTime?: string | null;
+  githubLimitKind?: "hourly" | "secondary";
+} {
+  const reset = githubLimitReset(toolsOverview);
+  if (reset === undefined) return {};
+  const kind = githubLimitKind(toolsOverview);
+  return {
+    githubLimitTime: reset === null ? null : clockTime(reset, locale),
+    ...(kind === undefined ? {} : { githubLimitKind: kind }),
+  };
 }
 function firstRunFacts(): TourFacts | null {
   if (profileState === null) return null;
@@ -543,57 +643,83 @@ function firstRunFacts(): TourFacts | null {
       profileState.responsible,
     ),
     content: content.fact(),
+    githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
-      ? { buddy: buddyFact(buddyClient.reading(), buddyClient.refused()) }
+      ? {
+          buddy: buddyFact(buddyClient.reading()),
+          buddyLater: buddyLaterHere(),
+        }
       : {}),
   };
+}
+/** Whether the person put Buddy's step off in this browser (the tour's
+ * "Dokončím později" on it, Matěj 2026-11-29). */
+function buddyLaterHere(): boolean {
+  const environment = environmentKey();
+  if (environment === null) return false;
+  try {
+    return buddyLaterIn(localStorage, environment);
+  } catch {
+    return false;
+  }
 }
 // Whether this Environment's GitHub identity can prepare the Organization
 // of a stop that only its root's writers fix (root decision 0201 point 8),
 // as `GET /api/content/root-access` answered for that login.
-let rootAccess: Readonly<{ login: string; write: boolean | null }> | null =
-  null;
+// One answer per Organization, asked once per job (`createRootAccess`):
+// several stopped rows each have theirs (Pablo's review of #1224).
+const rootAccess = createRootAccess({
+  read: async (login) => {
+    try {
+      const { value, ok } = await get(
+        `/api/content/root-access?org=${encodeURIComponent(login)}`,
+      );
+      return (
+        ok &&
+        (value as { kind?: unknown; write?: unknown } | null)?.kind ===
+          "root-access" &&
+        (value as { write?: unknown }).write === true
+      );
+    } catch {
+      return false;
+    }
+  },
+  changed: () => {
+    content.render();
+    firstRun();
+  },
+});
+let rootAccessJob: string | null = null;
 /** Where a stopped preparation leads now: Chat, the AI step, or the
- * sentence that the Admin prepares the Organization. */
-function resolveKind() {
-  const failure = content.job()?.failure;
+ * sentence that an Organization Admin prepares the Organization. */
+function resolveKind(row?: ContentRef) {
+  // A row's own stop (Pablo's review of #1224), else the one shown first.
+  const job = content.job();
+  // Who may prepare a root is asked again for each job.
+  if ((job?.id ?? null) !== rootAccessJob) {
+    rootAccess.forget();
+    rootAccessJob = job?.id ?? null;
+  }
+  const failure =
+    row === undefined || job === null
+      ? job?.failure
+      : jobStops(job).find((stop) => sameRef(stop.item, row));
   const login =
     failure?.item.kind === "organization" ? failure.item.login : null;
   const code = failure?.code ?? null;
-  if (
-    login !== null &&
-    code !== null &&
-    unpreparedCode(code) &&
-    rootAccess?.login !== login
-  )
-    void readRootAccess(login);
+  const write =
+    login !== null && code !== null && unpreparedCode(code)
+      ? rootAccess.get(login)
+      : null;
   return resolveOf({
     ai: aiFact(),
     code,
-    rootAccess: rootAccess?.login === login ? rootAccess.write : null,
+    rootAccess: write,
     ...(isPublicEnvironment(entry) ? { audience: "public" as const } : {}),
   });
 }
 function unpreparedCode(code: string): boolean {
   return code === "root-not-found" || code === "organization-unreadable";
-}
-async function readRootAccess(login: string) {
-  rootAccess = { login, write: null };
-  let write = false;
-  try {
-    const { value, ok } = await get(
-      `/api/content/root-access?org=${encodeURIComponent(login)}`,
-    );
-    write =
-      ok &&
-      (value as { kind?: unknown; write?: unknown } | null)?.kind ===
-        "root-access" &&
-      (value as { write?: unknown }).write === true;
-  } catch {}
-  if (rootAccess?.login !== login) return;
-  rootAccess = { login, write };
-  content.render();
-  firstRun();
 }
 /** The line in Apps now. */
 function setupLineNow() {
@@ -626,7 +752,7 @@ function startByItself() {
   if (facts === null) return;
   const step = autoStartStep(autoStart, facts, content.running());
   autoStart = step.state;
-  if (step.start) void content.start();
+  if (step.start) void content.start(step.items);
 }
 async function readAi(fresh = false) {
   const mine = aiReadings.ask(fresh);
@@ -732,8 +858,8 @@ const content = createContentPanel({
     firstRun();
   },
   blockedBy: () => contentBlocked(),
-  resolveKind: () => resolveKind(),
-  resolve: () => resolveInChat(),
+  resolveKind: (item) => resolveKind(item),
+  resolve: (item) => resolveInChat(item),
   connectAi: () => openAiStep(),
 });
 const tour = createTour({
@@ -746,12 +872,25 @@ const tour = createTour({
     automate: entry?.mausbotOrigin !== undefined,
   }),
   columnHead: () => columnHead,
-  // Recovery mode has no tour, and it steps aside while the person looks at
-  // the Environment browser in the right panel.
-  off: () => recoveryMode !== null || browser.isOpen(),
+  // Recovery mode has no tour. The Environment browser in the right panel
+  // no longer puts it away (#1519): the tour stands left of the panel's
+  // edge, and where the panel covers what it points at, its bubble stays
+  // over the panel with "Zpět na stránku", which closes the panel.
+  off: () => recoveryMode !== null,
+  panelEdge: () => browser.edge(),
+  closePanel: () => browser.close(),
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,
+  // His step put off: Začínáme, the line in Apps and the tour follow at once.
+  putOffBuddy: () => {
+    const environment = environmentKey();
+    if (environment === null) return;
+    try {
+      keepBuddyLater(localStorage, environment);
+    } catch {}
+    firstRun();
+  },
 });
 // Nastavení → Začínáme (root decision 0201): the basics from the same facts,
 // the vault's state as Apps → Trezor reads it, the optional steps and the
@@ -807,8 +946,13 @@ const aiSignIn = createAiSignIn({
   changed: () => startPanel.render(),
   readAi: () => void readAi(true),
 });
+// Whether this is Služby serveru, from the profile once read.
+let servicesHere = false;
 const startPanel = createStartPanel({
   copy: () => copy,
+  organizations: () => catalog.current()?.organizations.length ?? 0,
+  modulesVideo: () => startVideo,
+  servicesEnvironment: () => servicesHere,
   facts: () => {
     const facts = firstRunFacts();
     return facts === null
@@ -819,6 +963,8 @@ const startPanel = createStartPanel({
           aiSignIn: aiSignIn.state(),
           aiPlace: aiSignInPlace(entry),
           githubLogin: githubAccount(toolsOverview),
+          githubRefused: githubRefused(toolsOverview),
+          ...githubLimitFact(),
           // GitHub's sign-in this page runs, its window closed or not
           // (#516): the step says it runs, and opens it again.
           githubFlow: tools.running("gh") ?? undefined,
@@ -868,64 +1014,112 @@ const startPanel = createStartPanel({
   sendAiCode: (code) => void aiSignIn.sendCode(code),
   restartTour: () => tour.restart(),
   navigate: (path) => shell.navigate(path),
-  // "Seznamte se s Buddym" (decision F65): a new code opens the dialog on
-  // it; "Pokračovat" opens it where the step stands.
+  // "Seznamte se s Buddym" (decision F65): "Pokračovat" opens the dialog.
   buddy: {
-    signIn: () => {
-      void buddyClient.start();
-      buddyDialog.open("sign-in");
-    },
-    cancel: () => void buddyClient.cancel(),
     open: (screen) => buddyDialog.open(screen),
   },
 });
 // The dialog "Seznamte se s Buddym" and Nastavení → Buddy (decision F65).
-const buddyAvatar = () => buddyAvatarSource(shellDocument?.buddy?.origin);
-// "Připojit Telegram" (decision F66): his own bot from BotFather, from
-// Nastavení → Buddy → Kanály and the last screen of "Seznamte se s Buddym".
-const telegramDialog = createTelegramDialog({
-  copy: () => copy,
-  telegram: () => buddyClient.reading()?.telegram,
-  connect: (token, intent) => buddyClient.connectTelegram(token, intent),
-  approve: (request) => buddyClient.approveTelegram(request),
-  closed: () => drawBuddy(),
-  meetingOver: () => meetingFinished(),
-});
+const buddyAvatar = () => buddyAvatarSource(entry?.buddyOrigin);
+/** His notices as the guide shows them (`readGuideNoticesState`). */
+const guideNotices = () =>
+  readGuideNoticesState(
+    browserNoticesSeams(null).permission,
+    async () => (await readLaunchpadNoticesChoice()).choice,
+  );
+/** His own address on the web, as the person types it on a phone
+ * (`buddy.<slug>.lazurio.io`); null without one. */
+const buddyHost = (): string | null => {
+  const origin = entry?.buddyOrigin;
+  if (origin === undefined) return null;
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+};
 const buddyDialog = createBuddyDialog({
   copy: () => copy,
   locale: () => locale,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => void buddyClient.start(),
   save: (draft, confirm) => buddyClient.savePersona(draft, confirm, locale),
-  // The beats that show his bots and where he is name this Environment's
-  // apps as its switch does (decision F60's addendum of 2026-10-26).
-  apps: () => {
-    const words = shellMessages(locale);
-    return {
-      apps:
-        shellDocument === null
-          ? []
-          : switchTabs(shellDocument, words, "apps")
-              .filter((tab) => tab.href !== null)
-              .map((tab) => tab.label),
-      automate: words.automate,
-    };
-  },
+  // The beat that shows him on every page names this Environment's apps as
+  // its switch does (decision F60's addendum of 2026-10-26).
+  apps: () =>
+    shellDocument === null
+      ? []
+      : switchTabs(shellDocument, shellMessages(locale), "apps")
+          .filter((tab) => tab.href !== null)
+          .map((tab) => tab.label),
   // His bubble is this page's own `<lazurio-buddy>`: its launcher rises over
-  // the dialog while it shows where he is, and his window opens once the
+  // the dialog while it shows his signs, and his window opens once the
   // meeting is over, as the person's own click would open it.
   spotlight: (on) => buddyElement()?.spotlight(on),
   finished: () => meetingFinished(),
   closed: () => firstRun(),
-  telegram: () => telegramDialog.open(undefined, "meeting"),
+  buddyHost,
+  buddyOrigin: () => entry?.buddyOrigin ?? null,
+  // His notices under his signs (Matěj, 2026-11-21): the shell's one
+  // function that turns them on, called right in the click, and the guide's
+  // reading, which says it does not know where the choice cannot be read.
+  notices: {
+    state: () => guideNotices(),
+    enable: () =>
+      enableBuddyNotices(browserNoticesSeams(browserStore())).then(() =>
+        guideNotices(),
+      ),
+  },
 });
-/** The meeting with Buddy is over ("Teď ne", Hotovo, or Telegram's dialog
- * it opened, closed): the page draws again and his window opens, where his
- * first message comes, as the person's own click would open it. */
+/** The meeting with Buddy is over: the page draws again and his window opens, where his
+ * first message comes, as the person's own click would open it. His bubble
+ * is in the shell document only once he runs (F60's addendum of
+ * 2026-11-09), and his T3 Code starts only after the persona's apply wrote
+ * its settings: until then the page reads the document again every few
+ * seconds (`buddyOpenWaitMs`) and opens his window once his bubble is
+ * there, never later than `buddyOpenTries` readings after the meeting. */
 function meetingFinished() {
   firstRun();
-  buddyElement()?.openWindow();
+  if (buddyOpenWait !== undefined) clearInterval(buddyOpenWait);
+  buddyOpenWait = undefined;
+  if (buddyElement()?.openWindow() === true) return;
+  let tries = 0;
+  buddyOpenWait = setInterval(() => {
+    tries += 1;
+    if (buddyElement()?.openWindow() === true || tries > buddyOpenTries) {
+      clearInterval(buddyOpenWait);
+      buddyOpenWait = undefined;
+      return;
+    }
+    void readShell();
+  }, buddyOpenWaitMs);
+}
+/** How often the page reads the shell document after the meeting until
+ * Buddy's bubble is there, and how many times at most. */
+const buddyOpenWaitMs = 3000;
+const buddyOpenTries = 30;
+let buddyOpenWait: ReturnType<typeof setInterval> | undefined;
+/** Right after the Launchpad started, its first shell document leaves Buddy
+ * out until its first reading ended (`awaitsBuddyReading`): the page reads
+ * the document again every `buddyReadingWaitMs`, at most
+ * `buddyReadingTries` times while the page lives, so an open Buddy shows
+ * without a reload. */
+const buddyReadingWaitMs = 2000;
+const buddyReadingTries = 15;
+let buddyReadingAsked = 0;
+let buddyReadingTimer: ReturnType<typeof setTimeout> | undefined;
+function followBuddyReading() {
+  if (
+    buddyReadingTimer !== undefined ||
+    buddyReadingAsked >= buddyReadingTries ||
+    !awaitsBuddyReading(entry, shellDocument)
+  )
+    return;
+  buddyReadingAsked += 1;
+  buddyReadingTimer = setTimeout(() => {
+    buddyReadingTimer = undefined;
+    void readShell();
+  }, buddyReadingWaitMs);
 }
 /** This page's `<lazurio-buddy>`, Buddy's bubble, once the shell defined it. */
 function buddyElement(): Readonly<{
@@ -953,38 +1147,19 @@ const buddyPanel = createBuddyPanel({
   here: buddyHere,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => {
-    void buddyClient.start();
-    buddyDialog.open("sign-in", "sign-in");
-  },
-  cancel: () => void buddyClient.cancel(),
-  resume: () => buddyDialog.open("sign-in", "sign-in"),
-  signOut: () => buddyClient.signOut(),
   save: (draft) => buddyClient.savePersona(draft, false, locale),
-  telegram: {
-    open: () => telegramDialog.open("botfather", "channels"),
-    resume: () => telegramDialog.open("start", "channels"),
-    disconnect: () => buddyClient.disconnectTelegram(),
-  },
+  introduce: () => buddyDialog.open("introduce", "tour"),
 });
+// Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
+// person plays it from Nastavení → Buddy, and meets him in Začínáme's step.
 const buddyNav = document.querySelector<HTMLElement>("#buddy-nav");
-// The codes' countdowns, filled in place each second while one waits.
-let buddyTicker: ReturnType<typeof setInterval> | undefined;
 /** Draws what shows Buddy: Začínáme (and with it the count, the line, the
  * shell's prompt and the tour), the dialog and Nastavení → Buddy. */
 function drawBuddy() {
   if (buddyNav !== null) buddyNav.hidden = !buddyHere();
   buddyPanel.render();
   buddyDialog.render();
-  telegramDialog.render();
   firstRun();
-  const waiting = buddyClient.signIn().kind === "pending";
-  if (waiting && buddyTicker === undefined)
-    buddyTicker = setInterval(() => tickCountdowns(document, Date.now()), 1000);
-  if (!waiting && buddyTicker !== undefined) {
-    clearInterval(buddyTicker);
-    buddyTicker = undefined;
-  }
 }
 /** Reads what only Začínáme shows: the vault's state and the devices with
  * SSH, where the Environment has them (not this computer). */
@@ -1093,8 +1268,18 @@ const vaultHere = () =>
     profileState?.preset ?? null,
     entryKnown ? isPublicEnvironment(entry) : null,
   );
+// Brain (plan LZD-0033 R11b): under Trezor, only on a Personal Environment
+// that is not public, once the page knows both (`memoryListed`).
+const memoryNav = document.querySelector<HTMLElement>("#memory-nav");
+const memoryOpen = document.querySelector<HTMLAnchorElement>("#memory-open");
+const memoryHere = () =>
+  memoryListed(
+    kindOf(shellDocument),
+    entryKnown ? isPublicEnvironment(entry) : null,
+  );
 function drawVaultNav() {
   if (vaultNav !== null) vaultNav.hidden = !vaultHere();
+  if (memoryNav !== null) memoryNav.hidden = !memoryHere();
 }
 drawVaultNav();
 // The shell document the elements were last given, with the page's own
@@ -1174,15 +1359,15 @@ function takeStart() {
   if (facts === null) return;
   // GitHub waits for AI, the content for its turn (0201 point 3,
   // `startDecision`): an older link starts nothing out of order.
-  // Buddy's request waits for the shell document, which says whether he is
-  // here at all.
-  if (start === "meet-buddy" && shellDocument === null && !shellRead) return;
+  // Buddy's request waits for the entry, which says whether he is here at
+  // all.
+  if (start === "meet-buddy" && !entryKnown) return;
   const decision = startDecision(start, facts);
   if (decision === "wait") return;
   if (decision === "meet-buddy") {
     // His dialog where his step stands: his sign-in or his introduction.
     pendingStart = null;
-    buddyDialog.open(meetStart(buddyFacts()));
+    buddyDialog.open("introduce");
     return;
   }
   if (decision === "sign-in-gh") {
@@ -1246,16 +1431,16 @@ async function probePreparePrompt() {
 // "Vyřešit v Chatu" (root decision 0188): the wireframe's prompt that
 // finishes the preparation with the same command, tests included; only
 // inserted in Chat, never sent. Without AI it leads to Začínáme's AI step
-// instead, and a stop only the Organization's Admin fixes has nothing to
+// instead, and a stop only an Organization Admin fixes has nothing to
 // hand over (root decision 0201 points 3 and 8).
-function resolveInChat() {
-  const lead = resolveKind();
+function resolveInChat(row?: ContentRef) {
+  const lead = resolveKind(row);
   if (lead === "ai") {
     openAiStep();
     return;
   }
   if (lead === "admin") return;
-  const context = prepareContext(content.list(), content.job(), copy);
+  const context = prepareContext(content.list(), content.job(), copy, row);
   if (context === null) return;
   const text = preparePrompt(context.target, context.failure, copy);
   const linked =
@@ -1276,7 +1461,8 @@ function resolveInChat() {
     ),
   );
 }
-// The Files page (decision F35): the Documents folder of this Environment.
+// The Files page (decision F35): the Documents and Downloads folders of this
+// Environment.
 // Behind a gateway a download is a plain link the session cookie admits;
 // locally the token is in page memory only, so the page fetches with it.
 const files = createFilesPanel({
@@ -1292,6 +1478,11 @@ const files = createFilesPanel({
 // only where a direct sign-in can return to Executor alone on a Remote
 // Environment (its addendum of 2026-10-13).
 const integrations = createIntegrationsPanel({
+  takeQuery: () => {
+    const query = firstQuery;
+    firstQuery = null;
+    return query;
+  },
   get: (path) => get(path),
   post: (path, body) => post(path, body),
   copy: () => copy,
@@ -1388,6 +1579,14 @@ const connections = createConnectionsPanel({
   locale: () => locale,
   computer: () => profileState !== null && profileState.preset !== "local",
 });
+// Settings → Connections → Počítače pro agenty (decision F75): read with
+// Connections; shown only where this Environment uses people's computers.
+const computersPanel = createComputersPanel({
+  get: (path) => get(path),
+  post: (path, body) => post(path, body),
+  copy: () => copy,
+  locale: () => locale,
+});
 // Apps → Vault, Apps → Trezor (root decision 0198 point 5, F53's addendum of
 // 2026-10-18): read on first view; the server adds the person the gateway
 // admitted to the vault.
@@ -1401,6 +1600,14 @@ const vaultPage = createVaultPagePanel({
     if (framed) drawGuide(shell.route());
   },
 });
+// Apps → Brain (plan LZD-0033 R11b): the map of the person's memory, read
+// on first view and on its Reload.
+const memoryPanel = createMemoryPanel({
+  get: (path) => get(path),
+  copy: () => copy,
+  locale: () => locale,
+  shown: () => (framed ? shell.route().view === "memory" : false),
+});
 // Trezor's video where the approved video of how a vault works is true of
 // this Environment (guides.ts `vaultHelp`): in place, under the page's
 // heading, open as the page opens, its "?" closing and reopening it
@@ -1409,9 +1616,13 @@ const vaultVideoBox = document.querySelector<HTMLElement>("#vault-video");
 const vaultVideoSlot = document.querySelector<HTMLElement>(
   "#vault-video-player",
 );
+const noHelpVideo: Pick<
+  ReturnType<typeof createHelpVideo>,
+  "toggle" | "draw" | "open" | "render"
+> = { toggle() {}, draw() {}, open: false, render() {} };
 const vaultVideo =
   vaultVideoBox === null || vaultVideoSlot === null
-    ? { toggle() {}, draw() {}, open: false, render() {} }
+    ? noHelpVideo
     : createHelpVideo({
         box: vaultVideoBox,
         slot: vaultVideoSlot,
@@ -1421,9 +1632,53 @@ const vaultVideo =
         copy: () => copy,
         locale: () => locale,
       });
+// The Apps home's video of modules: under the head, opened by its "?" alone.
+// Its five titles are the principle's steps, its text for a screen reader.
+const appsVideoBox = document.querySelector<HTMLElement>("#apps-video");
+const appsVideoSlot = document.querySelector<HTMLElement>("#apps-video-player");
+const appsVideoLine = document.querySelector<HTMLElement>("#apps-video-line");
+const appsVideo =
+  appsVideoBox === null || appsVideoSlot === null
+    ? noHelpVideo
+    : createHelpVideo({
+        box: appsVideoBox,
+        slot: appsVideoSlot,
+        line: "apps-video-line",
+        name: "modules-overview",
+        title: () => copy.modulesVideoTitle,
+        copy: () => copy,
+        locale: () => locale,
+        first: false,
+      });
+// Začínáme's "Poznejte moduly": the same video under its row, opened by the
+// row's button alone (F56's addendum (8) of 2026-11-05).
+const startVideoBox = document.querySelector<HTMLElement>("#start-video");
+const startVideoSlot = document.querySelector<HTMLElement>(
+  "#start-video-player",
+);
+const startVideoLine = document.querySelector<HTMLElement>("#start-video-line");
+const startVideo =
+  startVideoBox === null || startVideoSlot === null
+    ? noHelpVideo
+    : createHelpVideo({
+        box: startVideoBox,
+        slot: startVideoSlot,
+        line: "start-video-line",
+        name: "modules-overview",
+        title: () => copy.modulesVideoTitle,
+        copy: () => copy,
+        locale: () => locale,
+        first: false,
+      });
+// Every help video of the page, by its box (guides.ts `helpVideoBoxes`).
+const helpVideos: Readonly<Record<string, typeof noHelpVideo>> = {
+  "vault-video": vaultVideo,
+  "apps-video": appsVideo,
+};
 for (const help of Object.values(pageHelps))
   help?.addEventListener("click", () => {
-    if (help === videoHelp) vaultVideo.toggle(help);
+    if (help === videoHelp && videoBox !== null)
+      helpVideos[videoBox]?.toggle(help);
   });
 // Apps → Trezor: the agents' secret requests (decision F54), the section of
 // those that wait and one request's page; read when shown.
@@ -1471,6 +1726,27 @@ const browser = createBrowserPanel({
 });
 // The Marketplace (plan DEV-6593): its catalog, an offer's detail and the
 // form whose brief goes to Chat as "+ Nový modul"'s does.
+// "+ Nový modul" (decision F36's addendum of 2026-11-05): the dialog of
+// three screens, which hands its brief over as a prompt of Chat.
+const newModuleDialog = createNewModuleDialog({
+  copy: () => copy,
+  locale: () => locale,
+  handOver: (prompt) => handOver(prompt),
+  keepBrief: async (offer, description) => {
+    try {
+      const { value, ok } = await post("/api/prompts/brief", {
+        id: offer.id,
+        org: offer.organization,
+        description,
+      });
+      return ok ? parseBriefAnswer(value) : null;
+    } catch {
+      return null;
+    }
+  },
+  copyText: copyToClipboard,
+  say: (text) => catalog.say(text),
+});
 const marketplace = createMarketplacePanel({
   copy: () => copy,
   locale: () => locale,
@@ -1483,6 +1759,32 @@ const marketplace = createMarketplacePanel({
     if (framed) shell.relabel();
   },
   catalog: () => catalog.current(),
+  personalSpace: () =>
+    kindOf(shellDocument) === "personal" ||
+    catalog.current()?.personalspace !== undefined,
+  holder: () => personalHolder,
+  role: async (organization) => {
+    const current = catalog.current();
+    const key =
+      current === null ? null : catalogOrganizationKey(current, organization);
+    if (key === null) return null;
+    try {
+      const { value, ok } = await get(
+        `/api/organizations/${encodeURIComponent(key)}/owner`,
+      );
+      const answer = (ok ? value : null) as {
+        owner?: unknown;
+        member?: unknown;
+      } | null;
+      return answer?.owner === true
+        ? "admin"
+        : answer?.member === true
+          ? "member"
+          : null;
+    } catch {
+      return null;
+    }
+  },
   handOver: (prompt) => handOver(prompt),
 });
 // The frame: routes, the catalog and settings navigation, the breadcrumb and
@@ -1498,7 +1800,13 @@ const shell = createShell({
   place: (route) =>
     isPublicEnvironment(entry)
       ? publicRoute(route, { vault: vaultHere() })
-      : route,
+      : // Brain is a Personal Environment's page; anywhere else its
+        // address shows the Apps home.
+        route.view === "memory" &&
+          shellDocument !== null &&
+          kindOf(shellDocument) !== "personal"
+        ? { view: "home" }
+        : route,
   // Escape is the guide's while it explains a page (decision F56): it
   // closes the explanation and the page stays.
   guiding: () => guideAttention.playing() !== null,
@@ -1531,10 +1839,20 @@ const shell = createShell({
       !connections.loaded
     )
       void connections.refresh();
+    if (
+      route.view === "settings" &&
+      route.section === "connections" &&
+      !computersPanel.loaded
+    )
+      void computersPanel.refresh();
     if (route.view === "vault" && !vaultPage.loaded) void vaultPage.refresh();
     vaultRequests.show(route);
     if (route.view === "vault") vaultOpen?.setAttribute("aria-current", "page");
     else vaultOpen?.removeAttribute("aria-current");
+    if (route.view === "memory") {
+      memoryOpen?.setAttribute("aria-current", "page");
+      memoryPanel.show();
+    } else memoryOpen?.removeAttribute("aria-current");
     if (framed && route.view === "settings") {
       // Settings read what only they show the first time they are shown;
       // back in Tento Environment or Začínáme the content is read again, and
@@ -1543,6 +1861,8 @@ const shell = createShell({
       readBackground();
       if (read && (route.section === "machine" || route.section === "start"))
         void content.refresh({ restore: false });
+      // The switch may have been changed in Lazurio meanwhile.
+      if (read && route.section === "machine") void readAgentEntry();
       if (route.section === "start") {
         if (read) void readAi();
         void readStartExtras();
@@ -1601,6 +1921,8 @@ let current: {
   machine: MachineView | null;
   profile: Record<string, string>;
   voice: VoiceView;
+  // The person's own instructions for agents (own-instructions-view.ts).
+  ownInstructions?: unknown;
 };
 let pending: {
   expectedRevision: number;
@@ -1653,6 +1975,38 @@ function drawMachine() {
   controls.machine.replaceChildren(...factRows(facts));
   controls.machineSupport.hidden = support.length === 0;
   controls.machineSupportList.replaceChildren(...factRows(support));
+  drawAgentEntry();
+}
+// "Agenti v aplikacích kolegů" in Tento Environment (Lazurio Auth
+// docs/agent-application-entry.md, LZD-0009 M9): the switch as the
+// Environment's relay reads it and the link to the page in Lazurio where the
+// person changes it. Shown only, never a control here; hidden until read and
+// where the Environment has no switch.
+let agentEntry: AgentEntryAnswer | null = null;
+function drawAgentEntry() {
+  const group = document.querySelector<HTMLElement>("#agent-entry-group");
+  const heading = document.querySelector<HTMLElement>("#agent-entry-heading");
+  const state = document.querySelector<HTMLElement>("#agent-entry-state");
+  const hint = document.querySelector<HTMLElement>("#agent-entry-hint");
+  const link = document.querySelector<HTMLAnchorElement>("#agent-entry-link");
+  if (!group || !heading || !state || !hint || !link) return;
+  const view = agentEntryView(agentEntry, copy);
+  group.hidden = view === null;
+  if (view === null) return;
+  heading.textContent = view.title;
+  state.textContent = view.state;
+  hint.textContent = view.hint;
+  link.href = view.link.href;
+  link.textContent = view.link.text;
+}
+async function readAgentEntry() {
+  try {
+    const { value, ok } = await post("/api/agent-entry", {});
+    agentEntry = ok ? parseAgentEntryAnswer(value) : null;
+  } catch {
+    agentEntry = null;
+  }
+  drawAgentEntry();
 }
 // Every refused API route names Recovery mode (docs/update.md "Recovery
 // mode"): the page then becomes the Recovery page and stays it until reload.
@@ -1694,10 +2048,15 @@ function relabel() {
   recovery.render();
   ssh.render();
   connections.render();
+  computersPanel.render();
   theme.render();
+  ownInstructions.render();
   vaultPage.render();
+  memoryPanel.render();
   if (framed) marketplace.render();
-  vaultVideo.render();
+  newModuleDialog.render();
+  for (const video of [...Object.values(helpVideos), startVideo])
+    video.render();
   vaultRequests.relabel();
   files.relabel();
   integrations.relabel();
@@ -1736,6 +2095,7 @@ async function request(path: string, body: unknown) {
 }
 async function load() {
   current = await request("/api/profile", {});
+  servicesHere = isServerServicesView(current.machine);
   // The first read follows the page's start, a later one a change of the
   // Folder (a profile or tools change, "Reload profile").
   const first = !loaded;
@@ -1766,6 +2126,7 @@ async function load() {
   // preset); the page's start reads it once, or carries it.
   if (!first) void readShell();
   voice.load(current);
+  ownInstructions.load(current);
   drawMachine();
   // One fixed option on a public Environment (the Try overlay, F55's
   // addendum of 2026-10-20).
@@ -1818,6 +2179,7 @@ function readBackground() {
   void tools.refresh();
   void content.refresh();
   void readAi();
+  void readAgentEntry();
 }
 /** Runs `task` once the page is idle, at the latest after two seconds. */
 function whenIdle(task: () => void) {
@@ -1825,6 +2187,16 @@ function whenIdle(task: () => void) {
     requestIdleCallback(() => task(), { timeout: 2000 });
   else setTimeout(task, 300);
 }
+// GitHub read again at its rate limit's reset (#1223); `tools` is defined
+// below and is there by the time the timer runs.
+const limitRefresh = createLimitRefresh({
+  refresh: () => void tools.refresh({ signIn: true }),
+});
+// GitHub read again while a reading left it unknown (#1520): Začínáme's
+// "Ověřuji…" after a sign-in settles by itself, without a page load.
+const githubRecheck = createGithubRecheck({
+  refresh: () => void tools.refresh({ signIn: true }),
+});
 // The tools section (decision F18). A change recorded there moves the Folder
 // revision, so a profile preview made before it is no longer valid.
 const tools = createToolsPanel({
@@ -1845,6 +2217,27 @@ const tools = createToolsPanel({
       void integrations.refresh();
     toolSignIns = signIns;
     toolsOverview = overview;
+    // GitHub refusing requests for its rate limit: read again at its reset,
+    // and while it is unknown after it, so a page left open sees GitHub
+    // answer and the content start (#1223).
+    limitRefresh.observe(
+      githubLimitReset(overview),
+      profileState !== null &&
+        githubFact(
+          overview,
+          profileState.revision,
+          profileState.responsible,
+        ) !== "unknown",
+    );
+    githubRecheck.observe(
+      profileState !== null &&
+        githubUnsettled(
+          overview,
+          profileState.revision,
+          profileState.responsible,
+          tools.running("gh") !== null,
+        ),
+    );
     // Začínáme shown: Composio's organization for its sign-in as it is now.
     const route = shell.route();
     if (route.view === "settings" && route.section === "start")
@@ -1883,6 +2276,22 @@ const tools = createToolsPanel({
   persona: () => personaGithub(profileState?.preset),
 });
 const voice = voicePanel({
+  post,
+  copy: () => copy,
+  changed: async () => {
+    pending = null;
+    controls.apply.disabled = true;
+    await load();
+  },
+});
+// The person's own instructions for agents (root decision 0233), in the
+// same section under the voice; drawn only where the Environment has them.
+const ownInstructions = ownInstructionsPanel({
+  host: () => {
+    const section = document.getElementById("section-communication");
+    if (!section) throw new Error("Missing section: communication");
+    return section;
+  },
   post,
   copy: () => copy,
   changed: async () => {
@@ -2005,66 +2414,45 @@ controls.apply.addEventListener("click", async () => {
 });
 // Chat and Automate (launchpad-parity B8, DEV-6632) are tabs of the switch
 // at the top of the column (decision F36), plain links to the recorded
-// origins. A plain click on one first asks the server for a one-time pairing
-// link on that origin and follows it in this tab, as the resident did
-// (`R:launchpad/public/app.js:2257-2281`); when there is none (no T3
-// launcher, a failed call) it follows the plain origin, where the app itself
-// asks an unpaired browser to pair. Apps on this origin moves within the page.
-// Since the decision of 2026-10-17 T3 Code pairs an unpaired browser itself
-// (`GET /.lazurio/chat/pairing`); Chat's click still pairs on the way, which
-// is harmless and what older T3 Code builds need. It can go once every
-// Environment's T3 Code pairs itself. Since the addendum of 2026-10-22
-// MausBot pairs an unpaired browser the same way
-// (`GET /.lazurio/mausbot/pairing`); Automate's click still pairs on the way,
-// which a paired browser passes straight through and older MausBot builds
-// need. It can go once every Environment's MausBot pairs itself.
-const pairing: Readonly<
-  Record<
-    string,
-    Readonly<{
-      path: string;
-      origin: (entry: PublicEntry) => string | undefined;
-      accept: (value: unknown, origin: string) => string | null;
-    }>
-  >
-> = {
-  chat: {
-    path: "/api/chat/pair",
-    origin: (current) => current.t3codeOrigin,
-    accept: chatPairLink,
-  },
-  automate: {
-    path: "/api/mausbot/pair",
-    origin: (current) => current.mausbotOrigin,
-    accept: mausbotPairLink,
-  },
-};
-// The address to follow into Chat or Automate: a one-time pairing link on
-// its origin when the server mints one, otherwise the plain origin.
-async function pairedHref(app: string): Promise<string | null> {
-  const pair = Object.hasOwn(pairing, app) ? pairing[app] : undefined;
-  const plain =
-    entry === null || pair === undefined ? undefined : pair.origin(entry);
-  if (pair === undefined || plain === undefined) return null;
-  try {
-    const { value, ok } = await post(pair.path, {});
-    return (ok && pair.accept(value, plain)) || plain;
-  } catch {
-    return plain;
-  }
-}
+// origins, and a plain click follows the link as it is: the page asks the
+// server for nothing on the way. T3 Code and MausBot pair an unpaired
+// browser themselves (`GET /.lazurio/chat/pairing`, the decision of
+// 2026-10-17; `GET /.lazurio/mausbot/pairing`, its addendum of 2026-10-22),
+// and a browser with a session opens at once. The click's own pairing went
+// with the addendum of 2026-10-31: it cost a round trip and the app's
+// pairing page flashing by on every switch. Apps on this origin moves
+// within the page.
 // "+ Nový modul" (decision F36 addendum of 2026-10-04). Where this
 // Environment's Chat takes a prepared prompt by link (Lazurio/t3code#35,
-// the server asks its T3 Code for the version), Chat opens in a new tab
-// through the pairing with the prompt's id and the Organization in the
-// link's fragment, never the text: the fork fetches the text from its own
+// the server asks its T3 Code for the version), Chat opens in a new tab on
+// its plain origin with the prompt's id and the Organization in the link's
+// fragment, never the text, and pairs the browser itself on the way: the fork fetches the text from its own
 // origin and leaves it in a new thread's composer, not sent, and nothing is
 // copied. Otherwise, and when the tab cannot open, the prompt goes to the
 // clipboard (written first, while the page still has the focus) and Chat
 // opens, where the person pastes it into a new chat. A workstation has no
 // Chat origin: the prompt is copied all the same.
+// A prompt with what the person wrote names a brief instead (prompt-briefs.ts,
+// `brief`): the description is left at the Launchpad once the tab is open, so
+// the click still opens it; a brief that could not be left goes through the
+// clipboard, never a link without the person's words.
+/** Writes text to the clipboard: whether it is there. A page without the
+ * clipboard, as over plain HTTP, and a refusal are both no. */
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function handOver(
-  prompt: Readonly<{ id: string; organization: string | null; text: string }>,
+  prompt: Readonly<{
+    id: string;
+    organization: string | null;
+    text: string;
+    brief?: () => Promise<string | null>;
+  }>,
 ): Promise<NewModuleOutcome> {
   // No agent can take it while no AI is connected: Začínáme's AI step
   // instead of an empty Chat (root decision 0201 point 3).
@@ -2080,9 +2468,14 @@ async function handOver(
   if (current !== null && chatTakesPrompts && link !== null) {
     const tab = window.open("about:blank", "_blank");
     if (tab !== null) {
-      const next = await pairedHref("chat");
-      const href =
-        next === null ? null : chatPromptHref(next, current.t3codeOrigin, link);
+      const id = prompt.brief === undefined ? link.id : await prompt.brief();
+      if (id === null) {
+        const copied = await copyToClipboard(prompt.text);
+        tab.opener = null;
+        tab.location.href = current.t3codeOrigin;
+        return copied ? "copied" : "failed";
+      }
+      const href = chatPromptHref(current.t3codeOrigin, { ...link, id });
       if (href === null) {
         tab.close();
         return "failed";
@@ -2092,50 +2485,23 @@ async function handOver(
       return "handed-over";
     }
   }
-  const copying = navigator.clipboard.writeText(prompt.text).then(
-    () => true,
-    () => false,
-  );
+  const copying = copyToClipboard(prompt.text);
   const tab = current === null ? null : window.open("about:blank", "_blank");
-  if (tab !== null) {
-    const next = await pairedHref("chat");
-    if (next === null) tab.close();
-    else {
-      tab.opener = null;
-      tab.location.href = next;
-    }
+  if (current !== null && tab !== null) {
+    tab.opener = null;
+    tab.location.href = current.t3codeOrigin;
   }
   return (await copying) ? "copied" : "failed";
 }
-let following = false;
 document.addEventListener("lazurio-app", (event) => {
   const detail = (event as CustomEvent<{ app?: unknown; href?: unknown }>)
     .detail;
   if (typeof detail?.href !== "string" || typeof detail.app !== "string")
     return;
   const target = new URL(detail.href, location.href);
-  if (target.origin === location.origin) {
-    event.preventDefault();
-    shell.navigate(target.pathname);
-    return;
-  }
-  const pair = Object.hasOwn(pairing, detail.app)
-    ? pairing[detail.app]
-    : undefined;
-  if (entry === null || pair === undefined || pair.origin(entry) === undefined)
-    return;
+  if (target.origin !== location.origin) return;
   event.preventDefault();
-  if (following) return;
-  following = true;
-  const { app, href } = detail;
-  void (async () => {
-    location.assign((await pairedHref(app)) ?? href);
-  })();
-});
-// Back from the app restores this page from the bfcache with the click that
-// navigated away still held.
-window.addEventListener("pageshow", () => {
-  following = false;
+  shell.navigate(target.pathname);
 });
 // The entry, and whether Chat takes a prepared prompt by link, read side by
 // side: the second is the server's own answer, no on a workstation.
@@ -2160,8 +2526,12 @@ async function readEntry() {
     // Whether it is a public Environment, which the page may learn only now.
     drawAudience();
     shell.replace();
-    firstRun();
+    // Whether Buddy is here, which the page may learn only now too.
+    readBuddy();
+    drawBuddy();
+    followBuddyReading();
   }
+  renderUpdate();
   // Trezor waited for the entry (plan DEV-6668 slice 6): drawn now, whether
   // the entry changed or not.
   drawVaultNav();
@@ -2202,8 +2572,10 @@ if (boot === null) {
   browser.render();
   openAskedService();
 }
-// Buddy, where the carried shell document names him.
+// Buddy, where the carried entry names him, and his bubble once the
+// server's first reading ended.
 readBuddy();
+followBuddyReading();
 drawBuddy();
 // The themes for Settings → Obecné; nothing to read on a public Environment.
 void theme.load();
@@ -2216,62 +2588,141 @@ load().catch(() => {
 });
 showWhenDrawn();
 
-// The update pill (docs/update.md "Surfaces"): the server derives the state;
-// the browser only shows it and sends the one click back with the version it
+// The one Lazurio update card (docs/update.md "Surfaces",
+// Lazurio/LazurioPlatform#1530): the server derives the state; the browser
+// shows it in one place and sends the one click back with the version it
 // showed. Hidden where this Launchpad is not an installed one.
 const updateSection = document.querySelector<HTMLElement>("#update");
-const updateText = document.querySelector<HTMLSpanElement>("#update-text");
+const updateSlot = document.querySelector<HTMLElement>("#update-slot");
+const columnFoot = document.querySelector<HTMLElement>(".column-foot");
+const updateTitle = document.querySelector<HTMLElement>("#update-title");
+const updateDetail = document.querySelector<HTMLElement>("#update-detail");
+const updateCode = document.querySelector<HTMLElement>("#update-code");
+const updateMeta = document.querySelector<HTMLElement>("#update-meta");
+const updateMetaText = document.querySelector<HTMLElement>("#update-meta-text");
+const updateSep = document.querySelector<HTMLElement>("#update-sep");
 const updateNotes = document.querySelector<HTMLAnchorElement>("#update-notes");
+const updateProgress = document.querySelector<HTMLElement>("#update-progress");
+const updateX = document.querySelector<HTMLButtonElement>("#update-x");
+const updateDismiss =
+  document.querySelector<HTMLButtonElement>("#update-dismiss");
 const updateAction =
   document.querySelector<HTMLButtonElement>("#update-action");
-const updateChecked =
-  document.querySelector<HTMLParagraphElement>("#update-checked");
-const updateError =
-  document.querySelector<HTMLParagraphElement>("#update-error");
-const updateStateInvalid = document.querySelector<HTMLParagraphElement>(
-  "#update-state-invalid",
-);
 if (
   !updateSection ||
-  !updateText ||
+  !updateSlot ||
+  !columnFoot ||
+  !updateTitle ||
+  !updateDetail ||
+  !updateCode ||
+  !updateMeta ||
+  !updateMetaText ||
+  !updateSep ||
   !updateNotes ||
-  !updateAction ||
-  !updateChecked ||
-  !updateError ||
-  !updateStateInvalid
+  !updateProgress ||
+  !updateX ||
+  !updateDismiss ||
+  !updateAction
 )
   throw new Error("Missing update UI");
+const updateApp = updateSection.closest<HTMLElement>(".app");
+const narrowViewport = window.matchMedia("(max-width: 767px)");
+const updateStorage = () => localStorage;
 let updateStatus: PillStatus | null = null;
-let updateNote: string | null = null;
+let updateReadable = false;
+let updateRefused: { version: string; code: string } | null = null;
+let updateView: CardView | null = null;
+function updateShown(): boolean {
+  return (
+    updateReadable &&
+    updateStatus !== null &&
+    // Its words name this Environment's kind ("tomuto počítači"): shown
+    // once the kind is known, never first in the Environment's words (QA
+    // of #1532).
+    (shellDocument !== null || shellRead) &&
+    recoveryMode === null &&
+    !isPublicEnvironment(entry)
+  );
+}
+// A version never breaks at its hyphen ("0.1.39-" / "rc.12"): each one is
+// its own unbreakable run; the text copies as it reads.
+function withVersions(element: HTMLElement, text: string) {
+  element.replaceChildren(
+    ...text.split(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/).map((part, index) => {
+      if (index % 2 === 0) return document.createTextNode(part);
+      const version = document.createElement("span");
+      version.className = "update-version";
+      version.textContent = part;
+      return version;
+    }),
+  );
+}
 function renderUpdate() {
-  if (!updateStatus || !updateSection) return;
-  const view = pillView(updateStatus, copy, Date.now());
-  // Only while an update is available (pillVisible). The Folder's refresh
-  // is part of the update and never shown (F17's addendum of 2026-10-30).
-  updateSection.hidden = !pillVisible(updateStatus);
-  if (updateText) updateText.textContent = view.text;
-  if (updateNotes) {
-    updateNotes.hidden = view.notesUrl === null;
-    if (view.notesUrl === null) updateNotes.removeAttribute("href");
-    else updateNotes.href = view.notesUrl;
-  }
-  if (updateAction) {
-    updateAction.hidden = view.action === null;
-    updateAction.textContent = view.action?.label ?? "";
-    updateAction.dataset.version = view.action?.version ?? "";
-  }
-  if (updateChecked) {
-    updateChecked.textContent = updateNote ?? view.checked;
-    updateChecked.classList.toggle("stale", view.stale);
-  }
-  if (updateError) {
-    updateError.hidden = view.error === null;
-    updateError.textContent = view.error ?? "";
-  }
-  if (updateStateInvalid) {
-    updateStateInvalid.hidden = view.stateInvalid === null;
-    updateStateInvalid.textContent = view.stateInvalid ?? "";
-  }
+  if (
+    !updateSection ||
+    !updateSlot ||
+    !columnFoot ||
+    !updateTitle ||
+    !updateDetail ||
+    !updateCode ||
+    !updateMeta ||
+    !updateMetaText ||
+    !updateSep ||
+    !updateNotes ||
+    !updateProgress ||
+    !updateX ||
+    !updateDismiss ||
+    !updateAction
+  )
+    return;
+  const view =
+    updateShown() && updateStatus !== null
+      ? updateCard({
+          status: updateStatus,
+          memory: readMemory(updateStorage, Date.now()),
+          refused: updateRefused,
+          copy,
+          now: Date.now(),
+        })
+      : null;
+  updateView = view;
+  updateSection.hidden = view === null;
+  if (view === null) return;
+  // One element, one place: beside the page in the column, else on top of
+  // the page (a narrow viewport's closed sheet would hide it).
+  const columnShown =
+    !narrowViewport.matches && updateApp?.dataset.column !== "hidden";
+  const home =
+    placement(view, columnShown) === "column" ? columnFoot : updateSlot;
+  if (home === columnFoot) {
+    if (updateSection.parentElement !== columnFoot)
+      columnFoot.prepend(updateSection);
+  } else if (updateSection.parentElement !== updateSlot)
+    updateSlot.append(updateSection);
+  updateSection.dataset.state = view.state;
+  updateSection.toggleAttribute("data-quiet", view.quiet);
+  withVersions(updateTitle, view.title);
+  updateDetail.hidden = view.detail === null;
+  withVersions(updateDetail, view.detail ?? "");
+  updateCode.hidden = view.code === null;
+  updateCode.textContent = view.code ?? "";
+  updateMeta.hidden = view.meta === null && view.notesUrl === null;
+  updateMeta.toggleAttribute("data-stale", view.stale);
+  withVersions(updateMetaText, view.meta ?? "");
+  updateSep.hidden = view.meta === null || view.notesUrl === null;
+  updateNotes.hidden = view.notesUrl === null;
+  if (view.notesUrl === null) updateNotes.removeAttribute("href");
+  else updateNotes.href = view.notesUrl;
+  updateProgress.hidden = !view.progress;
+  // Done closes by its ×; Later and a failure's Close are words beside
+  // their button.
+  const corner = view.dismiss?.kind === "close" && view.state === "done";
+  updateX.hidden = !corner;
+  updateDismiss.hidden = view.dismiss === null || corner;
+  updateDismiss.textContent = view.dismiss?.label ?? "";
+  updateAction.hidden = view.action === null;
+  updateAction.textContent = view.action?.label ?? "";
+  updateAction.dataset.version = view.action?.version ?? "";
 }
 async function refreshUpdate() {
   try {
@@ -2285,6 +2736,8 @@ async function refreshUpdate() {
     });
     denied(response);
     if (!response.ok) {
+      updateReadable = false;
+      renderUpdate();
       const mode = recoveryModeAnswer(
         response.status,
         await response.json().catch(() => null),
@@ -2293,29 +2746,81 @@ async function refreshUpdate() {
       return;
     }
     updateStatus = (await response.json()) as PillStatus;
+    updateReadable = true;
     renderUpdate();
   } catch {
-    // The next refresh tries again; the pill keeps what it showed.
+    // The next refresh tries again; the card keeps what it showed.
   }
 }
-updateAction.addEventListener("click", async () => {
-  const version = updateAction.dataset.version;
-  if (!version || updateAction.disabled) return;
+async function applyProductUpdate(version: string) {
+  if (
+    updateAction === null ||
+    updateAction.disabled ||
+    version === "" ||
+    updateStatus?.latest !== version ||
+    (updateStatus.action !== "update" && updateStatus.action !== "retry")
+  )
+    return;
+  const from = updateStatus.running;
   updateAction.disabled = true;
-  updateNote = copy.updateStarted;
+  updateRefused = null;
+  // "Starting" until the server reports the run; "done" only once the
+  // running Lazurio is this version (update-view.ts).
+  rememberStarted(updateStorage, from, version, Date.now());
   renderUpdate();
   try {
-    const { ok } = await post("/api/update/apply", { version });
-    if (!ok) updateNote = copy.updateRefused;
+    const { ok, value } = await post("/api/update/apply", { version });
+    const answer = value as { kind?: unknown; code?: unknown } | null;
+    if (!ok || answer?.kind !== "started") {
+      forgetStarted(updateStorage, Date.now());
+      // A stale click is answered by the fresh status; anything else is a
+      // failure the card shows with its code.
+      if (answer?.kind !== "stale")
+        updateRefused = {
+          version,
+          code: typeof answer?.code === "string" ? answer.code : "internal",
+        };
+    }
   } catch {
-    updateNote = copy.updateRefused;
+    forgetStarted(updateStorage, Date.now());
+    updateRefused = { version, code: "internal" };
   } finally {
     await refreshUpdate();
-    updateNote = null;
     updateAction.disabled = false;
     renderUpdate();
   }
+}
+updateAction.addEventListener("click", () => {
+  void applyProductUpdate(updateAction.dataset.version ?? "");
 });
-// The pill asks every ten seconds, only while the page is shown, and at once
-// when it is shown again.
+function dismissUpdate() {
+  const view = updateView;
+  if (view === null) return;
+  const now = Date.now();
+  if (view.state === "available" && updateStatus?.latest)
+    rememberLater(updateStorage, updateStatus.latest, now);
+  else if (view.state === "done") forgetStarted(updateStorage, now);
+  else if (view.failure !== null) {
+    rememberClosed(updateStorage, view.failure, now);
+    updateRefused = null;
+  }
+  renderUpdate();
+}
+drawUpdate = renderUpdate;
+updateDismiss.addEventListener("click", dismissUpdate);
+updateX.addEventListener("click", dismissUpdate);
+// The column shown or hidden moves the card; so does the viewport's width.
+narrowViewport.addEventListener("change", renderUpdate);
+if (updateApp !== null)
+  new MutationObserver(renderUpdate).observe(updateApp, {
+    attributes: true,
+    attributeFilter: ["data-column"],
+  });
+// Another tab's Later, Close or click speaks here too.
+window.addEventListener("storage", (event) => {
+  if (event.key === null || event.key.startsWith("lazurio.apps.update"))
+    renderUpdate();
+});
+// The card asks every ten seconds, only while the page is shown, and at
+// once when it is shown again.
 stopUpdatePoll = pollWhileVisible(refreshUpdate, 10_000);

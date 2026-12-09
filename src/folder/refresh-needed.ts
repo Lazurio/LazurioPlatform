@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { antigravitySkillsBehind } from "./antigravity-skills";
+import { buddyFolderBehind } from "./buddy-folder";
 import { readStateJson } from "./read-state";
 import { isOlderTemplateRevision } from "./render";
 import { parseFolderPreferences, parseInstructionManifest } from "./state";
@@ -45,49 +47,108 @@ export async function neededRefresh(
   folder: string,
   productRevision: string,
   operatorFolder: string | undefined,
+  envHome: string | undefined = process.env.HOME,
 ): Promise<NeededRefresh | null> {
   try {
     const state = join(folder, ".lazurio");
     const manifest = parseInstructionManifest(
       await readStateJson(state, "instructions.json"),
     );
-    if (!isOlderTemplateRevision(manifest.templateRevision, productRevision))
-      return null;
     const preferences = parseFolderPreferences(
       await readStateJson(state, "preferences.json"),
     );
-    const { profile } = preferences;
+    if (!isOlderTemplateRevision(manifest.templateRevision, productRevision)) {
+      // A current Folder of the hosted operator whose Buddy GEN4 folder or
+      // Antigravity global skills lack what this product renders: its own
+      // refresh writes them again.
+      if (
+        preferences.machine !== null &&
+        operatorFolder === folder &&
+        ((await buddyFolderBehind(folder, preferences)) ||
+          (await antigravitySkillsBehind(folder, preferences, envHome)))
+      )
+        return Object.freeze({
+          refresh: Object.freeze({
+            folder,
+            recorded: manifest.templateRevision,
+            product: productRevision,
+          }),
+          command: Object.freeze(["machine", "folder-refresh"]),
+        });
+      // An existing local workstation Folder directly under HOME whose
+      // Antigravity global skills are missing or outdated refreshes with its
+      // unchanged profile so update projects them without bumping templates.
+      if (
+        preferences.machine === null &&
+        (await antigravitySkillsBehind(folder, preferences, envHome))
+      )
+        return Object.freeze({
+          refresh: Object.freeze({
+            folder,
+            recorded: manifest.templateRevision,
+            product: productRevision,
+          }),
+          command: commandOf(folder, preferences, operatorFolder),
+        });
+      return null;
+    }
     return Object.freeze({
       refresh: Object.freeze({
         folder,
         recorded: manifest.templateRevision,
         product: productRevision,
       }),
-      command: Object.freeze(
-        preferences.machine !== null && operatorFolder === folder
-          ? ["machine", "folder-refresh"]
-          : [
-              "profile-update",
-              "--folder",
-              folder,
-              "--expected-revision",
-              String(preferences.revision),
-              "--access",
-              profile.access,
-              "--purpose",
-              profile.purpose,
-              "--locale",
-              profile.locale,
-              "--detail",
-              profile.detail,
-              "--coordination",
-              profile.coordination,
-            ],
-      ),
+      command: commandOf(folder, preferences, operatorFolder),
     });
   } catch {
     return null;
   }
+}
+
+/** The command that re-renders `folder` with its recorded choices, whatever
+ * revision rendered it; on a current Folder it changes nothing and answers
+ * `unchanged`. Null when the Folder cannot be read. */
+export async function refreshCommandFor(
+  folder: string,
+  operatorFolder: string | undefined,
+): Promise<readonly string[] | null> {
+  try {
+    const preferences = parseFolderPreferences(
+      await readStateJson(join(folder, ".lazurio"), "preferences.json"),
+    );
+    return commandOf(folder, preferences, operatorFolder);
+  } catch {
+    return null;
+  }
+}
+
+function commandOf(
+  folder: string,
+  preferences: ReturnType<typeof parseFolderPreferences>,
+  operatorFolder: string | undefined,
+): readonly string[] {
+  const { profile } = preferences;
+  return Object.freeze(
+    preferences.machine !== null && operatorFolder === folder
+      ? ["machine", "folder-refresh"]
+      : [
+          "profile-update",
+          "--folder",
+          folder,
+          "--expected-revision",
+          String(preferences.revision),
+          "--access",
+          profile.access,
+          "--purpose",
+          profile.purpose,
+          "--locale",
+          profile.locale,
+          "--detail",
+          profile.detail,
+          "--coordination",
+          profile.coordination,
+        ],
+  );
 }
 
 /** Whether a refresh is needed, as `lazurio update status` and `lazurio

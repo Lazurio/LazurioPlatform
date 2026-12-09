@@ -1,13 +1,22 @@
-import { tourPlacement, tourWidth } from "../shell/guide-placement";
+import {
+  type TourBox,
+  tourPlacement,
+  tourWidth,
+} from "../shell/guide-placement";
 import {
   finishedTourProgress,
   firstProgress,
   freshTourProgress,
   parseTourProgress,
+  putsOffBuddy,
+  type TourDraw,
   type TourFacts,
   type TourProgress,
   type TourTarget,
   tourAdvance,
+  tourAnchor,
+  tourArea,
+  tourDraw,
   tourStep,
   tourStop,
   tourStorageKey,
@@ -24,9 +33,13 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // explains in a few words and, where a step needs no click, moves on. While
 // a basic is missing it points at the next one on Začínáme; then the
 // introduction runs. It steps aside while a dialog (a sign-in) is open.
+// Beside the open right panel it stays, in the room the panel leaves; where
+// the panel covers its element it stands over the panel, says the guide goes
+// on under it and offers the way back (#1519).
 // "Dokončím později" puts it away for this view only: until the basics
 // exist it is back on the next page load, and Začínáme starts the
-// introduction again. This browser keeps only where the introduction
+// introduction again. On a stop that leads to Buddy's step it also puts his
+// step off, behind the other basics (Matěj 2026-11-29). This browser keeps only where the introduction
 // points, per Environment (first-run.ts). The rules are pure in
 // first-run.ts, where the bubble stands in the shell's guide-placement.ts
 // (Lazurio/LazurioPlatform#461), which the shell's guide follows too; this
@@ -49,6 +62,18 @@ export function createTour(
     columnHead: () => HTMLElement | null;
     /** Recovery mode: no tour. */
     off: () => boolean;
+    /** The right panel's left edge in the window while it is open, null
+     * while it is closed: the tour stands left of it (#1519). */
+    panelEdge?: () => number | null;
+    /** Closes the right panel: "Zpět na stránku" where it covers the
+     * tour's element. */
+    closePanel?: () => void;
+    /** The person moved the introduction on (Další, Hotovo): what waits for
+     * its end (Buddy GEN4's introduction) looks again. */
+    advanced?: () => void;
+    /** "Dokončím později" on a stop that leads to Buddy's step: his step
+     * waits behind the other basics from now on (`putsOffBuddy`). */
+    putOffBuddy?: () => void;
     /** The shell's guide (decision F56): told whether the tour wants
      * attention, asked whether it is out, heard when it ends, and when a
      * "?" asked while the tour comes first. */
@@ -86,6 +111,8 @@ export function createTour(
   let later = false;
   let drawnFor: string | null = null;
   let target: TourTarget | null = null;
+  // How the stop is drawn now (`tourDraw`), null while nothing is.
+  let mode: TourDraw | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function read(environment: string, facts: TourFacts): TourProgress | null {
@@ -138,27 +165,39 @@ export function createTour(
   // The window's visible area: without a scrollbar, which a classic one
   // (Windows, a Mac with a mouse) takes from the page and would cover the
   // bubble at the window's edge.
-  const visible = () => ({
+  // With the right panel open, only the part left of it (#1519); the whole
+  // window where the panel covers the element and the bubble stands over it.
+  const panelEdge = () => options.panelEdge?.() ?? null;
+  const whole = () => ({
     width: document.documentElement.clientWidth,
     height: document.documentElement.clientHeight,
   });
+  const visible = () => tourArea(whole(), panelEdge());
 
-  // Where the ringed element is now, null when it is not on screen.
-  function rect(name: TourTarget): DOMRect | null {
+  // Where the page's own head ends above the element: the sticky head of
+  // the page (`.topbar`, "Nastavení / Začínáme") stays on top while the page
+  // scrolls under it, so whatever slides under it is out of sight there.
+  function headBottom(found: Element, box: DOMRect): number {
+    let bottom = 0;
+    for (const head of document.querySelectorAll<HTMLElement>(".topbar")) {
+      if (head.contains(found)) continue;
+      const at = head.getBoundingClientRect();
+      if (at.height === 0 || at.right <= box.left || at.left >= box.right)
+        continue;
+      bottom = Math.max(bottom, at.bottom);
+    }
+    return bottom;
+  }
+
+  // Where the ringed element is now, only its part that shows: below the
+  // page's head (2026-12-02: a card scrolled under "Nastavení / Začínáme"
+  // kept its ring and the bubble over the head). Null when none of it is
+  // on screen.
+  function rect(name: TourTarget): TourBox | null {
     const found = element(name);
     if (found === null) return null;
     const box = found.getBoundingClientRect();
-    const area = visible();
-    if (
-      box.width === 0 ||
-      box.height === 0 ||
-      box.right <= 0 ||
-      box.bottom <= 0 ||
-      box.left >= area.width ||
-      box.top >= area.height
-    )
-      return null;
-    return box;
+    return tourAnchor(box, visible(), headBottom(found, box));
   }
 
   // One rule for every stop (tour-placement.ts): beside the element when
@@ -166,8 +205,10 @@ export function createTour(
   // window, its arrow at the element; without it, at the bottom right.
   function place() {
     if (target === null) return;
-    const box = rect(target);
-    const area = visible();
+    // Over the panel: no ring, the bubble in the window's corner.
+    const behind = mode === "behind-panel";
+    const box = behind ? null : rect(target);
+    const area = behind ? whole() : visible();
     // The width first: the height the rule needs is the bubble's at it.
     bubble.style.width = `${tourWidth(area.width)}px`;
     const at = tourPlacement({
@@ -180,8 +221,8 @@ export function createTour(
       Object.assign(ring.style, {
         left: `${box.left - 5}px`,
         top: `${box.top - 5}px`,
-        width: `${box.width + 10}px`,
-        height: `${box.height + 10}px`,
+        width: `${box.right - box.left + 10}px`,
+        height: `${box.bottom - box.top + 10}px`,
       });
     if (at.side === null) delete bubble.dataset.side;
     else bubble.dataset.side = at.side;
@@ -190,10 +231,20 @@ export function createTour(
     Object.assign(bubble.style, { left: `${at.left}px`, top: `${at.top}px` });
   }
 
+  // The layer, and the dimming of its ring, end at the open panel's edge:
+  // what the person does in the panel stays undimmed (#1519).
+  function fit() {
+    const edge = mode === "behind-panel" ? null : panelEdge();
+    const width = document.documentElement.clientWidth;
+    if (edge === null) layer.style.removeProperty("right");
+    else layer.style.right = `${Math.max(0, width - Math.floor(edge))}px`;
+  }
+
   function hide() {
     layer.hidden = true;
     drawnFor = null;
     target = null;
+    mode = null;
     clearInterval(timer);
     timer = undefined;
   }
@@ -230,16 +281,27 @@ export function createTour(
     if (options.attention?.playing() != null) return hide();
     const copy = options.copy();
     const stop = tourStop(next, facts, options.apps(), copy);
-    // The buttons are drawn again only for another stop or language, so the
-    // focus stays on them.
-    const drawn = `${next}\n${copy.tourLater}`;
+    // An element that is not on the page now (the action of a preparation
+    // that runs, a row not drawn yet): the tour waits for it. One that is
+    // there but off screen (the column of a narrow window) keeps the bubble
+    // in the corner. With the right panel open, one the panel covers keeps
+    // the bubble over the panel, with the way back to the page (`tourDraw`).
+    mode = tourDraw(
+      element(stop.target) !== null,
+      rect(stop.target),
+      panelEdge() !== null,
+    );
+    const behind = mode === "behind-panel";
+    // The buttons are drawn again only for another stop, language or way of
+    // drawing, so the focus stays on them.
+    const drawn = `${next}\n${copy.tourLater}\n${behind}`;
     const moved = drawn !== drawnFor;
     drawnFor = drawn;
     target = stop.target;
+    const words = behind ? copy.tourBehindPanel : stop.text;
     if (title.textContent !== stop.title) title.textContent = stop.title;
-    if (text.textContent !== (stop.text ?? ""))
-      text.textContent = stop.text ?? "";
-    text.hidden = stop.text === null;
+    if (text.textContent !== (words ?? "")) text.textContent = words ?? "";
+    text.hidden = words === null;
     bubble.setAttribute("aria-label", `${copy.tourLabel}: ${stop.title}`);
     if (moved) {
       const advance = () => {
@@ -248,32 +310,41 @@ export function createTour(
           tourAdvance(progress?.value ?? freshTourProgress, next),
         );
         update();
+        options.advanced?.();
       };
       // Nothing is lost (0201 point 2): Začínáme stays in Settings, and
       // the next page load shows the tour again until the basics exist.
+      // On a stop that leads to Buddy's step it also puts his step off:
+      // from the next page load the tour leads to the rest first.
       const putAway = () => {
+        const now = options.facts();
+        if (now !== null && putsOffBuddy(now, next)) options.putOffBuddy?.();
         later = true;
         update();
       };
+      // Over the panel the one way on is back to the page; the panel's own
+      // close (its change) brings the stop back at its element.
+      const back = () => options.closePanel?.();
       actions.replaceChildren(
-        ...(stop.next === null
-          ? []
-          : [
-              button(
-                stop.next === "done" ? copy.tourDone : copy.tourNext,
-                "primary",
-                advance,
-              ),
-            ]),
+        ...(behind
+          ? [button(copy.tourBackToPage, "primary", back)]
+          : stop.next === null
+            ? []
+            : [
+                button(
+                  stop.next === "done" ? copy.tourDone : copy.tourNext,
+                  "primary",
+                  advance,
+                ),
+              ]),
         ...(stop.later ? [button(copy.tourLater, "tour-later", putAway)] : []),
       );
     }
-    // An element that is not on the page now (the action of a preparation
-    // that runs, a row not drawn yet): the tour waits for it. One that is
-    // there but off screen (the column of a narrow window) keeps the bubble
-    // in the corner.
-    layer.hidden = element(stop.target) === null;
-    if (!layer.hidden) place();
+    layer.hidden = mode === null;
+    if (!layer.hidden) {
+      fit();
+      place();
+    }
     // The page and its layout change under the tour: keep the ring on it.
     if (timer === undefined) timer = setInterval(update, 250);
   }
@@ -298,7 +369,10 @@ export function createTour(
     return value === null ? null : value.intro >= finishedTourProgress.intro;
   }
 
-  window.addEventListener("resize", () => place());
+  window.addEventListener("resize", () => {
+    fit();
+    place();
+  });
   options.attention?.listen(() => update());
   // A "?" asked while the tour comes first: its bubble says where to go.
   let nudged: ReturnType<typeof setTimeout> | undefined;

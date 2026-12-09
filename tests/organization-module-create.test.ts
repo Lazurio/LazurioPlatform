@@ -5,6 +5,18 @@ import { processContentGit } from "../src/content/git";
 import type { MembershipAnswer } from "../src/content/role";
 import type { PresetName } from "../src/folder/presets";
 import {
+  adoptionPromptId,
+  builtInMarketplace,
+  type MarketplaceOffer,
+  offerById,
+} from "../src/launchpad/marketplace";
+import { messages } from "../src/launchpad/messages";
+import {
+  adoptionDocument,
+  type BoundOrganization,
+  promptOrganization,
+} from "../src/launchpad/prompts";
+import {
   type ModuleCreateHost,
   type ModuleCreateReport,
   type ModuleCreateRequest,
@@ -17,7 +29,12 @@ import {
   type ModuleCreateRunHost,
   type ModuleCreateStep,
 } from "../src/modules/module-create-run";
-import { insertModuleSlotText, type ModuleSlot } from "../src/modules/scaffold";
+import {
+  insertModuleSlotText,
+  type ModuleSlot,
+  replaceModuleSlotText,
+  type SlotDeclaration,
+} from "../src/modules/scaffold";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { expectedLegacyProjection } from "../src/organizations/legacy-projection";
 import { resolveOrganizationRoot } from "../src/organizations/root-resolution";
@@ -73,6 +90,9 @@ type Scenario = {
   current?: boolean;
   gitignore?: string;
   worktree?: boolean;
+  /** Slots the root declares after its workspace slots (the root-level
+   * slots of the Organization template, #1436). */
+  rootSlots?: Record<string, unknown>[];
 };
 
 const git = async (cwd: string, ...args: string[]) => {
@@ -158,6 +178,7 @@ function organizationDocuments(options: Scenario) {
       },
       // Declared, not created yet: no repository, no directory.
       { path: "workspace/later", slug: "later", status: "planned_slot" },
+      ...(options.rootSlots ?? []),
     ],
   };
   const projection = expectedLegacyProjection(canonical, modules);
@@ -195,7 +216,8 @@ async function scenario(options: Scenario = {}) {
     await writeFile(join(root, "company.gen3.json"), documents.legacy);
   await writeFile(
     join(root, ".gitignore"),
-    options.gitignore ?? "/workspace/*/\n/.worktrees/\n",
+    options.gitignore ??
+      "/workspace/*/\n/.worktrees/\n/infra/\n/mission-control/\n/design-system/\n",
   );
   await git(root, "init", "--quiet");
   await git(root, "add", "--all");
@@ -643,6 +665,98 @@ const changedFiles = async (checkout: string) =>
 
 const bareLog = (bare: string) =>
   git(bare, "--git-dir", bare, "log", "--format=%s", "main");
+
+describe("the Marketplace's brief (#905)", () => {
+  posixTest(
+    "plans the Organization the person chose, named by its slug, where its GitHub login is another Organization's slug",
+    async () => {
+      // Acme is bound to the GitHub login AcmeHQ, and another Organization
+      // of the Folder has the slug acmehq (catalog-selection.ts).
+      const setup = await scenario({
+        worktree: true,
+        githubTeams: { "AcmeHQ/core-builders": 501, "AcmeHQ/sales": 502 },
+        canonical: (document) => {
+          (
+            document.organization as { forge_binding: { locator: string } }
+          ).forge_binding.locator = "AcmeHQ";
+          (document.root_repository as { locator: string }).locator =
+            "AcmeHQ/Acme_GEN3";
+        },
+      });
+      const other = join(setup.folder, "organizations", "Other_GEN3");
+      await mkdir(other);
+      const canonical = canonicalDocument(
+        "acmehq",
+        "organization",
+        [{ slug: "core", display_name: "Core" }],
+        "Other",
+      );
+      const modules = {
+        organization_generation: "gen3",
+        company: "acmehq",
+        github_org: "Other",
+        module_slots: [],
+      };
+      const projection = expectedLegacyProjection(canonical, modules);
+      canonical.compatibility.legacy_projection.sha256 = projection.hash;
+      const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+      await writeFile(
+        join(other, "lazurio.organization.json"),
+        json(canonical),
+      );
+      await writeFile(join(other, "modules.manifest.json"), json(modules));
+      await writeFile(
+        join(other, "company.gen3.json"),
+        json(projection.projection),
+      );
+      const catalog = await readFolderCatalog(setup.folder);
+      // The Organization the page offers and the prompt route serves, by
+      // its login; the brief's command, as Chat gets it.
+      const chosen = promptOrganization(catalog, "AcmeHQ") as BoundOrganization;
+      expect([chosen.organization, chosen.directory]).toEqual([
+        "acme",
+        "Acme_GEN3",
+      ]);
+      const offer = offerById(
+        builtInMarketplace,
+        "presentations",
+      ) as MarketplaceOffer;
+      const brief = adoptionDocument(
+        [builtInMarketplace],
+        adoptionPromptId(builtInMarketplace, offer, "empty"),
+        setup.folder,
+        chosen,
+        messages("en"),
+        "en",
+      );
+      const command = /`(lazurio module create [^`]+)`/.exec(
+        brief?.text ?? "",
+      )?.[1];
+      const selector = command?.split(" ")[3] as string;
+      expect(selector).toBe("acme/presentations");
+      const report = await dryRun(setup, { selector });
+      expect(report).toMatchObject({
+        status: "actionable",
+        organization: {
+          slug: "acme",
+          github: "AcmeHQ",
+          directory: "Acme_GEN3",
+        },
+        repository: { full_name: "AcmeHQ/presentations" },
+      });
+      // By the login, as the brief named it before, the command selects
+      // the other Organization (here refused, for its missing workspace).
+      const byLogin = await dryRun(setup, {
+        selector: "AcmeHQ/presentations",
+      });
+      expect(byLogin.organization).toEqual({
+        slug: "acmehq",
+        github: "Other",
+        directory: "Other_GEN3",
+      });
+    },
+  );
+});
 
 describe("the real run", () => {
   posixTest(
@@ -1205,4 +1319,355 @@ describe("a module with data (--data)", () => {
       expect(declared).not.toContain("workspace/notes/db");
     },
   );
+});
+
+// ---- a declared root-level application slot (#1436) ----------------------------
+
+/** The root-level slots as the Organization template declares them:
+ * planned, without a remote, without Teams. */
+const templateRootSlots = (): Record<string, unknown>[] => [
+  {
+    path: "mission-control",
+    slug: "mission-control",
+    category: "planning",
+    default_access: "expected",
+    required_roles: ["*"],
+    source_of_truth: "git-native",
+    space: "root",
+    status: "planned_slot",
+    notes: "Mission Control app slot.",
+  },
+  {
+    path: "mission-control/db",
+    slug: "mission-control-data",
+    category: "planning-data",
+    default_access: "expected",
+    required_roles: ["*"],
+    source_of_truth: "repository-db:v3",
+    space: "root",
+    status: "planned_slot",
+    notes: "Mission Control data slot.",
+  },
+  {
+    path: "design-system",
+    slug: "design-system",
+    category: "design",
+    default_access: "expected",
+    required_roles: ["*"],
+    source_of_truth: "git-native",
+    space: "root",
+    status: "planned_slot",
+    notes: "Design system slot.",
+  },
+];
+
+const slotsAt = async (checkout: string) =>
+  JSON.parse(await readFile(join(checkout, "modules.manifest.json"), "utf8"))
+    .module_slots as Record<string, unknown>[];
+
+describe("a declared root-level application slot (#1436)", () => {
+  posixTest(
+    "the dry run of mission-control --data plans the declared slots at the root, nothing written",
+    async () => {
+      const setup = await scenario({
+        worktree: true,
+        rootSlots: templateRootSlots(),
+      });
+      const before = await snapshot(setup.folder);
+      const report = await dryRun(setup, {
+        selector: "acme/mission-control",
+        data: true,
+      });
+      expect(await snapshot(setup.folder)).toEqual(before);
+      expect(setup.calls).toEqual([
+        { kind: "viewer", args: [] },
+        { kind: "membership", args: ["Acme"] },
+        { kind: "team", args: ["Acme", "core-builders"] },
+        { kind: "team", args: ["Acme", "sales"] },
+        { kind: "repository", args: ["Acme", "mission-control"] },
+        { kind: "repository", args: ["Acme", "mission-control-data"] },
+      ]);
+      expect(report).toMatchObject({
+        status: "actionable",
+        reason: "scaffold_planned",
+        repository: {
+          full_name: "Acme/mission-control",
+          private: true,
+          create: true,
+        },
+        module_root: join(setup.root, "mission-control"),
+        // The declared slot, its own members kept, founded.
+        slot: {
+          path: "mission-control",
+          slug: "mission-control",
+          category: "planning",
+          space: "root",
+          status: "active",
+          notes: "Mission Control app slot.",
+          teams: ["core", "sales"],
+          git: {
+            url: "git@github.com:Acme/mission-control.git",
+            branch: "main",
+          },
+        },
+        data: {
+          repository: { full_name: "Acme/mission-control-data" },
+          mount: join(setup.root, "mission-control", "db"),
+          branch: "v3",
+          slot: {
+            path: "mission-control/db",
+            slug: "mission-control-data",
+            category: "planning-data",
+            status: "active",
+            notes: "Mission Control data slot.",
+            materialization: "repository_db_mount",
+            repository_db: {
+              repo: "Acme/mission-control-data",
+              branch: "v3",
+            },
+            git: {
+              url: "git@github.com:Acme/mission-control-data.git",
+              branch: "v3",
+            },
+          },
+        },
+        issues: [],
+      });
+      expect(report.next_steps.join("\n")).toContain(
+        "founding the Organization root's declared slot mission-control and mission-control/db",
+      );
+    },
+  );
+
+  posixTest(
+    "the run founds mission-control/ and mission-control/db, writing over the declared slots, never a second one",
+    async () => {
+      const setup = await scenario({
+        worktree: true,
+        rootSlots: templateRootSlots(),
+      });
+      const requests: DataInitRequest[] = [];
+      const { report, steps } = await created(
+        setup,
+        { selector: "acme/mission-control", data: true },
+        runHost(setup, { initData: fakeInit(requests) }),
+      );
+      expect(steps).toEqual([
+        "plan done",
+        "write done",
+        "prepare done",
+        "commit done",
+        "create done",
+        "place done",
+        "push done",
+        "grant done",
+        "data done",
+        "declare done",
+        "check done",
+      ]);
+      expect(report).toMatchObject({ status: "completed", issues: [] });
+      expect(
+        setup.calls
+          .filter((call) => call.kind === "createRepository")
+          .map((call) => call.args[0]),
+      ).toEqual(["mission-control", "mission-control-data"]);
+      expect(setup.grants).toEqual([
+        "Acme/core-builders Acme/mission-control push",
+        "Acme/sales Acme/mission-control push",
+        "Acme/core-builders Acme/mission-control-data push",
+        "Acme/sales Acme/mission-control-data push",
+      ]);
+      // At the root, not in workspace/; the root's Git ignores it.
+      const module = join(setup.root, "mission-control");
+      expect(report.module_root).toBe(module);
+      expect(await readdir(join(setup.root, "workspace"))).toEqual(["web"]);
+      expect(
+        JSON.parse(await readFile(join(module, "lazurio.module.json"), "utf8")),
+      ).toMatchObject({ id: "mission-control", company: "acme" });
+      expect(await git(setup.root, "status", "--porcelain")).toBe("");
+      expect(requests[0]).toMatchObject({
+        name: "mission-control",
+        remote: "git@github.com:Acme/mission-control-data.git",
+        branch: "v3",
+        mount: join(module, "db"),
+      });
+      expect(await git(join(module, "db"), "branch", "--show-current")).toBe(
+        "v3",
+      );
+      // The two declared slots written over, byte for byte; nothing added.
+      const founded = report.slot as SlotDeclaration;
+      const data = report.data?.slot as SlotDeclaration;
+      expect(
+        await readFile(join(setup.worktree, "modules.manifest.json"), "utf8"),
+      ).toBe(
+        replaceModuleSlotText(
+          replaceModuleSlotText(setup.documents.modules, founded),
+          data,
+        ),
+      );
+      const slots = await slotsAt(setup.worktree);
+      expect(slots.map((slot) => slot.path)).toEqual([
+        "workspace/web",
+        "workspace/later",
+        "mission-control",
+        "mission-control/db",
+        "design-system",
+      ]);
+      expect(slots[4] as object).toEqual(templateRootSlots()[2] as object);
+      expect(await resolveOrganizationRoot(setup.worktree)).toMatchObject({
+        state: "transition",
+        issues: [],
+      });
+      // The merge: the catalog lists Mission Control as the Organization's.
+      await git(
+        setup.worktree,
+        "commit",
+        "--quiet",
+        "-am",
+        "Found mission-control",
+      );
+      await git(setup.root, "merge", "--quiet", "--ff-only", "agent/portal");
+      const merged = (await readFolderCatalog(setup.folder)).organizations[0];
+      expect(merged).toMatchObject({ executable: true });
+      expect(
+        merged?.modules.find((entry) => entry.module === "mission-control"),
+      ).toMatchObject({ organization: "acme", executable: true });
+    },
+  );
+
+  posixTest(
+    "design-system without data: its slot alone, Mission Control's left planned",
+    async () => {
+      const setup = await scenario({
+        worktree: true,
+        rootSlots: templateRootSlots(),
+      });
+      const { report, steps } = await created(setup, {
+        selector: "acme/design-system",
+        stack: "astro",
+        teams: ["core"],
+      });
+      expect(steps.at(-1)).toBe("check done");
+      expect(report).toMatchObject({
+        status: "completed",
+        data: null,
+        module_root: join(setup.root, "design-system"),
+        slot: { path: "design-system", status: "active", teams: ["core"] },
+      });
+      const slots = await slotsAt(setup.worktree);
+      expect(slots).toHaveLength(5);
+      expect(slots.slice(2, 4)).toEqual(templateRootSlots().slice(0, 2));
+      expect(slots[4] as object).toEqual(report.slot as object);
+      expect(await git(setup.root, "status", "--porcelain")).toBe("");
+    },
+  );
+
+  posixTest("refusals, before anything is written", async () => {
+    const refused = async (
+      options: Scenario,
+      reason: string,
+      overrides: Partial<ModuleCreateRequest> = {},
+      setupHook?: (setup: Setup) => Promise<void>,
+    ) => {
+      const setup = await scenario({ worktree: true, ...options });
+      await setupHook?.(setup);
+      const before = await snapshot(setup.folder);
+      const report = await dryRun(setup, {
+        selector: "acme/mission-control",
+        ...overrides,
+      });
+      expect({ reason: report.reason, status: report.status }).toEqual({
+        reason,
+        status: "blocked",
+      });
+      expect(await snapshot(setup.folder)).toEqual(before);
+      expect(setup.calls.map((call) => call.kind)).not.toContain(
+        "createRepository",
+      );
+      return report;
+    };
+    const rootSlots = templateRootSlots();
+    // The root does not declare it: still reserved, with the way to declare.
+    const undeclared = await refused({}, "reserved_slug");
+    expect(undeclared.issues[0]?.action).toContain(
+      "Declare the slot mission-control in the Organization root's modules.manifest.json",
+    );
+    await refused({}, "reserved_slug", { selector: "acme/design-system" });
+    // infra is a root slot, never an application.
+    await refused({ rootSlots }, "reserved_slug", { selector: "acme/infra" });
+    // GitHub has the repository, or its data's, already.
+    await refused(
+      { rootSlots, repositories: { "Acme/Mission-Control": {} } },
+      "repository-exists",
+    );
+    await refused(
+      { rootSlots, repositories: { "Acme/mission-control-data": {} } },
+      "data-repository-exists",
+      { data: true },
+    );
+    // The directory is there already.
+    await refused({ rootSlots }, "directory_exists", {}, async (setup) => {
+      await mkdir(join(setup.root, "mission-control"));
+    });
+    // A root that does not ignore it.
+    await refused(
+      { rootSlots, gitignore: "/workspace/*/\n/.worktrees/\n" },
+      "organization-root-slot-tracked",
+    );
+    // design-system has no data slot.
+    await refused({ rootSlots }, "root-slot-data-undeclared", {
+      selector: "acme/design-system",
+      data: true,
+    });
+    // A declaration that says something else is refused, never rewritten.
+    const declaring = (change: Record<string, unknown>) => {
+      const slots = templateRootSlots();
+      Object.assign(slots[0] as object, change);
+      return slots;
+    };
+    await refused(
+      {
+        rootSlots: declaring({
+          git: { url: "git@github.com:Acme/planning.git", branch: "main" },
+        }),
+      },
+      "root-slot-mismatch",
+    );
+    await refused(
+      { rootSlots: declaring({ status: "retired" }) },
+      "reserved_slug",
+    );
+    // Its data slot names another repository (#1473 review): refused before
+    // anything is created, never founded under the declared identity.
+    const dataDeclaring = (change: Record<string, unknown>) => {
+      const slots = templateRootSlots();
+      const data = slots.find(
+        (slot) => (slot as { path?: unknown }).path === "mission-control/db",
+      );
+      Object.assign(data as object, change);
+      return slots;
+    };
+    const otherData = await refused(
+      { rootSlots: dataDeclaring({ slug: "different-data" }) },
+      "root-slot-mismatch",
+      { data: true },
+    );
+    expect(otherData.issues[0]?.message).toContain("mission-control/db");
+    // Teams the root declares: --teams names the same, else refused.
+    const teamed = declaring({ teams: ["sales"] });
+    const differ = await refused(
+      { rootSlots: teamed },
+      "root-slot-teams-differ",
+    );
+    expect(differ.issues[0]?.action).toContain("--teams sales");
+    const same = await scenario({ worktree: true, rootSlots: teamed });
+    expect(
+      (
+        await dryRun(same, {
+          selector: "acme/mission-control",
+          teams: ["sales"],
+        })
+      ).slot,
+    ).toMatchObject({ path: "mission-control", teams: ["sales"] });
+  });
 });

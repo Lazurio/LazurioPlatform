@@ -32,7 +32,7 @@ import {
   sshLinkFailures,
   sshStatusReasons,
 } from "../tools/ssh-key";
-import type { ToolSignIn } from "../tools/status";
+import type { GithubLimit, ToolSignIn } from "../tools/status";
 import { type GhIdentity, githubActionRefused } from "../tools/team-github";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
@@ -83,6 +83,170 @@ const identities: readonly GhIdentity[] = [
   "unknown",
 ];
 
+/** How long a page waits before it reads GitHub again while its rate limit
+ * is used up (#1223): until the reset GitHub gave plus two seconds, a
+ * minute when it gave none; never under 15 s (a clock ahead of the
+ * Launchpad's asks again soon, not in a loop) nor over an hour. Null when
+ * GitHub is not limited. */
+/** How many readings in a row follow a limit while GitHub stays unknown:
+ * an hour of minutes. */
+export const limitRetries = 60;
+
+export function limitRefreshDelay(
+  reset: string | null | undefined,
+  now: number,
+): number | null {
+  if (reset === undefined) return null;
+  if (reset === null) return 60_000;
+  const at = Date.parse(reset);
+  if (!Number.isFinite(at)) return 60_000;
+  return Math.min(Math.max(at - now + 2000, 15_000), 60 * 60_000);
+}
+
+/** The page's own reading of GitHub at its rate limit's reset (Pablo's
+ * review of #1224): nothing else reads the tools again on a page left
+ * open, so without it Začínáme would keep saying the content waits. Each
+ * reading of the tools passes its reset (`githubLimitReset`) and whether
+ * GitHub's state is known; one timer at most, replaced by every reading.
+ * After a limit, a reading that cannot tell (GitHub out of reach) or does
+ * not come at all (the request failed) is followed by another a minute
+ * later, at most `limitRetries` in a row; only a known GitHub without a
+ * limit ends it. */
+export function createLimitRefresh(
+  options: Readonly<{
+    refresh: () => void;
+    now?: () => number;
+    setTimer?: (run: () => void, ms: number) => unknown;
+    clearTimer?: (timer: unknown) => void;
+  }>,
+) {
+  const now = options.now ?? Date.now;
+  const setTimer =
+    options.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+  const clearTimer =
+    options.clearTimer ??
+    ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  let timer: unknown = null;
+  // A limit was seen and GitHub has not been known without one since.
+  let waiting = false;
+  let retries = 0;
+  const schedule = (wait: number) => {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(fire, wait);
+  };
+  // Each reading asked keeps a later one in case it never answers.
+  function fire() {
+    timer = null;
+    retries += 1;
+    if (retries <= limitRetries) timer = setTimer(fire, 60_000);
+    options.refresh();
+  }
+  return Object.freeze({
+    observe(reset: string | null | undefined, known = true): void {
+      const wait = limitRefreshDelay(reset, now());
+      if (wait !== null) {
+        waiting = true;
+        retries = 0;
+        schedule(wait);
+        return;
+      }
+      // Unknown after a limit: the minute's reading already waits.
+      if (!known && waiting) {
+        if (timer === null && retries < limitRetries) schedule(60_000);
+        return;
+      }
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+      waiting = false;
+      retries = 0;
+    },
+  });
+}
+
+/** How long the page waits before it reads GitHub again while a reading
+ * left its state unknown (#1520): 3, 6, 12 and 24 s, then every 30 s; null
+ * after `githubRechecks` readings in a row (about five minutes), when
+ * "Zkontrolovat znovu" or the next page load is left to read it. */
+export const githubRechecks = 12;
+
+export function githubRecheckDelay(attempt: number): number | null {
+  if (attempt < 0 || attempt >= githubRechecks) return null;
+  return Math.min(3000 * 2 ** attempt, 30_000);
+}
+
+/** The page's own reading of GitHub while its state is unknown (#1520):
+ * after the sign-in on GitHub's device page Začínáme said "Ověřuji…" until
+ * the page was loaded again, because a reading right after it could not
+ * tell and nothing read the tools again. Each reading of the tools passes
+ * whether it left GitHub unsettled (`githubUnsettled`); one timer at most,
+ * kept while it waits, so the readings it asks for do not move it; a
+ * settled GitHub ends it and starts the count afresh. The reading it asks
+ * for is a fresh one: the Launchpad's reading of the last minute is the
+ * one that could not tell. */
+export function createGithubRecheck(
+  options: Readonly<{
+    refresh: () => void;
+    setTimer?: (run: () => void, ms: number) => unknown;
+    clearTimer?: (timer: unknown) => void;
+  }>,
+) {
+  const setTimer =
+    options.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+  const clearTimer =
+    options.clearTimer ??
+    ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  let timer: unknown = null;
+  let attempts = 0;
+  return Object.freeze({
+    observe(unsettled: boolean): void {
+      if (!unsettled) {
+        if (timer !== null) clearTimer(timer);
+        timer = null;
+        attempts = 0;
+        return;
+      }
+      if (timer !== null) return;
+      const wait = githubRecheckDelay(attempts);
+      if (wait === null) return;
+      attempts += 1;
+      timer = setTimer(() => {
+        timer = null;
+        options.refresh();
+      }, wait);
+    },
+  });
+}
+
+/** An ISO time as this page's clock reads it, hours and minutes ("21:34"),
+ * for when GitHub's rate limit resets (#1223). */
+export function clockTime(iso: string, locale: string): string {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+// GitHub's used-up rate limit of a signed-in gh (#1223): `reset`, when
+// given, an ISO time.
+function parseLimit(input: unknown): GithubLimit | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const { reset, kind } = input as Record<string, unknown>;
+  if (kind !== undefined && kind !== "hourly" && kind !== "secondary")
+    return null;
+  const named: GithubLimit =
+    kind === undefined ? {} : { kind: kind as "hourly" | "secondary" };
+  if (reset === undefined) return named;
+  return typeof reset === "string" &&
+    /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(reset) &&
+    Number.isFinite(Date.parse(reset))
+    ? { ...named, reset }
+    : null;
+}
+
 function parseSignIn(input: unknown): ToolSignIn | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
@@ -93,13 +257,17 @@ function parseSignIn(input: unknown): ToolSignIn | null {
     !optionalText(value.account) ||
     !optionalText(value.organization) ||
     (value.identity !== undefined &&
-      !identities.includes(value.identity as GhIdentity))
+      !identities.includes(value.identity as GhIdentity)) ||
+    (value.workflow !== undefined && typeof value.workflow !== "boolean")
   )
     return null;
   const ssh = value.ssh === undefined ? undefined : parseSshStatus(value.ssh);
   if (ssh === null) return null;
+  const limit = value.limit === undefined ? undefined : parseLimit(value.limit);
+  if (limit === null) return null;
   return {
     state: value.state,
+    ...(limit === undefined ? {} : { limit }),
     ...(value.account === undefined ? {} : { account: value.account }),
     ...(value.organization === undefined
       ? {}
@@ -108,6 +276,9 @@ function parseSignIn(input: unknown): ToolSignIn | null {
     ...(value.identity === undefined
       ? {}
       : { identity: value.identity as GhIdentity }),
+    ...(typeof value.workflow === "boolean"
+      ? { workflow: value.workflow }
+      : {}),
   };
 }
 
@@ -412,6 +583,7 @@ export function connectionLine(
   tool: ToolOverview,
   copy: Copy,
   brokered = false,
+  locale = "en",
 ): Readonly<{ text: string; state: string; ssh: string | null }> {
   if (!tool.installed)
     return {
@@ -435,6 +607,26 @@ export function connectionLine(
     text = signInLine({ ...tool, signIn }, copy, brokered);
   }
   const state = tool.signIn?.state ?? "unchecked";
+  // Signed in while GitHub refuses requests for its used-up rate limit
+  // (#1223): the account, in no success colour, and why, never a key to
+  // link.
+  const limit =
+    tool.signIn?.state === "signed-in" ? tool.signIn.limit : undefined;
+  if (tool.name === "gh" && !brokered && limit !== undefined)
+    return {
+      text,
+      state: "limited",
+      ssh:
+        limit.kind === "secondary"
+          ? copy.toolsGithubLimitedSecondary
+          : limit.kind === undefined
+            ? copy.toolsGithubLimitedOther
+            : limit.reset === undefined
+              ? copy.toolsGithubLimited
+              : fill(copy.toolsGithubLimitedUntil, {
+                  time: clockTime(limit.reset, locale),
+                }),
+    };
   // A person's signed-in gh works here only by a passing proof: one whose
   // status has no SSH part (its shape allows that) is not known to work,
   // as one whose proof could not run (Pablo's review of #524).
@@ -449,7 +641,9 @@ export function connectionLine(
         : ssh.state === "not-linked"
           ? copy.toolsSshNotLinked
           : ssh.state === "unknown"
-            ? copy.toolsSshUnknown
+            ? ssh.reason === "refused"
+              ? copy.toolsSshRefused
+              : copy.toolsSshUnknown
             : null;
   return {
     text,
@@ -680,6 +874,10 @@ export type CuratedActions = Readonly<{
   /** A signed-in gh whose SSH key is not known to be linked offers "Link
    * SSH key". */
   linkSsh: boolean;
+  /** A person's signed-in gh whose token has no `workflow` scope offers
+   * "Allow CI changes" (#823): the same session as "Link SSH key", which
+   * adds the scope. Never beside "Link SSH key", which adds it too. */
+  allowWorkflow: boolean;
 }>;
 
 /** The curated actions of a `launchpad` tool (decision F19): "Install and
@@ -696,7 +894,12 @@ export function curatedActions(
   brokered = false,
 ): CuratedActions {
   if (tool.setup !== "launchpad")
-    return { primary: null, logout: false, linkSsh: false };
+    return {
+      primary: null,
+      logout: false,
+      linkSsh: false,
+      allowWorkflow: false,
+    };
   // A tool the Organization does not allow here (decision F45) is neither
   // added nor signed in from this page; a sign-in left from before can go.
   // Nor Composio while its organization cannot be told (`held`): its
@@ -706,6 +909,7 @@ export function curatedActions(
       primary: null,
       logout: tool.installed && tool.signIn?.state === "signed-in",
       linkSsh: false,
+      allowWorkflow: false,
     };
   if (githubActionRefused({ brokered, tool: tool.name, action: "login" }))
     return {
@@ -715,6 +919,7 @@ export function curatedActions(
         ? null
         : { mode: "install-only", label: copy.toolsInstallOnlyAction },
       linkSsh: false,
+      allowWorkflow: false,
       logout: !githubActionRefused({
         brokered,
         tool: tool.name,
@@ -727,18 +932,29 @@ export function curatedActions(
       primary: { mode: "install", label: copy.toolsInstallAction },
       logout: false,
       linkSsh: false,
+      allowWorkflow: false,
     };
-  if (tool.signIn?.state === "signed-in")
+  if (tool.signIn?.state === "signed-in") {
+    // Also without an SSH part: only a passing proof is linked. Not while
+    // GitHub's rate limit is used up, which no link changes (#1223).
+    const linkSsh =
+      tool.name === "gh" &&
+      tool.signIn.limit === undefined &&
+      tool.signIn.ssh?.state !== "linked";
     return {
       primary: null,
       logout: true,
-      // Also without an SSH part: only a passing proof is linked.
-      linkSsh: tool.name === "gh" && tool.signIn.ssh?.state !== "linked",
+      linkSsh,
+      // Only where the token's scopes were read and lack `workflow`.
+      allowWorkflow:
+        tool.name === "gh" && !linkSsh && tool.signIn.workflow === false,
     };
+  }
   return {
     primary: { mode: "login", label: copy.toolsSignInAction },
     logout: false,
     linkSsh: false,
+    allowWorkflow: false,
   };
 }
 
@@ -1129,6 +1345,7 @@ const loginFailures = [
   "unexpected-output",
   "tool-exit",
   "not-confirmed",
+  "revoked",
   "invalid-phone",
   "spawn-failed",
   "not-signed-in",
@@ -1676,6 +1893,7 @@ export function loginEndMessage(
       "unexpected-output": "toolsLoginFailureOutput",
       "tool-exit": "toolsLoginFailureExit",
       "not-confirmed": "toolsLoginFailureNotConfirmed",
+      revoked: "toolsLoginFailureRevoked",
       "invalid-phone": "toolsLoginPhoneInvalid",
       "spawn-failed": "toolsLoginFailureSpawn",
       "not-signed-in": "toolsLoginFailureNotSignedIn",

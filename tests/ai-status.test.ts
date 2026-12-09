@@ -1,16 +1,27 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { messages } from "../src/launchpad/messages";
 import { startLaunchpad } from "../src/launchpad/server";
+import { startView } from "../src/launchpad/start-view";
 import {
   type AiProviderReading,
   aiState,
+  antigravityReading,
   claudeReading,
   codexReading,
+  enabledAntigravityInstances,
   parseAiAnswer,
 } from "../src/tools/ai";
 import {
@@ -18,6 +29,7 @@ import {
   converse,
   createAiProbe,
   readAi,
+  readAntigravity,
 } from "../src/tools/ai-probe";
 import { runTool, type ToolRunner } from "../src/tools/status";
 
@@ -73,6 +85,86 @@ test("Codex's account/read: an account works, a provider without OpenAI sign-in 
       provider: "codex",
       state: "unknown",
     });
+});
+
+// The errors Codex 0.167.1's `account/read` answers for an OpenAI sign-in
+// that no longer works (ai.ts, `codexLapsedSignIn`).
+const lapsedErrors = [
+  {
+    code: -32603,
+    message:
+      "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.",
+  },
+  {
+    code: -32603,
+    message:
+      "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.",
+  },
+  {
+    code: -32603,
+    message:
+      "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.",
+  },
+  {
+    code: -32603,
+    message:
+      "Your access token could not be refreshed. Please log out and sign in again.",
+  },
+  {
+    code: -32603,
+    message:
+      "Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.",
+  },
+  { code: -32603, message: "workspace routing discovery unauthorized (401)" },
+  {
+    code: -32600,
+    message: "plan type is required for chatgpt authentication",
+  },
+];
+
+test("Codex's account/read error: a sign-in that no longer works reads signed out, any other error is not known", () => {
+  for (const error of lapsedErrors)
+    expect(codexReading(undefined, error)).toEqual({
+      provider: "codex",
+      state: "signed-out",
+      lapsed: true,
+    });
+  // Errors that say nothing about the sign-in, or cannot be read: whether
+  // the Organization provides the AI is then not known (fail closed).
+  for (const error of [
+    { code: -32603, message: "workspace routing discovery failed" },
+    { code: -32603, message: "workspace routing discovery timed out" },
+    {
+      code: -32603,
+      message:
+        "failed to load workspace requirements: cloud config: request timed out",
+    },
+    {
+      code: -32600,
+      message: "Server is draining; retry after reconnecting",
+    },
+    {
+      code: -32600,
+      message:
+        "Bedrock API key auth is only supported by the Amazon Bedrock model provider",
+    },
+    { code: -32603, message: "" },
+    { code: -32603 },
+    "revoked",
+    null,
+  ])
+    expect(codexReading(undefined, error)).toEqual({
+      provider: "codex",
+      state: "unknown",
+    });
+  // Signed out after a sign-in that no longer works is missing like any
+  // other signed-out Codex; never the Organization's.
+  expect(
+    aiState([
+      codexReading(undefined, lapsedErrors[0]),
+      { provider: "claude", state: "signed-out" },
+    ]),
+  ).toBe("missing");
 });
 
 test("Claude Code's auth status: loggedIn, whatever the exit code", () => {
@@ -154,6 +246,21 @@ test("the route's answer, as the page reads it", () => {
       { provider: "claude", state: "signed-out" },
     ],
   });
+  // A sign-in that no longer works is carried to the page, only where the
+  // CLI is signed out.
+  expect(
+    parseAiAnswer({
+      kind: "ai",
+      state: "missing",
+      providers: [
+        { provider: "codex", state: "signed-out", lapsed: true },
+        { provider: "claude", state: "signed-in", lapsed: true },
+      ],
+    })?.providers,
+  ).toEqual([
+    { provider: "codex", state: "signed-out", lapsed: true },
+    { provider: "claude", state: "signed-in" },
+  ]);
   for (const wrong of [
     null,
     { ...answer, kind: "other" },
@@ -306,6 +413,29 @@ posixTest(
         { loggedIn: false },
       );
       expect((await readAi(environment)).state).toBe("missing");
+      // A stored sign-in whose refresh token OpenAI revoked: account/read
+      // answers an error (while `codex login status` still says signed
+      // in). Signed out, so the sign-in is offered again.
+      await writeFile(
+        join(bin, "codex"),
+        `#!/bin/sh
+[ "$1" = "app-server" ] || exit 2
+while IFS= read -r line; do
+  case "$line" in
+    *'"account/read"'*) printf '%s\\n' '${JSON.stringify({ id: 1, error: lapsedErrors[0] })}' ;;
+    *'"initialize"'*) printf '%s\\n' '{"id":0,"result":{}}' ;;
+  esac
+done
+`,
+        { mode: 0o755 },
+      );
+      expect(await readAi(environment)).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out", lapsed: true },
+          { provider: "claude", state: "signed-out" },
+        ],
+      });
       // A Codex that ends before it answers, or never answers: not known.
       await writeFile(join(bin, "codex"), "#!/bin/sh\nexit 0\n", {
         mode: 0o755,
@@ -467,4 +597,323 @@ posixTest(
     }
   },
   30_000,
+);
+
+test("Antigravity settings and cache parsing recognize enabled authenticated instances", () => {
+  expect(enabledAntigravityInstances({})).toEqual([]);
+  expect(
+    enabledAntigravityInstances({
+      providerInstances: {
+        antigravity: { driver: "antigravity", enabled: true },
+        "antigravity-work": {
+          driver: "antigravity",
+          config: { enabled: true },
+        },
+        "antigravity-off": { driver: "antigravity", enabled: false },
+        "antigravity-config-off": {
+          driver: "antigravity",
+          enabled: true,
+          config: { enabled: false },
+        },
+        "antigravity-default": { driver: "antigravity" },
+        codex: { driver: "codex", enabled: true },
+        "../escape": { driver: "antigravity", enabled: true },
+      },
+    }),
+  ).toEqual(["antigravity", "antigravity-work"]);
+
+  expect(antigravityReading([])).toBeNull();
+  expect(
+    antigravityReading([
+      {
+        instanceId: "antigravity",
+        cache: {
+          driver: "antigravity",
+          instanceId: "antigravity",
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: {
+            status: "authenticated",
+            type: "oauth-personal",
+            label: "Google account",
+          },
+        },
+      },
+    ]),
+  ).toEqual({ provider: "antigravity", state: "signed-in" });
+
+  expect(
+    antigravityReading([
+      {
+        instanceId: "antigravity-work",
+        cache: {
+          driver: "antigravity",
+          instanceId: "antigravity-work",
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: {
+            status: "authenticated",
+            email: "dev@example.com",
+          },
+        },
+      },
+    ]),
+  ).toEqual({
+    provider: "antigravity",
+    state: "signed-in",
+    account: "dev@example.com",
+  });
+
+  // Mismatched instanceId, not ready, disabled, not installed or unauthenticated: signed-out.
+  for (const cache of [
+    undefined,
+    {
+      driver: "antigravity",
+      instanceId: "other",
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+    },
+    {
+      driver: "antigravity",
+      instanceId: "antigravity",
+      enabled: true,
+      installed: false,
+      status: "ready",
+      auth: { status: "authenticated" },
+    },
+    {
+      driver: "antigravity",
+      instanceId: "antigravity",
+      enabled: true,
+      installed: true,
+      status: "warning",
+      auth: { status: "authenticated" },
+    },
+    {
+      driver: "antigravity",
+      instanceId: "antigravity",
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "unauthenticated" },
+    },
+  ])
+    expect(antigravityReading([{ instanceId: "antigravity", cache }])).toEqual({
+      provider: "antigravity",
+      state: "signed-out",
+    });
+
+  // parseAiAnswer preserves antigravity readings and aiState treats signed-in Antigravity as connected.
+  const parsed = parseAiAnswer({
+    kind: "ai",
+    state: "connected",
+    providers: [
+      { provider: "codex", state: "not-installed" },
+      { provider: "claude", state: "signed-out" },
+      { provider: "antigravity", state: "signed-in" },
+    ],
+  });
+  expect(parsed).toEqual({
+    state: "connected",
+    providers: [
+      { provider: "codex", state: "not-installed" },
+      { provider: "claude", state: "signed-out" },
+      { provider: "antigravity", state: "signed-in" },
+    ],
+  });
+  expect(aiState(parsed?.providers ?? [])).toBe("connected");
+
+  // Začínáme marks the AI step done with Antigravity without blocking on Codex/Claude.
+  const view = startView(
+    {
+      preset: "hosted-personal",
+      ai: "connected",
+      aiReading: parsed,
+      github: "connected",
+      githubLogin: "alice",
+      content: { state: "ready" },
+      list: null,
+    },
+    messages("cs"),
+  );
+  const aiStep = view?.steps.find((step) => step.basic === "ai");
+  expect(aiStep?.mark).toBe("done");
+  expect(aiStep?.status).toContain("Antigravity");
+
+  // Absent Antigravity never suppresses Codex/Claude sign-in buttons when missing.
+  const missingView = startView(
+    {
+      preset: "hosted-personal",
+      ai: "missing",
+      aiReading: {
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "not-installed" },
+          { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "not-installed" },
+        ],
+      },
+      github: "connected",
+      githubLogin: "alice",
+      content: { state: "ready" },
+      list: null,
+    },
+    messages("cs"),
+  );
+  expect(missingView?.ai).toMatchObject({
+    kind: "choose",
+    notInstalled: ["codex"],
+  });
+});
+
+posixTest(
+  "Antigravity sign-in in ~/.t3 makes GET /api/ai connected without Codex or Claude and ignores disabled or symlinked caches",
+  async () => {
+    const { parent, home } = await scratch();
+    const environment = {
+      path: "/nonexistent",
+      home,
+      platform: process.platform,
+      run: runTool,
+    };
+    const userdata = join(home, ".t3", "userdata");
+    const caches = join(home, ".t3", "caches");
+    try {
+      // Without ~/.t3: Antigravity is absent and state stays missing.
+      expect(await readAntigravity(environment)).toBeNull();
+      expect(await readAi(environment)).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "not-installed" },
+          { provider: "claude", state: "not-installed" },
+        ],
+      });
+
+      await mkdir(userdata, { recursive: true });
+      await mkdir(caches, { recursive: true });
+      await writeFile(
+        join(userdata, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            antigravity: { driver: "antigravity", enabled: true },
+          },
+        }),
+      );
+      await writeFile(
+        join(caches, "antigravity.json"),
+        JSON.stringify({
+          driver: "antigravity",
+          instanceId: "antigravity",
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: {
+            status: "authenticated",
+            type: "oauth-personal",
+            label: "Google account",
+          },
+        }),
+      );
+
+      expect(await readAi(environment)).toEqual({
+        state: "connected",
+        providers: [
+          { provider: "codex", state: "not-installed" },
+          { provider: "claude", state: "not-installed" },
+          { provider: "antigravity", state: "signed-in" },
+        ],
+      });
+
+      // Live HTTP GET /api/ai reflects Antigravity sign-in without Codex or Claude.
+      const folder = join(parent, "Lazurio");
+      await initializeFolder(
+        folder,
+        presetProfile("local", executionOs(process.platform)),
+      );
+      const app = await startLaunchpad(
+        folder,
+        undefined,
+        undefined,
+        undefined,
+        {},
+        environment,
+      );
+      try {
+        const url = new URL(app.url);
+        const answer = await fetch(new URL("/api/ai", url), {
+          headers: {
+            Origin: url.origin,
+            Authorization: `Bearer ${url.hash.slice(1)}`,
+          },
+        });
+        expect(answer.status).toBe(200);
+        expect(await answer.json()).toEqual({
+          kind: "ai",
+          state: "connected",
+          providers: [
+            { provider: "codex", state: "not-installed" },
+            { provider: "claude", state: "not-installed" },
+            { provider: "antigravity", state: "signed-in" },
+          ],
+        });
+      } finally {
+        await app.close();
+      }
+
+      // Disabling Antigravity in settings.json immediately drops the stale ready cache.
+      await writeFile(
+        join(userdata, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            antigravity: { driver: "antigravity", enabled: false },
+          },
+        }),
+      );
+      expect(await readAi(environment)).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "not-installed" },
+          { provider: "claude", state: "not-installed" },
+        ],
+      });
+
+      // Re-enable with a symlinked cache file: refused, never trusted.
+      await writeFile(
+        join(userdata, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            antigravity: { driver: "antigravity", enabled: true },
+          },
+        }),
+      );
+      const outside = join(parent, "outside.json");
+      await writeFile(
+        outside,
+        JSON.stringify({
+          driver: "antigravity",
+          instanceId: "antigravity",
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: { status: "authenticated" },
+        }),
+      );
+      await rm(join(caches, "antigravity.json"));
+      await symlink(outside, join(caches, "antigravity.json"));
+      expect(await readAi(environment)).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "not-installed" },
+          { provider: "claude", state: "not-installed" },
+          { provider: "antigravity", state: "signed-out" },
+        ],
+      });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
 );

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runIntegrationsCommand } from "../src/integrations/cli";
@@ -227,6 +227,7 @@ test("one reading: the catalog with one path per app, tool and Executor and Comp
         target: "https://invoices.example.test/mcp",
         state: "connected",
         tools: 6,
+        lasting: null,
       },
     ]);
     expect(value.page).toBeNull();
@@ -875,6 +876,100 @@ test("a server that registers only loopback addresses keeps the sign-in in the E
     kind: "connected",
     app: "linear",
   });
+});
+
+test("a provider that refuses to register Lazurio's client says so with its answer, not as a connection that could not start (#1092)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await remote();
+    world.executor.authorizationServer.refusesRegistration = true;
+    // Executor 1.6.11's words for Figma's plain 403 (2026-12-05).
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden";
+    const refused = await app.post("/api/integrations/connect", {
+      app: "linear",
+    });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 403 },
+    });
+    // Both addresses were offered, and nothing was started.
+    expect(registeredFor(world)).toEqual([
+      returnAddress,
+      "http://localhost:4789/api/oauth/callback",
+    ]);
+    expect(
+      world.executor.calls.some((call) => call.path === "/api/oauth/start"),
+    ).toBe(false);
+    const journal = console.text();
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/providerStatus[^0-9]+403/);
+    // The provider's own words stay out of the journal.
+    expect(journal).not.toContain("Forbidden");
+
+    // An answer with an OAuth error says its code.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "registration_not_supported" },
+    });
+    expect(console.text()).not.toContain("trusted partners");
+
+    // Every address tried counts: the Launchpad's address failing for now
+    // (503) and the loopback one refused for good (`invalid_redirect_uri`)
+    // is no lasting refusal, since the first may work again.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+    // Two lasting refusals report the last one.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "invalid_redirect_uri" },
+    });
+
+    // A provider that fails for now (503) is passed on as it is: the card,
+    // not the route, decides that it may clear.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+  } finally {
+    console.restore();
+  }
 });
 
 test("the person's own browser is preferred to a client ID metadata document, which keeps the Environment browser alone", async () => {
@@ -2046,6 +2141,273 @@ test("Vlastní: a server at a URL with a Bearer token and two headers; the value
   }
 });
 
+test("Vlastní: a sign-in that cannot start removes the server again and says why (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://records.example-org.lazurio.app/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: true });
+    world.executor.authorizationServer.registration = true;
+    world.executor.authorizationServer.metadataDocument = false;
+    world.executor.authorizationServer.refusesRegistration = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Records",
+        url: endpoint,
+        headers: [],
+      });
+    const first = await add();
+    expect(await first.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The server was written, then removed: nothing half-saved stays, and
+    // the same save again is refused for the same reason, not its name.
+    expect(bodiesOf(world, "POST", "/api/mcp/servers")).toHaveLength(1);
+    expect(world.executor.integrations).toEqual([]);
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The journal says which step and that the server was removed.
+    const journal = console.text();
+    expect(journal).toContain("custom-add");
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/step[^a-z]+sign-in/);
+    expect(journal).toMatch(/error[^A-Za-z]+OAuthRegisterDynamicError/);
+    expect(journal).toMatch(/server[^a-z]+removed/);
+    const { value } = await overview(app);
+    expect(value.custom).toEqual([]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: an account that cannot be created removes the server again; one that cannot be removed is said so (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.open.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.connections = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Open",
+        url: endpoint,
+        headers: [],
+      });
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "connect-failed",
+    });
+    expect(world.executor.integrations).toEqual([]);
+    // The journal names the step and Executor's error, never a value.
+    let journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/status[^0-9]+500/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
+    // When the server cannot be removed again either, the answer says so
+    // and the server is listed as not connected, never "Connected".
+    world.executor.failures.serverRemoval = true;
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "added-unconnected",
+    });
+    journal = console.text();
+    expect(journal).toMatch(/server[^a-z]+kept/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "open", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: an Executor that stops answering after the write is said with the server it may leave, on add and on change (#1345)", async () => {
+  const { world, app } = await setup({ composio: false });
+  const tokenFile = join(
+    world.home,
+    ".executor",
+    "server-control",
+    "auth.json",
+  );
+  const token = await readFile(tokenFile, "utf8");
+  // From the named call on, this Environment has no Executor to ask.
+  const goneAfter = (method: string, path: string) => {
+    world.executor.failures.after = async (m, p) => {
+      if (m === method && p === path) await rm(tokenFile, { force: true });
+    };
+  };
+  const back = async () => {
+    world.executor.failures.after = null;
+    await writeFile(tokenFile, token, { mode: 0o600 });
+  };
+  const first = "https://mcp.away.example.test/mcp";
+  const second = "https://mcp.away-two.example.test/mcp";
+  world.executor.probes.set(first, { requiresOAuth: false });
+  world.executor.probes.set(second, { requiresOAuth: false });
+  goneAfter("POST", "/mcp/servers");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "added-uncertain" });
+  await back();
+  // Once Executor answers again, the server is there without an account.
+  const { value } = await overview(app);
+  expect(value.custom).toMatchObject([{ id: "away", state: "unconnected" }]);
+  // A change that loses Executor after its config was written.
+  await app.post("/api/integrations/custom/remove", {
+    id: "away",
+    confirm: true,
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "away" });
+  goneAfter("POST", "/mcp/servers/away/config");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/update", {
+        id: "away",
+        type: "http",
+        name: "Away",
+        url: second,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "changed-executor-unavailable" });
+  await back();
+});
+
+test("Vlastní: a write whose answer is lost is said as uncertain and never removed by a guess (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.lost.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.writeAnswerLost = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Lost",
+          url: endpoint,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "added-uncertain" });
+    // Nothing was removed: the server Executor wrote is still there, and
+    // the journal says the outcome is not known.
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "lost",
+    ]);
+    expect(bodiesOf(world, "POST", "/api/connections")).toEqual([]);
+    const journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+write/);
+    expect(journal).toMatch(/error[^a-z]+not-json/);
+    expect(journal).toMatch(/server[^a-z]+unknown/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "lost", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: a lost answer to the account's creation or to the removal is uncertain, and an account that may exist is never removed (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const add = (name: string, url: string) =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name,
+        url,
+        headers: [],
+      });
+    // The account is created, its answer lost: the server is not removed,
+    // and it is listed connected.
+    const created = "https://mcp.created.example.test/mcp";
+    world.executor.probes.set(created, { requiresOAuth: false });
+    world.executor.failures.connectionAnswerLost = true;
+    expect(await (await add("Created", created)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(bodiesOf(world, "DELETE", "/api/mcp/servers/created")).toEqual([]);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "created", state: "connected" }]);
+    expect(console.text()).toMatch(/server[^a-z]+unknown/);
+    // The account is refused, then the removal goes through but its answer
+    // is lost: uncertain, never "saved, remove it".
+    world.executor.failures.connectionAnswerLost = false;
+    world.executor.failures.connections = true;
+    world.executor.failures.removalAnswerLost = true;
+    const removed = "https://mcp.removed.example.test/mcp";
+    world.executor.probes.set(removed, { requiresOAuth: false });
+    expect(await (await add("Removed", removed)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "created",
+    ]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const first = "https://mcp.first.example.test/mcp";
+    const second = "https://mcp.second.example.test/mcp";
+    world.executor.probes.set(first, { requiresOAuth: false });
+    world.executor.probes.set(second, { requiresOAuth: false });
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Moving",
+          url: first,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "connected", app: "moving" });
+    world.executor.failures.connections = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/update", {
+          id: "moving",
+          type: "http",
+          name: "Moving",
+          url: second,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "connect-failed" });
+    const journal = console.text();
+    expect(journal).toContain("custom-update");
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
+  } finally {
+    console.restore();
+  }
+});
+
 test("Vlastní: a server at a URL without keys that needs a sign-in starts it", async () => {
   const { world, app } = await setup({ composio: false });
   const endpoint = "https://mcp.signin.example.test/mcp";
@@ -2067,6 +2429,102 @@ test("Vlastní: a server at a URL without keys that needs a sign-in starts it", 
   expect(bodiesOf(world, "POST", "/api/oauth/start")).toMatchObject([
     { integration: "sign_in", name: "default", newConnection: true },
   ]);
+});
+
+test("Vlastní: an Application's connection signed in without offline_access is told and connects again on the same account (#1076)", async () => {
+  const { world, app } = await setup({ composio: false });
+  const endpoint = "https://records.example-org.lazurio.app/mcp";
+  world.executor.probes.set(endpoint, { requiresOAuth: true });
+  // Signed in before the Application offered a lasting sign-in.
+  world.executor.authorizationServer.grantedScope =
+    "example-org--apps-01-applications-mcp";
+  const added = (await (
+    await app.post("/api/integrations/custom/add", {
+      type: "http",
+      name: "Records",
+      url: endpoint,
+      headers: [],
+    })
+  ).json()) as { kind: string; session: string };
+  expect(added.kind).toBe("authorize");
+  world.executor.finish("state1", true);
+  expect(await settled(app, added.session)).toMatchObject({
+    kind: "connected",
+  });
+  let reading = (await overview(app)).value;
+  expect(reading.custom).toMatchObject([
+    { id: "records", state: "connected", lasting: false },
+  ]);
+
+  // "Připojit znovu": the same account, signed in anew, asks for what the
+  // Application offers now.
+  world.executor.authorizationServer.grantedScope =
+    "example-org--applications offline_access";
+  const again = await app.post("/api/integrations/custom/reconnect", {
+    id: "records",
+  });
+  expect(again.status).toBe(200);
+  const started = (await again.json()) as { kind: string; session: string };
+  expect(started.kind).toBe("authorize");
+  const starts = bodiesOf(world, "POST", "/api/oauth/start");
+  expect(starts).toHaveLength(2);
+  expect(starts[1]).toMatchObject({ integration: "records", name: "default" });
+  expect(starts[1]).not.toHaveProperty("newConnection");
+  world.executor.finish("state2", true);
+  expect(await settled(app, started.session)).toMatchObject({
+    kind: "connected",
+  });
+  reading = (await overview(app)).value;
+  expect(reading.custom).toMatchObject([
+    { id: "records", state: "connected", lasting: true },
+  ]);
+  expect(
+    world.executor.connections.filter((item) => item.integration === "records"),
+  ).toHaveLength(1);
+});
+
+test("Vlastní: another server's connection is never told to last, and one without a sign-in is not connected again", async () => {
+  const { world, app } = await setup({ composio: false });
+  const endpoint = "https://mcp.signin.example.test/mcp";
+  world.executor.probes.set(endpoint, { requiresOAuth: true });
+  world.executor.authorizationServer.grantedScope = "read";
+  const added = (await (
+    await app.post("/api/integrations/custom/add", {
+      type: "http",
+      name: "Sign In",
+      url: endpoint,
+      headers: [],
+    })
+  ).json()) as { session: string };
+  world.executor.finish("state1", true);
+  await settled(app, added.session);
+  expect((await overview(app)).value.custom).toMatchObject([
+    { id: "sign_in", state: "connected", lasting: null },
+  ]);
+  // A server with keys has nothing to sign in again.
+  world.executor.probes.set("https://keys.example.test/mcp", {
+    requiresOAuth: false,
+  });
+  await app.post("/api/integrations/custom/add", {
+    type: "http",
+    name: "Keys",
+    url: "https://keys.example.test/mcp",
+    bearer: "tokenCanary00000000",
+    headers: [],
+  });
+  const refused = await app.post("/api/integrations/custom/reconnect", {
+    id: "keys",
+  });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "account-unknown",
+  });
+  expect(bodiesOf(world, "POST", "/api/oauth/start")).toHaveLength(1);
+  const invalid = await app.post("/api/integrations/custom/reconnect", {
+    id: "../x",
+  });
+  expect(invalid.status).toBe(400);
 });
 
 test("Vlastní: an edit keeps what it does not change; changing a key sends every key again", async () => {

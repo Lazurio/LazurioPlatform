@@ -43,7 +43,9 @@ const themeValues = Object.fromEntries(
 // nothing; decision F60 (2026-10-21) added Buddy's bubble in the same
 // element and the properties `--lazurio-buddy-right` and
 // `--lazurio-buddy-bottom`, and removed nothing; its addendum of 2026-10-25
-// added the property `--lazurio-buddy-clearance`, and removed nothing.
+// added the property `--lazurio-buddy-clearance`, and removed nothing; F36's
+// addendum of 2026-11-17 added the font family "Inter Variable", and removed
+// nothing.
 
 test("the promised interface v1 is exactly this", () => {
   expect(JSON.parse(JSON.stringify(shellElementInterface))).toEqual({
@@ -52,7 +54,7 @@ test("the promised interface v1 is exactly this", () => {
     elements: {
       "lazurio-rail": ["lang", "app", "space"],
       "lazurio-column-head": ["active", "lang", "settings", "space"],
-      "lazurio-buddy": ["lang"],
+      "lazurio-buddy": ["lang", "version"],
       "lazurio-new-tab": ["strip", "tools", "focus-address", "lang"],
       "lazurio-environment": ["environment", "lang", "space"],
     },
@@ -71,7 +73,7 @@ test("the promised interface v1 is exactly this", () => {
     },
     marks: ["data-guide", "data-guide-help"],
     declares: {
-      fonts: ["Inter Tight Variable", "Geist Mono"],
+      fonts: ["Inter Variable", "Inter Tight Variable", "Geist Mono"],
       tokens: [
         "--lz-surface",
         "--lz-paper",
@@ -306,10 +308,14 @@ test("the script declares in the document what `declares` promises", async () =>
   const define = source.slice(
     source.indexOf("export function defineShellElements"),
   );
-  expect(define).toContain("installShellFonts(document);");
+  // The fonts beside the script where it is a `/.lazurio/shell.js` on
+  // another origin (0249's DEV frame, decided 2026-11-25, fonts.ts).
+  expect(define).toContain(
+    "installShellFonts(document, shellFontBaseOf(scriptUrl));",
+  );
   expect(define).toContain("installShellTokens(document);");
   expect(await readFile("src/shell/index.ts", "utf8")).toContain(
-    "\ndefineShellElements();",
+    "\ndefineShellElements(import.meta.url);",
   );
   // The Environment theme this origin remembers (F36's addendum of
   // 2026-10-18), right after the tokens and before any element is defined,

@@ -68,10 +68,19 @@ dialog.switcher-dialog::backdrop { background: rgb(0 0 0 / 25%); }
 .switcher-row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--lz-radius-sm); color: var(--shell-ink); line-height: normal; text-decoration: none; }
 .switcher-row:hover, .switcher-head:hover, .is-cursor { background: var(--shell-entry-hover); }
 .switcher-row[aria-current="page"], .switcher-head[aria-current="page"] { background: var(--shell-selected); }
-.switcher-glyph { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: var(--shell-ink-muted); font-size: 10px; font-weight: var(--lz-weight-akce); }
-.switcher-copy { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
-.switcher-name { flex: none; font-size: 14px; font-weight: var(--lz-weight-akce); white-space: nowrap; }
-.switcher-who { min-width: 0; overflow: hidden; color: var(--shell-ink-muted); font-size: 13px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.switcher-glyph { display: grid; width: 24px; height: 24px; flex: none; place-items: center; color: var(--shell-ink-muted); font-size: 10px; font-weight: var(--lz-weight-akce); }
+/* A person's photo (F36's addendum of 2026-11-03): round, the size of the glyph. */
+.switcher-glyph .person-mark { width: 24px; height: 24px; font-size: 10px; }
+/* Buddy's picture on the personal Environment's line (F36's addendum of 2026-11-05). */
+.switcher-glyph .org-mark { width: 24px; height: 24px; font-size: 10px; }
+/* The name and, under it, whom it is for (F36's addendum of 2026-11-03):
+   neither is cut; a long one wraps. */
+.switcher-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.switcher-name { font-size: 14px; font-weight: var(--lz-weight-akce); overflow-wrap: anywhere; }
+.switcher-who { color: var(--shell-ink-muted); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+/* The headings of an Organization's Environments: Lidé, Týmy, Organizace. */
+.switcher-subtitle { padding: 10px 8px 2px; color: var(--shell-ink-muted); font-size: 11px; font-weight: var(--lz-weight-akce); letter-spacing: 0.02em; text-transform: uppercase; }
+.switcher-title + .switcher-subtitle, .switcher-head + .switcher-subtitle, .switcher-group > .switcher-subtitle:first-child { padding-top: 4px; }
 .switcher-check { display: inline-flex; flex: none; align-items: center; margin-left: auto; color: var(--shell-ink); }
 .switcher-empty { margin: 12px 0 0; padding: 6px 8px; color: var(--shell-ink-muted); font-size: 13px; line-height: 1.5; }
 .switcher-foot { display: flex; flex: none; align-items: center; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--shell-line); color: var(--shell-ink-muted); font-size: 12px; line-height: normal; white-space: nowrap; }
@@ -112,6 +121,10 @@ nav { display: flex; height: 100%; flex-direction: column; align-items: center; 
    page you are on: the design system's selected look (B3), the quiet surface
    with a hairline, as the space you are in has it. */
 .home[aria-current="page"] { background: var(--shell-selected); box-shadow: inset 0 0 0 1px var(--shell-line-strong); }
+/* The round marks (the logo's disc, the account's photo) take a round
+   surface under the pointer, in focus and while open: the surface follows
+   the mark's shape (prototypes-lazurio, Anna 2026-10-19). */
+.home, .account { border-radius: 50%; }
 .divider { width: 24px; height: 1px; margin: 4px 0; flex: none; background: var(--shell-line); }
 .scroll { display: flex; width: 100%; min-height: 0; flex: 1; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
@@ -160,6 +173,13 @@ ${identityCss}
 .pick:hover { background: var(--shell-hover); }
 .pick[aria-expanded="true"] { background: var(--shell-selected); }
 /* Its glyph, name and who line: the identity's drawing (above). */
+/* So a person's name of about twenty characters and "Pracovní Prostředí"
+   under it fit the 264 px column (F36's addendum of 2026-11-03): the glyph's
+   box is its 24 px mark, the gaps are 8 px, and a longer name wraps to a
+   second line before it is cut; the button's title holds the whole of it. */
+.pick { gap: var(--lz-space-8); padding-inline: var(--lz-space-8) var(--lz-space-4); }
+.pick .identity-glyph { width: var(--lz-space-24); height: var(--lz-space-24); }
+.pick .identity-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; white-space: normal; }
 .pick > svg { flex: none; color: var(--shell-ink-muted); transition: transform 0.15s; }
 .pick[aria-expanded="true"] > svg { transform: rotate(180deg); }
 /* The gear (lz-button--quiet lz-button--icon): a square of the grid's
@@ -170,6 +190,10 @@ ${identityCss}
 .gear[aria-current="page"] { background: var(--shell-selected); }
 nav.switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--lz-radius-md); background: var(--shell-control); }
 .tab { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: calc(var(--lz-radius-md) - 2px); color: var(--shell-ink-muted); font-size: 11px; font-weight: 550; line-height: normal; text-decoration: none; }
+/* A label wider than its third of the column ends in "…" instead of
+   running over its neighbour: "Automatizace" in Inter at 11 px does not
+   fit a narrow column (Anna 2026-11-23). The tab's title keeps the name. */
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.tab:hover { color: var(--shell-ink); }
 .tab[aria-current="page"] { background: var(--shell-raised); box-shadow: var(--shell-raised-shadow); color: var(--shell-ink); }
 .tab[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
@@ -202,6 +226,7 @@ a.tab:hover { color: var(--shell-ink); }
   --shell-control: var(--lazurio-control, rgb(255 255 255 / 0.06));
   --shell-raised: var(--lazurio-raised, rgb(255 255 255 / 0.12));
   --shell-raised-shadow: none;
+  --shell-badge-ring: var(--lazurio-surface, #1c1c1e);
 }
 /* A narrow host (a fork's icon-only sidebar): the glyphs alone. */
 :host { container-type: inline-size; }

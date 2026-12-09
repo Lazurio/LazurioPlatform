@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat, statfs } from "node:fs/promises";
 import { readBootClock } from "../browser/contract/node";
 import type { TabFacts, TabOpener } from "../browser/contract/platform";
 import {
@@ -33,6 +33,13 @@ import {
   restoreTab,
 } from "./new-tab/hub-client";
 import {
+  type EnvironmentCpu,
+  type EnvironmentDisk,
+  readEnvironmentCpu,
+  readEnvironmentDisk,
+  type SystemSeams,
+} from "./new-tab/machine";
+import {
   type EnvironmentMemory,
   readEnvironmentMemory,
 } from "./new-tab/memory";
@@ -42,7 +49,7 @@ import type { ModuleUnit } from "./new-tab/modules";
 // 6-8), behind the admission of every `/api/*` route (the local token, or the
 // gateway's session and same origin for a write):
 //
-//   GET  /api/new-tab/overview   {hub, tabs, memory, modules}
+//   GET  /api/new-tab/overview   {hub, tabs, memory, disk, cpu, modules}
 //   POST /api/new-tab/open       {url, strip?}   201 {tab, view}
 //   POST /api/new-tab/hold       {tab}           200 {held: true}
 //   POST /api/new-tab/release    {tab}           200 {released: true}
@@ -69,6 +76,8 @@ export type NewTabHost = Readonly<{
   bootClock: () => Promise<BootTime | null>;
   /** One line of the Launchpad's journal: what happened, never a value. */
   log: (event: string) => void;
+  /** The disk and the processor (machine.ts); absent or null off Linux. */
+  system?: SystemSeams | null;
 }>;
 
 export function processNewTabHost(
@@ -86,6 +95,23 @@ export function processNewTabHost(
     bootClock: () => readBootClock(),
     log: (event: string) =>
       console.log(JSON.stringify({ scope: "new-tab", event })),
+    system:
+      platform === "linux"
+        ? Object.freeze({
+            volume: async (path: string) => {
+              const [space, node] = await Promise.all([
+                statfs(path),
+                stat(path),
+              ]);
+              return {
+                device: Number(node.dev),
+                total: Number(space.blocks) * Number(space.bsize),
+                free: Number(space.bavail) * Number(space.bsize),
+              };
+            },
+            home: env.HOME?.startsWith("/") === true ? env.HOME : null,
+          })
+        : null,
   });
 }
 
@@ -119,6 +145,12 @@ export type NewTabOverview = Readonly<{
   hub: "connected" | "unreachable";
   tabs: readonly OverviewTab[] | null;
   memory: EnvironmentMemory;
+  /** The root's space (and the home folder's on another file system);
+   * null off Linux or when it cannot be read. */
+  disk: EnvironmentDisk | null;
+  /** The processor's 5-minute load in percent of its cores, the cores and
+   * the load; null off Linux. */
+  cpu: EnvironmentCpu | null;
   /** Null when which Modules run is not known. */
   modules: readonly OverviewModule[] | null;
 }>;
@@ -126,18 +158,28 @@ export type NewTabOverview = Readonly<{
 /** The headers the page `/new-tab` adds behind the gateway (F47 point 1):
  * only the Environment's own apps may frame Nová karta, `apps` (the
  * Launchpad itself, also `'self'`), `chat` and `automate`, from the recorded
- * entry, as present; and its type is not sniffed. No other page of the
- * Launchpad changes its headers. */
+ * entry, as present, and Buddy GEN4's window, whose shared T3 Code places
+ * Nová karta in its right panel there (Lazurio/LazurioPlatform#1128); and
+ * its type is not sniffed. No other page of the Launchpad changes its
+ * headers. */
 export function newTabPageHeaders(
   entry: Pick<
     MachineEntry,
-    "externalOrigin" | "t3codeOrigin" | "mausbotOrigin"
+    | "externalOrigin"
+    | "t3codeOrigin"
+    | "mausbotOrigin"
+    | "buddyOrigin"
+    | "buddyFolder"
   >,
 ): Readonly<Record<string, string>> {
   const origins = [
     entry.externalOrigin,
     entry.t3codeOrigin,
     ...(entry.mausbotOrigin === undefined ? [] : [entry.mausbotOrigin]),
+    // Buddy GEN4 records his folder (`buddyGeneration`).
+    ...(entry.buddyFolder !== undefined && entry.buddyOrigin !== undefined
+      ? [entry.buddyOrigin]
+      : []),
   ];
   return Object.freeze({
     "Content-Security-Policy": `frame-ancestors ${newTabFrameAncestors(origins)}`,
@@ -253,7 +295,8 @@ export function createNewTabRoutes(
   }
 
   async function overview(browser: BrowserEntry): Promise<NewTabOverview> {
-    const [listed, measured] = await Promise.all([
+    const system = input.host.system ?? null;
+    const [listed, measured, disk, cpu] = await Promise.all([
       listTabs(browser, { heap: true }),
       (async () => {
         const running = await input.modules().catch(() => null);
@@ -263,6 +306,8 @@ export function createNewTabRoutes(
         );
         return { running, reading };
       })(),
+      readEnvironmentDisk(system).catch(() => null),
+      readEnvironmentCpu(input.host.readFile, system).catch(() => null),
     ]);
     let tabs: OverviewTab[] | null = null;
     if (listed.kind === "tabs") {
@@ -317,6 +362,8 @@ export function createNewTabRoutes(
       hub: listed.kind === "tabs" ? "connected" : "unreachable",
       tabs,
       memory: reading.memory,
+      disk,
+      cpu,
       modules:
         running === null
           ? null

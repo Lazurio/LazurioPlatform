@@ -1,6 +1,6 @@
 # Environment tools and user sign-ins
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 Proposed bounded pilot procedure under accepted decision 0144. Apart from the curated
 installation and login of three catalog tools (decision F19, below), the
@@ -182,7 +182,7 @@ usage, 1 operation failure.
   required tool is `unchanged` (exit 0); enabling or disabling a tool the
   Organization does not allow here is `blocked` / `organization-governed` with the
   reason in words (exit 2, F45). The planner's refusals arrive unchanged
-  (`stale-revision`, `drift` with the path, `custom-composition-unavailable`, …). An
+  (`stale-revision`, `drift` with the path, `incomplete-state`, …). An
   interrupted change is completed with `profile-resume`.
 - `tools note <tool> --folder <Folder> --expected-revision <n> (--text <text> | --clear)
   [--json]` records or removes the user's note on a required or enabled tool
@@ -312,6 +312,13 @@ which `gh auth logout` cannot remove) or `unknown`. The account label keeps a `[
 suffix. On a Team Environment the gh line says "uses Lazurio for GitHub" instead of the
 state of an SSH key, and the Organization's App identity reads "works as
 lazurio-for-github[bot]" instead of "signed in as" ([below](#gh-on-a-team-environment)).
+A `person` sign-in whose token names its scopes also carries `workflow`: whether the
+token has the `workflow` scope, without which GitHub refuses a push that changes
+`.github/workflows/` (#823). Where it is `false` and the SSH key is linked, the gh row
+offers "Allow CI changes", which opens the session of "Link SSH key": that session
+refreshes the sign-in with `admin:public_key,workflow` (one device code) whenever the
+token lacks either scope. An App's identity, a fine-grained token or an older gh names
+no scopes, and nothing is said about `workflow` there.
 
 The Tools section itself is described in
 [launchpad-development.md](launchpad-development.md#tools-section).
@@ -352,7 +359,8 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
 - `tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]` runs the tool's own
   sign-in in the foreground and shows its challenge: for gh the one-time code and
   `https://github.com/login/device` (`gh auth login --hostname github.com
-  --git-protocol ssh --web --scopes admin:public_key --clipboard=false`; since gh
+  --git-protocol ssh --web --scopes admin:public_key,workflow --clipboard=false`;
+  `workflow` lets an agent push a change of `.github/workflows/`, #823; since gh
   2.101.0 the code is copied to the clipboard by default, and `--clipboard=false`
   turns that off for this run only);
   for composio the dashboard link (`composio login --no-wait --no-skill-install`, then
@@ -397,9 +405,12 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   `host-keys-unavailable`, `host-key-mismatch`, `known-hosts-failed`, `ssh-missing`,
   `proof-failed`, `proof-other-account`. gh exits 0 only when the key is linked.
   `--ssh-key` (gh only) does these steps for a gh that is signed in already, after
-  `gh auth refresh --hostname github.com --scopes admin:public_key --clipboard=false`
-  (a device code) when the token lacks the scope; a gh that is not signed in fails as
-  `not-signed-in`.
+  `gh auth refresh --hostname github.com --scopes admin:public_key,workflow --clipboard=false`
+  (a device code) when the token lacks `admin:public_key` or, where gh names its scopes,
+  `workflow` (the Tools row's "Allow CI changes" runs this same session). When the refresh
+  was asked for `workflow`, the session ends signed in only if the token has it then: a
+  refresh that fails or is denied is `tool-exit`, and one that does not grant the scope
+  is `not-confirmed`. A gh that is not signed in fails as `not-signed-in`.
 - **gh sets the user's Git identity where git has none** (F19 addendum 2026-10-14):
   after the SSH key step, whatever its outcome, each of `user.name` and `user.email`
   that neither git's global nor system configuration names is written with `git config
@@ -472,7 +483,9 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     afresh right before `codex login` and never from a reading kept for the page, says
     its provider needs no OpenAI sign-in, the Organization's AI pool (`blocked`,
     `organization-provided`, exit 2). An `account/read` that cannot be read starts
-    nothing (`failed`, `provider-unknown`, exit 1). A hosted context that cannot be read
+    nothing (`failed`, `provider-unknown`, exit 1); one whose error says the OpenAI
+    sign-in no longer works (revoked, expired or stored without its account) reads
+    signed out and starts the sign-in (F36's addendum of 2026-11-11). A hosted context that cannot be read
     fails as `environment-unreadable`.
   - Signed in is what `codex login status` and `claude auth status --json` (the
     catalog's `signInProbe`) say after the CLI exited 0; otherwise `tool-exit` or
@@ -547,16 +560,16 @@ signed in there at all (next section).
 
 #### gh on an Automated Environment
 
-On the Steward preset (`hosted-organization-steward`, the Automated Environment of
+On the Automated preset (`hosted-organization-steward`, the Automated Environment of
 upstream decision 0169) the curated gh sign-in and SSH key linking are offered, as on
-a Work Environment. The account signed in is the persona's own GitHub user account
+a Work Environment. The account signed in is the own GitHub user account of the Organization's Henry
 (a bot account), not the user's: the responsible user runs `lazurio tools login gh`
-or the Launchpad's sign-in, chooses the persona's account in the device flow and
+or the Launchpad's sign-in, chooses Henry's account in the device flow and
 keeps its two-factor authentication and recovery codes outside the Environment. The
 rendered Folder states this rule; the gate does not compare accounts
-([workspace presets](workspace-presets.md#the-steward-preset-automated-environment)).
+([workspace presets](workspace-presets.md#the-automated-preset-automated-environment)).
 Since [F27's addendum of 2026-10-30](decisions.md#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment)
-the sign-in dialog's line says to confirm the code with the persona's account, and
+the sign-in dialog's line says to confirm the code with Henry's account, and
 Začínáme's GitHub step counts gh signed in as the responsible user's own login as not
 done, with "Přepnout účet", which signs it out as "Odhlásit" does and opens the
 sign-in again. That soft check refuses nothing.
@@ -666,7 +679,8 @@ pinned CLI, custody and one shared session stay). The account and the vault come
 the handover's member `vault: {server_url, account, name}` (DEV-6631 contract C2),
 which Machines writes only for a Platform that reads it; without it a work, Team or
 Automated Environment has no vault yet (`unsupported`, `no-vault`), and one whose
-handover names no tailnet either, a public Organization's (root decision 0204), has
+handover names no tailnet either, which since decision 0246 is only the reference
+Organization's before its return to its tailnet (root decision 0204), has
 none by design (`no-tailnet`): a Lazurio Vaultwarden answers only inside its network
 ([F53's addendum of 2026-10-17](decisions.md#f53-addendum-of-2026-10-17-an-environment-without-a-vault-explains-the-vault)). A personal
 Environment whose handover names no vault keeps its vault in its user's own
@@ -873,10 +887,23 @@ it is the second wave (`unsupported`, `workstation`).
 - **0197 pilots** (`src/vault/legacy-0197/`, frozen): an Environment connected the
   F43 way whose handover names no vault yet keeps working read only: its status, the
   shared session for agents and F46 from the collection it recorded, with F46's rule
-  of 0197. It is never set up, connected, confirmed or disconnected; its directory is
-  left untouched once the handover names the own vault, for DEV-6631 task 649 to move
-  its items. Its README names the condition of its deletion. A personal Environment
-  whose pilot was never connected (`pilotConnected`) connects its own Bitwarden.
+  of 0197. The pilot itself is never set up, connected, confirmed or disconnected,
+  and its directory is never changed. Team, work and Automated pilots stay exactly so:
+  once the handover names the own vault, the pilot's directory is left for DEV-6631
+  task 649 to move its items. Its README names the condition of its deletion.
+- **A personal Environment's pilot switches to its user's own Bitwarden** (decided
+  2026-12-05, [F53's addendum of
+  2026-12-03](decisions.md#f53-addendum-of-2026-12-03-a-personal-environments-0197-pilot-switches-to-its-persons-own-bitwarden)):
+  a personal Environment whose pilot was never connected (`pilotConnected` false)
+  connects its own Bitwarden as below. One whose pilot is connected is offered the same
+  connection in Apps → Vault (`endsPilot` in `GET /api/vault`) and switches only with
+  `endPilot: true` beside the form's keys, which the page sends from its confirmation
+  checkbox; without it the answer stays `pilot-0197`. What the user confirms is the
+  switch, not the pilot: its items stay in the old vault and its directory untouched,
+  and task 649 does not apply to it; the user moves what agents need. `connection.json`
+  records `pilot0197: "ended"` from then on, with the connection and alone after a
+  disconnect, so the Environment waits for its user's Bitwarden and never reads the
+  pilot again.
 - **A personal Environment's own Bitwarden** (root decision 0203 point 7, F53's
   amendment of 2026-10-16 and its amendment (2), `src/vault/connection.ts`,
   `src/vault/invitee.ts`): the
@@ -896,7 +923,19 @@ it is the second wave (`unsupported`, `workstation`).
   answering so is `invalid-credentials`; any other refusal is `account-refused`, a rate
   limit `rate-limited`, no answer or a 5xx `unreachable`, and the other region is never
   tried in its place), and records the region that accepted it (never the
-  password grant: API-key sign-ins are exempt from new-device verification); it reads
+  password grant: API-key sign-ins are exempt from new-device verification). Every
+  request carries the official CLI's client headers (`Bitwarden-Client-Name: cli`,
+  `Bitwarden-Client-Version` the pinned bw's version, `Device-Type` 21); without a
+  version the cloud refuses an accepted key (`version_header_missing`, reason
+  `client-version`, Lazurio's bug, never the account's), and a v2-encryption account
+  below its minimum client version (`invalid_client_version`) is `unsupported-keys`
+  at the sign-in. An organization's API
+  key (`organization.<id>`) is refused before any request (`client-id-organization`).
+  A refusal of the cloud, or no answer, carries `cause` ([F53's addendum of
+  2026-12-05](decisions.md#f53-addendum-of-2026-12-05-a-refused-bitwarden-sign-in-says-why-and-the-core-sends-the-clis-client-headers),
+  #959): `stage` (`token`, `profile`, `unlock`), `region`, the HTTP `status` and, of the
+  sign-in, `error` from an allow-list of OAuth errors (otherwise `other`) and `sign`
+  `client-version` or `v2-encryption`, never the answer's words; the page says what to do by it. It reads
   the agents' address from the profile, refuses an account that owns or administers
   another organization (`owns-organization`; while an earlier connection's creation receipt
   is unresolved, only the one organization whose public key the API shows as that
@@ -906,7 +945,8 @@ it is the second wave (`unsupported`, `workstation`).
   (`<state>/lazurio/vault/vault.bitwarden.eu/<agents' address>/bw/lazurio-account.json`,
   0600) and the connection (`<state>/lazurio/vault/personal/connection.json`, 0600:
   the region, the agents' account and the user's address, null until they ask to
-  be invited) and start the setup: the pinned
+  be invited; on an ended personal pilot also `pilot0197: "ended"`, which is the whole
+  record after a disconnect) and start the setup: the pinned
   `bw` signed in with `bw config server <web vault>` and `bw login --apikey`, the
   organization "Osobní <login>" with Agenti created on the cloud's API
   (`useSecretsManager: false`; a second Free organization is
@@ -924,7 +964,8 @@ it is the second wave (`unsupported`, `workstation`).
   connected again finds its vault, or, when the user deleted it in Bitwarden, the
   record is forgotten on that connection and the setup creates a new one. The journal
   says `operation: "connect"`, `"members"` (`invitee-set`, `invited`, `confirmed`) or
-  `"disconnect"` with a fixed outcome and reason, never a value or an address.
+  `"disconnect"` with a fixed outcome and reason, and a refused connection's `cause`
+  fields, never a value or an address.
 
 The agents' texts are the catalog entry's (`purpose` in `AGENTS.md`, `usage` in
 `manual/this-machine.md`) and the manual's Secrets (`manual/working-here.md`),
@@ -935,8 +976,8 @@ they claim no state of the vault ([F53's addendum of
 2026-10-18](decisions.md#f53-addendum-of-2026-10-18-the-agents-text-follows-lazurio-vault-status),
 issue #470): only `lazurio vault status` says whether there is one and in which
 state, `connected` is the vault its agents use on their own, only `unsupported` with
-`no-vault` (the handover names none yet) or `no-tailnet` (a public Organization's
-Environment, which has none on purpose) is none here, any other answer, `unsupported`
+`no-vault` (the handover names none yet) or `no-tailnet` (an Environment outside the
+vault's tailnet, which has none on purpose) is none here, any other answer, `unsupported`
 for another reason too, proves no absence and the agent follows what the status
 says, its reason included, and until the vault is connected secrets go where the
 user says.
@@ -1148,6 +1189,34 @@ for the apps of the person's ChatGPT account, two keys of `config.toml`
 restart or stop the daemon, since that would end live Codex sessions. `lazurio doctor`
 reports it as `codex-app-server` (`ok`, or `warn` with the next step, never `fail`).
 The unit text is in [product update](update.md#state-on-disk).
+
+## The Organization's tools (F73)
+
+An Organization declares in `settings.tools` of its manifest the tools its work
+Environments have: a catalog tool and a minimum version, for example
+`{ "tool": "cargo", "minimum": "1.89.0" }`. On every Environment an Organization's
+settings govern, `lazurio update` reads the declaration of the owner Organization from
+its root in the Folder, only at the commit its content part has just verified as the
+root's published `main` (a root left ahead, diverged, dirty or busy gives none:
+`not-published`), and for each tool, the one the user's own PATH finds first:
+
+- leaves it as it is when that tool reports at least the minimum;
+- installs a missing one with its recipe's official installer, for the user and
+  without root, into the installer's home, and links its programs into `~/.local/bin`
+  where nothing is there yet;
+- raises one below the minimum with the tool's own update when the program on PATH is
+  the recipe's installation, and only reports one installed another way
+  (`below-minimum`, `foreign-installation`); rustup updates the toolchain the user
+  selected in place and switches the default only to a stable that reaches the minimum;
+- never lowers a version and never edits a shell profile.
+
+The recipes are `src/tools/organization-tools.ts`: `cargo` through rustup and `pnpm`
+through pnpm's own installer. Every tool is one item of the update's answer (`part:
+"organization-tools"`), shown as a row in Nová karta's Aktualizovat with its step,
+stage and reason, and `lazurio doctor` reports each as `organization-tool`. The
+person's own computer and a personal Environment install nothing; there an agent offers
+a declared tool and installs it only with the person's consent. The decision, its
+alternatives and its verification are [F73](decisions.md#f73--an-organizations-tools-declared-in-its-settings-installed-and-kept-at-their-minimum-by-lazurio-update-in-its-environments).
 
 ## Ownership
 

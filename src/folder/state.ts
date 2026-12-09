@@ -14,6 +14,10 @@ import {
 import { type MachineBinding, parseMachineBinding } from "./machine-binding";
 import { manifestOutputPaths, type OutputPath } from "./outputs";
 import {
+  ownInstructionsProblem,
+  parseUndoneOwnInstructionLines,
+} from "./own-instructions";
+import {
   type PresetReference,
   parsePresetReference,
   validatePresetComposition,
@@ -33,15 +37,16 @@ export { stateFields } from "./state-fields";
 // artifact identity so staging can check backward read compatibility.
 export const folderStateSchemas = Object.freeze({
   preferences: Object.freeze([2, 3]),
-  manifest: Object.freeze([2, 3, 4, 5, 6]),
+  manifest: Object.freeze([2, 3, 4, 5, 6, 7]),
 });
 
 // The manifest schema this product writes: every output it renders (decision
-// F14, addenda of 2026-10-14, 2026-10-21, 2026-11-01 and the proposed one of
-// 2026-11-05). Schemas 2 (the Folder before its skills), 3 (`new-module`
-// only), 4 (without `ui-craft`) and 5 (without `mechanisms.md`, `admin.md`
-// and `admin-request`) stay readable and are upgraded by the next change.
-export const instructionManifestSchema = 6;
+// F14, addenda of 2026-10-14, 2026-10-21, 2026-11-01 and the proposed ones of
+// 2026-11-05 and 2026-11-29). Schemas 2 (the Folder before its skills), 3
+// (`new-module` only), 4 (without `ui-craft`), 5 (without `mechanisms.md`,
+// `admin.md` and `admin-request`) and 6 (without `oponentura`) stay readable
+// and are upgraded by the next change.
+export const instructionManifestSchema = 7;
 
 // Development schema for the generated-output transaction. Parsing is not proof
 // of custody: a filesystem adapter must establish the state owner's trusted
@@ -66,6 +71,14 @@ export const instructionManifestSchema = 6;
 // person's own choice to let agents use the apps of their ChatGPT account,
 // only where no Organization governs (a personal Environment, the person's
 // own computer): `true`, or absent for off, the default.
+// `customInstructions` (root decision 0233, decision F14's addendum of
+// 2026-11-06) is the person's own instructions for agents: plain text within
+// `maxOwnInstructionsBytes`, `""` when there are none. The text is kept
+// verbatim on every preset; whether it renders is the composition's
+// (`ownInstructionsAllowed`), so a Folder that holds a text where none is
+// allowed still reads. `undoneOwnInstructions` (Lazurio/LazurioPlatform#1477)
+// are the lines that left that text, which an agent does not save again on
+// its own; absent when there are none.
 export type FolderPreferences = Readonly<{
   schemaVersion: 2 | 3;
   agentVoice?: AgentVoice;
@@ -74,6 +87,7 @@ export type FolderPreferences = Readonly<{
   machine: MachineBinding | null;
   profile: FolderProfile;
   customInstructions: string;
+  undoneOwnInstructions?: readonly string[];
   tools?: readonly string[];
   toolNotes?: ToolNotes;
   organizationSettings?: OrganizationSettingsValues;
@@ -179,7 +193,7 @@ export function withToolSelection<
 export type OutputDigests = Readonly<Record<OutputPath, string>>;
 export type RecordedDigests = Readonly<Partial<Record<OutputPath, string>>>;
 export type InstructionManifest = Readonly<{
-  schemaVersion: 2 | 3 | 4 | 5 | 6;
+  schemaVersion: 2 | 3 | 4 | 5 | 6 | 7;
   preferenceRevision: number;
   templateRevision: string;
   outputs: RecordedDigests;
@@ -240,6 +254,7 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
   const withSettings =
     ownDataValue(input, "organizationSettings") !== undefined;
   const withChatgpt = ownDataValue(input, "chatgptAppsAllowed") !== undefined;
+  const withUndone = ownDataValue(input, "undoneOwnInstructions") !== undefined;
   const value = stateFields(input, [
     "schemaVersion",
     "revision",
@@ -252,13 +267,21 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ...(withNotes ? ["toolNotes"] : []),
     ...(withSettings ? ["organizationSettings"] : []),
     ...(withChatgpt ? ["chatgptAppsAllowed"] : []),
+    ...(withUndone ? ["undoneOwnInstructions"] : []),
   ]);
   if (
     (value.schemaVersion !== 2 && value.schemaVersion !== 3) ||
-    (withVoice && value.schemaVersion !== 3) ||
-    typeof value.customInstructions !== "string"
+    (withVoice && value.schemaVersion !== 3)
   )
     throw new Error("Unsupported Folder preferences");
+  // Text that is not plain or is over the bound was not written by this
+  // product: the refusal names the field, never its content.
+  const customInstructions = value.customInstructions;
+  if (
+    typeof customInstructions !== "string" ||
+    ownInstructionsProblem(customInstructions) !== null
+  )
+    throw new FolderStateUnreadable("invalid", { field: "customInstructions" });
   const tools = withTools ? parseEnabledTools(value.tools) : undefined;
   if (tools?.length === 0)
     throw new Error("Empty enabled tools must be absent");
@@ -296,9 +319,17 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     preset,
     machine,
     profile,
-    // Source is preserved verbatim. This schema neither executes it nor imports
-    // effective mandates; composition/conflict handling is a separate consumer.
-    customInstructions: value.customInstructions,
+    // The person's text is preserved verbatim. It grants nothing: the
+    // rendered section says so and the rules of Lazurio and of the
+    // Organization win (root decision 0233).
+    customInstructions,
+    ...(withUndone
+      ? {
+          undoneOwnInstructions: parseUndoneOwnInstructionLines(
+            value.undoneOwnInstructions,
+          ),
+        }
+      : {}),
     ...(tools === undefined ? {} : { tools }),
     ...(notes === undefined ? {} : { toolNotes: notes }),
     ...(settings === undefined ? {} : { organizationSettings: settings }),
@@ -318,7 +349,8 @@ export function parseInstructionManifest(input: unknown): InstructionManifest {
     value.schemaVersion !== 3 &&
     value.schemaVersion !== 4 &&
     value.schemaVersion !== 5 &&
-    value.schemaVersion !== 6
+    value.schemaVersion !== 6 &&
+    value.schemaVersion !== 7
   )
     throw new FolderStateUnreadable("unsupported-schema", {
       field: "schemaVersion",

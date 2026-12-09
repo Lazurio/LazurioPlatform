@@ -310,6 +310,16 @@ export async function toolsStatus(
 /** Whether a tool is signed in, and as whom when the tool can tell (decision
  * F18, addendum 2026-09-27). `unknown`: not installed, no probe, a timeout, a
  * failure to run, or output the probe cannot read. */
+/** GitHub refusing a signed-in gh's requests for now for a rate limit
+ * (#1223). `kind`, where GitHub's own `rate_limit` or its message tells it:
+ * `hourly` (the account's core requests are used up, `reset` when they come
+ * back, an ISO time) or `secondary` (too many requests at once while core
+ * requests remain; GitHub names no reset). Absent when neither tells. */
+export type GithubLimit = Readonly<{
+  kind?: "hourly" | "secondary";
+  reset?: string;
+}>;
+
 export type ToolSignIn = Readonly<{
   state: "signed-in" | "signed-out" | "unknown";
   account?: string;
@@ -322,14 +332,26 @@ export type ToolSignIn = Readonly<{
    * a GitHub App's identity or a token from a variable (the Team rule of
    * `team-github.ts`). */
   identity?: GhIdentity;
+  /** gh signed in as a person: whether its token has the `workflow` scope,
+   * so that GitHub accepts a push that changes `.github/workflows/` (#823).
+   * Absent when gh names no scopes for the token (a GitHub App's identity,
+   * a fine-grained token, an older gh). */
+  workflow?: boolean;
+  /** gh signed in, and GitHub refuses its requests until the account's rate
+   * limit resets (#1223): a sign-in that works, with nothing to sign in
+   * again. Its SSH is not proved meanwhile (the proof asks GitHub's API). */
+  limit?: GithubLimit;
 }>;
 
 export type ToolsSignInInput = Readonly<{
   path: string | undefined;
   home: string | undefined;
-  /** The XDG base directories of the serving process, when it has them;
+  /** The XDG base directories of the serving process, when it has them,
+   * and its proxy and certificate variables (`networkEnvironmentOf`, #479):
+   * a probe that asks its provider goes out the way this process does;
    * nothing else of its environment reaches a probe. */
   xdg?: Readonly<Record<string, string>> | undefined;
+  network?: Readonly<Record<string, string>> | undefined;
   /** Where `ssh` and `ssh-keygen` are looked up on `path` (this process's
    * when absent). */
   platform?: string | undefined;
@@ -340,6 +362,9 @@ export type ToolsSignInInput = Readonly<{
 }>;
 
 const signInTimeoutMs = 10_000;
+
+/** The scope GitHub asks of a token that changes `.github/workflows/`. */
+export const workflowScope = "workflow";
 const labelLength = 120;
 
 // A label for the page and the terminal: plain text without control or
@@ -458,7 +483,7 @@ export async function toolsSignIn(
   }>[],
   input: ToolsSignInInput,
 ): Promise<readonly ToolSignIn[]> {
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = { ...input.network };
   if (input.path) env.PATH = input.path;
   if (input.home) env.HOME = input.home;
   for (const [name, value] of Object.entries(input.xdg ?? {}))
@@ -481,8 +506,12 @@ export async function toolsSignIn(
           run,
           status.path,
           signInTimeoutMs,
+          input.sshProofs,
         );
-        if (signIn.state !== "signed-in") return signIn;
+        // Signed in, but GitHub's rate limit is used up: no proof, which
+        // would only ask GitHub's API again (#1223).
+        if (signIn.state !== "signed-in" || signIn.limit !== undefined)
+          return signIn;
         const platform = input.platform ?? process.platform;
         const [keygen, sshCommand] = await Promise.all([
           resolveOnPath("ssh-keygen", input.path, platform),
@@ -498,7 +527,18 @@ export async function toolsSignIn(
           run,
           proofs: input.sshProofs,
         }).catch((): SshStatus => ({ state: "unknown", reason: "unreadable" }));
-        return { ...signIn, ssh };
+        return {
+          ...signIn,
+          ssh,
+          // Only a person's OAuth sign-in names its scopes: a GitHub App's
+          // identity or a fine-grained token names none, and a scope
+          // refresh cannot widen it, so nothing is claimed there.
+          ...(signIn.identity === "person" &&
+          scopes !== undefined &&
+          scopes.length > 0
+            ? { workflow: scopes.includes(workflowScope) }
+            : {}),
+        };
       } catch {
         return { state: "unknown" };
       }

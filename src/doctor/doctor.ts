@@ -1,5 +1,22 @@
-import { isGithubLogin } from "../browser/people/cookies";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { type BrainHttp, keyWorks } from "../brain/admin";
+import { processBrainHost } from "../brain/host";
+import { readBrainState } from "../brain/keys";
+import { moveKeepsDown } from "../brain/move";
+import { brainUrl } from "../brain/pin";
+import { type BrainHost, brainStatus } from "../brain/status";
 import {
+  observePaymentCards,
+  paymentCardsCauses,
+  paymentCardsReasons,
+} from "../browser/payment-cards";
+import { browserSocketUrl, connectCdp } from "../browser/people/cdp";
+import { isGithubLogin } from "../browser/people/cookies";
+import { browserExtensionDirectory } from "../browser/people/extension";
+import {
+  browserCdpPort,
   browserUnits,
   environmentBrowserReasons,
   observeEnvironmentBrowser,
@@ -20,7 +37,13 @@ import {
   executorStatus,
 } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
-import { machineIdentity } from "../folder/machine-binding";
+import {
+  handoverRoutes,
+  isEnvironmentId,
+  type MachineBinding,
+  ownerOrganizationCorrection,
+  sameMachine,
+} from "../folder/machine-binding";
 import { githubIdentity, presetNames } from "../folder/presets";
 import {
   hostedEnvironment,
@@ -38,19 +61,25 @@ import { type GithubStatus, pilotStatus } from "../github/cli";
 import { tokenVariableNames } from "../github/leftovers";
 import { pilotPaths } from "../github/pilot";
 import { codexKeptHere } from "../integrations/chatgpt-apps";
-import { machineBinding } from "../machine/binding";
+import { machineBinding, ownerOrganizationKey } from "../machine/binding";
 import { preparationReasons } from "../modules/preparation-refusal";
 import {
   type RuntimeSecretFinding,
   runtimeSecretReasons,
 } from "../modules/runtime-secrets";
 import { chatgptAppsPolicyOf } from "../organization-settings/governance";
+import { operatorGit } from "../organization-settings/local";
+import { declaredToolsOf } from "../organization-settings/tools";
 import {
   type Catalog,
   type ModuleReason,
   type OrganizationReason,
   readFolderCatalog,
 } from "../organizations/catalog";
+import {
+  organizationToolIds,
+  toolMinimumPattern,
+} from "../organizations/organization-settings";
 import { repositorySlotIssues } from "../organizations/repository-slots";
 import { organizationRootStates } from "../organizations/root-resolution";
 import { checkoutReasons } from "../providers/checkout-custody";
@@ -68,6 +97,24 @@ import {
 } from "../recover/observe";
 import { collectRecovery, type RecoveryEnvironment } from "../recover/recover";
 import {
+  type AccessServiceFetch,
+  type AccessServiceLocation,
+  askTargets,
+  type TargetsAnswer,
+  utcInstant,
+} from "../ssh-access/access-service";
+import {
+  type EnvironmentRoute,
+  recordedRoutes,
+} from "../ssh-access/environments";
+import {
+  declaredServiceOf,
+  type RouteTest,
+  routeCauses,
+  testRoutes,
+  withOwnRoutes,
+} from "../ssh-access/routes";
+import {
   type ActivatableTool,
   activatableTools,
   executorToolName,
@@ -80,14 +127,21 @@ import {
   codexAppsInputOf,
   observeCodexApps,
 } from "../tools/codex-apps";
+import { organizationToolsState } from "../tools/organization-tools";
 import { type ToolsEnvironment, toolsOverview } from "../tools/overview";
-import { type ToolSignIn, toolsSignIn, toolsStatus } from "../tools/status";
+import {
+  type ToolRunner,
+  type ToolSignIn,
+  toolsSignIn,
+  toolsStatus,
+} from "../tools/status";
 import {
   codexAppServerReasons,
   isCodexVersion,
   observeCodexAppServer,
 } from "../update/codex-app-server";
 import type { ErrorContext } from "../update/errors";
+import { runProcess } from "../update/self-check";
 import { detectServiceControl } from "../update/service-control";
 import { readStatus, type UpdateStatus } from "../update/update";
 
@@ -128,7 +182,12 @@ export const doctorCheckIds = [
   "folder-top-level",
   // tools
   "tool",
+  // A tool the Environment's Organization declares (decision F73): at its
+  // minimum, missing or below it; `lazurio update` provisions it.
+  "organization-tool",
   "executor",
+  // The person's brain of a Personal Environment (plan LZD-0033 R11a).
+  "brain",
   // The shared GitHub App sign-in pilot (decision F48): only while
   // it is on.
   "github-sign-in",
@@ -151,10 +210,17 @@ export const doctorCheckIds = [
   "codex-app-server",
   "chat-defaults",
   "environment-browser",
+  // Whether Chrome's saving and filling of payment cards is really off in
+  // the Environment browser (F39's addendum of 2026-11-15).
+  "browser-payment-cards",
   "computer-use",
   // Whether the operator's Codex keeps the ChatGPT account's apps off where
   // they are not allowed (decision F42's addendum of 2026-10-27).
   "chatgpt-apps",
+  // The access service of root decision 0224 and each route it gives this
+  // Environment, tried with `--routes` (decision F70's addendum).
+  "access-service",
+  "environment-route",
 ] as const;
 export type DoctorCheckId = (typeof doctorCheckIds)[number];
 
@@ -180,7 +246,9 @@ export const doctorGroupOf: Readonly<Record<DoctorCheckId, DoctorGroup>> =
     "machine-binding": "folder",
     "folder-top-level": "folder",
     tool: "tools",
+    "organization-tool": "tools",
     executor: "tools",
+    brain: "tools",
     "github-sign-in": "tools",
     "github-leftover": "tools",
     catalog: "organizations",
@@ -194,8 +262,11 @@ export const doctorGroupOf: Readonly<Record<DoctorCheckId, DoctorGroup>> =
     "codex-app-server": "machine",
     "chat-defaults": "machine",
     "environment-browser": "machine",
+    "browser-payment-cards": "machine",
     "computer-use": "machine",
     "chatgpt-apps": "machine",
+    "access-service": "machine",
+    "environment-route": "machine",
   });
 
 export type DoctorOutcome = "ok" | "warn" | "fail" | "skipped";
@@ -242,6 +313,14 @@ const ownReasons = [
   // gh signed in as the person while this Environment does not reach GitHub
   // over SSH as that account (decision F19, addendum 2026-10-19).
   "ssh-not-linked",
+  // gh signed in, and GitHub refuses its requests until the account's rate
+  // limit resets (#1223): nothing to sign in again, only to wait.
+  "github-rate-limited",
+  // The Organization's tools (decision F73).
+  "organization-tool-missing",
+  "organization-tool-below-minimum",
+  "organization-tool-version-unreadable",
+  "organization-tools-invalid",
   // Organizations
   "catalog-unreadable",
   "template-not-runtime",
@@ -251,6 +330,12 @@ const ownReasons = [
   // that slot: its declaration, an orphan database or a collision.
   "guest-module-absent",
   ...repositorySlotIssues,
+  // A module of an installed Organization that is not here by intent (issue
+  // #946), a note that never asks for attention: one the person's role or
+  // GitHub access does not reach (`access`), and one whose slot names no
+  // repository yet.
+  "module-not-shared",
+  "module-without-repository",
   // The synchronization of primary checkouts (decision F9's amendment of
   // 2026-10-24): no run recorded yet, a checkout left as it is, or one
   // GitHub refused, did not answer or failed for a day.
@@ -265,6 +350,18 @@ const ownReasons = [
   "executor-conflict",
   "executor-not-running",
   "executor-incomplete",
+  // The person's brain (plan LZD-0033 R11a): as `lazurio brain status` reads
+  // it; Machines' brain or a host before their handover is theirs.
+  "brain-not-installed",
+  "brain-adoptable",
+  "brain-outdated",
+  "brain-not-running",
+  "brain-stopped",
+  "brain-key",
+  "brain-foreign",
+  "brain-machines",
+  "brain-waits-machines",
+  "brain-keyword-only",
   // Modules: optional runtime secrets a module's app would start without
   // (decision F48); a note on an `ok` module, never a refusal.
   "runtime-secret-not-provided",
@@ -279,6 +376,21 @@ const ownReasons = [
   "leftover-token-variable",
   "leftover-git-helper",
   "leftover-ssh-key",
+  // Routes between Environments (root decision 0224, F70): the service not
+  // declared by the handover, not asked (no --routes), or its own failure
+  // named as such; a route the service gives that is not configured here
+  // or that `ssh <id>` does not resolve to or reach (onboarding
+  // incomplete); no route at all.
+  "access-service-not-declared",
+  "access-service-unreachable",
+  "access-service-unavailable",
+  "access-service-not-recognized",
+  "access-service-malformed",
+  "routes-not-tested",
+  "route-not-configured",
+  "route-unreached",
+  "route-outdated",
+  "no-routes",
 ] as const;
 const catalogReasons: readonly (OrganizationReason | ModuleReason)[] = [
   "canonical-documents-required",
@@ -305,6 +417,7 @@ export const doctorReasons: readonly string[] = Object.freeze([
     ...catalogReasons,
     ...codexAppServerReasons,
     ...environmentBrowserReasons,
+    ...paymentCardsReasons,
     ...computerUseReasons,
   ]),
 ]);
@@ -351,7 +464,13 @@ export const doctorContextRules: Readonly<
 > = Object.freeze({
   ...contextRules,
   running: isReleaseVersion,
-  tool: oneOf(toolCatalog.map((entry) => entry.name)),
+  tool: oneOf(
+    toolCatalog.map((entry) => entry.name),
+    organizationToolIds,
+  ),
+  // An Organization tool's declared minimum (decision F73).
+  minimum: (value: unknown) =>
+    typeof value === "string" && toolMinimumPattern.test(value),
   tier: oneOf(["required", "recommended", "optional"]),
   // Numeric segments only: a tool prints its version line itself, and a
   // suffix (`-beta`, `+build`, or any word) is free text; it is omitted.
@@ -394,8 +513,18 @@ export const doctorContextRules: Readonly<
     typeof value === "string" && namePattern.test(value),
   // A guest Module's home Organization (DEV-6694), a GitHub login.
   homeOrganization: isGithubLogin,
+  // Why a module is not shared with the person (issue #946): its slot is for
+  // the Organization Admin only, or GitHub refused this identity its
+  // repository (or ended its access).
+  access: oneOf(["restricted", "repository-denied"]),
   module: (value: unknown) =>
     typeof value === "string" && namePattern.test(value),
+  // A route between Environments (F70): its Environment id, why a try
+  // failed, when it was tried, how many routes there are.
+  environment: isEnvironmentId,
+  cause: oneOf(routeCauses),
+  at: (value: unknown) => utcInstant(value) !== null,
+  routes: count,
   state: oneOf(organizationRootStates),
   preset: oneOf(presetNames),
   machineKind: oneOf(["workstation", "personal-vm", "workspace-vm"]),
@@ -409,6 +538,15 @@ export const doctorContextRules: Readonly<
     value.length <= 512 &&
     /^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$/.test(value),
   secretReason: oneOf(runtimeSecretReasons),
+  // The Environment browser's card setting (F39's addendum of 2026-11-15):
+  // who holds it, or why it could not be read.
+  cardControl: oneOf([
+    "not_controllable",
+    "controlled_by_other_extensions",
+    "controllable_by_this_extension",
+    "controlled_by_this_extension",
+  ]),
+  cardCause: oneOf(paymentCardsCauses),
   // A hosted Folder's foreign top-level entries (decision F10's addendum of
   // 2026-11-03): how many, and the first one's name when it is a plain name.
   entries: count,
@@ -593,8 +731,10 @@ type Handover = Awaited<ReturnType<RecoveryEnvironment["machineContext"]>>;
 
 /** The binding the Folder recorded against the one the live handover
  * projects: the identity first (another Machine), then the document digest
- * (a rewritten handover `machine folder-refresh` records). Only the
- * enumerated reason is reported, never a digest. */
+ * (a rewritten handover `machine folder-refresh` records). An identity that
+ * differs only by the one correction the refresh records
+ * (`ownerOrganizationCorrection`) is the same Machine, so the digest decides.
+ * Only the enumerated reason is reported, never a digest. */
 function bindingChecks(
   folder: Awaited<ReturnType<typeof observeFolder>>,
   handover: Handover,
@@ -626,8 +766,13 @@ function bindingChecks(
         : check("machine-binding", "warn", "binding-absent")
       : live === null
         ? check("machine-binding", "warn", "handover-unreadable")
-        : JSON.stringify(machineIdentity(recorded)) !==
-            JSON.stringify(machineIdentity(live))
+        : !sameMachine(recorded, live) &&
+            (handover === null ||
+              ownerOrganizationCorrection(
+                recorded,
+                live,
+                ownerOrganizationKey(handover.context),
+              ) === null)
           ? check("machine-binding", "warn", "machine-identity-changed")
           : recorded.contextDigest !== live.contextDigest
             ? check("machine-binding", "warn", "handover-changed")
@@ -691,6 +836,12 @@ function toolCheck(tool: ToolRow, ownGithub: boolean): DoctorCheck {
     tool.signIn.ssh?.state === "not-linked"
   )
     return check("tool", "warn", "ssh-not-linked", context);
+  if (
+    tool.name === "gh" &&
+    tool.signIn?.state === "signed-in" &&
+    tool.signIn.limit !== undefined
+  )
+    return check("tool", "warn", "github-rate-limited", context);
   return check("tool", "ok", undefined, context);
 }
 
@@ -747,6 +898,53 @@ async function toolRows(
   });
 }
 
+/** The tools the Environment's Organization declares (decision F73), each
+ * a check: `ok` at its minimum, a warning when missing or below, which the
+ * next `lazurio update` provisions. Nothing where no Organization governs
+ * the Environment or it declares none, or where its root cannot be read
+ * (the Organization's own check names that); an invalid declaration is one
+ * warning. Read only: doctor installs nothing. */
+async function organizationToolChecks(
+  folder: string,
+  preferences: Parameters<typeof declaredToolsOf>[1],
+  tools: ToolsEnvironment,
+): Promise<DoctorCheck[]> {
+  const declared = await declaredToolsOf(
+    folder,
+    preferences,
+    operatorGit(tools),
+  );
+  if (declared.kind === "not-run")
+    return declared.reason === "settings-invalid"
+      ? [check("organization-tool", "warn", "organization-tools-invalid")]
+      : [];
+  const states = await organizationToolsState({
+    tools: declared.tools,
+    path: tools.path,
+    home: tools.home,
+    xdg: tools.xdg,
+    platform: tools.platform,
+    run: tools.run,
+  });
+  return states.map((entry) => {
+    const context = {
+      tool: entry.tool,
+      minimum: entry.minimum,
+      ...(entry.version === undefined
+        ? {}
+        : { toolVersion: entry.version.split(/[-+]/, 1)[0] }),
+    };
+    return entry.state === "ok"
+      ? check("organization-tool", "ok", undefined, context)
+      : check(
+          "organization-tool",
+          "warn",
+          `organization-tool-${entry.state}`,
+          context,
+        );
+  });
+}
+
 // Declared runtime secrets in a check's context: their names and the one
 // reason the catalog gives them all (decision F48).
 const secretContext = (
@@ -759,10 +957,43 @@ const secretContext = (
         secretReason: (secrets[0] as RuntimeSecretFinding).reason,
       };
 
+/** Whether GitHub refused this Environment's identity the repository of a
+ * declared module, by Organization directory and slot path: content
+ * installation's `denied` outcomes, or the synchronization record's quiet
+ * `absent` answers (`deniedBySync`). */
+export type RepositoryDenied = (directory: string, path: string) => boolean;
+
+/** The modules the last synchronization could not clone because GitHub
+ * refused this identity (`repository-denied`), or removed because access
+ * ended (`access-ended`, decision F72). */
+export function deniedBySync(
+  entries: readonly SyncEntry[] | null,
+): RepositoryDenied {
+  const denied = new Set(
+    (entries ?? [])
+      .filter(
+        (entry) =>
+          entry.kind === "module" &&
+          entry.result === "absent" &&
+          (entry.reason === "repository-denied" ||
+            entry.reason === "access-ended"),
+      )
+      .map((entry) => `${entry.root}\0${entry.path}`),
+  );
+  return (directory, path) =>
+    denied.has(`${join("organizations", directory)}\0${path}`);
+}
+
 /** The Organizations and modules of a catalog as doctor checks; content
- * installation ends an Organization's install with the same checks. */
+ * installation ends an Organization's install with the same checks. A module
+ * that is not here by intent (issue #946) is a note, never a warning: its
+ * slot is for the Organization Admin only, GitHub refuses this identity its
+ * repository, or its slot names no repository. A module the person should
+ * have and does not (not synchronized yet, a failed clone or preparation, an
+ * unknown state) still asks for attention. */
 export function catalogChecks(
   catalog: Catalog | "unreadable" | null,
+  denied: RepositoryDenied = () => false,
 ): DoctorCheck[] {
   if (catalog === null) return [check("catalog", "skipped", "no-folder")];
   if (catalog === "unreadable")
@@ -798,6 +1029,29 @@ export function catalogChecks(
     );
     for (const module of entry.modules) {
       const named = { organization, module: safeName(module.module) };
+      const unshared =
+        module.absent !== true ||
+        module.reason !== "module-unavailable" ||
+        // An access declaration that cannot be classified asks for attention
+        // whatever GitHub answered (installation blocks it for every role).
+        module.absence === "access-unknown"
+          ? undefined
+          : module.absence === "restricted"
+            ? "restricted"
+            : denied(entry.directory, module.path)
+              ? "repository-denied"
+              : module.absence;
+      if (unshared !== undefined) {
+        checks.push(
+          unshared === "no-repository"
+            ? check("module", "skipped", "module-without-repository", named)
+            : check("module", "skipped", "module-not-shared", {
+                ...named,
+                access: unshared,
+              }),
+        );
+        continue;
+      }
       checks.push(
         module.executable
           ? module.secretsNotProvided?.length
@@ -890,7 +1144,225 @@ export type DoctorEnvironment = RecoveryEnvironment &
     fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
     /** Tests only: where Executor is read (F44); this process's otherwise. */
     executor?: ExecutorHost | undefined;
+    /** Tests only: where the person's brain is read (plan LZD-0033 R11a);
+     * this process's otherwise. */
+    brain?:
+      | (BrainHost & Readonly<{ http: BrainHttp; base?: string }>)
+      | undefined;
+    /** Ask the access service for this Environment's targets and try each
+     * route (`testRoutes`, `ssh <id> true` bound to it): it contacts the service
+     * and the targets, so only on an explicit request (F70). */
+    routes?: boolean | undefined;
+    /** Tests only: the access service, instead of the handover's. */
+    accessService?: AccessServiceLocation | null | undefined;
   }>;
+
+/** What the route checks are made of (F70); read by `observeRoutes`. */
+export type RouteFacts = Readonly<{
+  /** A hosted Environment with a readable handover. */
+  hosted: boolean;
+  /** The handover declares the home access service. */
+  declared: boolean;
+  /** `--routes`: the service was asked and the routes tried. */
+  tested: boolean;
+  /** The service's answer, when it was asked. */
+  targets: TargetsAnswer | null;
+  /** The routes this Environment should have now: the service's targets
+   * when it answered, with the handover's own routes under ids it did not
+   * give; else (no declared service) the handover's assigned Work
+   * Environments; while a declared service does not answer, the handover's
+   * own routes under ids no unexpired service route holds. */
+  expected: readonly EnvironmentRoute[];
+  /** The routes the managed config records now, in full. */
+  configured: readonly EnvironmentRoute[];
+  /** Each route tried, when `tested`. */
+  tests: readonly RouteTest[];
+}>;
+
+// A configured route is the expected one only when everything an `ssh`
+// depends on is the same: host, account and the set of pinned keys. A route
+// written before the service moved a host or rotated a key may still
+// connect, to the old endpoint, and is not the current route.
+const sameRoute = (a: EnvironmentRoute, b: EnvironmentRoute) =>
+  a.host === b.host &&
+  a.user === b.user &&
+  a.hostKeys.length === b.hostKeys.length &&
+  a.hostKeys.every((key) =>
+    b.hostKeys.some(
+      (other) => other.type === key.type && other.key === key.key,
+    ),
+  );
+
+/** How each expected route stands in the managed config: the same route
+ * (to be tried), missing, or another route under the same id. */
+export function routeStanding(
+  expected: EnvironmentRoute,
+  configured: readonly EnvironmentRoute[],
+): "current" | "missing" | "outdated" {
+  const found = configured.find(
+    (route) => route.environment === expected.environment,
+  );
+  return found === undefined
+    ? "missing"
+    : sameRoute(found, expected)
+      ? "current"
+      : "outdated";
+}
+
+/** The routes between Environments, plainly: the service's own state, then
+ * one check per route this Environment should have. A service that does not
+ * answer is reported as exactly that and nothing else is blamed. Every
+ * expected route must be configured exactly as expected and reached; one
+ * that is missing, outdated or unreached needs attention, as an incomplete
+ * onboarding does (never `fail`: the Environment works, only that route does
+ * not). A configured route nobody expects is never tried. */
+export function routeChecks(facts: RouteFacts): DoctorCheck[] {
+  if (!facts.hosted) return [check("access-service", "skipped", "not-hosted")];
+  const each = (expected: EnvironmentRoute): DoctorCheck => {
+    const environment = expected.environment;
+    const standing = routeStanding(expected, facts.configured);
+    if (standing !== "current")
+      return check(
+        "environment-route",
+        "warn",
+        standing === "missing" ? "route-not-configured" : "route-outdated",
+        { environment },
+      );
+    const test = facts.tests.find((entry) => entry.environment === environment);
+    if (test === undefined)
+      return check("environment-route", "skipped", "routes-not-tested", {
+        environment,
+      });
+    return test.result === "reached"
+      ? check("environment-route", "ok", undefined, {
+          environment,
+          at: test.at,
+        })
+      : check("environment-route", "warn", "route-unreached", {
+          environment,
+          cause: test.cause,
+          at: test.at,
+        });
+  };
+  const untested = (count: number) =>
+    count === 0
+      ? []
+      : [
+          check("environment-route", "skipped", "routes-not-tested", {
+            routes: count,
+          }),
+        ];
+  if (!facts.declared)
+    return [
+      check("access-service", "skipped", "access-service-not-declared"),
+      ...(facts.tested
+        ? facts.expected.map(each)
+        : untested(facts.expected.length)),
+    ];
+  if (!facts.tested || facts.targets === null)
+    return [
+      check("access-service", "skipped", "routes-not-tested"),
+      ...untested(facts.configured.length),
+    ];
+  // The service's own routes are not blamed while it does not answer; the
+  // handover's own routes (a Work Environment's assigned peers, decision
+  // F70's addendum of 2026-11-24) never depended on it and are checked.
+  if (facts.targets.kind !== "answered")
+    return [
+      check("access-service", "warn", `access-service-${facts.targets.kind}`),
+      ...facts.expected.map(each),
+    ];
+  return [
+    check("access-service", "ok", undefined, {
+      routes: facts.expected.length,
+    }),
+    ...(facts.expected.length === 0
+      ? [check("environment-route", "skipped", "no-routes")]
+      : facts.expected.map(each)),
+  ];
+}
+
+export type RouteObservation = Readonly<{
+  /** The operator's home; undefined: not hosted here. */
+  home: string | undefined;
+  uid: number | undefined;
+  /** The live handover's binding; null: none readable. */
+  machine: MachineBinding | null;
+  /** Tests only: the access service, instead of the handover's. */
+  service?: AccessServiceLocation | null | undefined;
+  /** `--routes`. */
+  routes: boolean;
+  fetch?: AccessServiceFetch | undefined;
+  run: ToolRunner;
+  now: () => number;
+}>;
+
+/** Reads the route facts (F70): only the managed config and the handover
+ * without `--routes`; with it, one `GET /v1/targets` and one try of each
+ * expected route that is configured as expected (`testRoutes`: what
+ * `ssh <id>` resolves to, then that exact route). Never writes. */
+// While the service does not answer, an unexpired route it gave earlier
+// keeps its id (`pruneEnvironmentRoutes`), so the handover's own route under
+// that id is not the one expected.
+function ownWithoutService(
+  own: readonly EnvironmentRoute[] | undefined,
+  configured: readonly EnvironmentRoute[],
+  now: number,
+): readonly EnvironmentRoute[] {
+  const held = new Set(
+    configured
+      .filter((route) => {
+        const until =
+          route.validUntil === undefined ? null : utcInstant(route.validUntil);
+        return until !== null && until > now;
+      })
+      .map((route) => route.environment),
+  );
+  return (own ?? []).filter((route) => !held.has(route.environment));
+}
+
+export async function observeRoutes(
+  input: RouteObservation,
+): Promise<RouteFacts> {
+  const { home, machine } = input;
+  const hosted = machine !== null && home !== undefined;
+  const service =
+    input.service !== undefined ? input.service : declaredServiceOf(machine);
+  const configured =
+    home === undefined || !hosted
+      ? []
+      : await recordedRoutes({ home, uid: input.uid });
+  const tested = hosted && input.routes;
+  const targets =
+    tested && service !== null
+      ? await askTargets(service, input.now, input.fetch)
+      : null;
+  const expected: readonly EnvironmentRoute[] = !hosted
+    ? []
+    : service === null
+      ? handoverRoutes(machine)
+      : targets?.kind === "answered"
+        ? withOwnRoutes(targets.targets, service.own)
+        : ownWithoutService(service.own, configured, input.now());
+  // Each route is tried as the expected route it was compared as, so a
+  // replacement written meanwhile never lends it its result.
+  const toTry = expected.filter(
+    (route) => routeStanding(route, configured) === "current",
+  );
+  const tests =
+    tested && home !== undefined
+      ? await testRoutes(toTry, home, input.run, input.now)
+      : [];
+  return {
+    hosted,
+    declared: service !== null,
+    tested,
+    targets,
+    expected,
+    configured,
+    tests,
+  };
+}
 
 /** Executor as `lazurio executor status` reads it (decision F44): `ok`
  * running, `warn` with its state otherwise, `skipped` where it is not
@@ -918,6 +1390,64 @@ async function executorCheck(host: ExecutorHost): Promise<DoctorCheck> {
   return status.state === "running"
     ? check("executor", "ok", undefined, context)
     : check("executor", "warn", `executor-${status.state}`, context);
+}
+
+/** The person's brain as `lazurio brain status` reads it (plan LZD-0033
+ * R11a): `ok` running the pin with every key Lazurio handed over working,
+ * `warn` otherwise, `skipped` where it is not offered, where Machines run it
+ * or have not handed it over yet. Never `fail`: without the brain the agents
+ * lose their memory, not their work. It reads the handed-over keys only,
+ * never the brain's owner credential, and changes nothing. */
+async function brainCheck(
+  host: BrainHost & Readonly<{ http: BrainHttp; base?: string }>,
+): Promise<DoctorCheck> {
+  const status = await brainStatus(host).catch(() => null);
+  if (status === null) return check("brain", "skipped", "internal");
+  if (status.state === "unsupported")
+    return check(
+      "brain",
+      "skipped",
+      status.reason === "handover-unreadable"
+        ? "handover-unreadable"
+        : "not-offered",
+    );
+  // The numeric part only: a fork release's suffix (`-lazurio.2`) is free
+  // text the context does not carry, as for Organization tools.
+  const context: ErrorContext =
+    status.running === null
+      ? {}
+      : { toolVersion: status.running.split(/[-+]/, 1)[0] ?? status.running };
+  if (!status.handover)
+    return check("brain", "skipped", "brain-waits-machines", context);
+  if (status.state === "machines")
+    return check("brain", "skipped", "brain-machines", context);
+  if (moveKeepsDown(await readBrainState(host.paths)))
+    return check("brain", "warn", "brain-stopped", context);
+  if (status.state !== "running")
+    return check("brain", "warn", `brain-${status.state}`, context);
+  for (const path of [
+    host.paths.launchpadKey,
+    host.paths.executorKey,
+    host.paths.probeKey,
+  ]) {
+    let token: unknown;
+    try {
+      token = (JSON.parse(await readFile(path, "utf8")) as { token?: unknown })
+        .token;
+    } catch {
+      token = undefined;
+    }
+    if (
+      typeof token !== "string" ||
+      !(await keyWorks(host.http, host.base ?? brainUrl, token))
+    )
+      return check("brain", "warn", "brain-key", context);
+  }
+  // Search by meaning (decided 2026-11-18): without the model the memory
+  // still answers, by words only, and the person should know.
+  if (status.meaning !== "on")
+    return check("brain", "warn", "brain-keyword-only", context);
+  return check("brain", "ok", undefined, context);
 }
 
 /** ChatGPT's apps (decision F42's addendum of 2026-10-27): `ok` where they
@@ -1067,6 +1597,16 @@ export async function collectDoctor(
     environment.tools,
     environment.signIn === true,
   );
+  // From the preferences doctor already read, never under the Folder's lock
+  // (taking it would create one where the state has none).
+  const organizationTools =
+    folder === undefined || observed.preferences == null
+      ? []
+      : await organizationToolChecks(
+          folder,
+          observed.preferences,
+          environment.tools,
+        ).catch(() => []);
   const catalog =
     folder === undefined
       ? null
@@ -1108,6 +1648,17 @@ export async function collectDoctor(
       }),
   );
 
+  const brain = await brainCheck(
+    environment.brain ??
+      processBrainHost({
+        hostedFolder: async () => environment.hostedFolder?.(),
+        env,
+        platform,
+        run: environment.tools.run,
+        service: runProcess,
+      }),
+  );
+
   // The GitHub sign-in pilot, read only where its switch is on.
   const githubPaths = pilotPaths(env);
   const github =
@@ -1137,6 +1688,18 @@ export async function collectDoctor(
     fetch: environment.fetch ?? ((url, init) => fetch(url, init)),
   });
 
+  // Chrome's card setting, read from Chrome through the extension's worker
+  // (F39's addendum of 2026-11-15); only where the browser runs.
+  const fetcher = environment.fetch ?? ((url, init) => fetch(url, init));
+  const paymentCards = await observePaymentCards({
+    browser,
+    directory: browserExtensionDirectory(environment.tools.home ?? homedir()),
+    connect: async () =>
+      connectCdp(
+        await browserSocketUrl(browserCdpPort, fetcher as typeof fetch),
+      ),
+  });
+
   // Computer Use on the same screen (decision F59).
   const computer = await observeComputerUse({
     platform,
@@ -1158,6 +1721,10 @@ export async function collectDoctor(
     observed,
     folder !== undefined,
   );
+  const syncRecord =
+    folder === undefined
+      ? null
+      : await readSyncRecord(contentLockDirectory(base), folder);
   const checks: DoctorCheck[] = [
     fromRecovery("update-state", recovered, "update-state-invalid"),
     version,
@@ -1188,16 +1755,12 @@ export async function collectDoctor(
             ) === "own-sign-in",
         ),
       ),
+    ...organizationTools,
     executor,
+    brain,
     ...githubChecks(github),
-    ...catalogChecks(catalog),
-    ...syncChecks(
-      folder === undefined
-        ? null
-        : await readSyncRecord(contentLockDirectory(base), folder),
-      folder !== undefined,
-      environment.now(),
-    ),
+    ...catalogChecks(catalog, deniedBySync(syncRecord)),
+    ...syncChecks(syncRecord, folder !== undefined, environment.now()),
     fromRecovery("launchpad-unit", recovered, "launchpad-unit"),
     fromRecovery(
       "launchpad-health",
@@ -1223,8 +1786,44 @@ export async function collectDoctor(
       browser.reason,
       browser.context,
     ),
+    check(
+      "browser-payment-cards",
+      paymentCards.outcome,
+      paymentCards.reason,
+      paymentCards.context,
+    ),
     check("computer-use", computer.outcome, computer.reason, computer.context),
     chatgptApps,
+    ...routeChecks(
+      await observeRoutes({
+        home: environment.tools.home,
+        uid: process.getuid?.(),
+        machine:
+          handover === null
+            ? null
+            : (() => {
+                try {
+                  return machineBinding(handover.context, handover.digest);
+                } catch {
+                  return null;
+                }
+              })(),
+        ...(environment.accessService === undefined
+          ? {}
+          : { service: environment.accessService }),
+        routes: environment.routes === true,
+        fetch:
+          environment.fetch === undefined
+            ? undefined
+            : (url, init) =>
+                (environment.fetch as NonNullable<DoctorEnvironment["fetch"]>)(
+                  url,
+                  init,
+                ),
+        run: environment.tools.run,
+        now: () => environment.now().getTime(),
+      }),
+    ),
   ];
   // Group order, stable within a group.
   const ordered = doctorGroups.flatMap((group) =>

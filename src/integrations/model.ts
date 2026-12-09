@@ -73,6 +73,11 @@ export type ExecutorConnection = Readonly<{
    * account the provider names, or none. */
   label: string | null;
   state: AccountState;
+  /** Whether its sign-in lasts: the scopes Executor recorded as granted
+   * (`oauthScope`) hold `offline_access`, so the issuer keeps it beyond its
+   * sign-in session. False where they hold none of it; null where Executor
+   * recorded no scope (no sign-in, or none told). */
+  lasting: boolean | null;
 }>;
 
 /** One integration (a source of tools) Executor holds. */
@@ -181,6 +186,11 @@ export type IntegrationApp = Readonly<{
   /** The app's card in the Launchpad (`<origin>/integrations/app/<id>`), the
    * link an agent sends; null where no browser reaches the Launchpad. */
   link: string | null;
+  /** The provider's official MCP server, for an app whose provider admits
+   * only the MCP clients of its own catalog (`harness`, today Figma): an agent adds it to
+   * its own harness on the person's request (decision 0162's amendment of
+   * 2026-12-05). Absent for every other app. */
+  harness?: string;
 }>;
 
 export type CustomServer = Readonly<{
@@ -190,8 +200,19 @@ export type CustomServer = Readonly<{
   kind: "remote" | "command";
   /** The address of a remote server; a command server's is not shown. */
   target: string | null;
-  state: AccountState | "ready";
+  /** `ready` while its connection is not checked yet; `unconnected` for a
+   * remote server that has none (a sign-in never finished): never shown as
+   * connected (Lazurio/LazurioPlatform#1345). */
+  state: AccountState | "ready" | "unconnected";
   tools: number | null;
+  /** For a remote server that is an Organization's Application
+   * (`https://<module>.<organization>.lazurio.app/mcp`): whether its
+   * connection lasts beyond the issuer's sign-in session (7 days idle, 30 at
+   * most). False where it was signed in without `offline_access`, before the
+   * Applications offered it (Lazurio/LazurioPlatform#1076): the person
+   * connects it again once, and it lasts. Null for every other server, or
+   * where it is not known. */
+  lasting: boolean | null;
 }>;
 
 export type IntegrationsOverview = Readonly<{
@@ -454,8 +475,9 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
             name: integration.name,
             kind: integration.kind,
             target: integration.kind === "remote" ? integration.target : null,
-            state: serverState(own),
+            state: serverState(own, integration.kind),
             tools: integration.tools,
+            lasting: serverLasting(integration, own),
           }),
         );
         continue;
@@ -569,6 +591,8 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
     name: string,
     accounts: IntegrationAccount[],
     inCatalog: boolean,
+    /** The official MCP server of an app only a harness connects. */
+    harness?: string,
   ): IntegrationApp => {
     const ways = [...new Set(accounts.map((account) => account.path))];
     const path = choosePath({
@@ -607,6 +631,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
         input.origin === null
           ? null
           : `${input.origin}/integrations/app/${encodeURIComponent(app.id)}`,
+      ...(harness === undefined ? {} : { harness }),
     });
   };
   const known = new Set<string>();
@@ -637,6 +662,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
         ...(toolkit === undefined ? [] : (viaComposio.get(toolkit) ?? [])),
       ],
       true,
+      app.direct?.auth === "harness" ? app.direct.endpoint : undefined,
     );
   });
   // Composio's accounts of toolkits the catalog does not know.
@@ -694,11 +720,50 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
 
 function serverState(
   connections: readonly ExecutorConnection[],
+  kind: CustomServer["kind"],
 ): CustomServer["state"] {
-  if (connections.length === 0) return "ready";
+  // A remote server without any account never finished its sign-in (or a
+  // save that stopped halfway): never "connected" (#1345). A command
+  // server's account comes with it, so one without stays "ready".
+  if (connections.length === 0)
+    return kind === "remote" ? "unconnected" : "ready";
   if (connections.some((connection) => connection.state === "connected"))
     return "connected";
   return connections[0]?.state ?? "ready";
+}
+
+/** An Organization's Application's MCP endpoint:
+ * `https://<module>.<organization>.lazurio.app/mcp`, on the default port. */
+export function isOrganizationApplicationMcp(endpoint: string): boolean {
+  if (!URL.canParse(endpoint)) return false;
+  const url = new URL(endpoint);
+  return (
+    url.protocol === "https:" &&
+    url.port === "" &&
+    url.username === "" &&
+    url.password === "" &&
+    url.pathname === "/mcp" &&
+    url.search === "" &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.lazurio\.app$/.test(
+      url.hostname,
+    )
+  );
+}
+
+/** Whether a custom server's connection lasts: only told for an
+ * Organization's Application, whose issuer grants `offline_access` to an
+ * agent's connection; false where its signed-in connection lacks it. */
+function serverLasting(
+  integration: ExecutorIntegration,
+  connections: readonly ExecutorConnection[],
+): boolean | null {
+  if (integration.kind !== "remote" || integration.target === null) return null;
+  if (!isOrganizationApplicationMcp(integration.target)) return null;
+  const signedIn = connections.filter(
+    (connection) => connection.lasting !== null,
+  );
+  if (signedIn.length === 0) return null;
+  return signedIn.every((connection) => connection.lasting === true);
 }
 
 /** The path as a person who is the Organization's Admin or Owner sees it:

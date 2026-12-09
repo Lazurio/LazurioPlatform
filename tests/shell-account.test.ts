@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import {
   accountCacheKey,
   accountDocumentPath,
+  accountReadPath,
+  accountViewerPath,
   cachedAccountFor,
   pageAccountJson,
   readAccountJson,
@@ -547,8 +549,9 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
       query: "",
     }).sections.map((section) => section.space),
   ).toEqual(["personal", "Example"]);
-  // The picker of this space: this Environment checked, the other named by
-  // the account's words.
+  // The picker of this space: this Environment checked; Ada's own work
+  // Environment named by her (F36's addendum of 2026-11-03), first under
+  // People, then the Team under Teams.
   const [picker] = switcherList(merged, en, {
     kind: "picker",
     here: "Example",
@@ -559,8 +562,17 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
   expect(
     picker?.rows.map((row) => [row.name, row.who, row.current, row.href]),
   ).toEqual([
-    ["Team Sales", "", true, "https://t3code.vm-01.example.lazurio.io/"],
-    ["Work", "", false, "https://t3code.vm-03.example.lazurio.io/"],
+    ["ada", "", false, "https://t3code.vm-03.example.lazurio.io/"],
+    [
+      "Team Sales",
+      "Team Environment",
+      true,
+      "https://t3code.vm-01.example.lazurio.io/",
+    ],
+  ]);
+  expect(picker?.groups.map((group) => group.title)).toEqual([
+    "People",
+    "Teams",
   ]);
 });
 
@@ -636,7 +648,7 @@ test("the account's last Environment per space, by the merged space's id, only f
     ["personal", { environment: "ada", app: "apps" }],
     ["Example", { environment: "vm-03.example", app: "chat" }],
   ]);
-  // The rail leads there.
+  // The rail leads there, in the app it sits in: from Chat to Chat.
   const last = accountLastBySpace(merged, read);
   const spaces = railSpaces(merged, en, {
     here: "personal",
@@ -644,6 +656,16 @@ test("the account's last Environment per space, by the merged space's id, only f
     last: (space) => last.get(space) ?? null,
   });
   expect(spaces[1]?.href).toBe("https://t3code.vm-03.example.lazurio.io/");
+  // A page that is no Environment's (the Dashboard): the Organization opens
+  // Apps of that Environment, never the Chat its visit recorded (F36's
+  // addendum of 2026-11-09).
+  expect(
+    railSpaces(merged, en, {
+      here: null,
+      app: null,
+      last: (space) => last.get(space) ?? null,
+    })[1]?.href,
+  ).toBe("https://launchpad.vm-03.example.lazurio.io/");
 });
 
 // An ambiguous Dashboard slug (Pablo's review of #166): two local
@@ -878,7 +900,9 @@ test("an account-side ambiguous slug never lends its last Environment to the loc
 });
 
 // Mixed languages (Pablo's review of #166): the Dashboard words `name` and
-// `who` by the browser's language, the elements speak the profile's.
+// `who` by the request's `Accept-Language`, the elements speak the profile's.
+// The page asks in the profile's language since F37's addendum of 2026-11-03
+// (shell-account-language.test.ts); this guard stays for every other answer.
 
 test("the account in another language: every Environment is named as without the account, in the local language; the structure stays", () => {
   const cs = shellMessages("cs");
@@ -899,7 +923,7 @@ test("the account in another language: every Environment is named as without the
     environmentWho(entry, cs, merged.operator.login),
   ]);
   expect(names).toEqual([
-    ["ada", "Osobní", ""],
+    ["ada", "Buddy", "Osobní"],
     ["vm-01.example", "Sales", "Týmové"],
     ["vm-03.example", "Pracovní", ""],
   ]);
@@ -1067,18 +1091,21 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-test("one recovery cycle per page load: simultaneous readers share retries and the answer", async () => {
+test("one recovery cycle per page load: simultaneous readers share retries and the answer, asked in the first reader's language", async () => {
   let requests = 0;
-  globalThis.fetch = (async () => {
+  const languages: (string | null)[] = [];
+  globalThis.fetch = (async (_path: string, init: RequestInit) => {
     requests += 1;
+    languages.push(new Headers(init.headers).get("accept-language"));
     return answer(requests === 1 ? 503 : 200, accountDocument());
   }) as unknown as typeof fetch;
-  const first = pageAccountJson();
+  const first = pageAccountJson("cs");
   const second = pageAccountJson();
   expect(second).toBe(first);
   expect(parseShellAccount(await first)).not.toBeNull();
-  await pageAccountJson();
+  await pageAccountJson("en");
   expect(requests).toBe(2);
+  expect(languages).toEqual(["cs", "cs"]);
 });
 
 // The remembered account (Matěj 2026-10-05: the rail took seconds to appear):
@@ -1220,4 +1247,76 @@ test("reading keeps nothing; a refusal or no relay removes the remembered accoun
   store.values.set(accountCacheKey, "{not json");
   expect(cachedAccountFor("ada", store)).toBeNull();
   expect(store.values.has(accountCacheKey)).toBe(false);
+});
+
+// The coordinator's decision of 2026-11-25 08:31Z: a page that runs an
+// Organization's code (a deliverer named it STAGING or production) reads the
+// narrowed viewer; every other page the whole document. Failure means: the
+// person's Organizations read on an Organization's page, or Lazurio's own
+// pages losing their rail.
+test("a page a deliverer named STAGING or production, or delivered without a version, reads the narrowed viewer; every other page the whole document", async () => {
+  // A page of these elements, each a tag with its `version` (or none) and
+  // whether it is `delivered`; `querySelector` reads a list of
+  // `tag[version="value"]` and `tag[delivered]` selectors.
+  const page = (
+    elements: { tag: string; version?: string; delivered?: boolean }[],
+  ) => ({
+    querySelector: (selector: string) =>
+      selector
+        .split(",")
+        .map((part) =>
+          /^\s*([a-z-]+)\[(?:version="([^"]*)"|(delivered))\]\s*$/.exec(part),
+        )
+        .some(
+          (match) =>
+            match !== null &&
+            elements.some(
+              (element) =>
+                element.tag === match[1] &&
+                (match[3] === undefined
+                  ? element.version === match[2]
+                  : element.delivered === true),
+            ),
+        )
+        ? ({} as Element)
+        : null,
+  });
+  expect(accountViewerPath).toBe("/.lazurio/account/viewer");
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", version: "staging" }])),
+  ).toBe(accountViewerPath);
+  expect(
+    accountReadPath(
+      page([{ tag: "main" }, { tag: "lazurio-buddy", version: "production" }]),
+    ),
+  ).toBe(accountViewerPath);
+  // A Module app's page delivered without a version (0249's addendum of
+  // 2026-12-06): still an Organization's code.
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", delivered: true }])),
+  ).toBe(accountViewerPath);
+  for (const elements of [
+    [{ tag: "lazurio-buddy" }],
+    [{ tag: "lazurio-buddy", version: "dev" }],
+    [{ tag: "lazurio-buddy", version: "nonsense" }],
+    [{ tag: "lazurio-rail" }],
+    [],
+  ])
+    expect(accountReadPath(page(elements))).toBe(accountDocumentPath);
+  expect(accountReadPath(null)).toBe(accountDocumentPath);
+  const seen: string[] = [];
+  await readAccountJson(
+    async (path) => {
+      seen.push(path);
+      return answer(200, accountDocument());
+    },
+    1_000,
+    () => {},
+    null,
+    [],
+    undefined,
+    null,
+    accountViewerPath,
+  );
+  expect(seen).toEqual([accountViewerPath]);
 });

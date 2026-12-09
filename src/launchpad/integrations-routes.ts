@@ -64,6 +64,8 @@ import { fill } from "./update-view";
 //                                           keys-required for a kept key that
 //                                           must come again
 //   POST /api/integrations/custom/remove    {id, confirm: true}
+//   POST /api/integrations/custom/reconnect {id}: its account signed in
+//                                           again, answered as a connect
 //   POST /api/integrations/chatgpt-apps     {allowed}: the person's own
 //                                           choice of ChatGPT's apps where
 //                                           no Organization governs (409
@@ -271,6 +273,15 @@ export function createIntegrationsRoutes(
     /** Something changed outside these routes (the Organization's settings,
      * decision F45): the next reading reads again. */
     forget: () => reader.forget(),
+    /** Executor's custom servers, as the form adds and saves them, for the
+     * Launchpad's own server Brain (plan LZD-0033 R11a). */
+    customServers: Object.freeze({
+      addCustom: (server: CustomServerInput) => sessions.addCustom(server),
+      customSettings: (id: string) => sessions.customSettings(id),
+      updateCustom: (id: string, server: CustomServerInput) =>
+        sessions.updateCustom(id, server),
+      customIdsNamed: (name: string) => sessions.customIdsNamed(name),
+    }),
     handles: (path: string) =>
       path === "/api/integrations" || path.startsWith("/api/integrations/"),
     async handle(
@@ -566,6 +577,16 @@ export function createIntegrationsRoutes(
           return response({ error: "invalid-server" }, 400);
         extend(60);
         const result = await sessions.removeCustom(value.id);
+        reader.forget();
+        return response(result, result.kind === "blocked" ? 409 : 200);
+      }
+      if (url.pathname === "/api/integrations/custom/reconnect") {
+        const value = await body(request, ["id"]);
+        if (value instanceof Response) return value;
+        if (typeof value.id !== "string" || !appPattern.test(value.id))
+          return response({ error: "invalid-server" }, 400);
+        extend(180);
+        const result = await sessions.reconnectCustom(value.id);
         reader.forget();
         return response(result, result.kind === "blocked" ? 409 : 200);
       }

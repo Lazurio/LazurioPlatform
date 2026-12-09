@@ -16,9 +16,13 @@ import { withEnvironmentSsh } from "../src/machine/cli";
 import {
   type AccessServiceFetch,
   accessServiceOf,
+  askT3LinkSources,
   askTargets,
+  clampT3LinkValidUntil,
+  parseT3LinkSources,
   parseTargets,
   registerSourceKey,
+  t3LinkLeaseMaxTtlMs,
 } from "../src/ssh-access/access-service";
 import {
   includeLine,
@@ -32,6 +36,7 @@ import { syncEnvironmentRoutes } from "../src/ssh-access/routes";
 import { ensureSourceKey } from "../src/ssh-access/source-key";
 import { runTool } from "../src/tools/status";
 import { bindings } from "./fixtures/machine-bindings";
+import { routeSsh } from "./fixtures/route-ssh";
 
 // The source side of root decision 0224 (plan DEV-6687, M7 step 4): this
 // Environment's one key, its registration with the home access service
@@ -402,6 +407,8 @@ Host alice.example
   ForwardAgent no
   ProxyJump none
   ClearAllForwardings yes
+  ControlMaster no
+  ControlPath none
 `);
   expect(await readFile(at.knownHosts, "utf8")).toBe(
     `${managedHeader}\nalice.example ssh-ed25519 ${keyA}\n`,
@@ -583,8 +590,11 @@ test("the machine commands synchronize with a declared service on any Machine an
     "/v1/source-key": receipt,
     "/v1/targets": { status: 200, body: answer(target()) },
   });
+  // ssh-keygen is real, and so is `ssh -G`; the route's try is recorded
+  // and reaches it.
+  const ssh = routeSsh(path, { other: runTool });
   const seams = {
-    run: runTool,
+    run: ssh.run,
     current: still,
     now: () => now,
     fetch: fake.fetchImpl,
@@ -602,10 +612,23 @@ test("the machine commands synchronize with a declared service on any Machine an
       environmentRoutes: {
         targets: "answered",
         registration: { kind: "registered" },
+        // Onboarding tries each route it wrote.
+        tests: [
+          {
+            environment: "alice.example",
+            result: "reached",
+            at: "2026-11-03T12:00:00Z",
+          },
+        ],
       },
     });
     expect(result).not.toHaveProperty("environmentSsh");
   }
+  expect(ssh.tried).toEqual(["alice.example", "alice.example"]);
+  for (const { command } of ssh.tries)
+    expect(command).toContain(
+      "HostName=example-alice-vm.tailnet.example.invalid",
+    );
   // A blocked or adopted answer still writes nothing and asks nothing.
   const quiet = fakeService({});
   expect<unknown>(
@@ -618,4 +641,368 @@ test("the machine commands synchronize with a declared service on any Machine an
     ),
   ).toEqual({ kind: "blocked" });
   expect(quiet.calls).toEqual([]);
+});
+
+test("a route replaced between its write and its try never lends its result to the replacement", async () => {
+  const path = await home();
+  const location = { home: path, uid };
+  const moved = {
+    environment: "alice.example",
+    host: "example-alice-new.tailnet.example.invalid",
+    user: "alice",
+    hostKeys: [{ type: "ssh-ed25519" as const, key: keyB }],
+  };
+  const replace = async () => {
+    await writeEnvironmentRoutes(location, [moved]);
+  };
+  const sync = (ssh: ReturnType<typeof routeSsh>) =>
+    syncEnvironmentRoutes(
+      location,
+      service,
+      {
+        run: ssh.run,
+        current: still,
+        now: () => now,
+        fetch: fakeService({
+          "/v1/source-key": receipt,
+          "/v1/targets": { status: 200, body: answer(target()) },
+        }).fetchImpl,
+      },
+      true,
+    );
+  // Replaced after ssh resolved it: the try is the route this
+  // synchronization wrote, with its own pinned key.
+  const after = routeSsh(path, { other: runTool, afterResolve: replace });
+  expect((await sync(after)).tests).toEqual([
+    {
+      environment: "alice.example",
+      result: "reached",
+      at: "2026-11-03T12:00:00Z",
+    },
+  ]);
+  expect(after.tries[0]?.command).toContain(
+    "HostName=example-alice-vm.tailnet.example.invalid",
+  );
+  expect(after.tries[0]?.knownHosts).toContain(keyA);
+  expect(after.tries[0]?.knownHosts).not.toContain(keyB);
+  // Replaced before ssh resolved it: ssh would take the replacement, so the
+  // route written is not configured, and nothing connects.
+  const before = routeSsh(path, { other: runTool, beforeResolve: replace });
+  expect((await sync(before)).tests).toEqual([
+    {
+      environment: "alice.example",
+      result: "failed",
+      cause: "not-configured",
+      at: "2026-11-03T12:00:00Z",
+    },
+  ]);
+  expect(before.tried).toEqual([]);
+});
+
+test("parseT3LinkSources strictly validates work and team documents, drops expired entries, clamps valid_until to 210s, and rejects malformed inputs", () => {
+  const workTarget = (overrides: Record<string, unknown> = {}) => ({
+    machine: "alice-01",
+    organization: "example",
+    kind: "work",
+    node_id: "node-work-1",
+    ipv4_cidr: "100.64.0.20/32",
+    assignment_generation: null,
+    ...overrides,
+  });
+  const personalSource = (overrides: Record<string, unknown> = {}) => ({
+    source_node_id: "node-personal-1",
+    source_ipv4_cidr: "100.64.0.10/32",
+    source_node_name: "lazurio-alice",
+    source_environment: "personal.alice",
+    source_kind: "personal",
+    source_github_id: 42,
+    assignment_generation: null,
+    valid_until: "2026-11-03T12:03:30Z",
+    ...overrides,
+  });
+  const doc = (
+    targetObj: Record<string, unknown>,
+    sources: unknown[],
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    schema_version: "machines.t3-link-sources.v1",
+    generated_at: "2026-11-03T12:00:00Z",
+    target: targetObj,
+    sources,
+    ...overrides,
+  });
+
+  // Valid work target (static v2 assignment_generation: null) + personal source.
+  expect(
+    parseT3LinkSources(doc(workTarget(), [personalSource()]), now),
+  ).toEqual({
+    generatedAt: "2026-11-03T12:00:00Z",
+    target: {
+      machine: "alice-01",
+      organization: "example",
+      kind: "work",
+      nodeId: "node-work-1",
+      ipv4Cidr: "100.64.0.20/32",
+      assignmentGeneration: null,
+    },
+    sources: [
+      {
+        sourceNodeId: "node-personal-1",
+        sourceIpv4Cidr: "100.64.0.10/32",
+        sourceNodeName: "lazurio-alice",
+        sourceEnvironment: "personal.alice",
+        sourceKind: "personal",
+        sourceGithubId: 42,
+        assignmentGeneration: null,
+        validUntil: "2026-11-03T12:03:30Z",
+      },
+    ],
+  });
+
+  // Valid team target (positive assignment_generation) + work sources.
+  expect(
+    parseT3LinkSources(
+      doc(
+        workTarget({
+          machine: "team-01",
+          kind: "team",
+          node_id: "node-team-1",
+          ipv4_cidr: "100.64.0.30/32",
+          assignment_generation: 3,
+        }),
+        [
+          personalSource({
+            source_node_id: "node-work-alice",
+            source_ipv4_cidr: "100.64.0.21/32",
+            source_node_name: "alice-01-example",
+            source_environment: "alice-01.example",
+            source_kind: "work",
+            assignment_generation: 2,
+          }),
+        ],
+      ),
+      now,
+    ),
+  ).toEqual({
+    generatedAt: "2026-11-03T12:00:00Z",
+    target: {
+      machine: "team-01",
+      organization: "example",
+      kind: "team",
+      nodeId: "node-team-1",
+      ipv4Cidr: "100.64.0.30/32",
+      assignmentGeneration: 3,
+    },
+    sources: [
+      {
+        sourceNodeId: "node-work-alice",
+        sourceIpv4Cidr: "100.64.0.21/32",
+        sourceNodeName: "alice-01-example",
+        sourceEnvironment: "alice-01.example",
+        sourceKind: "work",
+        sourceGithubId: 42,
+        assignmentGeneration: 2,
+        validUntil: "2026-11-03T12:03:30Z",
+      },
+    ],
+  });
+
+  // Drops expired entries (`valid_until <= now`) and clamps skewed far-future
+  // `valid_until` down to `now + 210s` (`t3LinkLeaseMaxTtlMs`).
+  const clamped = parseT3LinkSources(
+    doc(workTarget(), [
+      personalSource({
+        source_node_id: "expired-id",
+        source_node_name: "expired-node",
+        valid_until: "2026-11-03T12:00:00Z",
+      }),
+      personalSource({
+        source_node_id: "skewed-id",
+        source_node_name: "skewed-node",
+        valid_until: "2026-11-03T12:10:00Z",
+      }),
+    ]),
+    now,
+  );
+  expect(clamped?.sources).toHaveLength(1);
+  expect(clamped?.sources[0]?.sourceNodeName).toBe("skewed-node");
+  expect(clamped?.sources[0]?.validUntil).toBe("2026-11-03T12:03:30Z");
+  expect(Date.parse(clamped?.sources[0]?.validUntil as string) - now).toBe(
+    t3LinkLeaseMaxTtlMs,
+  );
+
+  // Sub-second `now` rounds down when clamping so deadline never exceeds `now + 210s`.
+  expect(clampT3LinkValidUntil("2026-11-03T12:10:00Z", now + 750)).toBe(
+    "2026-11-03T12:03:30Z",
+  );
+  expect(
+    Date.parse(
+      clampT3LinkValidUntil("2026-11-03T12:10:00Z", now + 750) as string,
+    ),
+  ).toBeLessThanOrEqual(now + 750 + t3LinkLeaseMaxTtlMs);
+
+  // Malformed cases all fail closed (`null`).
+  const malformed: unknown[] = [
+    null,
+    [],
+    doc(workTarget(), [], { schema_version: "machines.t3-link-sources.v2" }),
+    doc(workTarget(), [], { extra: true }),
+    doc(workTarget(), [], { generated_at: "2026-11-03T12:00:00.000Z" }),
+    doc(workTarget({ extra: 1 }), []),
+    doc(workTarget({ machine: "" }), []),
+    doc(workTarget({ organization: "  " }), []),
+    doc(workTarget({ kind: "personal" }), []),
+    doc(workTarget({ kind: "services" }), []),
+    doc(workTarget({ ipv4_cidr: "100.64.0.20/24" }), []),
+    doc(workTarget({ ipv4_cidr: "100.64.0.20" }), []),
+    doc(workTarget({ ipv4_cidr: "100.64.0.256/32" }), []),
+    doc(workTarget({ ipv4_cidr: "100.64.00.20/32" }), []),
+    doc(workTarget({ assignment_generation: 0 }), []),
+    doc(workTarget({ assignment_generation: -2 }), []),
+    doc(workTarget({ assignment_generation: 1.5 }), []),
+    doc(workTarget({ assignment_generation: "1" }), []),
+    // Direction mismatch: work target must only admit personal sources.
+    doc(workTarget({ kind: "work" }), [
+      personalSource({ source_kind: "work" }),
+    ]),
+    // Direction mismatch: team target must only admit work sources.
+    doc(workTarget({ kind: "team" }), [
+      personalSource({ source_kind: "personal" }),
+    ]),
+    // Invalid source fields.
+    doc(workTarget(), [{ ...personalSource(), extra: true }]),
+    doc(workTarget(), [personalSource({ source_node_id: "" })]),
+    doc(workTarget(), [personalSource({ source_ipv4_cidr: "100.64.0.10/24" })]),
+    doc(workTarget(), [personalSource({ source_node_name: "Alice" })]),
+    doc(workTarget(), [personalSource({ source_node_name: "bad node" })]),
+    doc(workTarget(), [personalSource({ source_environment: "" })]),
+    doc(workTarget(), [personalSource({ source_github_id: 0 })]),
+    doc(workTarget(), [personalSource({ source_github_id: -5 })]),
+    doc(workTarget(), [personalSource({ source_github_id: 1.2 })]),
+    doc(workTarget(), [personalSource({ assignment_generation: 0 })]),
+    doc(workTarget(), [
+      personalSource({ valid_until: "2026-02-30T12:00:00Z" }),
+    ]),
+    doc(workTarget(), [
+      personalSource({ valid_until: "2026-11-03T12:03:30.000Z" }),
+    ]),
+    // Duplicate source_node_name (even when one is expired).
+    doc(workTarget(), [
+      personalSource({
+        source_node_id: "id-1",
+        source_node_name: "lazurio-alice",
+        valid_until: "2026-11-03T11:59:00Z",
+      }),
+      personalSource({
+        source_node_id: "id-2",
+        source_node_name: "lazurio-alice",
+      }),
+    ]),
+    // Duplicate source_node_id.
+    doc(workTarget(), [
+      personalSource({
+        source_node_id: "id-dup",
+        source_node_name: "lazurio-alice",
+      }),
+      personalSource({
+        source_node_id: "id-dup",
+        source_node_name: "lazurio-bob",
+      }),
+    ]),
+    // Exceeding maxTargets (1024).
+    doc(
+      workTarget(),
+      Array.from({ length: 1025 }, (_, i) =>
+        personalSource({
+          source_node_id: `id-${i}`,
+          source_node_name: `node-${i}`,
+        }),
+      ),
+    ),
+  ];
+  for (const [index, candidate] of malformed.entries()) {
+    expect([index, parseT3LinkSources(candidate, now)]).toEqual([index, null]);
+  }
+});
+
+test("askT3LinkSources maps HTTP statuses, enforces bounded reads, and rejects non-access-service origins", async () => {
+  const validBody = {
+    schema_version: "machines.t3-link-sources.v1",
+    generated_at: "2026-11-03T12:00:00Z",
+    target: {
+      machine: "alice-01",
+      organization: "example",
+      kind: "work",
+      node_id: "node-work-1",
+      ipv4_cidr: "100.64.0.20/32",
+      assignment_generation: 1,
+    },
+    sources: [
+      {
+        source_node_id: "node-personal-1",
+        source_ipv4_cidr: "100.64.0.10/32",
+        source_node_name: "lazurio-alice",
+        source_environment: "personal.alice",
+        source_kind: "personal",
+        source_github_id: 42,
+        assignment_generation: null,
+        valid_until: "2026-11-03T12:03:30Z",
+      },
+    ],
+  };
+  const ask = (route: { status: number; body?: unknown } | null) =>
+    askT3LinkSources(
+      service,
+      () => now,
+      fakeService({ "/v1/t3-link-sources": route }).fetchImpl,
+    );
+
+  expect(await ask({ status: 200, body: validBody })).toMatchObject({
+    kind: "answered",
+    target: { kind: "work", assignmentGeneration: 1 },
+    sources: [
+      { sourceNodeName: "lazurio-alice", validUntil: "2026-11-03T12:03:30Z" },
+    ],
+  });
+  expect(await ask({ status: 403 })).toEqual({ kind: "not-recognized" });
+  expect(await ask({ status: 503 })).toEqual({ kind: "unavailable" });
+  expect(await ask(null)).toEqual({ kind: "unreachable" });
+  for (const route of [
+    { status: 500 },
+    { status: 302 },
+    { status: 200, body: "not-json" },
+    { status: 200, body: { ...validBody, schema_version: "wrong" } },
+  ]) {
+    expect(await ask(route)).toEqual({ kind: "malformed" });
+  }
+
+  // Oversized response is cancelled at the 1 MiB limit and fails closed.
+  let cancelled = false;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(64 * 1024).fill(0x20));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  expect(
+    await askT3LinkSources(
+      service,
+      () => now,
+      async () => new Response(endless, { status: 200 }),
+    ),
+  ).toEqual({ kind: "malformed" });
+  expect(cancelled).toBe(true);
+
+  // Invalid origin is never fetched.
+  const fake = fakeService({});
+  expect(
+    await askT3LinkSources(
+      { origin: "https://host.example.invalid:8444" },
+      () => now,
+      fake.fetchImpl,
+    ),
+  ).toEqual({ kind: "unreachable" });
+  expect(fake.calls).toEqual([]);
 });

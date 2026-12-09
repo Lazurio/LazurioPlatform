@@ -21,6 +21,7 @@ const added = keys.filter(
       "tourGearBuddyTitle",
       "tourBuddyTitle",
       "tourBuddyText",
+      "tourBuddyGen4Text",
       "guideStartBuddy",
       "guideStartAiAgents",
       "guideBuddyState",
@@ -36,17 +37,15 @@ const buddyLines = [
   "buddyHelloNamed",
   "buddyHere",
   "buddyDoes",
-  "buddyDoesFind",
   "buddyMemory",
-  "buddyWhere",
-  "buddyWhereTelegram",
+  "buddyChats",
+  "buddyPlace",
+  "buddySigns",
+  "buddyOnPhone",
   "buddyAskName",
   "buddyAskAddress",
   "buddyAskYou",
   "buddyForms",
-  "buddyTelegramAsk",
-  "buddyTelegramHere",
-  "buddyTelegramPair",
 ] as const;
 const said = new Set<string>(
   buddyLines.flatMap((line) => [`${line}Ty`, `${line}Vy`]),
@@ -57,16 +56,15 @@ const said = new Set<string>(
 const notLazurio = new Set<string>([
   ...said,
   // His own words in the beats' drawings, in no address.
-  "buddyDoesTrip",
-  "buddyDoesMail",
-  "buddyDoesSum",
-  "buddyBots",
   "buddyBotFlights",
   "buddyBotContract",
   "buddyMemoryInvoices",
   "buddyMemoryShort",
   "buddyMemoryMornings",
   "buddyMemoryHoliday",
+  "buddyChatWeb",
+  "buddyChatInvoices",
+  "buddyHandoffAsk",
   "buddyAnswerVy",
   "buddyAnswerTy",
   "buddyTraceFor",
@@ -104,6 +102,7 @@ const tyWords = new Set([
   "napiš",
   "najdeš",
   "hledáš",
+  "jsi",
 ]);
 const vyWords = new Set([
   "vy",
@@ -119,6 +118,7 @@ const vyWords = new Set([
   "máte",
   "najdete",
   "hledáte",
+  "jste",
 ]);
 const has = (text: string, set: ReadonlySet<string>) =>
   words(text).some((word) => set.has(word));
@@ -130,13 +130,9 @@ test("Lazurio's own lines say vy, never ty", () => {
     expect({ key, ty: has(cs[key], tyWords) }).toEqual({ key, ty: false });
   // Where they speak to the person, they say vy.
   for (const key of [
-    "buddyEnterCode",
-    "buddySignInWith",
-    "buddyCodeSetting",
-    "buddySignOutText",
-    "buddyRunning",
     "buddySaveChanged",
     "tourBuddyText",
+    "tourBuddyGen4Text",
     "setupBuddy",
   ] as const)
     expect({ key, text: cs[key] }).toEqual({
@@ -190,131 +186,20 @@ test("no line names a code name, a command, a model or a reason; nobody is a pom
     }
 });
 
-// The sign-in's words after the onboarding of 2026-10-28: the person signs
-// in ("Přihlásit se") with their own account with a subscription; no line
-// above the steps and none about the agents' own sign-ins; the code's step
-// says what to do where ChatGPT does not take the code.
-test("the dialog's and the step's words are the wireframe's, adapted where the rules and the onboarding of 2026-10-28 ask", () => {
+test("the dialog's and the step's words are the wireframe's", () => {
   expect([
     cs.buddyStepTitle,
-    cs.buddySignIn,
-    cs.buddySignInWith,
-    cs.buddyOpenButton,
-    cs.buddyEnterCode,
-    cs.buddyCodeSetting,
-    cs.buddyCopy,
-    cs.buddyWaiting,
-    cs.buddyHolds,
-    cs.buddyCodeExpired,
-    cs.buddyNewCode,
-    cs.buddySignInOther,
     cs.buddyLater,
-    cs.buddyPartSignIn,
     cs.buddyPartPersona,
     cs.buddyNotYet,
     cs.buddyWorks,
-    cs.buddyWaits,
-    cs.buddySignInAgain,
-    cs.buddySignOut,
   ]).toEqual([
     "Seznamte se s Buddym",
-    "Přihlásit se",
-    "Přihlaste se svým účtem ChatGPT s předplatným.",
-    "Otevřít ChatGPT",
-    "Zadejte tento kód.",
-    "Když ChatGPT kód nepřijme, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT a znovu klikněte na „{open}“.",
-    "Kopírovat",
-    "Čekám na přihlášení…",
-    "Kód platí ještě {left}.",
-    "Kód vypršel.",
-    "Nový kód",
-    "Přihlásit jiný účet",
     "Teď ne",
-    "Přihlášení k ChatGPT",
     "Jméno a oslovení",
     "Zatím ne",
     "Pracuje",
-    "Čeká na přihlášení",
-    "Přihlásit znovu",
-    "Odhlásit",
   ]);
-  // The closed reasons of the sign-in, each one plain line (the task's).
-  expect(cs.buddyOutdated).toBe(
-    "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
-  );
   expect(cs.buddyPending).toBe("Projeví se, až Buddy dokončí, co právě dělá.");
   expect(cs.buddyStateNotRunning).toBe("Buddy teď neběží");
-});
-
-// Telegram (decision F66): Lazurio's own lines, vy, plain; "token" only as
-// BotFather says it to the person, in the lines about what he sent.
-const telegramKeys = keys.filter((key) => key.startsWith("telegram"));
-/** The lines that speak of BotFather's token. */
-const botFatherToken = new Set<string>([
-  "telegramGuideToken",
-  "telegramStepToken",
-  "telegramTokenLabel",
-  "telegramTokenKept",
-  "telegramTokenShape",
-  "telegramTokenRefused",
-]);
-
-test("Telegram's lines say vy, name no mechanism, and say token only as BotFather does", () => {
-  expect(telegramKeys.length).toBeGreaterThan(40);
-  const developer =
-    /hermes|gateway|oauth|codex|\bapi\b|session|pairing|párov|allowlist|restart|systemd|json|\.env|config|webhook|polling|\bid\b|getme|--/i;
-  for (const copy of [cs, en])
-    for (const key of telegramKeys) {
-      const text = copy[key];
-      expect({ key, developer: developer.test(text) }).toEqual({
-        key,
-        developer: false,
-      });
-      expect({
-        key,
-        token: /token/i.test(text) && !botFatherToken.has(key),
-      }).toEqual({
-        key,
-        token: false,
-      });
-      expect(text).not.toMatch(/pomocn|helper/i);
-    }
-  for (const key of telegramKeys)
-    expect({ key, ty: has(cs[key], tyWords) }).toEqual({ key, ty: false });
-  // Where they ask the person to act, they say vy.
-  for (const key of [
-    "telegramStepBotFather",
-    "telegramStepToken",
-    "telegramStepStart",
-    "telegramGuideOpen",
-    "telegramTokenShape",
-    "telegramTokenRefused",
-    "telegramIsItYou",
-  ] as const)
-    expect({ key, text: cs[key] }).toEqual({
-      key,
-      text: expect.stringMatching(/te\b|te[,.]|vám|vás|váš|vaš/),
-    });
-  // The wireframe's words where it has them.
-  expect([
-    cs.telegramDialogTitle,
-    cs.telegramStepBotFather,
-    cs.telegramStepToken,
-    cs.telegramStepStart,
-    cs.telegramOpenBotFather,
-    cs.telegramBotCreated,
-    cs.telegramNone,
-    cs.buddyTelegramConnect,
-    cs.buddyChannelsGroup,
-  ]).toEqual([
-    "Připojit Telegram",
-    "Založte bota u @BotFather.",
-    "Vložte token, který vám BotFather poslal.",
-    "Otevřete svého bota a stiskněte Start.",
-    "Otevřít BotFather",
-    "Bot je založený",
-    "Nepřipojeno",
-    "Připojit Telegram",
-    "Kanály",
-  ]);
 });

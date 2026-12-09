@@ -22,7 +22,8 @@ does today; the rest of this document stays future direction.
   in Czech and English (one line, up to four features, the dialog's starts) and its
   releases, newest first. A release names `version`, tag `v<version>`, what it is
   built on (the app generation `app/v<N>`, which names the data layer: v1 and v2 no
-  data of their own, v3 repository-db, v4 Dolt; the
+  data layer of their own, v1 with its content in the app and v2 beside it in
+  `data/v2/`, v3 repository-db, v4 Dolt; the
   [stack profile](stack-profiles.md) release such as `app-data@2026.11`, one release
   `YYYY.MM` for all four profiles; the scaffold's stack and the exact Bun, because a
   generation transition or a release of the stack profile changes them; decided
@@ -50,7 +51,14 @@ does today; the rest of this document stays future direction.
   template, updates by merging a newer tag), which tests adoption for real.
 - **It looks like the module it becomes.** An offer carries the stone its module
   shows in Apps (`presentation`, `shell/stones.ts`). The catalog's card is a real
-  screen of the app, the stone, the name and one line, as a tile in Apps.
+  screen of the app, the stone, the name and one line, as a tile in Apps. The name is
+  one string for both languages, or a bilingual template's `{cs, en}` (such as
+  "Evidence času" and "Time Tracker"), shown in the page's language on the card, the
+  detail, the dialog and in the brief. Like a screen's `locale`, a release older than
+  this one refuses an index with a `{cs, en}` name and shows its built-in copy, so
+  the registry takes such records only once this release is final. A stone key this
+  release does not know shows the plain app stone; a new stone is a new drawing of
+  the design system first, vendored here byte for byte (`src/shell/vendor/README.md`).
 - **Detail.** `/marketplace/<offer>` shows the stone, the name and its one line with
   "Přidat do Organizace"; the app's real screens, one large and the others as
   thumbnails that show it instead; and what it does in three short items (Knihovna,
@@ -63,8 +71,13 @@ does today; the rest of this document stays future direction.
 - **Screens.** The registry lists screens of the offered release: WebP files 1600 px
   wide in the template's repository, with invented content only, shown from
   `raw.githubusercontent.com/<repository>/<commit>/<path>`, so they are exactly the
-  release's. Lazurio bundles no screens of its own. An offer without screens shows
-  its stone and words only.
+  release's. A bilingual template may name each screen's language (`locale`, `cs` or
+  `en`, at most six screens per language): the page shows the screens in its language,
+  else those without one, else whichever the offer has; an index without `locale`
+  shows every screen in both languages as before. A Lazurio release older than this
+  one refuses an index with `locale` and shows its built-in copy, so the registry
+  takes such records only once this release is final. Lazurio bundles no screens of
+  its own. An offer without screens shows its stone and words only.
 - **Přidat do Organizace.** A dialog names the target Organization, chosen only among
   this Folder's Organizations bound to a GitHub login (the address is never the
   target's authority), and how the module starts (empty, or with the release's
@@ -73,8 +86,34 @@ does today; the rest of this document stays future direction.
   before anything there changes. The plan itself (exact release, private repository,
   Teams chosen from the Organization's real list, the template's code run, a request
   where rights do not reach) is the agent's first step, as the brief requires. Where
-  the Organization already has a module of that name the dialog says the agent agrees
-  another. Teams are not listed on the page (decision F32).
+  the Organization already has a module of that name the dialog says that the release
+  goes into it when it comes from this template or the template came from it, and that
+  otherwise the agent agrees another name; a second module of that name is never
+  created. Teams are not listed on the page (decision F32). Where GitHub says the person
+  is a member of the chosen Organization and no Organization Admin, the dialog says that the Organization Admin adds
+  the template and its button is "Požádat Admina Organizace" ([F36's addendum of
+  2026-11-05](decisions.md#f36-addendum-of-2026-11-05-a-new-module-explains-itself-a-member-asks-the-organization-admin-access-is-checked-at-once)).
+  **The personal space** is a target too (root decision 0261,
+  [F36's addendum of 2026-12-05](decisions.md#f36-addendum-of-2026-12-05-the-personal-space-becomes-a-target-of-the-marketplace-root-decision-0261)),
+  through the same dialog, brief and prompt id, for an offer whose release adopts there:
+  `personalAdoptionSince` in `src/launchpad/marketplace.ts` names, by offer id, the first
+  version of each template whose own `docs/adoption.md` has the personal adoption and was
+  qualified with a trial adoption (`qualification/personal-adoption/`). The registry gets no field for it, so an older Lazurio
+  never meets one. It lists Mission Control from 4.6.0, Deals from 0.7.0 and the design system
+  from 3.2.0 (as the module `brand`), each with the
+  evidence of its trial adoption on the release's tagged commit in
+  `qualification/personal-adoption/evidence/`. Where the
+  personal space's verified holder (#186) is known and the offer is listed, the personal
+  space is the first target ("Přidat do osobního prostoru" when it is the only one, "Kam"
+  beside Organizations). Its brief creates the module with
+  `lazurio module create personalspace/<module> --stack <stack> [--data] --dry-run`,
+  without Teams, as a private repository of the holder's account, under the name the
+  guide gives where the offer's is reserved (#1436). The prompt route
+  `GET /.lazurio/prompts/marketplace-<offer>-<seed>-<catalog>?org=<login>` serves it when
+  no Organization of the Folder is bound to that login and the login is the holder's, as
+  it serves `new-personal-module`; a member's `request-…` never goes there. Otherwise, in
+  a Personal Environment or a Folder with a personal space and no Organization to choose,
+  the dialog says that this template goes into an Organization only for now.
 - **Hand-over, not installation.** "Pokračovat v Chatu" hands the brief to Chat
   exactly as "+ Nový modul" does: by link where Chat takes a prepared prompt, else
   through the clipboard, at once within the click (Chat's tab and the clipboard need
@@ -83,11 +122,17 @@ does today; the rest of this document stays future direction.
   of the registry commit the page shows (`builtin` for the built-in copy), is served by
   `GET /.lazurio/prompts/<id>?org=<login>` to anyone admitted, for an offer and start
   of a catalog the Launchpad still serves and an Organization of the Folder bound to
-  that login; every other case is the same 404. The registry's commit fixes every
+  that login and with a slug, as the dialog offers it; every other case is the same 404. The registry's commit fixes every
   field of every offer, so Chat gets the offer the page showed field for field, even
   when the Launchpad has read a newer catalog since: a catalog it replaced still
   answers prompts for an hour, as long as an open page may go without reading again
-  (`keptFor`), and the built-in copy always. An older page's prompt is a 404. An offer
+  (`keptFor`), and the built-in copy always. An older page's prompt is a 404. A member's
+  `request-<offer>-<empty|sample>-<catalog>`, for the same offer and start, is served
+  only to an active member of that Organization: it names the release and asks the agent
+  for a request to the Organization Admin with the skill `admin-request`. While the answer about the
+  person is not known, and where it cannot be read, the dialog hands over the adoption,
+  whose first step is the person's live rights; each opening of the dialog asks anew and
+  takes only its own answers. An offer
   that changes while its dialog is open is drawn again and the dialog says so before
   the person continues; one that is no longer listed closes the dialog and the page
   says it is not in the Marketplace. A hand-over says how it ended only in the dialog
@@ -95,13 +140,28 @@ does today; the rest of this document stays future direction.
   version in the meantime keeps what it shows and says, so the next click hands over
   the offer it shows. The brief names the exact release, the Organization and
   the start, and tells the agent to follow the release's `docs/adoption.md`: check live
-  rights, name collision and compatibility, show the plan, create the module with
-  `lazurio module create --stack <release stack>`, adding `--data` for a release of
-  generation `app/v3` or later (derived from the generation, as the template's
-  `docs/adoption.md` says), merge the pinned commit so it stays an ancestor, prepare a PR, prepare a request
-  where rights do not reach, merge or activate nothing without the person's explicit
-  instruction. The dialog then says Chat opened with the brief ready, unsent. It never
-  claims installation on a click.
+  rights, name collision and compatibility and show the plan; where the name is free,
+  create the module with the command in the form `lazurio module create` takes for an
+  Organization's module ([Module Standard](module-standard.md)),
+  `lazurio module create <Organization>/<module> --stack <release stack> --teams <team,team> --dry-run`,
+  with the Organization by its slug in this Folder (as `lazurio organization list`
+  shows it), which the command resolves first, so it plans that Organization or, where
+  two share the slug, none; never by its GitHub login, which may be another
+  Organization's slug. The command names the offer's module, adds `--data` for a
+  release of generation `app/v3` or later (derived from the generation, as the
+  template's `docs/adoption.md` says) and takes the Teams the agent chooses with the
+  person from the Organization's real list; the agent runs it with `--confirm <plan>`
+  only after the person confirms the plan it prints, then merges the pinned commit so it
+  stays an ancestor and prepares a PR. Where the Organization already has a module of
+  that name, the agent never creates a second one: when it is this template, its former
+  upstream or the template's origin, it takes the release into that module by merging
+  the pinned commit, as the template's `docs/adoption.md` and `docs/extending.md` say
+  (a module whose history the release does not share, such as the origin the template
+  was published from with a fresh history, in one merge with
+  `--allow-unrelated-histories`); otherwise it agrees another name with the person
+  (#906). Where rights do not reach it prepares a request, and it merges or activates
+  nothing without the person's explicit instruction. The dialog then says Chat opened
+  with the brief ready, unsent. It never claims installation on a click.
 - **Listing a release.** Recording the commit (and the digest) after the release is
   published is a reviewed pull request of the registry; its merge puts the offer in
   every installed Launchpad within an hour of its next Marketplace read, without a
@@ -146,10 +206,13 @@ contribution guide and the template contract live there (`schemas/offer.v1.schem
    like `update/last-check.json`) and shown at once after a restart. A read of the
    Marketplace (`POST /api/marketplace`) and an adoption prompt ask the registry again
    when the last question is an hour old, and five minutes after a question that
-   failed; only while nothing was ever read from the registry does the answer wait for
-   that question, otherwise it never waits for the network and says `checking: true`
-   while the question runs. Offline, rate-limited, private or refused: the kept index,
-   else the built-in copy.
+   failed. While nothing was ever read from the registry the answer waits for that
+   question; otherwise it waits for it at most 3 s (`registryWait`) and then answers
+   with the kept index and `checking: true` while the question runs. The registry is
+   asked only when someone opens the Marketplace, so without that wait the first
+   person after a curator's merge saw the previous offers until the page read again
+   12 s later (seen on the canary of `v0.1.21-rc.3`, 2026-11-10). Offline,
+   rate-limited, private or refused: the kept index, else the built-in copy.
 5. **The open page follows** (`src/launchpad/marketplace-refresh.ts`). The page reads
    the offers each time it is entered or becomes visible again, every five minutes
    while it stays open, 30 s after a failed read, and 12 s after an answer with

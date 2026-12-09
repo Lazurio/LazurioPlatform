@@ -10,7 +10,7 @@ import {
   rm,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { runContentCommand } from "../src/content/cli";
+import { contentHelp, runContentCommand } from "../src/content/cli";
 import { processContentGit } from "../src/content/git";
 import type { ContentHost } from "../src/content/host";
 import { tryContentLock } from "../src/content/lock";
@@ -31,6 +31,8 @@ import type { PresetName } from "../src/folder/presets";
 import { messages } from "../src/launchpad/messages";
 import { moduleStatusView } from "../src/launchpad/module-view";
 import type { ModuleAnswer } from "../src/modules/module-operations";
+import { expectedLegacyProjection } from "../src/organizations/legacy-projection";
+import { resolveOrganizationRoot } from "../src/organizations/root-resolution";
 import { runTool } from "../src/tools/status";
 import type { CliContext } from "../src/update/cli";
 import { type Slot, writeModule } from "./fixtures/catalog-folder";
@@ -331,10 +333,34 @@ posixTest(
     expect(await ok(fixture.at("workspace/web"), "status", "--porcelain")).toBe(
       "",
     );
-    // The data mount stays on its branch, at its remote's commit.
+    // The data mount stays on its branch, at its remote's commit, and names
+    // its Module (F67's addendum of 2026-11-21); no repository of the
+    // Organization's own names a home.
     expect(
       run.entries.find((e) => e.path === "mission-control/db"),
-    ).toMatchObject({ kind: "data", branch: "v3", to: data });
+    ).toMatchObject({
+      kind: "data",
+      branch: "v3",
+      to: data,
+      parent: "mission-control",
+    });
+    expect(
+      run.entries.filter(
+        (e) =>
+          e.home !== undefined ||
+          e.module !== undefined ||
+          (e.kind !== "data") !== (e.parent === undefined),
+      ),
+    ).toEqual([]);
+    // Each answer names its repository as declared (the review of #1184).
+    expect(
+      Object.fromEntries(run.entries.map((e) => [e.path, e.repository])),
+    ).toEqual({
+      ".": "Alpha/alpha_GEN3",
+      "workspace/web": "Alpha/web",
+      "mission-control": "Alpha/mission-control",
+      "mission-control/db": "Alpha/mission-control-data",
+    });
     expect(
       await ok(
         fixture.at("mission-control/db"),
@@ -354,6 +380,12 @@ posixTest(
     expect(new Set(again.entries.map((e) => e.result))).toEqual(
       new Set(["current"]),
     );
+    // A current answer names the commit its remote's branch named, the
+    // published commit a reader may rely on (decision F73).
+    expect(again.entries.find((e) => e.path === ".")?.to).toBe(
+      await head(fixture.at(".")),
+    );
+    expect(again.entries.find((e) => e.path === "workspace/web")?.to).toBe(web);
     expect(await snapshot(fixture.at("workspace/web"))).toEqual(before);
     // The record says the same, and the doctor finds nothing.
     const record = await readSyncRecord(world.lockDirectory, fixture.folder);
@@ -1032,7 +1064,9 @@ posixTest(
     // An Organization this Folder does not hold.
     expect((await command("Other")).code).toBe(1);
     // Usage.
-    await expect(command("Alpha", "--role", "builder")).rejects.toThrow();
+    await expect(
+      command("Alpha", "--role", "module-contributor"),
+    ).rejects.toThrow();
   },
   60_000,
 );
@@ -1049,7 +1083,7 @@ const exists = (path: string) =>
   );
 
 posixTest(
-  "a declared module becomes present at the next synchronization once it is readable; without access it stays quietly absent, and losing access never removes it",
+  "a declared module becomes present at the next synchronization once it is readable; without access it stays quietly absent, and on a computer losing access never removes it",
   async () => {
     world = await createWorld();
     const current = world;
@@ -1106,8 +1140,9 @@ posixTest(
       "current",
     );
 
-    // Access lost (the remote no longer answers this identity): the
-    // checkout stays exactly as it is.
+    // Access lost (the remote no longer answers this identity): on a
+    // computer the checkout stays exactly as it is; a Work Environment
+    // removes it on proof (decision F72, tests/content-access-ended.test.ts).
     const before = await head(fixture.at("workspace/later"));
     await rm(later, { recursive: true, force: true });
     const lost = await ran(fixture);
@@ -1427,6 +1462,142 @@ posixTest(
       "workspace/plans/db": "absent",
     });
     expect(await exists(fixture.at("workspace/plans/db"))).toBe(false);
+  },
+  60_000,
+);
+
+test("the help of organization sync says that a synchronization clones what this identity can read", () => {
+  expect(contentHelp).toContain("materialized");
+  expect(contentHelp).toContain("repository-denied");
+  expect(contentHelp).not.toContain("never cloned here");
+});
+
+posixTest(
+  "the edit of #1094, a canonical manifest without its projection digest, no longer holds a root: it runs and its children follow (LZD-0041 phase A)",
+  async () => {
+    world = await createWorld();
+    const fixture = await organization(world);
+    const manifest = "lazurio.organization.json";
+    const original = await readFile(fixture.at(manifest), "utf8");
+    await advance(world, "Alpha/alpha_GEN3", async (directory) => {
+      const canonical = JSON.parse(original);
+      canonical.extensions.legacy = {
+        ...canonical.extensions.legacy,
+        access_governance: { agent_rule: "A sentence edited by hand." },
+      };
+      await writeFile(
+        join(directory, manifest),
+        `${JSON.stringify(canonical, null, 2)}\n`,
+      );
+    });
+    expect(byPath((await ran(fixture)).entries)["."]).toBe("fast-forwarded");
+    const resolved = await resolveOrganizationRoot(fixture.at("."));
+    expect(resolved.kind === "root-resolved" && resolved.state).toBe("current");
+    expect(resolved.kind === "root-resolved" && resolved.executable).toBe(true);
+    expect(resolved.kind === "root-resolved" && resolved.issues).toEqual([
+      "canonical_projection_hash_invalid",
+    ]);
+    const web = await advance(world, "Alpha/web", (directory) =>
+      writeFile(join(directory, "a.txt"), "2\n"),
+    );
+    const run = await ran(fixture);
+    expect(byPath(run.entries)["workspace/web"]).toBe("fast-forwarded");
+    expect(await head(fixture.at("workspace/web"))).toBe(web);
+  },
+  60_000,
+);
+
+posixTest(
+  "a root that resolves conflict is still fast-forwarded, so its repair on GitHub reaches the Environment by itself (#1094)",
+  async () => {
+    world = await createWorld();
+    const fixture = await organization(world);
+    const canonical = JSON.parse(
+      await readFile(fixture.at("lazurio.organization.json"), "utf8"),
+    );
+    const modules = JSON.parse(
+      await readFile(fixture.at("modules.manifest.json"), "utf8"),
+    );
+    // A commit brings a company.gen3.json that diverges from what the
+    // canonical manifest projects (normalized_semantics_conflict). The first
+    // run brings it here.
+    const projection = expectedLegacyProjection(canonical, modules)
+      .projection as { company: Record<string, unknown> };
+    await advance(world, "Alpha/alpha_GEN3", (directory) =>
+      writeFile(
+        join(directory, "company.gen3.json"),
+        `${JSON.stringify({ ...projection, company: { ...projection.company, display_name: "Edited by hand" } }, null, 2)}\n`,
+      ),
+    );
+    expect(byPath((await ran(fixture)).entries)["."]).toBe("fast-forwarded");
+    const resolved = await resolveOrganizationRoot(fixture.at("."));
+    expect(resolved.kind === "root-resolved" && resolved.state).toBe(
+      "conflict",
+    );
+    // While it resolves conflict, only the root is synchronized: a module's
+    // new commit is not taken from a declaration Lazurio does not run
+    // (Pablo's review of #1096).
+    const webBefore = await head(fixture.at("workspace/web"));
+    const web = await advance(world, "Alpha/web", (directory) =>
+      writeFile(join(directory, "a.txt"), "2\n"),
+    );
+    const held = await ran(fixture);
+    expect(held.entries.map((entry) => entry.path)).toEqual(["."]);
+    expect(byPath(held.entries)["."]).toBe("current");
+    expect(await head(fixture.at("workspace/web"))).toBe(webBefore);
+    // Its repair lands on GitHub.
+    const repaired = await advance(world, "Alpha/alpha_GEN3", (directory) =>
+      rm(join(directory, "company.gen3.json")),
+    );
+    // The next run fast-forwards it to the repair, with no hand on the
+    // Environment, and the children follow again in the same run.
+    const run = await ran(fixture);
+    expect(byPath(run.entries)["."]).toBe("fast-forwarded");
+    expect(await head(fixture.at("."))).toBe(repaired);
+    expect(byPath(run.entries)["workspace/web"]).toBe("fast-forwarded");
+    expect(await head(fixture.at("workspace/web"))).toBe(web);
+  },
+  60_000,
+);
+
+posixTest(
+  "a root that resolves projection_drift, which Lazurio does not run either, is synchronized alone too (Pablo's review of #1096)",
+  async () => {
+    world = await createWorld();
+    const fixture = await organization(world);
+    const canonical = JSON.parse(
+      await readFile(fixture.at("lazurio.organization.json"), "utf8"),
+    );
+    const modules = JSON.parse(
+      await readFile(fixture.at("modules.manifest.json"), "utf8"),
+    );
+    // A legacy projection that drifted with parity proven: the optional
+    // organization_kind is missing from it.
+    const { organization_kind: _kind, ...drifted } = expectedLegacyProjection(
+      canonical,
+      modules,
+    ).projection as Record<string, unknown>;
+    await advance(world, "Alpha/alpha_GEN3", (directory) =>
+      writeFile(
+        join(directory, "company.gen3.json"),
+        `${JSON.stringify(drifted, null, 2)}\n`,
+      ),
+    );
+    expect(byPath((await ran(fixture)).entries)["."]).toBe("fast-forwarded");
+    const resolved = await resolveOrganizationRoot(fixture.at("."));
+    expect(resolved.kind === "root-resolved" && resolved.state).toBe(
+      "projection_drift",
+    );
+    expect(resolved.kind === "root-resolved" && resolved.executable).toBe(
+      false,
+    );
+    const webBefore = await head(fixture.at("workspace/web"));
+    await advance(world, "Alpha/web", (directory) =>
+      writeFile(join(directory, "a.txt"), "2\n"),
+    );
+    const held = await ran(fixture);
+    expect(held.entries.map((entry) => entry.path)).toEqual(["."]);
+    expect(await head(fixture.at("workspace/web"))).toBe(webBefore);
   },
   60_000,
 );
