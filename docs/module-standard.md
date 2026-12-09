@@ -1000,11 +1000,17 @@ or any other value it neither writes, pulls nor publishes, by the one rule
 
 **Writing without the variable** (decided, decision 0249, addendum of
 2026-11-22). Only the Application writes production data: people in PROD,
-agents through its MCP server; STAGING and DEV write their Environment's own
-branch. Until the Module Maintainer switches its writing over, a Module keeps
-writing in the Environment as today, also while its Application runs as a trial
-with `data.writer: false`. Until then a
-missing `LAZURIO_RUNTIME_DATA_WRITER` means STAGING or DEV in an Environment: only
+agents through its MCP server. Where STAGING and DEV write depends on the
+generation ([Where STAGING and DEV write](#applications-of-an-organization);
+addenda of 2026-12-06 and 2026-12-09). In `app/v3`, until the Module Maintainer
+switches the writing over, a Module keeps writing the real data in the
+Environment as today, also while its Application runs as a trial with
+`data.writer: false`; after the switch STAGING writes its Environment's own
+branch, and DEV's data source is not decided. In `app/v4` no Environment ever
+writes production data: STAGING and DEV work only over the Module's synthetic
+database. A missing `LAZURIO_RUNTIME_DATA_WRITER` means STAGING or DEV in an
+Environment (in `app/v3` over the real data until the switch, in `app/v4` over
+the synthetic database): only
 the entries `local` and `environment` write, and so does the data sync host
 itself (at start, in the background and after their requests); a request from
 the entry `app` (a person who has only the application) only reads and syncs
