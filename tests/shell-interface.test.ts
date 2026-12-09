@@ -175,9 +175,11 @@ test("the elements keep every promised name", async () => {
     expect(`${source}${newTab}`).toContain(`new CustomEvent("${event}"`);
   // The rail width and the tone in the script, the colour roles in the
   // styles of both elements, where Buddy's launcher stands in the bubble's
-  // (decision F60), the launcher's corner in the bubble's view (its
-  // addendum of 2026-10-25).
-  for (const property of shellElementInterface.properties)
+  // (decision F60). The launcher's corner stays declared but is no longer
+  // written (F60's addendum of 2026-12-09, #1016; tests/shell-buddy.test.ts).
+  for (const property of shellElementInterface.properties.filter(
+    (name) => name !== "--lazurio-buddy-clearance",
+  ))
     expect({
       property,
       read:

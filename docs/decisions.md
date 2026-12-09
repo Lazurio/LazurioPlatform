@@ -23338,6 +23338,31 @@ after Buddy's routing works.
 and narrows Buddy's `frame-ancestors`. T3 Code takes the Application as a host only with its own
 port of this rule. Not checked in a browser on an application host.
 
+### F60 addendum of 2026-12-09, #1016: no page keeps room for Buddy
+
+**Decided by the Admin of the Organization that runs the fork's release on 2026-11-16 (07:56 UTC),
+on a Ring 0 finding (Lazurio/LazurioPlatform#1016); this change agreed by Matěj on 2026-12-10**
+(Control Plane r134, 07:20:04Z: „Buddy stránkám nic nezabírá a člověk si ho odsune (#1565): ano.“).
+**The decision:** Buddy is a figure the person drags anywhere,
+on a phone and on a computer, so no host app keeps special code or logic for him; where he covers
+something, the person moves him. This addendum carries out the shell's half. It amends the
+addendum of 2026-10-25 (the page keeps the launcher's corner free).
+
+- **What changes.** `<lazurio-buddy>` no longer writes `--lazurio-buddy-clearance` on the document.
+  `launcherClearance`, `buddyClearanceProperty`, `launcherOnPage` and `buddyLauncherClearance` go.
+- **Interface v1.** The property stays declared in `shellElementInterface.properties`, because
+  interface v1 only grows. A page that reads it with a fallback reads that fallback. MausBot's
+  composer reads `var(--lazurio-buddy-clearance, 0px)` and so keeps its full width. T3 Code
+  stopped reading it before (Lazurio/t3code@0ade20f380, and a contract test keeps it so).
+- **Unchanged:** where he starts (`buddyLauncherOffset`), a host's `--lazurio-buddy-right` and
+  `--lazurio-buddy-bottom`, the person's place and keeping him inside the window on a resize
+  (`buddy-place.ts`). These place him; they make no room in a page.
+- **Not here:** showing the person that Buddy can be dragged. #1016 asks for it, and its form (a
+  hint at his first appearance, a line in the guide, or something else) waits for a decision.
+
+**Verified by** `tests/shell-buddy.test.ts` (the view and the styles write no clearance; the
+property stays declared) and `tests/shell-interface.test.ts` (every other promised name is read).
+
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
 *Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.

@@ -53,6 +53,9 @@
 // corner (since the addendum of 2026-11-14, which lets the person move him),
 // as the rail sets `--lazurio-rail-width`: how wide the launcher's corner at
 // the window's right edge is, so a page keeps its own controls out of it.
+// Since F60's addendum of 2026-12-09 (#1016) it is never written: no page
+// makes room for Buddy, the person moves him. It stays declared, since
+// interface v1 only grows, and a page that reads it reads nothing (unset).
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -197,8 +200,8 @@ export const shellElementInterface = Object.freeze({
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move
-   * Buddy's launcher (decision F60); Buddy's bubble sets the fifth on the
-   * document while its launcher is drawn (F60's addendum of 2026-10-25). The
+   * Buddy's launcher (decision F60); the fifth is declared but no longer
+   * written (F60's addendum of 2026-12-09, #1016). The
    * rest are the colour roles (F36,
    * addendum of 2026-10-04, evening): a host fills them from its own theme on
    * its document (`:root`), each one optional; an unset role keeps the

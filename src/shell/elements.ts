@@ -1388,8 +1388,8 @@ const viewerLocale = (
   viewer === null ? {} : { locale: viewer.locale };
 
 export class LazurioBuddy extends HTMLElement implements GuideElement {
-  // `hidden` too: the launcher's corner on the document follows it
-  // (`launcherOnPage`, F60's addendum of 2026-10-25). `version`: "staging"
+  // `hidden` too: the bubble redraws when the host hides or shows it.
+  // `version`: "staging"
   // or "dev" on a Module's app, whose frame this element draws with Buddy
   // (decision 0249's addendum of 2026-11-22, frame-element.ts).
   static observedAttributes = ["lang", "hidden", "version"];

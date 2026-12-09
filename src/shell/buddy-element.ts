@@ -15,7 +15,6 @@ import {
 } from "./buddy-place";
 import {
   buddyBubbleCss,
-  buddyLauncherClearance,
   buddyLauncherOffset,
   buddyLauncherSize,
   buddyPanelSize,
@@ -41,9 +40,9 @@ import { icon } from "./icons";
 // is Escape or the frame's own control. The guide's layer stands after the
 // bubble in the same shadow root (guide-layer.ts); while Buddy is out of the
 // launcher presenting an explanation, the launcher waits empty (`data-away`,
-// decision F56's addendum (7) of 2026-10-25). While the launcher is
-// drawn the page keeps its corner free: `--lazurio-buddy-clearance` on the
-// document says how wide it is (decision F60's addendum of 2026-10-25).
+// decision F56's addendum (7) of 2026-10-25). The page keeps no room for
+// him: where he covers something, the person moves him (F60's addendum of
+// 2026-12-09 on #1016; `--lazurio-buddy-clearance` is no longer written).
 // Before the person met Buddy (F60's addendum of 2026-10-26) the launcher
 // carries a "1" and the window holds his hello and one action, a real link
 // to Začínáme, instead of the frame. While the Launchpad's dialog shows where
@@ -55,43 +54,13 @@ import { icon } from "./icons";
 // drag puts him anywhere on the window, and this app remembers the place; a
 // click opens his window as before, and the arrows move him while he has the
 // focus, Home back to his corner. Away from his corner he stands at the
-// `left` and `top` the place gives, his panel opens beside him, and the page
-// no longer keeps the corner free; in it everything is as before. While the
+// `left` and `top` the place gives and his panel opens beside him; in it
+// everything is as before. While the
 // Launchpad lifts him over its dialog he is not dragged.
 
 /** His window's name for assistive technology: his name, the same in every
  * language, also while the launcher says more. */
 const buddyWindowName = "Buddy";
-
-/** The property on the document that says how wide the launcher's corner
- * is, for a page whose controls reach it. */
-export const buddyClearanceProperty = "--lazurio-buddy-clearance";
-
-/** Whether the launcher is on the page: drawn, shown because Buddy is
- * available, and its element not hidden by the host (the standard `hidden`,
- * interface v1), which the element's styles honour with `display: none`. */
-export const launcherOnPage = (
-  model: BuddyBubbleModel | null,
-  host: Readonly<{ hidden: boolean | string }>,
-): boolean => (model?.shown ?? false) && !host.hidden;
-
-/** Keeps `--lazurio-buddy-clearance` on the document while the launcher is
- * on the page in its corner, as the rail keeps `--lazurio-rail-width`:
- * written when it appears there and removed when it goes (its bubble gone,
- * its element hidden, or the person moved him away), never in between,
- * since the bubble watches the document's style for the colour scheme. */
-export function launcherClearance(
-  style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">,
-): (drawn: boolean) => void {
-  let kept = false;
-  return (drawn) => {
-    if (drawn === kept) return;
-    kept = drawn;
-    if (drawn)
-      style.setProperty(buddyClearanceProperty, buddyLauncherClearance);
-    else style.removeProperty(buddyClearanceProperty);
-  };
-}
 
 export type BuddyBubbleView = Readonly<{
   /** Checks now whether the page reaches Buddy's origin; the answer goes to
@@ -213,17 +182,14 @@ export function createBuddyBubbleView(
     told = ok;
     options.reachability?.(ok);
   };
-  const clearance = launcherClearance(host.ownerDocument.documentElement.style);
   const win = host.ownerDocument.defaultView;
   const size = Object.freeze({
     width: buddyLauncherSize,
     height: buddyLauncherSize,
   });
-  // His place in this app, whether the launcher is on the page, the drag
-  // under way, and until when a click is the end of a drag rather than the
-  // person's.
+  // His place in this app, the drag under way, and until when a click is
+  // the end of a drag rather than the person's.
   let place: BuddyPlace = readBuddyPlace(options.store);
-  let onPage = false;
   let drag: {
     id: number;
     x: number;
@@ -257,10 +223,8 @@ export function createBuddyBubbleView(
     };
   };
 
-  /** Puts the launcher at his place, the panel beside him, and the page's
-   * clearance only while he is in his corner. */
+  /** Puts the launcher at his place and the panel beside him. */
   function applyPlace(): void {
-    clearance(onPage && place === "home");
     if (parts === null) return;
     const { launcher } = parts;
     if (place === "home") {
@@ -351,7 +315,6 @@ export function createBuddyBubbleView(
         if (Math.hypot(dx, dy) < buddyDragThreshold) return;
         drag.moved = true;
         launcher.dataset.drag = "";
-        clearance(false);
       }
       // He leans the way he is pulled, a little.
       const tilt = Math.max(
@@ -698,8 +661,6 @@ export function createBuddyBubbleView(
       image.src = url.href;
     },
     draw(model: BuddyBubbleModel | null): void {
-      onPage = launcherOnPage(model, host);
-      clearance(onPage && place === "home");
       if (model === null) {
         parts?.bubble.remove();
         parts = null;

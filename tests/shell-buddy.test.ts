@@ -17,12 +17,7 @@ import {
   buddyMeeting,
   createBuddyBubble,
 } from "../src/shell/buddy-bubble";
-import {
-  buddyClearanceProperty,
-  buddyMenuPlace,
-  launcherClearance,
-  launcherOnPage,
-} from "../src/shell/buddy-element";
+import { buddyMenuPlace } from "../src/shell/buddy-element";
 import * as protocol from "../src/shell/buddy-protocol";
 import {
   acceptBuddyContext,
@@ -37,7 +32,6 @@ import {
 } from "../src/shell/buddy-protocol";
 import {
   buddyBubbleCss,
-  buddyLauncherClearance,
   buddyLauncherFigure,
   buddyLauncherOffset,
   buddyLauncherSize,
@@ -59,6 +53,7 @@ import {
   type GuideView,
 } from "../src/shell/guide";
 import { principleIds } from "../src/shell/guide-content";
+import { shellElementInterface } from "../src/shell/interface";
 import { mergeAccount, mergedBuddy } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
 import { createShellState } from "../src/shell/state";
@@ -1642,7 +1637,7 @@ test("<lazurio-buddy> makes its shadow root only through the guide's layer or th
   expect(view).not.toContain("credentialless");
 });
 
-test("the launcher starts in the same corner in every app with Buddy's figure free at 48 x 52 px, the page keeps that corner free while it is drawn, and full screen covers the window (F60's addenda of 2026-10-25 and 2026-11-14)", () => {
+test("the launcher starts in the same corner in every app with Buddy's figure free at 48 x 52 px, and full screen covers the window (F60's addenda of 2026-10-25 and 2026-11-14)", () => {
   // The prototype's corner: 22 px from the right and bottom edges in the
   // Launchpad, Chat and Automate alike, the launcher's box 58 px; his figure
   // stands free in it, no disc, with its pixels kept sharp.
@@ -1666,82 +1661,18 @@ test("the launcher starts in the same corner in every app with Buddy's figure fr
   );
   expect(buddyBubbleCss).not.toContain("::backdrop");
   expect(buddyBubbleCss).not.toContain("760px");
-  // The corner's width: the disc, its distance from the edge, as a host may
-  // move it, and the device's safe area.
-  expect(buddyClearanceProperty).toBe("--lazurio-buddy-clearance");
-  expect(buddyLauncherClearance).toBe(
-    "calc(58px + var(--lazurio-buddy-right, 22px) + env(safe-area-inset-right, 0px))",
-  );
-  // Written when the launcher appears and removed when it goes, never in
-  // between: the bubble watches the document's style for the colour scheme.
-  const writes: string[] = [];
-  const keep = launcherClearance({
-    setProperty: (name: string, value: string | null) => {
-      writes.push(`set ${name} ${value}`);
-    },
-    removeProperty: (name: string) => {
-      writes.push(`remove ${name}`);
-      return "";
-    },
-  });
-  keep(false);
-  keep(true);
-  keep(true);
-  keep(false);
-  keep(false);
-  keep(true);
-  expect(writes).toEqual([
-    `set --lazurio-buddy-clearance ${buddyLauncherClearance}`,
-    "remove --lazurio-buddy-clearance",
-    `set --lazurio-buddy-clearance ${buddyLauncherClearance}`,
-  ]);
 });
 
-test("the launcher's corner follows the host's `hidden` too: hidden, the clearance goes; shown again, it comes back, written once each way (F60's addendum of 2026-10-25)", async () => {
-  const model = {
-    origin: "https://buddy.ada.lazurio.io",
-    shown: true,
-    launcher: { avatar: "", label: "Buddy", expanded: false },
-    frame: null,
-    layout: "closed",
-  } as unknown as BuddyBubbleModel;
-  expect(launcherOnPage(model, { hidden: false })).toBe(true);
-  expect(launcherOnPage(model, { hidden: true })).toBe(false);
-  expect(launcherOnPage(model, { hidden: "until-found" })).toBe(false);
-  expect(launcherOnPage(null, { hidden: false })).toBe(false);
-  // Buddy not available here: no launcher, so no corner (F60's addendum of
-  // 2026-12-09).
-  expect(launcherOnPage({ ...model, shown: false }, { hidden: false })).toBe(
-    false,
-  );
-  // Shown, hidden by the host, shown again, each step drawn twice as the
-  // bubble redraws on every change: one write per transition.
-  const writes: string[] = [];
-  const keep = launcherClearance({
-    setProperty: (name: string) => {
-      writes.push(`set ${name}`);
-    },
-    removeProperty: (name: string) => {
-      writes.push(`remove ${name}`);
-      return "";
-    },
-  });
-  for (const hidden of [false, false, true, true, false, false])
-    keep(launcherOnPage(model, { hidden }));
-  expect(writes).toEqual([
-    "set --lazurio-buddy-clearance",
-    "remove --lazurio-buddy-clearance",
-    "set --lazurio-buddy-clearance",
-  ]);
-  // The element redraws on a change of `hidden`, and the view asks
-  // `launcherOnPage` with its host on every draw.
-  const elements = await readFile("src/shell/elements.ts", "utf8");
+test("no page keeps room for Buddy: the shell never writes `--lazurio-buddy-clearance`, which stays declared in interface v1 (F60's addendum of 2026-12-09, #1016)", async () => {
   const view = await readFile("src/shell/buddy-element.ts", "utf8");
-  expect(elements).toContain(
-    'static observedAttributes = ["lang", "hidden", "version"];',
+  const styles = await readFile("src/shell/buddy-styles.ts", "utf8");
+  for (const source of [view, styles]) {
+    expect(source).not.toContain("setProperty(buddyClearanceProperty");
+    expect(source).not.toContain('"--lazurio-buddy-clearance"');
+  }
+  expect(shellElementInterface.properties).toContain(
+    "--lazurio-buddy-clearance",
   );
-  expect(view).toContain("onPage = launcherOnPage(model, host);");
-  expect(view).toContain('clearance(onPage && place === "home");');
 });
 
 // ---- Before the person met Buddy (F60's addendum of 2026-10-26) -------------

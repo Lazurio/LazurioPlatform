@@ -570,7 +570,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `data-guide-help`, the event `lazurio-guide` and the export `provideGuides`, [the
   guide](#the-guide-decision-f56), and by decision F60 with the properties
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
-  with `--lazurio-buddy-clearance`, [Buddy's
+  with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
+  of 2026-12-09, [Buddy's
   bubble](#buddys-bubble-decision-f60)); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **A host page that is no Environment's** ([F36's addendum of
@@ -1125,9 +1126,9 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   edges in every app where he starts, Buddy's figure 48 × 52 px standing free in the
   58 px launcher (F60's addendum of 2026-11-14). The person drags him anywhere and each
   app remembers the place (`buddy-place.ts`, `localStorage` `lazurio.buddy.place`); his
-  panel opens beside him. While the launcher is drawn in its corner the view sets
-  `--lazurio-buddy-clearance` on the document, the width of that corner at the right
-  edge, and removes it while he stands anywhere else. `elements.ts` wires it: the bubble only in the last connected
+  panel opens beside him. No page makes room for him: where he covers something, the
+  person moves him, and the view writes no `--lazurio-buddy-clearance` (F60's addendum
+  of 2026-12-09, #1016). `elements.ts` wires it: the bubble only in the last connected
   `<lazurio-buddy>`, the page's message, path and colour-scheme listeners only while the
   frame exists.
 - **Which pages host it.** The frame takes a context only from the Launchpad, T3 Code or
@@ -1139,11 +1140,10 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   Buddy's origin comes from the verified viewer, since the page has no shell document.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
-- **A page may make room for it** where its own controls reach the corner: MausBot's
-  composer keeps `padding-right: var(--lazurio-buddy-clearance, 0px)`, which is set
-  only while the launcher is drawn in its corner, so a page without Buddy, or with
-  Buddy moved away, keeps its full width. T3 Code's composer keeps T3's own place
-  (F60's addendum of 2026-11-14): the person moves Buddy off it.
+- **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
+  composer and every other page keep their own place, and the person moves Buddy off
+  what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,
+  which is now always unset, so it keeps its full width.
 - **Check it in a browser** (root decision 0178): `bun scripts/preview-launchpad.ts
   personal cs <port> owner buddy` names Buddy's origin `https://buddy.example.lazurio.io`
   in the personal preview's entry; a browser automation routes
