@@ -390,12 +390,12 @@
       "expect": false
     },
     {
-      "name": "no host: an Application on lazurio.app",
+      "name": "a host: an Organization's Application on lazurio.app (plan B2)",
       "call": "isBuddyHostOrigin",
       "args": [
         "https://deals.example.lazurio.app"
       ],
-      "expect": false
+      "expect": true
     },
     {
       "name": "no host: a Module's app a base three labels deep",
@@ -3321,6 +3321,353 @@
         "//evil.example"
       ],
       "expect": false
+    },
+    {
+      "name": "an Application: its name and Organization",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": {
+        "application": "deals",
+        "organization": "example"
+      }
+    },
+    {
+      "name": "no Application: an Environment's page",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://deals.vm-01.example.lazurio.io"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: the bare Organization",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: another depth",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://x.deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: http",
+      "call": "buddyHostApplication",
+      "args": [
+        "http://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: a port",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://deals.example.lazurio.app:8443"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: a path",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://deals.example.lazurio.app/x"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: capitals",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://Deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no Application: a lookalike",
+      "call": "buddyHostApplication",
+      "args": [
+        "https://deals.example.lazurio.app.evil.example"
+      ],
+      "expect": null
+    },
+    {
+      "name": "no host: an Application's lookalike",
+      "call": "isBuddyHostOrigin",
+      "args": [
+        "https://deals.example.lazurio.app.evil.example"
+      ],
+      "expect": false
+    },
+    {
+      "name": "the host's origin: an Application",
+      "call": "buddyHostOriginOf",
+      "args": [
+        "https://deals.example.lazurio.app",
+        ""
+      ],
+      "expect": "https://deals.example.lazurio.app"
+    },
+    {
+      "name": "an Application's context: no Environment, its own Organization",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": {
+        "type": "lazurio.buddy.context",
+        "v": 1,
+        "lang": "cs",
+        "theme": "light",
+        "environment": null,
+        "organization": {
+          "slug": "example",
+          "name": "Example Company"
+        },
+        "app": null,
+        "page": {
+          "path": "/deals"
+        },
+        "guide": null
+      }
+    },
+    {
+      "name": "an Application's context: the Organization's slug in another case",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "Example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": {
+        "type": "lazurio.buddy.context",
+        "v": 1,
+        "lang": "cs",
+        "theme": "light",
+        "environment": null,
+        "organization": {
+          "slug": "Example",
+          "name": "Example Company"
+        },
+        "app": null,
+        "page": {
+          "path": "/deals"
+        },
+        "guide": null
+      }
+    },
+    {
+      "name": "refused: an Application's context naming an Environment",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": {
+              "id": "vm-01.example",
+              "kind": "work",
+              "name": "Pracovní"
+            },
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "refused: an Application's context about another Organization",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "other",
+              "name": "Other"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "refused: an Application's context without an Organization",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": null,
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "refused: an Application's context from another origin",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://other.example.lazurio.app",
+          "fromParent": true
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "refused: an Application's context not from the parent",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.example.lazurio.app",
+          "fromParent": false
+        },
+        "https://deals.example.lazurio.app"
+      ],
+      "expect": null
+    },
+    {
+      "name": "refused: a context without an Environment from an Environment's page",
+      "call": "acceptBuddyContext",
+      "args": [
+        {
+          "data": {
+            "type": "lazurio.buddy.context",
+            "v": 1,
+            "lang": "cs",
+            "theme": "light",
+            "environment": null,
+            "organization": {
+              "slug": "example",
+              "name": "Example Company"
+            },
+            "app": null,
+            "page": {
+              "path": "/deals"
+            },
+            "guide": null
+          },
+          "origin": "https://deals.vm-01.example.lazurio.io",
+          "fromParent": true
+        },
+        "https://deals.vm-01.example.lazurio.io"
+      ],
+      "expect": null
     }
   ]
 }

@@ -389,7 +389,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     const lang = facts?.lang;
     return lang === "cs" || lang === "en"
       ? lang
-      : (facts?.shell.locale ?? "en");
+      : (facts?.shell?.locale ?? facts?.locale ?? "en");
   };
 
   /** The context now: the guide's step only on the path it showed on. */

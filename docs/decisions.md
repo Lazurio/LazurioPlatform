@@ -23296,6 +23296,48 @@ reference and vectors, and the frame's port decides at run time. Checked live on
 the test person Bob after his Buddy's T3 Code moved to v0.1.14-lazurio.2: on a Module's page his
 window offered full screen and close and heard the page's context.
 
+### F60 addendum of 2026-12-10: an Organization's Application hosts the bubble (plan B2)
+
+**Carries out the product owner's choice of 2026-12-09** (Control Plane r130, option A of
+Lazurio/LazurioPlatform#1554: „Buddy v Aplikacích: varianta A, STAGING i PROD přes nástroje
+Aplikace, bez ovládání mé karty.“) and root decision 0249 with its addendum of 2026-11-22 (the
+application host's gateway adds the bubble to an Application; 0210's „The frame and Applications“).
+This is round B2 of plan B. The bubble on `lazurio.app` is turned on later, in B5 (Machines), only
+after Buddy's routing works.
+
+- **Host rule.** `buddyHostApplication` names an Organization's Application by its origin, exactly
+  `https://<application>.<organization>.lazurio.app` (lower case, two DNS labels, no port, path or
+  trailing slash). `isBuddyHostOrigin` and `buddyHostOriginOf` now take it as a host of the bubble.
+- **Its context.** An Application is no Environment (0249). The frame (`acceptBuddyContext`)
+  takes from it only a context that names no Environment and names exactly the Organization of
+  the host origin's second label, compared without case.
+- **The page has no shell document.** The application host serves no Launchpad, so
+  `/.lazurio/shell.json` is absent. On a page the deliverer names the Application's
+  (`<lazurio-buddy version="production">` on a `lazurio.app` origin):
+  - Buddy's origin comes from the person's verified account, the narrowed viewer
+    (`/.lazurio/account/viewer`, which `accountReadPath` already reads there). Without Buddy in it,
+    no bubble shows, as 0249 says.
+  - The context is built from the origin: no Environment, the Organization's slug (and its name
+    where a document names it), no app of Lazurio's own, and the page's path.
+  - Its language is the element's, else the viewer's, else Czech (0142).
+- **Unchanged:** an Environment's pages, the protocol's version (`environment: null` was already
+  valid in v1), Buddy's origin and the availability rule (the addendum of 2026-12-09).
+
+**Verified by:**
+- the vectors (`buddy-vectors/v1`):
+  - `buddyHostApplication` for an Application and its refusals (an Environment's page, the bare
+    Organization, depth, http, a port, a path, capitals, a lookalike);
+  - an Application as a host and its origin;
+  - `acceptBuddyContext` from an Application: accepted without an Environment with its own
+    Organization; refused with an Environment, about another Organization, without one, from
+    another origin, or not from the parent.
+- `tests/shell-buddy.test.ts`: the context of an Application's page with and without a document,
+  its language, and nothing without an Application or a document.
+
+**Honest limits.** Nothing shows on `lazurio.app` until B5 serves the shell there, adds the bubble
+and narrows Buddy's `frame-ancestors`. T3 Code takes the Application as a host only with its own
+port of this rule. Not checked in a browser on an application host.
+
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
 *Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.

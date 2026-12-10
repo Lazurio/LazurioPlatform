@@ -21,7 +21,11 @@ import {
   shouldAskBuddyNotices,
   writeLaunchpadNoticesChoice,
 } from "./buddy-notice";
-import { type BuddyTheme, buddyAvatarSource } from "./buddy-protocol";
+import {
+  type BuddyTheme,
+  buddyAvatarSource,
+  buddyHostApplication,
+} from "./buddy-protocol";
 import {
   buddySignalPath,
   parseBuddySignal,
@@ -1377,6 +1381,12 @@ const frameLayer = () => {
   return frames;
 };
 
+/** The verified account's language, as the bubble's facts take it. */
+const viewerLocale = (
+  viewer: Readonly<{ locale: "cs" | "en" }> | null,
+): { locale?: "cs" | "en" } =>
+  viewer === null ? {} : { locale: viewer.locale };
+
 export class LazurioBuddy extends HTMLElement implements GuideElement {
   // `hidden` too: the launcher's corner on the document follows it
   // (`launcherOnPage`, F60's addendum of 2026-10-25). `version`: "staging"
@@ -1577,7 +1587,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       probe: (probe) => this.view?.probe(probe),
       facts: () => {
         const shell = state.drawn();
-        if (shell === null) return null;
+        if (shell === null && !this.onApplication()) return null;
         const head = document.querySelector("lazurio-column-head");
         return {
           shell,
@@ -1586,6 +1596,11 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
           lang: this.getAttribute("lang"),
           path: location.pathname,
           theme: pageTheme(this),
+          // An Organization's Application names no Environment (plan B2).
+          application: this.onApplication()
+            ? buddyHostApplication(location.origin)
+            : null,
+          ...viewerLocale(state.viewer()),
         };
       },
       // Buddy's step before the meeting, where the page is his own Osobní
@@ -1890,9 +1905,25 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
    * page, where no Buddy is drawn inside Buddy. */
   private origin(): string | null {
-    return this.isConnected && bubbleHost === this && !onBuddysOwnPage()
-      ? (state.drawn()?.buddy?.origin ?? null)
+    if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
+      return null;
+    const drawn = state.drawn();
+    if (drawn !== null) return drawn.buddy?.origin ?? null;
+    // An Organization's Application has no shell document: Buddy's origin
+    // comes from the person's verified account, only on a page its
+    // deliverer named the Application's (plan B2 of #1554).
+    return this.onApplication()
+      ? (state.viewer()?.buddy?.origin ?? null)
       : null;
+  }
+
+  /** Whether this is an Organization's Application's page, as its origin and
+   * its deliverer (`version="production"`) both say. */
+  private onApplication(): boolean {
+    return (
+      this.getAttribute("version") === "production" &&
+      buddyHostApplication(location.origin) !== null
+    );
   }
 
   /** The page's events the frame needs, while it exists: its messages, and

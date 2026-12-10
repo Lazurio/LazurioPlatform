@@ -25,6 +25,7 @@ import {
 } from "../src/shell/buddy-element";
 import * as protocol from "../src/shell/buddy-protocol";
 import {
+  acceptBuddyContext,
   type BuddyContext,
   type BuddyContextFacts,
   type BuddyFrameWindow,
@@ -586,6 +587,66 @@ test("the context of a work Environment's page: the facts of the page, in the pi
     page: { path: "/0f7e2c1a" },
     guide: { explainer: "files", step: 2 },
   });
+});
+
+// Plan B2 of #1554: on an Organization's Application the page names no
+// Environment, only its own Organization as the person's document names it.
+test("the context of an Application's page: no Environment, its Organization, the path", () => {
+  const dashboard = parseShell({ ...documentOf("work"), current: null });
+  if (dashboard === null) throw new Error("The fixture is a valid document");
+  const application = { application: "deals", organization: "example" };
+  expect(
+    buddyContext(
+      factsOf(dashboard, { application, active: null, path: "/deals/7" }),
+    ),
+  ).toEqual({
+    type: "lazurio.buddy.context",
+    v: 1,
+    lang: "cs",
+    theme: "light",
+    environment: null,
+    organization: { slug: "example", name: "Example Works" },
+    app: null,
+    page: { path: "/deals/7" },
+    guide: null,
+  });
+  // An Organization the document does not name, and the page with no
+  // document at all (an Application's host serves none): by its slug, in the
+  // viewer's language, else Czech.
+  expect(
+    buddyContext(
+      factsOf(dashboard, {
+        application: { application: "deals", organization: "other" },
+      }),
+    )?.organization,
+  ).toEqual({ slug: "other", name: "other" });
+  const bare = buddyContext({
+    ...factsOf(dashboard, { application, active: null }),
+    shell: null,
+    locale: "en",
+  });
+  expect(bare).toMatchObject({
+    lang: "en",
+    environment: null,
+    organization: { slug: "example", name: "example" },
+  });
+  expect(
+    buddyContext({ ...factsOf(dashboard, { application }), shell: null })?.lang,
+  ).toBe("cs");
+  // Without an Application and without a document: nothing.
+  expect(buddyContext({ ...factsOf(dashboard), shell: null })).toBeNull();
+  // The frame takes exactly this context from that Application's page.
+  const context = buddyContext(factsOf(dashboard, { application }));
+  expect(
+    acceptBuddyContext(
+      {
+        data: context,
+        origin: "https://deals.example.lazurio.app",
+        fromParent: true,
+      },
+      "https://deals.example.lazurio.app",
+    ),
+  ).toEqual(context);
 });
 
 test("the context: the kinds of root decision 0207, the element's language, and nothing on your computer or the Dashboard", () => {
