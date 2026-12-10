@@ -1659,7 +1659,7 @@ Each point names who decided it. "(Matěj, date)" is Matěj's decision. "(coordi
 24. The session lives at the Organization's door, not in the browser or in an application; an ended session cannot be tried again (coordinator).
 25. While the sign-in or a door is down, one window applies: people already signed in keep working for at most 12 hours. A removal made before the outage applies at once (Matěj, 2026-11-22). A separate one-hour window for an outage of the door is struck, because it would need a mechanism of its own (coordinator).
 26. When a person leaves an Organization, only their Personal Environment's way into that Organization closes (Matěj, 2026-11-22).
-27. An Admin's entry into the Work Environments of their Organization, by SSH and for the Admin's agents too, is a service entry with a record of every use (0247; Matěj, 2026-11-23). After an Organization is handed over to its founder, Lazurio as its integrator stays one of its Admins, with this service entry, for a time, although it is no longer an Owner; it ends as the integrator's role does (0245; Matěj, 2026-11-23).
+27. An Admin's entry into the Work Environments of their Organization, by SSH and for the Admin's agents too, is a service entry with a record of every use (0247; Matěj, 2026-11-23). Where an Organization has been handed over to its founder and Lazurio only operates its servers, Lazurio holds no role in it and enters a person's Environment only on the Owner's invitation and with that person's consent, by such a recorded service entry (0255).
 28. What cannot be closed is data the person already holds on their devices and passwords they have seen. Lazurio lists them for the Admin (0252).
 
 **Running the sign-in.**
