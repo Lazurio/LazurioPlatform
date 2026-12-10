@@ -234,8 +234,8 @@ const notHosts: readonly string[] = [
  * `<lazurio-buddy>` (module-page.ts; 0249's addendum of 2026-11-22): any one
  * DNS label but those of `notHosts`. Null for any other origin: Buddy's own,
  * the Environment browser's, the Dashboard, an Application on `lazurio.app`
- * (it is no Environment, and a context of v1 names one; naming the
- * Application is v2), another domain or depth. The shape admits only names
+ * (no Environment; `buddyHostApplication` names it), another domain or
+ * depth. The shape admits only names
  * one label under an Environment's own base host, which only that
  * Environment's gateway serves, behind its own admission; a page of another
  * Environment is that Environment's host, never this one's
@@ -256,9 +256,45 @@ export function buddyHostEnvironment(origin: unknown): string | null {
   return environmentIdOf(origin);
 }
 
-/** Whether a page of this origin may host Buddy's bubble. */
+const applicationDomain = ".lazurio.app";
+const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** An Organization's Application that hosts Buddy's bubble, by its origin:
+ * exactly `https://<application>.<organization>.lazurio.app` (lower case, no
+ * port, path or trailing slash), which the application host's gateway serves
+ * behind the person's sign-in and the Application's roles (0239, 0249 and
+ * its addendum of 2026-11-22: the gateway adds the bubble). It is no
+ * Environment: a context from it names none, only its Organization (F60's
+ * addendum of 2026-12-10, plan B2 of #1554). Null for any other origin. */
+export function buddyHostApplication(
+  origin: unknown,
+): Readonly<{ application: string; organization: string }> | null {
+  if (typeof origin !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (
+    url.origin !== origin ||
+    url.protocol !== "https:" ||
+    url.port !== "" ||
+    !url.hostname.endsWith(applicationDomain)
+  )
+    return null;
+  const labels = url.hostname.slice(0, -applicationDomain.length).split(".");
+  if (labels.length !== 2 || !labels.every((label) => dnsLabel.test(label)))
+    return null;
+  const [application, organization] = labels as [string, string];
+  return Object.freeze({ application, organization });
+}
+
+/** Whether a page of this origin may host Buddy's bubble: an Environment's
+ * page or an Organization's Application. */
 export const isBuddyHostOrigin = (origin: unknown): origin is string =>
-  buddyHostEnvironment(origin) !== null;
+  buddyHostEnvironment(origin) !== null ||
+  buddyHostApplication(origin) !== null;
 
 /** The origin of the page around Buddy's frame, as the frame learns it: the
  * browser's `location.ancestorOrigins[0]` (`ancestor`) where it names one,
@@ -449,15 +485,24 @@ export function parseBuddyContext(data: unknown): BuddyContext | null {
  * page around the frame (`buddyHostOriginOf`), which must be a host of the
  * bubble; and only about that page's own Environment: its id is the host
  * origin's base host, and it is personal exactly where that base host has
- * one label. Every host is an Environment's page, so a context without an
- * Environment is refused. */
+ * one label. An Application's page names no Environment and only its own
+ * Organization, the host origin's second label (plan B2 of #1554). */
 export function acceptBuddyContext(
   event: Readonly<{ data: unknown; origin: string; fromParent: boolean }>,
   hostOrigin: string | null,
 ): BuddyContext | null {
-  if (event.fromParent !== true) return null;
+  if (event.fromParent !== true || event.origin !== hostOrigin) return null;
+  const application = buddyHostApplication(hostOrigin);
+  if (application !== null) {
+    const context = parseBuddyContext(event.data);
+    return context !== null &&
+      context.environment === null &&
+      context.organization?.slug.toLowerCase() === application.organization
+      ? context
+      : null;
+  }
   const own = buddyHostEnvironment(hostOrigin);
-  if (own === null || event.origin !== hostOrigin) return null;
+  if (own === null) return null;
   const context = parseBuddyContext(event.data);
   if (context === null || context.environment === null) return null;
   const { id, kind } = context.environment;
@@ -478,8 +523,9 @@ export const buddyContextKind = (
 
 /** What the host knows of its page when it builds a context. */
 export type BuddyContextFacts = Readonly<{
-  /** The page's merged shell document. */
-  shell: Shell;
+  /** The page's merged shell document; null on an Application's page,
+   * which has none (its host serves no Launchpad). */
+  shell: Shell | null;
   /** The `space` of the page's column head (`hereOf`), or null. */
   space: string | null;
   /** The `active` of the page's column head, or null without one. */
@@ -490,15 +536,25 @@ export type BuddyContextFacts = Readonly<{
   path: string;
   theme: BuddyTheme;
   guide: BuddyGuideStep | null;
+  /** The Application this page is (`buddyHostApplication` of its own
+   * origin), on an Application's page; absent or null elsewhere. */
+  application?: Readonly<{ application: string; organization: string }> | null;
+  /** The language of the person's verified account (the viewer), for a page
+   * without a shell document. */
+  locale?: "cs" | "en";
 }>;
 
 /** The context of the page now (the host's side): the current Environment
  * and the Organization of the space the page is in, as the last visit says
  * them (`visitOf`, last.ts), the Environment named as the picker names it, in
- * `lang`; a path that is no page path is sent as `/`. Null on a page that is
- * no Environment's and on your computer. Only a message `parseBuddyContext`
- * takes is ever returned. */
+ * `lang`; a path that is no page path is sent as `/`. On an Application's
+ * page no Environment and its own Organization, as the document names it
+ * (`applicationContext`). Null on any other page that is no Environment's
+ * and on your computer. Only a message `parseBuddyContext` takes is ever
+ * returned. */
 export function buddyContext(facts: BuddyContextFacts): BuddyContext | null {
+  if (facts.application != null) return applicationContext(facts);
+  if (facts.shell === null) return null;
   const visit = visitOf(facts.shell, hereOf(facts.shell, facts.space));
   if (visit === null) return null;
   const environment = facts.shell.environments.find(
@@ -530,6 +586,39 @@ export function buddyContext(facts: BuddyContextFacts): BuddyContext | null {
         ? null
         : { slug: organization.slug, name: organization.name },
     app: isOneOf(buddyContextApps, facts.active) ? facts.active : null,
+    page: { path: isBuddyPagePath(facts.path) ? facts.path : "/" },
+    guide: facts.guide,
+  });
+}
+
+/** The context on an Application's page (plan B2 of #1554): no Environment,
+ * the Organization of the Application's origin (named as the person's
+ * document names it, else by its slug: the page has no document and the
+ * viewer names no Organization), no app of Lazurio's own, the page's path,
+ * in the element's language, else the document's or the viewer's, else
+ * Czech (decision 0142). */
+function applicationContext(facts: BuddyContextFacts): BuddyContext | null {
+  const application = facts.application;
+  if (application == null) return null;
+  const named = facts.shell?.organizations.find(
+    (entry) => entry.slug.toLowerCase() === application.organization,
+  );
+  const organization = named ?? {
+    slug: application.organization,
+    name: application.organization,
+  };
+  const lang =
+    facts.lang === "cs" || facts.lang === "en"
+      ? facts.lang
+      : (facts.shell?.locale ?? facts.locale ?? "cs");
+  return parseBuddyContext({
+    type: buddyMessage.context,
+    v: buddyMajor,
+    lang,
+    theme: facts.theme === "dark" ? "dark" : "light",
+    environment: null,
+    organization: { slug: organization.slug, name: organization.name },
+    app: null,
     page: { path: isBuddyPagePath(facts.path) ? facts.path : "/" },
     guide: facts.guide,
   });

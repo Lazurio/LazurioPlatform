@@ -25,6 +25,7 @@ import {
 } from "../src/shell/buddy-element";
 import * as protocol from "../src/shell/buddy-protocol";
 import {
+  acceptBuddyContext,
   type BuddyContext,
   type BuddyContextFacts,
   type BuddyFrameWindow,
@@ -60,6 +61,7 @@ import {
 import { principleIds } from "../src/shell/guide-content";
 import { mergeAccount, mergedBuddy } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
+import { createShellState } from "../src/shell/state";
 import { accountDocument } from "./fixtures/account-document";
 import {
   describeVectors,
@@ -586,6 +588,99 @@ test("the context of a work Environment's page: the facts of the page, in the pi
     page: { path: "/0f7e2c1a" },
     guide: { explainer: "files", step: 2 },
   });
+});
+
+// Plan B2 of #1554: on an Organization's Application the page names no
+// Environment, only its own Organization as the person's document names it.
+test("the context of an Application's page: no Environment, its Organization, the path", () => {
+  const dashboard = parseShell({ ...documentOf("work"), current: null });
+  if (dashboard === null) throw new Error("The fixture is a valid document");
+  const application = { application: "deals", organization: "example" };
+  expect(
+    buddyContext(
+      factsOf(dashboard, { application, active: null, path: "/deals/7" }),
+    ),
+  ).toEqual({
+    type: "lazurio.buddy.context",
+    v: 1,
+    lang: "cs",
+    theme: "light",
+    environment: null,
+    organization: { slug: "example", name: "Example Works" },
+    app: null,
+    page: { path: "/deals/7" },
+    guide: null,
+  });
+  // An Organization the document does not name, and the page with no
+  // document at all (an Application's host serves none): by its slug, in the
+  // viewer's language, else Czech.
+  expect(
+    buddyContext(
+      factsOf(dashboard, {
+        application: { application: "deals", organization: "other" },
+      }),
+    )?.organization,
+  ).toEqual({ slug: "other", name: "other" });
+  const bare = buddyContext({
+    ...factsOf(dashboard, { application, active: null }),
+    shell: null,
+    locale: "en",
+  });
+  expect(bare).toMatchObject({
+    lang: "en",
+    environment: null,
+    organization: { slug: "example", name: "example" },
+  });
+  expect(
+    buddyContext({ ...factsOf(dashboard, { application }), shell: null })?.lang,
+  ).toBe("cs");
+  // Without an Application and without a document: nothing.
+  expect(buddyContext({ ...factsOf(dashboard), shell: null })).toBeNull();
+  // The frame takes exactly this context from that Application's page.
+  const context = buddyContext(factsOf(dashboard, { application }));
+  expect(
+    acceptBuddyContext(
+      {
+        data: context,
+        origin: "https://deals.example.lazurio.app",
+        fromParent: true,
+      },
+      "https://deals.example.lazurio.app",
+    ),
+  ).toEqual(context);
+});
+
+// Review of #1568: on an Application's page the shell has no document, and
+// the verified viewer arrives only after the redraw that tells the elements'
+// listeners; the frame's listeners hear it, so the bubble follows those too.
+test("an Application's page without a document: the viewer with Buddy is verified by the time the frame's listeners hear it, and the bubble follows them", async () => {
+  const state = createShellState({
+    source: () => "origin",
+    read: async () => accountDocument({ buddy: { origin: buddy } }),
+    report: () => undefined,
+    store: null,
+    log: () => undefined,
+  });
+  const seenByListen: (string | null)[] = [];
+  const seenByFrame: (string | null)[] = [];
+  state.listen(() => seenByListen.push(state.viewer()?.buddy?.origin ?? null));
+  state.listenFrame(() =>
+    seenByFrame.push(state.viewer()?.buddy?.origin ?? null),
+  );
+  state.requestAccount();
+  state.documentUnavailable();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(state.drawn()).toBeNull();
+  expect(seenByFrame.at(-1)).toBe(buddy);
+  // The general listeners do not see the viewer yet, so the bubble must
+  // follow the frame's listeners as well.
+  expect(seenByListen.includes(buddy)).toBe(false);
+  const elements = await readFile("src/shell/elements.ts", "utf8");
+  expect(elements).toContain(`this.unframe ??= state.listenFrame(() => {
+      this.drawFrame();
+      this.follow();
+    });`);
 });
 
 test("the context: the kinds of root decision 0207, the element's language, and nothing on your computer or the Dashboard", () => {
