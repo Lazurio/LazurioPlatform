@@ -999,6 +999,11 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     company({ ...microsoft365, send_mail: "yes" }),
     [issue("settings_type_invalid", `${at365}/send_mail`)],
   ],
+  [
+    "write_sites as text",
+    company({ ...microsoft365, write_sites: "yes" }),
+    [issue("settings_type_invalid", `${at365}/write_sites`)],
+  ],
   // A public client has no secret: the field does not exist.
   [
     "client secret",
@@ -1100,8 +1105,8 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     [issue("settings_type_invalid", `${at365}/callbacks`)],
   ],
   [
-    "Teams app",
-    company({ ...microsoft365, apps: ["microsoft_teams"] }),
+    "unknown app",
+    company({ ...microsoft365, apps: ["planner"] }),
     [issue("settings_value_invalid", `${at365}/apps/0`)],
   ],
   [
@@ -1124,12 +1129,13 @@ export const microsoft365Refusals: readonly SettingsCase[] = [
     { integrations: { microsoft365: true } },
     [issue("settings_type_invalid", at365)],
   ],
-  // Apps of the catalog only, Teams not yet, at least one, each once.
+  // Apps of the catalog only (Teams since 2026-12-10), at least one, each
+  // once.
   [
     "apps outside the catalog or twice",
     company({
       ...microsoft365,
-      apps: ["outlook", "microsoft_teams", "outlook", 3],
+      apps: ["outlook", "planner", "outlook", 3],
     }),
     [
       issue("settings_value_invalid", `${at365}/apps/1`),

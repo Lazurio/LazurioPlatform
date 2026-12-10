@@ -42,6 +42,11 @@ const ungoverned: OrganizationSettingsEntry[] = [
   { key: "integrations.microsoft365.apps", governed: false, value: null },
   { key: "integrations.microsoft365.callbacks", governed: false, value: null },
   { key: "integrations.microsoft365.send_mail", governed: false, value: null },
+  {
+    key: "integrations.microsoft365.write_sites",
+    governed: false,
+    value: null,
+  },
   { key: "tools", governed: false, value: null },
   { key: "workspace.tabs", governed: false, value: null },
 ];
@@ -59,6 +64,7 @@ test("the settings vocabulary is the upstream one", () => {
     "integrations.microsoft365.apps",
     "integrations.microsoft365.callbacks",
     "integrations.microsoft365.send_mail",
+    "integrations.microsoft365.write_sites",
     "tools",
     "workspace.tabs",
   ]);
@@ -283,6 +289,11 @@ test("the Microsoft 365 company app is identifiers beside Composio, and never re
         governed: false,
         value: null,
       },
+      {
+        key: "integrations.microsoft365.write_sites",
+        governed: false,
+        value: null,
+      },
       { key: "tools", governed: false, value: null },
       { key: "workspace.tabs", governed: false, value: null },
     ],
@@ -306,6 +317,40 @@ test("the Microsoft 365 company app is identifiers beside Composio, and never re
     governed: true,
     value: true,
   });
+  // Teams and writing lists' items (F42 addendum of 2026-12-10).
+  const teams = organizationSettings(
+    parseCanonicalOrganization(
+      manifest({
+        integrations: {
+          microsoft365: {
+            ...microsoft365,
+            apps: [...microsoft365.apps, "microsoft_teams"],
+            write_sites: true,
+          },
+        },
+      }),
+    ),
+  );
+  expect(teams.status).toBe("valid");
+  expect(
+    teams.effective?.filter((entry) =>
+      [
+        "integrations.microsoft365.apps",
+        "integrations.microsoft365.write_sites",
+      ].includes(entry.key),
+    ),
+  ).toEqual([
+    {
+      key: "integrations.microsoft365.apps",
+      governed: true,
+      value: [...microsoft365.apps, "microsoft_teams"],
+    },
+    {
+      key: "integrations.microsoft365.write_sites",
+      governed: true,
+      value: true,
+    },
+  ]);
   // No callback registered yet: every Environment signs in through its
   // Environment browser.
   const without = {
@@ -454,6 +499,11 @@ test("access requests are accepted and ignored: the other settings beside them s
       },
       {
         key: "integrations.microsoft365.send_mail",
+        governed: false,
+        value: null,
+      },
+      {
+        key: "integrations.microsoft365.write_sites",
         governed: false,
         value: null,
       },

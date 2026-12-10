@@ -9,12 +9,16 @@ import { mfaRequired } from "../src/integrations/connect";
 import {
   type Microsoft365Part,
   microsoft365AuthTemplate,
+  microsoft365FilesListPaths,
   microsoft365MailSendPart,
   microsoft365Parts,
   microsoft365PartsOf,
   microsoft365Scopes,
+  microsoft365SitesWritePart,
+  microsoft365SitesWrites,
   microsoft365SpecId,
   microsoft365SpecSource,
+  microsoft365TeamsReads,
 } from "../src/integrations/microsoft365";
 import {
   applyMicrosoft365,
@@ -53,10 +57,13 @@ const returnAddress =
 const environmentView = (n: number) =>
   `https://browser.vm-01.contoso.lazurio.io/t/${String(n).repeat(32)}`;
 const allApps = ["outlook", "one_drive", "share_point"];
-const setting = (callbacks: readonly string[] = [returnAddress]) => ({
+const setting = (
+  callbacks: readonly string[] = [returnAddress],
+  apps: readonly string[] = allApps,
+) => ({
   tenant_id: tenantId,
   client_id: clientId,
-  apps: allApps,
+  apps: [...apps],
   callbacks: [...callbacks],
 });
 const authorize = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize`;
@@ -119,13 +126,14 @@ const texts: Record<string, string> = {
 };
 const sha = (text: string) =>
   createHash("sha256").update(Buffer.from(text)).digest("hex");
-const syntheticParts: Microsoft365Part[] = Object.values(microsoft365Parts).map(
-  (item) => ({
+// Outlook's, OneDrive's and SharePoint's parts; Teams' have their own test.
+const syntheticParts: Microsoft365Part[] = Object.values(microsoft365Parts)
+  .filter((item) => Object.hasOwn(texts, item.key))
+  .map((item) => ({
     ...item,
     url: `https://specs.example.test/${item.key}.json`,
     sha256: sha(texts[item.key] as string),
-  }),
-);
+  }));
 const fetched: string[] = [];
 const fetchSynthetic = async (url: string) => {
   fetched.push(url);
@@ -166,6 +174,7 @@ async function setup(
   options: Readonly<{
     preset?: PresetName;
     callbacks?: readonly string[];
+    apps?: readonly string[];
     governed?: boolean;
     /** Composio allowed by the Organization (default: not). */
     composio?: boolean;
@@ -216,7 +225,7 @@ async function setup(
         composio: { allowed: options.composio ?? false },
         ...(options.governed === false
           ? {}
-          : { microsoft365: setting(options.callbacks) }),
+          : { microsoft365: setting(options.callbacks, options.apps) }),
       },
     });
     expect(recorded.kind).toBe("updated");
@@ -298,7 +307,7 @@ test("the setting's apps choose the parts and one sign-in's scopes: least privil
 });
 
 test("sending turned on asks only Outlook's mail part for Mail.Send, and makes another document", () => {
-  const sending = microsoft365PartsOf(allApps, true);
+  const sending = microsoft365PartsOf(allApps, { sendMail: true });
   expect(sending.map((item) => item.key)).toEqual([
     "mail",
     "calendar",
@@ -326,11 +335,245 @@ test("sending turned on asks only Outlook's mail part for Mail.Send, and makes a
     expect(microsoft365Scopes(sending)).not.toContain(scope);
   // Without Outlook there is no mail to send.
   expect(
-    microsoft365Scopes(microsoft365PartsOf(["one_drive"], true)),
+    microsoft365Scopes(microsoft365PartsOf(["one_drive"], { sendMail: true })),
   ).not.toContain("Mail.Send");
   expect(microsoft365SpecId(sending)).not.toBe(
     microsoft365SpecId(microsoft365PartsOf(allApps)),
   );
+});
+
+test("Teams brings three read parts and their scopes; writing lists' items swaps one SharePoint scope; never more (F42 addendum of 2026-12-10)", () => {
+  const keys = (apps: string[], writeSites = false) =>
+    microsoft365PartsOf(apps, { writeSites }).map((item) => item.key);
+  expect(keys(["microsoft_teams"])).toEqual(["channels", "chats", "meetings"]);
+  expect(keys([...allApps, "microsoft_teams"])).toEqual([
+    "mail",
+    "calendar",
+    "files",
+    "sites",
+    "channels",
+    "chats",
+    "meetings",
+  ]);
+  expect(microsoft365Scopes(microsoft365PartsOf(["microsoft_teams"]))).toEqual([
+    "openid",
+    "profile",
+    "email",
+    "offline_access",
+    "User.Read",
+    "Team.ReadBasic.All",
+    "Channel.ReadBasic.All",
+    "ChannelMessage.Read.All",
+    "Chat.Read",
+    "OnlineMeetings.Read",
+    "OnlineMeetingTranscript.Read.All",
+  ]);
+  const writing = microsoft365PartsOf(allApps, { writeSites: true });
+  expect(writing[3]).toBe(microsoft365SitesWritePart);
+  expect(microsoft365SitesWritePart.sha256).toBe(
+    microsoft365Parts.sites.sha256,
+  );
+  expect(microsoft365Scopes(writing)).toContain("Sites.ReadWrite.All");
+  expect(microsoft365Scopes(writing)).not.toContain("Sites.Read.All");
+  // Without SharePoint there are no sites to write.
+  expect(
+    microsoft365Scopes(microsoft365PartsOf(["outlook"], { writeSites: true })),
+  ).not.toContain("Sites.ReadWrite.All");
+  const everything = microsoft365Scopes(
+    microsoft365PartsOf([...allApps, "microsoft_teams"], {
+      sendMail: true,
+      writeSites: true,
+    }),
+  );
+  for (const scope of [
+    "Sites.Manage.All",
+    "Sites.FullControl.All",
+    "ChatMessage.Send",
+    "ChannelMessage.Send",
+    "Chat.ReadWrite",
+    "ChannelMessage.ReadWrite",
+    "OnlineMeetingRecording.Read.All",
+    "OnlineMeetings.ReadWrite",
+  ])
+    expect(everything).not.toContain(scope);
+  // Teams' parts list reads only.
+  for (const operation of [
+    ...microsoft365TeamsReads.channels,
+    ...microsoft365TeamsReads.chats,
+    ...microsoft365TeamsReads.meetings,
+  ])
+    expect(operation).toStartWith("GET /");
+  // Each switch, and Teams, is another document.
+  const ids = new Set(
+    [
+      microsoft365PartsOf(allApps),
+      microsoft365PartsOf(allApps, { sendMail: true }),
+      microsoft365PartsOf(allApps, { writeSites: true }),
+      microsoft365PartsOf([...allApps, "microsoft_teams"]),
+    ].map(microsoft365SpecId),
+  );
+  expect(ids.size).toBe(4);
+});
+
+test("a part that lists its operations brings only those, and a path two parts carry merges operation by operation", () => {
+  const listItems = "/sites/{site-id}/lists/{list-id}/items";
+  const listItem = `${listItems}/{listItem-id}`;
+  const sites = synthetic(
+    {
+      "/me": { get: { operationId: "getMe" } },
+      [listItems]: {
+        parameters: [{ name: "site-id", in: "path" }],
+        get: { operationId: "listItems" },
+        post: { operationId: "createItem" },
+      },
+      [listItem]: {
+        get: { operationId: "getItem" },
+        patch: { operationId: "updateItem" },
+        delete: { operationId: "deleteItem" },
+      },
+      [`${listItem}/fields`]: {
+        get: { operationId: "getFields" },
+        patch: { operationId: "updateFields" },
+        delete: { operationId: "deleteFields" },
+      },
+      [`${listItem}/createLink`]: { post: { operationId: "createLink" } },
+      [`${listItem}/permissions/{permission-id}/grant`]: {
+        post: { operationId: "grant" },
+      },
+      "/sites/{site-id}/lists": { post: { operationId: "createList" } },
+    },
+    {},
+    ["Sites.ReadWrite.All"],
+  );
+  const mail = synthetic(
+    {
+      "/me": {
+        get: { operationId: "getMe" },
+        patch: { operationId: "updateMe" },
+      },
+    },
+    {},
+    ["Mail.ReadWrite"],
+  );
+  const operations = (parts: Microsoft365Part[]) => {
+    const document = JSON.parse(
+      mergeMicrosoft365Specs(
+        [
+          { key: "mail", text: mail },
+          { key: "sites", text: sites },
+        ],
+        parts,
+      ),
+    );
+    return Object.entries(
+      document.paths as Record<string, Record<string, unknown>>,
+    )
+      .flatMap(([path, item]) =>
+        Object.keys(item)
+          .filter((member) => member !== "parameters")
+          .map((method) => `${method.toUpperCase()} ${path}`),
+      )
+      .sort();
+  };
+  const reads = [
+    "GET /me",
+    `GET ${listItems}`,
+    `GET ${listItem}`,
+    `GET ${listItem}/fields`,
+  ];
+  // `/me` keeps mail's PATCH beside the GET both carry.
+  expect(operations([microsoft365Parts.mail, microsoft365Parts.sites])).toEqual(
+    [...reads, "PATCH /me"].sort(),
+  );
+  expect(
+    operations([microsoft365Parts.mail, microsoft365SitesWritePart]),
+  ).toEqual(
+    [
+      ...reads,
+      "PATCH /me",
+      `POST ${listItems}`,
+      `PATCH ${listItem}`,
+      `PATCH ${listItem}/fields`,
+    ].sort(),
+  );
+  // A path-level member stays with the operations it belongs to.
+  const document = JSON.parse(
+    mergeMicrosoft365Specs(
+      [{ key: "sites", text: sites }],
+      [microsoft365Parts.sites],
+    ),
+  );
+  expect(document.paths[listItems].parameters).toEqual([
+    { name: "site-id", in: "path" },
+  ]);
+  // A path the part keeps nothing of is gone.
+  expect(document.paths["/sites/{site-id}/lists"]).toBeUndefined();
+  // The same operation described differently is still a conflict.
+  expect(() =>
+    mergeMicrosoft365Specs(
+      [
+        {
+          key: "mail",
+          text: synthetic({ "/me": { get: { operationId: "other" } } }, {}, []),
+        },
+        { key: "sites", text: sites },
+      ],
+      [microsoft365Parts.mail, microsoft365Parts.sites],
+    ),
+  ).toThrow("spec-conflict");
+});
+
+test("the files part keeps its file writes and only the reads of a library's or a shared item's list (review of #1572)", () => {
+  const files = synthetic(
+    {
+      "/drives/{drive-id}/items/{driveItem-id}": {
+        get: { operationId: "getItem" },
+        delete: { operationId: "deleteItem" },
+      },
+      "/drives/{drive-id}/list": {
+        get: { operationId: "getList" },
+        patch: { operationId: "updateList" },
+      },
+      "/drives/{drive-id}/list/items/{listItem-id}": {
+        get: { operationId: "getListItem" },
+        delete: { operationId: "deleteListItem" },
+      },
+      "/drives/{drive-id}/listing": { post: { operationId: "notAList" } },
+      "/shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields": {
+        get: { operationId: "getFields" },
+        patch: { operationId: "updateFields" },
+      },
+    },
+    {},
+    ["Files.ReadWrite.All"],
+  );
+  const document = JSON.parse(
+    mergeMicrosoft365Specs(
+      [{ key: "files", text: files }],
+      [microsoft365Parts.files],
+    ),
+  );
+  const operations = Object.entries(
+    document.paths as Record<string, Record<string, unknown>>,
+  )
+    .flatMap(([path, item]) =>
+      Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`),
+    )
+    .sort();
+  expect(operations).toEqual(
+    [
+      "GET /drives/{drive-id}/items/{driveItem-id}",
+      "DELETE /drives/{drive-id}/items/{driveItem-id}",
+      "GET /drives/{drive-id}/list",
+      "GET /drives/{drive-id}/list/items/{listItem-id}",
+      "POST /drives/{drive-id}/listing",
+      "GET /shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields",
+    ].sort(),
+  );
+  expect(microsoft365FilesListPaths).toEqual([
+    "/drives/{drive-id}/list",
+    "/shares/{sharedDriveItem-id}/list",
+  ]);
 });
 
 test("only a draft's send stays, and only where sending is on: nothing sends at once", () => {
@@ -484,19 +727,39 @@ test("every part is checked against its pinned SHA-256 before anything is merged
 
 // The pinned files themselves, where a maintainer has them on disk
 // (`LAZURIO_M365_SPECS=<directory of mail.json, calendar.json, files.json,
-// sites.json>`): their hashes, and the merged document within what Executor
-// parses.
+// sites.json, teams-channels.json, teams-chat.json, meetings-calls.json>`):
+// their hashes, and the merged document within what Executor parses, with
+// exactly the operations each switch keeps.
 test.skipIf(process.env.LAZURIO_M365_SPECS === undefined)(
-  "the four pinned specs merge within Executor's 32 MiB",
+  "the seven pinned specs merge within Executor's 32 MiB, keeping only what each switch allows",
   async () => {
     const directory = process.env.LAZURIO_M365_SPECS as string;
-    for (const sending of [false, true]) {
-      const parts = microsoft365PartsOf(allApps, sending);
+    const every = [...allApps, "microsoft_teams"];
+    for (const [apps, sending, writing] of [
+      [allApps, false, false],
+      [allApps, true, false],
+      [every, false, false],
+      [every, true, true],
+    ] as const) {
+      const parts = microsoft365PartsOf(apps, {
+        sendMail: sending,
+        writeSites: writing,
+      });
       const text = await buildMicrosoft365Spec(parts, async (url) =>
         readFile(join(directory, url.slice(url.lastIndexOf("/") + 1))),
       );
       expect(text.length).toBeLessThan(executorSpecCharsMax);
-      const paths = Object.keys(JSON.parse(text).paths);
+      const document = JSON.parse(text);
+      const paths = Object.keys(document.paths);
+      const operations = Object.entries(
+        document.paths as Record<string, Record<string, unknown>>,
+      ).flatMap(([path, item]) =>
+        Object.keys(item)
+          .filter((member) =>
+            ["get", "put", "post", "delete", "patch"].includes(member),
+          )
+          .map((method) => `${method.toUpperCase()} ${path}`),
+      );
       // Nothing in the real specs sends at once; a draft's send only where
       // sending is on.
       const sends = paths.filter((path) =>
@@ -510,15 +773,47 @@ test.skipIf(process.env.LAZURIO_M365_SPECS === undefined)(
       expect(
         sends.some((path) => path.endsWith("/messages/{message-id}/send")),
       ).toBe(sending);
+      // SharePoint lists, through any part and any path (`/sites`,
+      // `/drives/{drive-id}/list`, `/shares/{id}/list`): every read, and
+      // the three writes of lists' items only where writing is on; never a
+      // delete, a column, a sharing link or a permission of a list.
+      const listWrites = operations.filter(
+        (operation) =>
+          !operation.startsWith("GET ") && /\/lists?(?:\/|$)/.test(operation),
+      );
+      expect(listWrites.sort()).toEqual(
+        writing ? [...microsoft365SitesWrites].sort() : [],
+      );
+      // The files' list paths keep their reads.
+      expect(operations).toContain("GET /drives/{drive-id}/list/items");
+      // Teams: exactly the listed reads, every one of them present.
+      const teams = operations.filter((operation) =>
+        /^[A-Z]+ \/(?:me\/joinedTeams|teams\/|me\/chats|chats\/|me\/onlineMeetings)/.test(
+          operation,
+        ),
+      );
+      const teamsReads = [
+        ...microsoft365TeamsReads.channels,
+        ...microsoft365TeamsReads.chats,
+        ...microsoft365TeamsReads.meetings,
+      ];
+      expect(teams.sort()).toEqual(
+        apps.includes("microsoft_teams") ? [...teamsReads].sort() : [],
+      );
+      expect(operations.some((op) => /\/recordings/.test(op))).toBe(false);
       console.log(
         JSON.stringify({
+          apps,
           sending,
+          writing,
           mergedChars: text.length,
           paths: paths.length,
+          operations: operations.length,
         }),
       );
     }
   },
+  120_000,
 );
 
 test("applying adds one integration from the merged blob with the tenant's template and one public client, then changes nothing", async () => {
@@ -712,10 +1007,18 @@ test("where the company app is set up, Outlook, OneDrive and SharePoint are one 
     });
     for (const id of ["outlook", "one_drive", "share_point"])
       expect(ids).not.toContain(id);
-    // Teams is no part of it (phase 2).
+    // Teams' card stays where the setting does not turn Teams on.
     expect(ids).toContain("microsoft_teams");
   }
 }, 30_000);
+
+test("where the setting turns Teams on, the company app's card stands for Teams too", async () => {
+  const { app } = await setup({ apps: [...allApps, "microsoft_teams"] });
+  const ids = (await overview(app)).apps.map((item) => item.id);
+  expect(ids).toContain(card);
+  for (const id of ["outlook", "one_drive", "share_point", "microsoft_teams"])
+    expect(ids).not.toContain(id);
+});
 
 test("without the setting the cards stay as they are, the company app waiting or Composio where it is allowed", async () => {
   const { app } = await setup({ governed: false });

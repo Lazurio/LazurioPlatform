@@ -14189,7 +14189,8 @@ contract (HumanAndMachines/Lazurio#549). The reference is
    addendum of 2026-11-17: the tenant and the client id of the single-tenant app the
    Organization registered in its own tenant (lowercase GUIDs), the catalog apps it
    turns on (a non-empty subset of `outlook`, `one_drive`, `share_point`, an app twice
-   refused; Teams joins in phase 2) and the Launchpad callbacks registered at Microsoft,
+   refused; Teams joins in phase 2, which came with the addendum of 2026-12-10 as
+   `microsoft_teams`) and the Launchpad callbacks registered at Microsoft,
    possibly none, at most 255 (Entra registers 256, the localhost one included), each
    exactly a work Environment's Launchpad,
    `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`
@@ -14415,6 +14416,82 @@ rest is unchanged.
 | Keep `sendMail` and the immediate replies in the document | Fewer requests for a reply; but an agent could send a text the person never saw in their mailbox; rejected: a draft first, then its `send` |
 | Tokens out of the agents' reach, sending confirmed by the person outside the agent | A real barrier; but a broker of its own for every company app and a confirmation surface in the Launchpad; not now, a decision of its own |
 | `Mail.Send.Shared` for shared mailboxes and "send as" | What some teams use; but Exchange permissions besides the scope and another mailbox to choose; out of scope |
+
+### F42: the Microsoft 365 company app reads Teams and writes SharePoint lists' items, `microsoft_teams` and `write_sites` (addendum of 2026-12-10)
+
+Matěj decided on 2026-12-09 (Control Plane, delivered by Buddy) for an Organization moving
+from Composio to the company app: "postav variantu 1, Teams čtení a přepisy a zápis do
+SharePointu na webech, kam smí člověk; odesílání v Teams zatím ručně, ano." The proposal
+and its review by a model of another provider are Lazurio/LazurioPlatform#1561. Points 1,
+3, 6 and 8 of addendum (c) hold with the changes below; the rest is unchanged.
+
+1. **Teams is a fourth app of the setting.** `apps` may name `microsoft_teams`, the
+   catalog's id of Teams. It brings three parts, each a curated spec of the pinned commit
+   (`teams-channels.json`, `teams-chat.json`, `meetings-calls.json`, each by its
+   SHA-256), and asks for `Team.ReadBasic.All`, `Channel.ReadBasic.All`,
+   `ChannelMessage.Read.All`, `Chat.Read`, `OnlineMeetings.Read` and
+   `OnlineMeetingTranscript.Read.All`, delegated only; the second and the last always
+   need the tenant admin's consent.
+2. **Teams' parts list their operations.** The curated specs carry everything Graph
+   can do there (sending, editing and deleting messages, members, tabs, apps,
+   recordings). Each Teams part keeps only its listed reads
+   (`microsoft365TeamsReads` in `src/integrations/microsoft365.ts`): the person's
+   teams, channels and channel messages with their replies; their chats and the
+   chats' messages; a meeting found by its join URL, its transcripts and a
+   transcript's content. No operation sends, so a message for Teams is prepared by the
+   agent and sent by the person, as Matěj decided; sending after the person's
+   confirmation needs a step the person starts outside the agent (#1561, variant 2)
+   and is not part of this addendum.
+3. **Sites keep their reads, and lists' items are written only where it is on.** The
+   setting gains `write_sites` (boolean, optional, absent and `false` off), one more
+   report item. Where it is on and the setting turns SharePoint on, the sites part asks
+   for `Sites.ReadWrite.All` in place of `Sites.Read.All` and keeps, beside every read,
+   three operations: adding an item to an existing list and changing an item or its
+   fields. Never deleting an item, `Sites.Manage.All` or `Sites.FullControl.All`. It is
+   a switch, not an app of `apps`: the app (SharePoint), its card and its spec stay the
+   same and only a scope rises, as with `send_mail`, and `apps` names catalog apps
+   whose cards the company app stands for. Where it is off the sites part keeps reads
+   only. Microsoft's delegated scopes are additive (addendum of 2026-11-17, point 2):
+   once the tenant consented to `Sites.ReadWrite.All`, tokens carry it whether or not
+   Lazurio asks, and the whole `sites.json` would then create sharing links, grant
+   permissions and delete items and pages. So the document, not the requested scopes,
+   holds the boundary, for sites as for mail. The files' spec reaches lists too,
+   through a library's list and a shared item's list (`/drives/{drive-id}/list…`,
+   `/shares/{sharedDriveItem-id}/list…`, 118 writes): the files part keeps their
+   reads and none of their writes, while files themselves are written, deleted and
+   shared as point 8 of addendum (c) says (Pablo's review of #1572).
+4. **The merge keeps operations, not only paths.** A part that lists its operations
+   brings only those, its path-level members with them; a path several parts carry is
+   merged operation by operation, each the same wherever it appears, anything else
+   still `spec-conflict`. The document's id moves to version 3
+   (`lazurio.m365.spec.v3`, with every part's scopes and kept operations), so every
+   Environment rebuilds its document once, in place, connections kept. With the seven
+   pinned specs, sending and writing on, it is 12.87 million characters and 2,755
+   paths; Outlook, OneDrive and SharePoint alone 2,731 paths (2,799 before, the
+   difference being the sites' and the files' list paths without a read).
+5. **The card stands for Teams where Teams is on.** Where `apps` names
+   `microsoft_teams`, the company app's card takes the place of Teams' card too;
+   elsewhere Teams' card stays as it was, with Composio where it is allowed.
+6. **Order.** A release that knows the two values first (an older reader refuses the
+   whole `settings` section, as point 1 of the addendum of 2026-11-17 says), then the
+   tenant admin's consent to the whole new list (a new tenant-wide consent may revoke
+   an earlier one), then the Organization turns Teams or writing on. Going back to an
+   older release does not take a consent back.
+7. **The Folder (`base-instructions-198`).** On an Organization's Environment the
+   Microsoft 365 chapter says that Teams is read only, how a transcript is found from
+   a calendar event's join URL (that an invited attendee reads it is Microsoft's
+   documentation, not yet verified on a tenant), what `GraphAccessToTranscriptsDisabled` and
+   `SpeakerAttributionNotAllowed` mean, and that a message for Teams is prepared for
+   the person to send; and that adding or changing a shared list's item is a
+   Publication, done with the person's consent and shown by the item's `webUrl`.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Sending in Teams after the person's confirmation (#1561 variant 2) | What the customer would like next; but Executor's approval is given by the agent, Teams has no drafts to filter on, so it needs a confirmation the person starts; a decision and a mechanism of its own, for mail too |
+| `Sites.Selected` (only the sites the admin assigns) | A narrow grant; but it holds only without `Files.ReadWrite.All` and `Sites.Read.All` in the same registration, so files and OneDrive would change too, and the admin assigns every site; not now |
+| `write_sites` as an app of `apps` (`share_point_write`) | One field fewer; but not a catalog app, it would need SharePoint beside it and a card rule of its own; rejected for a switch |
+| The whole `sites.json` with `Sites.ReadWrite.All` | No operation list to keep; but sharing links, permissions and deletions through any consented token; rejected |
+| `Chat.ReadWrite`, `ChannelMessage.ReadWrite` or recordings | More of Teams; but sending, editing and recordings were not decided; out of scope |
 
 ### F42: "Aplikace z ChatGPT", the apps of the person's ChatGPT account are no way to an Integrace unless allowed (addendum of 2026-10-27)
 

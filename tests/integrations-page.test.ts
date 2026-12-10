@@ -1426,17 +1426,23 @@ test("Odpojit waits for a successful reading without the account: a failed, a st
   });
 });
 
-test("the Microsoft 365 card: found by Outlook, OneDrive, SharePoint and Microsoft, Připojit and then Přidat účet", () => {
+test("the Microsoft 365 card: found by Outlook, OneDrive, SharePoint, Teams and Microsoft, Připojit and then Přidat účet", () => {
   const card = app(microsoft365Card.id, { name: "Microsoft 365" });
   const value = overview([card, app("notion")]);
   const catalog = [...integrationsCatalog.apps, microsoft365Card];
-  for (const search of ["outlook", "OneDrive", "sharepoint", "Microsoft"])
+  for (const search of [
+    "outlook",
+    "OneDrive",
+    "sharepoint",
+    "Teams",
+    "Microsoft",
+  ])
     expect(
       visibleApps(value, catalog, "all", search).map((item) => item.id),
       search,
     ).toContain(microsoft365Card.id);
   expect(cardView(card, microsoft365Card, options(cs))).toMatchObject({
-    line: "Outlook (pošta a kalendář), OneDrive a SharePoint přes firemní aplikaci.",
+    line: "Outlook (pošta a kalendář), OneDrive, SharePoint a podle nastavení Organizace i Teams přes firemní aplikaci.",
     action: { kind: "connect", label: "Připojit", path: "direct" },
     composio: false,
   });
