@@ -138,6 +138,19 @@ export const sensitiveMechanismsIntegrations: Text = t(
   "Integrace jsou aplikace připojené k Prostředí (pošta, kalendář, chat, CRM…). Toto Citlivé Prostředí žádné nemá a nepřipojují se do něj: agenti tu pracují jen s produkčními Aplikacemi Organizace cestou Prostředí a se soubory, které uživatel nahraje v prohlížeči.",
   "Integrations are the applications connected to an Environment (mail, calendar, chat, CRM…). This Sensitive Environment has none and none are connected to it: agents here work only with the Organization's production Apps by the Environment's route and with the files the user uploads in the browser.",
 );
+// How a colleague asks the Organization Admin: one request as an issue in
+// the Organization's root repository. A Sensitive Environment writes nothing
+// to GitHub, so its agent prepares the request for the person instead.
+export const adminRequestWay: Text = t(
+  "Jednou cestou: skill `admin-request`. Agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené); prvním případem je zdroj AI v Začínáme (rozhodnutí 0229).",
+  "One way: the skill `admin-request`. The agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed); the first case is the AI source in Getting started (decision 0229).",
+);
+
+export const sensitiveAdminRequestWay: Text = t(
+  "Z tohoto Citlivého Prostředí žádost na GitHub nezapisuješ. Ověř, že věc opravdu patří Adminovi Organizace, a připrav uživateli krátký text žádosti s údaji, které Admin Organizace potřebuje, bez hesel, tokenů, kódů a dat, která patří jen sem. Podá ji uživatel sám nebo z Pracovního Prostředí skillem `admin-request`. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené).",
+  "From this Sensitive Environment you write no request to GitHub. Check that the matter really is the Organization Admin's and prepare a short request text for the user with what the Organization Admin needs, without passwords, tokens, codes and the data that belong only here. The user files it themselves or from a Work Environment with the skill `admin-request`. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed).",
+);
+
 export const mechanisms: readonly Text[] = [
   t(
     "Lidé se agentů ptají, jak co v Lazuriu funguje, a chtějí po nich věci, které patří Adminovi Organizace. Tato kapitola říká u každého mechanismu, co to je, co člověk udělá sám a kde, a co za něj udělá Admin Organizace. Odpovídej podle ní, ne odhadem. Co smí jen Admin Organizace, za uživatele bez role Admina Organizace nedělej a nehledej cestu kolem: připrav žádost skillem `admin-request`. Postupy Admina Organizace jsou v `manual/admin.md`, nastavení tohoto Prostředí v `manual/this-machine.md`.",
@@ -456,10 +469,7 @@ export const mechanisms: readonly Text[] = [
   ),
   blank,
   t("## Jak požádat Admina Organizace", "## How to ask the Organization Admin"),
-  t(
-    "Jednou cestou: skill `admin-request`. Agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené); prvním případem je zdroj AI v Začínáme (rozhodnutí 0229).",
-    "One way: the skill `admin-request`. The agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed); the first case is the AI source in Getting started (decision 0229).",
-  ),
+  adminRequestWay,
 ];
 
 export const organizationAdmin: readonly Text[] = [

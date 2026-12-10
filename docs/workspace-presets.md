@@ -63,6 +63,15 @@ Folder; Platform applies none of it.
 The earlier names `hosted-private` and `hosted-team` were never implemented and were
 renamed without compatibility.
 
+A Sensitive Environment writes nothing to GitHub: no pull request, push or issue
+(`writesToGithub` in `src/folder/presets.ts`, false there and on a public Environment).
+Its catalog offers only the Environment's vault, not `gh` (`sensitiveTools` in
+`src/tools/catalog.ts`), and its generated `AGENTS.md` and manual carry no pull-request,
+push or issue work: they say that outputs go to the person and that Work Environments make
+the code changes. The boundary is its network, which does not let it reach GitHub's write
+paths; the texts only stay consistent with it. Whether it reads from GitHub (`lazurio
+update`, the checkouts) is not decided here.
+
 The person's own instructions for agents (root decision 0233, decision F14's addendum of
 2026-11-06) exist on `local`, `hosted-personal` and `hosted-organization-personal`, where
 one person works: the Folder renders them in `AGENTS.md` after the communication style, and

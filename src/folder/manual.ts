@@ -8,9 +8,11 @@ import {
   type MachinePeer,
 } from "./machine-binding";
 import {
+  adminRequestWay,
   mechanisms,
   mechanismsIntegrations,
   organizationAdmin,
+  sensitiveAdminRequestWay,
   sensitiveMechanismsIntegrations,
 } from "./manual-mechanisms";
 import type { ManualPath } from "./outputs";
@@ -25,6 +27,7 @@ import {
   presetVersion,
   visitorPreset,
   workspacePreset,
+  writesToGithub,
 } from "./presets";
 import {
   productionGlossary,
@@ -55,6 +58,7 @@ import {
   publicIdentity,
   renderedTools,
   sensitiveIntegrations,
+  sensitivePublicationRules,
   sharedEnvironment,
   sharedSignInWarning,
   sourceChatgptApps,
@@ -118,6 +122,42 @@ const sensitiveMailCalendarChat = t(
   "- **Pošta, kalendář, chat, CRM:** v Citlivém Prostředí žádné Integrace; jen produkční Aplikace Organizace cestou Prostředí.",
   "- **Mail, calendar, chat, CRM:** no Integrations in a Sensitive Environment; only the Organization's production Apps by the Environment's route.",
 );
+// The sentences of `manual/lazurio.md` that send an agent to GitHub to
+// record what fails or is missing; a Sensitive Environment hands it to the
+// person instead (`sensitiveWork`).
+const responsibilityIntro: Text = t(
+  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam to zapíšeš. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Než zapíšeš issue, vyhledej shodné a postupuj podle pravidel o issues v `manual/working-here.md`.",
+  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where you record it. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. Before filing an issue, search for a matching one and follow the issue rules in `manual/working-here.md`.",
+);
+const responsibilityUnsure: Text = t(
+  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Zapiš issue tam, kde se problém projevil, napiš, proč si nejsi jistý, a řekni to uživateli.",
+  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? File the issue where the problem shows, say why you are unsure, and tell the user.",
+);
+const alreadyHasIntro: Text = t(
+  "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: zapiš issue do `Lazurio/LazurioPlatform` a řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
+  "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: file an issue in `Lazurio/LazurioPlatform` and tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
+);
+const knowledgePlace: Text = t(
+  "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, jde do GitHub Issue (oddíl Poznatky patří tam, kde je najdou ostatní v `manual/working-here.md`).",
+  "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; it goes to a GitHub Issue (Knowledge belongs where others find it in `manual/working-here.md`).",
+);
+const sensitiveKnowledgePlace: Text = t(
+  "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, předáš ho uživateli (oddíl Otevřené otázky předáváš uživateli v `manual/working-here.md`).",
+  "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; you hand it to the user (Open questions go to the user in `manual/working-here.md`).",
+);
+const sensitiveResponsibilityIntro: Text = t(
+  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam se to zapisuje. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Z tohoto Citlivého Prostředí nic z toho na GitHub nezapisuješ: řekni uživateli, čí je to věc a kam patří, bez dat, která patří jen sem, a zapíše to uživatel nebo agent v Pracovním Prostředí.",
+  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where it is recorded. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. From this Sensitive Environment you write none of it to GitHub: tell the user whose matter it is and where it belongs, without the data that belong only here, and the user or an agent in a Work Environment records it.",
+);
+const sensitiveResponsibilityUnsure: Text = t(
+  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Řekni uživateli, kde se problém projevil a proč si nejsi jistý.",
+  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? Tell the user where the problem shows and why you are unsure.",
+);
+const sensitiveAlreadyHasIntro: Text = t(
+  "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
+  "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
+);
+
 const lazurio: readonly Text[] = [
   t("## Co je Lazurio", "## What Lazurio is"),
   t(
@@ -273,10 +313,7 @@ const lazurio: readonly Text[] = [
   ),
   blank,
   t("## Kdo za co odpovídá", "## Who is responsible for what"),
-  t(
-    "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam to zapíšeš. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Než zapíšeš issue, vyhledej shodné a postupuj podle pravidel o issues v `manual/working-here.md`.",
-    "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where you record it. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. Before filing an issue, search for a matching one and follow the issue rules in `manual/working-here.md`.",
-  ),
+  responsibilityIntro,
   blank,
   t(
     "| Co nefunguje nebo chybí | Kdo to dodá | Kam to zapíšeš |",
@@ -312,16 +349,10 @@ const lazurio: readonly Text[] = [
     "| The content of the work: data, decisions, priority | the user and the Colleagues in the Organization | the Organization's Knowledgebase, Mission Control and repositories as in the table above |",
   ),
   blank,
-  t(
-    "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Zapiš issue tam, kde se problém projevil, napiš, proč si nejsi jistý, a řekni to uživateli.",
-    "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? File the issue where the problem shows, say why you are unsure, and tell the user.",
-  ),
+  responsibilityUnsure,
   blank,
   t("## Co už Lazurio má", "## What Lazurio already has"),
-  t(
-    "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: zapiš issue do `Lazurio/LazurioPlatform` a řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
-    "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: file an issue in `Lazurio/LazurioPlatform` and tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
-  ),
+  alreadyHasIntro,
   blank,
   t(
     "- **Aplikace, nástroj, přehled nebo web:** modul. Je to samostatný repozitář ve `workspace/<module>/` (v Osobním Prostředí v Personalspace). Zakládá ho jen `lazurio module create` přes skill `new-module`, spouští ho `lazurio module` a uživatel ho otevírá z Apps v Lazuriu. Než ho postavíš od nuly, podívej se na šablony v Marketplace (tamtéž, krok 3). Existující modul proti Lazurio Module Standard kontroluje skill `module-standard` (decision 0171).",
@@ -355,10 +386,7 @@ const lazurio: readonly Text[] = [
     "- **Plány, úkoly a priority:** Mission Control Organizace, s plány a hlavní roadmapou. Kde leží a kdo do něj zapisuje, říká `AGENTS.md` Organizace.",
     "- **Plans, tasks and priorities:** the Organization's Mission Control, with its plans and the main roadmap. The Organization's `AGENTS.md` says where it lives and who writes to it.",
   ),
-  t(
-    "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, jde do GitHub Issue (oddíl Poznatky patří tam, kde je najdou ostatní v `manual/working-here.md`).",
-    "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; it goes to a GitHub Issue (Knowledge belongs where others find it in `manual/working-here.md`).",
-  ),
+  knowledgePlace,
   t(
     "- **Vzhled rozhraní:** Design System Organizace, pokud ho má (`design-system` v kořeni Organizace). Jeho CSS tokeny a assety jsou zdrojem pro rozhraní Organizace.",
     "- **The look of an interface:** the Organization's Design System, where it has one (`design-system` at the Organization's root). Its CSS tokens and assets are the source for the Organization's interfaces.",
@@ -564,16 +592,22 @@ const gitAndGitHub: readonly Text[] = [
 
 // Habits that keep an agent from silent damage on every Environment (Matěj's
 // rules of 2026-10-24, decision F14's addendum of that day); AGENTS.md says
-// them in one line.
-const safeHabits: readonly Text[] = [
+// them in one line. A Sensitive Environment tells the user of a gap and
+// prepares no pull request (`sensitiveWork`).
+const safeHabits = (sensitive: boolean): readonly Text[] => [
   t("## Bezpečné návyky", "## Safe habits"),
   // Matěj 2026-11-21 (plan LZD-0033 task-2026-11-21-830): agents guessed a
   // Lazurio mechanism wrong; they read it here first. AGENTS.md has no room
   // for the rule (its 32 KiB budget), so it lives in this manual.
-  t(
-    "- **Mechanismus z manuálu, ne odhadem.** Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v tomto manuálu (`manual/`); neodhaduj. Co tu není, řekni jako neznámé, ověř u zdroje a mezeru zapiš jako issue do repozitáře Lazuria.",
-    "- **A mechanism from the manual, not a guess.** Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in this manual (`manual/`); do not guess. What is not here, say is unknown, check it at the source and record the gap as an issue in Lazurio's repository.",
-  ),
+  sensitive
+    ? t(
+        "- **Mechanismus z manuálu, ne odhadem.** Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v tomto manuálu (`manual/`); neodhaduj. Co tu není, řekni jako neznámé, ověř u zdroje a mezeru řekni uživateli.",
+        "- **A mechanism from the manual, not a guess.** Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in this manual (`manual/`); do not guess. What is not here, say is unknown, check it at the source and tell the user of the gap.",
+      )
+    : t(
+        "- **Mechanismus z manuálu, ne odhadem.** Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v tomto manuálu (`manual/`); neodhaduj. Co tu není, řekni jako neznámé, ověř u zdroje a mezeru zapiš jako issue do repozitáře Lazuria.",
+        "- **A mechanism from the manual, not a guess.** Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in this manual (`manual/`); do not guess. What is not here, say is unknown, check it at the source and record the gap as an issue in Lazurio's repository.",
+      ),
   t(
     "- **Místo na disku jen s jistotou.** Smaž jen to, o čem víš jistě, že se nepoužívá a nikdo to nebude chtít zpátky, třeba výstup vlastního hotového úkolu. Mezipaměti, stav nástrojů a služeb ani nic, u čeho to dokázat nemůžeš, nemaž: vypiš to uživateli i s velikostí a nech ho rozhodnout.",
     "- **Disk space only with certainty.** Delete only what you know for certain is unused and nobody will want back, such as the output of your own finished task. Never delete caches, the state of tools and services, or anything you cannot prove unused: list it for the user with its size and let them decide.",
@@ -608,8 +642,14 @@ const safeHabits: readonly Text[] = [
   // #1094): the person behind it cannot steer the agent technically, so the
   // agent finishes it within the Environment and asks only what is theirs.
   t(
-    "- **Zadání z Lazuria.** Zadání, které uživatel pošle tlačítkem v Lazuriu (třeba „Vyřešit v Chatu“), je jeho pokyn, ne podnět k diskusi: udělej ho hned a celé. V tomto Prostředí jednej sám (checkouty, složky, `git pull --ff-only`, příkazy `lazurio`) a změnu v repozitáři připrav jako pull request; na tyto kroky se neptej. Zeptej se na to, co bez uživatele rozhodnout nejde: chybějící údaj nebo volbu, která patří jemu, Publikaci, krok mimo toto Prostředí, který připravit nemůžeš, a nevratný krok; do té doby dokonči, co na odpovědi nezávisí. Na konci řekni jednoduše, co bylo špatně, co jsi udělal a co teď funguje.",
-    '- **Tasks from Lazurio.** A task the user sends with a button in Lazurio (such as "Vyřešit v Chatu") is their instruction, not a prompt for discussion: do it now and completely. Within this Environment act on your own (checkouts, folders, `git pull --ff-only`, the `lazurio` commands), and prepare a change in a repository as a pull request; do not ask about these steps. Ask about what cannot be decided without the user: missing information or a choice that is theirs, Publication, a step outside this Environment that you cannot prepare, and an irreversible step; until then, finish what does not depend on the answer. At the end, say plainly what was wrong, what you did and what works now.',
+    "- **Zadání z Lazuria.** Zadání, které uživatel pošle tlačítkem v Lazuriu (třeba „Vyřešit v Chatu“), je jeho pokyn, ne podnět k diskusi: udělej ho hned a celé. V tomto Prostředí jednej sám (checkouty, složky, `git pull --ff-only`, příkazy `lazurio`)" +
+      (sensitive ? "" : " a změnu v repozitáři připrav jako pull request") +
+      "; na tyto kroky se neptej. Zeptej se na to, co bez uživatele rozhodnout nejde: chybějící údaj nebo volbu, která patří jemu, Publikaci, krok mimo toto Prostředí, který připravit nemůžeš, a nevratný krok; do té doby dokonči, co na odpovědi nezávisí. Na konci řekni jednoduše, co bylo špatně, co jsi udělal a co teď funguje.",
+    '- **Tasks from Lazurio.** A task the user sends with a button in Lazurio (such as "Vyřešit v Chatu") is their instruction, not a prompt for discussion: do it now and completely. Within this Environment act on your own (checkouts, folders, `git pull --ff-only`, the `lazurio` commands)' +
+      (sensitive
+        ? ""
+        : ", and prepare a change in a repository as a pull request") +
+      "; do not ask about these steps. Ask about what cannot be decided without the user: missing information or a choice that is theirs, Publication, a step outside this Environment that you cannot prepare, and an irreversible step; until then, finish what does not depend on the answer. At the end, say plainly what was wrong, what you did and what works now.",
   ),
   t(
     "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy: co je potřeba, spusť sám, nebo mu řekni, kde to udělá v aplikaci (Launchpad, Nastavení).",
@@ -859,6 +899,47 @@ function goodReport(ownInstructions: boolean): readonly Text[] {
   ];
 }
 
+// The handoff and open questions of a Sensitive Environment, which writes
+// nothing to GitHub (`sensitiveWork`): the result and what stays open go to
+// the person in the thread, and a Work Environment files what belongs on
+// GitHub.
+const sensitiveHandoff: readonly Text[] = [
+  same("## Handoff"),
+  t(
+    "Závěrečná zpráva pracovního chatu začíná výsledkem: co jsi zjistil nebo připravil a kde to je, co jsi ověřil a co zůstává otevřené. Změnu kódu nebo modulu, kterou práce ukázala, popiš tak, aby ji Pracovní Prostředí mohlo udělat: co, proč a kde, bez dat, která patří jen sem.",
+    "The final message of a working chat begins with the result: what you found or prepared and where it is, what you verified and what stays open. Describe a change of code or a module the work showed so that a Work Environment can make it: what, why and where, without the data that belong only here.",
+  ),
+  blank,
+  t(
+    "## Otevřené otázky předáváš uživateli",
+    "## Open questions go to the user",
+  ),
+  t(
+    "Otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, napiš uživateli do závěrečné zprávy: co víš, co ne a čí je to věc (tabulka Kdo za co odpovídá v `manual/lazurio.md`). GitHub Issue odsud nezakládáš; zapíše ho uživatel nebo agent v Pracovním Prostředí. Pokračuj na všem, co na odpovědi nestojí, a zastav se jen tam, kde bez ní nejde pokračovat bezpečně nebo kde rozhodnutí patří uživateli.",
+    "Put an open technical problem, an uncertainty or a finding that cannot be resolved right away into your final message to the user: what you know, what you do not and whose matter it is (the table Who is responsible for what in `manual/lazurio.md`). You file no GitHub Issue from here; the user or an agent in a Work Environment files it. Continue with everything that does not depend on the answer, and stop only where you cannot continue safely without it or where the decision belongs to the user.",
+  ),
+];
+
+// Where knowledge goes from a Sensitive Environment: to the person, and a
+// Work Environment writes it into the Organization's repositories.
+const sensitiveKnowledge: Text = t(
+  "Syntéza poznání patří do Knowledgebase, trvalé rozhodnutí do decision recordu, plán a jeho stav do Mission Controlu a změna pravidel práce do `AGENTS.md` daného scope; do repozitářů je odsud nezapisuješ. Poznatek, který má přežít, předej uživateli ve vlákně nebo jako soubor ve Folderu a zapíše ho Pracovní Prostředí. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Předávej jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost.",
+  "Synthesis of what was learned goes to the Knowledgebase, a lasting decision to a decision record, a plan and its status to Mission Control and a change of working rules to the `AGENTS.md` of that scope; you write none of them into a repository from here. Hand knowledge that is to last to the user in the thread or as a file in the Folder, and a Work Environment records it. Chat and the agent's private memory are only a cache: what stays there is lost. Hand over only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence.",
+);
+
+// Building in a Sensitive Environment: none. Modules, the Organization's
+// manifest and Lazurio change in Work Environments; the module applications
+// run here as everywhere.
+const sensitiveBuilding = (): readonly Text[] => [
+  t("## Změny kódu a modulů", "## Changes to code and modules"),
+  t(
+    "V tomto Citlivém Prostředí nic nestavíš ani neměníš v repozitářích: nový modul, změnu modulu, manifestu Organizace i Lazuria dělají Pracovní Prostředí. Když práce tady ukáže, co by se mělo změnit, popiš to uživateli (co, proč a kde) bez dat, která patří jen sem.",
+    "In this Sensitive Environment you build nothing and change nothing in repositories: Work Environments make a new module and the changes to a module, the Organization's manifest and Lazurio. When the work here shows what should change, describe it to the user (what, why and where) without the data that belong only here.",
+  ),
+  blank,
+  ...moduleApplications(true),
+];
+
 function workingHere(
   preset: PresetName,
   machine: MachineBinding | null,
@@ -866,6 +947,10 @@ function workingHere(
 ): readonly Text[] {
   const team = preset === "hosted-organization-team";
   const isPublic = githubIdentity(preset, machine) === "none";
+  // A Sensitive Environment writes nothing to GitHub (`sensitiveWork`): its
+  // outputs go to the person, and Work Environments make the code changes.
+  const sensitive = preset === "hosted-organization-sensitive";
+  const writes = writesToGithub(preset, machine);
   return [
     t(
       "## Nejdřív pochop, o čem je řeč",
@@ -903,8 +988,14 @@ function workingHere(
       ? []
       : [
           t(
-            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace. Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci.",
-            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control. A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication.",
+            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace." +
+              (sensitive
+                ? ""
+                : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
+            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control." +
+              (sensitive
+                ? ""
+                : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
           ),
         ]),
     blank,
@@ -971,10 +1062,15 @@ function workingHere(
       "## Tvoje práce, Publikace, Release",
       "## Your work, Publication, Release",
     ),
-    t(
-      "- **Tvoje práce** zůstává vratná a hlavně upravitelná, dokud se nepublikuje: změna ve worktree, otevřený pull request, e-mail uložený jako koncept.",
-      "- **Your work** stays revertible and, above all, editable until it is published: a change in a worktree, an open pull request, an e-mail saved as a draft.",
-    ),
+    sensitive
+      ? t(
+          "- **Tvoje práce** zůstává vratná a hlavně upravitelná, dokud se nepublikuje: odpověď ve vlákně, rozbor nebo připravený text či soubor ve Folderu.",
+          "- **Your work** stays revertible and, above all, editable until it is published: an answer in the thread, an analysis or a prepared text or file in the Folder.",
+        )
+      : t(
+          "- **Tvoje práce** zůstává vratná a hlavně upravitelná, dokud se nepublikuje: změna ve worktree, otevřený pull request, e-mail uložený jako koncept.",
+          "- **Your work** stays revertible and, above all, editable until it is published: a change in a worktree, an open pull request, an e-mail saved as a draft.",
+        ),
     t(
       "- **Publikace** je akt, kterým se tvoje práce stává těžko vratnou nebo viditelnou navenek: merge, odeslání, nasazení; v datových aplikacích už commit a push tlačítkem „Publikovat změny“. Patří uživateli a jestli ji smí schválit, rozhodují jeho živá práva k přesné operaci.",
       "- **Publication** is the act that makes your work hard to revert or visible outside: a merge, sending, deploying; in data applications already the commit and push of the “Publish changes” button. It belongs to the user, and their live rights to the exact operation decide whether they may approve it.",
@@ -983,7 +1079,11 @@ function workingHere(
     // public Environment publishes nothing and proposes nothing on GitHub,
     // so it keeps only what Publication is. A Team Environment's pull
     // request stays with its named publisher (F31).
-    ...(isPublic ? buddyPublicationRules : publicationRules),
+    ...(isPublic
+      ? buddyPublicationRules
+      : sensitive
+        ? sensitivePublicationRules
+        : publicationRules),
     // First batch of principles (2026-12-06), principles 1 and 2: only in
     // the manual, so AGENTS.md keeps its budget.
     ...(isPublic
@@ -1008,20 +1108,25 @@ function workingHere(
       : []),
     // A Release also under a standing mandate a decision records for a
     // defined scope (root AGENTS.md, decisions 0103 and 0218;
-    // Lazurio/LazurioPlatform#757 Low).
-    t(
-      "- **Release** je vydání označené verze ven přes GitHub Release. Není to Publikace; spouští ho jen ten, komu to GitHub dovolí (typicky Správce modulu nebo Admin Organizace), a ty jen na výslovný pokyn uživatele nebo podle stálého mandátu, který pro vymezený rozsah zapsalo rozhodnutí.",
-      "- **Release** is a tagged version going out through a GitHub Release. It is not a Publication; only whoever GitHub allows (typically a Module Maintainer or the Organization Admin) triggers it, and you only on the user's explicit instruction or under a standing mandate that a decision records for a defined scope.",
-    ),
-    blank,
-    // The pull-request lifecycle (decision F14, 2026-09-22, with its addendum
-    // of 2026-10-24): GitHub's Draft PR where the repository's plan allows
-    // one, else a normal pull request that says it is in progress.
-    t("## Bez ptaní smíš", "## Without asking you may"),
-    t(
-      "Zakládat worktrees, průběžně commitovat a pushovat do PR branche a otevírat pull requesty. Práce nikdy nezůstává jen lokálně. Životní cyklus pull requestu: od prvního pushe je rozpracovaná práce vidět jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Kde ne (například soukromý repozitář na GitHub Free, kde GitHub Draft PR odmítne), otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný. Jakmile je práce hotová a ověřená, označíš ji sám jako připravenou ke kontrole: Draft PR přepneš na Ready for review (`gh pr ready`), u běžného pull requestu to napíšeš do jeho popisu. Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči: stránka se vykreslí a hlavní cesta funguje. Přihlas se testovacím účtem, který určil uživatel nebo Organizace; vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení. Po nasazení totéž ověří ten, kdo publikuje, a výsledek, nebo že ověření chybí, patří do handoffu pod „Ověřeno“ (decision 0178). Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222). Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení a po kladném posudku na aktuálním headu ho dotáhne podle pravidel Publikace. Henrymu Organizace dotažení předáš přiřazením (skill `henry-review`), když to řekne uživatel, nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`: s ním Henryho po kladném posudku přiřadíš bez dalšího slova, když pull request sám nedotáhneš (mimo Týmové Prostředí, kde publikuje jmenovaný uživatel). Jiného oprávněného Kolegu přiřadíš, když ho uživatel určí. Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola. Přiřazení starší, než příjemce zapnul předání přiřazením, příjemce nebere; přiřaď znovu. Ready není Publikace, říká jen „připraveno ke kontrole“. Hotová práce nikdy nezůstává označená jako rozpracovaná a vzdálená branch bez pull requestu není handoff.",
-      "Create worktrees, commit and push to the PR branch continuously, and open pull requests. Work never stays only local. The pull-request lifecycle: from the first push the work in progress is visible as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Where it does not (a private repository on GitHub Free, say, where GitHub refuses a Draft PR), open a normal pull request and say in its description that it is in progress. Once the work is finished and verified, you mark it ready for review yourself: a Draft PR you switch to Ready for review (`gh pr ready`), and for a normal pull request you say so in its description. Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself: the page renders and its main path works. Sign in with a test account the user or the Organization named; never create one of your own, otherwise ask the user for one sign-in. After a deployment whoever publishes checks it the same way, and the result, or that the check is missing, goes under “Verified” in the handoff (decision 0178). From Ready, every pull request has an assignee who takes it to `main` (decision 0222). By default it is the user whose agent opened the pull request: that agent watches it until it is merged and, after a positive review on the current head, takes it through under the rules of Publication. You hand the completion to the Organization's Henry by assignment (skill `henry-review`) when the user says so, or under a standing mandate the Organization recorded in its `AGENTS.md`: with it you assign Henry after the positive review without another word when you will not take the pull request through yourself (not in a Team Environment, where a named user publishes). You assign another eligible Kolega when the user names one. A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check. A recipient does not take an assignment older than the moment it switched on handover by assignment; assign again. Ready is not Publication; it only says “ready to be checked”. Finished work never stays marked as in progress, and a remote branch without a pull request is not a handoff.",
-    ),
+    // Lazurio/LazurioPlatform#757 Low). A GitHub Release is no step of a
+    // Sensitive Environment, nor is the pull-request lifecycle below.
+    ...(sensitive
+      ? []
+      : [
+          t(
+            "- **Release** je vydání označené verze ven přes GitHub Release. Není to Publikace; spouští ho jen ten, komu to GitHub dovolí (typicky Správce modulu nebo Admin Organizace), a ty jen na výslovný pokyn uživatele nebo podle stálého mandátu, který pro vymezený rozsah zapsalo rozhodnutí.",
+            "- **Release** is a tagged version going out through a GitHub Release. It is not a Publication; only whoever GitHub allows (typically a Module Maintainer or the Organization Admin) triggers it, and you only on the user's explicit instruction or under a standing mandate that a decision records for a defined scope.",
+          ),
+          blank,
+          // The pull-request lifecycle (decision F14, 2026-09-22, with its addendum
+          // of 2026-10-24): GitHub's Draft PR where the repository's plan allows
+          // one, else a normal pull request that says it is in progress.
+          t("## Bez ptaní smíš", "## Without asking you may"),
+          t(
+            "Zakládat worktrees, průběžně commitovat a pushovat do PR branche a otevírat pull requesty. Práce nikdy nezůstává jen lokálně. Životní cyklus pull requestu: od prvního pushe je rozpracovaná práce vidět jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Kde ne (například soukromý repozitář na GitHub Free, kde GitHub Draft PR odmítne), otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný. Jakmile je práce hotová a ověřená, označíš ji sám jako připravenou ke kontrole: Draft PR přepneš na Ready for review (`gh pr ready`), u běžného pull requestu to napíšeš do jeho popisu. Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči: stránka se vykreslí a hlavní cesta funguje. Přihlas se testovacím účtem, který určil uživatel nebo Organizace; vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení. Po nasazení totéž ověří ten, kdo publikuje, a výsledek, nebo že ověření chybí, patří do handoffu pod „Ověřeno“ (decision 0178). Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222). Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení a po kladném posudku na aktuálním headu ho dotáhne podle pravidel Publikace. Henrymu Organizace dotažení předáš přiřazením (skill `henry-review`), když to řekne uživatel, nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`: s ním Henryho po kladném posudku přiřadíš bez dalšího slova, když pull request sám nedotáhneš (mimo Týmové Prostředí, kde publikuje jmenovaný uživatel). Jiného oprávněného Kolegu přiřadíš, když ho uživatel určí. Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola. Přiřazení starší, než příjemce zapnul předání přiřazením, příjemce nebere; přiřaď znovu. Ready není Publikace, říká jen „připraveno ke kontrole“. Hotová práce nikdy nezůstává označená jako rozpracovaná a vzdálená branch bez pull requestu není handoff.",
+            "Create worktrees, commit and push to the PR branch continuously, and open pull requests. Work never stays only local. The pull-request lifecycle: from the first push the work in progress is visible as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Where it does not (a private repository on GitHub Free, say, where GitHub refuses a Draft PR), open a normal pull request and say in its description that it is in progress. Once the work is finished and verified, you mark it ready for review yourself: a Draft PR you switch to Ready for review (`gh pr ready`), and for a normal pull request you say so in its description. Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself: the page renders and its main path works. Sign in with a test account the user or the Organization named; never create one of your own, otherwise ask the user for one sign-in. After a deployment whoever publishes checks it the same way, and the result, or that the check is missing, goes under “Verified” in the handoff (decision 0178). From Ready, every pull request has an assignee who takes it to `main` (decision 0222). By default it is the user whose agent opened the pull request: that agent watches it until it is merged and, after a positive review on the current head, takes it through under the rules of Publication. You hand the completion to the Organization's Henry by assignment (skill `henry-review`) when the user says so, or under a standing mandate the Organization recorded in its `AGENTS.md`: with it you assign Henry after the positive review without another word when you will not take the pull request through yourself (not in a Team Environment, where a named user publishes). You assign another eligible Kolega when the user names one. A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check. A recipient does not take an assignment older than the moment it switched on handover by assignment; assign again. Ready is not Publication; it only says “ready to be checked”. Finished work never stays marked as in progress, and a remote branch without a pull request is not a handoff.",
+          ),
+        ]),
     blank,
     t(
       "## Worktree disciplína (decision 0049)",
@@ -1033,47 +1138,61 @@ function workingHere(
     ),
     // One worktree per pull request, several per plan (root decision 0218,
     // addendum of 2026-10-31, point 2; the root's worktree lane in
-    // HumanAndMachines/Lazurio#684).
-    t(
-      "- Každá změna žije ve worktree `<PLAN>-<slug>` ve složce `.worktrees/` owning repozitáře, odvětveném z čerstvé `origin/main`, na branchi s kódem plánu nebo úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Nikdy v `/tmp`, vedle repozitáře ani uvnitř jiného repozitáře. Přesné cesty určuje `AGENTS.md` repozitáře.",
-      "- Every change lives in a worktree `<PLAN>-<slug>` under the owning repository's `.worktrees/` directory, branched from fresh `origin/main`, on a branch that carries the plan or task code. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Never in `/tmp`, next to the repository, or inside another repository. The repository's `AGENTS.md` sets the exact paths.",
-    ),
-    t(
-      "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` (schéma `companiesascode.worktree.v1`; celý kontrakt drží skill `worktree-stewardship` Organizace): repozitář, branch, kód plánu, URL pull requestu, jakmile existuje, a `conversation_origin` s ID tvé relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID, které nabízí tvůj harness). Podle sidecaru se nahromaděné worktrees dají dohledat a bezpečně uklidit.",
-      "- Next to the worktree keep a sidecar `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`; the Organization's `worktree-stewardship` skill holds the full contract): the repository, the branch, the plan code, the pull request URL once it exists, and `conversation_origin` with your session's ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the ID your harness offers). The sidecar is how accumulated worktrees are traced and safely cleaned up.",
-    ),
-    // Reviewing someone else's pull request (root AGENTS.md and its
-    // worktree-development-discipline skill, without the Root's
-    // `worktrees:review`; Lazurio/LazurioPlatform#757 Medium).
-    t(
-      "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`). Jakmile v pull requestu začneš měnit, pracuj na jeho branchi ve worktree jako u každé změny.",
-      "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`). Once you start changing the pull request, work on its branch in a worktree like any change.",
-    ),
-    t(
-      `- Do primárního checkoutu ani do \`organizations/\` a \`personalspace/\` tohoto Folderu nikdy neklonuj další repozitář a nezakládej v nich pracovní složku: stash nadřazeného checkoutu takový vnořený repozitář přeskočí, takže jeho práce při srovnání checkoutu není chráněná. Klon jen ke čtení nebo k pokusu patří mimo každý checkout a mimo tyto složky; změna do repozitáře, který tu není namountovaný, patří do worktree jeho vlastního klonu. ${preset === "hosted-personal" ? "Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli." : "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."}`,
-      `- Never clone another repository into a primary checkout, or into this Folder's \`organizations/\` and \`personalspace/\`, and never create a scratch directory there: a stash of the outer checkout skips such a nested repository, so its work is not protected when the checkout is aligned. A clone only for reading or trying something goes outside every checkout and outside these directories; a change to a repository that is not mounted here goes into a worktree of its own clone. ${preset === "hosted-personal" ? "Leave a nested repository you find here alone and tell the user about it." : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes."}`,
-    ),
-    t(
-      "- Před každým pushem preflight (čistý commit, čerstvá `origin/main` jako předek HEAD); podle potřeby rebase; přepsanou branch pushni jen s přesným `--force-with-lease`.",
-      "- Before every push: preflight (clean commit, fresh `origin/main` as an ancestor of HEAD); rebase when needed; push a rewritten branch only with an exact `--force-with-lease`.",
-    ),
+    // HumanAndMachines/Lazurio#684). A Sensitive Environment makes no code
+    // change, so it keeps only the rules on its primary checkouts.
+    ...(sensitive
+      ? []
+      : [
+          t(
+            "- Každá změna žije ve worktree `<PLAN>-<slug>` ve složce `.worktrees/` owning repozitáře, odvětveném z čerstvé `origin/main`, na branchi s kódem plánu nebo úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Nikdy v `/tmp`, vedle repozitáře ani uvnitř jiného repozitáře. Přesné cesty určuje `AGENTS.md` repozitáře.",
+            "- Every change lives in a worktree `<PLAN>-<slug>` under the owning repository's `.worktrees/` directory, branched from fresh `origin/main`, on a branch that carries the plan or task code. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Never in `/tmp`, next to the repository, or inside another repository. The repository's `AGENTS.md` sets the exact paths.",
+          ),
+          t(
+            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` (schéma `companiesascode.worktree.v1`; celý kontrakt drží skill `worktree-stewardship` Organizace): repozitář, branch, kód plánu, URL pull requestu, jakmile existuje, a `conversation_origin` s ID tvé relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID, které nabízí tvůj harness). Podle sidecaru se nahromaděné worktrees dají dohledat a bezpečně uklidit.",
+            "- Next to the worktree keep a sidecar `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`; the Organization's `worktree-stewardship` skill holds the full contract): the repository, the branch, the plan code, the pull request URL once it exists, and `conversation_origin` with your session's ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the ID your harness offers). The sidecar is how accumulated worktrees are traced and safely cleaned up.",
+          ),
+          // Reviewing someone else's pull request (root AGENTS.md and its
+          // worktree-development-discipline skill, without the Root's
+          // `worktrees:review`; Lazurio/LazurioPlatform#757 Medium).
+          t(
+            "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`). Jakmile v pull requestu začneš měnit, pracuj na jeho branchi ve worktree jako u každé změny.",
+            "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`). Once you start changing the pull request, work on its branch in a worktree like any change.",
+          ),
+          t(
+            `- Do primárního checkoutu ani do \`organizations/\` a \`personalspace/\` tohoto Folderu nikdy neklonuj další repozitář a nezakládej v nich pracovní složku: stash nadřazeného checkoutu takový vnořený repozitář přeskočí, takže jeho práce při srovnání checkoutu není chráněná. Klon jen ke čtení nebo k pokusu patří mimo každý checkout a mimo tyto složky; změna do repozitáře, který tu není namountovaný, patří do worktree jeho vlastního klonu. ${preset === "hosted-personal" ? "Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli." : "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."}`,
+            `- Never clone another repository into a primary checkout, or into this Folder's \`organizations/\` and \`personalspace/\`, and never create a scratch directory there: a stash of the outer checkout skips such a nested repository, so its work is not protected when the checkout is aligned. A clone only for reading or trying something goes outside every checkout and outside these directories; a change to a repository that is not mounted here goes into a worktree of its own clone. ${preset === "hosted-personal" ? "Leave a nested repository you find here alone and tell the user about it." : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes."}`,
+          ),
+          t(
+            "- Před každým pushem preflight (čistý commit, čerstvá `origin/main` jako předek HEAD); podle potřeby rebase; přepsanou branch pushni jen s přesným `--force-with-lease`.",
+            "- Before every push: preflight (clean commit, fresh `origin/main` as an ancestor of HEAD); rebase when needed; push a rewritten branch only with an exact `--force-with-lease`.",
+          ),
+        ]),
     preset === "hosted-personal"
       ? t(
           "- Špinavý nebo rozjetý primární checkout nikdy neopravuj resetem ani přepsáním historie. Zachovej každý commit i stash a situaci předej.",
           "- Never repair a dirty or diverged primary checkout by reset or history rewrite. Keep every commit and stash and hand the situation over.",
         )
-      : t(
-          "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo: každý commit i necommitnutou změnu nejdřív zachovej (`manual/troubleshooting.md`).",
-          "- Bring a dirty or diverged primary checkout back only so that nothing is lost: first keep every commit and every uncommitted change (`manual/troubleshooting.md`).",
-        ),
-    t(
-      "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá. Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
-      "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
-    ),
+      : sensitive
+        ? t(
+            "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo, podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`: checkout s prací, kterou tady zachovat nejde, nech beze změny a řekni o něm uživateli.",
+            "- Bring a dirty or diverged primary checkout back only so that nothing is lost, as the section on current checkouts in `manual/troubleshooting.md` says: leave a checkout with work you cannot keep here unchanged and tell the user about it.",
+          )
+        : t(
+            "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo: každý commit i necommitnutou změnu nejdřív zachovej (`manual/troubleshooting.md`).",
+            "- Bring a dirty or diverged primary checkout back only so that nothing is lost: first keep every commit and every uncommitted change (`manual/troubleshooting.md`).",
+          ),
+    ...(sensitive
+      ? []
+      : [
+          t(
+            "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá. Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
+            "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
+          ),
+        ]),
     // Threads do not coordinate with each other (root decision 0218, addendum
     // of 2026-10-31); in AGENTS.md in short (`threadsRule`). Not on a public
-    // Environment, which has nothing on GitHub.
-    ...(isPublic
+    // or Sensitive Environment, which has nothing on GitHub.
+    ...(!writes
       ? []
       : [
           blank,
@@ -1096,9 +1215,8 @@ function workingHere(
           ),
         ]),
     blank,
-    ...gitAndGitHub,
-    blank,
-    ...safeHabits,
+    ...(sensitive ? [] : [...gitAndGitHub, blank]),
+    ...safeHabits(sensitive),
     blank,
     t(
       "## Architektonická odpovědnost (decision 0132)",
@@ -1118,173 +1236,181 @@ function workingHere(
       "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Environment keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
     ),
     blank,
-    t(
-      "## Popis PR nese kontext k rozhodnutí",
-      "## The PR description carries the decision context",
-    ),
-    t(
-      "Kdo rozhoduje o merge, nesmí „proč“ odvozovat z diffu. Popiš motivaci, cílový stav a přínos, co se mění a co záměrně ne, jak je to ověřené a jaká zůstávají rizika, blokery a navazující kroky. Po změně scope nebo po rebase popis aktualizuj, aby odpovídal skutečnému HEADu.",
-      "Whoever decides about the merge must not derive the “why” from the diff. Describe the motivation, the target state and benefit, what changes and what deliberately does not, how it was verified, and the remaining risks, blockers and follow-ups. Update it after a scope change or a rebase so it matches the real HEAD.",
-    ),
-    blank,
-    t(
-      "## Když PR nahrazuje postup, uklidí po něm",
-      "## A PR that replaces a procedure cleans up after it",
-    ),
-    t(
-      "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka. Fungující cestu, na které lidé pracují, neodpojuj, dokud nová prokazatelně nefunguje u nich až po výsledek; odebrání staré cesty je samostatný krok. Že je změna u člověka ověřená, napiš, jen když to ten člověk sám potvrdil; jinak napiš „nasazeno, první pohled nedoložen“.",
-      "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner. Do not disconnect a working path people work on until the new one provably works for them, through to the result; removing the old path is a separate step. Write that a change is verified for a person only when that person confirmed it; otherwise write “deployed, first use not evidenced”.",
-    ),
-    blank,
-    t(
-      "## Nálezy z review přijímej s úsudkem (decision 0163)",
-      "## Take review findings with judgment (decision 0163)",
-    ),
-    t(
-      "Review ber vážně, ale ne bez výhrad. Každé další kolo oprav kvůli drobnosti zdržuje hotovou práci a nic nechrání.",
-      "Take review seriously, but not without reservation. Every further round of fixes over trivia delays finished work and protects nothing.",
-    ),
-    t(
-      "- **Skutečnou vadu oprav hned.** Skutečná vada je špatné chování, rozpor mezi texty, tvrzení bez důkazu nebo únik citlivého obsahu.",
-      "- **Fix a real defect at once.** A real defect is wrong behavior, a contradiction between texts, a claim without proof or a leak of sensitive content.",
-    ),
-    t(
-      "- **Ostatní nálezy nepřijímej mlčky.** Nález, který je drobnost bez dopadu, spekulace o budoucí změně nebo rozšiřuje záběr PR o nový mechanismus, neřeš dalším kolem oprav. Odpověz přímo v PR věcnou námitkou: co je účelem PR, proč nález nechrání před skutečnou škodou a co už je doložené. Pak požádej o verdikt na nezměněném headu formálně, `gh pr edit <n> --add-reviewer <login>`: komentář ani @zmínka se za žádost nepočítá.",
-      "- **Do not accept other findings silently.** A finding that is trivia without impact, speculation about a future change or widens the PR's scope with a new mechanism is not answered with another round of fixes. Reply on the PR with a factual objection: what the PR is for, why the finding protects against no real harm and what is already proven. Then ask for a verdict on the unchanged head formally with `gh pr edit <n> --add-reviewer <login>`: a comment or an @mention does not count as a request.",
-    ),
-    t(
-      "- **Trvá-li reviewer na svém,** nepokračuj dalším kolem a předlož obě stanoviska uživateli. Review ani branch rules nikdy neobcházej.",
-      "- **If the reviewer still insists,** do not start another round; put both positions to the user. Never bypass the review or the branch rules.",
-    ),
-    t(
-      "- **Nález, který má cenu, ale do PR nepatří,** zapiš jako GitHub Issue podle oddílu o otevřených otázkách níže.",
-      "- **A finding that has value but does not belong in the PR** goes into a GitHub Issue, as the section on open questions below describes.",
-    ),
-    blank,
-    same("## Handoff"),
-    t(
-      "Než se zeptáš, ověř živá GitHub práva uživatele: oprávnění k repozitáři, branch protection, povolené metody merge a mergeability PR. Závěrečná zpráva pracovního chatu, ve kterém vznikl PR, začíná standardizovaným blokem (decision 0103) v jazyce uživatele:",
-      "Before you ask, check the user's live GitHub rights: repository permissions, branch protection, allowed merge methods, PR mergeability. The final message of a working chat that produced a PR begins with the standardized block (decision 0103), in the user's language:",
-    ),
-    blank,
-    same("```text"),
-    same("## Handoff"),
-    t(
-      "Připravil jsem vám pull request: <URL> (base: <branch>, HEAD: <sha>)",
-      "I prepared a pull request for you: <URL> (base: <branch>, HEAD: <sha>)",
-    ),
-    t(
-      "Co Publikace zavede: <lidské a praktické shrnutí: směr, dopad, záměrné non-goals, rollout a rizika, otevřené otázky>",
-      "What Publication introduces: <human, practical summary: direction, impact, deliberate non-goals, rollout and risks, open questions>",
-    ),
-    t(
-      "Ověřeno: <kontroly a testy a jejich výsledek>",
-      "Verified: <checks and tests and their result>",
-    ),
-    t(
-      "Zkontrolujte si to v aplikaci: <URL běžící z worktree, pokud existuje>",
-      "Check it in the application: <URL running from the worktree, if any>",
-    ),
-    t(
-      "Lokálně nezůstává nic mimo PR.",
-      "Nothing remains locally outside the PR.",
-    ),
-    same("```"),
-    blank,
-    // The block stays text; the closing question is asked with the harness's
-    // question tool (root decision 0211), the pair with neither option
-    // recommended, because the choice is the Operator's (decision 0103).
-    ...(team
-      ? [
-          t(
-            "Blok zůstává textem zprávy. Hned pod ním polož nástrojem na otázky (decision 0211) otázku „Komu mám říct, aby tyhle změny publikoval?“; bez nástroje na otázky ji napiš pod blok a dodej, že čekáš na odpověď. Na týmovém Environmentu „Publikovat vaším jménem“ nenabízej: změny vždy schválí a publikuje jmenovaný uživatel (viz níže).",
-            "The block stays in the text of the message. Right below it ask with the question tool (decision 0211): “Whom should I ask to publish these changes?”; without a question tool write it below the block and add that you are waiting for the answer. In a Team Environment never offer to Publish in the user's name: a named user always approves and publishes (see below).",
-          ),
-          blank,
-          t(
-            "Anglicky zní otázka: “Whom should I ask to publish these changes?”",
-            "In Czech the question reads: „Komu mám říct, aby tyhle změny publikoval?“",
-          ),
-          blank,
-          t(
-            "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu: předej pull request tomu, koho uživatel jmenuje, jako při každém předání níže; stálý mandát Organizace k předání Henrymu tu neplatí (decision 0222). Až ho publikuje, aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`), a přes `runtime.url` aplikace ověř, že je změna vidět.",
-            "- In a Team Environment never merge, not even on “Publish” in the thread: hand the pull request to whoever the user names, as in every handover below; an Organization's standing mandate to hand over to Henry does not apply here (decision 0222). Once they have published it, update the clean checkout the application in this Environment runs from (`git pull --ff-only`) and check through the application's `runtime.url` that the change is visible.",
-          ),
-        ]
+    // Pull requests, their review and handoff, and GitHub Issues: never in a
+    // Sensitive Environment, which hands its results and open questions to
+    // the person instead (`sensitiveHandoff`).
+    ...(sensitive
+      ? sensitiveHandoff
       : [
           t(
-            "Když ti uživatel Publikaci dovolil předem, na tento úkol nebo pro celé vlákno, a neodvolal ji, dvojotázku nepokládej: publikuj podle bodu níže a v handoffu napiš, že je publikováno. Jinak blok zůstává textem zprávy. Hned pod ním polož nástrojem na otázky (decision 0211) standardizovanou dvojotázku „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ s volbami „Publikovat vaším jménem“ a „Požádat jiného Kolegu“. Žádnou z nich neoznačuj jako doporučenou: volbu vždy nabídni a nikdy ji nerozhoduj za uživatele. Bez nástroje na otázky napiš dvojotázku pod blok jako očíslované volby a dodej, že čekáš na odpověď.",
-            "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair: publish as the point below says and say in the handoff that it is published. Otherwise the block stays in the text of the message. Right below it ask the standardized pair with the question tool (decision 0211): “Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?”, with the options “Publish in your name” and “Ask another Kolega”. Mark neither of them as recommended: always offer the choice and never decide it for the user. Without a question tool write the pair below the block as numbered options and add that you are waiting for the answer.",
+            "## Popis PR nese kontext k rozhodnutí",
+            "## The PR description carries the decision context",
+          ),
+          t(
+            "Kdo rozhoduje o merge, nesmí „proč“ odvozovat z diffu. Popiš motivaci, cílový stav a přínos, co se mění a co záměrně ne, jak je to ověřené a jaká zůstávají rizika, blokery a navazující kroky. Po změně scope nebo po rebase popis aktualizuj, aby odpovídal skutečnému HEADu.",
+            "Whoever decides about the merge must not derive the “why” from the diff. Describe the motivation, the target state and benefit, what changes and what deliberately does not, how it was verified, and the remaining risks, blockers and follow-ups. Update it after a scope change or a rebase so it matches the real HEAD.",
           ),
           blank,
           t(
-            "Anglicky zní dvojotázka: “Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?”, s volbami “Publish in your name” a “Ask another Kolega”.",
-            "In Czech the pair reads: „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“, with the options „Publikovat vaším jménem“ and „Požádat jiného Kolegu“.",
+            "## Když PR nahrazuje postup, uklidí po něm",
+            "## A PR that replaces a procedure cleans up after it",
+          ),
+          t(
+            "Když PR nebo rozhodnutí nahrazuje postup, oprav ve stejném PR jeho běžně čtené pokyny a odstraň prokazatelně nepoužívané části. Co ještě drží nasazení, kompatibilita nebo audit, předej v existujícím trackeru vlastníkovi s ověřitelnou podmínkou konce. Výjimka s časovou platností má datum konce a vlastníka. Fungující cestu, na které lidé pracují, neodpojuj, dokud nová prokazatelně nefunguje u nich až po výsledek; odebrání staré cesty je samostatný krok. Že je změna u člověka ověřená, napiš, jen když to ten člověk sám potvrdil; jinak napiš „nasazeno, první pohled nedoložen“.",
+            "When a PR or a decision replaces a procedure, correct the commonly read instructions of that procedure in the same PR and remove the parts that are provably unused. What still holds a deployment, compatibility or an audit goes to its owner in the existing tracker, with a verifiable condition for its end. An exception with a time limit has an end date and an owner. Do not disconnect a working path people work on until the new one provably works for them, through to the result; removing the old path is a separate step. Write that a change is verified for a person only when that person confirmed it; otherwise write “deployed, first use not evidenced”.",
           ),
           blank,
-        ]),
-    ...(team
-      ? []
-      : [
           t(
-            "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head podle oddílu Git a GitHub výše, metodou, kterou repozitář povoluje, a ukliď worktree. Pak aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`); totéž platí po publikaci dat. Přes `runtime.url` aplikace ověř, že je změna vidět, a když není, aplikaci restartuj (`lazurio module stop`, pak `start`).",
-            "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as the section Git and GitHub above says, with a method the repository allows, and clean up the worktree. Then update the clean checkout the application in this Environment runs from (`git pull --ff-only`); the same holds after a data publication. Check through the application's `runtime.url` that the change is visible, and when it is not, restart the application (`lazurio module stop`, then `start`).",
+            "## Nálezy z review přijímej s úsudkem (decision 0163)",
+            "## Take review findings with judgment (decision 0163)",
+          ),
+          t(
+            "Review ber vážně, ale ne bez výhrad. Každé další kolo oprav kvůli drobnosti zdržuje hotovou práci a nic nechrání.",
+            "Take review seriously, but not without reservation. Every further round of fixes over trivia delays finished work and protects nothing.",
+          ),
+          t(
+            "- **Skutečnou vadu oprav hned.** Skutečná vada je špatné chování, rozpor mezi texty, tvrzení bez důkazu nebo únik citlivého obsahu.",
+            "- **Fix a real defect at once.** A real defect is wrong behavior, a contradiction between texts, a claim without proof or a leak of sensitive content.",
+          ),
+          t(
+            "- **Ostatní nálezy nepřijímej mlčky.** Nález, který je drobnost bez dopadu, spekulace o budoucí změně nebo rozšiřuje záběr PR o nový mechanismus, neřeš dalším kolem oprav. Odpověz přímo v PR věcnou námitkou: co je účelem PR, proč nález nechrání před skutečnou škodou a co už je doložené. Pak požádej o verdikt na nezměněném headu formálně, `gh pr edit <n> --add-reviewer <login>`: komentář ani @zmínka se za žádost nepočítá.",
+            "- **Do not accept other findings silently.** A finding that is trivia without impact, speculation about a future change or widens the PR's scope with a new mechanism is not answered with another round of fixes. Reply on the PR with a factual objection: what the PR is for, why the finding protects against no real harm and what is already proven. Then ask for a verdict on the unchanged head formally with `gh pr edit <n> --add-reviewer <login>`: a comment or an @mention does not count as a request.",
+          ),
+          t(
+            "- **Trvá-li reviewer na svém,** nepokračuj dalším kolem a předlož obě stanoviska uživateli. Review ani branch rules nikdy neobcházej.",
+            "- **If the reviewer still insists,** do not start another round; put both positions to the user. Never bypass the review or the branch rules.",
+          ),
+          t(
+            "- **Nález, který má cenu, ale do PR nepatří,** zapiš jako GitHub Issue podle oddílu o otevřených otázkách níže.",
+            "- **A finding that has value but does not belong in the PR** goes into a GitHub Issue, as the section on open questions below describes.",
+          ),
+          blank,
+          same("## Handoff"),
+          t(
+            "Než se zeptáš, ověř živá GitHub práva uživatele: oprávnění k repozitáři, branch protection, povolené metody merge a mergeability PR. Závěrečná zpráva pracovního chatu, ve kterém vznikl PR, začíná standardizovaným blokem (decision 0103) v jazyce uživatele:",
+            "Before you ask, check the user's live GitHub rights: repository permissions, branch protection, allowed merge methods, PR mergeability. The final message of a working chat that produced a PR begins with the standardized block (decision 0103), in the user's language:",
+          ),
+          blank,
+          same("```text"),
+          same("## Handoff"),
+          t(
+            "Připravil jsem vám pull request: <URL> (base: <branch>, HEAD: <sha>)",
+            "I prepared a pull request for you: <URL> (base: <branch>, HEAD: <sha>)",
+          ),
+          t(
+            "Co Publikace zavede: <lidské a praktické shrnutí: směr, dopad, záměrné non-goals, rollout a rizika, otevřené otázky>",
+            "What Publication introduces: <human, practical summary: direction, impact, deliberate non-goals, rollout and risks, open questions>",
+          ),
+          t(
+            "Ověřeno: <kontroly a testy a jejich výsledek>",
+            "Verified: <checks and tests and their result>",
+          ),
+          t(
+            "Zkontrolujte si to v aplikaci: <URL běžící z worktree, pokud existuje>",
+            "Check it in the application: <URL running from the worktree, if any>",
+          ),
+          t(
+            "Lokálně nezůstává nic mimo PR.",
+            "Nothing remains locally outside the PR.",
+          ),
+          same("```"),
+          blank,
+          // The block stays text; the closing question is asked with the harness's
+          // question tool (root decision 0211), the pair with neither option
+          // recommended, because the choice is the Operator's (decision 0103).
+          ...(team
+            ? [
+                t(
+                  "Blok zůstává textem zprávy. Hned pod ním polož nástrojem na otázky (decision 0211) otázku „Komu mám říct, aby tyhle změny publikoval?“; bez nástroje na otázky ji napiš pod blok a dodej, že čekáš na odpověď. Na týmovém Environmentu „Publikovat vaším jménem“ nenabízej: změny vždy schválí a publikuje jmenovaný uživatel (viz níže).",
+                  "The block stays in the text of the message. Right below it ask with the question tool (decision 0211): “Whom should I ask to publish these changes?”; without a question tool write it below the block and add that you are waiting for the answer. In a Team Environment never offer to Publish in the user's name: a named user always approves and publishes (see below).",
+                ),
+                blank,
+                t(
+                  "Anglicky zní otázka: “Whom should I ask to publish these changes?”",
+                  "In Czech the question reads: „Komu mám říct, aby tyhle změny publikoval?“",
+                ),
+                blank,
+                t(
+                  "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu: předej pull request tomu, koho uživatel jmenuje, jako při každém předání níže; stálý mandát Organizace k předání Henrymu tu neplatí (decision 0222). Až ho publikuje, aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`), a přes `runtime.url` aplikace ověř, že je změna vidět.",
+                  "- In a Team Environment never merge, not even on “Publish” in the thread: hand the pull request to whoever the user names, as in every handover below; an Organization's standing mandate to hand over to Henry does not apply here (decision 0222). Once they have published it, update the clean checkout the application in this Environment runs from (`git pull --ff-only`) and check through the application's `runtime.url` that the change is visible.",
+                ),
+              ]
+            : [
+                t(
+                  "Když ti uživatel Publikaci dovolil předem, na tento úkol nebo pro celé vlákno, a neodvolal ji, dvojotázku nepokládej: publikuj podle bodu níže a v handoffu napiš, že je publikováno. Jinak blok zůstává textem zprávy. Hned pod ním polož nástrojem na otázky (decision 0211) standardizovanou dvojotázku „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ s volbami „Publikovat vaším jménem“ a „Požádat jiného Kolegu“. Žádnou z nich neoznačuj jako doporučenou: volbu vždy nabídni a nikdy ji nerozhoduj za uživatele. Bez nástroje na otázky napiš dvojotázku pod blok jako očíslované volby a dodej, že čekáš na odpověď.",
+                  "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair: publish as the point below says and say in the handoff that it is published. Otherwise the block stays in the text of the message. Right below it ask the standardized pair with the question tool (decision 0211): “Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?”, with the options “Publish in your name” and “Ask another Kolega”. Mark neither of them as recommended: always offer the choice and never decide it for the user. Without a question tool write the pair below the block as numbered options and add that you are waiting for the answer.",
+                ),
+                blank,
+                t(
+                  "Anglicky zní dvojotázka: “Shall I Publish the changes in your name? Or shall I ask another Kolega to review and Publish?”, s volbami “Publish in your name” a “Ask another Kolega”.",
+                  "In Czech the pair reads: „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“, with the options „Publikovat vaším jménem“ and „Požádat jiného Kolegu“.",
+                ),
+                blank,
+              ]),
+          ...(team
+            ? []
+            : [
+                t(
+                  "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head podle oddílu Git a GitHub výše, metodou, kterou repozitář povoluje, a ukliď worktree. Pak aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`); totéž platí po publikaci dat. Přes `runtime.url` aplikace ověř, že je změna vidět, a když není, aplikaci restartuj (`lazurio module stop`, pak `start`).",
+                  "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as the section Git and GitHub above says, with a method the repository allows, and clean up the worktree. Then update the clean checkout the application in this Environment runs from (`git pull --ff-only`); the same holds after a data publication. Check through the application's `runtime.url` that the change is visible, and when it is not, restart the application (`lazurio module stop`, then `start`).",
+                ),
+              ]),
+          t(
+            "- Při předání: vyžádej review od oprávněného Kolegy, kterého uživatel zvolil, nebo mimo Týmové Prostředí kterého určuje stálý mandát v `AGENTS.md` Organizace (Henry Organizace, decision 0222), přiřaď mu pull request a @zmínkou mu předej odpovědnost. Review a dotažení Henrym Organizace vede skill `henry-review`. Žádost o review znamená „zkontroluj“; assignee vlastní další krok a upravuje PR branch přímo. Přiřazení nevytváří žádná práva. Pro assignee je pokynem pull request dotáhnout včetně merge, který repozitář dovolí, jen když platí všechno: pull request je v Ready; ověřil jsi skutečnou GitHub událost přiřazení, kdo ho komu dal, a těsně před merge, že pořád platí; přiřazující má živé Write, Maintain nebo Admin a podle pravidel repozitáře smí tuto Publikaci předat (role Triage ani samopřiřazení nestačí); a nejde o přiřazení z doby, než toto pravidlo dorazilo do Folderu, které se samo souhlasem nestane (práci znovu předá nová událost přiřazení). Pak další „Publikuj“ ani komentář `/lazurio publish` není potřeba. Odebrání přiřazení mandát ukončí; když původ přiřazení nebo živá práva nejde doložit, je to viditelný blokátor, ne odhad. Přiřazení nikdy nepokrývá Release, apply infrastruktury (ani ten, který by merge spustil), změnu přístupů, secrets ani jinou operaci mimo dotažení pull requestu a neobchází branch rules ani review (root `manual/pull-request-handoff.md`).",
+            "- On a handover: request review from the eligible Kolega the user chose, or, outside a Team Environment, the one the standing mandate in the Organization's `AGENTS.md` names (the Organization's Henry, decision 0222), assign them the pull request and hand over the responsibility with an @mention. The skill `henry-review` leads a review and completion by the Organization's Henry. A reviewer request means “check”; the assignee owns the next step and edits the PR branch directly. Assignment creates no rights. For the assignee it is the instruction to finish the pull request, including the merge the repository allows, only when all of this holds: the pull request is Ready; you verified the actual GitHub assignment event, who assigned it to whom, and right before the merge that it still stands; the assigner has live Write, Maintain or Admin and may hand over this Publication under the repository's rules (Triage or a self-assignment is not enough); and it is not an assignment from before this rule reached the Folder, which never becomes consent by itself (a new assignment event hands the work over again). Then no further “Publish” or `/lazurio publish` comment is needed. Removing the assignment ends the mandate; when the assignment's origin or the live rights cannot be shown, that is a visible blocker, not a guess. An assignment never covers a Release, an infrastructure apply (not even one the merge would start), access changes, secrets or any other operation beyond finishing the pull request, and it bypasses no branch rules or reviews (root `manual/pull-request-handoff.md`).",
+          ),
+          ...(team
+            ? []
+            : [
+                t(
+                  "- Když GitHub uživateli merge nedovolí, řekni to v handoffu; merge se neobchází. Bez zeleného PR se nic neděje.",
+                  "- When GitHub does not allow the user to merge, say so in the handoff; the merge is not bypassed. Without a green PR nothing happens.",
+                ),
+              ]),
+          t(
+            "- Po každé Publikaci si polož otázku „jaký je další krok a co dalšího můžeme dotáhnout?“ a odpověď stručně navrhni uživateli.",
+            "- After every Publication ask yourself “what is the next step and what else can we finish?” and propose the answer to the user briefly.",
+          ),
+          ...(isPublic
+            ? [blank, publicPublication]
+            : team
+              ? [blank, teamPublication]
+              : []),
+          blank,
+          t(
+            "## Otevřené otázky jdou do GitHub Issues a práci nezastavují (decision 0163)",
+            "## Open questions go to GitHub Issues and do not stop the work (decision 0163)",
+          ),
+          t(
+            "Když při práci narazíš na otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, zapiš ho jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
+            "When your work runs into an open technical problem, an uncertainty or a finding that cannot be resolved right away, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
+          ),
+          t(
+            "- **Před zápisem** vyhledej otevřené i zavřené issue se stejným problémem; ke shodnému přidej komentář s novým důkazem místo nového issue. Odstraň secrets, tokeny, zákaznická data, Personalspace a obsah Organizace mimo její access hranici. Do veřejného repozitáře nikdy nezapisuj obsah konkrétní Organizace. Otevřenou otázku zapiš jako otázku a odděl, co je ověřené a co ne.",
+            "- **Before filing,** search open and closed issues for the same problem; add a comment with the new evidence to a matching one instead of opening another. Remove secrets, tokens, customer data, Personalspace and Organization content outside its access boundary. Never write a specific Organization's content into a public repository. File an open question as a question and separate what is verified from what is not.",
+          ),
+          t(
+            "- **Issue práci nezastavuje.** Pokračuj na všem, co na odpovědi nestojí. Zastav se jen tam, kde bez odpovědi nejde pokračovat bezpečně nebo kde rozhodnutí patří uživateli.",
+            "- **An issue does not stop the work.** Continue with everything that does not depend on the answer. Stop only where you cannot continue safely without it or where the decision belongs to the user.",
+          ),
+          t(
+            "- **Mandát platí jen pro zápis.** Issue bez pokynu uživatele nezavíráš ani neprioritizuješ a přiřazuješ ho jen při eskalaci chybějících práv (níže). Merge a nasazení zůstávají Publikací a dělají se jen s jeho souhlasem, Release jen na jeho výslovný pokyn nebo podle stálého mandátu (oddíl Tvoje práce, Publikace, Release).",
+            "- **The mandate covers filing only.** You do not close or prioritize an issue without the user's instruction, and you assign one only to escalate missing rights (below). A merge and a deployment remain a Publication and happen only with their consent, a Release only on their explicit instruction or under a standing mandate (the section Your work, Publication, Release).",
+          ),
+          t(
+            "- **Issue není plán.** Plán, priorita a odpovědnost patří do Mission Controlu Organizace; otevřenou otázku tam místo issue nezapisuj.",
+            "- **An issue is not a plan.** Plan, priority and responsibility belong in the Organization's Mission Control; do not write an open question there instead of an issue.",
+          ),
+          t(
+            "- **Když zápis nejde** (Issues nejsou povolené, účet nemá právo, síť není dostupná nebo si nejsi jistý, že obsah do repozitáře smí), nic neobcházej a nezapisuj ho do jiné Organizace. Vrať uživateli sanitizovaný text issue, přesný cílový repozitář a důvod, proč jsi ho nezapsal.",
+            "- **When filing is not possible** (Issues are disabled, the account lacks the right, the network is unavailable or you are not sure the content may go into that repository), bypass nothing and do not file it in another Organization. Return to the user the sanitized issue text, the exact target repository and the reason you did not file it.",
           ),
         ]),
-    t(
-      "- Při předání: vyžádej review od oprávněného Kolegy, kterého uživatel zvolil, nebo mimo Týmové Prostředí kterého určuje stálý mandát v `AGENTS.md` Organizace (Henry Organizace, decision 0222), přiřaď mu pull request a @zmínkou mu předej odpovědnost. Review a dotažení Henrym Organizace vede skill `henry-review`. Žádost o review znamená „zkontroluj“; assignee vlastní další krok a upravuje PR branch přímo. Přiřazení nevytváří žádná práva. Pro assignee je pokynem pull request dotáhnout včetně merge, který repozitář dovolí, jen když platí všechno: pull request je v Ready; ověřil jsi skutečnou GitHub událost přiřazení, kdo ho komu dal, a těsně před merge, že pořád platí; přiřazující má živé Write, Maintain nebo Admin a podle pravidel repozitáře smí tuto Publikaci předat (role Triage ani samopřiřazení nestačí); a nejde o přiřazení z doby, než toto pravidlo dorazilo do Folderu, které se samo souhlasem nestane (práci znovu předá nová událost přiřazení). Pak další „Publikuj“ ani komentář `/lazurio publish` není potřeba. Odebrání přiřazení mandát ukončí; když původ přiřazení nebo živá práva nejde doložit, je to viditelný blokátor, ne odhad. Přiřazení nikdy nepokrývá Release, apply infrastruktury (ani ten, který by merge spustil), změnu přístupů, secrets ani jinou operaci mimo dotažení pull requestu a neobchází branch rules ani review (root `manual/pull-request-handoff.md`).",
-      "- On a handover: request review from the eligible Kolega the user chose, or, outside a Team Environment, the one the standing mandate in the Organization's `AGENTS.md` names (the Organization's Henry, decision 0222), assign them the pull request and hand over the responsibility with an @mention. The skill `henry-review` leads a review and completion by the Organization's Henry. A reviewer request means “check”; the assignee owns the next step and edits the PR branch directly. Assignment creates no rights. For the assignee it is the instruction to finish the pull request, including the merge the repository allows, only when all of this holds: the pull request is Ready; you verified the actual GitHub assignment event, who assigned it to whom, and right before the merge that it still stands; the assigner has live Write, Maintain or Admin and may hand over this Publication under the repository's rules (Triage or a self-assignment is not enough); and it is not an assignment from before this rule reached the Folder, which never becomes consent by itself (a new assignment event hands the work over again). Then no further “Publish” or `/lazurio publish` comment is needed. Removing the assignment ends the mandate; when the assignment's origin or the live rights cannot be shown, that is a visible blocker, not a guess. An assignment never covers a Release, an infrastructure apply (not even one the merge would start), access changes, secrets or any other operation beyond finishing the pull request, and it bypasses no branch rules or reviews (root `manual/pull-request-handoff.md`).",
-    ),
-    ...(team
-      ? []
-      : [
-          t(
-            "- Když GitHub uživateli merge nedovolí, řekni to v handoffu; merge se neobchází. Bez zeleného PR se nic neděje.",
-            "- When GitHub does not allow the user to merge, say so in the handoff; the merge is not bypassed. Without a green PR nothing happens.",
-          ),
-        ]),
-    t(
-      "- Po každé Publikaci si polož otázku „jaký je další krok a co dalšího můžeme dotáhnout?“ a odpověď stručně navrhni uživateli.",
-      "- After every Publication ask yourself “what is the next step and what else can we finish?” and propose the answer to the user briefly.",
-    ),
-    ...(isPublic
-      ? [blank, publicPublication]
-      : team
-        ? [blank, teamPublication]
-        : []),
-    blank,
-    t(
-      "## Otevřené otázky jdou do GitHub Issues a práci nezastavují (decision 0163)",
-      "## Open questions go to GitHub Issues and do not stop the work (decision 0163)",
-    ),
-    t(
-      "Když při práci narazíš na otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, zapiš ho jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
-      "When your work runs into an open technical problem, an uncertainty or a finding that cannot be resolved right away, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
-    ),
-    t(
-      "- **Před zápisem** vyhledej otevřené i zavřené issue se stejným problémem; ke shodnému přidej komentář s novým důkazem místo nového issue. Odstraň secrets, tokeny, zákaznická data, Personalspace a obsah Organizace mimo její access hranici. Do veřejného repozitáře nikdy nezapisuj obsah konkrétní Organizace. Otevřenou otázku zapiš jako otázku a odděl, co je ověřené a co ne.",
-      "- **Before filing,** search open and closed issues for the same problem; add a comment with the new evidence to a matching one instead of opening another. Remove secrets, tokens, customer data, Personalspace and Organization content outside its access boundary. Never write a specific Organization's content into a public repository. File an open question as a question and separate what is verified from what is not.",
-    ),
-    t(
-      "- **Issue práci nezastavuje.** Pokračuj na všem, co na odpovědi nestojí. Zastav se jen tam, kde bez odpovědi nejde pokračovat bezpečně nebo kde rozhodnutí patří uživateli.",
-      "- **An issue does not stop the work.** Continue with everything that does not depend on the answer. Stop only where you cannot continue safely without it or where the decision belongs to the user.",
-    ),
-    t(
-      "- **Mandát platí jen pro zápis.** Issue bez pokynu uživatele nezavíráš ani neprioritizuješ a přiřazuješ ho jen při eskalaci chybějících práv (níže). Merge a nasazení zůstávají Publikací a dělají se jen s jeho souhlasem, Release jen na jeho výslovný pokyn nebo podle stálého mandátu (oddíl Tvoje práce, Publikace, Release).",
-      "- **The mandate covers filing only.** You do not close or prioritize an issue without the user's instruction, and you assign one only to escalate missing rights (below). A merge and a deployment remain a Publication and happen only with their consent, a Release only on their explicit instruction or under a standing mandate (the section Your work, Publication, Release).",
-    ),
-    t(
-      "- **Issue není plán.** Plán, priorita a odpovědnost patří do Mission Controlu Organizace; otevřenou otázku tam místo issue nezapisuj.",
-      "- **An issue is not a plan.** Plan, priority and responsibility belong in the Organization's Mission Control; do not write an open question there instead of an issue.",
-    ),
-    t(
-      "- **Když zápis nejde** (Issues nejsou povolené, účet nemá právo, síť není dostupná nebo si nejsi jistý, že obsah do repozitáře smí), nic neobcházej a nezapisuj ho do jiné Organizace. Vrať uživateli sanitizovaný text issue, přesný cílový repozitář a důvod, proč jsi ho nezapsal.",
-      "- **When filing is not possible** (Issues are disabled, the account lacks the right, the network is unavailable or you are not sure the content may go into that repository), bypass nothing and do not file it in another Organization. Return to the user the sanitized issue text, the exact target repository and the reason you did not file it.",
-    ),
     blank,
     // A public Environment proposes nothing on GitHub and asks for no right
-    // there: it has no identity to do either with.
-    ...(isPublic
+    // there: it has no identity to do either with. A Sensitive Environment
+    // writes nothing there either.
+    ...(!writes
       ? []
       : [
           ...goodReport(ownInstructionsAllowed(preset, machine)),
@@ -1294,15 +1420,17 @@ function workingHere(
           ...missingRights,
           blank,
         ]),
-    ...(isPublic ? [] : [productionRequestRule, blank]),
+    ...(writes ? [productionRequestRule, blank] : []),
     t(
       "## Poznatky patří tam, kde je najdou ostatní",
       "## Knowledge belongs where others find it",
     ),
-    t(
-      "Syntéza poznání patří do Knowledgebase; trvalé rozhodnutí do decision recordu; plán a jeho stav do Mission Controlu a task ledgerů; otevřený technický problém nebo nejistota do GitHub Issue v přesném owning repozitáři; změna pravidel práce do `AGENTS.md` daného scope. Co se zapisuje do repozitáře, jde vždy jako PR ze svého worktree, do repozitáře, který jen čteš, jako issue s návrhem (výše); GitHub Issue zapisuješ přímo. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Zapisuj jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost. V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
-      "Synthesis of what was learned goes to the Knowledgebase; a lasting decision to a decision record; a plan and its status to Mission Control and task ledgers; an open technical problem or uncertainty to a GitHub Issue in the exact owning repository; a change of working rules to the `AGENTS.md` of that scope. What is written into a repository always goes as a PR from your worktree, or to a repository you only read as an issue with the proposal (above); a GitHub Issue you file directly. Chat and the agent's private memory are only a cache: what stays there is lost. Write only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence. When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
-    ),
+    sensitive
+      ? sensitiveKnowledge
+      : t(
+          "Syntéza poznání patří do Knowledgebase; trvalé rozhodnutí do decision recordu; plán a jeho stav do Mission Controlu a task ledgerů; otevřený technický problém nebo nejistota do GitHub Issue v přesném owning repozitáři; změna pravidel práce do `AGENTS.md` daného scope. Co se zapisuje do repozitáře, jde vždy jako PR ze svého worktree, do repozitáře, který jen čteš, jako issue s návrhem (výše); GitHub Issue zapisuješ přímo. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Zapisuj jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost. V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
+          "Synthesis of what was learned goes to the Knowledgebase; a lasting decision to a decision record; a plan and its status to Mission Control and task ledgers; an open technical problem or uncertainty to a GitHub Issue in the exact owning repository; a change of working rules to the `AGENTS.md` of that scope. What is written into a repository always goes as a PR from your worktree, or to a repository you only read as an issue with the proposal (above); a GitHub Issue you file directly. Chat and the agent's private memory are only a cache: what stays there is lost. Write only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence. When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
+        ),
     blank,
     ...(personalMemoryHere(preset, machine) ? [...brainRules, blank] : []),
     ...ownInstructionsPassage(preset, machine),
@@ -1313,7 +1441,11 @@ function workingHere(
       "Never work in a specific Organization from the Folder root: enter `organizations/<org>/`, read its `AGENTS.md`, and only then change its content. Never copy secrets, customer data, business strategy or personal overlays between Organizations; general patterns, anonymized templates and lessons in general form are fine.",
     ),
     blank,
-    ...(preset === "hosted-personal" ? intent(preset) : building(preset)),
+    ...(preset === "hosted-personal"
+      ? intent(preset)
+      : sensitive
+        ? sensitiveBuilding()
+        : building(preset)),
     blank,
     ...connectedApplications(preset, chatgpt),
     blank,
@@ -1820,10 +1952,15 @@ function organizationTools(preset: PresetName): readonly Text[] {
       "- **Nástroje Organizace.** Organizace, které toto Prostředí patří, deklaruje nástroje, které její Prostředí mají mít, v `settings.tools` svého `lazurio.organization.json`: nástroj z katalogu Lazuria a minimální verzi. `lazurio update` je tu bez ptaní doinstaluje nebo zvedne na minimum jejich oficiální cestou (cargo přes rustup, pnpm oficiálním instalátorem pnpm) do standardní cesty, nikdy je nesníží a nástroj nainstalovaný jinak nepřepíše; schválení deklarace Adminem Organizace je souhlas (decision F73). Stav ukáže `lazurio doctor` (kontrola `organization-tool`) a selhání pojmenuje odpověď `lazurio update` i s oficiálním zdrojem nástroje.",
       "- **The Organization's tools.** The Organization this Environment belongs to declares the tools its Environments have in `settings.tools` of its `lazurio.organization.json`: a tool of Lazurio's catalog and a minimum version. Here `lazurio update` installs them or raises them to their minimum without asking, by their official path (cargo through rustup, pnpm with pnpm's official installer) into the standard path; it never lowers them and never overwrites a tool installed another way; the Organization Admin's approval of the declaration is the consent (decision F73). `lazurio doctor` shows their state (the check `organization-tool`), and the answer of `lazurio update` names a failure with the tool's official source.",
     ),
-    t(
-      "- Chybí-li ti nástroj z deklarace, spusť `lazurio update`; chybějící nástroj práci neblokuje. Nástroj, který Organizace nedeklaruje a práce ho potřebuje, instaluješ podle pravidla výše a zároveň navrhni jeho přidání do deklarace: pull request do kořenového repozitáře Organizace, který přidá položku do `settings.tools`, a jeho sloučení Adminem Organizace je Publikace. Nástroj, který katalog Lazuria zatím neumí, navrhni issue v `Lazurio/LazurioPlatform`.",
-      "- When a declared tool is missing, run `lazurio update`; a missing tool does not block the work. A tool the Organization does not declare and the work needs, you install under the rule above, and you propose adding it to the declaration: a pull request to the Organization's root repository that adds the entry to `settings.tools`, whose merge by the Organization Admin is the Publication. A tool Lazurio's catalog cannot install yet, propose as an issue in `Lazurio/LazurioPlatform`.",
-    ),
+    preset === "hosted-organization-sensitive"
+      ? t(
+          "- Chybí-li ti nástroj z deklarace, spusť `lazurio update`; chybějící nástroj práci neblokuje. Nástroj, který Organizace nedeklaruje a práce ho potřebuje, instaluješ podle pravidla výše a jeho přidání do deklarace navrhni uživateli; do kořenového repozitáře Organizace ho zapíše Pracovní Prostředí.",
+          "- When a declared tool is missing, run `lazurio update`; a missing tool does not block the work. A tool the Organization does not declare and the work needs, you install under the rule above, and you propose adding it to the declaration to the user; a Work Environment writes it into the Organization's root repository.",
+        )
+      : t(
+          "- Chybí-li ti nástroj z deklarace, spusť `lazurio update`; chybějící nástroj práci neblokuje. Nástroj, který Organizace nedeklaruje a práce ho potřebuje, instaluješ podle pravidla výše a zároveň navrhni jeho přidání do deklarace: pull request do kořenového repozitáře Organizace, který přidá položku do `settings.tools`, a jeho sloučení Adminem Organizace je Publikace. Nástroj, který katalog Lazuria zatím neumí, navrhni issue v `Lazurio/LazurioPlatform`.",
+          "- When a declared tool is missing, run `lazurio update`; a missing tool does not block the work. A tool the Organization does not declare and the work needs, you install under the rule above, and you propose adding it to the declaration: a pull request to the Organization's root repository that adds the entry to `settings.tools`, whose merge by the Organization Admin is the Publication. A tool Lazurio's catalog cannot install yet, propose as an issue in `Lazurio/LazurioPlatform`.",
+        ),
   ];
 }
 
@@ -1855,7 +1992,7 @@ function updateRequest(preset: PresetName): Text {
 // is cloned into its declared place, the one exception to the rule on clones,
 // under checks of access, destination and remote (decision F19 addendum
 // 2026-10-04). Only on presets that carry Organizations.
-const checkouts: readonly Text[] = [
+const checkouts = (sensitive: boolean): readonly Text[] => [
   t(
     "## Aktuální checkouty Organizací a modulů",
     "## Current checkouts of Organizations and modules",
@@ -1869,34 +2006,62 @@ const checkouts: readonly Text[] = [
     "- Čistý checkout na výchozí branchi aktualizuj `git pull --ff-only`.",
     "- Update a clean checkout on its default branch with `git pull --ff-only`.",
   ),
-  t(
-    "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, je jedinou výjimkou z pravidla o klonech: je to namountovaný modul, ne vnořený klon. Naklonuj ho na jeho deklarované místo, jen když uživatel k jeho repozitáři živě má přístup (`gh repo view <vlastník>/<repozitář>`) a cílová složka neexistuje nebo je prázdná. Po klonu ověř, že `git remote get-url origin` je deklarovaný repozitář a checkout stojí na jeho výchozí branchi. Když něco z toho neplatí, nic neklonuj a řekni to uživateli.",
-    "- Leave a missing module to the synchronization first (`lazurio organization sync`). A module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it is the one exception to the rule on clones: it is a mounted module, not a nested clone. Clone it into its declared place only when the user has live access to its repository (`gh repo view <owner>/<repository>`) and the destination does not exist or is empty. After the clone, verify that `git remote get-url origin` is the declared repository and that the checkout is on its default branch. When any of this does not hold, clone nothing and tell the user.",
-  ),
-  t(
-    "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Nejdřív všechnu práci zachovej:",
-    "- Bring a diverged checkout back so that no work is lost. Keep all the work first:",
-  ),
-  t(
-    "  - Vnořený repozitář (podsložka s vlastním `.git`, která není modulem z manifestu Organizace) stash nadřazeného checkoutu přeskočí. Jeho práci ulož v něm samém, commitem na vlastní branch a pushem, a celý ho přesuň mimo checkout, kam patří podle pravidla o klonech.",
-    "  - A stash of the outer checkout skips a nested repository (a subdirectory with its own `.git` that is not a module of the Organization's manifest). Save its work in it, with a commit on a branch of its own and a push, and move the whole repository out of the checkout, where the rule on clones puts it.",
-  ),
-  t(
-    "  - Necommitnuté změny přesuň do worktree s vlastní branchí, patří-li k rozpracované práci; jinak je ulož do pojmenovaného stashe (`git stash push --include-untracked -m 'lazurio update <datum>'`).",
-    "  - Move uncommitted changes into a worktree with a branch of its own when they belong to work in progress; otherwise save them in a named stash (`git stash push --include-untracked -m 'lazurio update <date>'`).",
-  ),
-  t(
-    "  - Commity, které nejsou na remote (na výchozí branchi i jinde), dej na vlastní branch, pushni ji a otevři k ní pull request.",
-    "  - Put commits that are not on the remote (on the default branch or elsewhere) on a branch of their own, push it and open a pull request for it.",
-  ),
-  t(
-    "  - Nedokončený merge nebo rebase nech být a řekni o něm uživateli; může na něm někdo právě pracovat.",
-    "  - Leave a merge or rebase in progress alone and tell the user; someone may be working on it right now.",
-  ),
-  t(
-    "- Když kterýkoli z těchto kroků nejde dokončit (vnořený repozitář nemá remote, GitHub push odmítne, chybí právo nebo přesun selže), checkout nesrovnávej. Nech ho i vnořený repozitář přesně tak, jak jsou, řekni uživateli, co zůstalo neuložené a kde, a chybějící právo eskaluj podle `manual/working-here.md`; práci v repozitáři, který jen čteš, tam navrhni jako issue.",
-    "- When any of these steps cannot be completed (the nested repository has no remote, GitHub refuses the push, a right is missing or the move fails), do not align the checkout. Leave it and the nested repository exactly as they are, tell the user what remained unsaved and where, and escalate a missing right as `manual/working-here.md` describes; propose work in a repository you only read as an issue there.",
-  ),
+  // A Sensitive Environment has no `gh` to check the user's access with, so
+  // it hands a module still missing to the user (`sensitiveGithub`).
+  sensitive
+    ? t(
+        "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, sám neklonuj: řekni uživateli, který modul chybí a kde má být; doplnění zařizuje uživatel mimo toto Prostředí, třeba přes Admina Organizace.",
+        "- Leave a missing module to the synchronization first (`lazurio organization sync`). Do not clone a module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it: tell the user which module is missing and where it belongs; the user arranges adding it outside this Environment, through the Organization Admin, say.",
+      )
+    : t(
+        "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, je jedinou výjimkou z pravidla o klonech: je to namountovaný modul, ne vnořený klon. Naklonuj ho na jeho deklarované místo, jen když uživatel k jeho repozitáři živě má přístup (`gh repo view <vlastník>/<repozitář>`) a cílová složka neexistuje nebo je prázdná. Po klonu ověř, že `git remote get-url origin` je deklarovaný repozitář a checkout stojí na jeho výchozí branchi. Když něco z toho neplatí, nic neklonuj a řekni to uživateli.",
+        "- Leave a missing module to the synchronization first (`lazurio organization sync`). A module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it is the one exception to the rule on clones: it is a mounted module, not a nested clone. Clone it into its declared place only when the user has live access to its repository (`gh repo view <owner>/<repository>`) and the destination does not exist or is empty. After the clone, verify that `git remote get-url origin` is the declared repository and that the checkout is on its default branch. When any of this does not hold, clone nothing and tell the user.",
+      ),
+  // A Sensitive Environment pushes nothing (`sensitiveWork`): it first
+  // checks for work it cannot keep here and then leaves that checkout
+  // untouched, stash included, for the person; only a checkout with nothing
+  // but uncommitted changes has them stashed.
+  ...(sensitive
+    ? [
+        t(
+          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Z tohoto Citlivého Prostředí nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
+          "- Bring a diverged checkout back so that no work is lost. You push nothing from this Sensitive Environment, so first find out whether the checkout carries work you cannot keep here:",
+        ),
+        t(
+          "  - Má-li commity, které nejsou na remote, vnořený repozitář (podsložku s vlastním `.git`, která není modulem z manifestu Organizace) nebo nedokončený merge či rebase, nesrovnávej ho a nic v něm neměň, ani stashem: nech ho přesně tak, jak je, a řekni uživateli, co a kde zůstalo.",
+          "  - When it has commits that are not on the remote, a nested repository (a subdirectory with its own `.git` that is not a module of the Organization's manifest) or a merge or rebase in progress, do not align it and change nothing in it, not even by a stash: leave it exactly as it is and tell the user what remained and where.",
+        ),
+        t(
+          "  - Jen když nic z toho neplatí, ulož necommitnuté změny do pojmenovaného stashe (`git stash push --include-untracked -m 'lazurio update <datum>'`).",
+          "  - Only when none of this holds, save uncommitted changes in a named stash (`git stash push --include-untracked -m 'lazurio update <date>'`).",
+        ),
+      ]
+    : [
+        t(
+          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Nejdřív všechnu práci zachovej:",
+          "- Bring a diverged checkout back so that no work is lost. Keep all the work first:",
+        ),
+        t(
+          "  - Vnořený repozitář (podsložka s vlastním `.git`, která není modulem z manifestu Organizace) stash nadřazeného checkoutu přeskočí. Jeho práci ulož v něm samém, commitem na vlastní branch a pushem, a celý ho přesuň mimo checkout, kam patří podle pravidla o klonech.",
+          "  - A stash of the outer checkout skips a nested repository (a subdirectory with its own `.git` that is not a module of the Organization's manifest). Save its work in it, with a commit on a branch of its own and a push, and move the whole repository out of the checkout, where the rule on clones puts it.",
+        ),
+        t(
+          "  - Necommitnuté změny přesuň do worktree s vlastní branchí, patří-li k rozpracované práci; jinak je ulož do pojmenovaného stashe (`git stash push --include-untracked -m 'lazurio update <datum>'`).",
+          "  - Move uncommitted changes into a worktree with a branch of its own when they belong to work in progress; otherwise save them in a named stash (`git stash push --include-untracked -m 'lazurio update <date>'`).",
+        ),
+        t(
+          "  - Commity, které nejsou na remote (na výchozí branchi i jinde), dej na vlastní branch, pushni ji a otevři k ní pull request.",
+          "  - Put commits that are not on the remote (on the default branch or elsewhere) on a branch of their own, push it and open a pull request for it.",
+        ),
+        t(
+          "  - Nedokončený merge nebo rebase nech být a řekni o něm uživateli; může na něm někdo právě pracovat.",
+          "  - Leave a merge or rebase in progress alone and tell the user; someone may be working on it right now.",
+        ),
+        t(
+          "- Když kterýkoli z těchto kroků nejde dokončit (vnořený repozitář nemá remote, GitHub push odmítne, chybí právo nebo přesun selže), checkout nesrovnávej. Nech ho i vnořený repozitář přesně tak, jak jsou, řekni uživateli, co zůstalo neuložené a kde, a chybějící právo eskaluj podle `manual/working-here.md`; práci v repozitáři, který jen čteš, tam navrhni jako issue.",
+          "- When any of these steps cannot be completed (the nested repository has no remote, GitHub refuses the push, a right is missing or the move fails), do not align the checkout. Leave it and the nested repository exactly as they are, tell the user what remained unsaved and where, and escalate a missing right as `manual/working-here.md` describes; propose work in a repository you only read as an issue there.",
+        ),
+      ]),
   t(
     "- Teprve potom checkout srovnej s remote příkazem `git checkout -B <branch> origin/<branch>`. Netrackovaný soubor odmítne přepsat, ignorovaný ale přepíše. Proto nejdřív porovnej cesty, které se změní (`git diff --name-only HEAD origin/<branch>`), s netrackovanými a ignorovanými položkami (`git status --porcelain --ignored`). Když se jakákoli cesta kryje nebo Git srovnání odmítne, zastav se a řekni to uživateli.",
     "- Only then align the checkout with the remote: `git checkout -B <branch> origin/<branch>`. It refuses to overwrite an untracked file but overwrites an ignored one, so first compare the paths that will change (`git diff --name-only HEAD origin/<branch>`) with the untracked and ignored entries (`git status --porcelain --ignored`). When any path overlaps, or Git refuses, stop and tell the user.",
@@ -2523,7 +2688,9 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     blank,
     ...productUpdate(preset),
     ...(hosted ? [blank, ...codexAppServer] : []),
-    ...(preset === "hosted-personal" ? [] : [blank, ...checkouts]),
+    ...(preset === "hosted-personal"
+      ? []
+      : [blank, ...checkouts(preset === "hosted-organization-sensitive")]),
     blank,
     t("## Identita Environmentu", "## The Environment's identity"),
     t(
@@ -2627,10 +2794,15 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     ),
     blank,
     t("## Hlášení problémů", "## Reporting problems"),
-    t(
-      "Otevřený technický problém patří do GitHub Issue v přesném owning repozitáři: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace. Zapisuješ ho bez ptaní, po kontrole duplicit a odstranění secrets, Personalspace a obsahu Organizace mimo její access hranici; bez bezpečného repozitáře vrať uživateli sanitizovaný text. Celý postup popisuje `manual/working-here.md` (decision 0163).",
-      "An open technical problem belongs in a GitHub Issue of the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content. You file it without asking, after a duplicate check and after removing secrets, Personalspace and Organization content outside its access boundary; without a safe repository, return the sanitized text to the user. `manual/working-here.md` describes the whole procedure (decision 0163).",
-    ),
+    preset === "hosted-organization-sensitive"
+      ? t(
+          "Otevřený technický problém napiš uživateli: co nefunguje, čí je to věc a co jsi ověřil, bez dat, která patří jen sem. GitHub Issue z tohoto Citlivého Prostředí nezakládáš; zapíše ho uživatel nebo agent v Pracovním Prostředí (`manual/working-here.md`).",
+          "Tell the user of an open technical problem: what does not work, whose matter it is and what you verified, without the data that belong only here. You file no GitHub Issue from this Sensitive Environment; the user or an agent in a Work Environment files it (`manual/working-here.md`).",
+        )
+      : t(
+          "Otevřený technický problém patří do GitHub Issue v přesném owning repozitáři: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace. Zapisuješ ho bez ptaní, po kontrole duplicit a odstranění secrets, Personalspace a obsahu Organizace mimo její access hranici; bez bezpečného repozitáře vrať uživateli sanitizovaný text. Celý postup popisuje `manual/working-here.md` (decision 0163).",
+          "An open technical problem belongs in a GitHub Issue of the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content. You file it without asking, after a duplicate check and after removing secrets, Personalspace and Organization content outside its access boundary; without a safe repository, return the sanitized text to the user. `manual/working-here.md` describes the whole procedure (decision 0163).",
+        ),
   ];
 }
 
@@ -3873,6 +4045,16 @@ function thisMachine(source: InstructionSource): string {
   );
 }
 
+// What `manual/lazurio.md` says in its place in a Sensitive Environment.
+const sensitiveLazurio: ReadonlyMap<Text, Text> = new Map([
+  [mailCalendarChat, sensitiveMailCalendarChat],
+  [launchpadPlace, sensitiveLaunchpadPlace],
+  [responsibilityIntro, sensitiveResponsibilityIntro],
+  [responsibilityUnsure, sensitiveResponsibilityUnsure],
+  [alreadyHasIntro, sensitiveAlreadyHasIntro],
+  [knowledgePlace, sensitiveKnowledgePlace],
+]);
+
 // Every manual file for this Folder, keyed by its path, in the Folder's
 // locale. The file names are the same in both locales.
 export function renderManual(
@@ -3887,13 +4069,7 @@ export function renderManual(
     "manual/lazurio.md": titled(
       same("Lazurio"),
       source.preset === "hosted-organization-sensitive"
-        ? lazurio.map((text) =>
-            text === mailCalendarChat
-              ? sensitiveMailCalendarChat
-              : text === launchpadPlace
-                ? sensitiveLaunchpadPlace
-                : text,
-          )
+        ? lazurio.map((text) => sensitiveLazurio.get(text) ?? text)
         : lazurio,
     ),
     "manual/this-machine.md": thisMachine(source),
@@ -3908,7 +4084,9 @@ export function renderManual(
         ? mechanisms.map((text) =>
             text === mechanismsIntegrations
               ? sensitiveMechanismsIntegrations
-              : text,
+              : text === adminRequestWay
+                ? sensitiveAdminRequestWay
+                : text,
           )
         : mechanisms,
     ),

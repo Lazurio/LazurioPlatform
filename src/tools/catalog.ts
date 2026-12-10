@@ -532,14 +532,12 @@ export const executorToolName = "executor";
 /** Whether Lazurio offers a tool in an Environment of this preset, on Linux
  * or elsewhere (`ToolActivation.offered`). A Remote Environment is always
  * Linux; `local` is the person's own computer. */
-/** The only catalog tools a Sensitive Environment offers: GitHub for code
- * (never data, appendix ch. 3) and the Environment's own vault. Executor,
- * Composio, wacli, gogcli and neon reach Integrations or external services
- * and are never offered there. */
-export const sensitiveTools: readonly string[] = Object.freeze([
-  "gh",
-  "bitwarden",
-]);
+/** The only catalog tool a Sensitive Environment offers: the Environment's
+ * own vault. It writes nothing to GitHub (its instructions' `sensitiveWork`;
+ * its network does not let it there either), so `gh` is not offered;
+ * Executor, Composio, wacli, gogcli and neon reach Integrations or external
+ * services and are never offered there. */
+export const sensitiveTools: readonly string[] = Object.freeze(["bitwarden"]);
 
 export function toolOffered(
   entry: Pick<ActivatableTool, "activation"> & { name?: string },
