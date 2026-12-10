@@ -26,7 +26,7 @@ import {
   buddyAvatarSource,
   buddyHostApplication,
 } from "./buddy-protocol";
-import { checkBuddySession } from "./buddy-session";
+import { checkBuddySession, personActed } from "./buddy-session";
 import {
   buddySignalPath,
   parseBuddySignal,
@@ -1940,7 +1940,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       origin,
       href: location.href,
       topLevel: window.top === window,
-      interacted: () => pageInteracted,
+      interacted: () => personActed(document, navigator, pageInteracted),
       fetch: (url, init) => fetch(url, init),
       memory: browserStore(),
       now: () => Date.now(),

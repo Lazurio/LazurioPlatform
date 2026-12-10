@@ -23365,10 +23365,14 @@ property stays declared) and `tests/shell-interface.test.ts` (every other promis
 
 ### F60 addendum of 2026-12-10, A10: Buddy's session from any page
 
-**Proposed by the agent on 2026-12-10, on the coordinating thread BUDDY GEN4's round A10, in the
-variant (d) of its opposing review by a model of another vendor; awaiting the product owner's
-decision and review in this pull request.** It carries out the addendum of 2026-12-09 (Buddy's
-bubble only where he is available) for the person who opens a Module's page straight from a link.
+**Decided by Matěj on 2026-12-10** (Control Plane r136, 17:42:20Z, item `buddy-stranka-z-odkazu-a10`,
+recorded in Lazurio/LazurioPlatform#1570): „Buddy na stránce otevřené z odkazu: stránka se jednou
+sama přenačte přes přihlášení a přihlášení se smí vracet na stránky Organizací, kde Buddy smí
+být, ano.“ This is variant (d) of the round's opposing review by a model of another vendor, as
+written below, with the gateway's half in Machines (round A10a). He was offered and did not choose
+the variant that reveals the sign-in state to those pages ((a) below) or leaving it as it is. It
+carries out the addendum of 2026-12-09 (Buddy's bubble only where he is available) for the person
+who opens a Module's page straight from a link.
 
 - **Why.** Buddy is available where his picture loads (the addendum of 2026-12-09, point 1). His
   picture is served behind his Osobní Prostředí's gateway, whose session cookie lives on
@@ -23385,9 +23389,14 @@ bubble only where he is available) for the person who opens a Module's page stra
   session the issuer answers at once and the person is back on the page, now with Buddy. The
   gateway lets the sign-in return to the framing Organizations' pages (Machines, round A10a).
 - **When not.** Only on a page standing alone (not in a frame), over https on `lazurio.io`, before
-  the person typed or clicked, after Buddy's meeting, once per page and once in ten minutes per site
+  the person did anything on the page, after Buddy's meeting, once per page and once in ten minutes per site
   (`localStorage` `lazurio.buddy.session-bounce` of the page's origin; without it, never). The
-  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`).
+  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`). "Did anything"
+  (`personActed`, review of #1570) is any of: a click or key the page's listeners saw, the browser's
+  user activation (sticky for the page's life, so it holds input from before the shell's script
+  started, and set by input in any of the page's frames, cross-origin ones included), a browser
+  without that record, or the focus on anything but the page itself (a field, or a frame such as
+  Nová karta's address).
 - **Unchanged:** the availability rule, the protocol `lazurio.buddy.*` v1, Buddy's origin, his
   `frame-ancestors` and the gateway's cookie.
 
@@ -23408,6 +23417,10 @@ bubble only where he is available) for the person who opens a Module's page stra
   as the page came up, not before the meeting).
 - `tests/shell-buddy-session-browser.test.ts` in headless Chrome with the browser's own `fetch`: a
   gateway answering 401 is reachable and the page bounces once; an unreachable origin leaves it.
+  With a shell that starts late and Buddy's picture failing: nothing done on the page bounces it;
+  real keys typed into a field of a frame of another origin, with the page's body focused again,
+  and a frame that only took the focus, both leave it. The page's own listeners alone would have
+  bounced the first.
 
 **Honest limits.**
 - It needs the gateway's return domains (Machines, A10a). Until they are released on a person's

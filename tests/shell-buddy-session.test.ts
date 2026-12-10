@@ -9,6 +9,7 @@ import {
   buddySessionBounceMs,
   buddySignInOf,
   checkBuddySession,
+  personActed,
 } from "../src/shell/buddy-session";
 
 // F60's addendum of 2026-12-10 (A10, variant d): a person signed in to
@@ -126,6 +127,24 @@ test("never in a frame, after the person typed or clicked, without the site's me
   }
 });
 
+test("the person acted: input seen, the browser's user activation, no such record, or anything but the page focused", () => {
+  const body = {};
+  const root = {};
+  const page = (focused: object | null) =>
+    ({ activeElement: focused, body, documentElement: root }) as never;
+  const fresh = { userActivation: { hasBeenActive: false } };
+  expect(personActed(page(body), fresh, false)).toBe(false);
+  expect(personActed(page(null), fresh, false)).toBe(false);
+  expect(personActed(page(root), fresh, false)).toBe(false);
+  expect(personActed(page(body), fresh, true)).toBe(true);
+  expect(
+    personActed(page(body), { userActivation: { hasBeenActive: true } }, false),
+  ).toBe(true);
+  expect(personActed(page(body), {}, false)).toBe(true);
+  // A field, or a frame such as Nová karta's address, has the focus.
+  expect(personActed(page({}), fresh, false)).toBe(true);
+});
+
 test("the element asks once, when his picture did not load as the page came up, and not before the meeting", async () => {
   const elements = await readFile("src/shell/elements.ts", "utf8");
   expect(elements).toContain(
@@ -136,4 +155,7 @@ test("the element asks once, when his picture did not load as the page came up, 
   );
   expect(elements).toContain("topLevel: window.top === window,");
   expect(elements).toContain("memory: browserStore(),");
+  expect(elements).toContain(
+    "interacted: () => personActed(document, navigator, pageInteracted),",
+  );
 });

@@ -17,11 +17,12 @@ import { environmentIdOf, isShellBuddyOrigin } from "./contract";
 // - Reachable, the page goes top-level to his Osobní Prostředí's sign-in
 //   start with `rd` this page; with the person's Lazurio session the issuer
 //   answers at once and the person is back here, with Buddy.
-// - Only right after the page loaded, before the person typed or clicked,
-//   never in a frame, only on `lazurio.io`, never before Buddy's meeting, and
-//   at most once in `buddySessionBounceMs` per site (`localStorage` of the
-//   page's origin), so nothing typed is lost, no loop comes of a sign-in that
-//   does not hold, and a Buddy whose own service is down costs one reload.
+// - Only before the person did anything on the page, its frames included
+//   (`personActed`), never in a frame, only on `lazurio.io`, never before
+//   Buddy's meeting, and at most once in `buddySessionBounceMs` per site
+//   (`localStorage` of the page's origin), so nothing typed is lost, no loop
+//   comes of a sign-in that does not hold, and a Buddy whose own service is
+//   down costs one reload.
 
 /** The gateway's page answered before its admission (Machines). */
 export const buddyReachPath = "/signed-in";
@@ -43,6 +44,31 @@ export function buddySignInOf(buddyOrigin: string): string | null {
   return environment === null
     ? null
     : `https://${environment}.lazurio.io/oauth2/start`;
+}
+
+/** Whether the person may have done anything on this page yet, so that a
+ * navigation could lose it (review of #1570). Any of these says yes:
+ * - the page's own input listeners saw a click or a key (`sawInput`);
+ * - the browser's user activation, which is sticky for the page's life, so
+ *   it also holds input from before the shell's script started, and is set
+ *   by input in any of its frames, cross-origin ones included (HTML's user
+ *   activation);
+ * - a browser without that record;
+ * - anything but the page itself has the focus: a field, or a frame such as
+ *   Nová karta's address, whose keys never reach this document. */
+export function personActed(
+  doc: Pick<Document, "activeElement" | "body" | "documentElement">,
+  nav: object,
+  sawInput: boolean,
+): boolean {
+  if (sawInput) return true;
+  const activation = (nav as { userActivation?: { hasBeenActive?: unknown } })
+    .userActivation;
+  if (activation?.hasBeenActive !== false) return true;
+  const focused = doc.activeElement;
+  return (
+    focused !== null && focused !== doc.body && focused !== doc.documentElement
+  );
 }
 
 /** The top-level address that makes the session and returns to `href`. */
