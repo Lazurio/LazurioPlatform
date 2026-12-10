@@ -858,6 +858,16 @@ function botTeamSection(
   ];
 }
 
+// GitHub in a Sensitive Environment: its catalog offers no `gh` and nobody
+// signs in to GitHub there, so the Tools card's sign-in and SSH link are no
+// step an agent can send the user to. A missing or stale checkout is handed
+// to the user, to be added outside this Environment. Whether it reads from
+// GitHub at all is not decided here.
+export const sensitiveGithub: Text = {
+  cs: "- GitHub: v tomto Citlivém Prostředí není `gh` a ke GitHubu se tu nikdo nepřihlašuje: nikoho nepřihlašuj, SSH klíč nepropojuj a uživatele kvůli tomu do Nástrojů neposílej. Když tu checkout Organizace nebo modulu chybí nebo nejde aktualizovat, řekni uživateli, který to je; doplnění zařizuje uživatel mimo toto Prostředí, třeba přes Admina Organizace.",
+  en: "- GitHub: this Sensitive Environment has no `gh` and nobody signs in to GitHub here: sign nobody in, link no SSH key and do not send the user to Tools for it. When a checkout of the Organization or a module is missing here or cannot be updated, tell the user which one; the user arranges adding it outside this Environment, through the Organization Admin, say.",
+};
+
 // Where the agent sends the Operator when something needs the Operator's own
 // sign-in or connection (decision F19 addendum 2026-10-04): the Launchpad of
 // this Environment, whose Settings → Tools signs gh in with the Machine's SSH
@@ -883,22 +893,24 @@ export function launchpadRouting(
     : { cs: "", en: "" };
   const organization = preset !== "hosted-personal";
   const github: Text | null =
-    identity === "own-sign-in"
-      ? {
-          cs: `- GitHub: když \`gh auth status\` nehlásí přihlášený účet nebo \`ssh -T git@github.com\` nevítá jeho účet, otevři uživateli \`${tools}\` jako výše. U gh klikne na Přihlásit, případně Propojit SSH klíč, a jednorázový kód zadá na github.com; sám ho nepřihlašuj. ${organization ? "Bez toho nejsou dostupné repozitáře ani aplikace Organizace; po přihlášení aktualizuj checkouty Organizace a modulů (`git pull --ff-only`) a moduly z manifestu Organizace, které tu chybějí a k nimž má uživatel přístup, naklonuj na jejich deklarované místo podle `manual/troubleshooting.md`." : "Bez toho nefungují repozitáře na GitHubu; po přihlášení aktualizuj checkouty (`git pull --ff-only`)."}`,
-          en: `- GitHub: when \`gh auth status\` reports no signed-in account or \`ssh -T git@github.com\` does not greet their account, open \`${tools}\` for the user as above. On gh they click Sign in, or Link SSH key, and enter the one-time code on github.com; do not sign them in yourself. ${organization ? "Without it the Organization's repositories and applications are unavailable; after the sign-in, update the checkouts of the Organization and its modules (`git pull --ff-only`) and clone the modules of the Organization's manifest that are missing here and that the user can access into their declared places as `manual/troubleshooting.md` describes." : "Without it repositories on GitHub do not work; after the sign-in, update the checkouts (`git pull --ff-only`)."}`,
-        }
-      : identity === "brokered-organization"
+    preset === "hosted-organization-sensitive"
+      ? sensitiveGithub
+      : identity === "own-sign-in"
         ? {
-            cs: "- GitHub: tady jednáš jako brokerovaná identita Organizace (Lazurio for GitHub) a osobní účet GitHubu se sem nepřihlašuje. Když GitHub nefunguje, řekni to uživateli a doporuč mu obrátit se na Admina Organizace.",
-            en: "- GitHub: here you act as the brokered Organization identity (Lazurio for GitHub), and no personal GitHub account is signed in here. When GitHub does not work, tell the user and suggest they turn to an Organization Admin.",
+            cs: `- GitHub: když \`gh auth status\` nehlásí přihlášený účet nebo \`ssh -T git@github.com\` nevítá jeho účet, otevři uživateli \`${tools}\` jako výše. U gh klikne na Přihlásit, případně Propojit SSH klíč, a jednorázový kód zadá na github.com; sám ho nepřihlašuj. ${organization ? "Bez toho nejsou dostupné repozitáře ani aplikace Organizace; po přihlášení aktualizuj checkouty Organizace a modulů (`git pull --ff-only`) a moduly z manifestu Organizace, které tu chybějí a k nimž má uživatel přístup, naklonuj na jejich deklarované místo podle `manual/troubleshooting.md`." : "Bez toho nefungují repozitáře na GitHubu; po přihlášení aktualizuj checkouty (`git pull --ff-only`)."}`,
+            en: `- GitHub: when \`gh auth status\` reports no signed-in account or \`ssh -T git@github.com\` does not greet their account, open \`${tools}\` for the user as above. On gh they click Sign in, or Link SSH key, and enter the one-time code on github.com; do not sign them in yourself. ${organization ? "Without it the Organization's repositories and applications are unavailable; after the sign-in, update the checkouts of the Organization and its modules (`git pull --ff-only`) and clone the modules of the Organization's manifest that are missing here and that the user can access into their declared places as `manual/troubleshooting.md` describes." : "Without it repositories on GitHub do not work; after the sign-in, update the checkouts (`git pull --ff-only`)."}`,
           }
-        : identity === "none"
+        : identity === "brokered-organization"
           ? {
-              cs: "- GitHub: tento Environment nemá žádnou identitu GitHubu. Veřejné repozitáře Organizace čte anonymně a nic se odsud nepublikuje: žádný push, pull request ani issue. Nikoho ke GitHubu nepřihlašuj.",
-              en: "- GitHub: this Environment has no GitHub identity. It reads the Organization's public repositories anonymously and nothing is published from here: no push, pull request or issue. Sign nobody in to GitHub.",
+              cs: "- GitHub: tady jednáš jako brokerovaná identita Organizace (Lazurio for GitHub) a osobní účet GitHubu se sem nepřihlašuje. Když GitHub nefunguje, řekni to uživateli a doporuč mu obrátit se na Admina Organizace.",
+              en: "- GitHub: here you act as the brokered Organization identity (Lazurio for GitHub), and no personal GitHub account is signed in here. When GitHub does not work, tell the user and suggest they turn to an Organization Admin.",
             }
-          : null;
+          : identity === "none"
+            ? {
+                cs: "- GitHub: tento Environment nemá žádnou identitu GitHubu. Veřejné repozitáře Organizace čte anonymně a nic se odsud nepublikuje: žádný push, pull request ani issue. Nikoho ke GitHubu nepřihlašuj.",
+                en: "- GitHub: this Environment has no GitHub identity. It reads the Organization's public repositories anonymously and nothing is published from here: no push, pull request or issue. Sign nobody in to GitHub.",
+              }
+            : null;
   return [
     // A Sensitive Environment has no Integrations page to offer.
     preset === "hosted-organization-sensitive"

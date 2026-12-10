@@ -1172,10 +1172,15 @@ function workingHere(
           "- Špinavý nebo rozjetý primární checkout nikdy neopravuj resetem ani přepsáním historie. Zachovej každý commit i stash a situaci předej.",
           "- Never repair a dirty or diverged primary checkout by reset or history rewrite. Keep every commit and stash and hand the situation over.",
         )
-      : t(
-          "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo: každý commit i necommitnutou změnu nejdřív zachovej (`manual/troubleshooting.md`).",
-          "- Bring a dirty or diverged primary checkout back only so that nothing is lost: first keep every commit and every uncommitted change (`manual/troubleshooting.md`).",
-        ),
+      : sensitive
+        ? t(
+            "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo, podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`: checkout s prací, kterou tady zachovat nejde, nech beze změny a řekni o něm uživateli.",
+            "- Bring a dirty or diverged primary checkout back only so that nothing is lost, as the section on current checkouts in `manual/troubleshooting.md` says: leave a checkout with work you cannot keep here unchanged and tell the user about it.",
+          )
+        : t(
+            "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo: každý commit i necommitnutou změnu nejdřív zachovej (`manual/troubleshooting.md`).",
+            "- Bring a dirty or diverged primary checkout back only so that nothing is lost: first keep every commit and every uncommitted change (`manual/troubleshooting.md`).",
+          ),
     ...(sensitive
       ? []
       : [
@@ -2001,26 +2006,34 @@ const checkouts = (sensitive: boolean): readonly Text[] => [
     "- Čistý checkout na výchozí branchi aktualizuj `git pull --ff-only`.",
     "- Update a clean checkout on its default branch with `git pull --ff-only`.",
   ),
-  t(
-    "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, je jedinou výjimkou z pravidla o klonech: je to namountovaný modul, ne vnořený klon. Naklonuj ho na jeho deklarované místo, jen když uživatel k jeho repozitáři živě má přístup (`gh repo view <vlastník>/<repozitář>`) a cílová složka neexistuje nebo je prázdná. Po klonu ověř, že `git remote get-url origin` je deklarovaný repozitář a checkout stojí na jeho výchozí branchi. Když něco z toho neplatí, nic neklonuj a řekni to uživateli.",
-    "- Leave a missing module to the synchronization first (`lazurio organization sync`). A module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it is the one exception to the rule on clones: it is a mounted module, not a nested clone. Clone it into its declared place only when the user has live access to its repository (`gh repo view <owner>/<repository>`) and the destination does not exist or is empty. After the clone, verify that `git remote get-url origin` is the declared repository and that the checkout is on its default branch. When any of this does not hold, clone nothing and tell the user.",
-  ),
-  // A Sensitive Environment pushes nothing (`sensitiveWork`): it keeps
-  // uncommitted work in a stash and leaves every other diverged checkout as
-  // it is for the person.
+  // A Sensitive Environment has no `gh` to check the user's access with, so
+  // it hands a module still missing to the user (`sensitiveGithub`).
+  sensitive
+    ? t(
+        "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, sám neklonuj: řekni uživateli, který modul chybí a kde má být; doplnění zařizuje uživatel mimo toto Prostředí, třeba přes Admina Organizace.",
+        "- Leave a missing module to the synchronization first (`lazurio organization sync`). Do not clone a module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it: tell the user which module is missing and where it belongs; the user arranges adding it outside this Environment, through the Organization Admin, say.",
+      )
+    : t(
+        "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, je jedinou výjimkou z pravidla o klonech: je to namountovaný modul, ne vnořený klon. Naklonuj ho na jeho deklarované místo, jen když uživatel k jeho repozitáři živě má přístup (`gh repo view <vlastník>/<repozitář>`) a cílová složka neexistuje nebo je prázdná. Po klonu ověř, že `git remote get-url origin` je deklarovaný repozitář a checkout stojí na jeho výchozí branchi. Když něco z toho neplatí, nic neklonuj a řekni to uživateli.",
+        "- Leave a missing module to the synchronization first (`lazurio organization sync`). A module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it is the one exception to the rule on clones: it is a mounted module, not a nested clone. Clone it into its declared place only when the user has live access to its repository (`gh repo view <owner>/<repository>`) and the destination does not exist or is empty. After the clone, verify that `git remote get-url origin` is the declared repository and that the checkout is on its default branch. When any of this does not hold, clone nothing and tell the user.",
+      ),
+  // A Sensitive Environment pushes nothing (`sensitiveWork`): it first
+  // checks for work it cannot keep here and then leaves that checkout
+  // untouched, stash included, for the person; only a checkout with nothing
+  // but uncommitted changes has them stashed.
   ...(sensitive
     ? [
         t(
-          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Z tohoto Citlivého Prostředí nic nepushuješ, takže práci, která není na remote, zachovej tady:",
-          "- Bring a diverged checkout back so that no work is lost. You push nothing from this Sensitive Environment, so keep the work that is not on the remote here:",
+          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Z tohoto Citlivého Prostředí nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
+          "- Bring a diverged checkout back so that no work is lost. You push nothing from this Sensitive Environment, so first find out whether the checkout carries work you cannot keep here:",
         ),
         t(
-          "  - Necommitnuté změny ulož do pojmenovaného stashe (`git stash push --include-untracked -m 'lazurio update <datum>'`).",
-          "  - Save uncommitted changes in a named stash (`git stash push --include-untracked -m 'lazurio update <date>'`).",
+          "  - Má-li commity, které nejsou na remote, vnořený repozitář (podsložku s vlastním `.git`, která není modulem z manifestu Organizace) nebo nedokončený merge či rebase, nesrovnávej ho a nic v něm neměň, ani stashem: nech ho přesně tak, jak je, a řekni uživateli, co a kde zůstalo.",
+          "  - When it has commits that are not on the remote, a nested repository (a subdirectory with its own `.git` that is not a module of the Organization's manifest) or a merge or rebase in progress, do not align it and change nothing in it, not even by a stash: leave it exactly as it is and tell the user what remained and where.",
         ),
         t(
-          "  - Checkout s commity, které nejsou na remote, s vnořeným repozitářem (podsložka s vlastním `.git`, která není modulem z manifestu Organizace) nebo s nedokončeným merge či rebase nesrovnávej: nech ho přesně tak, jak je, a řekni uživateli, co a kde zůstalo.",
-          "  - Do not align a checkout with commits that are not on the remote, with a nested repository (a subdirectory with its own `.git` that is not a module of the Organization's manifest) or with a merge or rebase in progress: leave it exactly as it is and tell the user what remained and where.",
+          "  - Jen když nic z toho neplatí, ulož necommitnuté změny do pojmenovaného stashe (`git stash push --include-untracked -m 'lazurio update <datum>'`).",
+          "  - Only when none of this holds, save uncommitted changes in a named stash (`git stash push --include-untracked -m 'lazurio update <date>'`).",
         ),
       ]
     : [
