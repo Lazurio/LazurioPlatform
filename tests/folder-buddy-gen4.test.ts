@@ -304,8 +304,8 @@ test("buddy-brain: what the pinned GBrain asks for, checked against its source",
   );
   // The Brain, not memory (LZD-0033 task 574): the skill points at the
   // section by its new name, and memory stays only for the tool's own.
-  expect(cs).toContain("jsou v `AGENTS.md`, oddíl Brain.");
-  expect(en).toContain("are in `AGENTS.md`, section The Brain.");
+  expect(cs).toContain("říká `AGENTS.md`, oddíl Brain.");
+  expect(en).toContain("`AGENTS.md` says, section The Brain.");
   expect(cs).not.toMatch(/mapa paměti|nastavením paměti|Paměť: Brain/);
   expect(en).not.toMatch(/memory map|the memory's setting|Memory: the Brain/);
   // Ordinary facts without visibility; an explicit private choice is kept.
@@ -402,8 +402,8 @@ const catchUpRules = {
     en: "what happened and what was moved is held only by the page `buddy/dorovnani`: on top one status line per source",
   },
   sources: {
-    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu, stránky `buddy/dohody` a `buddy/ceka`, pokud existují, a fakty uživatele o věcech, které čekají na jeho rozhodnutí",
-    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain, the pages `buddy/dohody` and `buddy/ceka` where they exist, and the user's facts about matters that wait for their decision",
+    cs: "Zdroje jsou paměť Claude Code v této složce, paměť Codexu, dřívější stránky priorit v Brainu, stránky `buddy/dohody` a `buddy/ceka`, pokud existují, fakty uživatele o věcech, které čekají na jeho rozhodnutí, a samostatný zdroj `mandáty`: fakty o stálých mandátech a zvyklostech uživatele, i u entit jiných lidí a Organizací",
+    en: "The sources are Claude Code's memory in this folder, Codex's memory, the earlier priority pages in the Brain, the pages `buddy/dohody` and `buddy/ceka` where they exist, the user's facts about matters that wait for their decision, and a source of its own, `mandáty`: the facts about the user's standing mandates and habits, also under other people's and Organizations' entities",
   },
   missingSource: {
     cs: "zdroj, který neexistuje, zapiš jako `hotovo` s 0",
@@ -426,8 +426,8 @@ const catchUpRules = {
     en: "leave a source you cannot read from here open for Buddy on that tool",
   },
   places: {
-    cs: "má jedno povinné místo podle oddílu výše: stálá dohoda, preference nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
-    en: "has one required place by the section above: a lasting agreement, preference or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
+    cs: "má jedno povinné místo podle oddílu výše: stálý mandát nebo pracovní zvyklost řádek na `buddy/mandaty`, jiná stálá dohoda, preference nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
+    en: "has one required place by the section above: a standing mandate or working habit a line on `buddy/mandaty`, another lasting agreement, preference or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
   },
   rowFirst: {
     cs: "nejdřív čtením zjisti, jestli ji povinné místo už má, a teprve potom založ řádek",
@@ -472,6 +472,14 @@ const catchUpRules = {
   openOnly: {
     cs: "převezmi jen věc, kterou žádný pozdější fakt neuzavírá (rozhodnutí nebo zrušení)",
     en: "take over only a matter that no later fact closes (a decision or a withdrawal)",
+  },
+  mandateValid: {
+    cs: "a mandát jen platný: neodvolaný, nenahrazený a s neprošlým `do`",
+    en: "and a mandate only while valid: not revoked, not replaced and its `until` not passed",
+  },
+  mandateUnknown: {
+    cs: "s `neuvedeno` v rozsahu nebo `do` není souhlasem, dokud ho uživatel neupřesní",
+    en: "with `neuvedeno` in scope or until it is no consent until the user makes it precise",
   },
   notGiven: {
     cs: "pole, které neuvádí, napiš jako `neuvedeno` a nic nedomýšlej",
@@ -591,6 +599,46 @@ const catchUpStates: readonly Readonly<{
       "pagesUntouched",
       "count",
     ],
+  },
+  // Standing mandates kept only as the user's facts (Pablo on #1504): a
+  // source of its own, so a catch-up already done goes through it; only a
+  // mandate still valid is copied, and what the fact does not give stays
+  // `neuvedeno` and is no consent.
+  {
+    state:
+      "standing mandate only as the user's fact · buddy/mandaty: no line · row: none · every other source already hotovo",
+    does: "the mandáty source has no status line, so it runs; write the line from what the fact gives; the fact unchanged",
+    counts: 1,
+    rules: [
+      "sources",
+      "newSource",
+      "places",
+      "mandateValid",
+      "notGiven",
+      "writeMissing",
+      "pagesUntouched",
+      "count",
+    ],
+  },
+  {
+    state:
+      "a mandate in the user's facts that a later fact revoked or replaced, or whose until passed",
+    does: "not taken over; no line",
+    counts: 0,
+    rules: ["mandateValid"],
+  },
+  {
+    state: "a mandate whose fact gives no scope or no until",
+    does: "line with `neuvedeno`; not used as consent until the user makes it precise",
+    counts: 1,
+    rules: ["notGiven", "mandateUnknown", "writeMissing", "count"],
+  },
+  {
+    state:
+      "a mandate with a row `ne` · interrupted after the write · buddy/mandaty: the line",
+    does: "read first; the line is there, write nothing, record it in the row",
+    counts: 1,
+    rules: ["restart", "writeMissing", "count"],
   },
   {
     state: "a matter in the user's facts that a later fact decided or withdrew",
@@ -718,8 +766,8 @@ const catchUpNever: Readonly<Record<Locale, readonly string[]>> = {
 // open decisions on the one priority page, the Control Plane their view.
 const decisionsWait = {
   agentsWhere: {
-    cs: "- **Kam co patří.** Stálé dohody, preference a sliby jsou fakty přes `remember` s `entity` uživatele, žádná stránka. Priority a otevřená rozhodnutí, která čekají na uživatele, drží jedna stránka `buddy/priority`",
-    en: "- **Where each goes.** Lasting agreements, preferences and promises are facts through `remember` with the user as `entity`, no page. Priorities and the open decisions that wait for the user are held by one page, `buddy/priority`",
+    cs: "- **Kam co patří.** Stálé mandáty a pracovní zvyklosti uživatele drží stránka `buddy/mandaty`. Ostatní dohody, osobní poznámky, preference a sliby jsou fakty přes `remember` s `entity` uživatele. Priority a otevřená rozhodnutí, která čekají na uživatele, drží jedna stránka `buddy/priority`",
+    en: "- **Where each goes.** The user's standing mandates and working habits are held by the page `buddy/mandaty`. Other agreements, personal notes, preferences and promises are facts through `remember` with the user as `entity`. Priorities and the open decisions that wait for the user are held by one page, `buddy/priority`",
   },
   section: {
     cs: "oddíl `## Čeká na rozhodnutí` na konci stránky `buddy/priority`, jedna položka na řádek a nic jiného",
@@ -855,8 +903,8 @@ test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the
       // The rule: written in the same turn, the tool's memory a pointer at most.
       expect(agents).toContain(
         cs
-          ? "**Paměť nástroje je zápisník.**"
-          : "**Your tool's memory is a notebook.**",
+          ? "**Paměť nástroje je zápisník**, ne zdroj pravdy."
+          : "**Your tool's memory is a notebook**, not the source of truth.",
       );
       expect(agents).toContain(
         cs ? "ve stejném tahu, kdy vznikly" : "in the same turn they arise",
@@ -970,12 +1018,201 @@ test("buddy-vlakna: no question tool on a round, and a status file's first sente
     renderBuddyFolder(source(locale), "buddy", persona)[
       ".agents/skills/buddy-vlakna/SKILL.md"
     ];
-  expect(skill("cs")).toContain("Na obchůzce se neptej nástrojem na otázky");
-  expect(skill("cs")).toContain("naplánované úlohy vlákna neběží");
+  expect(skill("cs")).toContain("nástrojem na otázky by se zastavila");
+  expect(skill("cs")).toContain("beze změny pro uživatele do chatu nic nepiš");
   expect(skill("cs")).toContain("ověř u zdroje");
-  expect(skill("en")).toContain("Do not ask with the question tool on a round");
-  expect(skill("en")).toContain("the thread's scheduled tasks do not run");
+  expect(skill("en")).toContain("the question tool would stop it");
+  expect(skill("en")).toContain(
+    "with no change for the user write nothing in the chat",
+  );
   expect(skill("en")).toContain("at its source");
+});
+
+// Buddy 2026-12-07 (LZD-0033): a pending question of the question tool stops
+// the main thread's scheduled tasks, rounds and threads' messages included,
+// so the rule stands in AGENTS.md itself, which every model loads on every
+// turn: after a switch of the model, the next one reads the same rules
+// without having seen a skill or the earlier conversation.
+test("a model that takes over Buddy's thread asks nothing through the question tool, stays silent on a round without change and reads its mandates first", () => {
+  for (const locale of locales)
+    for (const profile of ["buddy", "employee"] as const) {
+      const files = renderBuddyFolder(source(locale), profile, persona);
+      const agents = files["AGENTS.md"];
+      const cs = locale === "cs";
+      // Never the question tool, in any turn, and why.
+      expect(agents).toContain(
+        cs
+          ? "nástroj na otázky svého harnessu nevolej v žádném tahu, ani kde ho jmenuje manuál: dokud čeká na odpověď, neběží obchůzky ani zprávy vláken."
+          : "never call your harness's question tool in any turn, also where the manual names it: while it waits for an answer, neither rounds nor threads' messages run.",
+      );
+      expect(agents).not.toContain(
+        cs
+          ? "pokládej nástrojem na otázky"
+          : "go through your harness's question tool",
+      );
+      // The question goes into the Control Plane, and the turn ends.
+      expect(agents).toContain(
+        cs
+          ? "zařaď do Control Plane jako položku formuláře"
+          : "in the Control Plane as a form item",
+      );
+      expect(agents).toContain(
+        cs
+          ? "Udělej, co na odpovědi nestojí, a tah ukonči."
+          : "Do what does not depend on the answer and end the turn.",
+      );
+      // Before asking: the request and the mandate.
+      expect(agents).toContain(
+        cs
+          ? "Než se zeptáš, ověř, jestli to uživatel neřekl v zadání nebo to nekryje jeho mandát."
+          : "Before asking, check whether the user said it in the request or their mandate covers it.",
+      );
+      // A round without change writes nothing; no single word, no intro.
+      expect(agents).toContain(
+        cs
+          ? "Beze změny pro něj do chatu nepiš nic."
+          : "With no change for them write nothing in the chat.",
+      );
+      expect(agents).not.toContain(
+        cs ? "beze změny stačí jedno slovo" : "one word is enough",
+      );
+      expect(agents).toContain(
+        cs
+          ? "Nehlas mu každý krok ani to, co uděláš nebo který skill použiješ; piš výsledky."
+          : "Do not report every step, nor what you will do or which skill you use; write results.",
+      );
+      // Working threads keep the question tool (0211 unchanged for them):
+      // Buddy finds their questions on a round, answers what the request or
+      // a mandate covers, queues the rest with a recommended answer and
+      // delivers the user's answer to every waiting thread (Matěj
+      // 2026-12-07 21:44:58Z).
+      expect(agents).toContain(
+        cs
+          ? "Čekající otázky pracovních vláken najdeš na obchůzce (skill `buddy-vlakna`). Co kryje zadání nebo mandát, zodpověz hned. Jinak otázku zařaď do Control Plane s doporučenou odpovědí a odkazem na vlákno a pracuj dál; odpověď uživatele doruč doslova všem vláknům, která na ni čekají."
+          : "You find working threads' pending questions on a round (skill `buddy-vlakna`). What the request or a mandate covers, answer at once. Otherwise queue the question in the Control Plane with a recommended answer and a link to the thread, and keep working; deliver the user's answer word for word to every thread that waits for it.",
+      );
+      for (const root of [".agents", ".claude"] as const)
+        expect(
+          files[`${root}/skills/buddy-vlakna/SKILL.md` as const],
+        ).toContain(
+          cs
+            ? "čekající otázky vláken vypíše `t3 request list --json`, odpovídáš `t3 request respond`"
+            : "`t3 request list --json` lists the threads' pending questions, `t3 request respond` answers them",
+        );
+      // A step for the user with a direct link, watched by Buddy, who keeps
+      // working; the tests are the agent's.
+      expect(agents).toContain(
+        cs
+          ? "- **Úkon pro uživatele** mu dej v chatu jako jeden krok s přímým odkazem, jen ten, který sám nezvládneš; výsledek si ohlídej sám a pracuj dál. Zkoušky děláš sám."
+          : "- **A step for the user** you give them in the chat as one step with a direct link, only one you cannot do yourself; watch its result yourself and keep working. You run the tests yourself.",
+      );
+      // Ahead of a Chat agent (Matěj 2026-12-07 20:18Z), Buddy's profile
+      // only: a reversible step the request or a mandate covers is done and
+      // announced.
+      const ahead = cs
+        ? "- **Jdeš napřed.** Na další krok nečekáš na pokyn jako agent v Chatu. Co kryje zadání nebo zapsaný mandát a dá se vrátit, uděláš a oznámíš v „Rozhodl jsem sám“"
+        : "- **You go ahead.** You do not wait to be asked for the next step as a Chat agent does. What the request or a recorded mandate covers and can be undone you do and announce in “I decided”";
+      expect([profile, agents.includes(ahead)]).toEqual([
+        profile,
+        profile === "buddy",
+      ]);
+      // A new wording of a message is put on the Control Plane, never
+      // approved in the chat.
+      if (profile === "buddy")
+        expect(agents).toContain(
+          cs
+            ? "nové znění předlož v Control Plane"
+            : "put a new wording on the Control Plane",
+        );
+      // The mandates are read at the start, also after a switch of the model.
+      const start = agents
+        .split("\n")
+        .find((line) =>
+          line.startsWith(
+            cs
+              ? "- **Na začátku práce číst.**"
+              : "- **Read at the start of work.**",
+          ),
+        );
+      expect(start).toContain(
+        cs ? "po přepnutí modelu" : "after a switch of the model",
+      );
+      expect(start).toContain("`buddy/mandaty`");
+      expect(start).toContain("`buddy/priority`");
+      // The catch-up runs by itself where it never ran or is unfinished,
+      // also for a source with no line yet (`mandáty` after a finished one).
+      expect(start).toContain(
+        cs
+          ? "Když `buddy/dorovnani` chybí nebo na ní některý zdroj ze skillu `buddy-brain` nemá `hotovo`, i bez řádku, nejdřív dorovnej."
+          : "When `buddy/dorovnani` is missing or a source of the skill `buddy-brain` lacks `hotovo` there, even with no line, first catch up.",
+      );
+      // The tool's own memory is copied into the Brain in the same turn.
+      expect(agents).toContain(
+        cs
+          ? "i co si nástroj uloží do paměti sám, zapiš do Brainu ve stejném tahu"
+          : "and what the tool saves into its memory by itself into the Brain in the same turn",
+      );
+      // The answer stays in the Control Plane form (Matěj 2026-12-07 20:18Z).
+      for (const root of [".agents", ".claude"] as const) {
+        const plane =
+          files[`${root}/skills/buddy-control-plane/SKILL.md` as const];
+        expect(plane).toContain(
+          cs ? "**Odpověď jen formulářem:**" : "**Answers only in the form:**",
+        );
+        const brain = files[`${root}/skills/buddy-brain/SKILL.md` as const];
+        expect(brain).not.toContain(
+          cs ? "stránku pro ně nezakládej" : "do not create a page for them",
+        );
+        // The catch-up of 2026-12-07 found standing agreements past what one
+        // recall returns and under other entities: the start reads the page,
+        // a search goes by words and entities, and a mandate or agreement
+        // about a third party stays the user's, naming whom it concerns.
+        expect(brain).toContain(
+          cs
+            ? "Zeptej se člověka v Control Plane, jestli ho má zapsat jako `world`."
+            : "Ask the person on the Control Plane whether to write it as `world`.",
+        );
+        // The visibility question is asked at most once per fact, never for
+        // the fact of its own answer: the answer is recorded as any answer;
+        // when that fact comes back private the item stays, unverified, and
+        // Buddy asks nothing more, so a yes, a no and a retry finish without
+        // another question and without removing an unchecked item (Codex
+        // and Pablo on #1504).
+        expect(brain).toContain(
+          cs
+            ? "Na `world` se u faktu ptej nejvýš jednou, u faktu odpovědi na tuto otázku nikdy: když vrátí `private`, dál nezapisuj, položku nech v oddílu a v chatu řekni, že nejde ověřit."
+            : "Ask about `world` at most once per fact, never for the fact of this question's answer: when it returns `private`, stop writing, leave the item in the section and say in chat it cannot be checked.",
+        );
+        expect(brain).not.toContain(
+          cs ? "jako fakt nezapisuj" : "record no fact of their answer",
+        );
+        expect(brain).toContain(
+          cs
+            ? "Jeden `recall` vrátí jen část faktů; kde jich je víc, hledej cíleně podle slov a entit."
+            : "One `recall` returns only part of the facts; where there are more, search by words and entities.",
+        );
+        expect(brain).toContain(
+          cs
+            ? "<přesné znění, i koho se týká>"
+            : "<the exact wording, and whom it concerns>",
+        );
+        expect(brain).toContain(
+          cs
+            ? "s `entity` uživatele, i když se týkají třetí strany; tu jmenuj v textu."
+            : "with the user as `entity`, also when they concern a third party; name it in the text.",
+        );
+        expect(brain).toContain(
+          cs
+            ? "fakty o stálých mandátech a zvyklostech uživatele, i u entit jiných lidí a Organizací"
+            : "the facts about the user's standing mandates and habits, also under other people's and Organizations' entities",
+        );
+        expect(brain).toContain(
+          cs
+            ? "Mandát jen z odpovědi uživatele a jen v jejím rozsahu"
+            : "A mandate only from the user's answer and only within its scope",
+        );
+      }
+    }
 });
 
 test("Buddy GEN4 works with threads and the Brain, not with Hermes, Telegram or bots through Delegace", () => {
