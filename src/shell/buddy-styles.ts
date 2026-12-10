@@ -20,12 +20,9 @@ import { baseCss, hostTokens } from "./base-styles";
 // 2026-10-25): 22 px from the window's right and bottom edges in every app,
 // as the prototype has it (prototypes-lazurio `app/v1/src/styles.css`,
 // "Bottom right, in the same place in every app and panel state"). The
-// device's safe area adds to both. A page whose own controls reach that
-// corner, a composer as wide as its column in Chat and Automate, makes room
-// for it: while the launcher is drawn, `<lazurio-buddy>` sets
-// `--lazurio-buddy-clearance` on the document (`buddyLauncherClearance`, the
-// width the launcher takes from the window's right edge), as the rail sets
-// `--lazurio-rail-width`, and the page keeps its controls out of that strip.
+// device's safe area adds to both. No page makes room for him: where he
+// covers something, the person moves him (F60's addendum of 2026-12-09 on
+// #1016; `--lazurio-buddy-clearance` is no longer written).
 // A host still moves the launcher with `--lazurio-buddy-right` and
 // `--lazurio-buddy-bottom` (interface v1), and the panel stays above it.
 // Buddy stands free (F60's addendum of 2026-11-14, the prototype of
@@ -35,8 +32,7 @@ import { baseCss, hostTokens } from "./base-styles";
 // dragged (`data-drag`, `--buddy-tilt`), lands where he is put
 // (`data-landed`), hops now and then while something new waits
 // (`data-calling`), and his ground is ringed in ink while his window shows.
-// The launcher's box stays 58 px, so his corner and its clearance are as
-// before. Without his picture the neutral guide's mark keeps its white disc.
+// The launcher's box stays 58 px, so his corner is as before. Without his picture the neutral guide's mark keeps its white disc.
 // While he is out presenting the guide (decision F56's addendum (7) of
 // 2026-10-25) his place waits empty, only his ground, dashed. Less motion
 // keeps him still.
@@ -59,10 +55,6 @@ export const buddyLauncherSize = 58;
 export const buddyLauncherOffset = Object.freeze({ right: 22, bottom: 22 });
 /** Buddy's figure inside the disc (the prototype's launcher image). */
 export const buddyLauncherFigure = Object.freeze({ width: 48, height: 52 });
-/** The width the launcher takes from the window's right edge, which the
- * page keeps free for it while it is drawn: its disc, its distance from the
- * edge (a host's own, where it moves it) and the device's safe area. */
-export const buddyLauncherClearance = `calc(${buddyLauncherSize}px + var(--lazurio-buddy-right, ${buddyLauncherOffset.right}px) + env(safe-area-inset-right, 0px))`;
 /** The panel's size and its distance above the launcher. */
 export const buddyPanelSize = Object.freeze({
   width: 400,
