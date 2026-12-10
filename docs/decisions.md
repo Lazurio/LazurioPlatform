@@ -23365,9 +23365,10 @@ property stays declared) and `tests/shell-interface.test.ts` (every other promis
 
 ### F60 addendum of 2026-12-10, A10: Buddy's session from any page
 
-**Proposed by the agent on 2026-12-10, on the coordinating thread BUDDY GEN4's round A10;
-awaiting review in this pull request.** It carries out the addendum of 2026-12-09 (Buddy's bubble
-only where he is available) for the person who opens a Module's page straight from a link.
+**Proposed by the agent on 2026-12-10, on the coordinating thread BUDDY GEN4's round A10, in the
+variant (d) of its opposing review by a model of another vendor; awaiting the product owner's
+decision and review in this pull request.** It carries out the addendum of 2026-12-09 (Buddy's
+bubble only where he is available) for the person who opens a Module's page straight from a link.
 
 - **Why.** Buddy is available where his picture loads (the addendum of 2026-12-09, point 1). His
   picture is served behind his Osobní Prostředí's gateway, whose session cookie lives on
@@ -23375,45 +23376,49 @@ only where he is available) for the person who opens a Module's page straight fr
   signed in to Lazurio who opens a Module's page before they opened their Osobní Prostředí's
   Launchpad in this browser has no such session yet: the picture answers 401 and no bubble shows,
   although nothing else is missing.
-- **What changes.** When his picture did not load as the page came up, `<lazurio-buddy>` asks his
-  gateway once whether this browser has a session there: `GET <buddy origin>/.lazurio/buddy-session`
-  with the browser's cookies (`buddy-session.ts`). The gateway answers before its admission and
-  only to the origins that may frame Buddy (Machines, round A10a): `{signedIn: true}`, or
-  `{signedIn: false, signIn}` with its own sign-in start, or `{signedIn: false}` without one where
-  a sign-in would not help (the person has no right to that entry); the page then does nothing. Without a session the page goes
-  top-level to that sign-in start with `rd` this page; with the person's Lazurio session the issuer
-  answers at once and the person is back on the page, now with Buddy.
+- **What changes.** When his picture did not load as the page came up, `<lazurio-buddy>` asks only
+  whether his origin is reachable: `fetch(<buddy origin>/signed-in, {mode: "no-cors", credentials:
+  "omit"})` (`buddy-session.ts`). The gateway answers that page before its admission and every
+  refused request with a bodyless 401, so any answer is opaque and tells nothing about a session;
+  only a network error (no tailnet) rejects it, and then nothing happens. Reachable, the page goes
+  top-level to `https://<login>.lazurio.io/oauth2/start?rd=<this page>`; with the person's Lazurio
+  session the issuer answers at once and the person is back on the page, now with Buddy. The
+  gateway lets the sign-in return to the framing Organizations' pages (Machines, round A10a).
 - **When not.** Only on a page standing alone (not in a frame), over https on `lazurio.io`, before
-  the person typed or clicked, after Buddy's meeting, at most once per page and once in ten minutes
-  per tab (`sessionStorage` `lazurio.buddy.session-bounce`; without it, never). A network error,
-  a refusal or an answer that is not exactly one of the two above changes nothing. `signIn` must
-  be `https://<login>.lazurio.io/oauth2/start` or `/oauth2/sign_in` of Buddy's own origin, so a
-  wrong answer cannot send the page anywhere else.
+  the person typed or clicked, after Buddy's meeting, once per page and once in ten minutes per site
+  (`localStorage` `lazurio.buddy.session-bounce` of the page's origin; without it, never). The
+  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`).
 - **Unchanged:** the availability rule, the protocol `lazurio.buddy.*` v1, Buddy's origin, his
   `frame-ancestors` and the gateway's cookie.
 
-**Considered and set aside:**
+**Considered and set aside** (the opposing review's table is in the Machines pull request):
 
 | Option | Why not |
 | --- | --- |
-| Sign in through a hidden frame or a popup | The gateway's sign-in works only top-level; a frame is refused and a popup is blocked without a click |
-| Bounce on every page without his picture | It would also bounce where the network does not reach him (no tailnet) and loop where the sign-in does not hold; the gateway's answer tells the two apart |
-| A link "Přihlásit Buddyho" in place of the bubble | Matěj, 2026-12-09: nothing shows where he is not available |
+| (a) A session probe before the gateway's admission (`/.lazurio/buddy-session`, CORS to the framing origins), the agent's first draft | A new readable session signal for pages of the framing zones and a wider single-gateway exception; a reachability check prevents the harmful case as well |
+| (b) Bounce on every page without his picture, with no check | Without tailnet it sends the person to a sign-in that cannot load and loses the page |
+| (c) Sign in only on the person's action | Nothing of Buddy may show while he is unavailable (Matěj, 2026-12-09), so there is no place for the action |
 | A cookie on `.lazurio.io` for every Environment | It widens the session of every Osobní Prostředí to every site under the zone; a security change of its own |
 
-**Verified by** `tests/shell-buddy-session.test.ts`: the gateway's answer and its refusals (another
-host, another person, a query, http, another path, other shapes); the bounce's address, the tab's
-memory and its ten minutes; nothing on signed-in, a network error, a refusal or an invalid answer;
-nothing in a frame, after the person's input, without the tab's memory, off https or off
-`lazurio.io`; and the element's wiring (once, only when the picture failed as the page came up,
-not before the meeting).
+**Verified by:**
+- `tests/shell-buddy-session.test.ts`: the sign-in start only for Buddy's origin; the bounce's
+  address, the site's memory and its ten minutes; the probe without cookies; nothing when
+  unreachable, in a frame, after the person's input, without the site's memory, off https or off
+  `lazurio.io`, or for another origin; and the element's wiring (once, only when the picture failed
+  as the page came up, not before the meeting).
+- `tests/shell-buddy-session-browser.test.ts` in headless Chrome with the browser's own `fetch`: a
+  gateway answering 401 is reachable and the page bounces once; an unreachable origin leaves it.
 
-**Honest limits.** It needs the gateway's endpoint (Machines, A10a); until that is released on a
-person's Osobní Prostředí, the check gets no answer and nothing changes. A page the person opened
-and left untouched reloads once through the sign-in, which may show for a moment. An Application on
-`lazurio.app` (B5) is another site: the browser sends no `SameSite=Lax` cookie of `lazurio.io`
-there, neither for his picture nor for this check, so B5 needs its own way (a partitioned cookie
-or the Storage Access API), decided with B5. Not yet checked live.
+**Honest limits.**
+- It needs the gateway's return domains (Machines, A10a). Until they are released on a person's
+  Osobní Prostředí, the sign-in returns to its own default page instead of the Module's.
+- Where his origin is reachable but his picture fails for another reason (his T3 Code down, no
+  right), the page reloads once for nothing, at most once in ten minutes per site. A page the
+  person opened and left untouched reloads once through the sign-in, which may show for a moment.
+- An Application on `lazurio.app` (B5) is another site: the browser sends no `SameSite=Lax` cookie
+  of `lazurio.io` there, so B5 needs its own way (a partitioned cookie or the Storage Access API),
+  decided with B5.
+- Not yet checked live.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 

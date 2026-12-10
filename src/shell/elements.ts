@@ -1927,9 +1927,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       : (state.drawn()?.locale ?? "en");
   }
 
-  /** Asks Buddy's gateway once per page whether this browser has a session
-   * there and, without one, makes it as the Osobní Prostředí's Launchpad
-   * would (F60's addendum of 2026-12-10, A10). Not before Buddy's meeting. */
+  /** Once per page, when his picture failed: if his origin is reachable,
+   * makes his session as the Osobní Prostředí's Launchpad would (F60's
+   * addendum of 2026-12-10, A10). Not before Buddy's meeting. */
   private sessionChecked = false;
   private checkSession(): void {
     const origin = this.origin();
@@ -1942,7 +1942,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       topLevel: window.top === window,
       interacted: () => pageInteracted,
       fetch: (url, init) => fetch(url, init),
-      session: sessionStore(),
+      memory: browserStore(),
       now: () => Date.now(),
       go: (url) => location.assign(url),
     }).then((outcome) => console.debug(`lazurio: Buddy's session ${outcome}`));

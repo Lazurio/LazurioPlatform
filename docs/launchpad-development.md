@@ -1139,10 +1139,11 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   2026-12-10): there the context names no Environment, only the Application's Organization, and
   Buddy's origin comes from the verified viewer, since the page has no shell document.
 - **Buddy's session from any page** (F60's addendum of 2026-12-10, A10): when his picture
-  did not load as the page came up, `buddy-session.ts` asks his gateway once
-  (`/.lazurio/buddy-session`) and, without a session there, sends the page top-level through
-  the gateway's sign-in and back, only before the person's input, outside frames, on
-  `lazurio.io` and once in ten minutes per tab. Tests: `tests/shell-buddy-session.test.ts`.
+  did not load as the page came up, `buddy-session.ts` checks once that his origin is
+  reachable (`no-cors`, no cookies, `/signed-in`) and then sends the page top-level through
+  his Osobní Prostředí's sign-in and back, only before the person's input, outside frames,
+  on `lazurio.io` and once in ten minutes per site. Tests:
+  `tests/shell-buddy-session.test.ts`, `tests/shell-buddy-session-browser.test.ts`.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
 - **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
