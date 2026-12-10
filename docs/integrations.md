@@ -818,14 +818,16 @@ Lazurio's side by itself.
   }
   ```
 
-  Lowercase GUIDs, a non-empty subset of the three apps (Teams joins in phase 2),
+  Lowercase GUIDs, a non-empty subset of the four apps (`outlook`, `one_drive`,
+  `share_point`, and since F42's addendum of 2026-12-10 `microsoft_teams`),
   and the Launchpad callbacks registered at Microsoft, possibly none, at most 255
   (Entra's 256 with the localhost one), each exactly
   `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`:
   any other host would receive the authorization response. Closed: no other key,
   so never a `client_secret`. Each leaf is one report item
   (`integrations.microsoft365.tenant_id`, …). `send_mail` (optional boolean) turns
-  sending of approved mail on.
+  sending of approved mail on; `write_sites` (optional boolean) turns writing the
+  items of existing SharePoint lists on.
 - **One integration, built from pinned specs.** Once the Folder recorded the
   setting (F45), the Launchpad applies it to Executor: ONE OpenAPI integration
   `m365` and one manual client `microsoft365` of the Environment. `apps` chooses
@@ -835,18 +837,21 @@ Lazurio's side by itself.
   | --- | --- | --- |
   | Outlook (`outlook`) | mail, calendar | `Mail.ReadWrite`, `Calendars.ReadWrite`; `Mail.Send` where `send_mail` is on |
   | OneDrive (`one_drive`) | files | `Files.ReadWrite.All` |
-  | SharePoint (`share_point`) | files, sites (walking a library's folders needs the files' drive items) | `Files.ReadWrite.All`, `Sites.Read.All` |
+  | SharePoint (`share_point`) | files, sites (walking a library's folders needs the files' drive items) | `Files.ReadWrite.All`, `Sites.Read.All`; `Sites.ReadWrite.All` in its place where `write_sites` is on |
+  | Teams (`microsoft_teams`) | channels, chats, meetings | `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, `Chat.Read`, `OnlineMeetings.Read`, `OnlineMeetingTranscript.Read.All` |
 
   The parts are pinned by the commit of their public source,
   `UsefulSoftwareCo/integrations`
-  (`public/specs/microsoft-graph/{mail,calendar,files,sites}.json`), with the
-  SHA-256 of each in `src/integrations/microsoft365.ts`. The Launchpad downloads
-  them, refuses any whose bytes differ (`spec-mismatch`), merges their paths and
-  components (a component several parts define identically kept once, any other
-  overlap `spec-conflict`), replaces their own security schemes with one of the
-  union of the scopes, and gives Executor the document as a blob (all four:
-  13.2 million characters, 2,799 paths, or 2,805 with sending, under Executor's
-  32 MiB). The integration's description names the document's id, so applying
+  (`public/specs/microsoft-graph/{mail,calendar,files,sites,teams-channels,teams-chat,meetings-calls}.json`),
+  with the SHA-256 of each in `src/integrations/microsoft365.ts`. The Launchpad
+  downloads them, refuses any whose bytes differ (`spec-mismatch`), keeps of a part
+  that lists its operations only those (sites, Teams' three), merges their paths
+  operation by operation and their components (an operation or component several
+  parts define identically kept once, any other overlap `spec-conflict`), replaces
+  their own security schemes with one of the union of the scopes, and gives
+  Executor the document as a blob (Outlook, OneDrive and SharePoint: 12.9 million
+  characters and 2,755 paths, or 2,761 with sending; with Teams, sending and
+  writing: 13.0 million characters and 2,779 paths, under Executor's 32 MiB). The integration's description names the document's id, so applying
   again downloads nothing while it matches; other apps rebuild it in place. The
   auth template names the tenant (never `common`) and the union of the scopes.
   Never `MailboxSettings.ReadWrite` or `Mail.Send.Shared`. Applying never touches
@@ -864,6 +869,42 @@ Lazurio's side by itself.
   additive: once the tenant consented to `Mail.Send`, tokens carry it whether
   or not Lazurio asks, so the document, not the requested scopes, decides
   what Executor can send.
+- **Sites read, lists' items written only where it is on** (F42 addendum of
+  2026-12-10). The sites part keeps every read (`GET`) of `sites.json` and no
+  other operation, so no page, list, column, permission or sharing link is
+  changed through it whatever the tenant consented to. The optional `write_sites`
+  asks for `Sites.ReadWrite.All` in place of `Sites.Read.All` and adds three
+  operations: `POST /sites/{site-id}/lists/{list-id}/items`, `PATCH
+  …/items/{listItem-id}` and `PATCH …/items/{listItem-id}/fields`. Never deleting
+  an item, `Sites.Manage.All` or `Sites.FullControl.All`. It reaches the lists of
+  every site the signed-in person may write to. A change of a shared list is a
+  Publication in the Folder's rules.
+- **Teams, read only** (F42 addendum of 2026-12-10). `microsoft_teams` adds three
+  parts, each the listed reads of its curated spec: the person's teams
+  (`/me/joinedTeams`, `/teams/{team-id}`), their channels (`…/channels`,
+  `…/allChannels`) and channel messages with their replies; the person's chats
+  (`/me/chats`, `/chats/{chat-id}`) and their messages; a meeting by its join URL
+  (`GET /me/onlineMeetings` with `$filter=JoinWebUrl eq '…'`), its transcripts and a
+  transcript's content. No operation sends, changes or deletes a message, creates
+  a chat or reads a recording; a message for Teams is prepared by the agent and
+  sent by the person. `ChannelMessage.Read.All` and
+  `OnlineMeetingTranscript.Read.All` always need the tenant admin's consent. A
+  transcript exists only where the tenant's meeting policy allows transcription
+  and it ran; the organizer and invited attendees read it; the tenant can turn
+  Graph's access to transcripts off (`403 GraphAccessToTranscriptsDisabled`), and
+  without speaker attribution the default `text/vtt` content answers `403
+  SpeakerAttributionNotAllowed` (the other format needs an `Accept` header the
+  document does not offer). The company app's card stands for Teams too where
+  `microsoft_teams` is on; elsewhere Teams' own card stays.
+- **Order of turning them on.** The release that knows `microsoft_teams` and
+  `write_sites` comes first; an older reader refuses the whole `settings` section
+  that names them (as with `send_mail`). Then the tenant's admin consents to the
+  whole new list of scopes at once (a new tenant-wide consent may revoke the scopes
+  of an earlier one), and only then the Organization turns Teams or writing on.
+  Turned on before the consent, a sign-in asks for a scope the tenant did not
+  consent to and fails (`AADSTS65001`) until the admin adds it. Accounts already
+  connected keep their connection; once the tenant consented, Microsoft's tokens
+  carry the new scopes from their next refresh.
 - **One sign-in, every app.** Executor 1.6.10 takes a sign-in's scopes from the
   integration's auth template and keeps one token pair per connection, which every
   operation of the integration uses: one Microsoft sign-in connects mail, calendar,
