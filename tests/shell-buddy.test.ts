@@ -61,6 +61,7 @@ import {
 import { principleIds } from "../src/shell/guide-content";
 import { mergeAccount, mergedBuddy } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
+import { createShellState } from "../src/shell/state";
 import { accountDocument } from "./fixtures/account-document";
 import {
   describeVectors,
@@ -647,6 +648,39 @@ test("the context of an Application's page: no Environment, its Organization, th
       "https://deals.example.lazurio.app",
     ),
   ).toEqual(context);
+});
+
+// Review of #1568: on an Application's page the shell has no document, and
+// the verified viewer arrives only after the redraw that tells the elements'
+// listeners; the frame's listeners hear it, so the bubble follows those too.
+test("an Application's page without a document: the viewer with Buddy is verified by the time the frame's listeners hear it, and the bubble follows them", async () => {
+  const state = createShellState({
+    source: () => "origin",
+    read: async () => accountDocument({ buddy: { origin: buddy } }),
+    report: () => undefined,
+    store: null,
+    log: () => undefined,
+  });
+  const seenByListen: (string | null)[] = [];
+  const seenByFrame: (string | null)[] = [];
+  state.listen(() => seenByListen.push(state.viewer()?.buddy?.origin ?? null));
+  state.listenFrame(() =>
+    seenByFrame.push(state.viewer()?.buddy?.origin ?? null),
+  );
+  state.requestAccount();
+  state.documentUnavailable();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(state.drawn()).toBeNull();
+  expect(seenByFrame.at(-1)).toBe(buddy);
+  // The general listeners do not see the viewer yet, so the bubble must
+  // follow the frame's listeners as well.
+  expect(seenByListen.includes(buddy)).toBe(false);
+  const elements = await readFile("src/shell/elements.ts", "utf8");
+  expect(elements).toContain(`this.unframe ??= state.listenFrame(() => {
+      this.drawFrame();
+      this.follow();
+    });`);
 });
 
 test("the context: the kinds of root decision 0207, the element's language, and nothing on your computer or the Dashboard", () => {
