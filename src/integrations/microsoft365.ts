@@ -46,11 +46,14 @@ export const microsoft365SignInScopes = Object.freeze([
 
 /** Which operations of a pinned spec go into the document (F42 addendum of
  * 2026-12-10): every read (`GET`) where `reads` says so, and each operation
- * of `listed`, written `METHOD path` exactly as the spec names the path. A
- * part without it keeps every operation of its spec. */
+ * of `listed`, written `METHOD path` exactly as the spec names the path.
+ * Where `writes` is set, every other operation stays too, except on a path
+ * at or under one of its `refused` paths. A part without operations keeps
+ * every operation of its spec. */
 export type Microsoft365Operations = Readonly<{
   reads: boolean;
   listed: readonly string[];
+  writes?: Readonly<{ refused: readonly string[] }>;
 }>;
 
 /** One pinned Graph spec, the delegated scopes its operations need, least
@@ -82,6 +85,13 @@ const part = (
           operations: Object.freeze({
             reads: operations.reads,
             listed: Object.freeze([...operations.listed]),
+            ...(operations.writes === undefined
+              ? {}
+              : {
+                  writes: Object.freeze({
+                    refused: Object.freeze([...operations.writes.refused]),
+                  }),
+                }),
           }),
         }),
   });
@@ -95,9 +105,14 @@ export function microsoft365OperationKept(
   const operations = item.operations;
   if (operations === undefined) return true;
   const upper = method.toUpperCase();
+  if (operations.reads && upper === "GET") return true;
+  if (operations.listed.includes(`${upper} ${path}`)) return true;
   return (
-    (operations.reads && upper === "GET") ||
-    operations.listed.includes(`${upper} ${path}`)
+    upper !== "GET" &&
+    operations.writes !== undefined &&
+    !operations.writes.refused.some(
+      (refused) => path === refused || path.startsWith(`${refused}/`),
+    )
   );
 }
 
@@ -125,6 +140,17 @@ export const microsoft365SitesWrites = Object.freeze([
   "POST /sites/{site-id}/lists/{list-id}/items",
   "PATCH /sites/{site-id}/lists/{list-id}/items/{listItem-id}",
   "PATCH /sites/{site-id}/lists/{list-id}/items/{listItem-id}/fields",
+]);
+
+/** The paths through which the files' spec reaches a library's or a shared
+ * item's SharePoint list (its items, fields, columns, content types and
+ * permissions). The files part keeps their reads and none of their writes,
+ * so lists are written only by the sites part's listed operations (F42
+ * addendum of 2026-12-10, review of #1572). Files themselves are still
+ * written through `/drives/{drive-id}/items/…` and `/me/drive/…`. */
+export const microsoft365FilesListPaths = Object.freeze([
+  "/drives/{drive-id}/list",
+  "/shares/{sharedDriveItem-id}/list",
 ]);
 
 /** What Teams brings (F42 addendum of 2026-12-10), reads only: the person's
@@ -180,6 +206,11 @@ export const microsoft365Parts = Object.freeze({
     "files.json",
     "0e9364c576e5ae336fd14b82b23401dc1ecde2daf53ac6ded2574069707e504a",
     ["Files.ReadWrite.All"],
+    {
+      reads: true,
+      listed: [],
+      writes: { refused: microsoft365FilesListPaths },
+    },
   ),
   sites: part("sites", sitesSpec.file, sitesSpec.sha256, ["Sites.Read.All"], {
     reads: true,

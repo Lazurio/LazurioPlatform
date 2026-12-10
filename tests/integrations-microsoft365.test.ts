@@ -9,6 +9,7 @@ import { mfaRequired } from "../src/integrations/connect";
 import {
   type Microsoft365Part,
   microsoft365AuthTemplate,
+  microsoft365FilesListPaths,
   microsoft365MailSendPart,
   microsoft365Parts,
   microsoft365PartsOf,
@@ -522,6 +523,59 @@ test("a part that lists its operations brings only those, and a path two parts c
   ).toThrow("spec-conflict");
 });
 
+test("the files part keeps its file writes and only the reads of a library's or a shared item's list (review of #1572)", () => {
+  const files = synthetic(
+    {
+      "/drives/{drive-id}/items/{driveItem-id}": {
+        get: { operationId: "getItem" },
+        delete: { operationId: "deleteItem" },
+      },
+      "/drives/{drive-id}/list": {
+        get: { operationId: "getList" },
+        patch: { operationId: "updateList" },
+      },
+      "/drives/{drive-id}/list/items/{listItem-id}": {
+        get: { operationId: "getListItem" },
+        delete: { operationId: "deleteListItem" },
+      },
+      "/drives/{drive-id}/listing": { post: { operationId: "notAList" } },
+      "/shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields": {
+        get: { operationId: "getFields" },
+        patch: { operationId: "updateFields" },
+      },
+    },
+    {},
+    ["Files.ReadWrite.All"],
+  );
+  const document = JSON.parse(
+    mergeMicrosoft365Specs(
+      [{ key: "files", text: files }],
+      [microsoft365Parts.files],
+    ),
+  );
+  const operations = Object.entries(
+    document.paths as Record<string, Record<string, unknown>>,
+  )
+    .flatMap(([path, item]) =>
+      Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`),
+    )
+    .sort();
+  expect(operations).toEqual(
+    [
+      "GET /drives/{drive-id}/items/{driveItem-id}",
+      "DELETE /drives/{drive-id}/items/{driveItem-id}",
+      "GET /drives/{drive-id}/list",
+      "GET /drives/{drive-id}/list/items/{listItem-id}",
+      "POST /drives/{drive-id}/listing",
+      "GET /shares/{sharedDriveItem-id}/list/items/{listItem-id}/fields",
+    ].sort(),
+  );
+  expect(microsoft365FilesListPaths).toEqual([
+    "/drives/{drive-id}/list",
+    "/shares/{sharedDriveItem-id}/list",
+  ]);
+});
+
 test("only a draft's send stays, and only where sending is on: nothing sends at once", () => {
   const draftSends = [
     "/me/messages/{message-id}/send",
@@ -719,15 +773,19 @@ test.skipIf(process.env.LAZURIO_M365_SPECS === undefined)(
       expect(
         sends.some((path) => path.endsWith("/messages/{message-id}/send")),
       ).toBe(sending);
-      // Sites: every read, and the three writes of lists' items only where
-      // writing is on; never a delete, a sharing link or a permission.
-      const sitesWrites = operations.filter(
+      // SharePoint lists, through any part and any path (`/sites`,
+      // `/drives/{drive-id}/list`, `/shares/{id}/list`): every read, and
+      // the three writes of lists' items only where writing is on; never a
+      // delete, a column, a sharing link or a permission of a list.
+      const listWrites = operations.filter(
         (operation) =>
-          operation.includes(" /sites/") && !operation.startsWith("GET "),
+          !operation.startsWith("GET ") && /\/lists?(?:\/|$)/.test(operation),
       );
-      expect(sitesWrites.sort()).toEqual(
+      expect(listWrites.sort()).toEqual(
         writing ? [...microsoft365SitesWrites].sort() : [],
       );
+      // The files' list paths keep their reads.
+      expect(operations).toContain("GET /drives/{drive-id}/list/items");
       // Teams: exactly the listed reads, every one of them present.
       const teams = operations.filter((operation) =>
         /^[A-Z]+ \/(?:me\/joinedTeams|teams\/|me\/chats|chats\/|me\/onlineMeetings)/.test(

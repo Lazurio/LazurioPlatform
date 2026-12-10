@@ -849,9 +849,9 @@ Lazurio's side by itself.
   operation by operation and their components (an operation or component several
   parts define identically kept once, any other overlap `spec-conflict`), replaces
   their own security schemes with one of the union of the scopes, and gives
-  Executor the document as a blob (Outlook, OneDrive and SharePoint: 12.9 million
-  characters and 2,755 paths, or 2,761 with sending; with Teams, sending and
-  writing: 13.0 million characters and 2,779 paths, under Executor's 32 MiB). The integration's description names the document's id, so applying
+  Executor the document as a blob (Outlook, OneDrive and SharePoint: 12.8 million
+  characters and 2,731 paths, or 2,737 with sending; with Teams, sending and
+  writing: 12.9 million characters and 2,755 paths, under Executor's 32 MiB). The integration's description names the document's id, so applying
   again downloads nothing while it matches; other apps rebuild it in place. The
   auth template names the tenant (never `common`) and the union of the scopes.
   Never `MailboxSettings.ReadWrite` or `Mail.Send.Shared`. Applying never touches
@@ -869,14 +869,20 @@ Lazurio's side by itself.
   additive: once the tenant consented to `Mail.Send`, tokens carry it whether
   or not Lazurio asks, so the document, not the requested scopes, decides
   what Executor can send.
-- **Sites read, lists' items written only where it is on** (F42 addendum of
+- **Lists read, their items written only where it is on** (F42 addendum of
   2026-12-10). The sites part keeps every read (`GET`) of `sites.json` and no
-  other operation, so no page, list, column, permission or sharing link is
-  changed through it whatever the tenant consented to. The optional `write_sites`
+  other operation, and the files part keeps the reads of a library's or a shared
+  item's list (`/drives/{drive-id}/list…`, `/shares/{sharedDriveItem-id}/list…`)
+  and none of their writes. So no list, column, item, list permission or list
+  sharing link is changed through the document whatever the tenant consented to;
+  files are still written, deleted and shared through `/drives/{drive-id}/items/…`
+  and `/me/drive/…` as `Files.ReadWrite.All` allows. The optional `write_sites`
   asks for `Sites.ReadWrite.All` in place of `Sites.Read.All` and adds three
   operations: `POST /sites/{site-id}/lists/{list-id}/items`, `PATCH
-  …/items/{listItem-id}` and `PATCH …/items/{listItem-id}/fields`. Never deleting
-  an item, `Sites.Manage.All` or `Sites.FullControl.All`. It reaches the lists of
+  …/items/{listItem-id}` and `PATCH …/items/{listItem-id}/fields`. A test over the
+  seven pinned specs checks that these three are the only writes on a list path
+  in the whole document, and none without `write_sites`. Never deleting a list
+  item, `Sites.Manage.All` or `Sites.FullControl.All`. It reaches the lists of
   every site the signed-in person may write to. A change of a shared list is a
   Publication in the Folder's rules.
 - **Teams, read only** (F42 addendum of 2026-12-10). `microsoft_teams` adds three
@@ -890,7 +896,8 @@ Lazurio's side by itself.
   sent by the person. `ChannelMessage.Read.All` and
   `OnlineMeetingTranscript.Read.All` always need the tenant admin's consent. A
   transcript exists only where the tenant's meeting policy allows transcription
-  and it ran; the organizer and invited attendees read it; the tenant can turn
+  and it ran; Microsoft's documentation says the organizer and invited attendees
+  read it (not yet verified on a real tenant); the tenant can turn
   Graph's access to transcripts off (`403 GraphAccessToTranscriptsDisabled`), and
   without speaker attribution the default `text/vtt` content answers `403
   SpeakerAttributionNotAllowed` (the other format needs an `Accept` header the

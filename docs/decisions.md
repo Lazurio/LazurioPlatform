@@ -14455,16 +14455,20 @@ and its review by a model of another provider are Lazurio/LazurioPlatform#1561. 
    once the tenant consented to `Sites.ReadWrite.All`, tokens carry it whether or not
    Lazurio asks, and the whole `sites.json` would then create sharing links, grant
    permissions and delete items and pages. So the document, not the requested scopes,
-   holds the boundary, for sites as for mail.
+   holds the boundary, for sites as for mail. The files' spec reaches lists too,
+   through a library's list and a shared item's list (`/drives/{drive-id}/list…`,
+   `/shares/{sharedDriveItem-id}/list…`, 118 writes): the files part keeps their
+   reads and none of their writes, while files themselves are written, deleted and
+   shared as point 8 of addendum (c) says (Pablo's review of #1572).
 4. **The merge keeps operations, not only paths.** A part that lists its operations
    brings only those, its path-level members with them; a path several parts carry is
    merged operation by operation, each the same wherever it appears, anything else
    still `spec-conflict`. The document's id moves to version 3
    (`lazurio.m365.spec.v3`, with every part's scopes and kept operations), so every
    Environment rebuilds its document once, in place, connections kept. With the seven
-   pinned specs, sending and writing on, it is 12.96 million characters and 2,779
-   paths; Outlook, OneDrive and SharePoint alone 2,755 paths (2,799 before, the
-   difference being the sites paths without a read).
+   pinned specs, sending and writing on, it is 12.87 million characters and 2,755
+   paths; Outlook, OneDrive and SharePoint alone 2,731 paths (2,799 before, the
+   difference being the sites' and the files' list paths without a read).
 5. **The card stands for Teams where Teams is on.** Where `apps` names
    `microsoft_teams`, the company app's card takes the place of Teams' card too;
    elsewhere Teams' card stays as it was, with Composio where it is allowed.
@@ -14475,7 +14479,8 @@ and its review by a model of another provider are Lazurio/LazurioPlatform#1561. 
    older release does not take a consent back.
 7. **The Folder (`base-instructions-198`).** On an Organization's Environment the
    Microsoft 365 chapter says that Teams is read only, how a transcript is found from
-   a calendar event's join URL, what `GraphAccessToTranscriptsDisabled` and
+   a calendar event's join URL (that an invited attendee reads it is Microsoft's
+   documentation, not yet verified on a tenant), what `GraphAccessToTranscriptsDisabled` and
    `SpeakerAttributionNotAllowed` mean, and that a message for Teams is prepared for
    the person to send; and that adding or changing a shared list's item is a
    Publication, done with the person's consent and shown by the item's `webUrl`.
