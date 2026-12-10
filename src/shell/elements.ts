@@ -26,6 +26,7 @@ import {
   buddyAvatarSource,
   buddyHostApplication,
 } from "./buddy-protocol";
+import { checkBuddySession } from "./buddy-session";
 import {
   buddySignalPath,
   parseBuddySignal,
@@ -1319,6 +1320,19 @@ export class LazurioColumnHead extends ShellElement {
   }
 }
 
+// Whether the person typed or clicked on this page yet: Buddy's session is
+// made by a top-level navigation only before that (buddy-session.ts).
+let pageInteracted = false;
+if (typeof document !== "undefined")
+  for (const type of ["pointerdown", "keydown"] as const)
+    document.addEventListener(
+      type,
+      () => {
+        pageInteracted = true;
+      },
+      { capture: true, once: true },
+    );
+
 /** This tab's `sessionStorage`, where it can be reached; null otherwise. */
 const sessionStore = (): Store | null => {
   try {
@@ -1631,7 +1645,12 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
             menu: () => this.noticeMenu(),
-            reachability: (ok, probe) => this.bubble?.reachability(ok, probe),
+            reachability: (ok, probe) => {
+              this.bubble?.reachability(ok, probe);
+              // His picture did not load as the page came up: perhaps no
+              // session yet at his Osobní Prostředí (A10, buddy-session.ts).
+              if (!ok && probe === undefined) this.checkSession();
+            },
           });
         this.view?.draw(model);
         this.followViewing();
@@ -1906,6 +1925,27 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     return lang === "cs" || lang === "en"
       ? lang
       : (state.drawn()?.locale ?? "en");
+  }
+
+  /** Asks Buddy's gateway once per page whether this browser has a session
+   * there and, without one, makes it as the Osobní Prostředí's Launchpad
+   * would (F60's addendum of 2026-12-10, A10). Not before Buddy's meeting. */
+  private sessionChecked = false;
+  private checkSession(): void {
+    const origin = this.origin();
+    if (this.sessionChecked || origin === null) return;
+    if (this.bubble?.model()?.meeting != null) return;
+    this.sessionChecked = true;
+    void checkBuddySession({
+      origin,
+      href: location.href,
+      topLevel: window.top === window,
+      interacted: () => pageInteracted,
+      fetch: (url, init) => fetch(url, init),
+      session: sessionStore(),
+      now: () => Date.now(),
+      go: (url) => location.assign(url),
+    }).then((outcome) => console.debug(`lazurio: Buddy's session ${outcome}`));
   }
 
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
