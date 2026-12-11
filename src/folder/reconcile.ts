@@ -60,7 +60,7 @@ export type FolderPlan =
     };
 
 // All outputs as one plan: the first refusal wins and names its file; otherwise
-// the files that would be created or replaced, or nothing at all.
+// the files that would be created, replaced or removed, or nothing at all.
 export function planOutputs(
   previous: Readonly<Partial<Record<OutputPath, string>>>,
   desired: Readonly<Partial<Record<OutputPath, string>>>,

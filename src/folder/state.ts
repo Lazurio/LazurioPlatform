@@ -49,8 +49,8 @@ export const folderStateSchemas = Object.freeze({
 // F14, addenda of 2026-10-14, 2026-10-21, 2026-11-01 and the proposed ones of
 // 2026-11-05 and 2026-11-29). Schemas 2 (the Folder before its skills), 3
 // (`new-module` only), 4 (without `ui-craft`), 5 (without `mechanisms.md`,
-// `admin.md` and `admin-request`) and 6 (without `oponentura`) stay readable
-// and are upgraded by the next change.
+// `admin.md` and `admin-request`), 6 (without `oponentura`) and 7 (the last
+// schema with `oponentura`) stay readable and are upgraded by the next change.
 export const instructionManifestSchema = 8;
 
 // Development schema for the generated-output transaction. Parsing is not proof
@@ -189,12 +189,9 @@ export function withToolSelection<
 // The manifest records one digest per generated output it owns, AGENTS.md, the
 // manual files and the skill files (decision F14), in the fixed output order.
 // A digest is the proof of ownership for a file: bytes that differ from it are
-// never replaced. Schema 3 owns every output of this product; schema 2, the
-// Folder before its skills, owns AGENTS.md and the manual, so its digests are
-// a subset:
-// an output without a digest has no prior ownership and is created by the
-// next change only where nothing is at its path (decision F14, addendum of
-// 2026-10-14).
+// never replaced. A manifest records only the outputs that release generated
+// for the Folder. A missing digest gives the next refresh no prior ownership
+// of the path (decision F14, addendum of 2026-10-14).
 export type OutputDigests = Readonly<
   Record<RequiredOutputPath, string> & Partial<Record<OutputPath, string>>
 >;

@@ -1,11 +1,8 @@
 import type { BuddyFolderPath } from "./buddy-gen4";
 
-// The generated files the Folder owns, in one fixed order. Everything that
-// journals, stages, renames or verifies generated output iterates this list;
-// nothing else in the Folder is written by the product. `AGENTS.md` is the
-// per-Machine instruction file; `manual/` is the agent manual shipped with the
-// product (decision F14) and the skills below are its procedures, all rendered
-// from the same inputs.
+// The files Lazurio can own in a Folder, in a stable order across manifest
+// versions. The current preset decides which ones to render. Older manifests
+// can still prove ownership of paths this release has retired.
 export const manualEntries = Object.freeze([
   {
     path: "manual/lazurio.md",
@@ -175,8 +172,8 @@ export type RequiredOutputPath = Exclude<OutputPath, OptionalSkillPath>;
 // person's is replaced. Schema 5 adds `ui-craft`. Schema 6, which adds the
 // manual's `mechanisms.md` and `admin.md` and the skill `admin-request`
 // (proposed addendum of 2026-11-05), names its skills explicitly since schema
-// 7 adds `oponentura` (proposed addendum of 2026-11-29), which records every
-// output of this product; the earlier schemas name their six manual files.
+// 7 added `oponentura` (proposed addendum of 2026-11-29). Schema 8 retires it
+// and allows Org-only skill outputs to be absent in a Personal Environment.
 const manualPathsBeforeSchema6 = Object.freeze([
   "manual/lazurio.md",
   "manual/this-machine.md",
@@ -185,7 +182,7 @@ const manualPathsBeforeSchema6 = Object.freeze([
   "manual/glossary.md",
   "manual/troubleshooting.md",
 ] as ManualPath[]);
-const skillPathsOf = (names: readonly SkillName[]) =>
+const skillPathsOf = (names: readonly KnownSkillName[]) =>
   names.flatMap((name) =>
     skillRoots.map((root): SkillPath => `${root}/${name}/SKILL.md`),
   );
@@ -222,7 +219,18 @@ export const manifestOutputPaths = Object.freeze({
       "admin-request",
     ]),
   ] as OutputPath[]),
-  7: outputPaths as readonly OutputPath[],
+  7: Object.freeze([
+    "AGENTS.md",
+    ...manualPaths,
+    ...skillPathsOf([
+      "new-module",
+      "henry-review",
+      "module-standard",
+      "ui-craft",
+      "admin-request",
+      "oponentura",
+    ]),
+  ] as OutputPath[]),
   8: Object.freeze([
     "AGENTS.md",
     ...manualPaths,
