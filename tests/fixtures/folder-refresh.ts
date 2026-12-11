@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runCli } from "../../src/cli";
-import { outputPaths } from "../../src/folder/outputs";
+import { recordedOutputPaths } from "../../src/folder/outputs";
 import { instructionTemplateRevision } from "../../src/folder/render";
 import { layout, readSelector } from "../../src/update/layout";
 import {
@@ -18,7 +18,7 @@ export async function renderedBy(folder: string, revision: string) {
   const path = join(folder, ".lazurio", "instructions.json");
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const content = `${(
       await readFile(join(folder, output), "utf8")
     ).replaceAll(

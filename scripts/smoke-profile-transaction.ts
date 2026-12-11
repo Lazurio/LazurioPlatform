@@ -19,6 +19,7 @@ import { executionOs } from "../src/folder/platform";
 import { prepareProfileChange } from "../src/folder/prepare-profile-change";
 import { outputDigests, previewFolder } from "../src/folder/preview";
 import { retireIncompletePreparation } from "../src/folder/retire-preparation";
+import { instructionManifestSchema } from "../src/folder/state";
 import { updateTools } from "../src/folder/update-profile";
 
 // Compile this fixture runner for the target OS. It accepts no user path and
@@ -66,7 +67,7 @@ try {
   await writeFile(
     join(state, "instructions.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: instructionManifestSchema,
       preferenceRevision: 1,
       templateRevision: initial.templateRevision,
       outputs: outputDigests(initial.desired),
