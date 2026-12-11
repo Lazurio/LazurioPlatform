@@ -12,7 +12,12 @@ import {
   type ToolNotes,
 } from "../tools/catalog";
 import { type MachineBinding, parseMachineBinding } from "./machine-binding";
-import { manifestOutputPaths, type OutputPath } from "./outputs";
+import {
+  manifestOutputPaths,
+  type OutputPath,
+  organizationSkillPath,
+  type RequiredOutputPath,
+} from "./outputs";
 import {
   ownInstructionsProblem,
   parseUndoneOwnInstructionLines,
@@ -37,7 +42,7 @@ export { stateFields } from "./state-fields";
 // artifact identity so staging can check backward read compatibility.
 export const folderStateSchemas = Object.freeze({
   preferences: Object.freeze([2, 3]),
-  manifest: Object.freeze([2, 3, 4, 5, 6, 7]),
+  manifest: Object.freeze([2, 3, 4, 5, 6, 7, 8]),
 });
 
 // The manifest schema this product writes: every output it renders (decision
@@ -46,7 +51,7 @@ export const folderStateSchemas = Object.freeze({
 // (`new-module` only), 4 (without `ui-craft`), 5 (without `mechanisms.md`,
 // `admin.md` and `admin-request`) and 6 (without `oponentura`) stay readable
 // and are upgraded by the next change.
-export const instructionManifestSchema = 7;
+export const instructionManifestSchema = 8;
 
 // Development schema for the generated-output transaction. Parsing is not proof
 // of custody: a filesystem adapter must establish the state owner's trusted
@@ -190,10 +195,12 @@ export function withToolSelection<
 // an output without a digest has no prior ownership and is created by the
 // next change only where nothing is at its path (decision F14, addendum of
 // 2026-10-14).
-export type OutputDigests = Readonly<Record<OutputPath, string>>;
+export type OutputDigests = Readonly<
+  Record<RequiredOutputPath, string> & Partial<Record<OutputPath, string>>
+>;
 export type RecordedDigests = Readonly<Partial<Record<OutputPath, string>>>;
 export type InstructionManifest = Readonly<{
-  schemaVersion: 2 | 3 | 4 | 5 | 6 | 7;
+  schemaVersion: 2 | 3 | 4 | 5 | 6 | 7 | 8;
   preferenceRevision: number;
   templateRevision: string;
   outputs: RecordedDigests;
@@ -209,10 +216,21 @@ export function isDigest(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
+// In schema 8 the two Organization skills are present as a group, or absent
+// in both harnesses. Earlier manifests keep their exact fixed path lists.
+function currentManifestPaths(input: unknown): readonly OutputPath[] {
+  return manifestOutputPaths[8].some(
+    (path) =>
+      organizationSkillPath(path) && ownDataValue(input, path) !== undefined,
+  )
+    ? manifestOutputPaths[8]
+    : manifestOutputPaths[8].filter((path) => !organizationSkillPath(path));
+}
+
 // Exactly the outputs of the manifest's schema, each with a digest.
 export function parseOutputDigests(
   input: unknown,
-  paths: readonly OutputPath[] = manifestOutputPaths[instructionManifestSchema],
+  paths: readonly OutputPath[] = currentManifestPaths(input),
 ): RecordedDigests {
   let value: Record<string, unknown>;
   try {
@@ -350,7 +368,8 @@ export function parseInstructionManifest(input: unknown): InstructionManifest {
     value.schemaVersion !== 4 &&
     value.schemaVersion !== 5 &&
     value.schemaVersion !== 6 &&
-    value.schemaVersion !== 7
+    value.schemaVersion !== 7 &&
+    value.schemaVersion !== 8
   )
     throw new FolderStateUnreadable("unsupported-schema", {
       field: "schemaVersion",
@@ -365,7 +384,9 @@ export function parseInstructionManifest(input: unknown): InstructionManifest {
   try {
     outputs = parseOutputDigests(
       value.outputs,
-      manifestOutputPaths[value.schemaVersion],
+      value.schemaVersion === 8
+        ? currentManifestPaths(value.outputs)
+        : manifestOutputPaths[value.schemaVersion],
     );
   } catch (error) {
     // Which version rendered the outputs is what explains them.

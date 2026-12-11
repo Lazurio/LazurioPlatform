@@ -5,8 +5,8 @@ import {
   moduleWebsiteExample,
   personalTemplates,
 } from "./manual-mechanisms";
-import type { SkillName, SkillPath } from "./outputs";
-import { skillNames, skillRoots } from "./outputs";
+import type { RequiredSkillPath, SkillName, SkillPath } from "./outputs";
+import { organizationSkillPath, skillNames, skillRoots } from "./outputs";
 import { type PresetName, workspacePreset } from "./presets";
 import { productionRequirements } from "./production-applications";
 import type { FolderProfile } from "./profile";
@@ -17,7 +17,6 @@ import {
   type Text,
 } from "./render";
 import { adminRequest, adminRequestDescription } from "./skill-admin-request";
-import { oponentura, oponenturaDescription } from "./skill-oponentura";
 
 // The agent skills the Folder carries (decision F14, addendum of 2026-10-14):
 // procedures a harness offers by their description and loads when the work
@@ -351,8 +350,8 @@ function newModuleTemplates(
     `\`gh api -H 'Accept: application/vnd.github.raw+json' repos/Lazurio/marketplace/contents/index.json --jq '.offers[] | select(any(.releases[]; .commit != null)) | [.id, .title, .summary.${locale}] | @tsv'\``;
   return [
     t(
-      `**Nejdřív šablona.** Než začneš stavět od nuly, zkontroluj ${ucs.appsMarketplace} (v Lazuriu ${ucs.marketAppTemplates}, registr \`Lazurio/marketplace\`). Vydané šablony vypíše ${released("cs")}. Když některá pokrývá potvrzené shrnutí, nabídni ji uživateli jednou větou: šablona se přidá jako soukromá kopie, takže to bude vlastní modul Organizace. Když ji chce, nejdřív živě ověř roli (\`manual/mechanisms.md\`): šablonu přebírá Admin Organizace, nikdy Týmové Prostředí. Bez role a na Týmovém Prostředí nepokračuj podle šablony: nech si potvrdit shrnutí jako popis modulu a Teamy, které ho mají dostat, a připrav žádost Adminovi skillem \`admin-request\` se jménem šablony a vydáním. Admin pokračuje podle \`docs/adoption.md\` šablony přesně z commitu vydání, který registr uvádí, ne kroky níže; v Lazuriu ti přesné zadání předá „${ucs.marketAdd}“.${personal ? ` Do osobního prostoru jdou zatím jen šablony ${personalTemplates} (rozhodnutí 0261): tam se přidají jako soukromá kopie na účtu uživatele, modul je jen jeho, roli ani žádost nepotřebuje a převzetí jde podle části pro osobní prostor v \`docs/adoption.md\` vydání. Ostatní šablony do osobního prostoru nejdou, takže osobní modul stavíš od začátku.` : ""}`,
-      `**A template first.** Before you build from nothing, check the ${uen.appsMarketplace} (in Lazurio ${uen.marketAppTemplates}, the registry \`Lazurio/marketplace\`). ${released("en")} lists the released templates. When one covers the confirmed summary, offer it to the user in one sentence: a template is added as a private copy, so it will be the Organization's own module. When they want it, first check the role live (\`manual/mechanisms.md\`): the Organization's Admin takes a template over, never a Team Environment. Without the role and on a Team Environment do not go on by the template: have the summary confirmed as the module's description together with the Teams that should get it, and prepare a request to the Admin with the skill \`admin-request\`, naming the template and its release. The Admin goes on by the template's \`docs/adoption.md\` from exactly the release's commit the registry names, not by the steps below; in Lazurio “${uen.marketAdd}” hands you the exact brief.${personal ? ` Into the personal space only the templates ${personalTemplates} go for now (decision 0261): there they are added as a private copy on the user's account, the module is theirs alone, no role or request is needed, and the adoption follows the part for the personal space in the release's \`docs/adoption.md\`. The other templates do not go into the personal space, so you build a personal module from the start.` : ""}`,
+      `**Nejdřív šablona.** Než začneš stavět od nuly, zkontroluj ${ucs.appsMarketplace} (v Lazuriu ${ucs.marketAppTemplates}, registr \`Lazurio/marketplace\`). Vydané šablony vypíše ${released("cs")}. Když některá pokrývá potvrzené shrnutí, nabídni ji uživateli jednou větou: šablona se přidá jako soukromá kopie, takže to bude vlastní modul Organizace. Když ji chce, nejdřív živě ověř roli (\`manual/mechanisms.md\`): šablonu přebírá Admin Organizace, nikdy Týmové Prostředí. Bez role a na Týmovém Prostředí nepokračuj podle šablony: nech si potvrdit shrnutí jako popis modulu a Teamy, které ho mají dostat, a připrav žádost Adminovi ${personal ? "z příslušného Pracovního Prostředí" : "skillem `admin-request`"} se jménem šablony a vydáním. Admin pokračuje podle \`docs/adoption.md\` šablony přesně z commitu vydání, který registr uvádí, ne kroky níže; v Lazuriu ti přesné zadání předá „${ucs.marketAdd}“.${personal ? ` Do osobního prostoru jdou zatím jen šablony ${personalTemplates} (rozhodnutí 0261): tam se přidají jako soukromá kopie na účtu uživatele, modul je jen jeho, roli ani žádost nepotřebuje a převzetí jde podle části pro osobní prostor v \`docs/adoption.md\` vydání. Ostatní šablony do osobního prostoru nejdou, takže osobní modul stavíš od začátku.` : ""}`,
+      `**A template first.** Before you build from nothing, check the ${uen.appsMarketplace} (in Lazurio ${uen.marketAppTemplates}, the registry \`Lazurio/marketplace\`). ${released("en")} lists the released templates. When one covers the confirmed summary, offer it to the user in one sentence: a template is added as a private copy, so it will be the Organization's own module. When they want it, first check the role live (\`manual/mechanisms.md\`): the Organization's Admin takes a template over, never a Team Environment. Without the role and on a Team Environment do not go on by the template: have the summary confirmed as the module's description together with the Teams that should get it, and prepare a request to the Admin ${personal ? "from the appropriate Work Environment" : "with the skill `admin-request`"}, naming the template and its release. The Admin goes on by the template's \`docs/adoption.md\` from exactly the release's commit the registry names, not by the steps below; in Lazurio “${uen.marketAdd}” hands you the exact brief.${personal ? ` Into the personal space only the templates ${personalTemplates} go for now (decision 0261): there they are added as a private copy on the user's account, the module is theirs alone, no role or request is needed, and the adoption follows the part for the personal space in the release's \`docs/adoption.md\`. The other templates do not go into the personal space, so you build a personal module from the start.` : ""}`,
     ),
   ];
 }
@@ -1038,14 +1037,6 @@ function skillText(source: InstructionSource, name: SkillName): string {
         { cs: "Nový modul", en: "A new module" },
         newModule(source.preset),
       );
-    case "oponentura":
-      return skillDocument(
-        locale,
-        name,
-        oponenturaDescription,
-        { cs: "Oponentura návrhu", en: "Opposing review of a proposal" },
-        oponentura,
-      );
     case "ui-craft":
       return skillDocument(
         locale,
@@ -1094,12 +1085,23 @@ function skillText(source: InstructionSource, name: SkillName): string {
 // each harness's skill directory.
 export function renderSkills(
   input: unknown,
-): Readonly<Record<SkillPath, string>> {
+): Readonly<
+  Record<RequiredSkillPath, string> & Partial<Record<SkillPath, string>>
+> {
   const source = parseInstructionSource(input);
   const files: Partial<Record<SkillPath, string>> = {};
   for (const name of skillNames) {
     const text = skillText(source, name);
-    for (const root of skillRoots) files[`${root}/${name}/SKILL.md`] = text;
+    for (const root of skillRoots) {
+      const path = `${root}/${name}/SKILL.md` as const;
+      if (
+        workspacePreset(source.preset).personalspace === "never" ||
+        !organizationSkillPath(path)
+      )
+        files[path] = text;
+    }
   }
-  return Object.freeze(files) as Readonly<Record<SkillPath, string>>;
+  return Object.freeze(files) as Readonly<
+    Record<RequiredSkillPath, string> & Partial<Record<SkillPath, string>>
+  >;
 }

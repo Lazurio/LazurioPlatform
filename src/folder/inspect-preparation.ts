@@ -3,7 +3,12 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
-import { type OutputPath, outputPaths, stagedName } from "./outputs";
+import {
+  changedOutputPaths,
+  type OutputPath,
+  recordedOutputPaths,
+  stagedName,
+} from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
 import {
@@ -40,18 +45,28 @@ export async function readPreparedChange(folder: string) {
   if (root.dev !== stateRoot.dev || root.dev !== stagedRoot.dev)
     throw new Error("Cross-filesystem transaction is unsupported");
   await inspectStateLayout(state, true);
+  const stagedManifest = await readOwnedStateFile(
+    transaction,
+    "instructions.json",
+  );
+  const nextManifest = parseInstructionManifest(
+    JSON.parse(stagedManifest.content),
+  );
+  const before = await readStateJson(transaction, "before.json");
+  const previous = parseInstructionManifest(before.manifest);
+  const desiredPaths = recordedOutputPaths(nextManifest.outputs);
   await exactEntries(transaction, [
     "before.json",
     "preferences.json",
     "instructions.json",
-    ...outputPaths.map(stagedName),
+    ...desiredPaths.map(stagedName),
     "prepared.json",
   ]);
   const staged: Partial<
     Record<OutputPath, Awaited<ReturnType<typeof readOwnedStateFile>>>
   > = {};
   const stagedContents: Partial<Record<OutputPath, string>> = {};
-  for (const path of outputPaths) {
+  for (const path of desiredPaths) {
     const file = await readOwnedStateFile(transaction, stagedName(path));
     staged[path] = file;
     stagedContents[path] = file.content;
@@ -60,16 +75,12 @@ export async function readPreparedChange(folder: string) {
     transaction,
     "preferences.json",
   );
-  const stagedManifest = await readOwnedStateFile(
-    transaction,
-    "instructions.json",
-  );
   const validated = await validatePreparation(
-    await readStateJson(transaction, "before.json"),
+    before,
     JSON.parse(stagedPreferences.content),
     JSON.parse(stagedManifest.content),
     await readStateJson(transaction, "prepared.json"),
-    stagedContents as Readonly<Record<OutputPath, string>>,
+    stagedContents,
   );
   const preferencesFile = await readOwnedStateFile(state, "preferences.json");
   const manifestFile = await readOwnedStateFile(state, "instructions.json");
@@ -82,7 +93,10 @@ export async function readPreparedChange(folder: string) {
   // By the recorded digest: after a template upgrade this product cannot
   // render the previous bytes again. An output the previous manifest does not
   // own is created by this transaction: nothing may be at its path yet.
-  for (const path of outputPaths) {
+  for (const path of changedOutputPaths(
+    previous.outputs,
+    nextManifest.outputs,
+  )) {
     if (validated.previousIdentities[path] === null) {
       if (
         (await inspectOutput(folder, path)).kind !== "absent" ||

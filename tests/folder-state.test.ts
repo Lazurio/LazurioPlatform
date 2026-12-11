@@ -50,7 +50,7 @@ test("configured preview refuses mismatched state before inspection and renders 
     inspect,
   );
   expect(result.plan.kind).toBe("write");
-  expect(inspections).toBe(outputPaths.length);
+  expect(inspections).toBe(Object.keys(result.desired).length);
   // The stored text is rendered verbatim into AGENTS.md (root decision
   // 0233); the preview no longer refuses a Folder that has one.
   const own = await previewConfiguredFolder(preferences, null, inspect);

@@ -16,7 +16,7 @@ import {
   ownerOrganizationCorrection,
   sameMachine,
 } from "../src/folder/machine-binding";
-import { outputPaths } from "../src/folder/outputs";
+import { recordedOutputPaths } from "../src/folder/outputs";
 import {
   refreshFolder,
   resumeProfileUpdate,
@@ -110,7 +110,10 @@ async function setup(initial: MachineBinding = recorded) {
 // Every generated file, both state files and the history, byte for byte.
 async function snapshot(folder: string) {
   const files: Record<string, string> = {};
-  for (const path of outputPaths)
+  const manifest = JSON.parse(
+    await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+  );
+  for (const path of recordedOutputPaths(manifest.outputs))
     files[path] = await readFile(join(folder, path), "utf8");
   for (const name of ["preferences.json", "instructions.json"])
     files[name] = await readFile(join(folder, ".lazurio", name), "utf8");

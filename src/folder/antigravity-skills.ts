@@ -1,8 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  rename,
+  rm,
+  unlink,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { type SkillName, skillNames } from "./outputs";
+import { type KnownSkillName, knownSkillNames, skillNames } from "./outputs";
 import { checkoutDirectoryRefusal } from "./owned-directory";
 import { readFolderState } from "./read-state";
 import { instructionSource } from "./render";
@@ -28,7 +36,7 @@ import type { FolderPreferences } from "./state";
 
 export const antigravitySkillRoot = ".gemini/config/skills" as const;
 export type AntigravitySkillPath =
-  `${typeof antigravitySkillRoot}/${SkillName}/SKILL.md`;
+  `${typeof antigravitySkillRoot}/${KnownSkillName}/SKILL.md`;
 export const antigravitySkillPaths: readonly AntigravitySkillPath[] =
   Object.freeze(
     skillNames.map(
@@ -85,7 +93,7 @@ const directoryRefused = (stat: Stats, uid: number, dev: number) =>
   checkoutDirectoryRefusal(stat, uid) !== null ||
   stat.dev !== dev;
 
-const skillDirectories = (name: SkillName): readonly string[] => [
+const skillDirectories = (name: KnownSkillName): readonly string[] => [
   ".gemini",
   ".gemini/config",
   ".gemini/config/skills",
@@ -191,7 +199,7 @@ async function readOwnershipRecord(
   home: string,
   homeDev: number,
   uid: number,
-): Promise<Readonly<Partial<Record<SkillName, string>>>> {
+): Promise<Readonly<Partial<Record<KnownSkillName, string>>>> {
   const dirState = await inspectOwnedDirectories(
     home,
     homeDev,
@@ -275,8 +283,8 @@ async function readOwnershipRecord(
       "Invalid Antigravity skills state file",
     );
   const source = (parsed as { skills: Record<string, unknown> }).skills;
-  const digests: Partial<Record<SkillName, string>> = {};
-  for (const name of skillNames) {
+  const digests: Partial<Record<KnownSkillName, string>> = {};
+  for (const name of knownSkillNames) {
     if (!Object.hasOwn(source, name)) continue;
     const digest = source[name];
     if (typeof digest !== "string" || !sha256Hex.test(digest))
@@ -293,7 +301,7 @@ async function writeOwnershipRecord(
   home: string,
   homeDev: number,
   uid: number,
-  digests: Readonly<Partial<Record<SkillName, string>>>,
+  digests: Readonly<Partial<Record<KnownSkillName, string>>>,
   assertHeld: () => Promise<void>,
 ): Promise<void> {
   const directory = await ensureOwnedDirectories(
@@ -309,7 +317,7 @@ async function writeOwnershipRecord(
 async function inspectAntigravitySkill(
   home: string,
   homeDev: number,
-  name: SkillName,
+  name: KnownSkillName,
   uid: number,
 ): Promise<ObservedSkill> {
   const dirState = await inspectOwnedDirectories(
@@ -368,18 +376,21 @@ async function inspectAntigravitySkill(
 
 function renderedSkillDocuments(
   preferences: FolderPreferences,
-): Readonly<Record<SkillName, string>> {
+): Readonly<Partial<Record<KnownSkillName, string>>> {
   const rendered = renderSkills(instructionSource(preferences));
-  const byName: Partial<Record<SkillName, string>> = {};
-  for (const name of skillNames)
-    byName[name] = rendered[`.agents/skills/${name}/SKILL.md`];
-  return Object.freeze(byName) as Readonly<Record<SkillName, string>>;
+  const byName: Partial<Record<KnownSkillName, string>> = {};
+  for (const name of skillNames) {
+    const document = rendered[`.agents/skills/${name}/SKILL.md`];
+    if (document !== undefined) byName[name] = document;
+  }
+  return Object.freeze(byName);
 }
 
 type AntigravitySkillsPlan = Readonly<{
-  toWrite: readonly SkillName[];
-  conflicts: readonly SkillName[];
-  nextDigests: Readonly<Partial<Record<SkillName, string>>>;
+  toWrite: readonly { name: KnownSkillName; content: string }[];
+  toRemove: ReadonlyMap<KnownSkillName, string>;
+  conflicts: readonly KnownSkillName[];
+  nextDigests: Readonly<Partial<Record<KnownSkillName, string>>>;
   recordNeedsUpdate: boolean;
   nonConflictRecordNeedsUpdate: boolean;
 }>;
@@ -387,23 +398,34 @@ type AntigravitySkillsPlan = Readonly<{
 async function planAntigravitySkills(
   home: string,
   homeDev: number,
-  skills: Readonly<Record<SkillName, string>>,
+  skills: Readonly<Partial<Record<KnownSkillName, string>>>,
   uid: number,
 ): Promise<AntigravitySkillsPlan> {
   const recorded = await readOwnershipRecord(home, homeDev, uid);
-  const toWrite: SkillName[] = [];
-  const conflicts: SkillName[] = [];
-  const nextDigests: Partial<Record<SkillName, string>> = {};
-  for (const name of skillNames) {
-    const expectedDigest = sha256(skills[name]);
+  const toWrite: { name: KnownSkillName; content: string }[] = [];
+  const toRemove = new Map<KnownSkillName, string>();
+  const conflicts: KnownSkillName[] = [];
+  const nextDigests: Partial<Record<KnownSkillName, string>> = {};
+  for (const name of knownSkillNames) {
+    const content = skills[name];
+    const previousDigest = recorded[name];
+    if (content === undefined && previousDigest === undefined) continue;
     const observed = await inspectAntigravitySkill(home, homeDev, name, uid);
     if (observed.kind === "unsafe")
       throw new AntigravitySkillsRefused(
         "antigravity-skills-unsafe",
         `Unsafe Antigravity skill file: ${antigravitySkillRoot}/${name}/SKILL.md`,
       );
+    if (content === undefined) {
+      // The ownership record outlives interruption between removal and its
+      // update. Drop stale claims too, without touching user-edited files.
+      if (observed.kind === "regular" && observed.digest === previousDigest)
+        toRemove.set(name, observed.digest);
+      continue;
+    }
+    const expectedDigest = sha256(content);
     if (observed.kind === "absent") {
-      toWrite.push(name);
+      toWrite.push({ name, content });
       nextDigests[name] = expectedDigest;
       continue;
     }
@@ -416,21 +438,22 @@ async function planAntigravitySkills(
       continue;
     }
     if (owned) {
-      toWrite.push(name);
+      toWrite.push({ name, content });
       nextDigests[name] = expectedDigest;
       continue;
     }
     conflicts.push(name);
   }
-  const conflictSet = new Set<SkillName>(conflicts);
-  const recordNeedsUpdate = skillNames.some(
+  const conflictSet = new Set<KnownSkillName>(conflicts);
+  const recordNeedsUpdate = knownSkillNames.some(
     (name) => recorded[name] !== nextDigests[name],
   );
-  const nonConflictRecordNeedsUpdate = skillNames.some(
+  const nonConflictRecordNeedsUpdate = knownSkillNames.some(
     (name) => !conflictSet.has(name) && recorded[name] !== nextDigests[name],
   );
   return Object.freeze({
     toWrite: Object.freeze(toWrite),
+    toRemove,
     conflicts: Object.freeze(conflicts),
     nextDigests: Object.freeze(nextDigests),
     recordNeedsUpdate,
@@ -447,7 +470,7 @@ async function planAntigravitySkills(
  * reports any skipped conflicts via `AntigravitySkillsRefused`. */
 export async function projectAntigravitySkills(
   home: string,
-  skills: Readonly<Record<SkillName, string>>,
+  skills: Readonly<Partial<Record<KnownSkillName, string>>>,
   assertHeld: () => Promise<void>,
   uid: number | undefined = process.getuid?.(),
 ): Promise<readonly AntigravitySkillPath[]> {
@@ -462,14 +485,31 @@ export async function projectAntigravitySkills(
   const plan = await planAntigravitySkills(home, homeStat.dev, skills, uid);
 
   const written: AntigravitySkillPath[] = [];
-  for (const name of plan.toWrite) {
+  for (const [name, digest] of plan.toRemove) {
+    const observed = await inspectAntigravitySkill(
+      home,
+      homeStat.dev,
+      name,
+      uid,
+    );
+    if (observed.kind !== "regular" || observed.digest !== digest)
+      throw new AntigravitySkillsRefused(
+        "antigravity-skills-conflict",
+        `Antigravity skill changed during removal: ${name}`,
+      );
+    const path = join(home, antigravitySkillRoot, name, "SKILL.md");
+    await assertHeld();
+    await unlink(path);
+    await syncDirectory(dirname(path));
+  }
+  for (const { name, content } of plan.toWrite) {
     const directory = await ensureOwnedDirectories(
       home,
       homeStat.dev,
       skillDirectories(name),
       uid,
     );
-    await writeAtomicFile(directory, "SKILL.md", skills[name], assertHeld);
+    await writeAtomicFile(directory, "SKILL.md", content, assertHeld);
     written.push(`${antigravitySkillRoot}/${name}/SKILL.md`);
   }
   if (written.length > 0 || plan.recordNeedsUpdate)

@@ -1,4 +1,4 @@
-import { type OutputPath, outputPaths } from "./outputs";
+import { changedOutputPaths, type OutputPath } from "./outputs";
 
 // Pure planner for the generated outputs. Filesystem inventory, identity,
 // locks and application belong to the local core.
@@ -53,27 +53,30 @@ export type FolderPlan =
   | { kind: "unchanged" }
   | {
       kind: "write";
-      files: readonly { kind: "create" | "replace"; path: OutputPath }[];
+      files: readonly {
+        kind: "create" | "replace" | "remove";
+        path: OutputPath;
+      }[];
     };
 
 // All outputs as one plan: the first refusal wins and names its file; otherwise
 // the files that would be created or replaced, or nothing at all.
 export function planOutputs(
   previous: Readonly<Partial<Record<OutputPath, string>>>,
-  desired: Readonly<Record<OutputPath, string>>,
+  desired: Readonly<Partial<Record<OutputPath, string>>>,
   observed: Readonly<Record<OutputPath, ObservedFile>>,
 ): FolderPlan {
-  const files: { kind: "create" | "replace"; path: OutputPath }[] = [];
-  for (const path of outputPaths) {
+  const files: { kind: "create" | "replace" | "remove"; path: OutputPath }[] =
+    [];
+  for (const path of changedOutputPaths(previous, desired)) {
     const plan = planInstructions(
       path,
       previous[path] ?? null,
-      desired[path],
+      desired[path] ?? null,
       observed[path],
     );
     if (plan.kind === "blocked") return plan;
-    if (plan.kind === "create" || plan.kind === "replace")
-      files.push({ kind: plan.kind, path });
+    if (plan.kind !== "unchanged") files.push({ kind: plan.kind, path });
   }
   return files.length === 0 ? { kind: "unchanged" } : { kind: "write", files };
 }

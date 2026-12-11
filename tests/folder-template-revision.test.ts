@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { outputPaths } from "../src/folder/outputs";
+import { recordedOutputPaths } from "../src/folder/outputs";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsAllowed,
@@ -27,8 +27,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-198",
-  digest: "9613a9aec54973236dc64b5ca5103cb331f2a523741d194b80b392720238e587",
+  revision: "base-instructions-199",
+  digest: "6a687fcdcde76b8be4db64461057883175b65f2a074f0442f1aa5a13c8a5b8cf",
 } as const;
 
 function renderedDigest(): string {
@@ -36,7 +36,8 @@ function renderedDigest(): string {
   for (const [index, composition] of compositions().entries()) {
     const outputs = renderOutputs(composition);
     hash.update(`${index}\0`);
-    for (const path of outputPaths) hash.update(`${path}\0${outputs[path]}\0`);
+    for (const path of recordedOutputPaths(outputs))
+      hash.update(`${path}\0${outputs[path]}\0`);
     // Buddy GEN3's Lazurio layer, which carried the same revision (decision
     // F14's addendum of 2026-10-21), is no longer rendered (plan LZD-0033
     // R9, base-instructions-190).

@@ -90,21 +90,26 @@ export type ManualPath = (typeof manualEntries)[number]["path"];
 // and its text in `skills.ts`. `henry-review` and `module-standard` came
 // from the Lazurio Root (decision F14, addendum of 2026-11-01), `ui-craft`
 // from the addendum of 2026-10-21, `admin-request` from the proposed addendum
-// of 2026-11-05, `oponentura` from the proposed addendum of 2026-11-29.
+// of 2026-11-05.
 export const skillNames = Object.freeze([
   "new-module",
   "henry-review",
   "module-standard",
   "ui-craft",
   "admin-request",
+] as const);
+export const knownSkillNames = Object.freeze([
+  ...skillNames,
   "oponentura",
 ] as const);
 export type SkillName = (typeof skillNames)[number];
+export type KnownSkillName = (typeof knownSkillNames)[number];
 export const skillRoots = Object.freeze([
   ".agents/skills",
   ".claude/skills",
 ] as const);
-export type SkillPath = `${(typeof skillRoots)[number]}/${SkillName}/SKILL.md`;
+export type SkillPath =
+  `${(typeof skillRoots)[number]}/${KnownSkillName}/SKILL.md`;
 export const skillPaths: readonly SkillPath[] = Object.freeze(
   skillNames.flatMap((name) =>
     skillRoots.map((root): SkillPath => `${root}/${name}/SKILL.md`),
@@ -153,8 +158,13 @@ export const outputPaths = Object.freeze([
   "AGENTS.md",
   ...manualPaths,
   ...skillPaths,
+  ...skillRoots.map((root): SkillPath => `${root}/oponentura/SKILL.md`),
 ] as const);
 export type OutputPath = "AGENTS.md" | ManualPath | SkillPath;
+export type OptionalSkillPath =
+  `${(typeof skillRoots)[number]}/${"admin-request" | "henry-review" | "oponentura"}/SKILL.md`;
+export type RequiredSkillPath = Exclude<SkillPath, OptionalSkillPath>;
+export type RequiredOutputPath = Exclude<OutputPath, OptionalSkillPath>;
 
 // The outputs a manifest of each schema records (decision F14, addenda of
 // 2026-10-14, 2026-10-21 and 2026-11-01). Schema 2 is the Folder before the
@@ -213,6 +223,11 @@ export const manifestOutputPaths = Object.freeze({
     ]),
   ] as OutputPath[]),
   7: outputPaths as readonly OutputPath[],
+  8: Object.freeze([
+    "AGENTS.md",
+    ...manualPaths,
+    ...skillPaths,
+  ] as OutputPath[]),
 } as const);
 
 export function isOutputPath(value: unknown): value is OutputPath {
@@ -252,4 +267,39 @@ export function receiptName(path: OutputPath): string {
   return path === "AGENTS.md"
     ? "created-agents.json"
     : `created-${stagedName(path).replace(/\.md$/, "")}.json`;
+}
+
+// Keep the transaction order stable across schemas. Retired outputs are
+// visited only while a previous manifest still records ownership of them.
+export function recordedOutputPaths(
+  outputs: Readonly<Partial<Record<OutputPath, unknown>>>,
+) {
+  return outputPaths.filter((path) => outputs[path] !== undefined);
+}
+
+export function recordedOutputEntries<T>(
+  outputs: Readonly<Partial<Record<OutputPath, T>>>,
+) {
+  const entries: [OutputPath, T][] = [];
+  for (const path of outputPaths) {
+    const value = outputs[path];
+    if (value !== undefined) entries.push([path, value]);
+  }
+  return entries;
+}
+
+export function changedOutputPaths(
+  previous: Readonly<Partial<Record<OutputPath, unknown>>>,
+  desired: Readonly<Partial<Record<OutputPath, unknown>>>,
+) {
+  return outputPaths.filter(
+    (path) => previous[path] !== undefined || desired[path] !== undefined,
+  );
+}
+
+export function organizationSkillPath(path: OutputPath) {
+  return (
+    path.endsWith("/admin-request/SKILL.md") ||
+    path.endsWith("/henry-review/SKILL.md")
+  );
 }

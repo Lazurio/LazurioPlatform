@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import type { MachineBinding } from "../src/folder/machine-binding";
-import { outputPaths } from "../src/folder/outputs";
+import { outputPaths, recordedOutputPaths } from "../src/folder/outputs";
 import {
   refreshFolder,
   resumeProfileUpdate,
@@ -115,7 +115,10 @@ const located = (folder: string, name: string) =>
 // state directory and the Folder's top level.
 async function snapshot(folder: string) {
   const files: Record<string, string> = {};
-  for (const name of [...outputPaths, ...stateFiles])
+  const manifest = JSON.parse(
+    await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+  );
+  for (const name of [...recordedOutputPaths(manifest.outputs), ...stateFiles])
     files[name] = await readFile(located(folder, name), "utf8");
   return {
     files,
@@ -129,7 +132,13 @@ async function snapshot(folder: string) {
 // replaces nothing, not even with the same bytes.
 async function identities(folder: string) {
   const seen: Record<string, string> = {};
-  for (const name of [...outputPaths, ...stateFiles]) {
+  const manifest = JSON.parse(
+    await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+  );
+  for (const name of [
+    ...recordedOutputPaths(manifest.outputs),
+    ...stateFiles,
+  ]) {
     const stat = await lstat(located(folder, name));
     seen[name] = `${stat.ino}:${stat.mtimeMs}`;
   }

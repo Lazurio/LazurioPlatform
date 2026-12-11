@@ -27,6 +27,7 @@ import {
   previewFolder,
   renderOutputs,
 } from "../src/folder/preview";
+import { recordedFile } from "../src/folder/reconcile";
 import { instructionSource, rememberRule } from "../src/folder/render";
 import { parseFolderPreferences } from "../src/folder/state";
 import { folderStateRefusal } from "../src/folder/state-error";
@@ -321,15 +322,12 @@ async function recorded(
   return {
     preferences,
     manifest: {
-      schemaVersion: 7,
+      schemaVersion: 8,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
     },
-    inspect: async (path: keyof typeof outputs) => ({
-      kind: "regular" as const,
-      digest: outputs[path],
-    }),
+    inspect: async (path: keyof typeof outputs) => recordedFile(outputs, path),
   };
 }
 const [local, , work, team, steward, workPublic] = environments as [
@@ -367,10 +365,8 @@ test("setting, changing and removing own instructions is a new rendering of AGEN
   const after = {
     preferences: set.preferences,
     manifest: set.manifest,
-    inspect: async (path: (typeof outputPaths)[number]) => ({
-      kind: "regular" as const,
-      digest: set.manifest.outputs[path] as string,
-    }),
+    inspect: async (path: (typeof outputPaths)[number]) =>
+      recordedFile(set.manifest.outputs, path),
   };
   expect(
     await planOwnInstructionsChange(
@@ -580,10 +576,8 @@ test("the voice and the own instructions share one budget: together at most the 
   const after = {
     preferences: saved.preferences,
     manifest: saved.manifest,
-    inspect: async (path: (typeof outputPaths)[number]) => ({
-      kind: "regular" as const,
-      digest: saved.manifest.outputs[path] as string,
-    }),
+    inspect: async (path: (typeof outputPaths)[number]) =>
+      recordedFile(saved.manifest.outputs, path),
   };
   const fits = await planProfileChange(
     after.preferences,
@@ -624,10 +618,8 @@ test("the voice and the own instructions share one budget: together at most the 
   const withVoice = {
     preferences: voiced.preferences,
     manifest: voiced.manifest,
-    inspect: async (path: (typeof outputPaths)[number]) => ({
-      kind: "regular" as const,
-      digest: voiced.manifest.outputs[path] as string,
-    }),
+    inspect: async (path: (typeof outputPaths)[number]) =>
+      recordedFile(voiced.manifest.outputs, path),
   };
   expect(
     await planOwnInstructionsChange(
@@ -662,10 +654,8 @@ test("the voice and the own instructions share one budget: together at most the 
   const inEnglish = {
     preferences: both.preferences,
     manifest: both.manifest,
-    inspect: async (path: (typeof outputPaths)[number]) => ({
-      kind: "regular" as const,
-      digest: both.manifest.outputs[path] as string,
-    }),
+    inspect: async (path: (typeof outputPaths)[number]) =>
+      recordedFile(both.manifest.outputs, path),
   };
   expect(
     await planProfileChange(
