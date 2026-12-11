@@ -14,11 +14,12 @@ import {
   finalizePreparation,
 } from "../src/folder/apply-preparation";
 import { inspectProfileChange } from "../src/folder/inspect-profile-change";
-import { outputFile, outputPaths } from "../src/folder/outputs";
+import { outputFile, recordedOutputEntries } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { prepareProfileChange } from "../src/folder/prepare-profile-change";
 import { outputDigests, previewFolder } from "../src/folder/preview";
 import { retireIncompletePreparation } from "../src/folder/retire-preparation";
+import { instructionManifestSchema } from "../src/folder/state";
 import { updateTools } from "../src/folder/update-profile";
 
 // Compile this fixture runner for the target OS. It accepts no user path and
@@ -44,9 +45,10 @@ try {
     async () => ({ kind: "absent" }),
   );
   await mkdir(join(folder, "manual"), { mode: 0o700 });
-  for (const path of outputPaths) {
+  for (const [path, output] of recordedOutputEntries(initial.desired)) {
     const { directory, name } = outputFile(folder, path);
-    await writeFile(join(directory, name), initial.desired[path].content, {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await writeFile(join(directory, name), output.content, {
       mode: 0o600,
     });
   }
@@ -65,7 +67,7 @@ try {
   await writeFile(
     join(state, "instructions.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: instructionManifestSchema,
       preferenceRevision: 1,
       templateRevision: initial.templateRevision,
       outputs: outputDigests(initial.desired),

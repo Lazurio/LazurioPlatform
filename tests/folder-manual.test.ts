@@ -21,7 +21,8 @@ import {
   manualPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -103,7 +104,7 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }
 });
@@ -230,13 +231,13 @@ test("no generated output mentions a rollback command or a way back to an earlie
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         for (const pattern of rollback)
           expect([
             journey.preset,
             path,
             locale,
-            outputs[path].match(pattern)?.[0] ?? null,
+            outputs[path]?.match(pattern)?.[0] ?? null,
           ]).toEqual([journey.preset, path, locale, null]);
     }
 });
@@ -274,9 +275,9 @@ test("no generated output forbids lazurio update or gives the product version to
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const pattern of forbidding)
-          expect([path, locale, pattern.test(outputs[path])]).toEqual([
+          expect([path, locale, pattern.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -302,13 +303,13 @@ test("no generated output forbids lazurio update or gives the product version to
           ? "`lazurio machine folder-refresh`"
           : "`lazurio update --folder <Folder>`",
       );
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const stale of [
           /Folder refresh needed/,
           /run it as part of the same update/,
           /spusť ho jako součást téže aktualizace/,
         ])
-          expect([path, locale, stale.test(outputs[path])]).toEqual([
+          expect([path, locale, stale.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -562,7 +563,7 @@ test.skipIf(process.platform === "win32")(
       const manifest = JSON.parse(
         await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
       );
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(manifest.outputs))
         expect(manifest.outputs[path]).toBe(
           createHash("sha256")
             .update(await readFile(join(folder, path)))
@@ -2857,7 +2858,7 @@ test("the remaining rules of the Root's inventory each have one place in the man
           ...where,
           rule.path,
           text,
-          outputs[rule.path].includes(text),
+          Boolean(outputs[rule.path]?.includes(text)),
         ]).toEqual([...where, rule.path, text, rule.on(environment.preset)]);
         expect([...where, text, outputs["AGENTS.md"].includes(text)]).toEqual([
           ...where,

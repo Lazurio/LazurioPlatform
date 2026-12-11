@@ -5,8 +5,8 @@ import {
   moduleWebsiteExample,
   personalTemplates,
 } from "./manual-mechanisms";
-import type { SkillName, SkillPath } from "./outputs";
-import { skillNames, skillRoots } from "./outputs";
+import type { RequiredSkillPath, SkillName, SkillPath } from "./outputs";
+import { organizationSkillPath, skillNames, skillRoots } from "./outputs";
 import { type PresetName, workspacePreset } from "./presets";
 import { productionRequirements } from "./production-applications";
 import type { FolderProfile } from "./profile";
@@ -17,7 +17,6 @@ import {
   type Text,
 } from "./render";
 import { adminRequest, adminRequestDescription } from "./skill-admin-request";
-import { oponentura, oponenturaDescription } from "./skill-oponentura";
 
 // The agent skills the Folder carries (decision F14, addendum of 2026-10-14):
 // procedures a harness offers by their description and loads when the work
@@ -1038,14 +1037,6 @@ function skillText(source: InstructionSource, name: SkillName): string {
         { cs: "Nový modul", en: "A new module" },
         newModule(source.preset),
       );
-    case "oponentura":
-      return skillDocument(
-        locale,
-        name,
-        oponenturaDescription,
-        { cs: "Oponentura návrhu", en: "Opposing review of a proposal" },
-        oponentura,
-      );
     case "ui-craft":
       return skillDocument(
         locale,
@@ -1094,12 +1085,20 @@ function skillText(source: InstructionSource, name: SkillName): string {
 // each harness's skill directory.
 export function renderSkills(
   input: unknown,
-): Readonly<Record<SkillPath, string>> {
+): Readonly<
+  Record<RequiredSkillPath, string> & Partial<Record<SkillPath, string>>
+> {
   const source = parseInstructionSource(input);
   const files: Partial<Record<SkillPath, string>> = {};
   for (const name of skillNames) {
     const text = skillText(source, name);
-    for (const root of skillRoots) files[`${root}/${name}/SKILL.md`] = text;
+    for (const root of skillRoots) {
+      const path = `${root}/${name}/SKILL.md` as const;
+      if (source.preset !== "hosted-personal" || !organizationSkillPath(path))
+        files[path] = text;
+    }
   }
-  return Object.freeze(files) as Readonly<Record<SkillPath, string>>;
+  return Object.freeze(files) as Readonly<
+    Record<RequiredSkillPath, string> & Partial<Record<SkillPath, string>>
+  >;
 }

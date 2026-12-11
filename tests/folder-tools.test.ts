@@ -28,6 +28,7 @@ import { outputPaths } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { type PresetName, presetProfile } from "../src/folder/presets";
 import { outputDigests, previewFolder } from "../src/folder/preview";
+import { recordedFile } from "../src/folder/reconcile";
 import {
   instructionSource,
   instructionTemplateRevision,
@@ -346,7 +347,7 @@ test("preferences accept the optional tools key and keep it absent when nothing 
   // The optional key needs no new schema version (decision F18).
   expect(folderStateSchemas).toEqual({
     preferences: [2, 3],
-    manifest: [2, 3, 4, 5, 6, 7],
+    manifest: [2, 3, 4, 5, 6, 7, 8],
   });
 });
 
@@ -361,15 +362,12 @@ async function planned(preferencesInput: unknown = stored) {
   return {
     preferences,
     manifest: {
-      schemaVersion: 7,
+      schemaVersion: 8,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
     },
-    inspect: async (path: keyof typeof outputs) => ({
-      kind: "regular" as const,
-      digest: outputs[path],
-    }),
+    inspect: async (path: keyof typeof outputs) => recordedFile(outputs, path),
   };
 }
 
@@ -744,10 +742,11 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-198");
+  expect(instructionTemplateRevision).toBe("base-instructions-199");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
+    schemaVersion: 7,
     templateRevision: "base-instructions-8",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),
@@ -767,11 +766,14 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-198");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-199");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
-      outputPaths.map((path) => ({ kind: "replace", path })),
+      outputPaths.map((path) => ({
+        kind: upgrade.desired[path] ? "replace" : "remove",
+        path,
+      })),
     );
   }
   expect(
@@ -888,7 +890,12 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
 async function snapshot(folder: string) {
   const files: Record<string, string> = {};
   for (const path of outputPaths)
-    files[path] = await readFile(join(folder, path), "utf8");
+    files[path] = await readFile(join(folder, path), "utf8").catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      },
+    );
   for (const name of ["preferences.json", "instructions.json"])
     files[name] = await readFile(join(folder, ".lazurio", name), "utf8");
   return files;

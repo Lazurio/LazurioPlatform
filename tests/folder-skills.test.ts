@@ -27,6 +27,7 @@ import {
   manifestOutputPaths,
   manualPaths,
   outputPaths,
+  recordedOutputPaths,
   skillPaths,
 } from "../src/folder/outputs";
 import {
@@ -116,10 +117,12 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     uiCraftClaude,
     ".agents/skills/admin-request/SKILL.md",
     ".claude/skills/admin-request/SKILL.md",
-    ".agents/skills/oponentura/SKILL.md",
-    ".claude/skills/oponentura/SKILL.md",
   ]);
-  expect(outputPaths).toEqual(["AGENTS.md", ...manualPaths, ...skillPaths]);
+  expect(manifestOutputPaths[8]).toEqual([
+    "AGENTS.md",
+    ...manualPaths,
+    ...skillPaths,
+  ]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
   expect(manifestOutputPaths[7]).toEqual(outputPaths);
   expect(manifestOutputPaths[6]).toEqual(
@@ -154,8 +157,8 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(7);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7]);
+  expect(instructionManifestSchema).toBe(8);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8]);
 });
 
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
@@ -436,9 +439,12 @@ test("the skill module-standard says what the N of app/vN means and the skill ad
           : "`N` says not quality but where the data lives",
       );
       expect(outputs[standardCodex]).toContain("`docs/module-standard.md`");
-      const { description } = frontmatter(
-        outputs[".agents/skills/admin-request/SKILL.md"] ?? "",
-      );
+      const admin = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (journey.preset === "hosted-personal") {
+        expect(admin).toBeUndefined();
+        continue;
+      }
+      const { description } = frontmatter(admin ?? "");
       for (const phrase of cs
         ? ["nový modul (s potvrzeným popisem)", "roli modulu"]
         : ["a new module (with a confirmed description)", "a Module role"])
@@ -667,14 +673,18 @@ async function expectCurrent(folder: string) {
     machine: preferences.machine,
     profile: preferences.profile,
   });
-  for (const path of outputPaths)
-    expect(await readFile(join(folder, path), "utf8")).toBe(current[path]);
+  for (const path of outputPaths) {
+    const text = current[path];
+    if (text === undefined)
+      expect(await lstat(join(folder, path)).catch(() => null)).toBeNull();
+    else expect(await readFile(join(folder, path), "utf8")).toBe(text);
+  }
   const manifest = JSON.parse(
     await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
   );
-  expect(manifest.schemaVersion).toBe(7);
+  expect(manifest.schemaVersion).toBe(instructionManifestSchema);
   expect(manifest.templateRevision).toBe(instructionTemplateRevision);
-  expect(Object.keys(manifest.outputs)).toEqual([...outputPaths]);
+  expect(Object.keys(manifest.outputs)).toEqual(recordedOutputPaths(current));
 }
 
 test.skipIf(process.platform === "win32")(
@@ -687,13 +697,11 @@ test.skipIf(process.platform === "win32")(
         ".agents",
         ".agents/skills",
         ".agents/skills/new-module",
-        ".agents/skills/henry-review",
         ".agents/skills/module-standard",
         ".agents/skills/ui-craft",
         ".claude",
         ".claude/skills",
         ".claude/skills/new-module",
-        ".claude/skills/henry-review",
         ".claude/skills/module-standard",
         ".claude/skills/ui-craft",
       ])
@@ -982,26 +990,31 @@ for (const stop of [
 // needs: the persona's review only through GitHub and only on the exact head,
 // and a module's secrets, siblings and built version as the Platform reads
 // them.
-test("henry-review and module-standard render on every preset with the same sections in both languages and the Platform's rules", () => {
+test("henry-review and module-standard render on their supported presets with the same sections in both languages and the Platform's rules", () => {
   for (const journey of journeys) {
     const cs = rendered(journey, "cs");
     const en = rendered(journey, "en");
+    const organization = journey.preset !== "hosted-personal";
     for (const [codexPath, claudePath, name] of [
       [henryCodex, henryClaude, "henry-review"],
       [standardCodex, standardClaude, "module-standard"],
     ] as const)
       for (const outputs of [cs, en]) {
+        if (name === "henry-review" && !organization) continue;
         expect(outputs[claudePath]).toBe(outputs[codexPath]);
-        expect(frontmatter(outputs[codexPath]).name).toBe(name);
+        expect(frontmatter(outputs[codexPath] ?? "").name).toBe(name);
       }
     const headings = (text: string) =>
       text.split("\n").filter((line) => line.startsWith("#")).length;
     for (const path of [henryCodex, standardCodex])
-      expect(headings(cs[path])).toBe(headings(en[path]));
+      if (path !== henryCodex || organization)
+        expect(headings(cs[path] ?? "")).toBe(headings(en[path] ?? ""));
     for (const outputs of [cs, en]) {
       const henry = outputs[henryCodex];
-      expect(henry).toContain("--add-reviewer <login>");
-      expect(henry).toContain("headRefOid,reviews,commits");
+      if (organization) {
+        expect(henry).toContain("--add-reviewer <login>");
+        expect(henry).toContain("headRefOid,reviews,commits");
+      }
       const standard = outputs[standardCodex];
       for (const rule of [
         "LAZURIO_RUNTIME_LISTENER_<ID>_HOST",
@@ -1019,47 +1032,23 @@ test("henry-review and module-standard render on every preset with the same sect
   }
 });
 
-test("every Environment renders the skill oponentura in its locale, the same bytes for Codex and Claude Code: another vendor's model designs its own way without the author's, a deletion list, nothing changed, a decision without reading the review (Matěj 2026-11-29 and 2026-12-02)", () => {
-  const oponenturaCodex = ".agents/skills/oponentura/SKILL.md" as const;
-  const oponenturaClaude = ".claude/skills/oponentura/SKILL.md" as const;
-  for (const journey of journeys)
+test("oponentura is retired everywhere and Organization skills are absent from hosted Personal Folders", () => {
+  for (const journey of journeys) {
     for (const locale of ["cs", "en"] as const) {
       const outputs = rendered(journey, locale);
-      const text = outputs[oponenturaCodex];
-      const cs = locale === "cs";
-      expect(outputs[oponenturaClaude]).toBe(text);
-      const { name, description } = frontmatter(text);
-      expect(name).toBe("oponentura");
-      expect(description.length).toBeLessThan(1024);
-      // It triggers on a proposed mechanism and leaves bug fixes alone.
-      for (const word of cs
-        ? ["návrh mechanismu", "jiného dodavatele", "Nepoužívej"]
-        : ["proposed mechanism", "another vendor", "Do not use"])
-        expect([word, description.includes(word)]).toEqual([word, true]);
-      expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
-      for (const line of cs
-        ? [
-            "Nejdřív si zapiš vlastní náčrt",
-            "**Nepošli** svůj náčrt",
-            "jen čti soubory a git na daném commitu",
-            "git show <commit>:<cesta>",
-            "**seznam mazání**",
-            "celou cestu oponenta i svůj zapečetěný náčrt",
-            "co po ní zůstane v kódu",
-            "Musí jít rozhodnout bez čtení oponentury",
-            "Oponentura není ověření ani schválení",
-          ]
-        : [
-            "First write down your own sketch",
-            "**Do not send** your sketch",
-            "read only files and git at the given commit",
-            "git show <commit>:<path>",
-            "**a deletion list**",
-            "the opponent's whole way and your sealed sketch",
-            "what it leaves in the code",
-            "It must be possible to decide without reading the review",
-            "The review is neither verification nor approval",
-          ])
-        expect([line, text.includes(line)]).toEqual([line, true]);
+      const personal = journey.preset === "hosted-personal";
+      for (const root of [".agents/skills", ".claude/skills"] as const) {
+        expect(outputs[`${root}/oponentura/SKILL.md`]).toBeUndefined();
+        for (const name of ["admin-request", "henry-review"] as const)
+          expect(outputs[`${root}/${name}/SKILL.md`] === undefined).toBe(
+            personal,
+          );
+      }
+      if (!personal) continue;
+      for (const [path, text] of Object.entries(outputs)) {
+        if (path === "AGENTS.md" || path.startsWith("manual/"))
+          expect(text).not.toMatch(/admin-request|henry-review/);
+      }
     }
+  }
 });

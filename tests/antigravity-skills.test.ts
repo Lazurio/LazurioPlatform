@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -9,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AntigravitySkillsRefused,
   antigravitySkillRoot,
@@ -18,20 +20,29 @@ import {
   projectAntigravitySkills,
   writeAntigravitySkillsLocked,
 } from "../src/folder/antigravity-skills";
+import { applyPreparation } from "../src/folder/apply-preparation";
 import {
   initializeFolder,
   initializeHandoverFolder,
 } from "../src/folder/initialize-folder";
-import { skillNames } from "../src/folder/outputs";
+import { withFolderOperationLock } from "../src/folder/lock";
+import { manifestOutputPaths, skillNames } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
+import { prepareFolderChangeLocked } from "../src/folder/prepare-profile-change";
 import { presetProfile } from "../src/folder/presets";
 import { readFolderState } from "../src/folder/read-state";
 import { neededRefresh } from "../src/folder/refresh-needed";
 import { instructionTemplateRevision } from "../src/folder/render";
 import { renderSkills } from "../src/folder/skills";
-import { updateProfile } from "../src/folder/update-profile";
+import {
+  refreshFolder,
+  resumeProfileUpdate,
+  updateProfile,
+} from "../src/folder/update-profile";
 import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
-import { organizationWithEntry } from "./fixtures/machine-bindings";
+import { binding, organizationWithEntry } from "./fixtures/machine-bindings";
+
+import personal from "./fixtures/machine-context-personal.json";
 
 const posixTest = test.skipIf(process.platform === "win32");
 const held = async () => {};
@@ -709,3 +720,144 @@ posixTest(
     }
   },
 );
+
+for (const [preset, interrupted] of [
+  ["hosted-personal", false],
+  ["hosted-organization-personal", false],
+  ["hosted-personal", true],
+] as const) {
+  posixTest(
+    `refresh removes owned retired skills from all three harnesses in ${preset}${interrupted ? " after interrupted removal" : ""}`,
+    async () => {
+      const { parent, home, folder } = await tempHome("retired-skills-");
+      const isPersonal = preset === "hosted-personal";
+      const machine = isPersonal ? binding(personal) : organizationWithEntry();
+      const profile = presetProfile(preset, executionOs(process.platform));
+      try {
+        await mkdir(join(folder, "organizations"), {
+          recursive: true,
+          mode: 0o700,
+        });
+        if (isPersonal)
+          await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+        await initializeHandoverFolder(folder, { preset, machine, profile });
+
+        // The preceding release owned all six skills in both Folder roots and
+        // recorded its global projection separately.
+        const legacy = "---\nname: legacy-generated-skill\n---\n";
+        const names = isPersonal
+          ? (["oponentura", "admin-request", "henry-review"] as const)
+          : (["oponentura"] as const);
+        const manifestPath = join(folder, ".lazurio", "instructions.json");
+        const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+        const previous = { ...manifest.outputs };
+        for (const path of manifestOutputPaths[7]) {
+          if (previous[path] !== undefined) continue;
+          const absolute = join(folder, path);
+          await mkdir(dirname(absolute), { recursive: true, mode: 0o700 });
+          await writeFile(absolute, legacy, { mode: 0o600 });
+          previous[path] = createHash("sha256").update(legacy).digest("hex");
+        }
+        await writeFile(
+          manifestPath,
+          JSON.stringify({
+            ...manifest,
+            schemaVersion: 7,
+            templateRevision: "base-instructions-198",
+            outputs: previous,
+          }),
+        );
+        const legacyProjection = Object.fromEntries(
+          names.map((name) => [name, legacy]),
+        );
+        const activeProjection = renderSkills({ preset, machine, profile });
+        await projectAntigravitySkills(
+          home,
+          {
+            ...Object.fromEntries(
+              skillNames.flatMap((name) => {
+                const content =
+                  activeProjection[`.agents/skills/${name}/SKILL.md`];
+                return content === undefined ? [] : [[name, content]];
+              }),
+            ),
+            ...legacyProjection,
+          },
+          held,
+        );
+
+        const neighboringFile = join(
+          folder,
+          ".agents",
+          "skills",
+          "oponentura",
+          "notes.md",
+        );
+        await writeFile(neighboringFile, "User notes");
+        if (interrupted) {
+          expect(
+            await withFolderOperationLock(
+              join(folder, ".lazurio"),
+              (assertHeld) =>
+                prepareFolderChangeLocked(
+                  folder,
+                  { kind: "handover", machine },
+                  assertHeld,
+                ),
+            ),
+          ).toMatchObject({ kind: "prepared", nextRevision: 2 });
+          await expect(
+            applyPreparation(folder, async (step) => {
+              if (step === "renamed:.agents/skills/henry-review/SKILL.md")
+                throw new Error("interrupted removal");
+            }),
+          ).rejects.toThrow("interrupted removal");
+          expect(await resumeProfileUpdate(folder, 2)).toMatchObject({
+            kind: "recovered",
+            revision: 2,
+          });
+        } else {
+          expect(await refreshFolder(folder, machine)).toMatchObject({
+            kind: "refreshed",
+            revision: 2,
+          });
+        }
+        expect(await refreshFolder(folder, machine)).toEqual({
+          kind: "unchanged",
+        });
+        for (const name of names) {
+          for (const root of [
+            join(folder, ".agents", "skills"),
+            join(folder, ".claude", "skills"),
+            join(home, antigravitySkillRoot),
+          ]) {
+            await expect(
+              lstat(join(root, name, "SKILL.md")),
+            ).rejects.toMatchObject({ code: "ENOENT" });
+          }
+        }
+        const updated = JSON.parse(await readFile(manifestPath, "utf8"));
+        const projected = JSON.parse(
+          await readFile(antigravitySkillsStatePath(home), "utf8"),
+        );
+        expect(updated.schemaVersion).toBe(8);
+        for (const name of names) {
+          expect(
+            updated.outputs[`.agents/skills/${name}/SKILL.md`],
+          ).toBeUndefined();
+          expect(projected.skills[name]).toBeUndefined();
+        }
+        if (!isPersonal) {
+          expect(
+            updated.outputs[".agents/skills/admin-request/SKILL.md"],
+          ).toBeDefined();
+          expect(projected.skills["admin-request"]).toBeDefined();
+        }
+        expect(await readFile(neighboringFile, "utf8")).toBe("User notes");
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+    15_000,
+  );
+}
