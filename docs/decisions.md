@@ -23440,6 +23440,76 @@ addendum of 2026-10-25 (the page keeps the launcher's corner free).
 **Verified by** `tests/shell-buddy.test.ts` (the view and the styles write no clearance; the
 property stays declared) and `tests/shell-interface.test.ts` (every other promised name is read).
 
+### F60 addendum of 2026-12-10, A10: Buddy's session from any page
+
+**Decided by Matěj on 2026-12-10** (Control Plane r136, 17:42:20Z, item `buddy-stranka-z-odkazu-a10`,
+recorded in Lazurio/LazurioPlatform#1570): „Buddy na stránce otevřené z odkazu: stránka se jednou
+sama přenačte přes přihlášení a přihlášení se smí vracet na stránky Organizací, kde Buddy smí
+být, ano.“ This is variant (d) of the round's opposing review by a model of another vendor, as
+written below, with the gateway's half in Machines (round A10a). He was offered and did not choose
+the variant that reveals the sign-in state to those pages ((a) below) or leaving it as it is. It
+carries out the addendum of 2026-12-09 (Buddy's bubble only where he is available) for the person
+who opens a Module's page straight from a link.
+
+- **Why.** Buddy is available where his picture loads (the addendum of 2026-12-09, point 1). His
+  picture is served behind his Osobní Prostředí's gateway, whose session cookie lives on
+  `.<login>.lazurio.io` and is made only by a top-level redirect through the issuer. A person
+  signed in to Lazurio who opens a Module's page before they opened their Osobní Prostředí's
+  Launchpad in this browser has no such session yet: the picture answers 401 and no bubble shows,
+  although nothing else is missing.
+- **What changes.** When his picture did not load as the page came up, `<lazurio-buddy>` asks only
+  whether his origin is reachable: `fetch(<buddy origin>/signed-in, {mode: "no-cors", credentials:
+  "omit"})` (`buddy-session.ts`). The gateway answers that page before its admission and every
+  refused request with a bodyless 401, so any answer is opaque and tells nothing about a session;
+  only a network error (no tailnet) rejects it, and then nothing happens. Reachable, the page goes
+  top-level to `https://<login>.lazurio.io/oauth2/start?rd=<this page>`; with the person's Lazurio
+  session the issuer answers at once and the person is back on the page, now with Buddy. The
+  gateway lets the sign-in return to the framing Organizations' pages (Machines, round A10a).
+- **When not.** Only on a page standing alone (not in a frame), over https on `lazurio.io`, before
+  the person did anything on the page, after Buddy's meeting, once per page and once in ten minutes per site
+  (`localStorage` `lazurio.buddy.session-bounce` of the page's origin; without it, never). The
+  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`). "Did anything"
+  (`personActed`, review of #1570) is any of: a click or key the page's listeners saw, the browser's
+  user activation (sticky for the page's life, so it holds input from before the shell's script
+  started, and set by input in any of the page's frames, cross-origin ones included), a browser
+  without that record, or the focus on anything but the page itself (a field, or a frame such as
+  Nová karta's address).
+- **Unchanged:** the availability rule, the protocol `lazurio.buddy.*` v1, Buddy's origin, his
+  `frame-ancestors` and the gateway's cookie.
+
+**Considered and set aside** (the opposing review's table is in the Machines pull request):
+
+| Option | Why not |
+| --- | --- |
+| (a) A session probe before the gateway's admission (`/.lazurio/buddy-session`, CORS to the framing origins), the agent's first draft | A new readable session signal for pages of the framing zones and a wider single-gateway exception; a reachability check prevents the harmful case as well |
+| (b) Bounce on every page without his picture, with no check | Without tailnet it sends the person to a sign-in that cannot load and loses the page |
+| (c) Sign in only on the person's action | Nothing of Buddy may show while he is unavailable (Matěj, 2026-12-09), so there is no place for the action |
+| A cookie on `.lazurio.io` for every Environment | It widens the session of every Osobní Prostředí to every site under the zone; a security change of its own |
+
+**Verified by:**
+- `tests/shell-buddy-session.test.ts`: the sign-in start only for Buddy's origin; the bounce's
+  address, the site's memory and its ten minutes; the probe without cookies; nothing when
+  unreachable, in a frame, after the person's input, without the site's memory, off https or off
+  `lazurio.io`, or for another origin; and the element's wiring (once, only when the picture failed
+  as the page came up, not before the meeting).
+- `tests/shell-buddy-session-browser.test.ts` in headless Chrome with the browser's own `fetch`: a
+  gateway answering 401 is reachable and the page bounces once; an unreachable origin leaves it.
+  With a shell that starts late and Buddy's picture failing: nothing done on the page bounces it;
+  real keys typed into a field of a frame of another origin, with the page's body focused again,
+  and a frame that only took the focus, both leave it. The page's own listeners alone would have
+  bounced the first.
+
+**Honest limits.**
+- It needs the gateway's return domains (Machines, A10a). Until they are released on a person's
+  Osobní Prostředí, the sign-in returns to its own default page instead of the Module's.
+- Where his origin is reachable but his picture fails for another reason (his T3 Code down, no
+  right), the page reloads once for nothing, at most once in ten minutes per site. A page the
+  person opened and left untouched reloads once through the sign-in, which may show for a moment.
+- An Application on `lazurio.app` (B5) is another site: the browser sends no `SameSite=Lax` cookie
+  of `lazurio.io` there, so B5 needs its own way (a partitioned cookie or the Storage Access API),
+  decided with B5.
+- Not yet checked live.
+
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 
 *Buddy GEN3 (note of 2026-11-16).* This decision describes Buddy GEN3. Under decision 0210's addendum of 2026-11-16 (Buddy GEN4, decided, not yet deployed) Buddy is a standard T3 Code thread whose harness and model the person chooses, and the Hermes Agent leaves Lazurio. The text below stays in force for each person until their conversion and is then retired.
