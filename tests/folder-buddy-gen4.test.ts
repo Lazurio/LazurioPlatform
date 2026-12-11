@@ -1227,6 +1227,47 @@ test("Buddy GEN4 works with threads and the Brain, not with Hermes, Telegram or 
     }
 });
 
+// Matěj 2026-12-11: the four rules against long threads
+// and polling are in the instructions for handing work on.
+test("Buddy GEN4 hands work on in short threads, waits for events and never polls on Claude", () => {
+  for (const locale of locales)
+    for (const profile of ["buddy", "employee"] as const) {
+      const text = Object.values(
+        renderBuddyFolder(source(locale), profile, persona),
+      ).join("\n");
+      const cs = locale === "cs";
+      // 1. One task, one short thread, settled at once.
+      expect(text).toContain(
+        cs ? "Jeden úkol, jedno krátké vlákno" : "One task, one short thread",
+      );
+      expect(text).toContain("t3_thread_organize");
+      // 2. No periodic polling on Claude: rounds and watchers on Gemini or a script.
+      expect(text).toContain(
+        cs
+          ? "Pravidelné obchůzky a hlídače ale nikdy nespouštěj na Claude"
+          : "Never run periodic rounds and watchers on Claude",
+      );
+      expect(text).not.toContain(
+        cs ? "plánuj obchůzky" : "Schedule rounds for the threads you watch",
+      );
+      expect(text).not.toContain("`schedule_task` pro obchůzky");
+      expect(text).not.toContain("`schedule_task` for rounds");
+      // 3. Waiting for events, not in a loop.
+      expect(text).toContain("gh event listen");
+      expect(text).toContain(
+        cs
+          ? "Opakované dotazování ve smyčce nepoužívej"
+          : "Do not poll in a loop",
+      );
+      // 4. The model by difficulty.
+      expect(text).toContain(
+        cs
+          ? "Běžnou práci zadávej na Codex nebo Gemini, Opus jen na těžkou architekturu"
+          : "Give ordinary work to Codex or Gemini, Opus only to hard architecture",
+      );
+    }
+});
+
 async function home() {
   // Canonical: on macOS `tmpdir()` is behind the `/var` symlink, which the
   // Buddy folder's parent check refuses, as it would any symlinked home.
