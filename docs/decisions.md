@@ -1688,6 +1688,11 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 
 ### F14: the Folder's skills
 
+The [2026-12-11 addendum](#scope-of-folder-skills-2026-12-11) defines which
+presets receive the Organization skills and retires the Folder's copy of
+`oponentura`. The earlier addenda record the procedures and manifest schemas
+shipped at the time.
+
 - **Skills are owned outputs (Matěj, 2026-10-14).** The Folder carries real agent skills as
   owned outputs. The procedure of a new module has one home, the skill `new-module`, with no
   manual page beside it, and the brief the Launchpad's "+ Nový modul" hands to Chat is short and
@@ -2796,6 +2801,27 @@ One call, as before, and a second only on a dispute. The skill's text is shorter
 Template revision `base-instructions-168`. Verified by `tests/folder-skills.test.ts` and the pinned
 digest. Not proven: that agents follow the order in every harness, and that the decisions it
 leads to are better; one trial is not a measurement.
+
+#### Scope of Folder skills (2026-12-11)
+
+The Environment owner decided to remove `oponentura` from the skills shipped
+with the Folder. An Organization that uses opposing review can keep its
+procedure in its own skills. The 2026-12-02 addendum records how that procedure
+works.
+
+The hosted Personal Environment omits `admin-request` and `henry-review`,
+including pointers in its generated instructions and manual. Both skills
+remain available in Work and Team Environments and on a workstation, which
+also supports Organization work. The Folder's handover describes its own
+assignment. Limiting `henry-review` to Organizations with Henry remains a
+separate decision about where that Organization-wide fact or procedure is
+maintained.
+
+Manifest schema 8 records the files generated for the preset. The next
+refresh reads the previous schema and removes retired skill files within the
+existing Folder transaction when their recorded ownership matches. The
+Antigravity projection checks its own ownership digests before retirement.
+Skill directories and other user files are preserved.
 
 ### F14: Buddy GEN3, kept as written until the old Buddy is removed
 
