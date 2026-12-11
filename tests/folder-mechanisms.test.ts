@@ -83,11 +83,7 @@ test("each Environment renders its applicable chapters and skill in both languag
     const cs = rendered(environment, "cs");
     const en = rendered(environment, "en");
     for (const path of newOutputs) {
-      if (
-        path.startsWith(".") &&
-        (environment.preset === "local" ||
-          environment.preset === "hosted-personal")
-      ) {
+      if (path.startsWith(".") && environment.preset === "hosted-personal") {
         expect(cs[path]).toBeUndefined();
         expect(en[path]).toBeUndefined();
         continue;
@@ -246,9 +242,7 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,
-        !isPublic &&
-          environment.preset !== "local" &&
-          environment.preset !== "hosted-personal",
+        !isPublic && environment.preset !== "hosted-personal",
       ]);
     }
   }

@@ -1883,7 +1883,7 @@ function composeInstructions(
       ? [
           pick(proposalLine(preset)),
           pick(rightsLine),
-          ...(workspacePreset(preset).personalspace === "never"
+          ...(preset !== "hosted-personal"
             ? [pick(organizationRightsLine)]
             : []),
           pick(gitLine),

@@ -440,7 +440,7 @@ test("the skill module-standard says what the N of app/vN means and the skill ad
       );
       expect(outputs[standardCodex]).toContain("`docs/module-standard.md`");
       const admin = outputs[".agents/skills/admin-request/SKILL.md"];
-      if (workspacePreset(journey.preset).personalspace === "present") {
+      if (journey.preset === "hosted-personal") {
         expect(admin).toBeUndefined();
         continue;
       }
@@ -994,8 +994,7 @@ test("henry-review and module-standard render on their supported presets with th
   for (const journey of journeys) {
     const cs = rendered(journey, "cs");
     const en = rendered(journey, "en");
-    const organization =
-      journey.preset !== "local" && journey.preset !== "hosted-personal";
+    const organization = journey.preset !== "hosted-personal";
     for (const [codexPath, claudePath, name] of [
       [henryCodex, henryClaude, "henry-review"],
       [standardCodex, standardClaude, "module-standard"],
@@ -1033,23 +1032,22 @@ test("henry-review and module-standard render on their supported presets with th
   }
 });
 
-test("retired and Organization-only skills are omitted from Personal Folder output", () => {
+test("oponentura is retired everywhere and Organization skills are absent from hosted Personal Folders", () => {
   for (const journey of journeys) {
     for (const locale of ["cs", "en"] as const) {
       const outputs = rendered(journey, locale);
+      const personal = journey.preset === "hosted-personal";
       for (const root of [".agents/skills", ".claude/skills"] as const) {
         expect(outputs[`${root}/oponentura/SKILL.md`]).toBeUndefined();
-        if (
-          journey.preset === "local" ||
-          journey.preset === "hosted-personal"
-        ) {
-          expect(outputs[`${root}/admin-request/SKILL.md`]).toBeUndefined();
-          expect(outputs[`${root}/henry-review/SKILL.md`]).toBeUndefined();
-          for (const [path, text] of Object.entries(outputs)) {
-            if (path === "AGENTS.md" || path.startsWith("manual/"))
-              expect(text).not.toMatch(/admin-request|henry-review/);
-          }
-        }
+        for (const name of ["admin-request", "henry-review"] as const)
+          expect(outputs[`${root}/${name}/SKILL.md`] === undefined).toBe(
+            personal,
+          );
+      }
+      if (!personal) continue;
+      for (const [path, text] of Object.entries(outputs)) {
+        if (path === "AGENTS.md" || path.startsWith("manual/"))
+          expect(text).not.toMatch(/admin-request|henry-review/);
       }
     }
   }

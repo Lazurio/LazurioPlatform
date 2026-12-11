@@ -4073,7 +4073,7 @@ export function renderManual(
   const source = parseInstructionSource(input);
   const { locale } = source.profile;
   const note = generated[locale];
-  const organization = workspacePreset(source.preset).personalspace === "never";
+  const organization = source.preset !== "hosted-personal";
   const titled = (title: Text, body: readonly Text[]) =>
     document(locale, title, note, body);
   return Object.freeze({

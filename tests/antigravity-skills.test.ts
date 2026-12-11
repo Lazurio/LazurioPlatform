@@ -20,18 +20,25 @@ import {
   projectAntigravitySkills,
   writeAntigravitySkillsLocked,
 } from "../src/folder/antigravity-skills";
+import { applyPreparation } from "../src/folder/apply-preparation";
 import {
   initializeFolder,
   initializeHandoverFolder,
 } from "../src/folder/initialize-folder";
+import { withFolderOperationLock } from "../src/folder/lock";
 import { manifestOutputPaths, skillNames } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
+import { prepareFolderChangeLocked } from "../src/folder/prepare-profile-change";
 import { presetProfile } from "../src/folder/presets";
 import { readFolderState } from "../src/folder/read-state";
 import { neededRefresh } from "../src/folder/refresh-needed";
 import { instructionTemplateRevision } from "../src/folder/render";
 import { renderSkills } from "../src/folder/skills";
-import { refreshFolder, updateProfile } from "../src/folder/update-profile";
+import {
+  refreshFolder,
+  resumeProfileUpdate,
+  updateProfile,
+} from "../src/folder/update-profile";
 import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
 import { binding, organizationWithEntry } from "./fixtures/machine-bindings";
 
@@ -39,9 +46,6 @@ import personal from "./fixtures/machine-context-personal.json";
 
 const posixTest = test.skipIf(process.platform === "win32");
 const held = async () => {};
-const personalSkills = skillNames.filter(
-  (name) => name !== "admin-request" && name !== "henry-review",
-);
 
 async function tempHome(prefix: string) {
   const parent = await realpath(await mkdtemp(join(tmpdir(), prefix)));
@@ -164,7 +168,7 @@ posixTest(
       expect(
         await writeAntigravitySkillsLocked(folder, held, home),
       ).toBeUndefined();
-      for (const name of personalSkills) {
+      for (const name of skillNames) {
         expect(
           await readFile(
             join(home, antigravitySkillRoot, name, "SKILL.md"),
@@ -522,7 +526,7 @@ posixTest(
         "--folder",
         folder,
       ]);
-      for (const name of personalSkills) {
+      for (const name of skillNames) {
         expect(
           await readFile(
             join(home, antigravitySkillRoot, name, "SKILL.md"),
@@ -717,12 +721,13 @@ posixTest(
   },
 );
 
-for (const preset of [
-  "hosted-personal",
-  "hosted-organization-personal",
+for (const [preset, interrupted] of [
+  ["hosted-personal", false],
+  ["hosted-organization-personal", false],
+  ["hosted-personal", true],
 ] as const) {
   posixTest(
-    `refresh removes owned retired skills from all three harnesses in ${preset}`,
+    `refresh removes owned retired skills from all three harnesses in ${preset}${interrupted ? " after interrupted removal" : ""}`,
     async () => {
       const { parent, home, folder } = await tempHome("retired-skills-");
       const isPersonal = preset === "hosted-personal";
@@ -789,10 +794,34 @@ for (const preset of [
           "notes.md",
         );
         await writeFile(neighboringFile, "User notes");
-        expect(await refreshFolder(folder, machine)).toMatchObject({
-          kind: "refreshed",
-          revision: 2,
-        });
+        if (interrupted) {
+          expect(
+            await withFolderOperationLock(
+              join(folder, ".lazurio"),
+              (assertHeld) =>
+                prepareFolderChangeLocked(
+                  folder,
+                  { kind: "handover", machine },
+                  assertHeld,
+                ),
+            ),
+          ).toMatchObject({ kind: "prepared", nextRevision: 2 });
+          await expect(
+            applyPreparation(folder, async (step) => {
+              if (step === "renamed:.agents/skills/henry-review/SKILL.md")
+                throw new Error("interrupted removal");
+            }),
+          ).rejects.toThrow("interrupted removal");
+          expect(await resumeProfileUpdate(folder, 2)).toMatchObject({
+            kind: "recovered",
+            revision: 2,
+          });
+        } else {
+          expect(await refreshFolder(folder, machine)).toMatchObject({
+            kind: "refreshed",
+            revision: 2,
+          });
+        }
         expect(await refreshFolder(folder, machine)).toEqual({
           kind: "unchanged",
         });
