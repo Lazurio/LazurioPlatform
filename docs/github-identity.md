@@ -4,10 +4,10 @@
 technique is not decided. The explicitly personal step in section 4 is a
 proposed technique, not a way for an agent to obtain a person's rights. This document records the target and proposes a
 technique for review. Nothing in it is built or deployed, and it changes no
-access. The numbered decisions in [the register](decision-register.md) stay
-the norm until a pull request to the register amends them (section 7). Today's
-condition of 0245 (a person enters an Organization's Environment only with a
-linked GitHub account) applies until then.
+access. The new rules take effect only after both [the register](decision-register.md)
+(section 7) and the corresponding Auth contract are updated. Until then,
+0245 still requires a linked GitHub account to enter an Organization's
+Environment.
 
 ## 1. Six things that are not one identity
 
@@ -153,13 +153,14 @@ On a reference Organization with two Environments and invented data:
 Evidence: version, order of steps, expected and actual result, screenshots
 without customer data.
 
-## 7. Register entries the target amends
+## 7. Register changes needed for the target
 
-None is changed by this document.
+This document leaves all entries unchanged.
 
-- **0245**: the condition of a linked GitHub account; the drafted amendment
-  that keeps a person's own GitHub to Personal Environments gives way to the
-  optional personal connection in Work and automated Environments.
+- **0245**: the target of 2026-12-12 replaces only the part of the 2026-11-23
+  proposal that reserved personal GitHub sign-in for Personal Environments.
+  The new target makes it optional in Work Environments and Environments
+  with automations (section 2).
 - **0207**: GitHub as a required onboarding step.
 - **0147 and 0148**: the shared App, the rejected App per Team and the
   attribution of commits.
