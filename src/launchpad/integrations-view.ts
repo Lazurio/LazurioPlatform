@@ -15,6 +15,7 @@ import {
   integrationIdPattern,
   type PathChoice,
 } from "../integrations/path";
+import { lastingRefusal } from "../integrations/provider-refusal";
 import { pluralKey } from "./apps-view";
 import type { MessageKey } from "./messages";
 import type { IntegrationsTab } from "./routes";
@@ -145,7 +146,9 @@ function isServer(value: unknown): value is CustomServer {
     typeof server.name === "string" &&
     (server.kind === "remote" || server.kind === "command") &&
     (server.target === null || typeof server.target === "string") &&
-    (server.state === "ready" || states.has(server.state as string)) &&
+    (server.state === "ready" ||
+      server.state === "unconnected" ||
+      states.has(server.state as string)) &&
     (server.tools === null ||
       (typeof server.tools === "number" &&
         Number.isSafeInteger(server.tools))) &&
@@ -417,6 +420,10 @@ function knownCardView(
     own.length > 0 &&
     own.every((account) => account.state === "pending");
   const label = pathLabel(choice, copy);
+  // An app only an agent's harness connects (decision 0162's amendment of
+  // 2026-12-05): its card says so in place of its sentence, where it would
+  // otherwise show that sentence or say that nothing connects it.
+  const harness = app.harness !== undefined;
   // Composio signed in, but its "Používají agenti" off: the card says so in
   // the switch's words and opens Settings → Tools at Composio's switch,
   // instead of asking for a sign-in that is there (decision F42, note of
@@ -427,7 +434,11 @@ function knownCardView(
     options.composioOff === true
   )
     return {
-      line: copy.integrationsComposioOff,
+      // An app only a harness connects says that first: Composio would
+      // only read it (F42's addendum of 2026-12-05).
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsComposioOff,
       connected: false,
       pathLabel: null,
       action: {
@@ -447,7 +458,11 @@ function knownCardView(
     };
   if (choice.path === "direct" || choice.path === "composio")
     return {
-      line: waiting ? copy.integrationsFinishInBrowser : about,
+      line: waiting
+        ? copy.integrationsFinishInBrowser
+        : harness
+          ? copy.integrationsHarnessWrite
+          : about,
       connected: app.connected === true,
       pathLabel: app.connected === true ? label : null,
       action: {
@@ -464,7 +479,9 @@ function knownCardView(
     };
   if (choice.missing === "path")
     return {
-      line: copy.integrationsMissingPath,
+      line: harness
+        ? copy.integrationsHarnessOnly
+        : copy.integrationsMissingPath,
       connected: false,
       pathLabel: null,
       action: { kind: "none" },
@@ -485,8 +502,12 @@ function knownCardView(
       },
       composio: false,
     };
-  const line =
-    choice.missing === "company-app"
+  // An app only an agent's harness connects says so here too: Composio,
+  // which the action asks for, would only read it (F42's addendum of
+  // 2026-12-05).
+  const line = harness
+    ? copy.integrationsHarnessOnly
+    : choice.missing === "company-app"
       ? fill(copy.integrationsMissingCompanyApp, {
           provider: providerNames[choice.provider] ?? app.name,
         })
@@ -506,7 +527,7 @@ function knownCardView(
 
 export type AccountView = Readonly<{
   /** Its name (Executor's name, Composio's alias or the provider's
-   * identity its list gives), else "účet". */
+   * identity its list gives), else "Účet bez názvu" (#1425). */
   name: string;
   /** Why it is not active, or that it is on another way; "Odpojuji…" while
    * it is being disconnected, why that failed, or that it still shows after
@@ -560,7 +581,9 @@ function accountState(
   copy: Copy,
   composioDisconnect: boolean,
 ): AccountView {
-  const name = account.label ?? copy.integrationsAccountUnnamed;
+  // Without a name the row says so, and a sentence names it the same way
+  // (#1425): "účet" alone did not tell the person which account it is.
+  const name = account.label ?? copy.integrationsAccountUnnamedTitle;
   const named = account.selector !== null;
   // A Composio account has its menu, with "Odpojit" in it; an account in
   // Executor keeps "Odpojit" in the row.
@@ -569,7 +592,7 @@ function accountState(
       ? null
       : {
           label: fill(copy.integrationsAccountMore, {
-            account: name,
+            account: account.label ?? copy.integrationsAccountUnnamed,
             app: app.name,
           }),
           manage: account.manage,
@@ -589,6 +612,9 @@ function accountState(
       busy: false,
       failed: false,
     };
+  // A working Composio account without a name: Lazurio cannot rename it
+  // (Composio's CLI has no rename, decision F42 addendum of 2026-10-11 point
+  // 3), so the row says where it is named (#1425).
   const line =
     account.state === "expired"
       ? copy.integrationsAccountExpired
@@ -596,7 +622,9 @@ function accountState(
         ? copy.integrationsAccountPending
         : account.state === "failed"
           ? copy.integrationsAccountFailed
-          : null;
+          : account.label === null && menu !== null
+            ? copy.integrationsAccountUnnamedHint
+            : null;
   const retry =
     account.state === "expired"
       ? copy.integrationsSignInAgain
@@ -624,6 +652,71 @@ export type Removal =
   | Readonly<{ state: "listed" }>;
 
 export type Removals = ReadonlyMap<string, Removal>;
+
+/** How long a sign-in may still finish once its window was closed (#1424):
+ * an authorization server may redirect and the window close before the
+ * provider's account is active, and Composio's check of it lags a few
+ * seconds. After that, nothing is left to finish it. */
+export const signInClosedSettleMs = 10_000;
+
+/** Follows a sign-in until it ends (#1424): asks the server every round
+ * (`wait`) whether it still waits, while the page still follows it
+ * (`following`). A window of the person's own that is closed (`closed`;
+ * always false where the sign-in has none, as in the Environment browser)
+ * gives it `signInClosedSettleMs` more to finish; after that, while the
+ * server still says it waits, the sign-in is cancelled (`cancel`, the
+ * route's answer) and `abandoned` only once the server confirms it
+ * cancelled it, instead of "Čekám na přihlášení…" until the session expires
+ * ten minutes later. A sign-in that ended before the cancel (connected just
+ * then, say) is answered as it ended; a cancel that failed or answered
+ * nothing known leaves the sign-in followed and tries again the next round
+ * (Pablo's review of #1562). A poll that fails is asked again. Null where
+ * the page stopped following it. */
+export async function followSignIn(
+  options: Readonly<{
+    wait: () => Promise<void>;
+    following: () => boolean;
+    closed: () => boolean;
+    now: () => number;
+    poll: () => Promise<unknown>;
+    /** The cancel route's answer; throws where it could not be asked or
+     * did not answer OK. */
+    cancel: () => Promise<unknown>;
+  }>,
+): Promise<
+  | Readonly<{ kind: "answered"; value: Record<string, unknown> }>
+  | Readonly<{ kind: "abandoned" }>
+  | null
+> {
+  let closedAt: number | null = null;
+  for (;;) {
+    await options.wait();
+    if (!options.following()) return null;
+    if (closedAt === null && options.closed()) closedAt = options.now();
+    let value: unknown;
+    try {
+      value = await options.poll();
+    } catch {
+      continue;
+    }
+    if (!options.following()) return null;
+    const answer = (value ?? {}) as Record<string, unknown>;
+    if (answer.kind !== "pending") return { kind: "answered", value: answer };
+    if (closedAt !== null && options.now() - closedAt >= signInClosedSettleMs) {
+      let cancelled: unknown;
+      try {
+        cancelled = await options.cancel();
+      } catch {
+        continue;
+      }
+      if (!options.following()) return null;
+      const outcome = (cancelled ?? {}) as Record<string, unknown>;
+      if (outcome.kind === "cancelled") return { kind: "abandoned" };
+      if (outcome.kind === "connected" || outcome.kind === "ended")
+        return { kind: "answered", value: outcome };
+    }
+  }
+}
 
 /** Which account a removal is: its app, path and selector. */
 export function removalKey(
@@ -1068,6 +1161,38 @@ export function liveText(current: string, said: string): string | null {
   return current === said ? null : said;
 }
 
+/** What a provider answered when it refused to register Lazurio's client,
+ * from a route's `provider`: "HTTP 403", "registration_not_supported", or
+ * both; null where the answer says neither (#1092). */
+export function providerAnswer(provider: unknown): string | null {
+  if (typeof provider !== "object" || provider === null) return null;
+  const { status, error } = provider as Record<string, unknown>;
+  const parts = [
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? `HTTP ${status}`
+      : null,
+    typeof error === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(error)
+      ? error
+      : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** A refusal's line with the provider's answer after it, where known. */
+export function withProviderAnswer(
+  text: string,
+  provider: unknown,
+  copy: Copy,
+): string {
+  const answer = providerAnswer(provider);
+  return answer === null
+    ? text
+    : `${text} ${fill(copy.integrationsProviderAnswer, { answer })}`;
+}
+
 /** Why a connect did not start, from the route's `reason`: the line it
  * says, in its tone. `composio-signed-out` also opens Composio's sign-in
  * (the panel's part). `team` as `composioOrganizationLine`'s. */
@@ -1076,8 +1201,37 @@ export function refusalNote(
   overview: IntegrationsOverview | null,
   copy: Copy,
   team = false,
+  /** The app the connect was for, and the route's `provider` (#1092). */
+  refused: Readonly<{ app?: string; provider?: unknown }> = {},
 ): Note {
   const danger = (text: string): Note => ({ text, tone: "danger" });
+  if (reason === "registration-refused") {
+    const app =
+      refused.app === undefined
+        ? undefined
+        : (overview?.apps.find((item) => item.id === refused.app)?.name ??
+          overview?.custom.find((server) => server.id === refused.app)?.name ??
+          refused.app);
+    // Only an established refusal says that retrying will not help; any
+    // other answer may clear, so the person is told to try again.
+    const lasting = lastingRefusal(refused.provider);
+    return danger(
+      withProviderAnswer(
+        app === undefined
+          ? lasting
+            ? copy.integrationsRegistrationRefusedApp
+            : copy.integrationsRegistrationFailedApp
+          : fill(
+              lasting
+                ? copy.integrationsRegistrationRefused
+                : copy.integrationsRegistrationFailed,
+              { app },
+            ),
+        refused.provider,
+        copy,
+      ),
+    );
+  }
   if (reason === "name-required")
     return { text: copy.integrationsAccountNameHint, tone: "info" };
   if (reason === "composio-signed-out")
@@ -1111,6 +1265,7 @@ export function serverLine(server: CustomServer, copy: Copy): string {
   if (server.state === "failed" || server.state === "expired")
     return copy.integrationsMcpFailed;
   if (server.state === "pending") return copy.integrationsMcpPending;
+  if (server.state === "unconnected") return copy.integrationsMcpNotConnected;
   if (server.tools === null) return copy.integrationsMcpReady;
   return fill(copy.integrationsMcpTools, {
     tools: fill(

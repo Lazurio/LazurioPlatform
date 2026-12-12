@@ -308,6 +308,29 @@ async function withBroker(
 }
 
 test.skipIf(!posix)(
+  "an agent that connects at once is held until the session's connected line is in the history",
+  async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await withBroker({ connected: () => gate }, async ({ path, audit }) => {
+      // The agent connects and calls as soon as the socket exists (#1428).
+      const called = agent(path, "codex-mcp-client").then((first) =>
+        first.call("tools/call", { name: "desktop_snapshot", arguments: {} }),
+      );
+      // Turns of the event loop, not time: enough for a socket to be read.
+      for (let turn = 0; turn < 50; turn++)
+        await new Promise((resolve) => setImmediate(resolve));
+      release();
+      await called;
+      expect(audit[0]?.event).toBe("connected");
+      expect(audit.map((entry) => entry.event)).toContain("lease");
+    });
+  },
+);
+
+test.skipIf(!posix)(
   "forwards one agent's calls and writes a history without content",
   () =>
     withBroker({}, async ({ home, path, audit, computer }) => {
@@ -747,15 +770,24 @@ test.skipIf(!posix)("the history file is owner-only JSON lines", async () => {
   }
 });
 
-for (const mode of ["answer", "drop"] as const)
+for (const [mode, lateMark] of [
+  ["answer", false],
+  ["drop", false],
+  // The mark lands only after the session ended (#1240).
+  ["drop", true],
+] as const)
   test.skipIf(!posix)(
-    `an update the application starts (${mode}) is expected: the computer is away and agents hear it updates`,
+    `an update the application starts (${mode}${lateMark ? ", mark after the session ended" : ""}) is expected: the computer is away and agents hear it updates`,
     async () => {
       const home = await mkdtemp(join(socketHomeParent(), "lzc-"));
       const state = await import("../src/computers/state");
       const uid = process.getuid?.();
       const computer = fakeComputer(mode);
       const audit: AuditEntry[] = [];
+      let releaseMark: () => void = () => undefined;
+      const markGate = new Promise<void>((resolve) => {
+        releaseMark = resolve;
+      });
       const done = runBroker({
         home,
         uid,
@@ -774,8 +806,15 @@ for (const mode of ["answer", "drop"] as const)
         saveTools: async () => undefined,
         stillAllowed: async () => true,
         updating: {
-          mark: () =>
-            state.markUpdating(home, uid, "alex-macbook", Date.now() + 60_000),
+          mark: async () => {
+            if (lateMark) await markGate;
+            await state.markUpdating(
+              home,
+              uid,
+              "alex-macbook",
+              Date.now() + 60_000,
+            );
+          },
           clear: () => state.clearUpdating(home, "alex-macbook"),
           active: () => state.isUpdating(home, "alex-macbook"),
         },
@@ -806,6 +845,16 @@ for (const mode of ["answer", "drop"] as const)
           params: { name: "lazurio_app_update", arguments: {} },
         });
         const started = await server.answer(2);
+        if (lateMark) {
+          // The session has ended once its socket is gone; only then the mark.
+          await waitFor(() =>
+            stat(path).then(
+              () => false,
+              () => true,
+            ),
+          );
+          releaseMark();
+        }
         // Never an error for the agent that asked.
         expect(started.error).toBeUndefined();
         expect(

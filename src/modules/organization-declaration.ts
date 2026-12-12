@@ -3,10 +3,10 @@ import { expectedLegacyProjection } from "../organizations/legacy-projection";
 import { resolveOrganizationRootDocuments } from "../organizations/root-resolution";
 import {
   canonicalJson,
-  type DataSlot,
   insertModuleSlotText,
   ModuleScaffoldError,
-  type ModuleSlot,
+  replaceModuleSlotText,
+  type SlotDeclaration,
 } from "./scaffold";
 
 // The declaration of a new module in an Organization root (decision F52's
@@ -45,14 +45,17 @@ const refused = (message: string) =>
 
 /**
  * The Organization root's three documents with `slots` declared, in order,
- * and the projection regenerated. Verified before it is returned: the root
+ * and the projection regenerated. `insert` adds each slot as a new one;
+ * `replace` writes each over the one declared slot of its path (a declared
+ * root-level slot a new module founds, #1436), never a second slot of a path. Verified before it is returned: the root
  * resolves to the state it had (`transition` or `current`) with no issue,
  * and no declaration issue names a new slot. Throws `ModuleScaffoldError`
  * (`manifest_invalid`, `manifest_insert_failed`, `slot_exists`) otherwise.
  */
 export function declareOrganizationSlots(
   texts: OrganizationDocumentTexts,
-  slots: readonly (ModuleSlot | DataSlot)[],
+  slots: readonly SlotDeclaration[],
+  mode: "insert" | "replace" = "insert",
 ): OrganizationDocumentTexts {
   let canonical: unknown;
   try {
@@ -75,7 +78,10 @@ export function declareOrganizationSlots(
       `The Organization root resolves ${before.state}${before.issues.length > 0 ? ` (${before.issues.join(", ")})` : ""}; a slot is declared only in a root that resolves cleanly.`,
     );
   const modules = slots.reduce(
-    (text, slot) => insertModuleSlotText(text, slot),
+    (text, slot) =>
+      mode === "replace"
+        ? replaceModuleSlotText(text, slot)
+        : insertModuleSlotText(text, slot),
     texts.modules,
   );
   const modulesDocument = JSON.parse(modules) as { module_slots: unknown[] };

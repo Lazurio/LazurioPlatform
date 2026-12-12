@@ -72,6 +72,8 @@ unlocked() {
 offline() {
   if [ -f "$world/unreachable" ]; then echo "request to $(cat "$store/server" 2>/dev/null) failed, reason: getaddrinfo ENOTFOUND" >&2; exit 1; fi
 }
+# A command that fails as bw does when it cannot complete it (\`failing\`).
+if [ -n "$1" ] && [ -f "$world/fails-$1" ]; then echo "An error has occurred." >&2; exit 1; fi
 case "$1" in
 --version) echo "2026.7.0"; exit 0;;
 config)
@@ -991,6 +993,11 @@ export async function startFakeVault(home: string) {
       on
         ? writeFile(join(world, "create-fails"), "")
         : rm(join(world, "create-fails"), { force: true }),
+    /** `bw <command>` fails with bw's generic error, whatever it was asked. */
+    failing: (command: string, on: boolean) =>
+      on
+        ? writeFile(join(world, `fails-${command}`), "")
+        : rm(join(world, `fails-${command}`), { force: true }),
     unreachable: (on: boolean) =>
       on
         ? writeFile(join(world, "unreachable"), "")

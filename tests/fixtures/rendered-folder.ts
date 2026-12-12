@@ -2,7 +2,8 @@ import { join } from "node:path";
 import {
   outputDirectories,
   outputFile,
-  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "../../src/folder/outputs";
 import { outputDigests, previewFolder } from "../../src/folder/preview";
 import { mkdirOwnedFixture, writeOwnedFixture } from "./owned-files";
@@ -23,14 +24,13 @@ export async function writeRenderedFolder(
   const preview = await previewFolder(source, null, async () => ({
     kind: "absent",
   }));
-  for (const directory of new Set(outputPaths.flatMap(outputDirectories)))
+  for (const directory of new Set(
+    recordedOutputPaths(preview.desired).flatMap(outputDirectories),
+  ))
     await mkdirOwnedFixture(join(folder, directory));
-  for (const path of outputPaths) {
+  for (const [path, output] of recordedOutputEntries(preview.desired)) {
     const { directory, name } = outputFile(folder, path);
-    await writeOwnedFixture(
-      join(directory, name),
-      preview.desired[path].content,
-    );
+    await writeOwnedFixture(join(directory, name), output.content);
   }
   const preferences = JSON.stringify({
     schemaVersion: 2,
@@ -43,7 +43,7 @@ export async function writeRenderedFolder(
     ...(source.tools?.length ? { tools: source.tools } : {}),
   });
   const manifest = JSON.stringify({
-    schemaVersion: 7,
+    schemaVersion: 8,
     preferenceRevision: 1,
     templateRevision: preview.templateRevision,
     outputs: outputDigests(preview.desired),

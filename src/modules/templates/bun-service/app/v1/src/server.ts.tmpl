@@ -1,9 +1,9 @@
 import {
   allowedHosts,
-  type Listener,
-  listener,
+  endpoint,
   ModuleKitError,
   onShutdown,
+  serveOptions,
   withHealth,
 } from "@lazurio/module-kit";
 import { agentTools, MCP_PATH } from "./agent-tools.ts";
@@ -11,11 +11,11 @@ import { HEALTH_PATH, handle, hostAllowed } from "./app.ts";
 
 const LISTENER = "{{listener_id}}";
 
-// Host and port come only from the Launchpad listener (Lazurio Module Standard
-// 4.2); without them the App does not start (exit 2).
-let app: Listener;
+// Where the App listens comes only from Lazurio (Lazurio Module Standard 4.2):
+// the unix socket on an Application host, host and port in an Environment;
+// without it the App does not start (exit 2).
 try {
-  app = listener(LISTENER);
+  endpoint(LISTENER);
 } catch (error) {
   if (!(error instanceof ModuleKitError)) throw error;
   console.error(`Start through Lazurio lifecycle: ${error.message}`);
@@ -27,8 +27,7 @@ const routes = withHealth(handle, HEALTH_PATH);
 // The tools for agents answer /mcp behind the gateway (standard, Tools for agents).
 const tools = agentTools();
 const server = Bun.serve({
-  hostname: app.host,
-  port: app.port,
+  ...serveOptions(LISTENER),
   fetch(request) {
     if (!hostAllowed(request, hosts)) return new Response("Forbidden host", { status: 403 });
     if (new URL(request.url).pathname === MCP_PATH) return tools.handleMcp(request);

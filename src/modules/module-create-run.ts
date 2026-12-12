@@ -41,12 +41,12 @@ import {
   type OrganizationDocumentTexts,
 } from "./organization-declaration";
 import {
-  type DataSlot,
+  canonicalJson,
   insertModulePortPoolText,
   insertModuleSlotText,
   ModuleScaffoldError,
   type ModuleScaffoldPlan,
-  type ModuleSlot,
+  type SlotDeclaration,
   scaffoldAppDirectory,
 } from "./scaffold";
 
@@ -68,16 +68,18 @@ const appSegments = (plan: ModuleScaffoldPlan): string[] =>
 //            Organization), verified private and its owner's, or the run
 //            stops and nothing is placed;
 //   place    the no-replace rename into the Personalspace's (or the
-//            Organization root's) `workspace/<slug>`: a gitignored nested
-//            checkout;
+//            Organization root's) `workspace/<slug>`, or into the declared
+//            root-level application slot it founds (`mission-control`,
+//            `design-system`, #1436): a gitignored nested checkout;
 //   push     `main` to it (a failure leaves the module placed, with the exact
 //            command);
 //   grant    an Organization's module only: each named Team gets Write on
 //            the repository, read back (a failure is reported, the run goes
 //            on);
 //   declare  the slot (and, without one, the personal pool) into the task
-//            worktree's `modules.manifest.json`, byte for byte, and for an
-//            Organization its compatibility projection
+//            worktree's `modules.manifest.json`, byte for byte (a founded
+//            root slot over its declared one, never a second slot of its
+//            path), and for an Organization its compatibility projection
 //            (`organization-declaration.ts`); the primary checkout's tracked
 //            files are never touched;
 //   check    the catalog lists `personalspace/<slug>`; for an Organization,
@@ -329,8 +331,11 @@ async function organizationRunRefusal(
 type Target = Readonly<{
   /** The GitHub login that owns the repository. */
   owner: string;
-  /** The checkout whose `workspace/` receives the module. */
+  /** The checkout whose `workspace/` (or, for a founded root slot, the
+   * checkout itself) receives the module. */
   parent: string;
+  /** The directories below `parent` the module is placed in. */
+  segments: readonly string[];
   /** The Organization the repository is created in, if any. */
   organization: string | undefined;
   description: string;
@@ -342,16 +347,24 @@ function targetOf(module: PlannedModule): Target {
     return {
       owner: module.organization.github,
       parent: module.organization.root,
+      segments: module.founding === null ? ["workspace"] : [],
       organization: module.organization.github,
       description: organizationModuleDescription,
-      unavailable: new ModuleCreateRefusal(
-        "organization-workspace-unavailable",
-        "The Organization root's workspace/ is not a real directory of your own account.",
-      ),
+      unavailable:
+        module.founding === null
+          ? new ModuleCreateRefusal(
+              "organization-workspace-unavailable",
+              "The Organization root's workspace/ is not a real directory of your own account.",
+            )
+          : new ModuleCreateRefusal(
+              "organization-root-unavailable",
+              "The Organization root is not a real directory of your own account.",
+            ),
     };
   return {
     owner: module.login,
     parent: module.space,
+    segments: ["workspace"],
     organization: undefined,
     description: personalModuleDescription,
     unavailable: new ModuleCreateRefusal(
@@ -378,7 +391,7 @@ async function run(
   let workspace: string;
   steps.running("write");
   try {
-    workspace = await ensureCheckoutDirectories(target.parent, ["workspace"]);
+    workspace = await ensureCheckoutDirectories(target.parent, target.segments);
   } catch {
     const refusal = target.unavailable;
     steps.failed("write", refusal.code, refusal.message);
@@ -536,15 +549,26 @@ async function run(
   issues.push(...data.issues);
 
   // declare: the module's slot, and its data's once the data repository is
-  // there (one this run created, verified private and its owner's).
-  const slots =
-    data.declare && plan.data !== null
-      ? [plan.slot, plan.data.slot]
-      : [plan.slot];
+  // there (one this run created, verified private and its owner's); a
+  // founded root slot over the declared one.
+  const founding = module.scope === "organization" ? module.founding : null;
+  const slots: SlotDeclaration[] =
+    founding !== null
+      ? [
+          founding.slot,
+          ...(data.declare && founding.data !== null ? [founding.data] : []),
+        ]
+      : data.declare && plan.data !== null
+        ? [plan.slot, plan.data.slot]
+        : [plan.slot];
   steps.running("declare");
   const declared =
     module.scope === "organization"
-      ? await declareOrganization(module, slots)
+      ? await declareOrganization(
+          module,
+          slots,
+          founding === null ? "insert" : "replace",
+        )
       : await declare(module, slots);
   if (declared === null)
     steps.done(
@@ -777,10 +801,17 @@ async function checkOrganization(
   const observed = await readOrganizationApplications(
     module.documents.directory,
   );
+  // A founded root-level application slot is listed only where its module
+  // is checked out, which the task worktree is not: the slot as founded.
+  const listed =
+    module.founding === null
+      ? observed.kind === "applications-observed" &&
+        observed.entries.some((entry) => entry.module === plan.module)
+      : await declaresSlot(module.documents.directory, module.founding.slot);
   if (
     observed.kind !== "applications-observed" ||
     observed.admission !== "executable" ||
-    !observed.entries.some((entry) => entry.module === plan.module)
+    !listed
   )
     return failed(
       `The Organization root in ${module.documents.directory} does not resolve with ${name} declared.`,
@@ -789,6 +820,26 @@ async function checkOrganization(
     kind: "done",
     detail: `${name} declared in ${module.documents.directory} and placed in ${module.moduleRoot}; the catalog lists it once the pull request is merged`,
   };
+}
+
+// Whether the documents in `directory` declare `slot` exactly.
+async function declaresSlot(
+  directory: string,
+  slot: SlotDeclaration,
+): Promise<boolean> {
+  try {
+    const slots = (
+      JSON.parse((await readOrganizationDocumentTexts(directory)).modules) as {
+        module_slots?: unknown;
+      }
+    ).module_slots;
+    return (
+      Array.isArray(slots) &&
+      slots.some((item) => canonicalJson(item) === canonicalJson(slot))
+    );
+  } catch {
+    return false;
+  }
 }
 
 // A run that stopped before the module was placed: nothing under
@@ -852,7 +903,7 @@ function stopped(
 // could not be.
 async function declare(
   module: PlannedPersonalModule,
-  slots: readonly (ModuleSlot | DataSlot)[],
+  slots: readonly SlotDeclaration[],
 ): Promise<ModuleCreateIssue | null> {
   const path = module.manifestPath;
   const action = `Add the slot of ${slots.map((slot) => slot.path).join(" and the slot of ")} to ${path} by hand (the report's slot${slots.length > 1 ? " and its data's" : ""}${module.addsPool ? `, and module_port_pool ${module.pool.start}-${module.pool.end}` : ""}), in the pull request into the Personalspace.`;
@@ -899,10 +950,11 @@ async function declare(
 // files written when a later one could not be.
 async function declareOrganization(
   module: PlannedOrganizationModule,
-  slots: readonly (ModuleSlot | DataSlot)[],
+  slots: readonly SlotDeclaration[],
+  mode: "insert" | "replace",
 ): Promise<ModuleCreateIssue | null> {
   const directory = module.documents.directory;
-  const action = `Add the slot of ${slots.map((slot) => slot.path).join(" and the slot of ")} (the report's${slots.length > 1 ? " slot and its data's" : " slot"}) to ${module.manifestPath} by hand in the pull request into the Organization root, then regenerate its projection with lazurio migrate organization-manifest '${directory}' --write from a Lazurio root checkout.`;
+  const action = `${mode === "replace" ? "Write" : "Add"} the slot of ${slots.map((slot) => slot.path).join(" and the slot of ")} (the report's${slots.length > 1 ? " slot and its data's" : " slot"}) ${mode === "replace" ? "over the declared one in" : "to"} ${module.manifestPath} by hand in the pull request into the Organization root, then regenerate its projection with lazurio migrate organization-manifest '${directory}' --write from a Lazurio root checkout.`;
   let next: OrganizationDocumentTexts;
   try {
     const current = await readOrganizationDocumentTexts(directory);
@@ -917,7 +969,7 @@ async function declareOrganization(
         message: `The Organization's documents in ${directory} changed while the module was being created; the slot was not added.`,
         action,
       };
-    next = declareOrganizationSlots(current, slots);
+    next = declareOrganizationSlots(current, slots, mode);
   } catch (error) {
     return {
       code:

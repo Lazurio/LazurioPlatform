@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { integrationsCatalog } from "../src/integrations/catalog";
+import { providerRefusalOf } from "../src/integrations/connect";
 import { microsoft365Card } from "../src/integrations/microsoft365-card";
 import type {
   IntegrationAccount,
   IntegrationApp,
   IntegrationsOverview,
 } from "../src/integrations/model";
+import { refusalOfAll } from "../src/integrations/provider-refusal";
 import {
   accountView,
   attentionCount,
@@ -22,6 +24,7 @@ import {
   normalize,
   noticeIcon,
   parseIntegrations,
+  providerAnswer,
   type Removals,
   refusalNote,
   removalKey,
@@ -482,8 +485,10 @@ test("accounts: one line when they need the person or are spare, and what discon
     spare,
     manage: path === "direct" ? null : manageGmail,
   });
+  // Executor's account without a name says so; it has no Composio to name
+  // it in, so no line (#1425).
   expect(accountView(notion, account("connected"), cs, true)).toEqual({
-    name: "účet",
+    name: "Účet bez názvu",
     line: null,
     retry: null,
     disconnect: true,
@@ -583,13 +588,44 @@ test("a Composio account's menu: manage it in Composio and disconnect it; signin
       true,
     ),
   ).toMatchObject({
-    name: "účet",
+    name: "Účet bez názvu",
     disconnect: false,
     menu: {
-      label: "Další volby pro účet v aplikaci Gmail",
+      label: "Další volby pro účet bez názvu v aplikaci Gmail",
       disconnect: false,
     },
   });
+  // #1425: a working Composio account without a name says so and where it
+  // is named, since Lazurio cannot rename it; in both languages. A named
+  // one, or one that needs the person for something else, says only that.
+  for (const [copy, title, hint, more] of [
+    [
+      cs,
+      "Účet bez názvu",
+      "Pojmenujete ho v Composiu: ⋯ → Spravovat v Composiu",
+      "Další volby pro účet bez názvu v aplikaci Gmail",
+    ],
+    [
+      en,
+      "Unnamed account",
+      "Name it in Composio: ⋯ → Manage in Composio",
+      "More options for an unnamed account in Gmail",
+    ],
+  ] as const)
+    expect(
+      accountView(gmail, composio("connected", { label: null }), copy, true),
+    ).toMatchObject({
+      name: title,
+      line: hint,
+      menu: { label: more, disconnect: true },
+    });
+  expect(accountView(gmail, composio("connected"), cs, true).line).toBeNull();
+  expect(
+    accountView(gmail, composio("expired", { label: null }), cs, true).line,
+  ).toBe("Přihlášení vypršelo");
+  // The form's hint asks for a name that tells the accounts apart.
+  expect(cs.integrationsAccountNameTip).toContain("e-mail");
+  expect(en.integrationsAccountNameTip).toContain("e-mail");
   // A spare Composio account has its menu too.
   expect(
     accountView(gmail, composio("connected", { spare: true }), cs, true).menu,
@@ -904,7 +940,7 @@ test("a source that cannot be read says so on the page; custom servers count the
   ).toEqual([]);
   const server = (
     tools: number | null,
-    state: "connected" | "failed" | "ready" = "connected",
+    state: "connected" | "failed" | "ready" | "unconnected" = "connected",
   ) => ({
     id: "x",
     name: "x",
@@ -919,6 +955,10 @@ test("a source that cannot be read says so on the page; custom servers count the
   expect(serverLine(server(7), cs)).toBe("Připojeno · 7 nástrojů");
   expect(serverLine(server(null, "ready"), en)).toBe("Added");
   expect(serverLine(server(2, "failed"), en)).toBe("Could not start");
+  // A server without a connection is never "Connected" (#1345): its
+  // sign-in never finished, so it has no tools to offer.
+  expect(serverLine(server(0, "unconnected"), en)).toBe("Not connected");
+  expect(serverLine(server(0, "unconnected"), cs)).toBe("Nepřipojeno");
   // An Application's sign-in (#1076): an expired one says so and connects
   // again, one that does not last connects again; another server never.
   const application = (
@@ -1386,17 +1426,23 @@ test("Odpojit waits for a successful reading without the account: a failed, a st
   });
 });
 
-test("the Microsoft 365 card: found by Outlook, OneDrive, SharePoint and Microsoft, Připojit and then Přidat účet", () => {
+test("the Microsoft 365 card: found by Outlook, OneDrive, SharePoint, Teams and Microsoft, Připojit and then Přidat účet", () => {
   const card = app(microsoft365Card.id, { name: "Microsoft 365" });
   const value = overview([card, app("notion")]);
   const catalog = [...integrationsCatalog.apps, microsoft365Card];
-  for (const search of ["outlook", "OneDrive", "sharepoint", "Microsoft"])
+  for (const search of [
+    "outlook",
+    "OneDrive",
+    "sharepoint",
+    "Teams",
+    "Microsoft",
+  ])
     expect(
       visibleApps(value, catalog, "all", search).map((item) => item.id),
       search,
     ).toContain(microsoft365Card.id);
   expect(cardView(card, microsoft365Card, options(cs))).toMatchObject({
-    line: "Outlook (pošta a kalendář), OneDrive a SharePoint přes firemní aplikaci.",
+    line: "Outlook (pošta a kalendář), OneDrive, SharePoint a podle nastavení Organizace i Teams přes firemní aplikaci.",
     action: { kind: "connect", label: "Připojit", path: "direct" },
     composio: false,
   });
@@ -1520,4 +1566,177 @@ test("Czech notices about an app hold for any app's name: no adjective that take
   // An account's row says its state once; its button says what to do.
   expect(cs.integrationsAccountExpired).toBe("Přihlášení vypršelo");
   expect(en.integrationsAccountFailed).toBe("The connection failed");
+});
+
+test("the card of an app only an agent's harness connects says that the agent connects writing, or the app (#1092)", () => {
+  const figma = integrationsCatalog.apps.find((item) => item.id === "figma");
+  const harness = "https://mcp.figma.com/mcp";
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: false }, harness }),
+      figma,
+      options(cs),
+    ),
+  ).toEqual({
+    line: "Zápis připojí agent v Claude Code či Codexu, tady to neuvidíte.",
+    connected: false,
+    pathLabel: null,
+    action: { kind: "connect", label: "Připojit", path: "composio" },
+    composio: true,
+  });
+  expect(
+    cardView(
+      app("figma", { path: { path: null, missing: "path" }, harness }),
+      figma,
+      options(en),
+    ).line,
+  ).toBe("Your agent connects it in Claude Code or Codex; not shown here.");
+  // Composio not allowed: the card still says that the agent connects it,
+  // and its action still asks for Composio (#1443).
+  for (const [admin, kind] of [
+    [false, "ask-admin"],
+    [true, "allow"],
+  ] as const)
+    expect(
+      cardView(
+        app("figma", {
+          path: {
+            path: null,
+            missing: "composio",
+            action: admin ? "allow" : "ask-admin",
+          },
+          harness,
+        }),
+        figma,
+        options(cs, admin),
+      ),
+    ).toMatchObject({
+      line: "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
+      action: { kind },
+    });
+  // Composio signed in but off for agents: the agent's way first, the
+  // action still opens Composio's switch (#1443).
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: true }, harness }),
+      figma,
+      { ...options(cs), composioOff: true },
+    ),
+  ).toMatchObject({
+    line: "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
+    action: { kind: "open-tools", tool: "composio" },
+  });
+  // Without the field the card says its sentence, as before.
+  expect(
+    cardView(
+      app("figma", { path: { path: "composio", signIn: false } }),
+      figma,
+      options(cs),
+    ).line,
+  ).toBe("Návrhy rozhraní a společné prototypy.");
+});
+
+test("a provider's refusal to register Lazurio's client names the app, says retrying will not help and gives the provider's answer (#1092)", () => {
+  // Executor 1.6.11's words, as it answered for Figma, Dropbox and a
+  // provider that refused with invalid_request (2026-12-05).
+  expect(
+    providerRefusalOf({
+      _tag: "OAuthRegisterDynamicError",
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+    }),
+  ).toEqual({ status: 403 });
+  expect(
+    providerRefusalOf({
+      message:
+        "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.",
+    }),
+  ).toEqual({ error: "registration_not_supported" });
+  expect(
+    providerRefusalOf({
+      message:
+        "Automatic OAuth setup failed: this server only approves loopback redirect URLs",
+    }),
+  ).toEqual({});
+  expect(providerRefusalOf(null)).toEqual({});
+
+  expect(providerAnswer({ status: 403 })).toBe("HTTP 403");
+  expect(providerAnswer({ status: 400, error: "invalid_request" })).toBe(
+    "HTTP 400, invalid_request",
+  );
+  // Nothing that is not a status or an OAuth error code is ever shown.
+  expect(providerAnswer({ status: 42, error: "<b>x</b>" })).toBeNull();
+  expect(providerAnswer("403")).toBeNull();
+
+  const figma = refusalNote("registration-refused", null, cs, false, {
+    app: "figma",
+    provider: { status: 403 },
+  });
+  expect(figma.tone).toBe("danger");
+  expect(figma.text).toBe(
+    "Přihlašovací služba aplikace figma odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace figma připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu. Služba odpověděla: HTTP 403.",
+  );
+  expect(figma.text).not.toContain(cs.integrationsConnectFailed);
+  expect(
+    refusalNote("registration-refused", null, en, false, {
+      provider: { error: "registration_not_supported" },
+    }).text,
+  ).toBe(
+    `${en.integrationsRegistrationRefusedApp} The service answered: registration_not_supported.`,
+  );
+
+  // Only an established refusal is final: a 5xx, a timeout, a rate limit,
+  // a temporary OAuth error or no known answer may clear on retry, and the
+  // card says to try again, never that retrying will not help.
+  for (const provider of [
+    { status: 503 },
+    { status: 500 },
+    { status: 408 },
+    { status: 429 },
+    { error: "temporarily_unavailable" },
+    {},
+    undefined,
+  ]) {
+    const note = refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider,
+    });
+    expect(note.tone).toBe("danger");
+    expect(note.text).toStartWith(
+      "Přihlašovací služba aplikace figma tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+    );
+    expect(note.text).not.toContain("opakování nepomůže");
+  }
+  expect(
+    refusalNote("registration-refused", null, cs, false, {
+      app: "figma",
+      provider: { status: 503 },
+    }).text,
+  ).toEndWith("Služba odpověděla: HTTP 503.");
+  for (const provider of [
+    { status: 400 },
+    { status: 403 },
+    { error: "invalid_client_metadata" },
+  ])
+    expect(
+      refusalNote("registration-refused", null, cs, false, {
+        app: "figma",
+        provider,
+      }).text,
+    ).toContain("opakování nepomůže");
+});
+
+test("a refusal is lasting only where every address tried was refused for good (#1092)", () => {
+  expect(
+    refusalOfAll([{ status: 503 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ error: "invalid_redirect_uri" }, { status: 503 }]),
+  ).toEqual({ status: 503 });
+  expect(
+    refusalOfAll([{ status: 403 }, { error: "invalid_redirect_uri" }]),
+  ).toEqual({ error: "invalid_redirect_uri" });
+  // An answer Executor did not word is not known to be lasting.
+  expect(refusalOfAll([{ status: 403 }, {}])).toEqual({});
+  expect(refusalOfAll([])).toEqual({});
 });

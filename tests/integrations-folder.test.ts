@@ -82,8 +82,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     );
     expect(agents).toContain(
       cs
-        ? "a vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), nikdy jen do svého harnessu"
-        : "and always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness",
+        ? "vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), ne do harnessu (kromě aplikace s `harness`)"
+        : "always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness (except an app with `harness`)",
     );
     // The Integrace section follows the tools.
     const tools = agents.indexOf(cs ? "## Nástroje" : "## Tools");
@@ -151,7 +151,6 @@ test("the retired texts are gone: no raw Composio link, no per-harness MCP setup
         "Odkaz, který příkaz vrátí, pošli Operátorovi",
         "no cloud connector other than Composio",
         "Jiné cloudové konektory než Composio nezřizuj",
-        "claude mcp add",
         "~/.codex/config.toml",
         "MCP servers come after the catalog CLIs",
         "MCP servery přicházejí na řadu až po CLI z katalogu",
@@ -164,5 +163,15 @@ test("the retired texts are gone: no raw Composio link, no per-harness MCP setup
           phrase,
           false,
         ]);
+      // A per-harness MCP setup only for an app only a harness connects
+      // (decision 0162's amendment of 2026-12-05): every line that adds an
+      // MCP server to Claude Code is that exception's.
+      for (const line of text.split("\n"))
+        if (line.includes("claude mcp add"))
+          expect([name, path, line.includes("`harness`")]).toEqual([
+            name,
+            path,
+            true,
+          ]);
     }
 });

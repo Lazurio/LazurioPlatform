@@ -25,6 +25,7 @@ import {
   moduleStackProfile,
   personalModulePortPool,
   planModuleScaffold,
+  replaceModuleSlotText,
   reservedModuleSlugs,
   scaffoldBunVersion,
   scaffoldZodVersion,
@@ -150,18 +151,36 @@ function file(result: ModuleScaffoldPlan, path: string): string {
 // 2027.04, and vite-react registers viteDevFramePlugin; before it they were
 // 232b011f… (vite-react), 23417bec… (astro), 07fa36e6… (astro-starlight),
 // 0db66850… (bun-service) and 446af188… (python-uv).
+// Since the stack profiles' release 2027.05 (module-kit v0.9.0, the unix
+// socket of an Application host) every stack with an app pins v0.9.0, every
+// Bun stack names 2027.05, and the servers of bun-service, vite-react --data
+// and python-uv listen through endpoint and serveOptions; before it they were
+// 23f90f7e… (vite-react), 4cc04fba… (astro), 31d558bf… (astro-starlight),
+// 31f3b466… (bun-service) and 69047960… (python-uv). Its AGENTS.md names the
+// Application host's socket beside host and port, so `none` changes too;
+// before it `none` was 3b74e3ee…, the root's hash.
+// Since the stack profiles' release 2027.06 (module-kit v0.10.0, the view
+// preview of a Module version) every stack with an app pins v0.10.0 and every
+// Bun stack names 2027.06; `none` does not change. Before it they were
+// 4fef3745… (vite-react), a9424311… (astro), c6eda586… (astro-starlight),
+// d03a9f04… (bun-service) and 422fc0c4… (python-uv).
+// Since the stacks whose fresh Module is ready-for-live get the job
+// lazurio-readiness (#1463) vite-react, astro and astro-starlight change;
+// bun-service, python-uv and `none` do not. Before it they were 57fb9d48…
+// (vite-react), ed478c65… (astro), 1c8200b9… (astro-starlight) and 3c90edf5…
+// (the plan with a display name and a Team).
 const rootTreeHashes: Readonly<Record<string, string>> = {
   "vite-react":
-    "sha256:23f90f7e16da4fdd63e9dde53916d8ca83d74db93afffe1253cffcd9e9dc6ef2",
+    "sha256:cfe393e4eef24e73cd8d761234e5fc60ea64ed04ee7cea2bd5e8672f73be764e",
   astro:
-    "sha256:4cc04fbaaea4fc2e3d1201d0159477f6548aa21ddfc4219668c2fa4138b66d32",
+    "sha256:84afef813a1839d662cfa4b79d992877512fc1f16df183fbb45a70e13191ac12",
   "astro-starlight":
-    "sha256:31d558bfe1c465fe21496cb0340eca0787b1633005e5c5919487c8ae38101c40",
+    "sha256:e731e756351b5d4ab6cf200d9933e073daaf52f0c76f9b8b3d6cb55ed45452c8",
   "bun-service":
-    "sha256:31f3b4667b97736ca523c2ca50ebe971b1c5c48374f1eb75331f082a8dfba02c",
+    "sha256:77fce594701ef55cd0ced17d16fcfd8fb5b24f80e698c548adfec9b2990002ff",
   "python-uv":
-    "sha256:69047960ec4603d98e20ce95efb4528114f440b1fd4cb55c9c5ca49f899d658f",
-  none: "sha256:3b74e3ee30ce43eba0122a216fa9076c5bd6883cf0617cf8c2acab93458babba",
+    "sha256:378c581446dbbc5738ab08bf3b303ee7ef9389ae1d856a903c8eb902e0bdced2",
+  none: "sha256:d67ab2deff0ec7e285350db6b9bf929630b3a9b6ee5dd7f7f993f7649d24190d",
 };
 
 describe("planModuleScaffold, the Organization form", () => {
@@ -173,7 +192,7 @@ describe("planModuleScaffold, the Organization form", () => {
     expect(
       plan({ displayName: "Zákaznický portál", teams: ["web"] }).treeHash,
     ).toBe(
-      "sha256:3e4d1782a74a7c8ff5832f75580603185cea01b2b40603f8b5e91d593057fa57",
+      "sha256:bf438419f3b57000ed7d548c9ada44327ad7b1ce089f0cf3a7f00b139208852f",
     );
   });
 
@@ -748,6 +767,105 @@ describe("insertModuleSlotText", () => {
     );
     expectCode(
       () => insertModuleSlotText("not json", slot),
+      "manifest_invalid",
+    );
+  });
+});
+
+describe("an Organization's root-level application slot (#1436)", () => {
+  test("placement root: the slot and its data at the root's own paths, never for a person", () => {
+    const result = plan({
+      slug: "mission-control",
+      placement: "root",
+      teams: ["core"],
+      data: true,
+    });
+    expect(result.modulePath).toBe("mission-control");
+    expect(result.slot).toMatchObject({
+      path: "mission-control",
+      slug: "mission-control",
+      space: "root",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control.git",
+        branch: "main",
+      },
+    });
+    expect(result.data?.repository).toBe("mission-control-data");
+    expect(result.data?.slot).toMatchObject({
+      path: "mission-control/db",
+      slug: "mission-control-data",
+      materialization: "repository_db_mount",
+      git: {
+        url: "git@github.com:AcmeHQ/mission-control-data.git",
+        branch: "v3",
+      },
+    });
+    expect(
+      plan({ slug: "design-system", placement: "root", stack: "none" }).slot
+        .path,
+    ).toBe("design-system");
+    // Only the root-level applications, and only an Organization's.
+    expectCode(
+      () => plan({ slug: "infra", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => plan({ slug: "portal", placement: "root" }),
+      "reserved_slug",
+    );
+    expectCode(
+      () => personal({ slug: "mission-control", placement: "root" }),
+      "invalid_owner",
+    );
+    // A workspace module still never takes one.
+    expectCode(() => plan({ slug: "design-system" }), "reserved_slug");
+  });
+
+  test("replaceModuleSlotText writes the slot over the declared one and keeps every other byte", () => {
+    const text = [
+      "{",
+      '  "module_slots": [',
+      '    { "path": "workspace/billing" },',
+      "    {",
+      '      "path": "mission-control",',
+      '      "status": "planned_slot"',
+      "    },",
+      '    { "path": "mission-control/db" }',
+      "  ]",
+      "}",
+      "",
+    ].join("\n");
+    const slot = {
+      path: "mission-control",
+      status: "active",
+      teams: ["core"],
+    };
+    const next = replaceModuleSlotText(text, slot);
+    expect(next).toBe(
+      text.replace(
+        '{\n      "path": "mission-control",\n      "status": "planned_slot"\n    }',
+        '{\n      "path": "mission-control",\n      "status": "active",\n      "teams": [\n        "core"\n      ]\n    }',
+      ),
+    );
+    // Never a second slot of a path, never a slot that is not declared.
+    expectCode(
+      () =>
+        replaceModuleSlotText(text, {
+          path: "design-system",
+          status: "active",
+        }),
+      "manifest_insert_failed",
+    );
+    const twice = text.replace(
+      '{ "path": "workspace/billing" }',
+      '{ "path": "mission-control" }',
+    );
+    expectCode(
+      () => replaceModuleSlotText(twice, slot),
+      "manifest_insert_failed",
+    );
+    expectCode(
+      () => replaceModuleSlotText("not json", slot),
       "manifest_invalid",
     );
   });

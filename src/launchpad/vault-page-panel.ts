@@ -46,7 +46,11 @@ type Answer = Promise<{ value: unknown; ok: boolean }>;
 // go from the inputs into the one `POST /api/vault/connect` and nowhere
 // else (no storage, address or log); the secret ones are emptied as they
 // are sent and the rest once connected, and the page then follows the setup
-// that creates the vault, as the Tools row does. Connected, the person may
+// that creates the vault, as the Tools row does. A personal Environment's
+// 0197 pilot shows the same section under its collection, with what ends
+// and what stays and a checkbox: it connects only once the person checked
+// it, and the request then carries `endPilot: true` (F53's proposed
+// addendum of 2026-12-03). Connected, the person may
 // ask to be invited (`POST /api/vault/invitee`), and the answer says where
 // they stand. Under the vault, "V Codex
 // Desktopu a ve vašem prohlížeči": the steps that add the vault to the
@@ -95,6 +99,9 @@ export function createVaultPagePanel(
   const password = find<HTMLInputElement>("#vault-connect-password");
   const connectError = find<HTMLParagraphElement>("#vault-connect-error");
   const connectSubmit = find<HTMLButtonElement>("#vault-connect-submit");
+  const pilotLead = find<HTMLParagraphElement>("#vault-connect-pilot-lead");
+  const pilotBox = find<HTMLLabelElement>("#vault-connect-pilot");
+  const pilotConfirm = find<HTMLInputElement>("#vault-connect-pilot-confirm");
   const reveals = [
     ...form.querySelectorAll<HTMLButtonElement>("button[data-reveal]"),
   ];
@@ -154,6 +161,9 @@ export function createVaultPagePanel(
   let outcome: VaultStatus | null = null;
   let disconnecting = false;
   let notice: string | null = null;
+  // The section ends a personal Environment's 0197 pilot (as last drawn):
+  // it connects only with the person's confirmation.
+  let endsPilot = false;
   // A disconnect that succeeded in this page: one line says that the vault
   // stays in the person's Bitwarden until they connect again or the page is
   // loaded anew (`disconnectedLine`).
@@ -285,10 +295,17 @@ export function createVaultPagePanel(
           : (notice ?? disconnectedLine(view, disconnected, copy) ?? "");
     connectSection.hidden = view.connect === null;
     if (view.connect !== null) drawConnection(view.connect.vault, copy);
+    endsPilot = view.connect?.endsPilot === true;
+    pilotLead.hidden = !endsPilot;
+    pilotBox.hidden = !endsPilot;
+    if (!endsPilot) pilotConfirm.checked = false;
     connectSubmit.textContent = connecting
       ? copy.vaultConnectSubmitting
       : copy.vaultConnectSubmit;
-    connectSubmit.disabled = connecting || !connectionFilled(values());
+    connectSubmit.disabled =
+      connecting ||
+      !connectionFilled(values()) ||
+      (endsPilot && !pilotConfirm.checked);
     connectError.textContent = problem ?? "";
     inviteForm.hidden = !view.invite;
     inviteSubmit.textContent = inviting
@@ -516,6 +533,7 @@ export function createVaultPagePanel(
     for (const button of reveals) button.setAttribute("aria-pressed", "false");
     if (all) {
       clientId.value = "";
+      pilotConfirm.checked = false;
       signUpRegion = "eu";
     }
   }
@@ -525,7 +543,14 @@ export function createVaultPagePanel(
    * vault followed by its job, as the Tools row follows it. */
   async function connect(): Promise<void> {
     const sent = values();
-    if (connecting || !connectionFilled(sent)) return;
+    if (
+      connecting ||
+      !connectionFilled(sent) ||
+      (endsPilot && !pilotConfirm.checked)
+    )
+      return;
+    // Only the confirmation of this section: a pilot ends on nothing else.
+    const body = endsPilot ? { ...sent, endPilot: true } : sent;
     connecting = true;
     problem = null;
     // Connecting again: the line of the last disconnect goes.
@@ -534,7 +559,7 @@ export function createVaultPagePanel(
     render();
     let answer: { value: unknown; ok: boolean } | null = null;
     try {
-      answer = await options.post("/api/vault/connect", sent);
+      answer = await options.post("/api/vault/connect", body);
     } catch {}
     connecting = false;
     if (answer?.ok === true) {
@@ -544,11 +569,13 @@ export function createVaultPagePanel(
       else outcome = endedOf(parseVaultStatus(answer.value));
     } else {
       const copy = options.copy();
+      const refusal = answer?.value as {
+        reason?: unknown;
+        cause?: unknown;
+      } | null;
       problem =
-        connectionRefusalText(
-          (answer?.value as { reason?: unknown } | null)?.reason,
-          copy,
-        ) ?? copy.vaultConnectFailed;
+        connectionRefusalText(refusal?.reason, copy, refusal?.cause) ??
+        copy.vaultConnectFailed;
     }
     // Read again either way: a refusal may come from a vault connected
     // meanwhile, which then shows instead of the form.

@@ -35,8 +35,14 @@ import { buddyMeetHref } from "./view";
 // (buddy-element.ts draws it, elements.ts wires it to the page).
 //
 // - Only while the page's merged shell document names Buddy's origin
-//   (`buddy.origin`, merge.ts): a launcher at the bottom right with his
-//   picture. Without it nothing at all, and the guide stays as it was.
+//   (`buddy.origin`, merge.ts) and Buddy is available from this page: a
+//   launcher at the bottom right with his picture. Available means his
+//   picture, which his T3 Code serves behind his Environment's gateway,
+//   loaded here: his T3 Code answers, this browser has a session at his
+//   Osobní Prostředí and its network reaches it (F60's addendum of
+//   2026-12-09). Until it loaded, and whenever a check says it no longer
+//   does, nothing is drawn at all: no grey mark, no card of an error. Without
+//   his origin nothing at all either, and the guide stays as it was.
 // - The first click on the launcher makes the frame (buddy-protocol.ts,
 //   `buddyFrameAttributes`), never earlier: nothing of Buddy's conversation
 //   loads on a page where the person never opens him. The frame stays while
@@ -63,14 +69,14 @@ import { buddyMeetHref } from "./view";
 //   leap until it is back, the launcher waits empty, as in the prototype.
 // - Before the person met him (F60's addendum of 2026-10-26; the prototype
 //   of prototypes-lazurio #92): on a page of his own Osobní Prostředí whose
-//   Launchpad says his step needs his sign-in or the meeting
-//   (`setup.buddyNext`), the launcher shows "1" and his window holds his
-//   hello and the one thing he needs, with one action that opens his dialog
+//   Launchpad says his step needs the meeting (`setup.buddyNext`), the
+//   launcher shows "1" and his window holds his hello and the one thing he
+//   needs, with one action that opens his dialog
 //   in Začínáme there. No frame is made then, so nothing of his chat loads
 //   before the meeting, and no window of his answers before he can.
 // - The Launchpad, which hosts the meeting's dialog, opens his window at its
 //   end (`open`) and lifts the launcher over its dialog while the dialog
-//   shows where he is (`spotlight`). The frame still never opens it.
+//   shows his signs (`spotlight`). The frame still never opens it.
 
 /** The size of the window this tab remembers, in `sessionStorage`. */
 export const buddyLayoutKey = "lazurio.buddy.layout";
@@ -91,7 +97,7 @@ export type BuddyFrameModel = Readonly<{
  * addendum of 2026-10-26): what it needs next, Začínáme of his Launchpad
  * with his dialog to open, and the page's language. */
 export type BuddyMeeting = Readonly<{
-  step: "sign-in" | "introduce";
+  step: "introduce";
   href: string;
   lang: "cs" | "en";
 }>;
@@ -130,9 +136,7 @@ export function buddyMeeting(
  * action leading to `href`, and the window's close button, in the page's
  * language. */
 export type BuddyMeetingModel = Readonly<{
-  /** `off-tailnet`: the page does not reach Buddy's origin (root decision
-   * 0210, addendum of 2026-11-25); his window says so, with no action. */
-  step: BuddyMeeting["step"] | "off-tailnet";
+  step: BuddyMeeting["step"];
   hello: string;
   line: string;
   action: string;
@@ -143,6 +147,10 @@ export type BuddyMeetingModel = Readonly<{
 /** What the view draws. */
 export type BuddyBubbleModel = Readonly<{
   origin: string;
+  /** Whether the bubble is on the page: Buddy is available here (his
+   * picture loaded), or his step before the meeting shows. While false the
+   * view keeps it hidden and only loads his picture, which tells. */
+  shown: boolean;
   /** Buddy's picture, its name for assistive technology, whether the
    * window shows, whether Buddy is out presenting the guide, the launcher
    * waiting empty, the "1" before the meeting (none while the window shows
@@ -175,8 +183,8 @@ export type BuddyBubbleSeams = Readonly<{
   facts: () => Omit<BuddyContextFacts, "guide"> | null;
   /** Buddy's step before the meeting (`buddyMeeting`); null otherwise. */
   meeting: () => BuddyMeeting | null;
-  /** The sign by Buddy GEN4's avatar as the page follows it; null for
-   * Buddy GEN3 and wherever none is followed. */
+  /** The sign by his avatar as the page follows it; null wherever none is
+   * followed. */
   signal?: () => ShellBuddySignal | null;
   /** The window of the frame the view made; null before. */
   frameWindow: () => BuddyFrameWindow | null;
@@ -248,7 +256,13 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   // another origin's or the picture's own load.
   let probes = 0;
   let waiting = 0;
-  const offTailnet = () => meeting === null && reachable === false;
+  // The probe a return to the page asked for while Buddy was not available
+  // (0: none): its answer shows or keeps hiding the bubble, and opens
+  // nothing.
+  let checking = 0;
+  // Buddy is available here, or his step before the meeting shows: the
+  // bubble is on the page (F60's addendum of 2026-12-09).
+  const available = () => meeting !== null || reachable === true;
   // The explanation the frame asked for while it plays, and the size its
   // window returns to.
   let asked: Readonly<{ explainer: string; restore: BuddyLayout }> | null =
@@ -290,6 +304,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       copy !== null && shown ? "1" : sign === null ? null : signBadge[sign];
     return Object.freeze({
       origin,
+      shown: available(),
       launcher: Object.freeze({
         avatar: buddyAvatarSource(origin) ?? "",
         label:
@@ -305,30 +320,14 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
         spot,
       }),
       frame,
-      meeting: offTailnet()
-        ? (() => {
-            const words = shellMessages(pageLang());
-            return Object.freeze({
-              step: "off-tailnet" as const,
-              hello: keepTogether(words.buddyHello),
-              line: keepTogether(words.buddyOffTailnet),
-              action: "",
-              href: "",
-              close: words.buddyClose,
-            });
-          })()
-        : meeting === null || copy === null
+      meeting:
+        meeting === null || copy === null
           ? null
           : Object.freeze({
               step: meeting.step,
               hello: keepTogether(copy.buddyHello),
-              line: keepTogether(
-                meeting.step === "sign-in"
-                  ? copy.buddyNeedsSignIn
-                  : copy.buddyNeedsMeeting,
-              ),
-              action:
-                meeting.step === "sign-in" ? copy.buddySignIn : copy.buddyMeet,
+              line: keepTogether(copy.buddyNeedsMeeting),
+              action: copy.buddyMeet,
               href: meeting.href,
               close: copy.buddyClose,
             }),
@@ -361,10 +360,14 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
 
   /** Opens the window: before the meeting his hello in the panel, without
    * a frame; after it the frame, made the first time, in the remembered
-   * size. */
+   * size; where Buddy is not available, nothing. */
   function openWindow(): void {
-    if (meeting !== null || offTailnet()) {
+    if (meeting !== null) {
       show("panel", "frame");
+      return;
+    }
+    if (!available()) {
+      show("closed", null);
       return;
     }
     frame ??= Object.freeze({
@@ -386,7 +389,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     const lang = facts?.lang;
     return lang === "cs" || lang === "en"
       ? lang
-      : (facts?.shell.locale ?? "en");
+      : (facts?.shell?.locale ?? facts?.locale ?? "en");
   };
 
   /** The context now: the guide's step only on the path it showed on. */
@@ -418,6 +421,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     origin = next;
     reachable = null;
     waiting = 0;
+    checking = 0;
     frame = null;
     layout = "closed";
     asked = null;
@@ -486,7 +490,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     /** The launcher's click: opens the window in the remembered size, the
      * frame made the first time, or closes it. */
     toggle(): void {
-      if (origin === null) return;
+      if (origin === null || !available()) return;
       // The person decides now: an explanation the frame asked for still
       // answers it, but the window no longer returns by itself.
       if (asked !== null)
@@ -604,7 +608,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       receiver?.reply(event.type, event.explainer);
       if (event.type === "started") return;
       asked = null;
-      if (layout === "closed" && was.restore !== "closed")
+      // Never back into a window Buddy is no longer available in (review
+      // of #1552): the bubble stays away, and comes back closed.
+      if (layout === "closed" && was.restore !== "closed" && available())
         show(was.restore, "frame");
     },
     /** The guide's figure, Buddy presenting an explanation, left the
@@ -616,9 +622,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       draw();
     },
     /** Whether this page reaches Buddy's origin, as the view learned it
-     * from his picture. Where it does not, his window says to turn on the
-     * tailnet instead of loading the frame; a window open as it changes
-     * closes, as at the meeting. */
+     * from his picture. Where it does not, the bubble goes from the page,
+     * his window with it, and comes back once it does (F60's addendum of
+     * 2026-12-09). */
     reachability(ok: boolean, probe?: number): void {
       if (origin === null) return;
       // An open waits for its own probe: any other answer (an earlier
@@ -626,16 +632,35 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (waiting !== 0) {
         if (probe !== waiting) return;
         waiting = 0;
+        checking = 0;
         reachable = ok;
         openWindow();
         return;
       }
-      if (probe !== undefined) return;
+      if (probe !== undefined) {
+        if (probe !== checking) return;
+        checking = 0;
+      }
       if (reachable === ok) return;
-      const was = offTailnet();
       reachable = ok;
-      if (was !== offTailnet() && layout !== "closed") layout = "closed";
+      if (!available()) {
+        if (layout !== "closed") layout = "closed";
+        // An explanation under way no longer brings his window back.
+        if (asked !== null)
+          asked = Object.freeze({ ...asked, restore: "closed" });
+      }
       draw();
+    },
+    /** The person came back to this page (its tab shows or it has the focus
+     * again), perhaps from Buddy's own page where they signed in: while
+     * Buddy is not available here, it asks afresh, and a yes brings the
+     * bubble back without a reload. It opens nothing. */
+    returned(): void {
+      if (origin === null || meeting !== null || reachable !== false) return;
+      if (waiting !== 0 || checking !== 0 || seams.probe === undefined) return;
+      probes += 1;
+      checking = probes;
+      seams.probe(checking);
     },
     /** What is drawn now. */
     model,

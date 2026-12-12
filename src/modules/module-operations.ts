@@ -33,6 +33,7 @@ import {
 } from "../organizations/personalspace";
 import { observeModuleDirectory } from "../organizations/read-applications";
 import { checkoutRefusal } from "../providers/checkout-custody";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
 import { resolveOnPath, runTool } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
@@ -160,6 +161,13 @@ export type ModuleHost = Readonly<{
   /** PATH of a started application. */
   path: string;
   tmpdir?: string | undefined;
+  /** The proxy and certificate variables of this process
+   * (`networkEnvironmentOf`, #479): a module's preparation and checks and
+   * the fetch of the Bun it pins reach the network the way this process
+   * does. Never the started application (F26 point 3) nor a build, whose
+   * environment `systemd-run` takes on its command line. Empty or absent:
+   * nothing of it. */
+  network?: Readonly<Record<string, string>> | undefined;
   /** The user manager's runtime directory (`XDG_RUNTIME_DIR`), on Linux. */
   runtimeDirectory: string | undefined;
   /** This executable: the session runner's process guard. */
@@ -244,6 +252,7 @@ export function processModuleHost(
     home,
     path,
     tmpdir: env.TMPDIR,
+    network: networkEnvironmentOf(env),
     runtimeDirectory,
     platformExecutable,
     runnerKind: () => {
@@ -988,12 +997,22 @@ export function createModuleOperations(input: {
 
   // A module's own data mounts, as this Folder's Environment reads GitHub:
   // anonymously on a public Environment (decision F55's addendum of
-  // 2026-10-17), otherwise through its gh.
-  function provideModuleData(
+  // 2026-10-17), otherwise through its gh. A Personalspace module's by the
+  // same rule (root decision 0261), each cloned one the holder's own private
+  // repository, by the holder decided again now (#186, root decision 0091).
+  async function provideModuleData(
     dataMounts: DataMountHost,
     organizationDirectory: string,
     moduleDirectory: string,
+    personalspace: boolean,
   ) {
+    let owner: string | undefined;
+    if (personalspace) {
+      const decided = await holder(folder).catch(() => null);
+      if (decided?.kind !== "held")
+        throw new Error("Personalspace holder not decided");
+      owner = decided.login;
+    }
     return provideDataMounts({
       folder,
       organizationDirectory,
@@ -1004,6 +1023,7 @@ export function createModuleOperations(input: {
         const scope = contentScope(recorded.preset, recorded.machine);
         return scope.allowed && scope.github === "anonymous";
       },
+      ...(owner === undefined ? {} : { owner }),
     });
   }
 
@@ -1017,6 +1037,7 @@ export function createModuleOperations(input: {
         host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
       path: host.path,
       tmpdir: host.tmpdir,
+      network: host.network,
     });
     return resolver(pinned);
   };
@@ -1045,6 +1066,7 @@ export function createModuleOperations(input: {
         resolveBun,
         platformExecutable: host.platformExecutable,
         environment,
+        network: host.network,
         runner,
         ...(target.personalspace
           ? {
@@ -1058,7 +1080,7 @@ export function createModuleOperations(input: {
         ...(cacheRoot === undefined
           ? {}
           : { staticServer: () => staticServerFiles(cacheRoot) }),
-        ...(target.personalspace || host.dataMounts === undefined
+        ...(host.dataMounts === undefined
           ? {}
           : {
               provideData: (moduleDirectory: string) =>
@@ -1066,6 +1088,7 @@ export function createModuleOperations(input: {
                   host.dataMounts as DataMountHost,
                   organizationDirectory,
                   moduleDirectory,
+                  target.personalspace,
                 ),
             }),
         ...(kind === "systemd-user"
@@ -1207,17 +1230,19 @@ export function createModuleOperations(input: {
       ),
     );
 
-  // The other checkouts a build reads, by their Organization-relative path:
-  // the module's own data mounts and the slots its app requires. Null when
-  // the Organization manifest cannot be read. None for an app with its own
-  // server, which reads its data at run time: its key is the module's
-  // commit, so a data-only pull neither builds nor restarts it (decision
-  // F58, addendum of 2026-10-21).
+  // The other checkouts a build reads, by their path relative to the
+  // module's space: the module's own data mounts and, in an Organization,
+  // the slots its app requires (a Personalspace has none to check). Null
+  // when the manifest cannot be read. None for an app with its own server,
+  // which reads its data at run time: its key is the module's commit, so a
+  // data-only pull neither builds nor restarts it (decision F58, addendum of
+  // 2026-10-21). A Personalspace module's data key its build as an
+  // Organization's do (root decision 0261).
   async function buildInputs(
     target: Target,
     plan: Plan,
   ): Promise<BuildInput[] | null> {
-    if (target.personalspace || plan.runtime.server !== null) return [];
+    if (plan.runtime.server !== null) return [];
     const read = (host.builds as NonNullable<ModuleHost["builds"]>)
       .readCheckout;
     const paths = new Set<string>();
@@ -1225,13 +1250,15 @@ export function createModuleOperations(input: {
       for (const mount of await moduleDataMounts(
         target.organizationDirectory,
         target.moduleDirectory,
+        target.personalspace,
       ))
         if (mount !== null) paths.add(mount.path);
     } catch {
       return null;
     }
     const slots = plan.runtime.optional.required_module_slots;
-    if (Array.isArray(slots)) for (const slot of slots) paths.add(slot);
+    if (!target.personalspace && Array.isArray(slots))
+      for (const slot of slots) paths.add(slot);
     const inputs: BuildInput[] = [];
     for (const path of [...paths].sort()) {
       const head = await read(join(target.organizationDirectory, path), {

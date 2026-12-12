@@ -52,6 +52,12 @@ export type RootSource = (typeof rootSources)[number];
 const scanLimit = 1_000;
 const scanConcurrency = 8;
 
+/** Immutable decimal IDs from a verified canonical binding. */
+export type RootIds = Readonly<{
+  organizationId: string;
+  repositoryId: string;
+}>;
+
 export type RootResolution =
   | Readonly<{
       kind: "present";
@@ -67,6 +73,7 @@ export type RootResolution =
   | Readonly<{
       kind: "resolved";
       source: RootSource;
+      ids?: RootIds;
       repository: string;
       /** A public Environment's further name candidates, tried in order when
        * the clone of `repository` fails or does not declare itself the root
@@ -87,34 +94,51 @@ export type RootResolution =
       candidates?: readonly string[];
     }>;
 
-/** Whether a parsed `lazurio.organization.json` declares `repository` the
- * root of the Organization bound to `login`. */
+type RootDeclaration = Readonly<{ repository: string; ids?: RootIds }>;
+
+/** Read only a canonical document already validated by the manifest parser.
+ * It guarantees that the two bindings are verified together or neither is. */
+export function canonicalRoot(
+  canonical: ReturnType<typeof parseCanonicalOrganization>,
+): RootDeclaration | null {
+  if (canonical.kind !== "organization" || !canonical.root_repository)
+    return null;
+  const root = canonical.root_repository as Record<string, string>;
+  const organization = canonical.organization as {
+    forge_binding: Record<string, string>;
+  };
+  const repository = root.locator as string;
+  return root.binding_state === "verified"
+    ? {
+        repository,
+        ids: {
+          organizationId: organization.forge_binding.organization_id as string,
+          repositoryId: root.repository_id as string,
+        },
+      }
+    : { repository };
+}
+
+function declaration(document: unknown, login: string, repository: string) {
+  try {
+    const root = canonicalRoot(parseCanonicalOrganization(document));
+    // The parser already requires the root's owner and forge login to agree.
+    return root &&
+      namesRootOf(root.repository, login) &&
+      sameRepository(root.repository, repository)
+      ? root
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function declaresRoot(
   document: unknown,
   login: string,
   repository: string,
 ): boolean {
-  try {
-    const canonical = parseCanonicalOrganization(document) as Readonly<
-      Record<string, unknown>
-    >;
-    if (canonical.kind !== "organization") return false;
-    const organization = canonical.organization as Readonly<
-      Record<string, Readonly<Record<string, unknown>>>
-    >;
-    const owner = organization.forge_binding?.locator;
-    const root = (
-      canonical.root_repository as Readonly<Record<string, unknown>> | null
-    )?.locator;
-    return (
-      typeof owner === "string" &&
-      owner.toLowerCase() === login.toLowerCase() &&
-      typeof root === "string" &&
-      sameRepository(root, repository)
-    );
-  } catch {
-    return false;
-  }
+  return declaration(document, login, repository) !== null;
 }
 
 const failed = (
@@ -164,6 +188,18 @@ async function heldRoot(input: RootInput): Promise<RootResolution | null> {
   if (entry === undefined) return null;
   const directory = join(input.folder, "organizations", entry.directory);
   const observed = await input.git.inspect(directory);
+  if (input.root !== undefined) {
+    if (!namesRootOf(input.root, input.login))
+      return namedElsewhere(input.login);
+    if (
+      observed.kind !== "checkout" ||
+      !sameRepository(observed.repository, input.root)
+    )
+      return failed(
+        "root-declaration-mismatch",
+        "the existing checkout does not have the requested root as its origin; check its origin before retrying",
+      );
+  }
   return Object.freeze({
     kind: "present",
     directory,
@@ -211,7 +247,7 @@ export async function resolveAnonymousRoot(
   });
 }
 
-type Verdict = "declares" | "does-not-declare" | "unavailable";
+type Verdict = RootDeclaration | "does-not-declare" | "unavailable";
 
 async function verdict(
   github: ContentGitHub,
@@ -221,9 +257,11 @@ async function verdict(
   const [owner, name] = repository.split("/") as [string, string];
   const answer = await github.declaration(owner, name);
   if (answer.kind === "unavailable") return "unavailable";
-  return answer.kind === "file" && declaresRoot(answer.value, login, repository)
-    ? "declares"
-    : "does-not-declare";
+  const declared =
+    answer.kind === "file"
+      ? declaration(answer.value, login, repository)
+      : null;
+  return declared ? { ...declared, repository } : "does-not-declare";
 }
 
 /** The root repository of the Organization bound to GitHub `login` (see
@@ -267,7 +305,7 @@ export async function resolveOrganizationRootRepository(
         "root-declaration-mismatch",
         `${repository} does not declare itself the root of ${login} in its lazurio.organization.json`,
       );
-    return Object.freeze({ kind: "resolved", source, repository });
+    return Object.freeze({ kind: "resolved", source, ...answer });
   }
 
   // The name candidates, GEN4 before GEN3: the first that declares itself.
@@ -275,11 +313,11 @@ export async function resolveOrganizationRootRepository(
   for (const candidate of candidates) {
     const byName = await verdict(github, login, candidate);
     if (byName === "unavailable") return unavailable();
-    if (byName === "declares")
+    if (typeof byName === "object")
       return Object.freeze({
         kind: "resolved",
         source: "name-candidate",
-        repository: candidate,
+        ...byName,
       });
   }
 
@@ -293,30 +331,32 @@ export async function resolveOrganizationRootRepository(
         !candidates.some((candidate) => sameRepository(repository, candidate)),
     )
     .slice(0, scanLimit);
-  const matches: string[] = [];
+  const matches: RootDeclaration[] = [];
   let unanswered = false;
   for (let start = 0; start < repositories.length; start += scanConcurrency) {
     const batch = repositories.slice(start, start + scanConcurrency);
     const answers = await Promise.all(
       batch.map((repository) => verdict(github, login, repository)),
     );
-    answers.forEach((answer, index) => {
-      if (answer === "declares") matches.push(batch[index] as string);
+    answers.forEach((answer) => {
+      if (typeof answer === "object") matches.push(answer);
       if (answer === "unavailable") unanswered = true;
     });
   }
-  if (matches.length > 1)
+  if (matches.length > 1) {
+    const names = matches.map((match) => match.repository);
     return failed(
       "root-ambiguous",
-      `more than one repository of ${login} declares itself the root: ${matches.join(", ")}`,
-      Object.freeze(matches),
+      `more than one repository of ${login} declares itself the root: ${names.join(", ")}`,
+      Object.freeze(names),
     );
+  }
   const [match] = matches;
   if (match !== undefined)
     return Object.freeze({
       kind: "resolved",
       source: "scan",
-      repository: match,
+      ...match,
     });
   // A repository GitHub did not answer for might be the root: not "none".
   if (unanswered) return unavailable();

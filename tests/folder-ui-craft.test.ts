@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { manifestOutputPaths, outputPaths } from "../src/folder/outputs";
+import { manifestOutputPaths } from "../src/folder/outputs";
 import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import { planOutputs } from "../src/folder/reconcile";
@@ -139,6 +139,7 @@ test("ui-craft's durations do not contradict each other: a dialog may take up to
 });
 
 test("a Folder of schema 4 gains ui-craft where nothing is there and is refused where something is", () => {
+  const outputPaths = manifestOutputPaths[8];
   const digest = "b".repeat(64);
   const previous = Object.fromEntries(
     manifestOutputPaths[4].map((path) => [path, digest]),

@@ -15,7 +15,7 @@ import type { Microsoft365Here } from "./microsoft365";
 // must not carry (plan DEV-6656).
 import {
   microsoft365Card,
-  microsoft365ReplacedApps,
+  microsoft365ReplacedAppsOf,
   microsoft365Slug,
 } from "./microsoft365-card";
 import {
@@ -186,6 +186,11 @@ export type IntegrationApp = Readonly<{
   /** The app's card in the Launchpad (`<origin>/integrations/app/<id>`), the
    * link an agent sends; null where no browser reaches the Launchpad. */
   link: string | null;
+  /** The provider's official MCP server, for an app whose provider admits
+   * only the MCP clients of its own catalog (`harness`, today Figma): an agent adds it to
+   * its own harness on the person's request (decision 0162's amendment of
+   * 2026-12-05). Absent for every other app. */
+  harness?: string;
 }>;
 
 export type CustomServer = Readonly<{
@@ -195,7 +200,10 @@ export type CustomServer = Readonly<{
   kind: "remote" | "command";
   /** The address of a remote server; a command server's is not shown. */
   target: string | null;
-  state: AccountState | "ready";
+  /** `ready` while its connection is not checked yet; `unconnected` for a
+   * remote server that has none (a sign-in never finished): never shown as
+   * connected (Lazurio/LazurioPlatform#1345). */
+  state: AccountState | "ready" | "unconnected";
   tools: number | null;
   /** For a remote server that is an Organization's Application
    * (`https://<module>.<organization>.lazurio.app/mcp`): whether its
@@ -467,7 +475,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
             name: integration.name,
             kind: integration.kind,
             target: integration.kind === "remote" ? integration.target : null,
-            state: serverState(own),
+            state: serverState(own, integration.kind),
             tools: integration.tools,
             lasting: serverLasting(integration, own),
           }),
@@ -583,6 +591,8 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
     name: string,
     accounts: IntegrationAccount[],
     inCatalog: boolean,
+    /** The official MCP server of an app only a harness connects. */
+    harness?: string,
   ): IntegrationApp => {
     const ways = [...new Set(accounts.map((account) => account.path))];
     const path = choosePath({
@@ -621,13 +631,20 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
         input.origin === null
           ? null
           : `${input.origin}/integrations/app/${encodeURIComponent(app.id)}`,
+      ...(harness === undefined ? {} : { harness }),
     });
   };
   const known = new Set<string>();
   // Where the company app is set up, its one card takes the place of
-  // Outlook's, and OneDrive's and SharePoint's go. Where it no longer is but
-  // accounts of it remain, its card stays at the end, so that "Odpojit"
+  // Outlook's, and OneDrive's and SharePoint's go; Teams' goes only where the
+  // setting turns Teams on (F42 addendum of 2026-12-10), so that elsewhere
+  // its Composio account stays reachable. Where the company app no longer is
+  // but accounts of it remain, its card stays at the end, so that "Odpojit"
   // still reaches them.
+  const replaced =
+    microsoft365 === null
+      ? []
+      : microsoft365ReplacedAppsOf(microsoft365.setting.apps);
   const listed =
     microsoft365 === null
       ? (direct.get(microsoft365Card.id) ?? []).length > 0
@@ -636,7 +653,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
       : catalog.apps.flatMap((app) =>
           app.id === "outlook"
             ? [microsoft365Card]
-            : microsoft365ReplacedApps.includes(app.id)
+            : replaced.includes(app.id)
               ? []
               : [app],
         );
@@ -651,6 +668,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
         ...(toolkit === undefined ? [] : (viaComposio.get(toolkit) ?? [])),
       ],
       true,
+      app.direct?.auth === "harness" ? app.direct.endpoint : undefined,
     );
   });
   // Composio's accounts of toolkits the catalog does not know.
@@ -708,8 +726,13 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
 
 function serverState(
   connections: readonly ExecutorConnection[],
+  kind: CustomServer["kind"],
 ): CustomServer["state"] {
-  if (connections.length === 0) return "ready";
+  // A remote server without any account never finished its sign-in (or a
+  // save that stopped halfway): never "connected" (#1345). A command
+  // server's account comes with it, so one without stays "ready".
+  if (connections.length === 0)
+    return kind === "remote" ? "unconnected" : "ready";
   if (connections.some((connection) => connection.state === "connected"))
     return "connected";
   return connections[0]?.state ?? "ready";

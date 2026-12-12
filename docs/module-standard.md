@@ -12,8 +12,10 @@ it, as on every mechanism of the Folder (decision
 
 **How a requirement is enforced.** A Module has one check, `lazurio module
 readiness` (decision 0249, addendum of 2026-11-22). Today it checks statically
-what decides whether a Module is ready as an Application (`MS-19`), not yet the
-whole standard (#423); it grows there, and no second command is added.
+what decides whether a Module is ready as an Application (`MS-19`) and notes,
+without lowering its verdict, what would keep it from moving to another space
+(`MS-20`), not yet the whole standard (#423); it grows there, and no second
+command is added.
 The Platform enforces a requirement where
 its readers or its start path refuse a declaration; the requirements list below
 names the source file for each. A requirement marked **rule only** has no check
@@ -55,8 +57,9 @@ request what it could not verify.
   addendum of 2026-11-22). **DEV** is a worktree's development server on a
   loopback address in the Environment browser, one agent's change in progress;
   its writes stay local. **STAGING** is the built version from `main` in an
-  Environment, opened from the ⋯ menu of the Module's tile. Both work on their
-  Environment's branch of the data. **PROD**
+  Environment, opened from the ⋯ menu of the Module's tile. Where their data
+  come from is in [Where STAGING and DEV write](#applications-of-an-organization)
+  (decision 0249, addenda of 2026-12-06 and 2026-12-09). **PROD**
   is the Application on the application host, opened by clicking the tile.
   Earlier texts call STAGING the development version.
 - **Generation**: where a Module's data are, V0 to V4 ([App generations](#app-generations)).
@@ -163,7 +166,7 @@ symlink created at start; an absolute path of a particular computer.
 | `port_leases[]` | `id` (`^[a-z][a-z0-9-]*$`), `host` (`127.0.0.1`, `localhost` or `::1`; a new Module gets `127.0.0.1`), `port` (1024–65535); ids and ports unique |
 | `apps[]` | the App packages, each a relative path ending in `package.json`, unique; a missing `apps` is a legacy Module that does not start (`explicit-apps-required`) |
 | `default_app` | one of `apps[]`; absent when `apps` is empty |
-| `application` | optional, only `false`, only with an app: the Module's app is a tool of the Environment and never becomes an Application; its tile keeps opening STAGING ([A Module that relies on a person's Environment](#applications-of-an-organization)). A Platform release before this field refuses the manifest, so a Module declares it only once every Environment of its Organization runs a release that reads it |
+| `application` | optional, only with an app, `false` or `"trial"` (decision 0249, addendum of 2026-12-09 on which version a tile opens). `false`: the Module's app is a tool of the Environment and never becomes an Application; its tile keeps opening STAGING ([A Module that relies on a person's Environment](#applications-of-an-organization)). `"trial"`: only a V3 Module before the hand-over of its writing; its Application runs on the application host as a read-only trial (`data.writer: false`) while people still write in their Environments, and the Organization overview leaves it out of the person's Applications, so the tile opens STAGING. The Organization overview reads the field from the Module's default branch; a missing or unparseable manifest lists no Application, and a passing read failure keeps the last value read. The Module Maintainer removes `"trial"` in the hand-over's pause and moves a release branch, where the Application follows one, to that commit; the application host's declaration sets `writer: true` only once the host reports that commit as the running version. Without the field the tile opens the Application where the person has a role. A Platform release before a value refuses the manifest (`false` since 0.1.26, `"trial"` since this release), so a Module declares a value only once every Environment of its Organization runs a release that reads it |
 
 `parseModuleManifest` (`src/modules/manifest.ts`) refuses anything else, an
 unknown field included. The catalog accepts a Module only when its `company` is
@@ -397,17 +400,32 @@ package is fetched at run time. A conformant App reads none of the legacy pair,
 
 ### Host and port
 
-The App reads its host and port only from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST`
-and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`. Without them it does not run: it exits
-with code 2 and a message that names the missing variable. It never guesses a
-port from a lease file, `PORT` or a default. A development server accepts a
+In an Environment the App reads its host and port only from
+`LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `LAZURIO_RUNTIME_LISTENER_<ID>_PORT`;
+on an Application host it gets its unix socket instead (below). Without
+either it does not run: it exits with code 2 and a message that names the
+missing variable. It never guesses a port from a lease file, `PORT` or a
+default. A development server accepts a
 foreign `Host` only from its own `_EXTERNAL_ORIGIN` (Vite and Astro
 `allowedHosts`), loopback always, and never binds `0.0.0.0`.
 `@lazurio/module-kit` implements this: `listener("app")` returns host, port and
 external origin and throws when a variable is missing, after which the App exits
-2; `viteServerOptions("app")` and `astroServerOptions("app")` configure the
+2 (`endpoint("app")` does the same where no socket is named); `viteServerOptions("app")` and `astroServerOptions("app")` configure the
 development servers. The start test that `lazurio module create` writes checks
 the exit code and the message (`src/modules/templates/_bun/app/v1/tests/start.test.ts.tmpl`).
+
+On an Application host an application built with `@lazurio/module-kit` 0.9.0 or
+later gets no host and port: `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` names the
+unix socket it listens on, which only its own account and root reach, and only
+the gateway connects to it (Standard for production Applications, decided by
+the Owner on 2026-12-01; HumanAndMachine-ai/Machines,
+`docs/production-applications.md`, "Sockets"). `endpoint("app")` returns the
+socket there and host and port elsewhere, and `serveOptions("app")` is what
+`Bun.serve` needs for either; `listener("app")` throws `listener-socket` where
+only a socket is named. A server of its own therefore listens through
+`serveOptions`, as the templates do from the stack profiles' release 2027.05;
+the App never removes a file at the socket's path, which the Application host
+manages.
 
 ### Health, stop and logs
 
@@ -500,6 +518,13 @@ and [0198](decision-register.md#0198--each-environment-has-its-own-vault-managed
   README describes the step.
 - **An interface** may show "set / missing in the vault" for a secret; it never
   asks for the value or stores it.
+- **A database connection is the one exception** (decision 0177, addendum of
+  2026-12-09). An `app/v4` App does not declare its database's password as a
+  vault secret: Machines delivers the connection of a granted `database`
+  service as `LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`,
+  `_USER`, `_PASSWORD` and `_DATABASE` (on the Application host today; to
+  STAGING and DEV from the Environment's grant once the Platform hands it,
+  [module-databases.md](module-databases.md)).
 
 ### Siblings
 
@@ -563,9 +588,14 @@ started: `required-slot-undeclared`, `required-slot-planned` or
 directly below it with `materialization: "repository_db_mount"`) are cloned at
 start when absent; when that fails, the start is refused with
 `data-mount-denied`, `data-mount-occupied`, `data-mount-unavailable` or
-`data-mount-clone-failed` (`src/modules/data-mounts.ts`). No address is passed
-for a Module of another Organization or an undeclared Module, and an App of a
-Personalspace gets none.
+`data-mount-clone-failed` (`src/modules/data-mounts.ts`). A personal Module's
+data mounts are cloned by the same rule from the Personalspace's
+`modules.manifest.json` (root decision
+[0261](decision-register.md#0261--a-personal-module-is-the-same-module-as-an-organizations-one-person-no-production-and-a-planned-move-into-an-organization)),
+and only from the holder's own private repository, otherwise
+`data-mount-foreign`; a Personalspace without that manifest declares none. No
+address is passed for a Module of another Organization or an undeclared Module,
+and an App of a Personalspace gets none.
 
 ### The Organization's files
 
@@ -837,10 +867,13 @@ One Module's app comes in three versions:
 - **STAGING** is the built version from `main` in an Environment, for the people
   who build the Module and their agents, not necessarily the version people have.
   It is opened from the ⋯ menu of the tile, and it runs the build, not a
-  development server. It writes to its Environment's branch of the data.
+  development server. In `app/v3` it writes the real data until the
+  Application takes over the writing and its Environment's branch after; in
+  `app/v4` only the Module's synthetic database.
 - **DEV** is a worktree's development server on a loopback address in the
-  Environment browser: one agent's change in progress, on its Environment's
-  branch of the data, with writes that stay local.
+  Environment browser: one agent's change in progress. Where its data come
+  from in `app/v3` is not decided; in `app/v4` it works over the Module's
+  synthetic database.
 
 DEV and STAGING have a blue frame with a label, drawn by Buddy's overlay:
 STAGING a solid frame labelled "STAGING", DEV a dashed one labelled "DEV"
@@ -848,11 +881,19 @@ STAGING a solid frame labelled "STAGING", DEV a dashed one labelled "DEV"
 through the overlay the application host's gateway adds (decisions 0180, 0248).
 A shared Environment's frame is blue too, and its label says it is shared: the
 label tells them apart, not the colour. Another person's Environment stays red.
+The label "STAGING" appears only over a verified STAGING copy of the Module's
+data (decision 0249, addendum of 2026-12-06). Until the Application takes over
+writing, a Module's app in an Environment writes to the real data, so the
+Launchpad delivers its page without a version (`<lazurio-buddy delivered>`):
+the person's own Environment draws no frame there, another's only its 0248
+frame.
 
 **Which Modules are Applications.** The application host derives them from the
 Organization's module manifest: a Module with an app in the manifest that passes
 `lazurio module readiness` and has passing checks on `main` is deployed by
-itself, and the Organization Admin may stop it. No hand-written entry lists the
+itself, and the Organization Admin may stop it. The readiness reaches the host
+as the check run `lazurio-readiness` the Module's CI produces on each commit of
+`main` ([The check run `lazurio-readiness`](module-readiness.md#the-check-run-lazurio-readiness)). No hand-written entry lists the
 Applications; the Deployment Repo keeps only secrets, the server's services,
 switching an Application off, the release step and the host's capacity.
 Becoming an Application is no conversion of its own: it happens with the
@@ -948,8 +989,10 @@ requests. An App that does not fit under the ceiling does not pass until agents
 make it leaner (decision 0249, addendum of 2026-11-22). The ceiling's value is
 set by measurement and is not set yet.
 
-**The runtime contract** still holds: built output, one server process, listener
-host and port from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `_PORT`, direct 200
+**The runtime contract** still holds: built output, one server process, the
+listener from Lazurio (on the Application host the unix socket
+`LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` for an App built on module-kit 0.9.0 or
+later, else host and port from `_HOST` and `_PORT`; [Host and port](#host-and-port)), direct 200
 health that answers 503 until the App's data are open, and secrets declared by name
 and delivered from the Organization's vault through Machines custody. No secret
 values in Git or requests. The App enforces Application User and Application Admin
@@ -964,11 +1007,17 @@ or any other value it neither writes, pulls nor publishes, by the one rule
 
 **Writing without the variable** (decided, decision 0249, addendum of
 2026-11-22). Only the Application writes production data: people in PROD,
-agents through its MCP server; STAGING and DEV write their Environment's own
-branch. Until the Module Maintainer switches its writing over, a Module keeps
-writing in the Environment as today, also while its Application runs as a trial
-with `data.writer: false`. Until then a
-missing `LAZURIO_RUNTIME_DATA_WRITER` means STAGING or DEV in an Environment: only
+agents through its MCP server. Where STAGING and DEV write depends on the
+generation ([Where STAGING and DEV write](#applications-of-an-organization);
+addenda of 2026-12-06 and 2026-12-09). In `app/v3`, until the Module Maintainer
+switches the writing over, a Module keeps writing the real data in the
+Environment as today, also while its Application runs as a trial with
+`data.writer: false`; after the switch STAGING writes its Environment's own
+branch, and DEV's data source is not decided. In `app/v4` no Environment ever
+writes production data: STAGING and DEV work only over the Module's synthetic
+database. A missing `LAZURIO_RUNTIME_DATA_WRITER` means STAGING or DEV in an
+Environment (in `app/v3` over the real data until the switch, in `app/v4` over
+the synthetic database): only
 the entries `local` and `environment` write, and so does the data sync host
 itself (at start, in the background and after their requests); a request from
 the entry `app` (a person who has only the application) only reads and syncs
@@ -984,22 +1033,24 @@ then the sole sync host for the declared data repository. Until the switch the
 Application runs as a trial with `data.writer: false`. A second writer is never
 a trial.
 
-**Every Environment's own branch of the data** (a branch of the data repository
-in `app/v3`, a branch in Dolt in `app/v4`), by three rules:
+**Where STAGING and DEV write** (decision 0249, addenda of 2026-12-06 and
+2026-12-09):
 
-- only the Application writes to the production branch;
-- an Environment's branch is created when STAGING is first opened and takes
-  changes only from production. Until someone writes to it, it keeps itself
-  current; after the first trial write it offers a comparison with production.
-  A new version runs its migrations there, so STAGING shows a new shape of the
-  data before PROD has it, also where the release step keeps PROD behind;
-- from an Environment's branch to production leads only a proposal that the
-  Application takes over; a bulk import goes that way too.
+- in `app/v3`, STAGING writes the real data until the Application takes over
+  the writing; after the hand-over, its Environment's own branch
+  `env/<Environment>` in a local copy of the data repository, made by an
+  explicit step, never by itself when STAGING is first opened. Where DEV's
+  data come from in `app/v3` is not decided (0249 point 1; a separate trial
+  data set is proposed). Only the Application writes to the production branch,
+  and from an Environment's branch to production leads only a manual change
+  through the Application on an explicit word, never a bulk transfer;
+- in `app/v4`, only the Module's synthetic database: a database of its own on
+  the Organization's database service, filled from the Module's synthetic data
+  (a generator or a seed in its repository), never a copy or a branch of
+  production. The production database belongs to the Application alone.
 
-In `app/v4` only someone who has the Module gets a branch, and for an
-Application with personal data the Organization Admin may switch the branches
-off. How an Environment's branch is created, kept current and proposed to
-production is not built yet (repository-db, Dolt).
+How the `app/v4` synthetic database is created, granted and connected is not
+built yet (#881, #818).
 
 **Siblings.** An Application reads from a sibling's data (`workspace/<slug>/db`)
 only the contract the sibling documents with a version, never its internal files,
@@ -1109,6 +1160,40 @@ Three consequences for the App and its validation:
   running copy of the App cannot read a record with the new field: update every
   running copy before converting existing records.
 
+## Portability between spaces
+
+A Module is written so that it can move to another space unchanged: from the
+personal space into an Organization, or from one Organization to another
+([0261](decision-register.md#0261--a-personal-module-is-the-same-module-as-an-organizations-one-person-no-production-and-a-planned-move-into-an-organization)). A move rewrites only what names the space: the manifests
+(`company`, the port leases), the runtime id, the data repository's remote in
+`repository-db.yaml` and the repositories' owner on GitHub. Everything else
+moves as it is, so the Module keeps to four rules:
+
+- **No owner in its code.** The code that runs never names its owner (the
+  person's login or the Organization), its own repositories or its runtime id
+  (`<owner>-<module>-v3`, `personalspace-<module>-v3`). What it needs to know
+  about where it runs comes from `LAZURIO_RUNTIME_*`.
+- **No address or port in its code.** Its host and port come only from its
+  listener's variables ([Host and port](#host-and-port)), a sibling's origin
+  only from its variable ([Siblings](#siblings)), as `MS-06` asks.
+- **Its data only in `<module>-data`.** What the App keeps lives in its data
+  repository, checked out as its `db/` ([Data](#boundaries-and-dependencies)):
+  never in its code repository, another Module's data, the Folder or the
+  Environment.
+- **Its dependencies declared.** Packages in `package.json` on released tags
+  (`MS-10`), siblings in `required_module_slots` (`MS-09`), secrets in
+  `lazurio.runtime` ([Configuration and secrets](#configuration-and-secrets)).
+
+`lazurio module readiness` notes what it finds against the first, second and
+fourth rule in the code that runs (`portability-owner`,
+`portability-address`, `portability-sibling`;
+[A Module ready as an Application](module-readiness.md)), without lowering its
+verdict: a Module runs where it is, and its owner decides when it moves. The
+third rule is the Module's review. The move itself is a guide for an agent,
+proposed in [Moving a personal module into an Organization](module-move.md);
+until it is qualified nothing moves from the personal space into an
+Organization.
+
 ## Stacks and quality
 
 An App is written in strict TypeScript: no `.js`, `.mjs` or `.cjs` sources, and
@@ -1173,7 +1258,7 @@ of [0171](decision-register.md#0171--lazurio-module-standard); plan LZD-0037).
 
 **Status.** The registry, both transports and the test helpers are in
 `@lazurio/module-kit/tools`, `/tools/testing` and `/webmcp` of module-kit
-v0.4.0 and later; the stack profiles pin v0.7.0 from release 2027.04. The Application host's gateway admits `/mcp` today (Machines
+v0.4.0 and later; the stack profiles pin v0.10.0 from release 2027.06. The Application host's gateway admits `/mcp` today (Machines
 v0.12.244 and later states the scope, below). Apps offers an Application's MCP server where the account says it has one
 and Apps' probe finds its host admitting MCP sign-in: its tile's menu
 "Připojit k agentům" opens Integrations → Custom filled in, and the person
@@ -1385,8 +1470,10 @@ missing role through the real gateway.
   connection to its database.
 - **STAGING and DEV in an Environment** run from the Module's checkout and a
   worktree. Until the Module Maintainer switches the Module's writing over to
-  the Application, STAGING writes as today; after that both work on their
-  Environment's own branch of the data
+  the Application, STAGING in `app/v3` writes as today, and after that on its
+  Environment's own branch of the data; where DEV's data come from in `app/v3`
+  is not decided. In `app/v4`, STAGING and DEV work only over the Module's
+  synthetic database
   ([Applications of an Organization](#applications-of-an-organization)). Agents use
   them to develop and test: their `/mcp` on the loopback address and their page
   tools answer as `entry: local`, an Application Admin without a name, and
@@ -1616,7 +1703,16 @@ The port holds, in both generations:
     `recordOrigin` has none and `publish` writes the Environment's Git identity,
     as the engine does itself. Dolt takes the Environment's or the host's
     identity as `--author` and leaves out `Lazurio-Subject`. Such a caller may
-    make drafts.
+    make drafts. In production there is no such caller: `appAccess` answers
+    `unknown` with no role for a loopback request or the gateway's local entry.
+  - **Another Application or a release (Dolt, `app/v4`).** A write from another
+    Module's Application over the gateway's socket (`entry: service`) records
+    `Lazurio-Service: <slug>` and `Lazurio-Channel: api` with the host's
+    identity as `--author`. A write by the deployment of an approved release (a
+    migration, an import) records `Lazurio-Release: <version or commit>`. An
+    `app/v4` Application refuses a production write that has neither a subject,
+    a service nor a release (`identity_unavailable`;
+    [module-databases.md](module-databases.md), §7).
   - **Without a stated origin.** A change whose origin nobody stated records
     none and guesses none: in repository-db `recordOrigin` with kind `"unknown"`
     and `source: "<app>-v3"`, without a channel or a person; in Dolt no
@@ -1662,10 +1758,14 @@ directly in STAGING in an Environment, for a bulk import or a clean-up, with `re
 on the person's word; they store a new revision with every change, and the
 port refuses a stale save instead of overwriting it. Agents never write an
 Application's production data directly, in `app/v3` or `app/v4`: they change
-them through the Application's MCP server, and in bulk by a proposal from their
-Environment's branch that the Application takes over (decision 0249, addendum of
-2026-11-22, which replaces the decision of 2026-11-14 on direct writes). The database's access contract for
-an Organization's App is proposed in Machines#1350.
+them only through the Application, its MCP server or its page (decision 0249,
+addendum of 2026-11-22, which replaces the decision of 2026-11-14 on direct
+writes). Nothing moves from an Environment into production in bulk: from an
+`app/v3` Environment's branch leads only a manual change through the
+Application on an explicit word (addendum of 2026-12-06), and an `app/v4`
+Environment has no production data to move (addendum of 2026-12-09). The
+database's access contract for an Organization's App is the Module database
+contract ([module-databases.md](module-databases.md), #881).
 
 **Moving a Module from `app/v3` to `app/v4`**, as a generation transition:
 
@@ -1682,11 +1782,14 @@ an Organization's App is proposed in Machines#1350.
    return until it is deleted.
 
 The App reads its database connection only on the server, from runtime
-secrets of its server service (proposed in Machines#1350:
+secrets of its server service (built in Machines, the kind `database`:
 `LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`,
-`_PASSWORD`, `_DATABASE`), never from `.env` and never in the browser. A development
-version in an Environment uses its own `dolt sql-server` of the pinned version
-with the Module's seed data, as in CI, never a copy of production.
+`_PASSWORD`, `_DATABASE`), never from `.env` and never in the browser. STAGING
+and DEV in an Environment use the Module's synthetic database on the
+Organization's database service (decision 0249, addendum of 2026-12-09), never
+a copy of production. Only where there is no grant, on a person's own computer
+and in CI, a local `dolt sql-server` of the pinned version runs with the
+Module's synthetic data.
 
 ## CI
 
@@ -1737,6 +1840,22 @@ lazurio module create personalspace/<module> --stack <stack> [--name <name>] [--
   the Module Contributor) to each Team of `--teams`, places the Module in `workspace/<module>`, pushes `main`
   and declares the slot in the worktree's `modules.manifest.json`; merging the
   root's pull request is the user's Publication.
+- An Organization's root-level applications, `mission-control` and
+  `design-system`, are founded by the same command where the Organization root
+  declares their slot, planned or active (as the Organization template does;
+  [0034](decision-register.md#0034--mission-control-planning-propagates-through-the-template),
+  [0236](decision-register.md#0236--mission-control-is-every-members-each-organization-member-reads-it-and-proposes-through-issues),
+  [the Organization root standard](organization-root-standard.md#the-template)).
+  `lazurio module create <Organization>/mission-control --data` places the
+  repository `<login>/mission-control` at the root's `mission-control/`, not in
+  `workspace/`, and its data `<login>/mission-control-data` at the declared
+  `mission-control/db` on `v3`, and writes over the declared slots (status
+  `active`, the remote, the Teams and the data mount where they are missing),
+  never adding a second slot of a path. A declared slot that already names
+  another repository, slug, branch or mount (`root-slot-mismatch`) or other Teams
+  than `--teams` (`root-slot-teams-differ`) is refused, never rewritten; a root
+  that does not declare the slot keeps the name reserved (`reserved_slug`). The
+  names stay reserved for every `workspace/` and personal Module.
 - A personal Module is a private repository `<login>/<module>` on the account
   `gh` is signed in with, its slot declared by a pull request into the
   Personalspace.
@@ -1829,6 +1948,7 @@ of the Platform is an issue in this repository, without Organization content.
 | `MS-17` | Every tool registry answers `get_app_context` and refuses with the common reasons (`identity_unavailable`, `forbidden`, `unknown_tool`, `invalid_input`, `not_found`, `record_changed` with `current_revision`, `data_read_only`, `unavailable`, `internal_error`) ([What every App answers](#what-every-app-answers)) | Rule only |
 | `MS-18` | Tools, HTTP API and interface reach the data only through the domain port `store.ts`, which decides writes by the same `dataWriter` rule as the tools, whose revision is unique per write (never content alone, never a counter) and whose implementations pass one `store-contract` including A → B → A ([One data port](#one-data-port-under-the-tools-from-appv3-to-appv4)) | Rule only |
 | `MS-19` | A Module with an app is ready as an Application before it is deployed as one: a built version, Bun pinned exactly with a committed lockfile, no committed `.env*` file anywhere in the Module (`.env.example` excepted), and for an own server `@lazurio/module-kit` 0.3.0 or newer, `appAccess` on every request and a health path of its own; in V3 and V4 the writer rule; for live use CI and contract tests over the module kit's testing helpers, and in CI the memory ceiling of an own server once its value is set ([Memory](#applications-of-an-organization)). The release evidence the Organization's release mode needs is the rollout's | `lazurio module readiness` (`src/modules/readiness.ts`, `tests/module-readiness.test.ts`) reads it statically; the contract tests run in the Module's CI |
+| `MS-20` | A Module can move to another space unchanged: its code that runs names no owner, own repository or runtime id, writes no address or port, keeps its data only in `<module>-data` and declares its packages, siblings and secrets ([Portability between spaces](#portability-between-spaces)) | `lazurio module readiness` notes an owner, an address or a lease's port and an undeclared sibling found in the code that runs, without lowering the verdict (`portabilityNotes`, `src/modules/readiness.ts`; `tests/module-readiness.test.ts`). The data: rule only |
 
 ## GEN3
 

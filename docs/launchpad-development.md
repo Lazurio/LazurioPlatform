@@ -257,8 +257,8 @@ and holds the same authority over Agents as the user; he is neither an Agent nor
 app. The user stays the human. In the shell Buddy is not a fourth mode of the
 switch and not a tab, but a floating chat bottom-right on every screen, an iframe served
 by the user's personal Environment and embedded in the Dashboard, the Launchpad,
-module apps and both forks. The chat is one endless thread with Buddy, who runs on
-Hermes Agent. Buddy knows the context the user asks from (Environment, app, module) as a
+module apps and both forks. The chat is one endless thread with Buddy, a thread of the
+shared T3 Code in its Buddy project. Buddy knows the context the user asks from (Environment, app, module) as a
 chip the user can remove, and he accepts images and files, which go straight to the
 personal Environment; the host app never sees them. Buddy looking into an
 Organization's Environment is intended: he knows that what he sees there is the
@@ -570,7 +570,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `data-guide-help`, the event `lazurio-guide` and the export `provideGuides`, [the
   guide](#the-guide-decision-f56), and by decision F60 with the properties
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
-  with `--lazurio-buddy-clearance`, [Buddy's
+  with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
+  of 2026-12-09, [Buddy's
   bubble](#buddys-bubble-decision-f60)); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **A host page that is no Environment's** ([F36's addendum of
@@ -918,10 +919,9 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   Environment's Chat takes it. `GET /api/chat/prompt-handoff` answers
   `{"kind": "chat-prompt-handoff", "accepted": true|false}`: the server asks the T3 Code
   installed here, through the same `t3` launcher the pairing runs (`t3 --version`), and
-  says yes only for a Lazurio fork release not older than the first one with the
-  hand-off on its channel (`chatPromptsSince` in `chat.ts`: stable
-  `0.0.45-lazurio.2`, released on 2026-10-04 with the overlay of Lazurio/t3code#36,
-  preview `0.0.45-preview.20261004.1`). A vanilla upstream
+  says yes for a Lazurio fork release, stable or preview (`chatTakesPromptsAt` in
+  `chat.ts`): every fork release an Environment runs carries the hand-off, which came
+  with the overlay of Lazurio/t3code#36. A vanilla upstream
   build, another shape, a missing launcher, a failure or a workstation (no Chat origin,
   nothing run) is no. The answer is kept five minutes. The page reads it once with the
   entry. Yes: the click opens Chat with the link and copies nothing. No: the click writes
@@ -935,7 +935,7 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   fetch or a wrong answer insert nothing.
 - **Tests.** `tests/launchpad-prompts.test.ts`: the prompt registry and its audience,
   the Organization a login names (case-insensitive, exactly one), the document, the
-  version rule and the cached `t3 --version` check (every failure no), the link's shape,
+  fork-release rule and the cached `t3 --version` check (every failure no), the link's shape,
   and HTTP: hosted behind the admission (401 without the session), the Organization Owner's document
   with `no-store`, GitHub asked for the bound login, 405 for POST, the same 404 for
   another id, Organization, query or someone who is no Organization Owner, an Organization Member's request and the Organization Owner's
@@ -1126,18 +1126,30 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   edges in every app where he starts, Buddy's figure 48 × 52 px standing free in the
   58 px launcher (F60's addendum of 2026-11-14). The person drags him anywhere and each
   app remembers the place (`buddy-place.ts`, `localStorage` `lazurio.buddy.place`); his
-  panel opens beside him. While the launcher is drawn in its corner the view sets
-  `--lazurio-buddy-clearance` on the document, the width of that corner at the right
-  edge, and removes it while he stands anywhere else. `elements.ts` wires it: the bubble only in the last connected
+  panel opens beside him. No page makes room for him: where he covers something, the
+  person moves him, and the view writes no `--lazurio-buddy-clearance` (F60's addendum
+  of 2026-12-09, #1016). `elements.ts` wires it: the bubble only in the last connected
   `<lazurio-buddy>`, the page's message, path and colour-scheme listeners only while the
   frame exists.
+- **Which pages host it.** The frame takes a context only from the Launchpad, T3 Code or
+  MausBot of an Environment or a Module's app there, `https://<app>.<base>.lazurio.io` with
+  any one label but `buddy`, `browser` and the gateway's own names (`buddyHostEnvironment`,
+  F60's addendum of 2026-12-09, host rule), and an Organization's Application,
+  `https://<application>.<organization>.lazurio.app` (`buddyHostApplication`, F60's addendum of
+  2026-12-10): there the context names no Environment, only the Application's Organization, and
+  Buddy's origin comes from the verified viewer, since the page has no shell document.
+- **Buddy's session from any page** (F60's addendum of 2026-12-10, A10): when his picture
+  did not load as the page came up, `buddy-session.ts` checks once that his origin is
+  reachable (`no-cors`, no cookies, `/signed-in`) and then sends the page top-level through
+  his Osobní Prostředí's sign-in and back, only before the person's input, outside frames,
+  on `lazurio.io` and once in ten minutes per site. Tests:
+  `tests/shell-buddy-session.test.ts`, `tests/shell-buddy-session-browser.test.ts`.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
-- **A page may make room for it** where its own controls reach the corner: MausBot's
-  composer keeps `padding-right: var(--lazurio-buddy-clearance, 0px)`, which is set
-  only while the launcher is drawn in its corner, so a page without Buddy, or with
-  Buddy moved away, keeps its full width. T3 Code's composer keeps T3's own place
-  (F60's addendum of 2026-11-14): the person moves Buddy off it.
+- **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
+  composer and every other page keep their own place, and the person moves Buddy off
+  what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,
+  which is now always unset, so it keeps its full width.
 - **Check it in a browser** (root decision 0178): `bun scripts/preview-launchpad.ts
   personal cs <port> owner buddy` names Buddy's origin `https://buddy.example.lazurio.io`
   in the personal preview's entry; a browser automation routes
@@ -1168,7 +1180,10 @@ per page load (`src/shell/offline-guide.ts`): it registers the worker only with
 before, which then retires. The worker must stay updatable: keep its address,
 an answer there on every Launchpad (never a 404), `Cache-Control: no-cache`,
 `Service-Worker-Allowed: /` and the prelude's digest of the page; never add
-`importScripts`. Check it in Chromium with Playwright supplied externally:
+`importScripts`. Never use navigation preload either: in Firefox a failed
+preload fails the navigation, so the worker cannot answer with the guide, and
+the worker turns off a preload an earlier version enabled. Check it in
+Chromium with Playwright supplied externally:
 
 ```sh
 NODE_PATH=<directory with playwright> bun scripts/smoke-offline-guide.ts
@@ -2051,15 +2066,10 @@ way it enters:
 - A public Environment's visitors (root decision 0204,
   [F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to))
   always get the standard pairing.
-- Buddy's own T3 Code on the Osobní Prostředí asks the same path on his origin
-  ([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).
-  A request the gateway forwarded from exactly the recorded `buddyOrigin` (its
-  `X-Forwarded-Host` and `X-Forwarded-Proto`, [hosted entry](hosted-entry.md#the-t3-code-link-chat))
-  gets the standard pairing of his T3 Code: `t3 auth pairing create --base-dir
-  ~/.t3-buddy` with the same `standardPairingScopes`, never the operator pairing, run by
-  the runtime the unit `lazurio-t3-buddy.service` names in its `ExecStart`
-  (`src/buddy/t3-runtime.ts`), never the `t3` on PATH, which follows the Chat. Every
-  other request pairs the Chat as before.
+- Buddy's window on his own origin is a thread of the shared T3 Code, so a
+  pairing asked there is the Chat's, by the same rules: the operator pairing
+  where the installed T3 Code offers it, the standard one elsewhere and on a
+  public Environment.
 - Each pairing is labelled with the admitted user's Lazurio username, `Lazurio ·
   <username>`, so T3 Code's Settings → Connections shows whose browser each session is.
 - T3 Code's desktop and mobile apps pair with device tokens from T3's Settings →
@@ -2071,12 +2081,10 @@ way it enters:
 The Launchpad's click used to mint a pairing on the way, `POST /api/chat/pair`, and
 follow `<t3codeOrigin>/pair#token=…`: a round trip to the Launchpad and T3 Code's own
 pairing page before the app, so the switch took long and the page flashed three times
-(the Organization Admin's report). A T3 Code from `v0.1.0-lazurio.3` on pairs
-itself, so the click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
+(the Organization Admin's report). T3 Code pairs itself (Lazurio/t3code#84), so the
+click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
 `GET /.lazurio/chat/pairing`, a paired one (a session lasts 365 days) opens at once. The
-route `POST /api/chat/pair` is gone. A T3 Code older than `0.1.0-lazurio.3` would show
-its own pairing page instead, so this Platform must not reach an Environment below that
-floor.
+route `POST /api/chat/pair` is gone.
 
 **What the resident did, and what is left.** The resident's button is hidden until
 `GET /api/chat` says Chat is configured (only behind a gateway); a click posts
@@ -2101,11 +2109,9 @@ T3 Code without the command included, selects `t3 auth pairing create`. Both tak
 `--base-dir ~/.t3 --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
 the admission names no Lazurio username. The standard call
 adds `--json`; `t3 lazurio pairing` always prints the same JSON and takes no `--json`,
-which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). Before the
-standard call the launcher is asked `t3 --version`: from T3 Code v0.1.0 on, which takes
-`--scope`, the call adds one `--scope` for each of `standardPairingScopes`, which replaces
-T3's default set; an older T3 Code refuses the flag and pairs as before; with no version
-to read nobody is paired (`t3-pairing-failed`). The
+which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). The
+standard call adds one `--scope` for each of `standardPairingScopes`, which replaces
+T3's default set; a T3 Code that refuses the flag pairs nobody (`t3-pairing-failed`). The
 username counts only by its own rule, so the label stays short plain text. The answer
 (`id`, `credential`, `label`, `scopes`, `expiresAt`) is read for `credential` and
 `expiresAt`, and nothing else of it is passed on. One function mints, for the
@@ -2118,7 +2124,7 @@ hosted, the fragment token locally):
 |---|---|
 | `GET /api/entry` | `{kind: "entry", entry: {launchpadOrigin, t3codeOrigin, moduleOriginTemplate, mausbotOrigin?, browserOrigin?} \| null}`: the recorded entry's public parts, read-only (`browserOrigin` offers [the right panel](#the-right-panel-the-environment-browser)); the auth endpoint, cookie name and port stay on the server. `null` on a workstation. Any other method: 405. Recovery mode answers it too. |
 | `POST /api/chat/pair` | Removed by the addendum of 2026-10-31: answered as every unknown route is, `404 {error: "not-found"}` behind the same-origin rule of every state-changing request (`401` without it, Recovery mode's typed refusal in Recovery mode). Nothing runs. |
-| `GET /.lazurio/chat/pairing` | T3 Code's self-pairing (decision of 2026-10-17): `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers for his own T3 Code, and `409` with `buddy-t3-missing` (no unit of his T3 Code, a unit of another shape or its runtime missing, nothing run); a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
+| `GET /.lazurio/chat/pairing` | T3 Code's self-pairing (decision of 2026-10-17): `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers, for the shared T3 Code his window is a thread of; a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
 | `GET /api/chat/prompt-handoff` | `{kind: "chat-prompt-handoff", accepted}`: whether Chat on this Environment takes a prepared prompt by link ([prompt hand-off](#prompt-hand-off-to-chat)); `accepted: false` on a workstation without running anything. Any other method: 405. |
 
 **CLI.** `lazurio chat link [--folder <absolute Folder>] [--plain] [--json]`
@@ -2831,10 +2837,16 @@ again after each upload into it; a finished upload is read out once in a screen-
 live region. A 401 behind a gateway re-enters through the sign-in.
 
 **CLI.** `lazurio files link <path> [--folder <absolute Folder>] [--json]` prints the
-link of a file or folder in `~/Documents` with the same rules and Documents adapter:
-`<Launchpad origin>/files/<path>` where the Folder records an entry, the absolute path
-otherwise; a path outside `~/Documents`, hidden or missing is refused with exit 2
-(`tests/files-link-cli.test.ts`). Agents hand that link over (F35 point 8).
+link of a file or folder in `~/Documents` or `~/Downloads` with the same rules and
+adapter: `<Launchpad origin>/files/<path>`, or `/downloads/<path>` for `~/Downloads`,
+where the Folder records an entry, the absolute path otherwise; a path outside both,
+hidden or missing is refused with exit 2 (`tests/files-link-cli.test.ts`). Agents hand
+that link over (F35 point 8).
+
+**The Downloads folder** (F35's addendum of 2026-12-03). "Dokumenty" and "Stažené" above
+the path switch between `~/Documents` (`/files`) and `~/Downloads` (`/downloads`); the
+page and its requests are the same, the API routes carry `place=downloads`, and an upload
+goes to the place it began in.
 
 Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a DOM
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { renderManual } from "../src/folder/manual";
 import { presetProfile } from "../src/folder/presets";
+import { renderOutputs } from "../src/folder/preview";
 import { planInstructions } from "../src/folder/reconcile";
 import { renderInstructions } from "../src/folder/render";
 import { journeys } from "./fixtures/journeys";
@@ -123,40 +124,49 @@ test("towards people the place is Prostředí in Czech and the Environment in En
     ).toBe(false);
 });
 
-test("relationships render only when the recorded binding carries them, one line per peer", () => {
+test("relationships: AGENTS.md points to the manual, which lists one line per peer", () => {
+  // The list grows with the Organization, so it lives only in the manual
+  // (Lazurio/LazurioPlatform#755, Matěj 2026-12-06).
   const profile = presetProfile("hosted-personal", "linux");
   const plain = renderInstructions({
     preset: "hosted-personal",
     machine: bindings.personal,
     profile,
   });
-  expect(plain).not.toContain("### Tailnet peers");
-  const related = renderInstructions({
+  expect(plain).not.toContain("section Relationships");
+  const relatedSource = {
     preset: "hosted-personal",
     machine: bindings.personalRelated,
     profile,
-  });
-  expect(related).toContain("### Tailnet peers");
+  } as const;
+  const related = renderInstructions(relatedSource);
   expect(related).toContain(
+    "are in `manual/this-machine.md`, section Relationships; Headscale enforces them, Lazurio does not.",
+  );
+  expect(related).not.toContain("example-laptop.tailnet.example.invalid");
+  const manual = renderOutputs(relatedSource)["manual/this-machine.md"];
+  expect(manual).toContain(
     "- `example-laptop` (client device, personal zone): SSH both ways with `example-laptop.tailnet.example.invalid`; no HTTPS.",
   );
-  expect(related).toContain(
+  expect(manual).toContain(
     "- `example-workspace` (work Remote Environment, work zone, Organization `example`): SSH from here to `example-workspace.tailnet.example.invalid` as `operator`; HTTPS `launchpad.example-workspace.example.lazurio.io`.",
   );
-  expect(related).toContain("Headscale enforces them, Lazurio does not.");
   expect(related).toMatchSnapshot();
-  const work = renderInstructions({
+  const workSource = {
     preset: "hosted-organization-personal",
     machine: bindings.related,
     profile: presetProfile("hosted-organization-personal", "linux", {
       locale: "cs",
     }),
-  });
-  expect(work).toContain("### Peers v tailnetu");
-  expect(work).toContain(
+  } as const;
+  const work = renderInstructions(workSource);
+  expect(work).toContain("jsou v `manual/this-machine.md`, oddíl Vztahy");
+  expect(work).not.toContain("example.tailnet.example.invalid");
+  const workManual = renderOutputs(workSource)["manual/this-machine.md"];
+  expect(workManual).toContain(
     "- `example` (osobní Remote Environment, osobní zóna): SSH sem z `example.tailnet.example.invalid` jako `operator`; bez HTTPS.",
   );
-  expect(work).toContain(
+  expect(workManual).toContain(
     "- `example-gateway` (Conglomerate Host, Organizace `example`): bez SSH; HTTPS `auth.example.lazurio.io`.",
   );
 });

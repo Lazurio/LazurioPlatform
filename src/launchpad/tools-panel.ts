@@ -111,6 +111,10 @@ export function createToolsPanel(
      * to finishing, or ended (`running`), its window open or closed (#516):
      * Začínáme says it. */
     signInsChanged?: () => void;
+    /** Composio's dialog read that Composio works in the organization it
+     * should (#1423): Začínáme and Integrace read that verdict too, so no
+     * place still says the organization is missing. */
+    composioConnected?: () => void;
     /** Whether this Environment's GitHub is its persona's (the Automated
      * Environment): gh's code is confirmed with the persona's account
      * (`ghCodeText`). */
@@ -989,8 +993,12 @@ export function createToolsPanel(
       watch.key = key;
       watch.view = view;
       drawComposio(view);
-      // The card names the organization it works in now.
-      if (view.kind === "connected") void refresh({ signIn: true });
+      // The card names the organization it works in now, and the other
+      // places say what the dialog says.
+      if (view.kind === "connected") {
+        void refresh({ signIn: true });
+        options.composioConnected?.();
+      }
     }
     scheduleComposio(current);
   }

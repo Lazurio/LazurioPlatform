@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
+  copyFile,
   link,
   lstat,
   mkdir,
@@ -15,8 +16,10 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join, relative, sep, win32 } from "node:path";
 import {
+  type FilesPlace,
   maxNameBytes,
   type PathRefusal,
+  placeFolder,
   segmentRefusal,
   uploadNames,
   utf8Bytes,
@@ -151,7 +154,8 @@ function contains(parent: string, child: string): boolean {
   );
 }
 
-/** The Documents folder of `host.home`, by its realpath. `create` makes the
+/** The Documents folder of `host.home`, or its Downloads folder (`place`),
+ * by its realpath. `create` makes the
  * folder itself, and nothing else, when it is missing: listing and uploading
  * do, a download or a link does not. The folder must be a directory that
  * neither holds the home folder nor overlaps the Lazurio Folder, and inside
@@ -159,12 +163,14 @@ function contains(parent: string, child: string): boolean {
  * `~/.ssh` serves nothing. */
 export async function openDocuments(
   host: DocumentsHost,
-  options: Readonly<{ create: boolean }>,
+  options: Readonly<{ create: boolean; place?: FilesPlace }>,
 ): Promise<Documents | Refused> {
   const { home } = host;
   if (home === undefined || !isAbsolute(home))
     return refused("documents-unavailable");
-  const path = join(home, "Documents");
+  // The Downloads folder is opened by the same rules as the Documents
+  // (F35's addendum of 2026-12-03).
+  const path = join(home, placeFolder[options.place ?? "documents"]);
   const resolve = async () => {
     try {
       return await realpath(path);
@@ -633,5 +639,49 @@ export async function uploadDocument(
     return refused("name-unavailable");
   } finally {
     await rm(temporary, { force: true });
+  }
+}
+
+/** Keeps a file the Environment browser downloaded in `directory` (a real
+ * path inside the Documents folder) under the first free name of
+ * `uploadNames`, never over an existing entry, as an upload is published
+ * (F39's addendum of 2026-12-01). `move`: the file is the browser's own, in a
+ * hidden folder of `directory` on the same filesystem, and is published from
+ * where it lies. Otherwise someone else chose its place (an agent's folder,
+ * Chrome's default `~/Downloads`): it is copied into a hidden temporary file
+ * first and left where it was. Null when the file is gone (its owner moved
+ * it meanwhile) or no free name is left. */
+export async function keepDownload(
+  host: DocumentsHost,
+  directory: string,
+  source: string,
+  name: string,
+  move: boolean,
+): Promise<Readonly<{ name: string; size: number }> | null> {
+  const from = move
+    ? source
+    : join(directory, `.lazurio-upload-${randomBytes(8).toString("hex")}.part`);
+  try {
+    let info: Stats;
+    try {
+      // Only a regular file, never what a link points to.
+      if (!(await lstat(source)).isFile()) return null;
+      if (!move) await copyFile(source, from, constants.COPYFILE_EXCL);
+      info = await lstat(from);
+    } catch (error) {
+      if (missing(error)) return null;
+      throw error;
+    }
+    if (!info.isFile()) return null;
+    for (const candidate of uploadNames(name)) {
+      if (utf8Bytes(candidate) > maxNameBytes) break;
+      if (!(await publish(host, from, join(directory, candidate)))) continue;
+      await unlink(from).catch(() => undefined);
+      await syncDirectory(directory, host.platform).catch(() => undefined);
+      return Object.freeze({ name: candidate, size: info.size });
+    }
+    return null;
+  } finally {
+    if (!move) await rm(from, { force: true });
   }
 }

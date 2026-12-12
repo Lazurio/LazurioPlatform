@@ -10,11 +10,13 @@ import {
   microsoft365AuthTemplate,
   microsoft365Client,
   microsoft365Endpoints,
+  microsoft365OperationKept,
   microsoft365PartsOf,
   microsoft365Scopes,
   microsoft365Sends,
   microsoft365Slug,
   microsoft365SpecId,
+  microsoft365SwitchesOf,
 } from "./microsoft365";
 
 // The Microsoft 365 company app in the Environment's Executor (decision F42
@@ -151,10 +153,45 @@ export function microsoft365PathKept(path: string, sends: boolean): boolean {
   return sends || !draftSend.test(path);
 }
 
+/** The methods of an OpenAPI 3 path item; its other members (`parameters`,
+ * `summary`, …) belong to every operation of the path. */
+const httpMethods = new Set([
+  "get",
+  "put",
+  "post",
+  "delete",
+  "options",
+  "head",
+  "patch",
+  "trace",
+]);
+
+/** A path item with only the operations the part keeps, or null where it
+ * keeps none of them. */
+function keptItem(
+  item: unknown,
+  path: string,
+  owner: Microsoft365Part | undefined,
+): Json | null {
+  const value = object(item);
+  if (value === null) throw new Microsoft365SpecError("spec-invalid");
+  if (owner?.operations === undefined) return value;
+  const kept = Object.entries(value).filter(
+    ([member]) =>
+      !httpMethods.has(member) ||
+      microsoft365OperationKept(owner, member, path),
+  );
+  return kept.some(([member]) => httpMethods.has(member))
+    ? Object.fromEntries(kept)
+    : null;
+}
+
 /**
  * The one document of the enabled parts: their paths and their components
  * merged, a component that several parts define identically kept once, any
- * other overlap a conflict that fails. Each part's own security scheme (the
+ * other overlap a conflict that fails. A path several parts carry is merged
+ * operation by operation, each the same wherever it appears. A part that
+ * lists its operations (`Microsoft365Part.operations`) brings only those. Each part's own security scheme (the
  * curated specs declare `common` and their own scopes) is replaced by one
  * scheme with the union of the parts' scopes; the auth template Executor
  * gets names the tenant. Fails where the document would exceed what
@@ -170,6 +207,7 @@ export function mergeMicrosoft365Specs(
   const paths: Json = {};
   const components: Record<string, Json> = {};
   for (const document of documents) {
+    const owner = parts.find((item) => item.key === document.key);
     let parsed: Json | null;
     try {
       parsed = object(JSON.parse(document.text));
@@ -192,12 +230,18 @@ export function mergeMicrosoft365Specs(
       throw new Microsoft365SpecError("spec-conflict");
     for (const [path, item] of Object.entries(docPaths)) {
       if (!microsoft365PathKept(path, sends)) continue;
-      if (
-        Object.hasOwn(paths, path) &&
-        canonical(paths[path]) !== canonical(item)
-      )
-        throw new Microsoft365SpecError("spec-conflict");
-      paths[path] = item;
+      const kept = keptItem(item, path, owner);
+      if (kept === null) continue;
+      const merged: Json = object(paths[path]) ?? {};
+      for (const [member, value] of Object.entries(kept)) {
+        if (
+          Object.hasOwn(merged, member) &&
+          canonical(merged[member]) !== canonical(value)
+        )
+          throw new Microsoft365SpecError("spec-conflict");
+        merged[member] = value;
+      }
+      paths[path] = merged;
     }
     for (const [section, value] of Object.entries(
       object(parsed.components) ?? {},
@@ -225,7 +269,7 @@ export function mergeMicrosoft365Specs(
       title: "Microsoft 365",
       version: object(base.info)?.version ?? "v1.0",
       description:
-        "Microsoft Graph for Outlook, OneDrive and SharePoint, merged by Lazurio from Executor's curated specs.",
+        "Microsoft Graph for Outlook, OneDrive, SharePoint and Teams, merged by Lazurio from Executor's curated specs.",
     },
     servers: base.servers,
     paths,
@@ -305,7 +349,7 @@ function sameTemplate(
 
 /** The integration's description, which names the document it holds. */
 export const microsoft365Description = (id: string) =>
-  `Microsoft 365 (Outlook, OneDrive, SharePoint) through the Organization's company app; spec ${id}`;
+  `Microsoft 365 (Outlook, OneDrive, SharePoint, Teams) through the Organization's company app; spec ${id}`;
 
 /** The one integration, there and as this release and setting want it. */
 async function ensureSpec(
@@ -438,7 +482,7 @@ export async function applyMicrosoft365(
   /** The pinned parts of the setting's apps; tests give their own. */
   parts: readonly Microsoft365Part[] = microsoft365PartsOf(
     setting.apps,
-    setting.send_mail === true,
+    microsoft365SwitchesOf(setting),
   ),
 ): Promise<Microsoft365Applied> {
   if (executor === null)

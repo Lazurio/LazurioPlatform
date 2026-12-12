@@ -29,7 +29,9 @@ export const linkScopes = [
 export const orchestrationProtocol = 2;
 
 const sessionTtl = "2m";
-const requestTimeoutMs = 90_000;
+const defaultCliTimeoutMs = 30_000;
+const defaultOpenTimeoutMs = 15_000;
+const defaultRequestTimeoutMs = 90_000;
 const idToken = /^[A-Za-z0-9-]{1,64}$/;
 
 export type RpcAnswer =
@@ -176,6 +178,23 @@ function failureOf(exit: Record<string, unknown>): string {
   return "failure";
 }
 
+async function waitOpened(
+  opened: Promise<boolean>,
+  timeoutMs: number,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      opened,
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** The RPC of the user's running Chat T3 Code for one look. */
 export function openChatT3Rpc(
   input: Readonly<{
@@ -186,8 +205,14 @@ export function openChatT3Rpc(
     env: Readonly<Record<string, string>>;
     connect?: ConnectSocket;
     origin?: () => Promise<string | undefined>;
+    cliTimeoutMs?: number;
+    openTimeoutMs?: number;
+    requestTimeoutMs?: number;
   }>,
 ): OpenT3Rpc {
+  const cliTimeoutMs = input.cliTimeoutMs ?? defaultCliTimeoutMs;
+  const openTimeoutMs = input.openTimeoutMs ?? defaultOpenTimeoutMs;
+  const requestTimeoutMs = input.requestTimeoutMs ?? defaultRequestTimeoutMs;
   return async () => {
     const origin = await (
       input.origin ?? (() => chatT3Origin(input.home, input.uid))
@@ -210,7 +235,7 @@ export function openChatT3Rpc(
           "Lazurio links",
           "--json",
         ],
-        30_000,
+        cliTimeoutMs,
         input.env,
       )
       .catch(() => "timeout" as const);
@@ -231,7 +256,7 @@ export function openChatT3Rpc(
             base,
             session.sessionId,
           ],
-          30_000,
+          cliTimeoutMs,
           input.env,
         )
         .catch(() => undefined);
@@ -240,7 +265,7 @@ export function openChatT3Rpc(
     const socket = (input.connect ?? bunSocket)(url, {
       authorization: `Bearer ${session.token}`,
     });
-    if (!(await socket.opened)) {
+    if (!(await waitOpened(socket.opened, openTimeoutMs))) {
       socket.close();
       await revoke();
       return "server-down";

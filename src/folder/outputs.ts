@@ -1,11 +1,8 @@
 import type { BuddyFolderPath } from "./buddy-gen4";
 
-// The generated files the Folder owns, in one fixed order. Everything that
-// journals, stages, renames or verifies generated output iterates this list;
-// nothing else in the Folder is written by the product. `AGENTS.md` is the
-// per-Machine instruction file; `manual/` is the agent manual shipped with the
-// product (decision F14) and the skills below are its procedures, all rendered
-// from the same inputs.
+// The files Lazurio can own in a Folder, in a stable order across manifest
+// versions. The current preset decides which ones to render. Older manifests
+// can still prove ownership of paths this release has retired.
 export const manualEntries = Object.freeze([
   {
     path: "manual/lazurio.md",
@@ -19,16 +16,16 @@ export const manualEntries = Object.freeze([
     path: "manual/this-machine.md",
     title: { cs: "Tenhle Environment", en: "This Environment" },
     summary: {
-      cs: "druh, Owner, preset, zóny, co kam smí, jak s tebou uživatel pracuje, zapnuté nástroje a SSH na další Environmenty a zařízení",
-      en: "kind, Owner, preset, zones, what may reach what, how the user works with you, enabled tools and SSH to other Environments and devices",
+      cs: "druh, Owner, preset, zóny, co kam smí, jak s tebou uživatel pracuje, nástroje, peers v tailnetu a SSH",
+      en: "kind, Owner, preset, zones, what may reach what, how the user works with you, tools, tailnet peers and SSH",
     },
   },
   {
     path: "manual/working-here.md",
     title: { cs: "Jak se tu pracuje", en: "Working here" },
     summary: {
-      cs: "pull requesty a Publikace, worktrees, Git a GitHub, forky, bezpečné návyky, nálezy z review, handoff, otevřené otázky, chybějící práva, kam patří poznatky, jak se v Lazuriu staví, Integrace a tajné údaje",
-      en: "pull requests and Publication, worktrees, Git and GitHub, forks, safe habits, review findings, handoff, open questions, missing rights, where knowledge goes, how Lazurio is built, Integrations and secrets",
+      cs: "pull requesty a Publikace, Git a GitHub, bezpečné návyky, review, handoff, otevřené otázky, chybějící práva, vlastní pokyny, Integrace a tajné údaje",
+      en: "pull requests and Publication, Git and GitHub, safe habits, review, handoff, open questions, missing rights, own instructions, Integrations and secrets",
     },
   },
   {
@@ -43,16 +40,16 @@ export const manualEntries = Object.freeze([
     path: "manual/mechanisms.md",
     title: { cs: "Jak Lazurio funguje", en: "How Lazurio works" },
     summary: {
-      cs: "Prostředí, Organizace a role, moduly a přístupy, Integrace, Publikace, zdroj AI, telefon a počítač, zařízení a síť, aktualizace, změny serverů; co uživatel udělá sám, co dělá Admin a jak ho požádat",
-      en: "Environments, Organizations and roles, modules and access, Integrations, Publication, the AI source, phone and computer, devices and the network, updates, server changes; what the user does alone, what the Admin does and how to ask them",
+      cs: "Prostředí, Organizace a role, moduly a přístupy, Integrace, Publikace, zdroj AI, zařízení a síť, aktualizace; co udělá uživatel a co Admin",
+      en: "Environments, Organizations and roles, modules and access, Integrations, Publication, the AI source, devices and the network, updates; what the user does and what the Admin does",
     },
   },
   {
     path: "manual/admin.md",
     title: { cs: "Admin Organizace", en: "The Organization Admin" },
     summary: {
-      cs: "jak poznat Admina, správní stanoviště a servisní vstup, žádosti kolegů, zdroj AI, zařízení, nový kolega, přístupy a co Admin nedělá",
-      en: "how to tell the Admin, the administrative station and service entry, colleagues' requests, the AI source, devices, a new colleague, access and what the Admin does not do",
+      cs: "jak poznat Admina, správní stanoviště, žádosti kolegů, zdroj AI, zařízení, přístupy a co Admin nedělá",
+      en: "how to tell the Admin, the administrative station, colleagues' requests, the AI source, devices, access and what the Admin does not do",
     },
   },
   {
@@ -70,8 +67,8 @@ export const manualEntries = Object.freeze([
       en: "Installation, updates and troubleshooting",
     },
     summary: {
-      cs: "jak je tu Lazurio nainstalované a jak se průběžně aktualizuje i s checkouty, identita Environmentu, odmítnutí a hlášení problémů",
-      en: "how Lazurio is installed here and kept current with the checkouts, the Environment's identity, refusals and reporting",
+      cs: "instalace a aktualizace i s checkouty, identita Environmentu, odmítnutí a hlášení problémů",
+      en: "installation and updates with the checkouts, the Environment's identity, refusals and reporting",
     },
   },
 ] as const);
@@ -90,21 +87,26 @@ export type ManualPath = (typeof manualEntries)[number]["path"];
 // and its text in `skills.ts`. `henry-review` and `module-standard` came
 // from the Lazurio Root (decision F14, addendum of 2026-11-01), `ui-craft`
 // from the addendum of 2026-10-21, `admin-request` from the proposed addendum
-// of 2026-11-05, `oponentura` from the proposed addendum of 2026-11-29.
+// of 2026-11-05.
 export const skillNames = Object.freeze([
   "new-module",
   "henry-review",
   "module-standard",
   "ui-craft",
   "admin-request",
+] as const);
+export const knownSkillNames = Object.freeze([
+  ...skillNames,
   "oponentura",
 ] as const);
 export type SkillName = (typeof skillNames)[number];
+export type KnownSkillName = (typeof knownSkillNames)[number];
 export const skillRoots = Object.freeze([
   ".agents/skills",
   ".claude/skills",
 ] as const);
-export type SkillPath = `${(typeof skillRoots)[number]}/${SkillName}/SKILL.md`;
+export type SkillPath =
+  `${(typeof skillRoots)[number]}/${KnownSkillName}/SKILL.md`;
 export const skillPaths: readonly SkillPath[] = Object.freeze(
   skillNames.flatMap((name) =>
     skillRoots.map((root): SkillPath => `${root}/${name}/SKILL.md`),
@@ -122,10 +124,11 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
 // agent/prompt_builder.py and agent/skill_utils.py). No harness discovers
 // this directory (Codex reads `.agents/skills/`), and it stays inside the
 // owned `.agents/`, so the Folder's top level is unchanged. Nobody but
-// Lazurio owns these files: they are no output of the digest manifest, and
-// every change of the Folder writes them over whatever is there
-// (`buddy-layer.ts`). A name never leaves this list without a removal step:
-// a dropped file would stay and Hermes would keep loading it.
+// Lazurio owned these files: they are no output of the digest manifest.
+// Buddy GEN3 is gone (plan LZD-0033 R9), so Lazurio writes them no more:
+// every change of the Folder removes them (`buddy-layer.ts`), and the removal
+// of Buddy GEN3 removes them too (`src/buddy/gen3-remove.ts`). The list stays
+// for both removals.
 export const buddyDirectory = ".agents/buddy" as const;
 export const buddySkillNames = Object.freeze([
   "lazurio-t3-orchestration",
@@ -152,8 +155,13 @@ export const outputPaths = Object.freeze([
   "AGENTS.md",
   ...manualPaths,
   ...skillPaths,
+  ...skillRoots.map((root): SkillPath => `${root}/oponentura/SKILL.md`),
 ] as const);
 export type OutputPath = "AGENTS.md" | ManualPath | SkillPath;
+export type OptionalSkillPath =
+  `${(typeof skillRoots)[number]}/${"admin-request" | "henry-review" | "oponentura"}/SKILL.md`;
+export type RequiredSkillPath = Exclude<SkillPath, OptionalSkillPath>;
+export type RequiredOutputPath = Exclude<OutputPath, OptionalSkillPath>;
 
 // The outputs a manifest of each schema records (decision F14, addenda of
 // 2026-10-14, 2026-10-21 and 2026-11-01). Schema 2 is the Folder before the
@@ -164,8 +172,8 @@ export type OutputPath = "AGENTS.md" | ManualPath | SkillPath;
 // person's is replaced. Schema 5 adds `ui-craft`. Schema 6, which adds the
 // manual's `mechanisms.md` and `admin.md` and the skill `admin-request`
 // (proposed addendum of 2026-11-05), names its skills explicitly since schema
-// 7 adds `oponentura` (proposed addendum of 2026-11-29), which records every
-// output of this product; the earlier schemas name their six manual files.
+// 7 added `oponentura` (proposed addendum of 2026-11-29). Schema 8 retires it
+// and allows Org-only skill outputs to be absent in a Personal Environment.
 const manualPathsBeforeSchema6 = Object.freeze([
   "manual/lazurio.md",
   "manual/this-machine.md",
@@ -174,7 +182,7 @@ const manualPathsBeforeSchema6 = Object.freeze([
   "manual/glossary.md",
   "manual/troubleshooting.md",
 ] as ManualPath[]);
-const skillPathsOf = (names: readonly SkillName[]) =>
+const skillPathsOf = (names: readonly KnownSkillName[]) =>
   names.flatMap((name) =>
     skillRoots.map((root): SkillPath => `${root}/${name}/SKILL.md`),
   );
@@ -211,7 +219,23 @@ export const manifestOutputPaths = Object.freeze({
       "admin-request",
     ]),
   ] as OutputPath[]),
-  7: outputPaths as readonly OutputPath[],
+  7: Object.freeze([
+    "AGENTS.md",
+    ...manualPaths,
+    ...skillPathsOf([
+      "new-module",
+      "henry-review",
+      "module-standard",
+      "ui-craft",
+      "admin-request",
+      "oponentura",
+    ]),
+  ] as OutputPath[]),
+  8: Object.freeze([
+    "AGENTS.md",
+    ...manualPaths,
+    ...skillPaths,
+  ] as OutputPath[]),
 } as const);
 
 export function isOutputPath(value: unknown): value is OutputPath {
@@ -251,4 +275,39 @@ export function receiptName(path: OutputPath): string {
   return path === "AGENTS.md"
     ? "created-agents.json"
     : `created-${stagedName(path).replace(/\.md$/, "")}.json`;
+}
+
+// Keep the transaction order stable across schemas. Retired outputs are
+// visited only while a previous manifest still records ownership of them.
+export function recordedOutputPaths(
+  outputs: Readonly<Partial<Record<OutputPath, unknown>>>,
+) {
+  return outputPaths.filter((path) => outputs[path] !== undefined);
+}
+
+export function recordedOutputEntries<T>(
+  outputs: Readonly<Partial<Record<OutputPath, T>>>,
+) {
+  const entries: [OutputPath, T][] = [];
+  for (const path of outputPaths) {
+    const value = outputs[path];
+    if (value !== undefined) entries.push([path, value]);
+  }
+  return entries;
+}
+
+export function changedOutputPaths(
+  previous: Readonly<Partial<Record<OutputPath, unknown>>>,
+  desired: Readonly<Partial<Record<OutputPath, unknown>>>,
+) {
+  return outputPaths.filter(
+    (path) => previous[path] !== undefined || desired[path] !== undefined,
+  );
+}
+
+export function organizationSkillPath(path: OutputPath) {
+  return (
+    path.endsWith("/admin-request/SKILL.md") ||
+    path.endsWith("/henry-review/SKILL.md")
+  );
 }

@@ -212,6 +212,8 @@ function context(
       }),
       machineContext: options.machineContext ?? (async () => null),
       health: options.health ?? (async () => ({ kind: "none" })),
+      // A Folder read again by recover (#1400) never waits in a test.
+      sleep: async () => {},
     },
   };
 }

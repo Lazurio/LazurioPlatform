@@ -45,16 +45,19 @@ export function hostAllowed(request: Request, hosts: ReadonlySet<string>): boole
 }
 
 /** The exact origins of the App's own pages: `http://<loopback>:<port>` for
- * every loopback hostname the App answers, and its external origin. */
+ * every loopback hostname the App answers when it listens on a port, and its
+ * external origin. On a unix socket (an Application host) no loopback page
+ * reaches it, so only the external origin is its own. */
 export function allowedOrigins(
   hosts: ReadonlySet<string>,
-  port: number,
+  port: number | null,
   externalOrigin: string | null | undefined,
 ): Set<string> {
   const origins = new Set<string>();
-  for (const host of hosts)
-    if (host !== (externalOrigin ? new URL(externalOrigin).hostname : ""))
-      origins.add(`http://${host.includes(":") ? `[${host}]` : host}:${port}`);
+  if (port !== null)
+    for (const host of hosts)
+      if (host !== (externalOrigin ? new URL(externalOrigin).hostname : ""))
+        origins.add(`http://${host.includes(":") ? `[${host}]` : host}:${port}`);
   if (externalOrigin) origins.add(new URL(externalOrigin).origin);
   return origins;
 }

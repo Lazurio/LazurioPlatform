@@ -75,6 +75,9 @@ export type RecoveryEnvironment = Readonly<{
   }> | null>;
   health?: ((base: string) => Promise<HealthAnswer>) | undefined;
   selfCheckTimeoutMs?: number | undefined;
+  /** The pause before the Folder is read again (`folderSettle`); tests
+   * pass one that does not wait. */
+  sleep?: ((ms: number) => Promise<void>) | undefined;
   /** The prompt's language; the Folder's recorded one when not named. */
   locale?: "cs" | "en" | undefined;
 }>;
@@ -161,6 +164,43 @@ const isoTime = (value: string) => {
   return Number.isNaN(time) ? null : new Date(time).toISOString();
 };
 
+/** How often, and after how long a pause, a Folder that looks mid-change is
+ * read again (#1400): a profile or tools change finishes well within it. */
+export const folderSettle = Object.freeze({ attempts: 3, pauseMs: 1_000 });
+
+// The self-check's refusals that a Folder change in flight also produces: its
+// probe reads the state without the lock, as `observeFolder` does.
+const folderRefusals: readonly unknown[] = [
+  "folder-state-unreadable",
+  "folder-transaction-pending",
+  "folder-lock-unavailable",
+];
+
+/** Whether one reading may have met a Folder change in flight: the Folder's
+ * own check or the self-check failed on the Folder's state, and the
+ * self-check failed for no reason of its own. A self-check that failed for
+ * its own reason (an exit, a timeout, another identity) is the finding,
+ * whatever the Folder showed: it is reported at once, never read again. */
+export function folderInFlux(
+  folder: RecoveryCheck,
+  selfCheck: RecoveryCheck,
+): boolean {
+  let selfCheckOnFolder = false;
+  if (selfCheck.outcome === "failed") {
+    const { reason, refusal } = selfCheck.context;
+    selfCheckOnFolder =
+      reason === "folder-state" ||
+      (reason === "launchpad-refused" && folderRefusals.includes(refusal));
+    if (!selfCheckOnFolder) return false;
+  }
+  return (
+    selfCheckOnFolder ||
+    (folder.outcome === "failed" &&
+      (folder.code === "folder-state-pending" ||
+        folder.code === "folder-state-unreadable"))
+  );
+}
+
 export async function collectRecovery(
   environment: RecoveryEnvironment,
 ): Promise<RecoveryResult> {
@@ -177,15 +217,33 @@ export async function collectRecovery(
 
   const state = await updateState(environment);
   const active = state.status?.active ?? (await readSelector(base));
-  const folderObservation = await observeFolder(folder);
-  const selfCheck = await observeSelfCheck({
-    base,
-    active,
-    target: identity.target,
-    folder,
-    run,
-    timeoutMs: environment.selfCheckTimeoutMs,
-  });
+  const observeFolderAndSelfCheck = async () => {
+    const folderObservation = await observeFolder(folder);
+    const selfCheck = await observeSelfCheck({
+      base,
+      active,
+      target: identity.target,
+      folder,
+      run,
+      timeoutMs: environment.selfCheckTimeoutMs,
+    });
+    return { folderObservation, selfCheck };
+  };
+  // A Folder change in flight (its transaction written, then finished) looks
+  // like R1's cause to one reading: the first start of a release that renders
+  // the Folder anew read `broken` for a moment on a healthy Machine (#1400).
+  // Read again a few times, a second apart; a transaction left behind, or a
+  // state this version cannot read, is still there and is reported as before.
+  let { folderObservation, selfCheck } = await observeFolderAndSelfCheck();
+  for (
+    let attempt = 0;
+    attempt < folderSettle.attempts &&
+    folderInFlux(folderObservation.check, selfCheck.check);
+    attempt += 1
+  ) {
+    await (environment.sleep ?? Bun.sleep)(folderSettle.pauseMs);
+    ({ folderObservation, selfCheck } = await observeFolderAndSelfCheck());
+  }
   const unit = await observeUnit({ supervised, platform, env, run });
   const health =
     active === null

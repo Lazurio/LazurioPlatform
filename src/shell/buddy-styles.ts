@@ -20,12 +20,9 @@ import { baseCss, hostTokens } from "./base-styles";
 // 2026-10-25): 22 px from the window's right and bottom edges in every app,
 // as the prototype has it (prototypes-lazurio `app/v1/src/styles.css`,
 // "Bottom right, in the same place in every app and panel state"). The
-// device's safe area adds to both. A page whose own controls reach that
-// corner, a composer as wide as its column in Chat and Automate, makes room
-// for it: while the launcher is drawn, `<lazurio-buddy>` sets
-// `--lazurio-buddy-clearance` on the document (`buddyLauncherClearance`, the
-// width the launcher takes from the window's right edge), as the rail sets
-// `--lazurio-rail-width`, and the page keeps its controls out of that strip.
+// device's safe area adds to both. No page makes room for him: where he
+// covers something, the person moves him (F60's addendum of 2026-12-09 on
+// #1016; `--lazurio-buddy-clearance` is no longer written).
 // A host still moves the launcher with `--lazurio-buddy-right` and
 // `--lazurio-buddy-bottom` (interface v1), and the panel stays above it.
 // Buddy stands free (F60's addendum of 2026-11-14, the prototype of
@@ -35,8 +32,7 @@ import { baseCss, hostTokens } from "./base-styles";
 // dragged (`data-drag`, `--buddy-tilt`), lands where he is put
 // (`data-landed`), hops now and then while something new waits
 // (`data-calling`), and his ground is ringed in ink while his window shows.
-// The launcher's box stays 58 px, so his corner and its clearance are as
-// before. Without his picture the neutral guide's mark keeps its white disc.
+// The launcher's box stays 58 px, so his corner is as before. Without his picture the neutral guide's mark keeps its white disc.
 // While he is out presenting the guide (decision F56's addendum (7) of
 // 2026-10-25) his place waits empty, only his ground, dashed. Less motion
 // keeps him still.
@@ -59,10 +55,6 @@ export const buddyLauncherSize = 58;
 export const buddyLauncherOffset = Object.freeze({ right: 22, bottom: 22 });
 /** Buddy's figure inside the disc (the prototype's launcher image). */
 export const buddyLauncherFigure = Object.freeze({ width: 48, height: 52 });
-/** The width the launcher takes from the window's right edge, which the
- * page keeps free for it while it is drawn: its disc, its distance from the
- * edge (a host's own, where it moves it) and the device's safe area. */
-export const buddyLauncherClearance = `calc(${buddyLauncherSize}px + var(--lazurio-buddy-right, ${buddyLauncherOffset.right}px) + env(safe-area-inset-right, 0px))`;
 /** The panel's size and its distance above the launcher. */
 export const buddyPanelSize = Object.freeze({
   width: 400,
@@ -79,6 +71,7 @@ const above = buddyLauncherSize + buddyPanelSize.gap;
 const bubbleCss = `
 :host { display: contents; }
 :host([hidden]) { display: none; }
+.bubble[hidden] { display: none; }
 .bubble { ${offset(buddyLauncherOffset)} --buddy-x: calc(var(--buddy-right) + env(safe-area-inset-right, 0px)); --buddy-y: calc(var(--buddy-bottom) + env(safe-area-inset-bottom, 0px)); }
 .launcher { position: fixed; inset: auto var(--buddy-x) var(--buddy-y) auto; z-index: ${buddyLayer}; display: grid; width: ${buddyLauncherSize}px; height: ${buddyLauncherSize}px; margin: 0; padding: 0 0 3px; place-items: end center; overflow: visible; border: 0; border-radius: 50%; background: transparent; color: var(--lz-ink); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .corner { position: fixed; inset: auto var(--buddy-x) var(--buddy-y) auto; width: ${buddyLauncherSize}px; height: ${buddyLauncherSize}px; visibility: hidden; pointer-events: none; }
@@ -116,20 +109,22 @@ const bubbleCss = `
 .launcher[data-spot]::after { position: absolute; inset: -8px; box-sizing: border-box; border: 2px solid var(--lz-blue-500); border-radius: 50%; content: ""; pointer-events: none; animation: buddy-ring 1.6s ease-out 0.3s infinite; }
 @keyframes buddy-ring { from { opacity: 0.9; transform: scale(0.9); } to { opacity: 0; transform: scale(1.3); } }
 @keyframes buddy-hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-5px); } }
-.window { position: fixed; inset: auto var(--buddy-x) calc(var(--buddy-y) + ${above}px) auto; z-index: ${buddyLayer}; box-sizing: border-box; width: min(${buddyPanelSize.width}px, calc(100vw - 2 * var(--buddy-x))); height: min(${buddyPanelSize.height}px, calc(100dvh - var(--buddy-y) - ${above + 16}px)); max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-md); background: var(--shell-raised); color: var(--shell-ink); box-shadow: var(--lz-shadow-float); }
+.window { position: fixed; inset: auto var(--buddy-x) calc(var(--buddy-y) + ${above}px) auto; z-index: ${buddyLayer}; box-sizing: border-box; width: min(${buddyPanelSize.width}px, calc(100vw - 2 * var(--buddy-x))); height: min(${buddyPanelSize.height}px, calc(100dvh - var(--buddy-y) - ${above + 16}px)); max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-lg); background: var(--shell-raised); color: var(--shell-ink); box-shadow: var(--lz-shadow-float); }
 .window:modal { inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .window iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .window[data-meeting="shown"] iframe { display: none; }
-.meet { display: flex; height: 100%; box-sizing: border-box; flex-direction: column; }
+.meet { display: flex; height: 100%; box-sizing: border-box; flex-direction: column; background: linear-gradient(to bottom, var(--shell-raised) 60%, color-mix(in srgb, var(--lz-accent) 9%, var(--shell-raised))); }
 .meet[hidden] { display: none; }
-.meet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--shell-line); font-size: 14px; }
+.meet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: 14px; }
 .meet-close { display: grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 0; border-radius: var(--lz-radius-sm); background: transparent; color: var(--shell-ink-muted); cursor: pointer; }
 .meet-close:hover { background: var(--shell-hover); color: var(--shell-ink); }
-.meet-talk { display: grid; justify-items: start; gap: 8px; padding: 18px 16px 12px; overflow: auto; }
+.meet-talk { display: grid; flex: 1; min-height: 0; align-content: safe center; justify-items: center; gap: 8px; padding: 18px 16px 12px; overflow: auto; overscroll-behavior: contain; text-align: center; }
 .meet-face { justify-self: center; width: 48px; height: 52px; margin-bottom: 6px; object-fit: contain; image-rendering: pixelated; }
-.meet-line { max-width: 85%; margin: 0; padding: 9px 12px; border: 1px solid var(--shell-line); border-radius: 12px 12px 12px 4px; background: var(--shell-raised); color: var(--shell-ink); font-size: 14px; line-height: 1.45; }
-.meet-action { display: flex; min-height: 36px; margin: auto 12px 12px; padding: 0 14px; align-items: center; justify-content: center; border-radius: var(--lz-radius-sm); background: var(--lz-accent-button); color: var(--lz-on-accent); font-size: 14px; font-weight: var(--lz-weight-akce); text-decoration: none; }
-.meet-action:hover { background: var(--lz-accent-button-hover); }
+.meet-line { max-width: 32ch; margin: 0; color: var(--shell-ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.meet-hello { font-family: var(--lz-font-heading, var(--lz-font-sans)); font-size: var(--lz-size-title); font-weight: var(--lz-weight-title); }
+.meet-action { display: flex; min-height: 36px; margin: 0 12px 12px; flex: none; padding: 0 14px; align-items: center; justify-content: center; border-radius: var(--lz-radius-pill); background: var(--lz-accent-button); color: var(--lz-on-accent); font-size: 14px; font-weight: var(--lz-weight-akce); text-decoration: none; touch-action: manipulation; }
+@media (hover: hover) and (pointer: fine) { .meet-action:hover { background: var(--lz-accent-button-hover); } }
+@media (pointer: coarse) { .meet-action { min-height: 44px; } }
 /* Off the tailnet his window has no action: the attribute hides it, which display flex above would not. */
 .meet-action[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .launcher::before, .figure, .launcher[data-drag] .figure { transition: none; } .launcher:hover .figure, .launcher[data-drag] .figure { transform: none; } .launcher img, .figure[data-landed], .launcher[data-calling] .figure, .figure[data-sway], .launcher[data-spot], .launcher[data-spot]::after { animation: none; } }

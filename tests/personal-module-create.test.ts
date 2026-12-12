@@ -355,7 +355,15 @@ describe("refusals, before anything is written", () => {
   posixTest("the name, the stack and the form", async () => {
     await refusal({}, "invalid_selector", { selector: "notes" });
     await refusal({}, "invalid_slug", { selector: "personalspace/Notes" });
-    for (const label of ["browser", "mausbot-webhook", "launchpad"])
+    // An Organization's root-level applications are never a person's
+    // module (#1436): the personal guides name planning and brand.
+    for (const label of [
+      "browser",
+      "mausbot-webhook",
+      "launchpad",
+      "mission-control",
+      "design-system",
+    ])
       await refusal({}, "reserved_slug", {
         selector: `personalspace/${label}`,
       });

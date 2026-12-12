@@ -221,6 +221,48 @@ test("the build merges both catalogs, the probe decides the direct paths, and th
   expect(changed.apps.filter((app) => app.direct?.kind === "mcp")).toEqual([]);
 });
 
+test("a sign-in checked by hand replaces the probe's answer where the endpoint answers, and Figma ships as `harness`, Dropbox and WordPress.com as `needs-app` (#1092)", async () => {
+  const notion = curated.find((app) => app.id === "notion");
+  if (notion === undefined) throw new Error("fixture");
+  const build = (probe: "dcr" | "unreachable") => {
+    const lines: string[] = [];
+    return buildCatalog({
+      curated: [{ ...notion, auth: "harness" }],
+      composio,
+      executor,
+      icons,
+      probe: async () => probe,
+      date: "2026-12-05",
+      previous: null,
+      report: (line) => lines.push(line),
+    }).then((catalog) => ({ catalog, lines }));
+  };
+  // The probe sees a registration endpoint; the provider admits only the
+  // clients of its own catalog, which only a hand check tells.
+  const answered = await build("dcr");
+  expect(answered.catalog.apps[0]?.direct).toMatchObject({
+    auth: "harness",
+    endpoint: "https://mcp.notion.example/mcp",
+  });
+  expect(answered.lines).toContain("notion: probe dcr, harness by hand");
+  // An endpoint that does not answer has no direct path, hand check or not.
+  expect((await build("unreachable")).catalog.apps[0]?.direct).toBeUndefined();
+
+  const auth = (id: string) =>
+    integrationsCatalog.apps.find((app) => app.id === id)?.direct?.auth;
+  expect([auth("figma"), auth("dropbox"), auth("wordpress_com")]).toEqual([
+    "harness",
+    "needs-app",
+    "needs-app",
+  ]);
+  // Figma is the only app only a harness connects.
+  expect(
+    integrationsCatalog.apps
+      .filter((app) => app.direct?.auth === "harness")
+      .map((app) => app.id),
+  ).toEqual(["figma"]);
+});
+
 test("an entry the catalogs no longer back fails the build instead of shipping", async () => {
   const build = (input: Partial<Parameters<typeof buildCatalog>[0]>) =>
     buildCatalog({

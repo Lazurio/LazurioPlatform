@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { readFolderTools } from "../src/folder/inspect-tools-change";
 import type { MachineBinding } from "../src/folder/machine-binding";
-import { outputPaths } from "../src/folder/outputs";
+import { manifestOutputPaths, outputPaths } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { type PresetName, presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
@@ -81,7 +81,10 @@ test.skipIf(process.platform === "win32")(
         });
         const before = Object.fromEntries(
           await Promise.all(
-            outputPaths.map(async (path) => [path, await read(folder, path)]),
+            manifestOutputPaths[8].map(async (path) => [
+              path,
+              await read(folder, path),
+            ]),
           ),
         );
         expect(before["AGENTS.md"]).toContain(composioLine);
@@ -129,7 +132,7 @@ test.skipIf(process.platform === "win32")(
         const ungoverned = await preferences(folder);
         expect("organizationSettings" in ungoverned).toBe(false);
         expect(ungoverned.tools).toEqual(["composio", "wacli"]);
-        for (const path of outputPaths)
+        for (const path of manifestOutputPaths[8])
           expect(await read(folder, path)).toBe(before[path] as string);
       },
     );

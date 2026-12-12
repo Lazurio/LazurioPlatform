@@ -361,6 +361,8 @@ test.skipIf(process.platform === "win32")(
         stdout: JSON.stringify({
           kind: "refreshed",
           revision: 2,
+          // The person's text set aside over the AGENTS.md limit (#755).
+          personTextWithheld: true,
           machineContextDigest: "0".repeat(64),
         }),
       },
@@ -392,7 +394,7 @@ test.skipIf(process.platform === "win32")(
       ),
     ).toMatchObject({
       kind: "up-to-date",
-      folderRefresh: { state: "refreshed" },
+      folderRefresh: { state: "refreshed", personTextWithheld: true },
     });
     expect(calls).toHaveLength(2);
   },
@@ -482,6 +484,91 @@ test.skipIf(process.platform === "win32")(
     });
     expect(await refresh(raced.run)).toEqual({ state: "unchanged" });
     expect(raced.calls).toHaveLength(1);
+  },
+);
+
+// An agent that loaded AGENTS.md before another refresh (Machines, a detached
+// one, a recovery before the switch) still learns of the set-aside text from
+// its own `lazurio update` (#755).
+test.skipIf(process.platform === "win32")(
+  "a current Folder reports the person's text set aside, as the renderer of its revision decides",
+  async () => {
+    const root = await temporary();
+    const folder = join(root, "Lazurio");
+    await initializeFolder(folder, profile);
+    const commands: Array<readonly string[]> = [];
+    const answering =
+      (answer: Record<string, unknown> | null): ProcessRunner =>
+      async (argv) => {
+        commands.push(argv.slice(1));
+        return answer === null
+          ? "timeout"
+          : { exitCode: 0, stdout: JSON.stringify(answer) };
+      };
+    const refresh = (product: string, run: ProcessRunner) =>
+      refreshFolderWhenBehind({
+        base: join(root, "base"),
+        folder,
+        product,
+        env: {},
+        run,
+        retry: { attempts: 1, delayMs: 0 },
+      });
+    // This version renders the Folder's revision and decides itself.
+    expect(
+      await refresh(instructionTemplateRevision, answering(null)),
+    ).toBeNull();
+    expect(commands).toEqual([]);
+    // A revision this version does not render: the active version's own
+    // refresh, which leaves a current Folder as it is, says.
+    await renderedBy(folder, "base-instructions-999");
+    const newer = "base-instructions-999";
+    expect(
+      await refresh(
+        newer,
+        answering({ kind: "unchanged", personTextWithheld: true }),
+      ),
+    ).toEqual({ state: "unchanged", personTextWithheld: true });
+    expect(await refresh(newer, answering({ kind: "unchanged" }))).toBeNull();
+    // A refresh it could not ask is not a refresh of a current Folder.
+    expect(await refresh(newer, answering(null))).toBeNull();
+    expect(commands).toEqual([
+      unchangedProfile(folder),
+      unchangedProfile(folder),
+      unchangedProfile(folder),
+    ]);
+
+    // A refresh that found the Folder busy, while the operation holding it
+    // brought it current and set the text aside: the retry still reports it.
+    await renderedBy(folder, "base-instructions-8");
+    const raced: Array<readonly string[]> = [];
+    const racing: ProcessRunner = async (argv) => {
+      raced.push(argv.slice(1));
+      if (raced.length > 1)
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            kind: "unchanged",
+            personTextWithheld: true,
+          }),
+        };
+      await renderedBy(folder, newer);
+      return {
+        exitCode: 2,
+        stdout: JSON.stringify({ kind: "blocked", reason: "folder-busy" }),
+      };
+    };
+    expect(
+      await refreshFolderWhenBehind({
+        base: join(root, "base"),
+        folder,
+        product: newer,
+        env: {},
+        run: racing,
+        retry: { attempts: 2, delayMs: 0 },
+      }),
+    ).toEqual({ state: "unchanged", personTextWithheld: true });
+    expect(raced).toEqual([unchangedProfile(folder), unchangedProfile(folder)]);
   },
 );
 

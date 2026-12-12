@@ -121,12 +121,9 @@ export type ShellCopy = Readonly<{
   buddyNoticeFailed: string;
   buddyNoticeAnswered: string;
   buddyHello: string;
-  buddyNeedsSignIn: string;
   buddyNeedsMeeting: string;
-  buddySignIn: string;
   buddyMeet: string;
   buddyClose: string;
-  buddyOffTailnet: string;
 }>;
 
 /** One word per kind of `lazurio.shell.v1`. */
@@ -204,13 +201,10 @@ const en: ShellCopy = {
   buddyNoticeFailed: "Something went wrong. Have a look at Buddy.",
   buddyNoticeAnswered: "Buddy has answered.",
   buddyHello: "Hi, I'm your Buddy.",
-  buddyNeedsSignIn: "Sign me in to ChatGPT so I can answer you.",
   buddyNeedsMeeting:
     "Let's get to know each other, so I know what to call you.",
-  buddySignIn: "Sign Buddy in",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
-  buddyOffTailnet: "Turn on your tailnet to reach Buddy.",
 };
 
 const cs: ShellCopy = {
@@ -279,12 +273,9 @@ const cs: ShellCopy = {
   buddyNoticeFailed: "Něco se nepovedlo. Podívejte se k Buddymu.",
   buddyNoticeAnswered: "Buddy odpověděl.",
   buddyHello: "Ahoj, já jsem váš Buddy.",
-  buddyNeedsSignIn: "Abych vám mohl odpovídat, přihlaste mě k ChatGPT.",
   buddyNeedsMeeting: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-  buddySignIn: "Přihlásit Buddyho",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
-  buddyOffTailnet: "Zapněte si tailnet, abyste měli přístup k Buddymu.",
 };
 
 export const shellMessages = (locale: KindLocale): ShellCopy =>

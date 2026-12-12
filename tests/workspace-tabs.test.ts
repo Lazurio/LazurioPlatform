@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
@@ -23,7 +31,13 @@ import {
   type CatalogOrganization,
   readFolderCatalog,
 } from "../src/organizations/catalog";
-import { writeOrganization } from "./fixtures/catalog-folder";
+import { runCatalogCommand } from "../src/organizations/cli";
+import type { CliContext } from "../src/update/cli";
+import {
+  heldBy,
+  writeOrganization,
+  writePersonalspaceModule,
+} from "./fixtures/catalog-folder";
 
 // Decision F32's addendum of 2026-10-16: an Organization arranges its
 // Workspace into its own tabs, one setting (`workspace.tabs`, root decision
@@ -95,6 +109,104 @@ test("the catalog reads the Organization's tabs from its root; an invalid sectio
     const invalid = await readFolderCatalog(folder);
     expect(invalid.organizations[0]?.workspaceTabs).toBeUndefined();
     expect(invalid.organizations[0]?.modules.length).toBe(5);
+  });
+});
+
+const cliContext = (home: string): CliContext => ({
+  identity: { version: "1.0.0", commit: "0".repeat(40), target: "fixture" },
+  platform: process.platform,
+  env: { HOME: home },
+  executable: join(home, "lazurio"),
+  hostedFolder: async () => undefined,
+});
+
+// Root decision 0261 (#751): the personal space arranges its Workspace by the
+// same setting, in its own root's `lazurio.personalspace.json`; the catalog
+// carries it as an Organization's, and `module list <group> --json` names a
+// group's tabs for an Organization and the Personalspace alike.
+test("the catalog reads the Personalspace's tabs from its own root, as an Organization's; module list names a group's tabs", async () => {
+  await withFolder(async (folder) => {
+    const owner = "example_GEN3";
+    const space = join(folder, "personalspace", owner);
+    await mkdir(space, { recursive: true });
+    for (const id of ["diary", "invoices", "notes"])
+      await writePersonalspaceModule(folder, owner, "example", { id });
+    const read = () => readFolderCatalog(folder, heldBy("example"));
+    const plain = await read();
+    expect(plain.personalspace?.modules.length).toBe(3);
+    expect(plain.personalspace?.workspaceTabs).toBeUndefined();
+    const personalTabs = [
+      { name: "Osobní", modules: ["diary"] },
+      { name: "Podnikání", modules: ["invoices", "elsewhere"] },
+    ];
+    const file = join(space, "lazurio.personalspace.json");
+    await writeFile(
+      file,
+      JSON.stringify({ settings: { workspace: { tabs: personalTabs } } }),
+    );
+    const arranged = await read();
+    expect(arranged.personalspace?.workspaceTabs).toEqual(personalTabs);
+    expect(arranged.personalspace?.modules.length).toBe(3);
+    expect(parseCatalog(JSON.parse(JSON.stringify(arranged)))).not.toBeNull();
+
+    // module list: the named group's tabs, the Personalspace's and an
+    // Organization's; every module still listed, a tab grants nothing.
+    const root = await writeOrganization(folder, "acme_GEN3", {
+      slug: "acme",
+      state: "current",
+      modules: [{ id: "deals" }, { id: "stock" }],
+    });
+    const orgTabs = [
+      { name: "Obchod", modules: ["deals"] },
+      { name: "Sklad", modules: ["stock"] },
+    ];
+    await withSettings(root, { workspace: { tabs: orgTabs } });
+    const list = async (group: string) =>
+      JSON.parse(
+        (
+          await runCatalogCommand(
+            ["module", "list", group, "--json", "--folder", folder],
+            cliContext(folder),
+            (path) => readFolderCatalog(path, heldBy("example")),
+          )
+        ).text,
+      );
+    const personal = await list("personalspace");
+    expect(personal.workspaceTabs).toEqual(personalTabs);
+    expect(personal.modules.length).toBe(3);
+    expect((await list("acme")).workspaceTabs).toEqual(orgTabs);
+
+    // An invalid file, as an invalid section: no tabs, every module there.
+    await writeFile(
+      file,
+      JSON.stringify({
+        settings: {
+          workspace: {
+            tabs: [
+              { name: "Osobní", modules: ["diary"] },
+              { name: "osobní", modules: [] },
+            ],
+          },
+        },
+      }),
+    );
+    const invalid = await read();
+    expect(invalid.personalspace?.workspaceTabs).toBeUndefined();
+    expect(invalid.personalspace?.modules.length).toBe(3);
+    expect((await list("personalspace")).workspaceTabs).toBeUndefined();
+    for (const text of ["{", '{"settings":{},"settings":{}}']) {
+      await writeFile(file, text);
+      expect((await read()).personalspace?.workspaceTabs).toBeUndefined();
+    }
+    // A link is refused by the checkout rule (decision F23): none.
+    await rm(file);
+    const elsewhere = join(folder, "..", "tabs.json");
+    await writeFile(
+      elsewhere,
+      JSON.stringify({ settings: { workspace: { tabs: personalTabs } } }),
+    );
+    await symlink(elsewhere, file);
+    expect((await read()).personalspace?.workspaceTabs).toBeUndefined();
   });
 });
 
@@ -313,6 +425,74 @@ test("only the Organization's Owner is led to arrange the tabs, in its Dashboard
   const diary = personalWorkspace?.tiles[0];
   if (diary === undefined) throw new Error("The fixture has a diary");
   expect(workspaceTabsTarget(diary, personal, dashboard, true)).toBeNull();
+});
+
+test("Apps shows the personal space's tabs as an Organization's; a module in no tab and its other tiles are in the first", () => {
+  const personalspace = organization(
+    [
+      module("diary", { organization: "personalspace" }),
+      module("invoices", { organization: "personalspace" }),
+      module("notes", { organization: "personalspace" }),
+    ],
+    {
+      directory: "personalspace",
+      organization: "personalspace",
+      displayName: "Personalspace",
+      // A Personal Environment's own AI pool is a repository tile here.
+      repositories: [
+        {
+          slug: "ai-pool",
+          path: "productionspace/ai-pool",
+          checkedOut: true,
+          url: null,
+          services: [{ id: "pool-01", kind: "ai-pool", page: null }],
+        },
+      ],
+      workspaceTabs: [
+        { name: "Osobní", modules: ["diary"] },
+        { name: "Podnikání", modules: ["invoices"] },
+      ],
+    },
+  );
+  const withPersonal: Catalog = { ...catalog, personalspace };
+  const personal = appsScopes(withPersonal, cs).find(
+    (scope) => scope.sections === null,
+  );
+  if (personal === undefined) throw new Error("The fixture has one");
+  const [workspace] = appsSections(withPersonal, personal, cs, null, [
+    "m:notes",
+  ]);
+  expect(workspace?.kind).toBe("personal");
+  expect(
+    workspace?.tabs?.map((tab) => [
+      tab.name,
+      tab.tiles.map((tile) => tile.key),
+    ]),
+  ).toEqual([
+    // notes is in no tab and the repository is no module: the first holds
+    // them, a favourite first.
+    ["Osobní", ["m:notes", "m:diary", "r:ai-pool"]],
+    ["Podnikání", ["m:invoices"]],
+  ]);
+  // The head is the Organization's: the switch, no editing action (the
+  // personal space's tabs are its file's; an editor is a step of its own).
+  const head = appsSectionHead(
+    workspace as NonNullable<typeof workspace>,
+    workspaceTabsTarget(null, personal, () => "https://d.example/orgs/x", true),
+  );
+  expect(head.end.kind).toBe("tabs");
+  expect(head.end.kind === "tabs" ? head.end.edit : "edit").toBeNull();
+  // One tab with anything here shows none: the plain Workspace.
+  const single: Catalog = {
+    ...catalog,
+    personalspace: {
+      ...personalspace,
+      workspaceTabs: [{ name: "Osobní", modules: ["diary"] }],
+    },
+  };
+  const alone = appsScopes(single, cs).find((scope) => scope.sections === null);
+  if (alone === undefined) throw new Error("The fixture has one");
+  expect(appsSections(single, alone, cs, null)[0]?.tabs).toBeNull();
 });
 
 test("the Czech words are the decided ones", () => {

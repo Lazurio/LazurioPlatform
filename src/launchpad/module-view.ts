@@ -98,6 +98,7 @@ const reasonKeys: Readonly<Record<string, MessageKey>> = {
   "data-mount-occupied": "moduleReasonDataMountOccupied",
   "data-mount-unavailable": "moduleReasonDataMountUnavailable",
   "data-mount-clone-failed": "moduleReasonDataMountCloneFailed",
+  "data-mount-foreign": "moduleReasonDataMountForeign",
   "runtime-secret-unavailable": "moduleReasonRuntimeSecretUnavailable",
   "coordination-busy": "appCoordinationBusy",
   "service-unrecognized": "appServiceUnrecognized",

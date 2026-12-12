@@ -24,6 +24,7 @@ import {
   navigableAddress,
 } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
+import { incomingFiles } from "../src/browser/people/downloads";
 import {
   browserExtensionFiles,
   browserExtensionWorker,
@@ -394,6 +395,10 @@ async function serve(
     identity?: (() => Promise<EnvironmentIdentity | null>) | undefined;
     /** The cookie sweep at each connection (#504). */
     sweepCookies?: HubSeams["sweepCookies"];
+    /** Where the browser's downloads are kept (F39's addendum of
+     * 2026-12-01), and how soon the hub looks into its folder again. */
+    downloads?: HubSeams["downloads"];
+    downloadSweepMs?: number;
     /** Decision F57's times and what the hub writes down. */
     idleSleepMs?: number;
     sleepCloseMs?: number;
@@ -429,6 +434,12 @@ async function serve(
       ...(options.sweepCookies === undefined
         ? {}
         : { sweepCookies: options.sweepCookies }),
+      ...(options.downloads === undefined
+        ? {}
+        : { downloads: options.downloads }),
+      ...(options.downloadSweepMs === undefined
+        ? {}
+        : { downloadSweepMs: options.downloadSweepMs }),
       holds:
         options.holds ??
         (async () => {
@@ -4568,3 +4579,472 @@ test("the 30 days count from when a tab was last seen: one that exists unchanged
   await until(() => view.of("browser").some((m) => m.state === "connected"));
   expect(view.of("closed")).toEqual([]);
 }, 20_000);
+
+// ---- Downloads to the person's computer (F39's addendum of 2026-12-01) -------
+
+// The hub has Chrome save every download into its own folder and keeps each
+// completed file in ~/Downloads (downloads.ts, against a real
+// folder in environment-browser-downloads.test.ts); here the folder is a
+// fake that records what the hub asked of it. The events are Chrome 156's
+// (scripts/proof-browser-downloads.ts).
+const incoming = "/home/x/Downloads/.incoming";
+const filesLink = (name: string) =>
+  `https://launchpad.example.lazurio.io/downloads/${encodeURIComponent(name)}`;
+
+function fakeDownloads(
+  answer: (
+    file: string,
+    name: string,
+    own: boolean,
+  ) => Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> = (
+    _file,
+    name,
+  ) => ({ name, size: 13, url: filesLink(name) }),
+  folder: string | null = incoming,
+) {
+  const kept: [string, string, boolean][] = [];
+  /** What the hub's folder holds, as Chrome names the files. */
+  const files: { completed: string[]; running: string[] } = {
+    completed: [],
+    running: [],
+  };
+  return {
+    kept,
+    files,
+    seams: {
+      sweep: async () => ({
+        completed: [...files.completed],
+        running: [...files.running],
+      }),
+      incoming: async () => folder,
+      keep: async (file: string, name: string, own: boolean) => {
+        kept.push([file, name, own]);
+        // The hub's own file is moved out of its folder.
+        if (own)
+          files.completed = files.completed.filter(
+            (guid) => `${incoming}/${guid}` !== file,
+          );
+        return answer(file, name, own);
+      },
+    },
+  };
+}
+
+/** A download of a tab as Chrome reports it: the tab's session and the
+ * browser's name it when it begins, the browser's says where the file is
+ * when it completes. */
+function download(
+  browser: FakeBrowser,
+  target: string | null,
+  guid: string,
+  name: string,
+) {
+  const begin = {
+    frameId: "F",
+    guid,
+    url: "https://example.com/file",
+    suggestedFilename: name,
+  };
+  if (target !== null)
+    browser.emit("Page.downloadWillBegin", begin, `S-${target}`);
+  browser.emit("Browser.downloadWillBegin", begin);
+  return {
+    completed: (filePath: string | undefined = `${incoming}/${guid}`) => {
+      if (target !== null)
+        browser.emit(
+          "Page.downloadProgress",
+          { guid, totalBytes: 13, receivedBytes: 13, state: "completed" },
+          `S-${target}`,
+        );
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 13,
+        receivedBytes: 13,
+        state: "completed",
+        ...(filePath === undefined ? {} : { filePath }),
+      });
+    },
+    canceled: () =>
+      browser.emit("Browser.downloadProgress", {
+        guid,
+        totalBytes: 100_000,
+        receivedBytes: 0,
+        state: "canceled",
+      }),
+  };
+}
+
+const behavior = {
+  method: "Browser.setDownloadBehavior",
+  params: {
+    behavior: "allowAndName",
+    downloadPath: incoming,
+    eventsEnabled: true,
+  },
+};
+
+test("the hub has Chrome save downloads into its folder and offers a completed file to the tab's viewers", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([behavior]);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g1", "faktura.pdf").completed();
+  await until(() => view.of("downloaded").length > 0);
+  await settle();
+  // Offered once, though Chrome says it twice (the tab's and the browser's
+  // session); moved from the hub's folder under the page's name.
+  expect(view.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "faktura.pdf",
+      size: 13,
+      url: filesLink("faktura.pdf"),
+    },
+  ]);
+  expect(folder.kept).toEqual([[`${incoming}/g1`, "faktura.pdf", true]]);
+  // The hub's own folder: nothing to set again.
+  expect(browser.called("Browser.setDownloadBehavior")).toHaveLength(1);
+  // Without the path in the event (an older Chrome) the file lies in the
+  // hub's folder under its GUID.
+  download(browser, id(1), "g2", "faktura.pdf").completed(undefined);
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([`${incoming}/g2`, "faktura.pdf", true]);
+});
+
+test("a file that landed in another client's folder is copied, offered, and the hub's folder is set again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "g3", "export.csv").completed(
+    "/home/x/Documents/ukol/5ebc5574",
+  );
+  await until(() => view.of("downloaded").length > 0);
+  expect(folder.kept).toEqual([
+    ["/home/x/Documents/ukol/5ebc5574", "export.csv", false],
+  ]);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+  expect(logs.some((line) => line.includes("landed outside"))).toBe(true);
+  // Chrome's own ~/Downloads after such a client went away: the same.
+  download(browser, id(1), "g4", "a.pdf").completed("/home/x/Downloads/a.pdf");
+  await until(() => view.of("downloaded").length > 1);
+  expect(folder.kept[1]).toEqual(["/home/x/Downloads/a.pdf", "a.pdf", false]);
+});
+
+test("a download nobody views is kept and offered to nobody, a later viewer gets nothing, a cancelled one is told", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = await person(base, id(1));
+  // An agent's window nobody views: the file is kept all the same.
+  download(browser, id(2), "g5", "report.pdf").completed();
+  await until(() => folder.kept.length > 0);
+  await settle();
+  expect(folder.kept).toEqual([[`${incoming}/g5`, "report.pdf", true]]);
+  expect(first.of("downloaded")).toEqual([]);
+  // Someone views that tab only after it completed: no offer.
+  const late = await person(base, id(2));
+  await settle(50);
+  expect(late.of("downloaded")).toEqual([]);
+  // Only the browser's session named it (a frame the hub has no session
+  // of): kept, offered to nobody.
+  download(browser, null, "g6", "frame.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle();
+  expect(first.of("downloaded")).toEqual([]);
+  // The server broke it off: the viewers are told, with a servable name.
+  download(browser, id(1), "g7", ".tajne.zip").canceled();
+  await until(() => first.of("download-failed").length > 0);
+  expect(first.of("download-failed")).toEqual([
+    { t: "download-failed", name: "tajne.zip" },
+  ]);
+  expect(folder.kept).toHaveLength(2);
+});
+
+test("a file that could not be kept, or that no Files page serves, is offered to nobody", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let answer: Awaited<ReturnType<NonNullable<HubSeams["downloads"]>["keep"]>> =
+    null;
+  const folder = fakeDownloads(() => answer);
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  // Gone meanwhile: the agent that chose its place renamed it.
+  download(browser, id(1), "g8", "a.pdf").completed("/agent/g8");
+  await until(() => folder.kept.length > 0);
+  answer = { name: "b.pdf", size: 1, url: null };
+  download(browser, id(1), "g9", "b.pdf").completed();
+  await until(() => folder.kept.length > 1);
+  await settle(50);
+  expect(view.of("downloaded")).toEqual([]);
+  expect(view.of("download-failed")).toEqual([]);
+});
+
+test("without a usable folder, or without the seam, the hub leaves the browser's downloads alone", async () => {
+  for (const downloads of [fakeDownloads(undefined, null).seams, undefined]) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { base } = await serve(
+      browser,
+      downloads === undefined ? {} : { downloads },
+    );
+    const view = await person(base, id(1));
+    download(browser, id(1), "g10", "a.pdf").completed(
+      "/home/x/Downloads/a.pdf",
+    );
+    await settle(50);
+    expect(browser.called("Browser.setDownloadBehavior")).toEqual([]);
+    expect(view.of("downloaded")).toEqual([]);
+    view.socket.close();
+    await service?.stop();
+    service = undefined;
+  }
+});
+
+test("after a reconnect to the browser the hub sets its folder again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  await serve(browser, { downloads: fakeDownloads().seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  expect(browser.called("Browser.setDownloadBehavior")).toEqual([
+    behavior,
+    behavior,
+  ]);
+});
+
+// Pablo's review of #1367: the offer goes to those who view the tab when the
+// download ends, however long keeping the file takes.
+test("a slow keep offers the file to the viewers at its end who still view the tab, never to one who came later", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      await gate;
+      return kept;
+    },
+  };
+  const { base } = await serve(browser, { downloads: slow });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const stays = await person(base, id(1));
+  const leaves = await person(base, id(1));
+  download(browser, id(1), "g11", "velky.zip").completed();
+  await until(() => folder.kept.length > 0);
+  // While the file is being kept, one viewer goes and another comes.
+  leaves.socket.close();
+  await leaves.closed;
+  const late = await person(base, id(1));
+  await settle(50);
+  release();
+  await until(() => stays.of("downloaded").length > 0);
+  await settle(50);
+  expect(stays.of("downloaded")).toEqual([
+    {
+      t: "downloaded",
+      name: "velky.zip",
+      size: 13,
+      url: filesLink("velky.zip"),
+    },
+  ]);
+  expect(late.of("downloaded")).toEqual([]);
+  expect(leaves.of("downloaded")).toEqual([]);
+});
+
+test("many downloads at once each keep their name and their offer", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, { downloads: folder.seams });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const count = 70;
+  const all = Array.from({ length: count }, (_, n) =>
+    download(browser, id(1), `m${n}`, `soubor-${n}.pdf`),
+  );
+  // The first one begun ends last.
+  for (const one of [...all.slice(1), all[0]]) one?.completed();
+  await until(() => view.of("downloaded").length === count);
+  expect(folder.kept.map(([, name]) => name).sort()).toEqual(
+    Array.from({ length: count }, (_, n) => `soubor-${n}.pdf`).sort(),
+  );
+  expect(view.of("downloaded").at(-1)?.name).toBe("soubor-0.pdf");
+});
+
+// Pablo's review of #1367: Chrome tells a download's end only to the
+// connection that saw it begin, and replays nothing to a new one (measured on
+// Chrome 156: the file goes from <guid>.crdownload to <guid> in the hub's
+// folder all the same).
+test("a download that ends while the hub is away is kept at the reconnect and offered to nobody; one still written is kept when it ends", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base, logs } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  const guids = {
+    ended: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    running: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02",
+    cancelled: "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e03",
+  };
+  download(browser, id(1), guids.ended, "skoncil.pdf");
+  download(browser, id(1), guids.running, "bezi.zip");
+  download(browser, id(1), guids.cancelled, "zrusen.pdf");
+  // The hub is away; meanwhile one ends, one goes on, one is cancelled.
+  browser.drop();
+  folder.files.completed = [guids.ended];
+  folder.files.running = [guids.running];
+  await until(() => browser.connections > 1);
+  await until(() => folder.kept.length > 0);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${guids.ended}`, "skoncil.pdf", true],
+  ]);
+  expect(
+    logs.some((line) => line.includes("while the hub was not connected")),
+  ).toBe(true);
+  // The one still written ends later, with no event: the hub looks again.
+  folder.files.completed = [guids.running];
+  folder.files.running = [];
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept[1]).toEqual([
+    `${incoming}/${guids.running}`,
+    "bezi.zip",
+    true,
+  ]);
+  await settle(60);
+  expect(folder.kept).toHaveLength(2);
+  // Who viewed the tab when they ended is not known: no offer.
+  expect(view.of("downloaded")).toEqual([]);
+  // The cancelled one was forgotten: should its GUID ever turn up, it has
+  // no name any more.
+  folder.files.completed = [guids.cancelled];
+  browser.drop();
+  await until(() => folder.kept.length > 2);
+  expect(folder.kept[2]).toEqual([
+    `${incoming}/${guids.cancelled}`,
+    "download",
+    true,
+  ]);
+});
+
+test("a reconnect during a sweep that is still keeping a file gets a sweep of its own", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = true;
+  const folder = fakeDownloads();
+  const slow = {
+    ...folder.seams,
+    keep: async (file: string, name: string, own: boolean) => {
+      const kept = await folder.seams.keep(file, name, own);
+      if (gated) await gate;
+      return kept;
+    },
+  };
+  await serve(browser, { downloads: slow, downloadSweepMs: 20 });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const first = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01";
+  const second = "1b8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02";
+  download(browser, id(1), first, "prvni.pdf");
+  browser.drop();
+  folder.files.completed = [first];
+  await until(() => browser.connections > 1);
+  // The first sweep keeps the first file, slowly; meanwhile a second
+  // download begins, the hub is away again, and the download ends.
+  await until(() => folder.kept.length > 0);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  download(browser, id(1), second, "druhy.pdf");
+  browser.drop();
+  folder.files.completed = [second];
+  await until(() => browser.connections > 2);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 2);
+  gated = false;
+  release();
+  await until(() => folder.kept.length > 1);
+  expect(folder.kept).toEqual([
+    [`${incoming}/${first}`, "prvni.pdf", true],
+    [`${incoming}/${second}`, "druhy.pdf", true],
+  ]);
+});
+
+// The limit F39's addendum names: Chrome says where a download into another
+// client's folder lies only in the event of its end; when the hub misses
+// that event, nothing can find the file.
+test("a download into another client's folder that ends while the hub is away is left where it is", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(browser, id(1), "2c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01", "jinde.pdf");
+  // It ends in the agent's folder while the hub is away; the hub's own
+  // folder holds nothing of it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  // The hub's folder is set again at the reconnect, as at every connection.
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  await settle(80);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("a download into another client's folder still written at the reconnect is never found, and its end is never heard", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const folder = fakeDownloads();
+  const { base } = await serve(browser, {
+    downloads: folder.seams,
+    downloadSweepMs: 20,
+  });
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 0);
+  const view = await person(base, id(1));
+  download(
+    browser,
+    id(1),
+    "3c8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01",
+    "bezi-jinde.zip",
+  );
+  // Still written in the agent's folder when the hub comes back: its own
+  // folder holds nothing of it, so the sweep neither keeps nor waits for it.
+  browser.drop();
+  await until(() => browser.connections > 1);
+  await until(() => browser.called("Browser.setDownloadBehavior").length > 1);
+  // It ends later; Chrome tells the end only to the connection it began on.
+  await settle(120);
+  expect(folder.kept).toEqual([]);
+  expect(view.of("downloaded")).toEqual([]);
+});
+
+test("the files of the hub's folder: a GUID is a completed download, with .crdownload one still written, anything else none", () => {
+  expect(
+    incomingFiles([
+      "0A8F2C1E-1B2C-4D3E-8F40-5A6B7C8D9E01",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02.crdownload",
+      "faktura.pdf",
+      "0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e0.crdownload",
+      "x0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e04",
+      ".lazurio-upload-ab.part",
+    ]),
+  ).toEqual({
+    completed: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e01"],
+    running: ["0a8f2c1e-1b2c-4d3e-8f40-5a6b7c8d9e02"],
+  });
+});

@@ -2,7 +2,7 @@
 
 **Decided by Matěj (Operator) on 2026-11-03, decision
 [F69](decisions.md#f69--stack-profiles-the-exact-tools-a-module-is-built-with-changed-only-by-a-generation-transition-or-a-profile-release).
-Current release: `2027.03`.** A stack profile names the exact tools a kind of
+Current release: `2027.06`.** A stack profile names the exact tools a kind of
 Module is built with and why. A Module is born in one profile release, and its
 tools change only in one of two planned ways: a transition to the next App
 generation or a new release of its profile. Nothing else moves them, so a
@@ -66,7 +66,7 @@ Every profile builds on this base.
 | Bun: runtime, package manager, tests | `packageManager: "bun@1.4.4"` | The App's runtime ([Bun is the App's runtime](module-standard.md#bun-is-the-apps-runtime), F62). 1.4 brought `bun test --parallel`, `--changed` and `--isolate`. |
 | `@types/bun` | `1.4.4` | Always the pinned Bun's own version. |
 | `@biomejs/biome` | `2.6.4` | Lint and format with one tool and one configuration. |
-| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.7.0` | The one runtime library Modules share (`MS-10`): `appAccess`, who came and with which application role (0231), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.10.0` | The one runtime library Modules share (`MS-10`): where the App listens (`serveOptions`: the unix socket an Application host names, else host and port), `appAccess`, who came and with which application role (0231) and the view preview of a Module version (`lazurio-view`), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
 | Tests | `bun test`, built in | The tests run on the same runtime as the App and add no dependency. |
 | CI | the one Linux workflow of the standard ([CI](module-standard.md#ci)) | Unchanged. |
 
@@ -233,9 +233,11 @@ design to prove on a prototype, not verified behavior.
 Where Dolt runs is a connection setting of `app/v4`: in the services
 Environment of the Organization's server, or outside the server for an
 Organization with several servers (what the Marketplace contract called `v5`).
-How Lazurio gives a Module that connection without `.env` is not defined yet
+How Lazurio gives a Module that connection without `.env`, and the rest of what
+an App of this profile relies on, is the
+[module databases contract](module-databases.md)
 ([#818](https://github.com/Lazurio/LazurioPlatform/issues/818)); no template of this profile exists before
-it is.
+it is accepted and implemented.
 
 Before the first template of this profile:
 
@@ -337,6 +339,24 @@ release.
 Every release before 2027.03 pins `@lazurio/repository-db` at
 `github:Lazurio/repository-db#v3.2.6` in `app-data`.
 
+#### 2027.05
+
+Decided on 2026-12-02 (F69, addendum of 2026-12-02). Every table on this page holds for
+`2027.05` except one pin of the common base:
+
+| Tool | Exact pin in `2027.05` |
+| --- | --- |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.9.0` |
+
+#### 2027.04
+
+Decided on 2026-11-30 (F69, addendum of 2026-11-29). Every table on this page holds for
+`2027.04` except one pin of the common base:
+
+| Tool | Exact pin in `2027.04` |
+| --- | --- |
+| `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.7.0` |
+
 #### 2027.03
 
 Decided on 2026-11-24 (F69, addendum). Every table on this page holds for
@@ -385,6 +405,121 @@ except these pins:
 | --- | --- |
 | `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.2.0` |
 | `@lazurio/repository-db` (`app-data`) | `github:Lazurio/repository-db#v3.2.6` |
+
+## Release 2027.06
+
+Decided on 2026-12-06 (F69, addendum of 2026-12-06; the Operator: „Potvrzuji
+vydání profilů 2027.06 (module-kit 0.10.0).“). One change, in the common base: `@lazurio/module-kit` moves from v0.9.0 to
+v0.10.0 (for a Python app, `lazurio-module-kit` at the same tag). The profiles
+`content`, `app`, `app-data` and `app-database` and the templates do not change
+otherwise.
+
+- **Why.** Matěj decided on 2026-12-06 that the label of the version's frame
+  is to let whoever has the whole Environment see a Module's app in STAGING as
+  an Application User („Přepínač pohledu: postavit teď.“ and
+  „Přepínač pohledu: A, ve štítku STAGING“). The switch in the label comes
+  with Lazurio's overlay (Lazurio/LazurioPlatform#1464); this release gives
+  the app's side of it. An app shows that view only on module-kit 0.10.0 or
+  later, which reads the cookie `lazurio-view`, answers `appAccess` as an
+  Application User with `preview: "user"`, and says so in `get_app_context`
+  (`preview_supported`). A Module created on this release can show the view
+  from its first day, once the overlay offers it.
+- **What may change for a Module.** Only additions: without the cookie, and in
+  production, every answer is as before. With `lazurio-view=user` a person with
+  the whole Environment, coming through the Environment's gateway (STAGING),
+  gets `entry: "app"` and `appRole: "user"`, and `dataWriter` still decides by
+  the real entry. DEV runs on loopback as the local entry and is not changed.
+- **What an existing Module changes.** In its own pull request: its pin,
+  `"@lazurio/module-kit": "github:Lazurio/module-kit#v0.10.0"`, then
+  `bun install` to refresh `bun.lock` and `bun run check`. A Python app moves
+  its `tag = "v0.10.0"` of `lazurio-module-kit` in `pyproject.toml`, then
+  `uv lock --upgrade-package lazurio-module-kit`, `uv sync --frozen` and
+  `bun run check`. A Module still before 2027.05 adopts that release's
+  changes too (`serveOptions` instead of `listener`).
+- **A template** adopts it in a release of its own, as every release.
+- **The name.** `2027.05` is taken, so it takes the next free month,
+  `2027.06` ([Releases](#releases)).
+
+## Verification of release 2027.06
+
+On 2026-12-06 on Linux x64 with Bun 1.4.4, the plans of `lazurio module create`
+(`planModuleScaffold` with this release's pins) were written out for
+`bun-service`, `bun-service --data`, `vite-react`, `vite-react --data` and
+`python-uv`. Each Bun app installed `@lazurio/module-kit` 0.10.0 from its tag,
+and `bun install` and `bun run check` passed in each (8, 27, 3 and 33 tests);
+`bun run build` passed for `vite-react`. The `python-uv` plan, with its pinned
+uv 0.11.6, locked `lazurio-module-kit` 0.4.0 at the tag v0.10.0
+(`4ad928f8`), synced, and passed `ruff format --check`, `ruff check`,
+`pyright` and its 4 tests. Not verified: `astro` and `astro-starlight`, whose
+pins do not change beyond module-kit, macOS and Windows, and the existing
+Modules and templates, which adopt the release in their own pull requests.
+
+## Release 2027.05
+
+One change, in the common base: `@lazurio/module-kit` moves from v0.7.0 to
+v0.9.0 (for a Python app, `lazurio-module-kit` at the same tag), and the
+templates with a server of their own (`bun-service` with or without data,
+`vite-react --data` and `python-uv`) listen where Lazurio says through
+`endpoint` and `serveOptions` instead of `listener`. The profiles `content`,
+`app`, `app-data` and `app-database` do not change otherwise.
+
+- **Why.** On an Application host only the gateway may reach an application:
+  each one listens on its own unix socket, which only its account and root
+  reach (Standard for production Applications, decided by the Owner on
+  2026-12-01; HumanAndMachine-ai/Machines, `docs/production-applications.md`,
+  "Sockets: only the gateway reaches an application"). The host gives that
+  socket to an application built with module-kit 0.9.0 or later and names it
+  in `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET`, with no host and port; an older
+  application keeps its loopback port, which every account of the host
+  reaches. v0.9.0 listens there (`endpoint`, `serveOptions`), gives a request
+  on the server that did not come through the gateway no role in production,
+  and knows a sibling Module calling through the gateway (`entry: "service"`,
+  never offered tools for agents). v0.8.0, inside this step, adds
+  `readAppMode` for the page, `recordWrite` for writes of the App's own API
+  and test helpers; it changes nothing that exists.
+- **What may change for a Module.** `listener(id)` throws `listener-socket`
+  where the runtime names only a socket, which an Application host does for
+  every application built on v0.9.0. In production a request to a loopback
+  address, or one claiming the Environment's local entry, is `unknown`
+  instead of the App's Admin, and so is every request when the runtime states
+  no external origin; requests through the gateway count by its statement as
+  before, on a socket or a port alike. In an Environment nothing changes.
+- **What an existing Module changes.** In its own pull request: its pin,
+  `"@lazurio/module-kit": "github:Lazurio/module-kit#v0.9.0"`, then
+  `bun install` to refresh `bun.lock`; where its server starts,
+  `...serveOptions(id)` in `Bun.serve` instead of `hostname` and `port` from
+  `listener(id)`, and `endpoint(id)` wherever it read the listener (its
+  external origin, its loopback origins, which exist only on a port); then
+  `bun run check`. Nothing a Vite or Astro development server reads changes:
+  it runs only in an Environment, where there is always a host and port. A
+  Python app (`python-uv`) moves its `tag = "v0.9.0"` of `lazurio-module-kit`
+  in `pyproject.toml`, listens on `endpoint(id).socket` when it is set, then
+  `uv lock --upgrade-package lazurio-module-kit`, `uv sync --frozen` and
+  `bun run check`. A script on the Application host that relied on being the
+  App's Admin through its loopback port no longer is.
+- **A template** adopts it in a release of its own, as every release.
+- **The name.** `2027.04` is taken, so it takes the next free month,
+  `2027.05` ([Releases](#releases)).
+
+## Verification of release 2027.05
+
+On 2026-12-02 on Linux x64 with Bun 1.4.4, the plans of `lazurio module create`
+(`planModuleScaffold` with this release's pins) were written out for
+`vite-react`, `vite-react --data`, `astro`, `astro-starlight`, `bun-service`,
+`bun-service --data` and `python-uv`. Each Bun app installed
+`@lazurio/module-kit` 0.9.0 from its tag, and `bun install` and `bun run check`
+passed in each; `bun run build` passed for the three static stacks and
+`vite-react --data`. The `python-uv` plan, with its pinned uv 0.11.6, locked
+`lazurio-module-kit` at the tag v0.9.0, synced, and passed `ruff`, `pyright`
+and its tests. Started with only `LAZURIO_RUNTIME_LISTENER_<ID>_SOCKET` and an
+external origin, as an Application host starts an application built on
+v0.9.0, the generated `bun-service`, `bun-service --data`, `vite-react --data`
+and `python-uv` answered their health over that socket (`vite-react --data`
+503, deep, without its data checkout `db/`; the others 200), their process
+trees listened on no TCP port (`ss -ltnp`; the same `bun-service` started with
+host and port listened on its port), and each exited 0 on SIGTERM. Not
+verified: macOS and Windows, an Application host itself, and the existing
+Modules and templates, which adopt the release in their own pull requests.
 
 ## Release 2027.04
 

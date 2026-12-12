@@ -76,7 +76,8 @@ export function parseComputer(value: unknown): ComputerAnswer | null {
     text(value.keyPath, 256) &&
     text(value.config, 2048) &&
     text(value.knownHosts, 1024) &&
-    (value.codex === undefined || validCodexLink(value.codex, value.alias))
+    (value.codex === undefined || validCodexLink(value.codex, value.alias)) &&
+    (value.localProject === undefined || value.localProject === true)
   )
     return value as ComputerAnswer;
   if (
@@ -248,17 +249,22 @@ export function keyGroups(keys: readonly ListedKey[]): Readonly<{
 }
 
 /** The prompt the person gives the agent on their own computer: this
- * Environment's page, the key and the Environment-provided Codex connection. */
+ * Environment's page, the key, and a local ChatGPT Desktop project where this
+ * Environment serves one (the remote project then only on request, Control
+ * Plane r122), otherwise the Environment-provided remote connection. */
 export function sshPrompt(
   input: Readonly<{
     url: string;
     alias: string;
     keyPath: string;
     desktopLink?: string;
+    localProject?: boolean;
   }>,
   copy: Copy,
 ): string {
-  return fill(copy.sshPromptText, {
+  const text =
+    input.localProject === true ? copy.sshPromptText : copy.sshPromptRemoteText;
+  return fill(text, {
     url: input.url,
     alias: input.alias,
     keyPath: input.keyPath,

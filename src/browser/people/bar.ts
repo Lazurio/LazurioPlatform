@@ -1,3 +1,4 @@
+import { formatSize } from "../../launchpad/files-view";
 import {
   blockedNavigationError,
   browserViewUrl,
@@ -99,4 +100,84 @@ export function handOffNotice(url: unknown, say: Words): Notice | null {
         button: say.openInYourBrowser,
         title: open,
       });
+}
+
+/** The notice for a file the tab downloaded (`downloaded`, F39's addendum of
+ * 2026-12-01): its name and size in the person's language, and a button
+ * that opens the Files page's link in a new tab of the person's own browser,
+ * where it downloads the file. Only an http or https link is offered. */
+export function downloadNotice(
+  message: Readonly<{ name: string; size: number; url: string }>,
+  say: Words,
+  language: "cs" | "en",
+): Notice | null {
+  let open: string;
+  try {
+    const url = new URL(message.url);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    open = url.href;
+  } catch {
+    return null;
+  }
+  const size = formatSize(Math.max(0, message.size), language);
+  return Object.freeze({
+    text: `${say.downloaded}: ${message.name} (${size})`,
+    open,
+    button: say.downloadToComputer,
+    title: message.name,
+  });
+}
+
+/** The notice for a download of the tab that ended without a file: it says
+ * so, and has no button. */
+export function downloadFailedNotice(name: string, say: Words): Notice {
+  return Object.freeze({
+    text: `${say.downloadFailed}: ${name}`,
+    open: null,
+    button: say.open,
+    title: name,
+  });
+}
+
+/** The notices above the page, one shown at a time (F39's addendum of
+ * 2026-12-01): any notice shows at once; a download's offer shows at once
+ * when nothing else does, else waits its turn, and the offer a later notice
+ * takes the place of comes back first in line. So every downloaded file
+ * keeps its own button. `show` puts a notice on the page. */
+export class NoticeLine {
+  private readonly waiting: Notice[] = [];
+  /** The download's offer shown now, if the shown notice is one. */
+  private download: Notice | null = null;
+  private showing = false;
+
+  constructor(private readonly show: (notice: Notice) => void) {}
+
+  /** Any notice but a download's offer. */
+  notice(found: Notice): void {
+    if (this.download !== null) this.waiting.unshift(this.download);
+    this.put(found, null);
+  }
+
+  /** A downloaded file's offer, or the news that it did not download. */
+  offer(found: Notice): void {
+    if (this.showing) this.waiting.push(found);
+    else this.put(found, found);
+  }
+
+  /** The person opened or dismissed the notice shown: the next offer
+   * waiting is shown, and true; false when none waits. */
+  dismissed(): boolean {
+    this.showing = false;
+    this.download = null;
+    const next = this.waiting.shift();
+    if (next === undefined) return false;
+    this.put(next, next);
+    return true;
+  }
+
+  private put(found: Notice, download: Notice | null): void {
+    this.download = download;
+    this.showing = true;
+    this.show(found);
+  }
 }

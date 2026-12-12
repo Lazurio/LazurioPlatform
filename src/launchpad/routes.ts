@@ -1,4 +1,9 @@
-import { filesUrlPath, parseUrlPath } from "../files/rules";
+import {
+  type FilesPlace,
+  filesUrlPath,
+  parseUrlPath,
+  placeOfPath,
+} from "../files/rules";
 import { customServerIdPattern } from "../integrations/custom-server";
 import { integrationIdPattern } from "../integrations/path";
 import { isServiceId } from "../organizations/server-services";
@@ -75,8 +80,9 @@ export type PageRoute =
    * Environment: `/memory`. */
   | Readonly<{ view: "memory" }>
   /** A folder of the Documents folder (decision F35): `/files` is the
-   * folder itself, `/files/<name>/<name>` one below it. */
-  | Readonly<{ view: "files"; path: readonly string[] }>
+   * folder itself, `/files/<name>/<name>` one below it; the same under
+   * `/downloads` for the Downloads folder (F35's addendum of 2026-12-03). */
+  | Readonly<{ view: "files"; place: FilesPlace; path: readonly string[] }>
   /** The Marketplace of the Environment, at the foot of the Apps column
    * (decision F36 addendum of 2026-10-04, plan DEV-6593): `/marketplace`
    * is its catalog, `/marketplace/<offer>` one offer's detail. Whether the
@@ -150,6 +156,8 @@ export const pagePaths: readonly string[] = [
   "/service/:id",
   "/files",
   "/files/*",
+  "/downloads",
+  "/downloads/*",
   "/integrations",
   "/integrations/*",
   "/vault",
@@ -264,9 +272,14 @@ export function pageRoute(pathname: string): PageRoute {
   // A Files path keeps its encoding until the rules decode it; one they
   // refuse (a hidden name, an encoded separator) opens the Documents
   // folder itself. The server checks every path again on its platform.
-  if (pathname === "/files" || pathname.startsWith("/files/")) {
-    const parsed = parseUrlPath(pathname.slice("/files".length), "linux");
-    return { view: "files", path: "segments" in parsed ? parsed.segments : [] };
+  const files = placeOfPath(pathname);
+  if (files !== null) {
+    const parsed = parseUrlPath(files.rest, "linux");
+    return {
+      view: "files",
+      place: files.place,
+      path: "segments" in parsed ? parsed.segments : [],
+    };
   }
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/marketplace") return { view: "marketplace" };
@@ -373,7 +386,7 @@ export function routePath(route: PageRoute): string {
     return repositoryPath(route.organization, route.repository);
   if (route.view === "guest")
     return guestPath(route.organization, route.home, route.module);
-  if (route.view === "files") return filesUrlPath(route.path);
+  if (route.view === "files") return filesUrlPath(route.path, route.place);
   if (route.view === "integrations")
     return route.form !== undefined
       ? customServerPath(route.form.server)

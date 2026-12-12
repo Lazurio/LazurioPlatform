@@ -346,9 +346,12 @@ export type ToolSignIn = Readonly<{
 export type ToolsSignInInput = Readonly<{
   path: string | undefined;
   home: string | undefined;
-  /** The XDG base directories of the serving process, when it has them;
+  /** The XDG base directories of the serving process, when it has them,
+   * and its proxy and certificate variables (`networkEnvironmentOf`, #479):
+   * a probe that asks its provider goes out the way this process does;
    * nothing else of its environment reaches a probe. */
   xdg?: Readonly<Record<string, string>> | undefined;
+  network?: Readonly<Record<string, string>> | undefined;
   /** Where `ssh` and `ssh-keygen` are looked up on `path` (this process's
    * when absent). */
   platform?: string | undefined;
@@ -480,7 +483,7 @@ export async function toolsSignIn(
   }>[],
   input: ToolsSignInInput,
 ): Promise<readonly ToolSignIn[]> {
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = { ...input.network };
   if (input.path) env.PATH = input.path;
   if (input.home) env.HOME = input.home;
   for (const [name, value] of Object.entries(input.xdg ?? {}))

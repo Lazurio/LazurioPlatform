@@ -1,11 +1,13 @@
 import { stateFields } from "../folder/state-fields";
 import {
+  type ConnectionCause,
   type ConnectionRefusal,
   connectionFields,
   connectPersonalBitwarden,
   disconnectPersonalBitwarden,
   inviteeFields,
   invitePersonalBitwarden,
+  pilotEndField,
 } from "../vault/connection";
 import { type VaultHost, type VaultPhase, vaultStatus } from "../vault/flow";
 import { BodyTooLarge, readJsonBody } from "./json-body";
@@ -18,7 +20,11 @@ import type { VaultAnswer } from "./vault-routes";
 // and same origin for a write):
 //
 //   POST /api/vault/connect     {clientId, clientSecret, masterPassword}:
-//                               exactly these keys, JSON of at most 16 KiB;
+//                               exactly these keys, and on a personal 0197
+//                               pilot `endPilot: true` beside them, the
+//                               person's confirmation that the pilot ends
+//                               (F53's addendum of 2026-12-03),
+//                               JSON of at most 16 KiB;
 //                               the agents' account is checked in the region
 //                               that accepts its API key and kept
 //                               (src/vault/connection.ts), and the one setup
@@ -37,6 +43,9 @@ import type { VaultAnswer } from "./vault-routes";
 // journal line or error holds one. Refusals are `{kind: "blocked",
 // reason}`: 400 for values that are not the form's, 409 what the person or
 // the cloud must change, 503 the cloud or the vault busy or not answering.
+// A connection the cloud refused, or where it did not answer, also carries
+// `cause` (`ConnectionCause`, #959): the stage, the region, the HTTP status
+// and the sign-in's allow-listed OAuth error and sign.
 
 export const vaultConnectionPaths = Object.freeze({
   connect: "/api/vault/connect",
@@ -46,6 +55,7 @@ export const vaultConnectionPaths = Object.freeze({
 
 const inputRefusals: ReadonlySet<ConnectionRefusal> = new Set([
   "client-id-invalid",
+  "client-id-organization",
   "client-secret-invalid",
   "password-invalid",
   "email-invalid",
@@ -68,9 +78,12 @@ export function createVaultConnectionRoutes(
 ) {
   const response = (body: unknown, status = 200) =>
     Response.json(body, { status, headers: input.headers });
-  const blocked = (reason: ConnectionRefusal | "setting-up") =>
+  const blocked = (
+    reason: ConnectionRefusal | "setting-up",
+    cause?: ConnectionCause,
+  ) =>
     response(
-      { kind: "blocked", reason },
+      { kind: "blocked", reason, ...(cause === undefined ? {} : { cause }) },
       reason === "setting-up"
         ? 409
         : inputRefusals.has(reason as ConnectionRefusal)
@@ -80,15 +93,22 @@ export function createVaultConnectionRoutes(
             : 409,
     );
 
-  /** A POST body with exactly these keys, as JSON from this page. */
+  /** A POST body with exactly these keys, and of the optional ones those it
+   * has, as JSON from this page. */
   async function body(
     request: Request,
     keys: readonly string[],
+    optional: readonly string[] = [],
   ): Promise<Record<string, unknown> | Response> {
     if (request.headers.get("content-type") !== "application/json")
       return response({ error: "invalid-content-type" }, 415);
     try {
-      return stateFields(await readJsonBody(request), keys);
+      const value: unknown = await readJsonBody(request);
+      const present =
+        typeof value === "object" && value !== null && !Array.isArray(value)
+          ? optional.filter((key) => Object.hasOwn(value, key))
+          : [];
+      return stateFields(value, [...keys, ...present]);
     } catch (error) {
       if (error instanceof BodyTooLarge)
         return response({ error: "body-too-large" }, 413);
@@ -107,15 +127,22 @@ export function createVaultConnectionRoutes(
       if ([...url.searchParams.keys()].length > 0)
         return response({ error: "invalid-query" }, 400);
       if (url.pathname === vaultConnectionPaths.connect) {
-        const values = await body(request, connectionFields);
+        const values = await body(request, connectionFields, [pilotEndField]);
         if (values instanceof Response) return values;
-        const connected = await connectPersonalBitwarden(input.host(), {
-          clientId: values.clientId,
-          clientSecret: values.clientSecret,
-          masterPassword: values.masterPassword,
-        });
+        // The confirmation is `true` or absent, nothing else.
+        if (pilotEndField in values && values[pilotEndField] !== true)
+          return response({ error: "invalid-request" }, 400);
+        const connected = await connectPersonalBitwarden(
+          input.host(),
+          {
+            clientId: values.clientId,
+            clientSecret: values.clientSecret,
+            masterPassword: values.masterPassword,
+          },
+          { endPilot: values[pilotEndField] },
+        );
         if (connected.kind !== "vault-connected")
-          return blocked(connected.reason);
+          return blocked(connected.reason, connected.cause);
         // The Environment creates its vault now, in the one setup the Tools
         // row and the start share.
         const started = await input.setup();

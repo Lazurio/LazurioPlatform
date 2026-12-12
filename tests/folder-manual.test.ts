@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderBuddyLayer } from "../src/folder/buddy";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import {
   initializeFolder,
@@ -19,12 +18,11 @@ import {
 } from "../src/folder/initialize-folder";
 import { renderManual } from "../src/folder/manual";
 import {
-  buddyLayerPaths,
-  buddyRulesPath,
   manualPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -106,7 +104,7 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }
 });
@@ -233,13 +231,13 @@ test("no generated output mentions a rollback command or a way back to an earlie
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         for (const pattern of rollback)
           expect([
             journey.preset,
             path,
             locale,
-            outputs[path].match(pattern)?.[0] ?? null,
+            outputs[path]?.match(pattern)?.[0] ?? null,
           ]).toEqual([journey.preset, path, locale, null]);
     }
 });
@@ -277,9 +275,9 @@ test("no generated output forbids lazurio update or gives the product version to
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const pattern of forbidding)
-          expect([path, locale, pattern.test(outputs[path])]).toEqual([
+          expect([path, locale, pattern.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -305,13 +303,13 @@ test("no generated output forbids lazurio update or gives the product version to
           ? "`lazurio machine folder-refresh`"
           : "`lazurio update --folder <Folder>`",
       );
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const stale of [
           /Folder refresh needed/,
           /run it as part of the same update/,
           /spusť ho jako součást téže aktualizace/,
         ])
-          expect([path, locale, stale.test(outputs[path])]).toEqual([
+          expect([path, locale, stale.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -565,7 +563,7 @@ test.skipIf(process.platform === "win32")(
       const manifest = JSON.parse(
         await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
       );
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(manifest.outputs))
         expect(manifest.outputs[path]).toBe(
           createHash("sha256")
             .update(await readFile(join(folder, path)))
@@ -862,13 +860,13 @@ test("with a hosted entry agents hand over the Files link; without one the full 
             "nikdy cestu `/home/…`",
             `stránce Soubory Launchpadu (\`${origin}/files\`)`,
             "Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit.",
-            "Soubor mimo `~/Documents` nebo se jménem začínajícím tečkou odkaz nemá",
+            "Soubor mimo `~/Documents` a `~/Downloads` nebo se jménem začínajícím tečkou odkaz nemá",
           ]
         : [
             "never a `/home/…` path",
             `Files page (\`${origin}/files\`)`,
             "The link is not public: only someone who may sign in to this Environment opens it.",
-            "A file outside `~/Documents`, or with a name that starts with a dot, has no link",
+            "A file outside `~/Documents` and `~/Downloads`, or with a name that starts with a dot, has no link",
           ])
         expect(manual).toContain(sentence);
       expect(
@@ -1415,8 +1413,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
         ),
         workingHere.includes(
           locale === "cs"
-            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu"
-            : "- In a Team Environment never merge, not even on “Publish” in the thread",
+            ? "- Na týmovém Environmentu nemerguj ani na „Publikuj“ v threadu: předej pull request tomu, koho uživatel jmenuje, jako při každém předání níže; stálý mandát Organizace k předání Henrymu tu neplatí (decision 0222)."
+            : "- In a Team Environment never merge, not even on “Publish” in the thread: hand the pull request to whoever the user names, as in every handover below; an Organization's standing mandate to hand over to Henry does not apply here (decision 0222).",
         ),
       ]).toEqual([journey.preset, locale, !team, !team, team]);
       // AGENTS.md says it too, after the Publication block every preset
@@ -1946,7 +1944,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.os, locale];
       const identity = githubIdentity(environment.preset, environment.machine);
       const isPublic = identity === "none";
@@ -1954,10 +1951,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         environment.os === "windows"
           ? "`[DateTime]::UtcNow.ToString('u')`"
           : "`date -u`";
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const pattern of retired)
           expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
             ...where,
@@ -2203,22 +2197,18 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const team = environment.preset === "hosted-organization-team";
       const where = [environment.preset, environment.os, isPublic, locale];
       const block = `${publicationRules.map((line) => line[locale]).join("\n")}\n`;
       const consent = `${buddyPublicationRules.map((line) => line[locale]).join("\n")}\n`;
-      const worktree = publicationRules[0]?.[locale] ?? "";
       expect([
         ...where,
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-        count(layer[buddyRulesPath], consent),
-        count(layer[buddyRulesPath], worktree),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1, 1, 0]);
+      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -2260,20 +2250,7 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
             : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
         ),
       ]).toEqual([...where, !team]);
-      // Buddy's own "never" line and the line for work he hands over say the
-      // same consent.
-      expect([
-        ...where,
-        layer[buddyRulesPath].includes(
-          locale === "cs"
-            ? "- Publikuješ jen se souhlasem uživatele: na „publikuj“, nebo když ti to dovolil předem."
-            : "- You publish only with the user's consent: on “publish”, or when they allowed it in advance.",
-        ),
-      ]).toEqual([...where, true]);
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
             ...where,
@@ -2500,8 +2477,11 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",
             "vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení",
             "patří do handoffu pod „Ověřeno“ (decision 0178)",
-            "Každý pull request má assignee, který ho dotáhne do `main`",
-            "Pull request bez assignee je nedotažený a nemerguje se; žádost o review je jen kontrola (decision 0222).",
+            "Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222).",
+            // The default assignee and the standing mandate (0222 amendment of 2026-12-01).
+            "Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení",
+            "nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`",
+            "Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola.",
             "jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu.",
             "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné",
             "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
@@ -2517,8 +2497,10 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself",
             "never create one of your own, otherwise ask the user for one sign-in",
             "goes under “Verified” in the handoff (decision 0178)",
-            "Every pull request has an assignee who takes it to `main`",
-            "A pull request without an assignee is unfinished and is not merged; a review request is only a check (decision 0222).",
+            "From Ready, every pull request has an assignee who takes it to `main` (decision 0222).",
+            "By default it is the user whose agent opened the pull request: that agent watches it until it is merged",
+            "or under a standing mandate the Organization recorded in its `AGENTS.md`",
+            "A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check.",
             "its `commit.oid` equals the head SHA and it was submitted after that commit.",
             "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
             "- **No terminal.** Never ask the user to open a terminal or paste commands into one",
@@ -2597,14 +2579,10 @@ test("every statement that the Lazurio account holds entry also names the existi
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.machine?.name, locale];
       const statements = (text: string) =>
         text.split("\n").filter((line) => authority[locale].test(line));
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const line of statements(text))
           expect([...where, path, line.includes(existingPath[locale])]).toEqual(
             [...where, path, true],
@@ -2880,7 +2858,7 @@ test("the remaining rules of the Root's inventory each have one place in the man
           ...where,
           rule.path,
           text,
-          outputs[rule.path].includes(text),
+          Boolean(outputs[rule.path]?.includes(text)),
         ]).toEqual([...where, rule.path, text, rule.on(environment.preset)]);
         expect([...where, text, outputs["AGENTS.md"].includes(text)]).toEqual([
           ...where,

@@ -1,5 +1,5 @@
-import { readFile, readlink, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, readlink, realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { writeDurableFile } from "../update/durable-file";
 import { layout } from "../update/layout";
 import type { ProcessRunner } from "../update/self-check";
@@ -304,6 +304,34 @@ export function renderDisplayUnit(): string {
   ].join("\n");
 }
 
+/** The browser's language and time zone (F39's addendum of 2026-12-04): the
+ * unit reads them from this file of the browser's own folder, which
+ * convergence writes from the Folder's language (`browserLocaleText`). The
+ * unit's text never depends on the language, so a changed language restarts
+ * no browser; it applies at the browser's next start (a release, a restart
+ * of the Environment, a crash or the person closing it). */
+export const browserLocaleFile = ".local/share/lazurio-browser/locale.env";
+
+/** A Folder's language, as the browser takes it. */
+export type BrowserLocale = "cs" | "en";
+
+/** The environment file of a Folder language: the language Chrome speaks
+ * and sends (`--lang`, `--accept-lang`, read by the unit's command), its
+ * texts' language (`LANGUAGE`) and the time zone, by one rule while the
+ * Folder records no zone: Czech is `Europe/Prague`, English `UTC`. Unknown
+ * or none is English. Only the browser's process gets these; the machine,
+ * its logs and the agents stay in UTC. */
+export function browserLocaleText(locale: BrowserLocale | null): string {
+  const czech = locale === "cs";
+  return [
+    `LAZURIO_BROWSER_LANG=${czech ? "cs-CZ" : "en-US"}`,
+    `LAZURIO_BROWSER_ACCEPT_LANG=${czech ? "cs-CZ,cs,en-US,en" : "en-US,en"}`,
+    `LANGUAGE=${czech ? "cs" : "en"}`,
+    `TZ=${czech ? "Europe/Prague" : "UTC"}`,
+    "",
+  ].join("\n");
+}
+
 /** The browser: the newest Chrome for Testing, headed on the screen, `exec`
  * so Chrome is the unit's main process. Bound to the screen; restarted
  * whenever it ends (a person closing the last window included), except when
@@ -326,7 +354,9 @@ export function renderBrowserUnit(local?: BrowserLocalEntry): string {
   const command = [
     `b=$$(ls -d ${chromeCandidates.join(" ")} 2>/dev/null | sort -V | tail -n 1)`,
     '[ -x "$$b" ] || exit 78',
-    `exec "$$b" ${browserLaunchFlags(local).map(shellWord).join(" ")} about:blank`,
+    // The language from the environment file (`browserLocaleFile`), English
+    // without one; `$$` keeps the expansion for the shell.
+    `exec "$$b" ${browserLaunchFlags(local).map(shellWord).join(" ")} --lang="$\${LAZURIO_BROWSER_LANG:-en-US}" --accept-lang="$\${LAZURIO_BROWSER_ACCEPT_LANG:-en-US,en}" about:blank`,
   ].join("; ");
   return [
     unitMarker,
@@ -339,6 +369,7 @@ export function renderBrowserUnit(local?: BrowserLocalEntry): string {
     "Type=simple",
     `Environment=DISPLAY=${browserDisplay}`,
     `Environment=LAZURIO_BROWSER_EXTENSION=${browserExtensionDigest}`,
+    `EnvironmentFile=-%h/${browserLocaleFile}`,
     `ExecStartPre=-/bin/rm -rf ${browserSessionsDirectory}`,
     `ExecStart=/bin/sh -c '${command}'`,
     "Restart=always",
@@ -446,6 +477,9 @@ export async function installEnvironmentBrowser(
     selector: string;
     run: ProcessRunner;
     env: Readonly<Record<string, string | undefined>>;
+    /** The Folder's language (F39's addendum of 2026-12-04); null when it
+     * cannot be read, and then the browser speaks English. */
+    locale?: BrowserLocale | null;
   }>,
 ): Promise<EnvironmentBrowser> {
   if (!input.hosted) return Object.freeze({ state: "skipped-not-hosted" });
@@ -459,6 +493,9 @@ export async function installEnvironmentBrowser(
     const home = input.env.HOME;
     if (home === undefined || !home.startsWith("/")) return failed("unit");
     await writeBrowserExtension(home);
+    // The language goes into its own file, never into a unit's text: a
+    // changed language rewrites only this file and restarts nothing.
+    await writeBrowserLocale(home, input.locale ?? null);
     for (const unit of browserUnits) {
       const existing = await readFile(
         join(input.directory, unit),
@@ -495,6 +532,19 @@ export async function installEnvironmentBrowser(
   return Object.freeze({ state: "enabled" });
 }
 
+/** Writes the browser's environment file when its text differs. */
+async function writeBrowserLocale(
+  home: string,
+  locale: BrowserLocale | null,
+): Promise<void> {
+  const path = join(home, browserLocaleFile);
+  const text = browserLocaleText(locale);
+  const existing = await readFile(path, "utf8").catch(() => undefined);
+  if (existing === text) return;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await writeDurableFile(dirname(path), basename(path), Buffer.from(text));
+}
+
 /** Like the entry units (F29): on a supervised base, for the declared
  * operator of a handover; undefined where there is nothing to converge (not
  * Linux, no user manager, no supervised Launchpad unit of this base). The
@@ -507,6 +557,9 @@ export async function convergeEnvironmentBrowser(
     run: ProcessRunner;
     hosted: () => Promise<boolean>;
     entry: () => Promise<BrowserEntry | undefined>;
+    /** The hosted operator Folder's language (F39's addendum of
+     * 2026-12-04). */
+    locale?: () => Promise<BrowserLocale | null>;
   }>,
 ): Promise<EnvironmentBrowser | undefined> {
   const directory = userUnitDirectory(input.env);
@@ -521,6 +574,9 @@ export async function convergeEnvironmentBrowser(
     selector: layout(input.base).selector,
     run: input.run,
     env: input.env,
+    locale: hosted
+      ? ((await input.locale?.().catch(() => null)) ?? null)
+      : null,
   });
 }
 

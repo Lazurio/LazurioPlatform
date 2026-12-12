@@ -1,6 +1,5 @@
 import { join } from "node:path";
-import { buddyT3Home, buddyT3Runtime } from "../buddy/t3-runtime";
-import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import type { MachineEntry } from "../folder/machine-binding";
 import { t3Offers } from "../tools/ai-services";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
@@ -27,11 +26,9 @@ import { isPublicEnvironment } from "./public-environment";
 // names its scopes itself (`standardPairingScopes`), so a newer T3 Code's
 // wider default grant never reaches a browser paired here.
 //
-// Buddy's own T3 Code on the Osobní Prostředí (F61's addendum of 2026-10-22)
-// asks the same path on his origin, which the gateway forwards here too: a
-// request addressed to exactly the recorded `buddyOrigin` (`asksForBuddy`) is
-// paired with his T3 Code, `--base-dir ~/.t3-buddy`, by the runtime its unit
-// names (`mintBuddyPairing`); every other request pairs the Chat as before.
+// Buddy GEN4's window on his own origin is the shared T3 Code (plan LZD-0033,
+// R3) and pairs as the Chat. Buddy GEN3's own T3 Code, which paired apart, is
+// gone with him (plan LZD-0033 R9).
 
 /** The public parts of the recorded entry (`GET /api/entry`): the origins the
  * page links to, so the page composes none. The admission values (auth
@@ -115,17 +112,6 @@ export const standardPairingScopes = Object.freeze([
   "relay:read",
 ] as const);
 
-/** Whether the T3 Code of `t3 --version` takes `--scope` on `t3 auth pairing
- * create`: upstream v0.1.0 and later. An older one refuses the flag and has
- * no scopes to narrow, so its pairing stays as it was. Null when there is no
- * version to read: the caller then pairs nobody. */
-export function takesPairingScopes(version: string | null): boolean | null {
-  const parts = version && /^(\d+)\.(\d+)\.(\d+)/.exec(version);
-  if (!parts) return null;
-  const [major, minor] = [Number(parts[1]), Number(parts[2])];
-  return major > 0 || minor >= 1;
-}
-
 /** One browser's pairing, minted on this Machine: the answer of
  * `GET /.lazurio/chat/pairing` exactly. */
 export type ChatPairing = Readonly<{
@@ -183,10 +169,9 @@ export function isOwnScriptFetch(headers: Headers): boolean {
  * capabilities`, read as the provider refresh reads it), that is `t3 lazurio
  * pairing`, Team Environments included; on a public Environment, and with a
  * T3 Code that does not say so, it is the standard `t3 auth pairing create`,
- * and a public Environment does not even ask. The standard one first reads
- * `t3 --version`: from T3 Code v0.1.0 on it grants `standardPairingScopes`
- * only, an older T3 Code its own default, and with no version to read
- * nobody is paired. Both print the same JSON: the standard one with
+ * and a public Environment does not even ask. The standard one grants
+ * `standardPairingScopes` only (a T3 Code that refuses `--scope` pairs
+ * nobody). Both print the same JSON: the standard one with
  * `--json`, the operator one always, and it takes no `--json`
  * (Lazurio/t3code#84; T3's CLI refuses a flag it does not know). Any failure
  * is `t3-pairing-failed`: the output can hold the credential and is never
@@ -214,18 +199,6 @@ export async function mintChatPairing(
     const operator =
       !isPublicEnvironment(entry) &&
       (await t3Offers(launcher, env, environment.run, "operatorPairing"));
-    let scopes: readonly string[] = [];
-    if (!operator) {
-      const version = await environment.run(
-        [launcher, "--version"],
-        chatPairing.timeoutMs,
-        env,
-      );
-      if (version === "timeout" || version.exitCode !== 0) return failed;
-      const takesScopes = takesPairingScopes(t3Version(version.stdout));
-      if (takesScopes === null) return failed;
-      if (takesScopes) scopes = standardPairingScopes;
-    }
     const result = await environment.run(
       [
         launcher,
@@ -238,7 +211,10 @@ export async function mintChatPairing(
         chatPairingLabel(person),
         ...(operator
           ? []
-          : ["--json", ...scopes.flatMap((scope) => ["--scope", scope])]),
+          : [
+              "--json",
+              ...standardPairingScopes.flatMap((scope) => ["--scope", scope]),
+            ]),
       ],
       chatPairing.timeoutMs,
       env,
@@ -273,147 +249,30 @@ function pairingOf(stdout: string): ChatPairing | null {
   return Object.freeze({ kind: "chat-pairing", credential, expiresAt });
 }
 
-/** No pairing on Buddy's origin: no runtime of his own T3 Code to run
- * (`buddy-t3-missing`: no unit of his T3 Code, a unit of another shape or its
- * runtime missing; nothing run), or the call failed. */
-export type BuddyPairingBlocked = Readonly<{
-  kind: "blocked";
-  reason: "buddy-t3-missing" | "t3-pairing-failed";
-}>;
-
-/** Whether a request for a pairing was addressed to this Machine's Buddy
- * origin, exactly the recorded entry's `buddyOrigin` (root decision 0210,
- * F61's addendum of 2026-10-22). The gateway forwards `/.lazurio/*` of every
- * shell origin, Buddy's included, to this Launchpad with the Launchpad's own
- * `Host` (Machines `ingress.ts` `shellRoute`), and a same-origin `GET` carries
- * no `Origin`. The gateway's Caddy names the host and the scheme the browser
- * addressed in `X-Forwarded-Host` and `X-Forwarded-Proto`, set from the request
- * itself and never taken from the browser. Both must be the recorded origin's:
- * anything else, a request without them and an entry without Buddy answer no.
- * Which origin to pair on is the recorded entry's; the headers only say which
- * of its origins the request came through. A rule after admission, never an
- * access decision: it only chooses which of the admitted person's two T3 Codes
- * the page's credential is for, and a shell on the Machine can mint either. */
-export function asksForBuddy(entry: MachineEntry, headers: Headers): boolean {
-  if (entry.buddyOrigin === undefined) return false;
-  const buddy = new URL(entry.buddyOrigin);
-  return (
-    headers.get("x-forwarded-proto") === buddy.protocol.slice(0, -1) &&
-    headers.get("x-forwarded-host") === buddy.host
-  );
-}
-
-/** Whether a pairing goes to Buddy GEN3's own T3 Code (`mintBuddyPairing`):
- * asked on his origin of an entry whose Buddy is GEN3. Buddy GEN4's window is
- * the shared T3 Code on his origin (plan LZD-0033, R3), paired as the Chat. */
-export const pairsBuddysOwnT3 = (
-  entry: MachineEntry,
-  headers: Headers,
-): boolean => asksForBuddy(entry, headers) && buddyGeneration(entry) === 3;
-
-/** A fresh pairing of one browser with Buddy's own T3 Code (F61's addendum of
- * 2026-10-22), for `person` (the label), as the Chat's standard pairing:
- * `t3 auth pairing create --base-dir ~/.t3-buddy --ttl 60s --label … --json`
- * with one `--scope` for each of `standardPairingScopes`. Never the operator
- * pairing: his surface manages no access. Run by the runtime the unit of his
- * T3 Code names (`buddyT3Runtime`), never the `t3` on PATH, which follows the
- * Chat; that runtime is a Lazurio T3 Code from the first release with his
- * surface, which takes `--scope`, and an older one would refuse the flag and
- * pair nobody. Without it the answer is `buddy-t3-missing` and nothing runs;
- * any failure is `t3-pairing-failed`, and the output, which can hold the
- * credential, is never passed on. */
-export async function mintBuddyPairing(
-  environment: ToolsEnvironment,
-  person: AdmittedPerson = nobody,
-): Promise<ChatPairing | BuddyPairingBlocked> {
-  const runtime = await buddyT3Runtime(environment.home);
-  if (runtime === undefined || !environment.home)
-    return Object.freeze({ kind: "blocked", reason: "buddy-t3-missing" });
-  const failed = Object.freeze({
-    kind: "blocked" as const,
-    reason: "t3-pairing-failed" as const,
-  });
-  const env: Record<string, string> = { HOME: environment.home };
-  if (environment.path) env.PATH = environment.path;
-  try {
-    const result = await environment.run(
-      [
-        runtime,
-        "auth",
-        "pairing",
-        "create",
-        "--base-dir",
-        join(environment.home, buddyT3Home),
-        "--ttl",
-        chatPairing.ttl,
-        "--label",
-        chatPairingLabel(person),
-        "--json",
-        ...standardPairingScopes.flatMap((scope) => ["--scope", scope]),
-      ],
-      chatPairing.timeoutMs,
-      env,
-    );
-    if (result === "timeout" || result.exitCode !== 0) return failed;
-    return pairingOf(result.stdout) ?? failed;
-  } catch {
-    return failed;
-  }
-}
-
 // Whether Chat on this Environment takes a prepared prompt by link
 // (Lazurio/t3code#35): "+ Nový modul" then opens Chat with the prompt's id
 // in the link and copies nothing; otherwise the prompt goes to the clipboard
 // as before. The one honest source is the T3 Code installed here: the
-// Launchpad asks its own `t3` launcher for the version, as the pairing
-// does, and only a Lazurio fork release from the first one with the
-// hand-off on its channel says yes. Any failure, a vanilla upstream build or
-// an unknown shape is no, so the clipboard is the fallback, never the guess.
+// Launchpad asks the `t3` launcher the pairing runs for its version, and
+// only a Lazurio fork release says yes: the hand-off is in every fork
+// release from stable 0.0.45-lazurio.2 and preview 0.0.45-preview.20261004.1,
+// older than any T3 Code an Environment runs. Any
+// failure, a vanilla upstream build or an unknown shape is no, so the
+// clipboard is the fallback, never the guess.
 
-/** The first releases of the Lazurio T3 Code fork whose Chat takes a
- * prepared prompt by link, per channel (`X.Y.Z-lazurio.N` stable,
- * `X.Y.Z-preview.YYYYMMDD.N` preview, the fork's release runbook). Set to the
- * first release that carries Lazurio/t3code#35: stable `v0.0.45-lazurio.2`,
- * released on 2026-10-04 from source 1e4cf23d, which contains the overlay of
- * Lazurio/t3code#36. No preview has carried it yet; the first one will be dated
- * 2026-10-04 or later. */
-export const chatPromptsSince = Object.freeze({
-  stable: "0.0.45-lazurio.2",
-  preview: "0.0.45-preview.20261004.1",
-});
-
+/** A Lazurio T3 Code fork release, per channel (`X.Y.Z-lazurio.N` stable,
+ * `X.Y.Z-preview.YYYYMMDD.N` preview, the fork's release runbook). */
 const forkVersion =
-  /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})-(?:lazurio\.(\d{1,6})|preview\.(\d{8})\.(\d{1,6}))$/;
+  /^v?\d{1,6}\.\d{1,6}\.\d{1,6}-(?:lazurio\.\d{1,6}|preview\.\d{8}\.\d{1,6})$/;
 
-function forkRelease(
-  version: string,
-): Readonly<{ channel: "stable" | "preview"; parts: number[] }> | null {
-  const match = forkVersion.exec(version);
-  if (match === null) return null;
-  const base = [match[1], match[2], match[3]].map(Number);
-  return match[4] !== undefined
-    ? { channel: "stable", parts: [...base, Number(match[4])] }
-    : {
-        channel: "preview",
-        parts: [...base, Number(match[5]), Number(match[6])],
-      };
-}
-
-/** Whether a T3 Code version is a Lazurio fork release whose Chat takes a
- * prepared prompt by link: on its channel, not older than `chatPromptsSince`.
- * A vanilla upstream version and any other shape are no. */
+/** Whether a T3 Code version is a Lazurio fork release, whose Chat takes a
+ * prepared prompt by link. A vanilla upstream version and any other shape
+ * are no. */
 export function chatTakesPromptsAt(version: string): boolean {
-  const release = forkRelease(version);
-  const since = release && forkRelease(chatPromptsSince[release.channel]);
-  if (release === null || since === null) return false;
-  for (const [index, part] of release.parts.entries()) {
-    const floor = since.parts[index] ?? 0;
-    if (part !== floor) return part > floor;
-  }
-  return true;
+  return forkVersion.test(version);
 }
 
-/** The version `t3 --version` prints (`t3 v0.0.45-lazurio.1`): its one token
+/** The version `t3 --version` prints (`t3 v0.1.2-lazurio.3`): its one token
  * of a fork release's shape, or null. */
 export function t3Version(stdout: string): string | null {
   const tokens = stdout

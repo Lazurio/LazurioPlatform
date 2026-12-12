@@ -18,13 +18,18 @@ import {
 // writes (`offlineWorkerPrelude`). It answers a navigation only when the
 // network fails, with the guide page it keeps; every other request never
 // reaches it. The policy and its tests are in `offline-policy.ts`.
+//
+// No navigation preload: in Firefox (161) a failed preload fails the whole
+// navigation, so the worker could not answer with its guide and a person saw
+// the browser's error instead (Machines#1704, 2026-12-02). The worker fetches
+// the navigation itself, and turns off a preload an earlier version enabled:
+// the setting lives on the registration, not in the worker's code.
 
 declare const LAZURIO_OFFLINE: OfflineWorkerConfig;
 
 type Extendable = Event & { waitUntil(promise: Promise<unknown>): void };
 type Fetching = Extendable & {
   readonly request: Request;
-  readonly preloadResponse: Promise<Response | undefined>;
   respondWith(response: Promise<Response>): void;
 };
 type Messaging = Extendable & {
@@ -42,7 +47,7 @@ type WorkerScope = {
   readonly clients: { claim(): Promise<void> };
   readonly registration: {
     unregister(): Promise<boolean>;
-    readonly navigationPreload?: { enable(): Promise<void> };
+    readonly navigationPreload?: { disable(): Promise<void> };
   };
 };
 
@@ -104,7 +109,7 @@ async function remember(): Promise<void> {
 async function navigate(event: Fetching): Promise<Response> {
   let response: Response;
   try {
-    response = (await event.preloadResponse) ?? (await fetch(event.request));
+    response = await fetch(event.request);
   } catch {
     const cache = await caches.open(current);
     if (failedNavigation(await readContact(cache), Date.now()) === "retire") {
@@ -142,7 +147,7 @@ worker.addEventListener("activate", (event) => {
       for (const key of staleCaches(await caches.keys(), current))
         await caches.delete(key);
       await worker.registration.navigationPreload
-        ?.enable()
+        ?.disable()
         .catch(() => undefined);
       await worker.clients.claim();
     })(),

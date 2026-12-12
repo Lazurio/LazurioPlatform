@@ -5,6 +5,12 @@ import { workspacePreset } from "../folder/presets";
 import { readStateJson } from "../folder/read-state";
 import { parseFolderPreferences } from "../folder/state";
 import { object, text } from "../modules/manifest";
+import { readCheckoutJson } from "../providers/owned-json";
+import {
+  personalspaceSettings,
+  personalspaceSettingsFile,
+  type WorkspaceTab,
+} from "./organization-settings";
 import { observeModuleDirectory } from "./read-applications";
 
 // The Personalspace's workspace modules (launchpad-parity B11): on a preset
@@ -194,6 +200,27 @@ export async function personalspaceModuleIds(space: string): Promise<string[]> {
     )
       ids.push(name);
   return ids;
+}
+
+/** The Workspace's tabs an owner directory declares in its
+ * `lazurio.personalspace.json` (root decision 0261, #751): the shape and
+ * verdict of an Organization's `settings.workspace.tabs`, read under the same
+ * checkout rule as an Organization's documents (decision F23). None where
+ * the file is absent, refused, unreadable or invalid: the Workspace stays one
+ * list, every module still there. Never throws. */
+export async function personalspaceWorkspaceTabs(
+  space: string,
+): Promise<readonly WorkspaceTab[] | undefined> {
+  const path = join(space, personalspaceSettingsFile);
+  try {
+    if (await absent(path)) return undefined;
+    const verdict = personalspaceSettings(await readCheckoutJson(path));
+    return verdict.status === "valid"
+      ? verdict.values.workspace?.tabs
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** One module of the owner directory `space`, by the shared module reader:

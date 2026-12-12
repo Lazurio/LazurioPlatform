@@ -31,7 +31,9 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 //                               value), the step of a setup that runs, the
 //                               kind of Environment, and the name the vault
 //                               of a personal Environment's own Bitwarden
-//                               gets while its person has not connected it
+//                               gets while its person has not connected it,
+//                               with `endsPilot` where that connection ends
+//                               its 0197 pilot
 //   POST /api/vault/membership  {}: where the admitted person stands in the
 //                               vault, after the Environment adds them and,
 //                               on a work Environment, after the Správci of
@@ -61,9 +63,14 @@ export type VaultPage = Readonly<{
   environment: VaultEnvironmentKind | null;
   /** The name the vault gets once a personal Environment's person connects
    * their own Bitwarden (`Osobní <login>`, root decision 0203 point 7),
-   * while it waits for them (`needs-connection`); null otherwise, where the
-   * status names the vault itself. */
+   * while it waits for them (`needs-connection`) or reads its 0197 pilot
+   * (`endsPilot`); null otherwise, where the status names the vault
+   * itself. */
   name: string | null;
+  /** A personal Environment's 0197 pilot: the page offers the connection
+   * of the person's own Bitwarden, which ends the pilot on their
+   * confirmation (F53's addendum of 2026-12-03). */
+  endsPilot: boolean;
 }>;
 
 /** `POST /api/vault/membership`: the person's membership, and while they
@@ -119,7 +126,14 @@ export function createVaultPageRoutes(
           : context.kind === "needs-connection"
             ? "personal"
             : context.environment,
-      name: context.kind === "needs-connection" ? context.name : null,
+      name:
+        context.kind === "needs-connection"
+          ? context.name
+          : context.kind === "pilot"
+            ? (context.personalVault ?? null)
+            : null,
+      endsPilot:
+        context.kind === "pilot" && context.personalVault !== undefined,
     };
   }
 

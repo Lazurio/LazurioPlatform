@@ -134,7 +134,7 @@ const locales = ["cs", "en"] as const;
 const pages: readonly (readonly [string, PageRoute])[] = [
   ["Apps", { view: "home" }],
   ["Apps of an Organization", { view: "organization", organization: "x" }],
-  ["Soubory", { view: "files", path: [] }],
+  ["Soubory", { view: "files", place: "documents", path: [] }],
   ["Integrace", { view: "integrations", tab: "all" }],
   ["Integrace, Připojené", { view: "integrations", tab: "connected" }],
   ["Integrace, an app's card", { view: "integrations", tab: "all", app: "a" }],
@@ -435,10 +435,10 @@ test("what each page's '?' plays is known in every kind, language and fact, and 
   ).toEqual({ hidden: false, plays: null, controls: "apps-video" });
   expect(helpVideoBoxes["vault-overview"]).toBe("vault-video");
   // Soubory: the principle, in a Team Environment the Launchpad's own.
-  expect(help({ view: "files", path: [] })).toBe("files");
-  expect(help({ view: "files", path: [] }, { kind: "team" })).toBe(
-    "files-team",
-  );
+  expect(help({ view: "files", place: "documents", path: [] })).toBe("files");
+  expect(
+    help({ view: "files", place: "documents", path: [] }, { kind: "team" }),
+  ).toBe("files-team");
   // Integrace: the principle; where Composio is allowed its model; on
   // Vlastní and its form the custom servers.
   const all = { view: "integrations", tab: "all" } as const;

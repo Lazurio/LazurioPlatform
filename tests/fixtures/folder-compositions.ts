@@ -44,6 +44,13 @@ export const environments = [
     machine: bindings.automated,
     os: "linux",
   },
+  // A Sensitive Environment (Machines plan LZD-0059): no Integrations and
+  // nothing written to GitHub.
+  {
+    preset: "hosted-organization-sensitive",
+    machine: bindings.sensitive,
+    os: "linux",
+  },
   // With a hosted entry: the Files link and the Launchpad routing of sign-ins
   // and connections render only there (decisions F35, F19 addendum 2026-10-04).
   { preset: "hosted-personal", machine: bindings.personalEntry, os: "linux" },

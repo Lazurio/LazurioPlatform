@@ -1,7 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { lstat, readdir, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { installContent, planContentInstall } from "../src/content/install";
+import {
+  type InstallRequest,
+  installContent,
+  planContentInstall,
+} from "../src/content/install";
 import { tryContentLock } from "../src/content/lock";
 import {
   isDestinationName,
@@ -686,7 +690,7 @@ async function alphaRoot(
 async function resolveAlpha(
   github: ReturnType<typeof stubGitHub>["github"],
   folder: string,
-  root?: string,
+  root?: NonNullable<InstallRequest["roots"]>[string],
 ) {
   const steps: ContentStep[] = [];
   const result = await installContent(
@@ -703,6 +707,281 @@ async function resolveAlpha(
 
 const accessDetail = (steps: ContentStep[]) =>
   steps.find((step) => step.key === "access" && step.state !== "running");
+
+const pin = {
+  repository: "Alpha/alpha_GEN4",
+  organizationId: "1",
+  repositoryId: "42",
+};
+const archive = { archived: true, permission: "read" as const, databaseId: 41 };
+
+async function verifiedAlpha(
+  name = "alpha_GEN4",
+  repositoryId = "42",
+  root = pin.repository,
+) {
+  await remoteRepository(world as World, `Alpha/${name}`, async (directory) => {
+    await writeOrganizationRoot(directory, {
+      slug: "alpha",
+      forge: "Alpha",
+      slots: [alphaSlots[0] as Slot],
+      root,
+    });
+    const path = join(directory, "lazurio.organization.json");
+    const document = JSON.parse(await readFile(path, "utf8"));
+    delete document.compatibility;
+    Object.assign(document.organization.forge_binding, {
+      binding_state: "verified",
+      organization_id: "1",
+    });
+    Object.assign(document.root_repository, {
+      binding_state: "verified",
+      repository_id: repositoryId,
+    });
+    await writeFile(path, JSON.stringify(document));
+  });
+}
+
+posixTest(
+  "a pinned root needs a GitHub identity and must respect the handover owner",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    for (const [base, anonymous] of [
+      [bindings.organizationPublic, true],
+      [bindings.organization, false],
+    ] as const) {
+      if (base.owner.kind !== "organization") throw new Error("Wrong fixture");
+      const folder = await presetFolder(world, "hosted-organization-personal", {
+        ...base,
+        owner: { ...base.owner, organization: "alpha", organizationId: 2 },
+      });
+      const { github, calls } = stubGitHub(world, {
+        repositories: { [pin.repository]: { databaseId: 42 } },
+      });
+      const { steps } = await resolveAlpha(github, folder, pin);
+      expect(summary(steps)).toEqual([
+        anonymous
+          ? "access:failed:root-declaration-mismatch"
+          : "access:failed:root-owner-mismatch",
+      ]);
+      if (anonymous) expect(calls).toEqual([]);
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+  },
+);
+
+posixTest(
+  "verified root IDs must agree with GitHub even during discovery",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    await alphaRoot("alpha_GEN3");
+    for (const live of [
+      { databaseId: 99 },
+      {
+        databaseId: 42,
+        owner: { login: "Alpha", databaseId: 2, kind: "Organization" },
+      },
+      {},
+    ]) {
+      const folder = await presetFolder(world, "local");
+      const { github, calls } = stubGitHub(world, {
+        repositories: {
+          [pin.repository]: live,
+          "Alpha/alpha_GEN3": archive,
+        },
+      });
+      const { steps } = await resolveAlpha(github, folder);
+      expect(summary(steps)).toEqual([
+        "access:failed:root-declaration-mismatch",
+      ]);
+      expect(calls.filter((c) => c.kind === "declaration")).toHaveLength(1);
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+  },
+  30_000,
+);
+
+posixTest(
+  "a scan keeps the verified IDs of a root with a nonstandard name",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha("home", "42", "Alpha/home");
+    const folder = await presetFolder(world, "local");
+    const { github } = stubGitHub(world, {
+      repositories: { "Alpha/home": { databaseId: 43 } },
+    });
+    const { steps } = await resolveAlpha(github, folder);
+    expect(summary(steps)).toEqual(["access:failed:root-declaration-mismatch"]);
+    expect(await readdir(join(folder, "organizations"))).toEqual([]);
+  },
+);
+
+posixTest(
+  "a pinned root recovers into an empty Folder and refuses replacement before installing children",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    await alphaRoot("alpha_GEN3");
+    await remoteRepository(world, "Alpha/web", (directory) =>
+      writeModule(directory, "alpha", { id: "web" }),
+    );
+    const folder = await presetFolder(world, "local");
+    const repositories = {
+      [pin.repository]: { databaseId: 42 },
+      "Alpha/alpha_GEN3": archive,
+      "Alpha/web": {},
+    };
+    const { github } = stubGitHub(world, { repositories });
+    for (const target of [folder, await presetFolder(world, "local")]) {
+      const { result } = await resolveAlpha(github, target, pin);
+      expect(result.kind === "content-install" && result.state).toBe(
+        "succeeded",
+      );
+      expect(
+        await exists(
+          join(target, "organizations", "alpha_GEN4", "workspace", "web"),
+        ),
+      ).toBe(true);
+    }
+    const work = join(folder, "organizations", "alpha_GEN4", "local.txt");
+    await writeFile(work, "preserve");
+    const replaced = stubGitHub(world, {
+      repositories: { ...repositories, [pin.repository]: { databaseId: 43 } },
+    });
+    const held = await resolveAlpha(replaced.github, folder);
+    expect(
+      held.result.kind === "content-install" && held.result.failure?.code,
+    ).toBe("root-declaration-mismatch");
+    expect(replaced.calls.some((c) => c.args[1] === "web")).toBe(false);
+    expect(await readFile(work, "utf8")).toBe("preserve");
+    for (const wrong of [
+      { ...pin, repositoryId: "43" },
+      { ...pin, organizationId: "2" },
+    ]) {
+      const fresh = await presetFolder(world, "local");
+      const { steps } = await resolveAlpha(github, fresh, wrong);
+      expect(summary(steps)).toEqual([
+        "access:failed:root-declaration-mismatch",
+      ]);
+      expect(await readdir(join(fresh, "organizations"))).toEqual([]);
+    }
+  },
+  30_000,
+);
+
+posixTest(
+  "a pinned recovery never falls back to a readable archive or accepts it in place",
+  async () => {
+    world = await createWorld();
+    await alphaRoot("alpha_GEN3");
+    await alphaRoot("alpha_GEN4");
+    await remoteRepository(world, "Alpha/web", (directory) =>
+      writeModule(directory, "alpha", { id: "web" }),
+    );
+    const repositories = { "Alpha/alpha_GEN3": archive, "Alpha/web": {} };
+    for (const live of [
+      undefined,
+      "unavailable",
+      { databaseId: 42 },
+    ] as const) {
+      const folder = await presetFolder(world, "local");
+      const { github, calls } = stubGitHub(world, {
+        repositories: {
+          ...repositories,
+          ...(live === undefined ? {} : { [pin.repository]: live }),
+        },
+      });
+      const { steps } = await resolveAlpha(github, folder, pin);
+      expect(summary(steps)).toEqual([
+        live === "unavailable"
+          ? "access:failed:github-unavailable"
+          : "access:failed:root-declaration-mismatch",
+      ]);
+      expect(calls.some((c) => c.args[1]?.toLowerCase() === "alpha_gen3")).toBe(
+        false,
+      );
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+    const folder = await presetFolder(world, "local");
+    const { github } = stubGitHub(world, {
+      repositories,
+      membership: { kind: "member", state: "active", role: "member" },
+    });
+    const retained = await resolveAlpha(github, folder, "Alpha/alpha_GEN3");
+    expect(
+      retained.result.kind === "content-install" && retained.result.state,
+    ).toBe("succeeded");
+    const { steps } = await resolveAlpha(github, folder, pin.repository);
+    expect(summary(steps)).toEqual(["access:failed:root-declaration-mismatch"]);
+    expect(await readdir(join(folder, "organizations"))).toEqual([
+      "alpha_GEN3",
+    ]);
+  },
+  30_000,
+);
+
+posixTest(
+  "a copied declaration cannot hide a change of live ID during the clone",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    const first = stubGitHub(world, {
+      repositories: { [pin.repository]: { databaseId: 42 } },
+    }).github;
+    for (const [answer, code] of [
+      [{ databaseId: 43 }, "root-declaration-mismatch"],
+      ["unavailable", "github-unavailable"],
+      [{ readable: false }, "root-denied"],
+    ] as const) {
+      const folder = await presetFolder(world, "local");
+      const second = stubGitHub(world, {
+        repositories: { [pin.repository]: answer },
+      }).github;
+      let reads = 0;
+      const github: typeof first = {
+        ...first,
+        repository: (owner, name) =>
+          (++reads === 1 ? first : second).repository(owner, name),
+      };
+      const { steps } = await resolveAlpha(github, folder, pin);
+      expect(summary(steps)).toEqual(["access:done", `root:failed:${code}`]);
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+  },
+  30_000,
+);
+
+for (const change of ["replace", "drop"]) {
+  posixTest(
+    `the clone cannot ${change} the verified IDs after discovery`,
+    async () => {
+      world = await createWorld();
+      await verifiedAlpha("declaring");
+      if (change === "replace") await verifiedAlpha("alpha_GEN4", "43");
+      else await alphaRoot("alpha_GEN4");
+      const folder = await presetFolder(world, "local");
+      const stub = stubGitHub(world, {
+        repositories: {
+          [pin.repository]: { databaseId: 42 },
+          "Alpha/declaring": {},
+        },
+      }).github;
+      const github: typeof stub = {
+        ...stub,
+        declaration: () => stub.declaration("Alpha", "declaring"),
+      };
+      const { steps } = await resolveAlpha(github, folder);
+      expect(summary(steps)).toEqual([
+        "access:done",
+        "root:failed:root-declaration-mismatch",
+      ]);
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    },
+    30_000,
+  );
+}
 
 posixTest(
   "the conventional name is accepted when the repository declares itself the root",

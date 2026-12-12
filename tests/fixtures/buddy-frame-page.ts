@@ -15,6 +15,8 @@ let playing: string | null = null;
 const view = createBuddyBubbleView(host, {
   logo: "<svg xmlns='http://www.w3.org/2000/svg'/>",
   toggle: () => bubble.toggle(),
+  // The bubble shows once his picture loaded (F60's addendum of 2026-12-09).
+  reachability: (ok, probe) => bubble.reachability(ok, probe),
   escape: () => bubble.escape(),
   follow: () => {},
   store: null,

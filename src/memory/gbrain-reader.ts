@@ -6,11 +6,11 @@ import { join } from "node:path";
 // GBrain server of a Personal Environment, one HTTP server on the loopback
 // with MCP at `/mcp`, which Machines installs and owns. The Launchpad is one
 // more of its clients, read only: Machines mints it a key with the scope
-// `read` over the server's admin API (the same way it mints Hermes's key)
-// and hands it over in one file, 0600, beside the server's admin token. The
-// key stays on the server side of the Launchpad; the browser only ever gets
-// the pages and links this module returns. Nothing here writes to the
-// memory, and nothing reads the admin token.
+// `read` over the server's admin API and hands it over in one file, 0600,
+// beside the server's admin token. The key stays on the server side of the
+// Launchpad; the browser only ever gets the pages and links this module
+// returns. Nothing here writes to the memory, and nothing reads the admin
+// token.
 //
 // Only what GBrain itself lets a `read` client see: a remote (untrusted)
 // read leaves out `visibility: private` pages and facts, by GBrain's own
