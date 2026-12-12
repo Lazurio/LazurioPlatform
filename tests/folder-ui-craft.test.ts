@@ -51,7 +51,29 @@ test("every Environment renders ui-craft in its locale, the same bytes for both 
         cs ? "## 1. Má se to vůbec hýbat?" : "## 1. Should it move at all?",
       );
       expect(first).toBeGreaterThan(0);
-      expect(motion).toBeGreaterThan(first);
+      const task = text.indexOf(cs ? "hlavní akci" : "primary action");
+      expect(task).toBeGreaterThan(first);
+      // A gap in an existing design system is not permission to define a page-local token.
+      const rules = text.slice(first, task);
+      for (const cue of cs
+        ? [
+            "Pokud v design systému chybí potřebná hodnota",
+            "navrhni její doplnění do design systému",
+            "Nevymýšlej ji přímo ve stránce",
+            "Výchozí hodnoty níže použij jen bez design systému",
+          ]
+        : [
+            "If the design system lacks a needed value",
+            "propose adding it to the design system",
+            "Never invent it in the page",
+            "Use the defaults below only without a design system",
+          ])
+        expect(rules).toContain(cue);
+      expect(motion).toBeGreaterThan(task);
+      for (const cue of cs
+        ? ["bez design systému", "zachovej vyplněné hodnoty", "klávesnicí"]
+        : ["without a design system", "keep the entered values", "keyboard"])
+        expect(text).toContain(cue);
       for (const phrase of [
         "prefers-reduced-motion",
         "(hover: hover) and (pointer: fine)",
