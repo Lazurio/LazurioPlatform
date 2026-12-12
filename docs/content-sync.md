@@ -733,7 +733,7 @@ read (status, catalog) removes anything.
 
 ### Surfaces
 
-- `lazurio organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository>] [--folder <Folder>] [--json]`
+- `lazurio organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository> [--organization-id <id> --repository-id <id>]] [--folder <Folder>] [--json]`
   (`--root` is the explicit source of [the root](#where-the-root-repository-is), verified
   the same way; `builder`, `steward` and `reader` are deprecated aliases of `--role`
   with a notice on stderr)
@@ -784,6 +784,27 @@ before anything is cloned, is an Organization (not a template) whose
 `organization.forge_binding.locator` is `L` and whose `root_repository.locator` names
 exactly that repository. The install verifies the cloned commit once more before
 publishing it (`root-declaration-mismatch`).
+
+**Installation and recovery with a known binding (0251).** Supply the exact root
+and both decimal GitHub IDs from the approved migration record, including when
+restoring an empty Folder. For example, with synthetic IDs, run
+`lazurio organization install Alpha --root Alpha/alpha_GEN4 --organization-id 1 --repository-id 42`.
+Keep the expected IDs independently of the checkout being recovered. A name alone
+cannot detect replacement by a repository with a new, internally consistent manifest.
+
+The account-based installer compares verified declarations with GitHub's live owner
+and repository IDs. It also checks the handover's Organization ID when present.
+With both CLI IDs supplied, an unverified declaration is refused. The clone must
+retain the verified binding and GitHub must still confirm it before the directory
+is moved into place. A held checkout must have the requested origin, and the installer
+checks the inventory's verified IDs before installing any children. On failure it
+leaves existing work in place. A named request never tries a different repository.
+A public Environment cannot verify a pinned request and refuses it without a clone.
+
+The IDs apply to this request only. They are neither stored in the Folder nor
+automatically supplied by the Launchpad. Callers restoring a moved binding must
+provide them every time. Unpinned discovery remains available during the transition,
+including for readers of an archived root. No suffix marks a binding as moved.
 
 **The target source is the Dashboard's Organization record, fed by the Organization's
 Lazurio for GitHub app installation.** It does not exist yet; finding the candidate by

@@ -13,6 +13,7 @@ import { githubCommitIdentity } from "./commit-identity";
 import {
   anonymousGitHub,
   type ContentGitHub,
+  type GitHubRepository,
   type GitHubViewer,
   type ViewerAnswer,
 } from "./github";
@@ -39,6 +40,8 @@ import {
   scopeAdmits,
 } from "./model";
 import {
+  canonicalRoot,
+  type RootIds,
   type RootResolution,
   resolveAnonymousRoot,
   resolveOrganizationRootRepository,
@@ -82,13 +85,14 @@ import {
 // credential helper, in an isolated git (`anonymousGitEnvironment`); nothing
 // is created, granted or pushed there.
 
+type NamedRoot = string | (Readonly<{ repository: string }> & RootIds);
+
 export type InstallRequest = Readonly<{
   /** Absent: everything this Environment holds. */
   items?: readonly ContentItemRef[] | undefined;
-  /** The operator's explicit `<owner>/<repository>` root of an Organization
-   * the Folder does not hold yet, by lowercase GitHub login (the CLI's
-   * `--root`). */
-  roots?: Readonly<Record<string, string>> | undefined;
+  /** The operator's explicit root by lowercase GitHub login, optionally
+   * pinned to independently recorded IDs for installation or recovery. */
+  roots?: Readonly<Record<string, NamedRoot>> | undefined;
   /** The role the caller asks for in an Organization, by lowercase GitHub
    * login: `organization-admin` for the CLI's bare form,
    * `module-contributor`, `module-maintainer` or `module-reader` for its
@@ -103,7 +107,7 @@ export type ContentPlan =
       kind: "planned";
       scope: Extract<ContentScope, { allowed: true }>;
       items: readonly ContentItemRef[];
-      roots: Readonly<Record<string, string>>;
+      roots: Readonly<Record<string, NamedRoot>>;
       roles: Readonly<Record<string, OrganizationRole>>;
     }>;
 
@@ -206,9 +210,10 @@ export async function planContentInstall(
       add({ kind: "organization", login: scope.organizations.only });
     if (scope.personalspace) add({ kind: "personalspace" });
   }
-  const roots: Record<string, string> = {};
+  const roots: Record<string, NamedRoot> = Object.create(null);
   for (const [login, root] of Object.entries(request.roots ?? {}))
-    roots[login.toLowerCase()] = root;
+    roots[login.toLowerCase()] =
+      typeof root === "string" ? root : Object.freeze({ ...root });
   const roles: Record<string, OrganizationRole> = {};
   for (const [login, role] of Object.entries(request.roles ?? {}))
     roles[login.toLowerCase()] = role;
@@ -326,7 +331,7 @@ type RunContext = Readonly<{
   folder: string;
   host: ContentHost;
   scope: Extract<ContentScope, { allowed: true }>;
-  roots: Readonly<Record<string, string>>;
+  roots: Readonly<Record<string, NamedRoot>>;
   roles: Readonly<Record<string, OrganizationRole>>;
   viewer: () => Promise<ViewerAnswer>;
   /** Whether GitHub refused the viewer's own request for its rate limit. */
@@ -414,6 +419,36 @@ const relative = (folder: string, path: string) =>
 
 // ---- Organization ----------------------------------------------------------
 
+/** The repository GitHub answered for at access time. A verified
+ * declaration must still agree with it before any child is installed. */
+type RootCheck = Readonly<{
+  live: GitHubRepository | null;
+  requireIds: boolean;
+}>;
+
+function matchesIds(ids: RootIds, live: GitHubRepository | null) {
+  return (
+    live !== null &&
+    live.owner.kind === "Organization" &&
+    live.databaseId !== undefined &&
+    ids.organizationId === String(live.owner.databaseId) &&
+    ids.repositoryId === String(live.databaseId)
+  );
+}
+
+function matchesBinding(
+  declared: ReturnType<typeof canonicalRoot>,
+  repository: string | null,
+  check: RootCheck,
+) {
+  if (!declared?.ids) return !check.requireIds;
+  return (
+    repository !== null &&
+    sameRepository(declared.repository, repository) &&
+    matchesIds(declared.ids, check.live)
+  );
+}
+
 /** An Organization root's own declaration in the clone: canonical documents
  * that resolve, an Organization (not a template) bound to `login`, and a
  * declared `root_repository` naming exactly the cloned repository; the
@@ -422,7 +457,10 @@ async function readRootDeclaration(
   login: string,
   repository: string,
   checkout: string,
-): Promise<Readonly<{ refused: string }> | Readonly<{ root: string }>> {
+  check?: RootCheck,
+): Promise<
+  Readonly<{ refused: string }> | Readonly<{ root: string; ids?: RootIds }>
+> {
   const refused = (code: string) => ({ refused: code });
   const documents = await readOrganizationDocuments(checkout);
   if (documents.kind !== "documents-observed")
@@ -443,35 +481,50 @@ async function readRootDeclaration(
   } catch {
     return refused("root-declaration-invalid");
   }
-  const canonical = inventory.canonical as Readonly<Record<string, unknown>>;
-  if (canonical.kind !== "organization")
+  if (inventory.canonical.kind !== "organization")
     return refused("organization-template");
-  const organization = canonical.organization as Readonly<
-    Record<string, Readonly<Record<string, unknown>>>
-  >;
-  const owner = organization.forge_binding?.locator;
-  const root = (
-    canonical.root_repository as Readonly<Record<string, unknown>> | null
-  )?.locator;
-  // The same criterion as discovery (`declaresRoot`): a commit that does
-  // not name this repository its root is never published (review of #183).
+  const declared = canonicalRoot(inventory.canonical);
   if (
-    typeof owner !== "string" ||
-    owner.toLowerCase() !== login.toLowerCase() ||
-    typeof root !== "string" ||
-    !sameRepository(root, repository)
+    !declared ||
+    declared.repository.split("/")[0]?.toLowerCase() !== login.toLowerCase() ||
+    !sameRepository(declared.repository, repository) ||
+    (check && !matchesBinding(declared, repository, check))
   )
     return refused("root-declaration-mismatch");
-  return { root };
+  return {
+    root: declared.repository,
+    ...(declared.ids && { ids: declared.ids }),
+  };
 }
 
 /** Verifies an Organization root's own declaration in the clone before it
  * is published (`readRootDeclaration`): a failure code, or null. */
-function rootDeclaration(login: string, repository: string) {
-  return async (checkout: string): Promise<string | null> => {
-    const declared = await readRootDeclaration(login, repository, checkout);
-    return "refused" in declared ? declared.refused : null;
-  };
+async function rootDeclaration(
+  checkout: string,
+  login: string,
+  repository: string,
+  github: ContentGitHub,
+  check?: RootCheck,
+): Promise<string | null> {
+  const declared = await readRootDeclaration(
+    login,
+    repository,
+    checkout,
+    check,
+  );
+  if ("refused" in declared) return declared.refused;
+  if (!check || !declared.ids) return null;
+  // The name can change hands during the clone, even if the new
+  // repository serves a copy of the exact same declaration.
+  const [owner, name] = repository.split("/") as [string, string];
+  const current = await github.repository(owner, name);
+  if (current.kind === "unavailable") return "github-unavailable";
+  if (current.kind === "missing" || !current.repository.readable)
+    return "root-denied";
+  return sameRepository(current.repository.fullName, repository) &&
+    matchesIds(declared.ids, current.repository)
+    ? null
+    : "root-declaration-mismatch";
 }
 
 /** The name a public Environment publishes its root under: the repository
@@ -489,7 +542,13 @@ function declaredRootName(login: string, repository: string) {
   };
 }
 
+const bindingMismatch =
+  "check the root declaration and the Organization and repository IDs against GitHub before retrying";
+
 const failureDetails: Readonly<Record<string, string>> = {
+  "github-unavailable":
+    "GitHub did not answer when the cloned root was verified",
+  "root-denied": "the cloned root is no longer readable on GitHub",
   "destination-invalid": "the destination is not a directory of this Folder",
   "clone-failed": "git clone failed; GitHub access or the network refused it",
   "checkout-unexpected":
@@ -690,6 +749,7 @@ type Access = Readonly<{
   resolution: Extract<RootResolution, { kind: "present" | "resolved" }>;
   /** The root repository, or null for a root present without an origin. */
   rootRepository: string | null;
+  check?: RootCheck;
   role: Extract<RoleVerification, { kind: "verified" }>;
 }>;
 
@@ -746,12 +806,19 @@ async function anonymousAccess(
       "role-unverified",
       `the role ${requested} in ${login} could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${requested === "organization-admin" ? "; name it with --role module-reader" : ""}`,
     );
+  const root = context.roots[login.toLowerCase()];
+  if (typeof root === "object")
+    return steps.fail(
+      "access",
+      "root-declaration-mismatch",
+      "a pinned root needs a GitHub identity to verify both IDs",
+    );
   const resolution = await resolveAnonymousRoot({
     folder,
     login,
     catalog: await catalogOf(host, folder),
     git: host.git,
-    root: context.roots[login.toLowerCase()],
+    root,
   });
   if (resolution.kind === "ambiguous-in-folder" || resolution.kind === "failed")
     return unusableRoot(login, resolution, steps);
@@ -780,6 +847,8 @@ async function accountAccess(
   const viewer = await signedIn(context, steps, "access");
   if (isOutcome(viewer)) return viewer;
   const catalog = await catalogOf(host, folder);
+  const root = context.roots[login.toLowerCase()];
+  const pin = typeof root === "object" ? root : undefined;
   const looked = await observeLimit(() =>
     resolveOrganizationRootRepository({
       folder,
@@ -787,13 +856,16 @@ async function accountAccess(
       catalog,
       git: host.git,
       github: host.github,
-      root: context.roots[login.toLowerCase()],
+      root: typeof root === "object" ? root.repository : root,
     }),
   );
   const resolution = looked.value;
   if (resolution.kind === "ambiguous-in-folder" || resolution.kind === "failed")
     return unusableRoot(login, resolution, steps, looked.limited);
   let rootRepository = resolution.repository;
+  const declaredIds =
+    resolution.kind === "resolved" ? resolution.ids : undefined;
+  let live: GitHubRepository | null = null;
   let accessLimited = false;
   let rootPermission: RepositoryPermission | null = null;
   let branchRules: BranchRules = "unknown";
@@ -832,13 +904,28 @@ async function accountAccess(
             (name) => entry.forgeLogin?.toLowerCase() === name.toLowerCase(),
           ),
       );
-    if (!sameOrganization)
+    const scope = context.scope.organizations;
+    if (
+      !sameOrganization ||
+      (typeof scope === "object" &&
+        scope.organizationId !== undefined &&
+        scope.organizationId !== answeredOwner.databaseId)
+    )
       return steps.fail(
         "access",
         "root-owner-mismatch",
         `${access.repository.fullName} does not belong to ${login}`,
       );
-    rootRepository = access.repository.fullName;
+    live = access.repository;
+    if (
+      (declaredIds && !matchesIds(declaredIds, live)) ||
+      (pin &&
+        (!matchesIds(pin, live) ||
+          !sameRepository(pin.repository, live.fullName) ||
+          (resolution.kind === "resolved" && !declaredIds)))
+    )
+      return steps.fail("access", "root-declaration-mismatch", bindingMismatch);
+    rootRepository = live.fullName;
     rootPermission = access.repository.permission;
     branchRules = await rootBranchRules(
       access.repository,
@@ -880,7 +967,12 @@ async function accountAccess(
     "access",
     `as ${viewer.login} (${role.role}${role.restricted === "exclude" ? ", restricted slots excluded" : ""}); root ${rootRepository ?? "present in this Folder"}${foundBy(resolution)}`,
   );
-  return { resolution, rootRepository, role };
+  return {
+    resolution,
+    rootRepository,
+    role,
+    check: { live, requireIds: !!(pin || declaredIds) },
+  };
 }
 
 async function installOrganization(
@@ -924,6 +1016,7 @@ async function installOrganization(
         : []),
     ];
     let result: Awaited<ReturnType<typeof materializeRepository>> | null = null;
+    let verificationLimited = false;
     for (const [index, repository] of tried.entries()) {
       const name = repository.split("/")[1] as string;
       if (!isDestinationName(name))
@@ -950,7 +1043,19 @@ async function installOrganization(
         url: remote.url,
         credentialHelper: remote.credentialHelper,
         git: host.git,
-        verify: rootDeclaration(login, repository),
+        verify: async (checkout) => {
+          const verified = await observeLimit(() =>
+            rootDeclaration(
+              checkout,
+              login,
+              repository,
+              host.github,
+              access.check,
+            ),
+          );
+          verificationLimited = verified.limited;
+          return verified.value;
+        },
         ...(context.anonymous
           ? { finalName: declaredRootName(login, repository) }
           : {}),
@@ -977,7 +1082,12 @@ async function installOrganization(
       return steps.fail(
         "root",
         result.code,
-        failureDetails[result.code] ?? "materialization failed",
+        result.code === "root-declaration-mismatch" && access.check
+          ? bindingMismatch
+          : (failureDetails[result.code] ?? "materialization failed"),
+        result.code === "github-unavailable"
+          ? limitCause(verificationLimited)
+          : undefined,
       );
     directory = result.directory;
     steps.done(
@@ -1016,6 +1126,16 @@ async function installOrganization(
       ...base,
     };
   }
+  const declaration = canonicalRoot(inventory.canonical);
+  if (
+    (context.roots[login.toLowerCase()] !== undefined &&
+      (!declaration ||
+        !resolution.repository ||
+        !sameRepository(declaration.repository, resolution.repository))) ||
+    (access.check &&
+      !matchesBinding(declaration, resolution.repository, access.check))
+  )
+    return steps.fail("modules", "root-declaration-mismatch", bindingMismatch);
   const repositories: RepositoryOutcome[] = [];
   const available = new Set<string>();
   for (const child of declaredChildren(inventory, role.restricted)) {
