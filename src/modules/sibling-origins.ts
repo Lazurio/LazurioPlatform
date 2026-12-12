@@ -18,7 +18,12 @@ import { readModuleApplication } from "./read-application";
 // (`data-mount-unavailable`), or the clone failed: an empty repository, a
 // missing branch, the network (`data-mount-clone-failed`); or, for a
 // Personalspace module, a data repository that is not the holder's own,
-// private one (`data-mount-foreign`, root decision 0091).
+// private one (`data-mount-foreign`, root decision 0091). A module whose
+// data were switched to the Environment's own branch for STAGING
+// (`lazurio module staging-data prepare`) and whose `db/` is no longer that
+// separated target is refused as well (`staging-data-unverified`, with the
+// failed check as its detail); nothing is changed and nothing falls back to
+// the production target.
 export const requiredSlotReasons = [
   "required-slot-undeclared",
   "required-slot-planned",
@@ -28,19 +33,24 @@ export const requiredSlotReasons = [
   "data-mount-unavailable",
   "data-mount-clone-failed",
   "data-mount-foreign",
+  "staging-data-unverified",
 ] as const;
 export type RequiredSlotReason = (typeof requiredSlotReasons)[number];
 
 /** A start refused for a required slot; `slot` is the declared slot,
- * relative to the Organization root. The message is never shown. */
+ * relative to the Organization root, and `detail` a short word of what
+ * failed where the reason has one (`staging-data-unverified`: the check).
+ * The message is never shown. */
 export class RequiredSlotRefused extends Error {
   readonly reason: RequiredSlotReason;
   readonly slot: string;
-  constructor(reason: RequiredSlotReason, slot: string) {
+  readonly detail: string | undefined;
+  constructor(reason: RequiredSlotReason, slot: string, detail?: string) {
     super(`Required slot ${reason}`);
     this.name = "RequiredSlotRefused";
     this.reason = reason;
     this.slot = slot;
+    this.detail = detail;
   }
 }
 
