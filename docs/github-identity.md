@@ -82,15 +82,18 @@ implementation remains open.
 | Actor on GitHub | the Environment's `<neutral-name>[bot]` | the Environment's account |
 | Neutral public name | the App name is unique across GitHub and at most 34 characters: an opaque slug | a distinct neutral login |
 | Commit attribution | commits through the API without custom author are verified as the App | a signing key of the account |
-| GitHub limits | **at most 100 Apps registered per owner**; registered from a manifest by a person's click in the browser within one hour; one quota per App (5,000 to 12,500 requests per hour) | Terms of Service: a person creates it and answers for it, **at most one free machine account per person**; on a paid plan a seat each; 5,000 requests per hour |
-| Cost and custody | one private key per Environment: needs one broker or a key service first, with rotation and removal ([github-app#29](https://github.com/Lazurio/github-app/issues/29)) | a seat per Environment (Team plan 4 USD per user per month), 2FA and recovery per account |
+| Registration | Each user or organization can register up to **100 GitHub Apps**. If using a manifest, complete the entire flow, including the temporary code exchange, within one hour. | Under the Terms of Service, a person creates the account and is responsible for it. Each person may have **at most one free machine account**. |
+| Primary REST API rate limit | GitHub counts requests with installation access tokens **per installation**. The limit is 15,000 requests per hour for a GitHub Enterprise Cloud organization. Elsewhere it starts at 5,000 and scales with repository and user counts up to 12,500 per hour. | A personal access token normally uses the account's limit of 5,000 requests per hour. |
+| Cost and custody | one private key per Environment: needs one broker or a key service first, with rotation and removal ([github-app#29](https://github.com/Lazurio/github-app/issues/29)) | 2FA and recovery per account. For example, a machine account that joins an organization on GitHub Team uses one paid seat in that organization. |
 | Code owner, counted approval | an App cannot be a code owner; whether its approval counts is to be verified | depends on repository permissions and rules |
 | Removal | the broker stops issuing, the installation is suspended or the App deleted; an issued installation token lasts up to one hour | removed from the Organization or blocked |
 
 A full GitHub user account can be a reviewer where an App cannot. Verify
 the required role and branch rules before choosing a machine identity.
-A single App shared by several Environments gives them the same GitHub
-actor even when each has a different installation.
+
+For example, one App installed in 100 organizations has 100 separate
+primary REST rate limits for installation tokens. GitHub attributes API
+requests from all 100 installations to the same App.
 
 ## 6. How to verify the target
 
@@ -149,14 +152,16 @@ Record the version, steps, expected and actual results, with no customer data.
 
 - [Terms of Service, B.3 Account Requirements](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
 - [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app): up to 100 Apps per user or organization; names unique, at most 34 characters
-- [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest): a person confirms in the browser, within one hour
+- [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest): the optional manifest flow must finish within one hour, including code exchange
 - [Installation access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app): one hour; narrowed to repositories and permissions
 - [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens): eight hours, refresh token six months
 - [Suspending an installation](https://docs.github.com/en/apps/maintaining-github-apps/suspending-a-github-app-installation)
+- [API attribution for an App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)
 - [REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 - [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
 - [Commit signature verification, bots](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification)
 - [Organization audit log](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization)
+- [Accounts that consume a license on GitHub Team](https://docs.github.com/en/billing/reference/github-license-users)
 - [GitHub pricing](https://github.com/pricing)
 
 The following questions remain open.
