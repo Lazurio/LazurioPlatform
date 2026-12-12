@@ -956,3 +956,32 @@ posixTest(
   },
   30_000,
 );
+
+posixTest(
+  "a frozen ChatGPT page expires with only the attempt and outcome in the journal",
+  async () => {
+    const opened = await scratch(["codex"]);
+    const { sessions, journal, reloads } = sessionsFor(opened, {
+      signInPage: environmentBrowser().page,
+      lifetimes: { codex: 2_000 },
+    });
+    try {
+      const started = await sessions.start("codex");
+      if (started.kind !== "pending") throw new Error("Expected pending");
+      expect(started.challenge?.kind).toBe("page");
+      expect(await settle(sessions, "codex", started.session)).toEqual({
+        kind: "expired",
+        tool: "codex",
+      });
+      expect(reloads).toEqual([]);
+      expect(journal).toEqual([
+        { tool: "codex", event: "start" },
+        { tool: "codex", event: "end", outcome: "expired" },
+      ]);
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+  20_000,
+);

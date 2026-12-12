@@ -19,6 +19,13 @@
 // only and makes a reading change. Pure: the processes and files are
 // ai-probe.ts, so the page can parse the route's answer with this module.
 
+/** The CLI session limits, also used by the page if polling never ends. */
+export const aiSignInMs = {
+  browser: 10 * 60_000,
+  device: 15 * 60_000,
+  services: 3 * 60_000,
+} as const;
+
 export const aiProviders = ["codex", "claude"] as const;
 export type AiProvider = (typeof aiProviders)[number];
 

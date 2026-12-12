@@ -6,6 +6,7 @@ import {
   type AiProvider,
   type AiServices,
   aiProviders,
+  aiSignInMs,
   codexDeviceCode,
   codexDevicePage,
   isAiProvider,
@@ -306,9 +307,9 @@ const defaultLifetimes = {
   gh: 15 * 60_000,
   composio: 10 * 60_000,
   wacli: 5 * 60_000,
-  codex: 10 * 60_000,
-  claude: 10 * 60_000,
-  "codex-device": 15 * 60_000,
+  codex: aiSignInMs.browser,
+  claude: aiSignInMs.browser,
+  "codex-device": aiSignInMs.device,
 };
 // A tool that shows nothing to act on for a minute is not starting its
 // sign-in: gh prints its code and composio its link at once, and wacli's
@@ -322,7 +323,7 @@ const probeTimeoutMs = 10_000;
 const sshLinkMs = 5 * 60_000;
 // The services after an AI sign-in: a unit restart and T3 Code's refresh,
 // whose own bound is a minute.
-const servicesMs = 3 * 60_000;
+const servicesMs = aiSignInMs.services;
 // Codex's `account/read` before codex signs in, bounded as GET /api/ai is.
 const providerReadMs = 10_000;
 const defaultPageGraceMs = 3_000;

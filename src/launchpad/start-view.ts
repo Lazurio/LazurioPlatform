@@ -119,7 +119,12 @@ export type AiAction =
   | Readonly<{ kind: "by-code"; url: string; code: string }>
   /** "Zkusit znovu" for the sign-in that did not finish; `byCode`: by code
    * again. */
-  | Readonly<{ kind: "retry"; tool: AiProvider; byCode?: true }>;
+  | Readonly<{
+      kind: "retry";
+      tool: AiProvider;
+      byCode?: true;
+      fallbackHint?: string;
+    }>;
 
 export type StartView = Readonly<{
   intro: string;
@@ -281,6 +286,14 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     kind: "retry",
     tool: failed.tool,
     ...(failed.byCode === true ? { byCode: true as const } : {}),
+    ...(failed.tool === "codex" &&
+    !failed.byCode &&
+    place !== "none" &&
+    facts.ai !== "loading" &&
+    !absent.includes("codex") &&
+    failed.reason !== "provider-unknown"
+      ? { fallbackHint: copy.startAiCodeFallback }
+      : {}),
   });
   // A sign-in under way says where to finish it.
   if (signIn.kind === "starting")
@@ -302,7 +315,9 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
         mark,
         status: fill(
           signIn.view !== undefined
-            ? copy.startAiFinishPanel
+            ? signIn.tool === "codex" && !ready
+              ? copy.startAiChatgptPanel
+              : copy.startAiFinishPanel
             : copy.startAiFinishOwn,
           { name },
         ),

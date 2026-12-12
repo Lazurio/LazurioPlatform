@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import {
   aiSignInAfterReading,
   aiSignInAnswer,
@@ -779,4 +779,163 @@ test("a failed fresh request never hides the fresh answer that found the CLI (re
     }),
   ).toBe(true);
   expect(signIn.state()).toEqual({ kind: "idle" });
+});
+
+test("repeated pending answers cannot keep the page waiting forever or overwrite a retry", async () => {
+  const yieldTurn = setImmediate;
+  jest.useFakeTimers();
+  const late = Promise.withResolvers<{ ok: boolean; value: unknown }>();
+  const pending = {
+    kind: "pending",
+    tool: "codex",
+    session,
+    challenge: { kind: "page", view, code: false },
+  };
+  const retrySession = "a".repeat(32);
+  const fake = server({
+    "/api/tools/login/start": (body) =>
+      body.deviceCode
+        ? {
+            ...pending,
+            session: retrySession,
+            challenge: {
+              kind: "device-code",
+              url: devicePage,
+              code: deviceCode,
+            },
+          }
+        : pending,
+    "/api/tools/login/poll": () => pending,
+  });
+  let polls = 0;
+  let reads = 0;
+  const shown: string[] = [];
+  const signIn = createAiSignIn({
+    post: (path, body) =>
+      path.endsWith("/poll") && ++polls === 2
+        ? late.promise
+        : fake.post(path, body),
+    showView: (url) => shown.push(url),
+    changed: () => undefined,
+    readAi: () => reads++,
+    pollMs: 310_000,
+  });
+  try {
+    await signIn.start("codex");
+    // The same pending page after five minutes must not reset its lifetime.
+    jest.advanceTimersByTime(310_000);
+    await new Promise<void>((resolve) => yieldTurn(resolve));
+    jest.advanceTimersByTime(310_000);
+    expect(polls).toBe(2);
+    // Ten minutes plus one answer window. The second poll is still in flight.
+    jest.advanceTimersByTime(25_000);
+    expect(signIn.state()).toEqual({
+      kind: "failed",
+      tool: "codex",
+      reason: "expired",
+    });
+    expect(fake.requests.at(-1)).toEqual([
+      "/api/tools/login/cancel",
+      { tool: "codex", session },
+    ]);
+    await signIn.start("codex", { byCode: true });
+    expect(fake.requests.at(-1)).toEqual([
+      "/api/tools/login/start",
+      { tool: "codex", deviceCode: true },
+    ]);
+    late.resolve({ ok: true, value: { kind: "signed-in", tool: "codex" } });
+    await new Promise<void>((resolve) => yieldTurn(resolve));
+    expect(signIn.state()).toMatchObject({
+      kind: "by-code",
+      session: retrySession,
+    });
+    expect(reads).toBe(0);
+    expect(shown).toEqual([view]);
+  } finally {
+    signIn.stop();
+    jest.useRealTimers();
+  }
+});
+
+test("a poll cannot replace the original session with another sign-in page", async () => {
+  const pending = { kind: "pending", tool: "codex", session };
+  const fake = server({
+    "/api/tools/login/start": () => pending,
+    "/api/tools/login/poll": () => ({
+      ...pending,
+      session: "b".repeat(32),
+      challenge: { kind: "page", view, code: false },
+    }),
+  });
+  const shown: string[] = [];
+  const signIn = createAiSignIn({
+    post: fake.post,
+    showView: (url) => shown.push(url),
+    changed: () => undefined,
+    readAi: () => undefined,
+    pollMs: 5,
+  });
+  try {
+    await signIn.start("codex");
+    await until(() => signIn.state().kind === "failed");
+    expect(shown).toEqual([]);
+    expect(fake.requests.at(-1)).toEqual([
+      "/api/tools/login/cancel",
+      { tool: "codex", session },
+    ]);
+  } finally {
+    signIn.stop();
+  }
+});
+
+test("a start that answers after timeout cancels only its own handle", async () => {
+  const yieldTurn = setImmediate;
+  jest.useFakeTimers();
+  const late = Promise.withResolvers<{ ok: boolean; value: unknown }>();
+  const pending = { kind: "pending", tool: "codex", session };
+  const retrySession = "c".repeat(32);
+  const fake = server({
+    "/api/tools/login/start": () => ({ ...pending, session: retrySession }),
+  });
+  let first = true;
+  const shown: string[] = [];
+  const signIn = createAiSignIn({
+    post: (path, body) => {
+      if (!first) return fake.post(path, body);
+      first = false;
+      return late.promise;
+    },
+    showView: (url) => shown.push(url),
+    changed: () => undefined,
+    readAi: () => undefined,
+  });
+  try {
+    const start = signIn.start("codex");
+    jest.advanceTimersByTime(45_000);
+    await start;
+    expect(signIn.state()).toEqual({
+      kind: "failed",
+      reason: "no-answer",
+      tool: "codex",
+    });
+    await signIn.start("codex");
+    late.resolve({
+      ok: true,
+      value: { ...pending, challenge: { kind: "page", view, code: false } },
+    });
+    await new Promise<void>((resolve) => yieldTurn(resolve));
+    expect(shown).toEqual([]);
+    expect(signIn.state()).toEqual({
+      kind: "starting",
+      tool: "codex",
+      session: retrySession,
+    });
+    expect(fake.requests.at(-1)).toEqual([
+      "/api/tools/login/cancel",
+      { tool: "codex", session },
+    ]);
+  } finally {
+    signIn.stop();
+    jest.useRealTimers();
+  }
 });

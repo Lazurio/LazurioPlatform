@@ -1376,6 +1376,10 @@ const en = {
   startAiStarting: "Starting the sign-in…",
   startAiFinishPanel:
     "Finish signing in to {name} in the browser on the right.",
+  startAiChatgptPanel:
+    "Finish signing in to ChatGPT on the right. If the page stops responding, cancel and choose “Sign in with a code”.",
+  startAiCodeFallback:
+    "Use a code in your own browser to sign in to the same ChatGPT account.",
   startAiFinishOwn: "Finish signing in to {name} in your browser window.",
   startAiFinishing: "Signed in to {name}. Finishing…",
   startAiOpen: "Open the sign-in",
@@ -3799,6 +3803,10 @@ const cs: Record<MessageKey, string> = {
   startAiSignInClaude: "Přihlásit Claude",
   startAiStarting: "Spouštím přihlášení…",
   startAiFinishPanel: "Dokončete přihlášení k {name} v prohlížeči vpravo.",
+  startAiChatgptPanel:
+    "Dokončete přihlášení k ChatGPT vpravo. Pokud stránka nereaguje, zrušte přihlášení a zvolte „Přihlásit kódem“.",
+  startAiCodeFallback:
+    "Ve vlastním prohlížeči se přihlaste kódem ke stejnému účtu ChatGPT.",
   startAiFinishOwn: "Dokončete přihlášení k {name} v okně prohlížeče.",
   startAiFinishing: "Přihlášeno k {name}. Dokončuje se…",
   startAiOpen: "Otevřít přihlášení",
