@@ -662,14 +662,14 @@ const personalModuleRefusals: readonly Text[] = [
 // system, never invented locally. Nothing in it names a library, a framework
 // or a brand, so it holds for any stack the generator offers.
 const uiCraftDescription = t(
-  "Použij při návrhu, změně i kontrole rozhraní pro aplikaci nebo web. Ověř hlavní úkol, formuláře, ovládání na telefonu, animaci a dlouhá data v prohlížeči. Pravidla projektu a jeho design systému mají přednost.",
-  "Use when designing, changing or reviewing an interface for an app or website. Test the main task, forms, phone controls, animation and long data in the browser. Project and design system rules come first.",
+  "Použij při návrhu, změně i kontrole rozhraní aplikace nebo webu a před předáním PR, který mění, co uživatel vidí. Ověř hlavní úkol, formuláře, ovládání na telefonu, animaci a dlouhá data v prohlížeči. Pravidla projektu a jeho design systému mají přednost.",
+  "Use when designing, changing or reviewing an app or website interface and before handing over a PR that changes what users see. Test the main task, forms, phone controls, animation and long data in the browser. Project and design system rules come first.",
 );
 
 const uiCraft: readonly Text[] = [
   t(
-    "**Pravidla projektu mají přednost.** Přečti `AGENTS.md` modulu a případně Organizace. Použij jejich komponenty a tokeny. I bez design systému navazuj na stejnou úlohu jinde v aplikaci. Zachovej názvy, pořadí ovládacích prvků a způsob potvrzení. Výchozí hodnoty níže použij jen tam, kde projekt žádné nemá.",
-    "**The project's rules come first.** Read the module's `AGENTS.md` and the Organization's when applicable. Use their components and tokens. Even without a design system, follow similar tasks elsewhere in the app. Keep labels, control order and confirmations consistent. Use the defaults below only where the project has none.",
+    "**Pravidla projektu mají přednost.** Přečti `AGENTS.md` modulu a případně Organizace. Použij jejich komponenty a tokeny. Pokud v design systému chybí potřebná hodnota (křivka, délka animace nebo barva), navrhni její doplnění do design systému. Nevymýšlej ji přímo ve stránce. Výchozí hodnoty níže použij jen bez design systému a jen tam, kde projekt nemá vlastní pravidlo. Navazuj na podobné úlohy v aplikaci. Zachovej názvy, pořadí ovládacích prvků a způsob potvrzení.",
+    "**The project's rules come first.** Read the module's `AGENTS.md` and the Organization's when applicable. Use their components and tokens. If the design system lacks a needed value (a curve, duration or colour), propose adding it to the design system. Never invent it in the page. Use the defaults below only without a design system and only where the project has no rule of its own. Follow similar tasks elsewhere in the app. Keep labels, control order and confirmations consistent.",
   ),
   blank,
   t(
