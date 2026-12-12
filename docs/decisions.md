@@ -3435,6 +3435,99 @@ Room: Czech 18,830 characters, English 19,976 (under the 20,000 Hermes loads unc
 messages to the user says the same in fewer words. Template revision `base-instructions-92`.
 `tests/folder-buddy.test.ts` checks both locales.
 
+### Proposal of 2026-11-05: an Organization's `AGENTS.md` within what the harnesses load (for Matěj's decision; not decided, not implemented)
+
+On 2026-11-05 a client Organization reported that agents "pick up the md badly". Its root
+`AGENTS.md` had 44,853 bytes. Matěj asked for the fix to be made properly for every Organization:
+procedures move into manuals the file links to, and a mechanism, not a sentence, keeps the file
+within budget.
+
+#### What was measured
+
+A copy of the Folder layout (a Folder without Git, an Organization root with Git below
+`organizations/`) carried markers at known byte offsets. Codex was checked in its session record,
+not only in the model's answer.
+
+| Harness and the thread's project | What the agent receives |
+| --- | --- |
+| Codex CLI 0.166.0, the Organization root | only the Organization's `AGENTS.md`, cut at exactly 32,767 bytes (inside a character); the Folder's `AGENTS.md` is not loaded at all |
+| Codex CLI 0.166.0, the Folder | only the Folder's `AGENTS.md`; the agent reads the Organization's file with a tool, and Codex cut the 11,262-token shell output of a 44.6 KB file in its middle (the part around 24 KB was lost) |
+| Claude Code 2.1.318, the Organization root | the whole Organization `AGENTS.md` through `CLAUDE.md` → `@AGENTS.md`; the Folder's file is not loaded |
+| Claude Code 2.1.318, the Folder | the Folder's `AGENTS.md` |
+
+On `main` of the 23 Organization roots this account can read, 10 and the GEN3 Root are over
+32 KiB (the largest 62 KB) and three more are within 3 KB of it. The Organization template itself has
+31 KB, so a new Organization starts at the limit. The reference Organization's file was brought to
+24,053 bytes by moving its procedures, word for word, into `manual/agents/` with a binding core and a
+link left in `AGENTS.md`. A behavioural check in Codex then read the end of the file and opened the
+linked manual for a task it governs.
+
+#### What a size check can and cannot show
+
+- **Codex's 32 KiB is a shared, configurable budget.** `project_doc_max_bytes` covers the whole
+  project-instruction chain from the project root to the working directory (see [agent
+  voice](agent-voice.md)), not each file separately. Nested `AGENTS.md` files in that chain use the
+  same budget, and the effective value can be lower or higher: one Organization's own
+  `.codex/config.toml` sets 65,536 bytes. The measurements above used the default and an
+  Organization root with no other instructions in the chain.
+- **The tool-output cut is in tokens and depends on the tool.** The only measurement is the
+  11,262-token example above. A byte budget makes a single read below the cut more likely for Czech
+  text of this kind (24 KiB was about 7k tokens in this sample), but it guarantees nothing; a
+  different tokenizer, tool or request can cut earlier.
+- **So a file-size guard is a heuristic that catches growth, not proof of delivery.** Proof that a
+  harness received a file is the entrypoint check: the session record (Codex) or the loaded memory
+  (Claude Code) at the real entrypoint, as [agent voice](agent-voice.md) already requires.
+
+#### What is already fixed
+
+- **0112:** instructions are a constitution; mechanics live in scripts, skills and doctors.
+- **0173:** restructuring is a reviewed refactor by a guide, one unit per pull request, never a codemod.
+- **0018 and 0118:** every Organization has its own doctor; the Root's doctor composes them.
+- **0225 and the [Organization contract](organization-contract.md):** this repository is the
+  authority for an Organization's shape; consumers never extend it on their own.
+- **F14 and [agent voice](agent-voice.md):** the Folder's own `AGENTS.md` already has a 32 KiB budget
+  that the generator enforces; the product does not rewrite global harness settings.
+- **Threads start in the Folder's project** (the Launchpad's chat decision): people still open
+  projects at an Organization root themselves, and those are the threads that lose rules today.
+
+#### Options
+
+1. **The rule in the Organization contract, checked where it is made and where it is used
+   (recommended).** The contract states a file-size guard for the Organization root's
+   `AGENTS.md`: a hard limit at Codex's default `project_doc_max_bytes` (32 KiB) and a recommended
+   working budget of 24 KiB, which leaves room for other instructions sharing the budget and makes a
+   single tool read below the observed output cut more likely. Both are heuristics with the limits
+   named above. The Organization template's own doctor fails a pull request over the hard limit and
+   warns over the budget in `bun run ci` of every Organization after its template synchronization.
+   `lazurio doctor` reports each mounted Organization against the same numbers and against the
+   Environment's effective `project_doc_max_bytes`, counting the other instruction files of the
+   chain where it can see them. Neither reader claims complete loading. One truth (the contract),
+   one owner (this repository), two readers like every other contract rule.
+2. **Only the Organization's doctor.** A gate on every pull request, owned by the template. It is
+   simple, but the harness facts it depends on live outside the repository that qualifies harnesses,
+   and an Organization not yet synchronized keeps growing.
+3. **Only `lazurio doctor`.** Visible on every Environment, but growth is found after the merge.
+4. **The GEN3 Root's `bun run doctor`.** Hosted Environments have no Root; rejected.
+5. **A larger `project_doc_max_bytes`.** A standard capability, set globally or in a project's
+   `.codex/config.toml`, but it does not help a file read with a tool, another harness or a person's
+   own computer without that configuration, and it hides growth; not recommended as the fix.
+
+#### What Matěj decides
+
+- the option (recommended: 1);
+- the numbers of the file-size guard (recommended: 32 KiB hard limit, 24 KiB recommended budget for
+  the Organization root's `AGENTS.md`), knowing they are heuristics and not proof of loading;
+- whether the Organization-root gap in Codex (no Folder rules in such a thread) gets its own fix, for
+  example a sentence in the Organization template's `AGENTS.md` that sends the agent to the Folder's
+  instructions first.
+
+#### Without waiting for the decision
+
+The content refactor needs no new decision (0112, 0173): each Organization over the limit gets its
+own reviewed pull request by the guide that the Organization template carries, the template gets a
+short `AGENTS.md`, and the order goes to the main roadmap of Lazurio's development. Not proven: that
+agents in every harness and on every client follow the linked manuals.
+
 ## F15 — The Platform Launchpad replaces the resident Launchpad; `launchpad.gen3.json` is legacy without a successor
 
 **Matěj's decision 2026-09-23, not implemented.** On a hosted Machine delivered
