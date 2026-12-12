@@ -635,6 +635,43 @@ function cliContext(home: string): CliContext {
 }
 
 posixTest(
+  "CLI recovery requires a verified root even when GitHub confirms the supplied IDs",
+  async () => {
+    world = await createWorld();
+    await alphaRemotes(world);
+    const folder = await presetFolder(world, "local");
+    const { github } = stubGitHub(world, {
+      repositories: { "Alpha/alpha_GEN3": { databaseId: 42 } },
+    });
+    const host = contentHost(world, github);
+    const lines: string[] = [];
+    const code = await runContentCommand(
+      [
+        "organization",
+        "install",
+        "Alpha",
+        "--root",
+        "Alpha/alpha_GEN3",
+        "--organization-id",
+        "1",
+        "--repository-id",
+        "42",
+        "--folder",
+        folder,
+        "--json",
+      ],
+      cliContext(world.home),
+      (line) => lines.push(line),
+      () => host,
+    );
+    expect(code).not.toBe(0);
+    expect(JSON.parse(lines.at(-1) as string).failure.code).toBe(
+      "root-declaration-mismatch",
+    );
+  },
+);
+
+posixTest(
   "lazurio organization install prints one JSON line per step and the result",
   async () => {
     world = await createWorld();
@@ -914,6 +951,44 @@ posixTest(
       ["organization", "install"],
       ["organization", "install", "-x"],
       ["organization", "install", "Alpha", "--root", "not a repository"],
+      [
+        "organization",
+        "install",
+        "Alpha",
+        "--organization-id",
+        "1",
+        "--repository-id",
+        "42",
+      ],
+      [
+        "organization",
+        "install",
+        "Alpha",
+        "--root",
+        "Alpha/home",
+        "--organization-id",
+        "1",
+      ],
+      [
+        "organization",
+        "install",
+        "Alpha",
+        "--root",
+        "Alpha/home",
+        "--repository-id",
+        "42",
+      ],
+      [
+        "organization",
+        "install",
+        "Alpha",
+        "--root",
+        "Alpha/home",
+        "--organization-id",
+        "01",
+        "--repository-id",
+        "42",
+      ],
       ["personalspace", "install", "extra"],
       ["personalspace", "install", "--root", "Alpha/alpha_GEN3"],
       ["personalspace", "install", "--role", "admin"],
