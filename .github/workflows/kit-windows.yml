@@ -1,0 +1,116 @@
+name: Kit on Windows
+
+# The device kit (src/folder/device-agent.ts, LZD-0067) on real Windows, before people on Windows set it up:
+# a hosted account of Lazurio v0.1.37 in WSL (Ubuntu, the Folder adopted from a synthetic handover as
+# qualify.yml's J7 does, sshd on port 2222 with its own host key), reached from Windows by the system OpenSSH
+# client through an alias and the pinned host key. scripts/qualify/kit-windows.ps1 then runs ZACNETE.md
+# steps 3 and 4 and every command line of the kit's AGENTS.md, once in Windows PowerShell 5.1 and once in
+# PowerShell 7. It runs on pushes of its own branch only and publishes nothing.
+on:
+  push:
+    branches: [lazurio/device-kit-windows]
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: 1.4.2
+  TAG: v0.1.37
+  ALIAS: lazurio-kit-test
+  ACCOUNT: lazurio-kit
+
+jobs:
+  kit:
+    name: Kit on Windows (PowerShell 5.1 and 7)
+    if: github.repository == 'Lazurio/LazurioPlatform'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: The kit, a client key and the handover for WSL
+        shell: pwsh
+        run: |
+          bun scripts/device-agent-kit.ts "$env:RUNNER_TEMP\kit" cs
+          Get-FileHash -Algorithm SHA256 "$env:RUNNER_TEMP\kit\*" | Format-Table Hash, Path -AutoSize
+          New-Item -ItemType Directory -Force C:\kit-share, "$env:USERPROFILE\.ssh" | Out-Null
+          ssh-keygen -q -t ed25519 -N '' -C kit-windows -f "$env:USERPROFILE\.ssh\id_lazurio_kit"
+          Copy-Item "$env:USERPROFILE\.ssh\id_lazurio_kit.pub" C:\kit-share\client.pub
+          Copy-Item tests\fixtures\machine-context.json C:\kit-share\machine-context.json
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: openssh-server curl ca-certificates jq
+      - name: The hosted account in WSL
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          account=lazurio-kit
+          useradd --create-home --shell /bin/bash "$account"
+          usermod -p '*' "$account"
+          install -d -m 700 -o "$account" -g "$account" "/home/$account/.ssh"
+          install -m 600 -o "$account" -g "$account" /mnt/c/kit-share/client.pub "/home/$account/.ssh/authorized_keys"
+          install -d -m 755 /etc/lazurio
+          jq --arg u "$account" \
+            '.operator = {os_user: $u, home: "/home/\($u)", lazurio_root: "/home/\($u)/Lazurio"}' \
+            /mnt/c/kit-share/machine-context.json > /etc/lazurio/lazurio.machine.json
+          chmod 644 /etc/lazurio/lazurio.machine.json
+          su - "$account" -c "curl --proto '=https' --tlsv1.2 -fsSL https://github.com/Lazurio/LazurioPlatform/releases/download/v0.1.37/install.sh | LAZURIO_VERSION=v0.1.37 sh"
+          su - "$account" -c 'install -d -m 0755 ~/Lazurio ~/Lazurio/organizations && ~/.local/bin/lazurio machine folder-init --preset hosted-organization-personal'
+          su - "$account" -c '~/.local/bin/lazurio device version'
+          install -d -m 700 /etc/kit-sshd
+          ssh-keygen -q -t ed25519 -N '' -f /etc/kit-sshd/host_key
+          printf '%s\n' 'ListenAddress 0.0.0.0' 'Port 2222' 'HostKey /etc/kit-sshd/host_key' \
+            'PidFile /etc/kit-sshd/sshd.pid' "AllowUsers $account" 'AuthenticationMethods publickey' \
+            'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'UsePAM yes' \
+            'Subsystem sftp /usr/lib/openssh/sftp-server' > /etc/kit-sshd/sshd_config
+          install -d -m 755 /run/sshd
+          /usr/sbin/sshd -t -f /etc/kit-sshd/sshd_config
+          cut -d' ' -f1,2 /etc/kit-sshd/host_key.pub > /mnt/c/kit-share/host_key.pub
+      - name: Kit steps in Windows PowerShell 5.1 and in PowerShell 7
+        shell: pwsh
+        run: |
+          # A wsl.exe holding `sleep` keeps the distribution up for the whole step; sshd runs as a daemon in it.
+          $hold = Start-Process wsl -ArgumentList '-d', 'Ubuntu-24.04', '-u', 'root', '--', 'sleep', '3600' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          wsl -d Ubuntu-24.04 -u root -- sh -c 'install -d -m 755 /run/sshd && /usr/sbin/sshd -E /etc/kit-sshd/sshd.log -f /etc/kit-sshd/sshd_config; sleep 1; ss -ltnp | grep 2222 || cat /etc/kit-sshd/sshd.log'
+          $wslIp = ((wsl -d Ubuntu-24.04 -u root -- hostname -I) -split ' ')[0].Trim()
+          $target = $null
+          foreach ($i in 1..40) {
+            foreach ($candidate in '127.0.0.1', $wslIp) {
+              if ($candidate -and (Test-NetConnection $candidate -Port 2222 -WarningAction SilentlyContinue).TcpTestSucceeded) { $target = $candidate; break }
+            }
+            if ($target) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $target) {
+            wsl -d Ubuntu-24.04 -u root -- sh -c 'ss -ltnp; cat /etc/kit-sshd/sshd.log; cat /etc/wsl.conf'
+            throw "sshd in WSL is not reachable on 127.0.0.1 or $wslIp port 2222"
+          }
+          Write-Output "sshd reachable at ${target}:2222"
+          $hostKey = (Get-Content C:\kit-share\host_key.pub -Raw).Trim()
+          Set-Content -Encoding ascii "$env:USERPROFILE\.ssh\known_hosts_lazurio_kit" "[${target}]:2222 $hostKey"
+          @(
+            "Host $env:ALIAS",
+            "  HostName $target",
+            '  Port 2222',
+            "  User $env:ACCOUNT",
+            '  IdentityFile ~/.ssh/id_lazurio_kit',
+            '  IdentitiesOnly yes',
+            '  StrictHostKeyChecking yes',
+            '  UserKnownHostsFile ~/.ssh/known_hosts_lazurio_kit',
+            '  BatchMode yes'
+          ) | Set-Content -Encoding ascii "$env:USERPROFILE\.ssh\config"
+          $root = "/home/$env:ACCOUNT/Lazurio"
+          $codes = @()
+          foreach ($shell in 'powershell', 'pwsh') {
+            Write-Output "==== $shell"
+            & $shell -NoProfile -ExecutionPolicy Bypass -File scripts\qualify\kit-windows.ps1 "$env:RUNNER_TEMP\kit" $env:ALIAS $root
+            $codes += $LASTEXITCODE
+          }
+          Stop-Process -Id $hold.Id -Force -ErrorAction SilentlyContinue
+          if ($codes | Where-Object { $_ -ne 0 }) { exit 1 }
