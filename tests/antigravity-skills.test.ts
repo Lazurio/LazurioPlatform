@@ -436,7 +436,6 @@ posixTest(
       ) as { version: number; skills: Record<string, string> };
       expect(state.version).toBe(1);
       expect(state.skills["new-module"]).toBeUndefined();
-      expect(state.skills["henry-review"]).toBeDefined();
 
       // Subsequent profile change renders different bytes: the pre-existing file is still unowned and preserved.
       const updated = await updateProfile(folder, 1, {
@@ -808,7 +807,7 @@ for (const [preset, interrupted] of [
           ).toMatchObject({ kind: "prepared", nextRevision: 2 });
           await expect(
             applyPreparation(folder, async (step) => {
-              if (step === "renamed:.agents/skills/henry-review/SKILL.md")
+              if (step === "renamed:.agents/skills/admin-request/SKILL.md")
                 throw new Error("interrupted removal");
             }),
           ).rejects.toThrow("interrupted removal");
@@ -840,7 +839,7 @@ for (const [preset, interrupted] of [
         const projected = JSON.parse(
           await readFile(antigravitySkillsStatePath(home), "utf8"),
         );
-        expect(updated.schemaVersion).toBe(8);
+        expect(updated.schemaVersion).toBe(9);
         for (const name of names) {
           expect(
             updated.outputs[`.agents/skills/${name}/SKILL.md`],

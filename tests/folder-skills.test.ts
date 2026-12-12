@@ -28,6 +28,7 @@ import {
   manualPaths,
   outputPaths,
   recordedOutputPaths,
+  retiredOutputPaths,
   skillPaths,
 } from "../src/folder/outputs";
 import {
@@ -73,8 +74,6 @@ const codex = ".agents/skills/new-module/SKILL.md" as const;
 const claude = ".claude/skills/new-module/SKILL.md" as const;
 // The two skills from the Lazurio Root (decision F14, addendum of
 // 2026-11-01).
-const henryCodex = ".agents/skills/henry-review/SKILL.md" as const;
-const henryClaude = ".claude/skills/henry-review/SKILL.md" as const;
 const standardCodex = ".agents/skills/module-standard/SKILL.md" as const;
 const standardClaude = ".claude/skills/module-standard/SKILL.md" as const;
 const uiCraftCodex = ".agents/skills/ui-craft/SKILL.md" as const;
@@ -109,8 +108,6 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(skillPaths).toEqual([
     codex,
     claude,
-    henryCodex,
-    henryClaude,
     standardCodex,
     standardClaude,
     uiCraftCodex,
@@ -121,20 +118,35 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(manifestOutputPaths[8]).toEqual([
     "AGENTS.md",
     ...manualPaths,
-    ...skillPaths,
+    codex,
+    claude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
+    standardCodex,
+    standardClaude,
+    uiCraftCodex,
+    uiCraftClaude,
+    ".agents/skills/admin-request/SKILL.md",
+    ".claude/skills/admin-request/SKILL.md",
   ]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
-  expect(manifestOutputPaths[7]).toEqual(outputPaths);
-  expect(manifestOutputPaths[6]).toEqual(
-    outputPaths.filter((path) => !path.includes("/oponentura/")),
+  expect(new Set(manifestOutputPaths[7])).toEqual(
+    new Set([...outputPaths, ...retiredOutputPaths]),
+  );
+  expect(new Set(manifestOutputPaths[6])).toEqual(
+    new Set([
+      ...outputPaths,
+      ".agents/skills/henry-review/SKILL.md",
+      ".claude/skills/henry-review/SKILL.md",
+    ]),
   );
   expect(manifestOutputPaths[5]).toEqual([
     "AGENTS.md",
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
     uiCraftCodex,
@@ -151,14 +163,14 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(8);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8]);
+  expect(instructionManifestSchema).toBe(9);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
@@ -567,7 +579,7 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
     ],
   ).toBe(digest);
   expect(
-    parseInstructionManifest(manifest(7, outputPaths)).outputs[
+    parseInstructionManifest(manifest(7, manifestOutputPaths[7])).outputs[
       ".claude/skills/oponentura/SKILL.md"
     ],
   ).toBe(digest);
@@ -990,31 +1002,15 @@ for (const stop of [
 // needs: the persona's review only through GitHub and only on the exact head,
 // and a module's secrets, siblings and built version as the Platform reads
 // them.
-test("henry-review and module-standard render on their supported presets with the same sections in both languages and the Platform's rules", () => {
+test("module-standard renders in both harnesses with the Platform's rules", () => {
   for (const journey of journeys) {
     const cs = rendered(journey, "cs");
     const en = rendered(journey, "en");
-    const organization = journey.preset !== "hosted-personal";
-    for (const [codexPath, claudePath, name] of [
-      [henryCodex, henryClaude, "henry-review"],
-      [standardCodex, standardClaude, "module-standard"],
-    ] as const)
-      for (const outputs of [cs, en]) {
-        if (name === "henry-review" && !organization) continue;
-        expect(outputs[claudePath]).toBe(outputs[codexPath]);
-        expect(frontmatter(outputs[codexPath] ?? "").name).toBe(name);
-      }
-    const headings = (text: string) =>
-      text.split("\n").filter((line) => line.startsWith("#")).length;
-    for (const path of [henryCodex, standardCodex])
-      if (path !== henryCodex || organization)
-        expect(headings(cs[path] ?? "")).toBe(headings(en[path] ?? ""));
     for (const outputs of [cs, en]) {
-      const henry = outputs[henryCodex];
-      if (organization) {
-        expect(henry).toContain("--add-reviewer <login>");
-        expect(henry).toContain("headRefOid,reviews,commits");
-      }
+      expect(outputs[standardClaude]).toBe(outputs[standardCodex]);
+      expect(frontmatter(outputs[standardCodex] ?? "").name).toBe(
+        "module-standard",
+      );
       const standard = outputs[standardCodex];
       for (const rule of [
         "LAZURIO_RUNTIME_LISTENER_<ID>_HOST",
@@ -1039,10 +1035,10 @@ test("oponentura is retired everywhere and Organization skills are absent from h
       const personal = journey.preset === "hosted-personal";
       for (const root of [".agents/skills", ".claude/skills"] as const) {
         expect(outputs[`${root}/oponentura/SKILL.md`]).toBeUndefined();
-        for (const name of ["admin-request", "henry-review"] as const)
-          expect(outputs[`${root}/${name}/SKILL.md`] === undefined).toBe(
-            personal,
-          );
+        expect(outputs[`${root}/admin-request/SKILL.md`] === undefined).toBe(
+          personal,
+        );
+        expect(outputs[`${root}/henry-review/SKILL.md`]).toBeUndefined();
       }
       if (!personal) continue;
       for (const [path, text] of Object.entries(outputs)) {

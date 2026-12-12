@@ -1593,8 +1593,6 @@ Tokens, private keys, session URLs, device codes and the contents of \`personals
 
 ## The user has the last word
 Do the work so that they have it: understandable, reversible, with room to adjust. When you delegate to a subagent or another agent, its own report is not proof: whoever delegated holds the QA gate and checks the result. Consent to Publication does not pass by delegation: pass it on only as a verbatim quote of the user or of their recorded mandate, and for the scope it names; “finish it” is a request for work, not consent. Report missing tools, unverified rights and unknown state; never invent capabilities or completion.
-
-The skill \`henry-review\` describes how to request a review or hand a pull request over to the Organization's Henry.
 "
 `;
 
@@ -1855,8 +1853,6 @@ Tokeny, privátní klíče, session URL, device kódy ani obsah \`personalspace/
 
 ## Poslední slovo má vždy uživatel
 Odveď práci tak, aby ho měl: srozumitelně, vratně, s prostorem k úpravě. Když práci deleguješ na subagenta nebo jiného agenta, jeho vlastní hlášení není důkaz: QA gate drží ten, kdo delegoval, a výsledek ověří sám. Svolení k Publikaci se delegací nepřenáší: předej ho jen jako doslovnou citaci uživatele nebo jeho zapsaného mandátu a pro rozsah, který jmenuje; „dotáhni to“ je zadání práce, ne svolení. Chybějící nástroje, neověřená práva a neznámý stav přiznej; nikdy si nevymýšlej schopnosti ani dokončení.
-
-Review a předání Henrymu Organizace popisuje skill \`henry-review\`.
 "
 `;
 
@@ -2144,7 +2140,7 @@ A change of access (membership, roles, Teams, people's devices) is opened as a p
 | A rule for the whole Organization | proposes an issue or PR | review and merge by rights |
 
 ## How to ask the Organization Admin
-Use the skill \`admin-request\` to prepare a request. When preparing a request, the agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed); the first case is the AI source in Getting started (decision 0229).
+When preparing a request, the agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed); the first case is the AI source in Getting started (decision 0229).
 "
 `;
 
@@ -2286,7 +2282,7 @@ Změnu přístupu (členství, role, Teamy, zařízení lidí) zakládá jako pu
 | Pravidlo pro celou Organizaci | navrhne issue nebo PR | review a merge podle práv |
 
 ## Jak požádat Admina Organizace
-Pro žádost použij skill \`admin-request\`. Při přípravě žádosti agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené); prvním případem je zdroj AI v Začínáme (rozhodnutí 0229).
+Při přípravě žádosti agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené); prvním případem je zdroj AI v Začínáme (rozhodnutí 0229).
 "
 `;
 

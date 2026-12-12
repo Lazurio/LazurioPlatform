@@ -2809,15 +2809,15 @@ with the Folder. An Organization that uses opposing review can keep its
 procedure in its own skills. The 2026-12-02 addendum records how that procedure
 works.
 
-The hosted Personal Environment omits `admin-request` and `henry-review`,
-including pointers in its generated instructions and manual. Both skills
-remain available in Work and Team Environments and on a workstation, which
-also supports Organization work. The Folder's handover describes its own
-assignment. Limiting `henry-review` to Organizations with Henry remains a
-separate decision about where that Organization-wide fact or procedure is
-maintained.
+The hosted Personal Environment omits `admin-request`, including pointers in
+its generated instructions and manual. `henry-review` is no longer a
+LazurioPlatform skill at all. Organizations that have a Henry keep the skill
+in their own `.agents/skills` and their own review instructions. The Folder
+only renders the generic Organization skills that belong to the Platform.
 
-Manifest schema 8 records the files generated for the preset. The next
+Manifest schema 9 records the files generated for the preset. A refresh from
+an earlier manifest removes the retired `henry-review` file after checking its
+recorded ownership and preserves neighboring user files. The next
 refresh reads the previous schema and removes retired skill files within the
 existing Folder transaction when their recorded ownership matches. The
 Antigravity projection checks its own ownership digests before retirement.

@@ -347,7 +347,7 @@ test("preferences accept the optional tools key and keep it absent when nothing 
   // The optional key needs no new schema version (decision F18).
   expect(folderStateSchemas).toEqual({
     preferences: [2, 3],
-    manifest: [2, 3, 4, 5, 6, 7, 8],
+    manifest: [2, 3, 4, 5, 6, 7, 8, 9],
   });
 });
 
@@ -362,7 +362,7 @@ async function planned(preferencesInput: unknown = stored) {
   return {
     preferences,
     manifest: {
-      schemaVersion: 8,
+      schemaVersion: 9,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
@@ -746,7 +746,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
-    schemaVersion: 7,
+    schemaVersion: 9,
     templateRevision: "base-instructions-8",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),

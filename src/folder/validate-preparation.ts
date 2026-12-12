@@ -1,5 +1,10 @@
 import { planFolderChange } from "./change-profile";
-import { type OutputPath, outputPaths, recordedOutputPaths } from "./outputs";
+import {
+  type OutputPath,
+  outputPaths,
+  ownedOutputPaths,
+  recordedOutputPaths,
+} from "./outputs";
 import { recordedFile } from "./reconcile";
 import {
   enabledTools,
@@ -49,10 +54,10 @@ export function parsePreviousIdentities(
   input: unknown,
   recorded: Readonly<Partial<Record<OutputPath, string>>>,
 ): PreviousIdentities {
-  const value = stateFields(input, outputPaths);
+  const value = stateFields(input, ownedOutputPaths);
   return Object.freeze(
     Object.fromEntries(
-      outputPaths.map((path) => {
+      ownedOutputPaths.map((path) => {
         if (recorded[path] !== undefined) return [path, identity(value[path])];
         if (value[path] !== null)
           throw new Error("Invalid transaction file identity");
