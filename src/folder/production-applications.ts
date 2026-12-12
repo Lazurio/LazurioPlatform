@@ -131,8 +131,8 @@ export const productionGlossary: readonly Text[] = [
     "| Application host | The technical host of released Applications only, on the Organization's server. Not an Environment; it has no assigned person or agent tools, and its internal name is invisible to the user and absent from app addresses. |",
   ),
   t(
-    "| Služby serveru | Podpůrné služby serveru Organizace: veřejný vstup, certifikáty a jako doplněk AI pool; cílově i databáze Dolt. Nejsou Hostitel aplikací ani další druh Prostředí. Spravuje je Admin Organizace řízenou cestou nasazení. |",
-    "| Server services | Supporting services of an Organization's server: public entry, certificates and the AI pool as an add-on; Dolt as the target too. Neither an Application host nor another kind of Environment. The Organization Admin manages them through controlled deployment. |",
+    "| Služby serveru | Podpůrné služby serveru Organizace: veřejný vstup, certifikáty a jako doplněk AI pool; cílově i databáze Dolt. Nejsou Hostitel aplikací ani další druh Prostředí a slot nezabírají. Spravuje je Admin Organizace řízenou cestou nasazení. |",
+    "| Server services | Supporting services of an Organization's server: public entry, certificates and the AI pool as an add-on; Dolt as the target too. Neither an Application host nor another kind of Environment, and they take no slot. The Organization Admin manages them through controlled deployment. |",
   ),
 ];
 
