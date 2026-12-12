@@ -25,7 +25,7 @@ import { requireSelfCheck } from "../src/update/self-check";
 // build wrote `ui-craft` into a live Folder before any release knew it, and
 // no release could read it; here a name no release renders stands for it).
 const manifest = {
-  schemaVersion: 7,
+  schemaVersion: 9,
   preferenceRevision: 1,
   templateRevision: "base-instructions-3",
   outputs: Object.fromEntries(
@@ -120,7 +120,7 @@ test("an output this version does not render is said by its area, with the templ
   });
   expect(
     refusalOf(() =>
-      parseInstructionManifest({ ...manifest, schemaVersion: 9 }),
+      parseInstructionManifest({ ...manifest, schemaVersion: 10 }),
     ),
   ).toMatchObject({ condition: "unsupported-schema", field: "schemaVersion" });
   expect(

@@ -16,7 +16,7 @@ import {
   changedOutputPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  ownedOutputPaths,
   recordedOutputEntries,
   stagedName,
 } from "./outputs";
@@ -220,7 +220,7 @@ export async function prepareFolderChangeLocked(
   // schema 2) is created: its previous identity is recorded as null, and the
   // planner has already required that nothing is at its path.
   const before: Partial<Record<OutputPath, FileIdentity | null>> = {};
-  for (const path of outputPaths) {
+  for (const path of ownedOutputPaths) {
     if (plan.previous[path] === undefined) {
       before[path] = null;
       continue;

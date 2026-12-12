@@ -436,7 +436,6 @@ posixTest(
       ) as { version: number; skills: Record<string, string> };
       expect(state.version).toBe(1);
       expect(state.skills["new-module"]).toBeUndefined();
-      expect(state.skills["henry-review"]).toBeDefined();
 
       // Subsequent profile change renders different bytes: the pre-existing file is still unowned and preserved.
       const updated = await updateProfile(folder, 1, {
@@ -721,13 +720,15 @@ posixTest(
   },
 );
 
-for (const [preset, interrupted] of [
-  ["hosted-personal", false],
-  ["hosted-organization-personal", false],
-  ["hosted-personal", true],
+for (const [preset, schema, interrupted] of [
+  ["hosted-personal", 7, false],
+  ["hosted-organization-personal", 7, false],
+  ["hosted-personal", 7, true],
+  ["hosted-personal", 8, false],
+  ["hosted-organization-personal", 8, false],
 ] as const) {
   posixTest(
-    `refresh removes owned retired skills from all three harnesses in ${preset}${interrupted ? " after interrupted removal" : ""}`,
+    `refresh removes owned retired skills from all three harnesses in ${preset} from schema ${schema}${interrupted ? " after interrupted removal" : ""}`,
     async () => {
       const { parent, home, folder } = await tempHome("retired-skills-");
       const isPersonal = preset === "hosted-personal";
@@ -742,28 +743,45 @@ for (const [preset, interrupted] of [
           await mkdir(join(folder, "personalspace"), { mode: 0o700 });
         await initializeHandoverFolder(folder, { preset, machine, profile });
 
-        // The preceding release owned all six skills in both Folder roots and
-        // recorded its global projection separately.
         const legacy = "---\nname: legacy-generated-skill\n---\n";
-        const names = isPersonal
-          ? (["oponentura", "admin-request", "henry-review"] as const)
-          : (["oponentura"] as const);
+        const names = [
+          ...(schema === 7 ? ["oponentura"] : []),
+          ...(schema === 7 || !isPersonal ? ["henry-review"] : []),
+          ...(schema === 7 && isPersonal ? ["admin-request"] : []),
+        ];
         const manifestPath = join(folder, ".lazurio", "instructions.json");
         const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
         const previous = { ...manifest.outputs };
-        for (const path of manifestOutputPaths[7]) {
+        for (const path of manifestOutputPaths[schema]) {
+          if (
+            schema === 8 &&
+            isPersonal &&
+            /\/(admin-request|henry-review)\//.test(path)
+          )
+            continue;
           if (previous[path] !== undefined) continue;
           const absolute = join(folder, path);
           await mkdir(dirname(absolute), { recursive: true, mode: 0o700 });
           await writeFile(absolute, legacy, { mode: 0o600 });
           previous[path] = createHash("sha256").update(legacy).digest("hex");
         }
+        const templateRevision =
+          schema === 7 ? "base-instructions-198" : "base-instructions-199";
+        const agentsPath = join(folder, "AGENTS.md");
+        const agents = (await readFile(agentsPath, "utf8")).replace(
+          instructionTemplateRevision,
+          templateRevision,
+        );
+        await writeFile(agentsPath, agents);
+        previous["AGENTS.md"] = createHash("sha256")
+          .update(agents)
+          .digest("hex");
         await writeFile(
           manifestPath,
           JSON.stringify({
             ...manifest,
-            schemaVersion: 7,
-            templateRevision: "base-instructions-198",
+            schemaVersion: schema,
+            templateRevision,
             outputs: previous,
           }),
         );
@@ -790,9 +808,10 @@ for (const [preset, interrupted] of [
           folder,
           ".agents",
           "skills",
-          "oponentura",
+          "henry-review",
           "notes.md",
         );
+        await mkdir(dirname(neighboringFile), { recursive: true, mode: 0o700 });
         await writeFile(neighboringFile, "User notes");
         if (interrupted) {
           expect(
@@ -808,7 +827,7 @@ for (const [preset, interrupted] of [
           ).toMatchObject({ kind: "prepared", nextRevision: 2 });
           await expect(
             applyPreparation(folder, async (step) => {
-              if (step === "renamed:.agents/skills/henry-review/SKILL.md")
+              if (step === "renamed:.agents/skills/admin-request/SKILL.md")
                 throw new Error("interrupted removal");
             }),
           ).rejects.toThrow("interrupted removal");
@@ -840,7 +859,7 @@ for (const [preset, interrupted] of [
         const projected = JSON.parse(
           await readFile(antigravitySkillsStatePath(home), "utf8"),
         );
-        expect(updated.schemaVersion).toBe(8);
+        expect(updated.schemaVersion).toBe(9);
         for (const name of names) {
           expect(
             updated.outputs[`.agents/skills/${name}/SKILL.md`],

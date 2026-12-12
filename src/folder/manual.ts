@@ -539,8 +539,7 @@ const gitAndGitHub: readonly Text[] = [
   ),
   // Only a fresh approval counts, one submitted after the head's last commit:
   // a conservative rule of this project, which asserts nothing about how
-  // GitHub carries reviews over (root manual/pull-request-handoff.md and its
-  // henry-review skill; Lazurio/LazurioPlatform#757 Medium, review of #809).
+  // GitHub carries reviews over (root manual/pull-request-handoff.md).
   t(
     "- **Merge přesného headu.** Než na Publikaci uživatele mergneš, zjisti SHA headu (`gh pr view <číslo> --json headRefOid,reviews,commits`). Stojí-li merge na schválení, musí schvalující review patřit přesně tomuto headu: jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu. Jeho `submittedAt` tedy musí být pozdější než `committedDate` posledního commitu; starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu. GitHub může staré schválení po nových commitech ponechat, takže samotné `reviewDecision` není důkaz. Merguj s `gh pr merge <číslo> --match-head-commit <sha headu>` a metodou, kterou repozitář povoluje; když se head mezitím změní, GitHub merge odmítne. Přečti i celý text schvalujícího review, ne jen jeho stav: schválení s podmínkou nebo výhradou v textu není čisté schválení, a co chce, vyřeš před merge.",
     "- **Merge the exact head.** Before you merge on the user's Publication, get the head SHA (`gh pr view <number> --json headRefOid,reviews,commits`). When the merge rests on an approval, the approving review must belong to exactly this head: its `commit.oid` equals the head SHA and it was submitted after that commit. Its `submittedAt` must therefore be later than the last commit's `committedDate`; by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`. GitHub can keep an old approval after new commits, so `reviewDecision` alone is no proof. Merge with `gh pr merge <number> --match-head-commit <head sha>` and a method the repository allows; when the head changed meanwhile, GitHub refuses the merge. Read the whole text of the approving review too, not only its state: an approval with a condition or a reservation in its text is not a clean approval, and settle what it asks before the merge.",
@@ -4086,15 +4085,6 @@ export function renderManual(
     "manual/this-machine.md": thisMachine(source),
     "manual/working-here.md": titled(t("Jak se tu pracuje", "Working here"), [
       ...workingHere(source.preset, source.machine, sourceChatgptApps(source)),
-      ...(organization
-        ? [
-            blank,
-            t(
-              "Review a předání Henrymu Organizace popisuje skill `henry-review`.",
-              "The skill `henry-review` describes how to request a review or hand a pull request over to the Organization's Henry.",
-            ),
-          ]
-        : []),
     ]),
     "manual/roles.md": titled(t("Role", "Roles"), roles),
     "manual/mechanisms.md": titled(

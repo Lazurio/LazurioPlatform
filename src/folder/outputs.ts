@@ -84,19 +84,19 @@ export type ManualPath = (typeof manualEntries)[number]["path"];
 // Codex in `.agents/skills/`, Claude Code in `.claude/skills/`. Lazurio owns
 // these files only, never the directories around them, which may hold the
 // person's own skills and settings. A further skill is one more name here
-// and its text in `skills.ts`. `henry-review` and `module-standard` came
-// from the Lazurio Root (decision F14, addendum of 2026-11-01), `ui-craft`
+// and its text in `skills.ts`. `module-standard` came from the Lazurio Root
+// (decision F14, addendum of 2026-11-01), `ui-craft`
 // from the addendum of 2026-10-21, `admin-request` from the proposed addendum
 // of 2026-11-05.
 export const skillNames = Object.freeze([
   "new-module",
-  "henry-review",
   "module-standard",
   "ui-craft",
   "admin-request",
 ] as const);
 export const knownSkillNames = Object.freeze([
   ...skillNames,
+  "henry-review",
   "oponentura",
 ] as const);
 export type SkillName = (typeof skillNames)[number];
@@ -155,11 +155,26 @@ export const outputPaths = Object.freeze([
   "AGENTS.md",
   ...manualPaths,
   ...skillPaths,
-  ...skillRoots.map((root): SkillPath => `${root}/oponentura/SKILL.md`),
 ] as const);
-export type OutputPath = "AGENTS.md" | ManualPath | SkillPath;
+export type OutputPath =
+  | "AGENTS.md"
+  | ManualPath
+  | SkillPath
+  | ".agents/skills/henry-review/SKILL.md"
+  | ".claude/skills/henry-review/SKILL.md";
+export const retiredOutputPaths = Object.freeze([
+  ".agents/skills/henry-review/SKILL.md",
+  ".claude/skills/henry-review/SKILL.md",
+  ".agents/skills/oponentura/SKILL.md",
+  ".claude/skills/oponentura/SKILL.md",
+] as const);
+export type RetiredOutputPath = (typeof retiredOutputPaths)[number];
+export const ownedOutputPaths = Object.freeze([
+  ...outputPaths,
+  ...retiredOutputPaths,
+] as readonly OutputPath[]);
 export type OptionalSkillPath =
-  `${(typeof skillRoots)[number]}/${"admin-request" | "henry-review" | "oponentura"}/SKILL.md`;
+  `${(typeof skillRoots)[number]}/${"admin-request" | "oponentura"}/SKILL.md`;
 export type RequiredSkillPath = Exclude<SkillPath, OptionalSkillPath>;
 export type RequiredOutputPath = Exclude<OutputPath, OptionalSkillPath>;
 
@@ -234,6 +249,17 @@ export const manifestOutputPaths = Object.freeze({
   8: Object.freeze([
     "AGENTS.md",
     ...manualPaths,
+    ...skillPathsOf([
+      "new-module",
+      "henry-review",
+      "module-standard",
+      "ui-craft",
+      "admin-request",
+    ]),
+  ] as OutputPath[]),
+  9: Object.freeze([
+    "AGENTS.md",
+    ...manualPaths,
     ...skillPaths,
   ] as OutputPath[]),
 } as const);
@@ -241,7 +267,7 @@ export const manifestOutputPaths = Object.freeze({
 export function isOutputPath(value: unknown): value is OutputPath {
   return (
     typeof value === "string" &&
-    (outputPaths as readonly string[]).includes(value)
+    (ownedOutputPaths as readonly string[]).includes(value)
   );
 }
 
@@ -300,14 +326,11 @@ export function changedOutputPaths(
   previous: Readonly<Partial<Record<OutputPath, unknown>>>,
   desired: Readonly<Partial<Record<OutputPath, unknown>>>,
 ) {
-  return outputPaths.filter(
+  return ownedOutputPaths.filter(
     (path) => previous[path] !== undefined || desired[path] !== undefined,
   );
 }
 
 export function organizationSkillPath(path: OutputPath) {
-  return (
-    path.endsWith("/admin-request/SKILL.md") ||
-    path.endsWith("/henry-review/SKILL.md")
-  );
+  return path.endsWith("/admin-request/SKILL.md");
 }
