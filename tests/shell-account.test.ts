@@ -9,6 +9,7 @@ import {
   readAccountJson,
   readShellAccount,
   rememberAccount,
+  retryPageAccount,
 } from "../src/shell/account";
 import {
   parseShell,
@@ -1106,6 +1107,10 @@ test("one recovery cycle per page load: simultaneous readers share retries and t
   await pageAccountJson("en");
   expect(requests).toBe(2);
   expect(languages).toEqual(["cs", "cs"]);
+  // An answered read is never read again when the page is shown again.
+  expect(retryPageAccount()).toBe(false);
+  expect(pageAccountJson()).toBe(first);
+  expect(requests).toBe(2);
 });
 
 // The remembered account (Matěj 2026-10-05: the rail took seconds to appear):

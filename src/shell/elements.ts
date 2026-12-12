@@ -1,4 +1,9 @@
-import { browserStore, pageAccountJson, type Store } from "./account";
+import {
+  browserStore,
+  pageAccountJson,
+  retryPageAccount,
+  type Store,
+} from "./account";
 import {
   type BuddyBubble,
   buddyMeeting,
@@ -198,6 +203,7 @@ const state = createShellState({
   source: () =>
     accountSourceOf(document.documentElement.dataset.lazurioAccount),
   read: pageAccountJson,
+  retry: retryPageAccount,
   report: reportLast,
   guide: registerGuide,
   tabIcon: applyTabIcon,
@@ -347,14 +353,19 @@ const readDocument = (): void => documentReads.request();
 // reload, and a page whose first read failed draws its rail. Only where the
 // elements read the document themselves and after their first read; none
 // within `rereadGapMs` of the last, since the events come together.
+// The same events read the account again where its read ended for a
+// transient cause (F37's addendum of 2026-12-07), also on a page whose host
+// provides the document (the Launchpad), so the rail of a page open for
+// hours does not keep this Environment only; the state decides whether.
 const rereadGapMs = 1_000;
 let rereadAt = Number.NEGATIVE_INFINITY;
 function rereadDocument(): void {
-  if (!requested || document.documentElement.dataset.lazurioShell === "host")
-    return;
   const now = Date.now();
   if (now - rereadAt < rereadGapMs) return;
   rereadAt = now;
+  state.retryAccount();
+  if (!requested || document.documentElement.dataset.lazurioShell === "host")
+    return;
   readDocument();
 }
 

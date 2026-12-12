@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readAccount } from "../src/launchpad/account";
 import {
+  type AccountReadFailure,
   accountCacheKey,
   readAccountJson,
   rememberAccount,
@@ -189,4 +190,100 @@ test("the production policy stops after three transient failures", async () => {
     ),
   ).toBeNull();
   expect(calls).toBe(3);
+});
+
+test("a read cycle says whether it ended for a transient or a final cause", async () => {
+  const ended = async (status: number | "throw" | "not json") => {
+    let failure = null as AccountReadFailure | null;
+    await readAccountJson(
+      async () => {
+        if (status === "throw") throw new TypeError("offline");
+        if (status === "not json")
+          return new Response("<html>", { status: 200 });
+        return answer(status);
+      },
+      100,
+      quiet,
+      null,
+      [0],
+      { refused: () => false },
+      null,
+      undefined,
+      (kind) => {
+        failure = kind;
+      },
+    );
+    return failure;
+  };
+  expect(await ended(503)).toBe("transient");
+  expect(await ended("throw")).toBe("transient");
+  expect(await ended(403)).toBe("final");
+  expect(await ended(404)).toBe("final");
+  expect(await ended("not json")).toBe("final");
+  expect(await ended(200)).toBeNull();
+});
+
+test("a page shown again reads the account once more after a transient failure, never after an account or a refusal", async () => {
+  if (local === null) throw new Error("Invalid local fixture");
+  const answers: unknown[] = [null, accountDocument()];
+  let reads = 0;
+  let retryable = true;
+  let retries = 0;
+  const state = createShellState({
+    source: () => "origin",
+    read: async () => answers[reads++] ?? null,
+    retry: () => {
+      retries += 1;
+      return retryable;
+    },
+    report: quiet,
+    store: null,
+    log: quiet,
+  });
+  state.provideShell(local);
+  // Before the account is asked for, a shown page reads nothing.
+  state.retryAccount();
+  expect(reads).toBe(0);
+  state.requestAccount();
+  // While the first read runs, nothing more is read.
+  state.retryAccount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(reads).toBe(1);
+  expect(state.drawn()?.environments).toHaveLength(1);
+
+  state.retryAccount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(reads).toBe(2);
+  expect(state.drawn()?.environments.length).toBeGreaterThan(1);
+  expect(state.viewer()).not.toBeNull();
+
+  // With an account, being shown again reads nothing more.
+  state.retryAccount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(reads).toBe(2);
+  expect(retries).toBe(1);
+
+  // A final failure (the retry declines) stays final.
+  const final = createShellState({
+    source: () => "origin",
+    read: async () => {
+      reads += 1;
+      return null;
+    },
+    retry: () => {
+      retryable = false;
+      return retryable;
+    },
+    report: quiet,
+    store: null,
+    log: quiet,
+  });
+  reads = 0;
+  final.provideShell(local);
+  final.requestAccount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  final.retryAccount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(reads).toBe(1);
+  expect(final.drawn()?.environments).toHaveLength(1);
 });

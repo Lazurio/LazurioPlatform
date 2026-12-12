@@ -75,6 +75,10 @@ export type ShellStateOptions = Readonly<{
    * in the language of the page's document; null (the browser's own
    * header) where the page has none (`documentUnavailable`). */
   read: (language: AccountLanguage | null) => Promise<unknown>;
+  /** Lets the next `read` read the account again where the last one ended
+   * without an account for a transient cause (`retryPageAccount`); true
+   * when it did. Absent: the page's one read stays final. */
+  retry?: () => boolean;
   /** The report of the last Environment (`reportLast`). */
   report: (shell: Shell, app: ShellApp | null, space: string | null) => void;
   /** This origin's memory of the account; the browser's when absent. */
@@ -291,6 +295,19 @@ export function createShellState(options: ShellStateOptions) {
     requestAccount(): void {
       if (requested) return;
       requested = true;
+      startRead();
+    },
+    /** The page is shown again (elements.ts, `rereadDocument`): where this
+     * origin's read ended without an account for a transient cause, it is
+     * read once more (F37's addendum of 2026-12-07), so a page open for
+     * hours recovers its rail without a reload. Nothing while a read runs,
+     * after an account or a final refusal, or on a host's page. */
+    retryAccount(): void {
+      if (!requested || !reading || freshRead !== "none") return;
+      if (sourceNow() === "host") return;
+      if (!(options.retry?.() ?? false)) return;
+      reading = false;
+      freshRead = "pending";
       startRead();
     },
     /** The page's own read of its document ended without one (a refusal,
