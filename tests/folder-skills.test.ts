@@ -161,6 +161,30 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8]);
 });
 
+test("creation checks the catalog first and routes an existing module to its own checkout on every preset", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const create = outputs[codex];
+      const standard = outputs[standardCodex];
+      const catalog = create.indexOf("lazurio module list");
+      expect(catalog).toBeGreaterThan(0);
+      expect(create.indexOf("`module-standard`")).toBeGreaterThan(catalog);
+      expect(create.indexOf("## 1.")).toBeGreaterThan(catalog);
+      expect(standard).toContain("`new-module`");
+      expect(standard).toContain(
+        locale === "cs"
+          ? "Nevytvářej druhý repozitář"
+          : "Do not create a second repository",
+      );
+      expect(standard).not.toContain("lazurio module create");
+      if (journey.preset === "hosted-personal") {
+        expect(create).not.toContain("admin-request");
+        expect(standard).not.toContain("admin-request");
+      }
+    }
+});
+
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
   for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {

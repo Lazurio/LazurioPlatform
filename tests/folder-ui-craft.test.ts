@@ -51,7 +51,13 @@ test("every Environment renders ui-craft in its locale, the same bytes for both 
         cs ? "## 1. Má se to vůbec hýbat?" : "## 1. Should it move at all?",
       );
       expect(first).toBeGreaterThan(0);
-      expect(motion).toBeGreaterThan(first);
+      const task = text.indexOf(cs ? "hlavní akci" : "primary action");
+      expect(task).toBeGreaterThan(first);
+      expect(motion).toBeGreaterThan(task);
+      for (const cue of cs
+        ? ["bez design systému", "zachovej vyplněné hodnoty", "klávesnicí"]
+        : ["without a design system", "keep the entered values", "keyboard"])
+        expect(text).toContain(cue);
       for (const phrase of [
         "prefers-reduced-motion",
         "(hover: hover) and (pointer: fine)",

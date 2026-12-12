@@ -81,22 +81,25 @@ export function skillDocument(
 // them. Both forms of `lazurio module create` found the module, and
 // `--data` its data repository (F52 addenda of 2026-10-14).
 const newModuleDescription = t(
-  "Použij, kdykoli chce uživatel postavit nový modul, aplikaci, nástroj, přehled nebo web, i když přijde ze zadání „+ Nový modul“ v Launchpadu („Chci postavit nový modul“). Vysvětlí, co je modul a proč, vede rozhovor o účelu (nikdy o technice), nabídne šablonu, když se hodí, technické volby dělá agent, data začínají co nejníž, záznamy v repository-db, a databáze přijde až s opravdovým používáním, plán se ukáže k potvrzení a modul vznikne příkazem lazurio module create, v osobním prostoru i v Organizaci, nikdy ručně. Kdo modul Organizace založit nesmí, připraví s agentem žádost Adminovi Organizace.",
-  "Use whenever the user wants to build a new module, app, tool, overview or website, also when they come from the Launchpad's “+ Nový modul” brief (“Chci postavit nový modul”). Explains what a module is and why, runs an interview about its purpose (never about technology), offers a template when one fits, leaves the technical choices to the agent, starts the data as low as it can, records in repository-db, with a database only once the module is used in earnest, shows the plan for confirmation and founds the module with lazurio module create, in the personal space and in an Organization, never by hand. Whoever may not create an Organization's module prepares a request to the Organization Admin with the agent.",
+  "Použij pro nový modul, aplikaci, nástroj, přehled nebo web, i ze zadání „+ Nový modul“. Nejdřív ověř katalog. Pro úpravu nebo převod existujícího modulu použij module-standard.",
+  "Use for a new module, app, tool, overview or website, including the “+ Nový modul” brief. Check the catalog first. For changes or migration of an existing module use module-standard.",
 );
 
 function newModule(preset: PresetName): readonly Text[] {
   const personal = workspacePreset(preset).personalspace === "present";
   const organizations = preset !== "hosted-personal";
+  const catalog = !organizations
+    ? "`lazurio module list personalspace --json`"
+    : "`lazurio module list <Org> --json`";
   return [
     t(
-      "Uživatel chce, abys mu postavil nový modul. Většinou neví, co je repozitář, stack ani databáze, a vědět to nepotřebuje. Tvoje práce je pochopit, co mu má modul vyřešit, technické věci rozhodnout za něj a postavit první verzi, která mu opravdu pomůže. Kroky jdou v tomhle pořadí; nic nezakládej, dokud uživatel nepotvrdí shrnutí (krok 1) i plán (krok 4).",
-      "The user wants you to build them a new module. Usually they do not know what a repository, a stack or a database is, and they need not know. Your work is to understand what the module is to solve for them, decide the technical matters for them and build a first version that really helps them. The steps go in this order; create nothing until the user has confirmed the summary (step 1) and the plan (step 4).",
+      `Nejdřív ověř, kam zadání patří. Projdi katalog cílového prostoru (${catalog}${personal && organizations ? " pro Organizaci, `lazurio module list personalspace --json` pro osobní prostor" : ""}) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho \`AGENTS.md\` a skillu \`module-standard\`. Neúplný přístup k seznamu nedokazuje, že modul chybí.`,
+      `First identify where the work belongs. Check the target catalog (${catalog}${personal && organizations ? " for an Organization, `lazurio module list personalspace --json` for personal space" : ""}) and the documentation of similar modules. If the module exists, work in its repository under its \`AGENTS.md\` and the \`module-standard\` skill. Incomplete access to the list does not prove a module is missing.`,
     ),
     blank,
     t(
-      "Skill platí i bez „+ Nový modul“, kdykoli uživatel chce novou aplikaci, nástroj, přehled nebo web („udělej mi aplikaci na…“, „potřebuju přehled…“). Neplatí pro úpravu existujícího modulu: tu dělej v jeho repozitáři podle jeho `AGENTS.md`.",
-      "The skill applies without “+ Nový modul” too, whenever the user wants a new app, tool, overview or website (“make me an app for…”, “I need an overview of…”). It does not apply to changing an existing module: do that in its repository under its `AGENTS.md`.",
+      "U nového modulu zjisti, co má člověku usnadnit. Technické volby vyřeš za něj. Nic nezakládej, dokud uživatel nepotvrdí shrnutí (krok 1) i plán (krok 4).",
+      "For a new module, find out what it should help the person do. Make the technical choices for them. Create nothing until the user has confirmed the summary (step 1) and the plan (step 4).",
     ),
     blank,
     t("## Co je modul a proč", "## What a module is and why"),
@@ -659,19 +662,23 @@ const personalModuleRefusals: readonly Text[] = [
 // system, never invented locally. Nothing in it names a library, a framework
 // or a brand, so it holds for any stack the generator offers.
 const uiCraftDescription = t(
-  "Použij, kdykoli stavíš, měníš nebo kontroluješ rozhraní: aplikaci modulu, web, přehled, formulář, komponentu, animaci, hover nebo chování na telefonu, a před předáním každého pull requestu, který mění, co uživatel vidí. Rozhodne, jestli se má něco hýbat a jak (křivka, délka, plynulost, omezený pohyb), opraví, co na telefonu prozradí web (hover, ťuknutí, výška, zoom polí, výřez), vyzkouší rozhraní s nejhoršími reálnými daty a ověří ho v prohlížeči. Pravidla modulu, Organizace a jejich design systému mají vždy přednost.",
-  "Use whenever you build, change or review an interface: a module's app, a website, an overview, a form, a component, an animation, a hover or how it behaves on a phone, and before you hand over any pull request that changes what the user sees. Decides whether something moves and how (curve, duration, smooth frames, reduced motion), fixes what gives a website away on a phone (hover, tap, height, zooming fields, the notch), tries the interface with the worst realistic data and checks it in a browser. The rules of the module, the Organization and their design system always come first.",
+  "Použij při návrhu, změně i kontrole rozhraní pro aplikaci nebo web. Ověř hlavní úkol, formuláře, ovládání na telefonu, animaci a dlouhá data v prohlížeči. Pravidla projektu a jeho design systému mají přednost.",
+  "Use when designing, changing or reviewing an interface for an app or website. Test the main task, forms, phone controls, animation and long data in the browser. Project and design system rules come first.",
 );
 
 const uiCraft: readonly Text[] = [
   t(
-    "Rozhraní, které jen funguje, nestačí. Uživatel pozná, když menu přijede pozdě, tlačítko nereaguje na prst, nadpis přeteče z karty nebo se stránka na telefonu přiblíží do pole formuláře, i když neumí říct proč. Tenhle skill drží laťku pro všechno, co uživatel uvidí: rozhodni podle něj, oprav, co mu neodpovídá, a ověř výsledek v prohlížeči.",
-    "An interface that merely works is not enough. The user notices when a menu arrives late, a button does not answer the finger, a heading overflows its card or the page zooms into a form field on a phone, even when they cannot say why. This skill holds the bar for everything the user will see: decide by it, fix what falls short and check the result in a browser.",
+    "**Pravidla projektu mají přednost.** Přečti `AGENTS.md` modulu a případně Organizace. Použij jejich komponenty a tokeny. I bez design systému navazuj na stejnou úlohu jinde v aplikaci. Zachovej názvy, pořadí ovládacích prvků a způsob potvrzení. Výchozí hodnoty níže použij jen tam, kde projekt žádné nemá.",
+    "**The project's rules come first.** Read the module's `AGENTS.md` and the Organization's when applicable. Use their components and tokens. Even without a design system, follow similar tasks elsewhere in the app. Keep labels, control order and confirmations consistent. Use the defaults below only where the project has none.",
   ),
   blank,
   t(
-    "**Pravidla projektu mají přednost.** `AGENTS.md` modulu a Organizace, jejich design systém a tokeny přebíjejí každou výchozí hodnotu níže. Když zakazují, co tu doporučuji (třeba měnit průhlednost nebo stín při animaci), řiď se jimi a hledej řešení v jejich mezích. Hodnoty níže použij jen tam, kde projekt nic neříká. Když projekt potřebuje novou hodnotu (křivku, délku, barvu), navrhni ji do jeho design systému; ve stránce si ji nevymýšlej.",
-    "**The project's rules come first.** The `AGENTS.md` of the module and of the Organization, their design system and their tokens override every default below. When they forbid what this skill recommends (changing opacity or a shadow in an animation, for instance), follow them and find the solution within their limits. Use the values below only where the project says nothing. When the project needs a new value (a curve, a duration, a colour), propose it to its design system; never invent it in the page.",
+    "Urči hlavní úkol člověka. Nadpisem pojmenuj, kde je, a zvýrazni hlavní akci daného kroku. Vedlejší akce nech méně výrazné. Destruktivní krok odděl od běžného potvrzení. Stav i chybu vysvětli slovy přímo u místa, kterého se týkají.",
+    "Identify the person's main task. Use a heading to show where they are and emphasize the primary action for this step. Give secondary actions less visual weight. Separate destructive actions from routine confirmation. Explain status and errors in words next to the affected control.",
+  ),
+  t(
+    "V prohlížeči projdi úkol klávesnicí i dotykem. Ověř pořadí fokusu, popisky polí, prázdný stav, načítání a výsledek. Zkus chybu a opravu s dlouhými údaji. Při chybě zachovej vyplněné hodnoty a ukaž, co opravit. Na telefonu zkontroluj, že klávesnice nezakrývá pole ani cestu k potvrzení.",
+    "Walk through the task in the browser with a keyboard and by touch. Check focus order, field labels, empty and loading states and the result. Trigger and correct an error with long input. On error, keep the entered values and show what to fix. On a phone check that the keyboard leaves the field and the way to submit reachable.",
   ),
   blank,
   t("## 1. Má se to vůbec hýbat?", "## 1. Should it move at all?"),
@@ -921,11 +928,16 @@ const henryReview: readonly Text[] = [
 // A Python service (`python-uv`, which the skill new-module offers) holds the
 // same standard with uv in its preparation (Lazurio/LazurioPlatform#757).
 const moduleStandardDescription = t(
-  "Použij, když měníš, převádíš nebo kontroluješ existující modul: co modul drží, aby ho Lazurio spustilo bez výjimek (manifesty, jeden proces, port a adresy z proměnných, tajné údaje z trezoru, sousední moduly, sestavená verze, health), v jakém pořadí odchylky opravit a jak to ověřit. Odchylku opravuješ v modulu, nikdy obcházením Lazuria. Nový modul zakládá skill new-module.",
-  "Use when you change, convert or check an existing module: what a module holds so that Lazurio runs it without exceptions (manifests, one process, port and addresses from variables, secrets from the vault, sibling modules, the built version, health), in which order to fix deviations and how to verify it. Fix a deviation in the module, never by working around Lazurio. A new module is founded by the skill new-module.",
+  "Pro změnu, migraci nebo kontrolu existujícího modulu. Ověř manifesty, data, spuštění, závislosti a náhled podle Lazurio Module Standard. Nový modul zakládá new-module.",
+  "For changes, migration or checks of an existing module. Verify manifests, data, startup, dependencies and the preview against the Lazurio Module Standard. Use new-module to create a module.",
 );
 
 const moduleStandard: readonly Text[] = [
+  t(
+    "Při převodu pracuj ve worktree původního modulu podle jeho `AGENTS.md`. Nevytvářej druhý repozitář. Před změnou ověř současný stav a způsob návratu včetně dat. Převáděj po jedné části s kontrolou výsledku v každém PR. Jen pro založení nového modulu použij `new-module`.",
+    "For a migration, work in a worktree of the original module under its `AGENTS.md`. Do not create a second repository. Check the current state and how to roll back, including data, before changes. Migrate one unit at a time and verify the result in each PR. Use `new-module` only to create a new module.",
+  ),
+  blank,
   t(
     "Lazurio Module Standard (decision 0171) je jeden standard pro všechny moduly: Lazurio pro odchylku modulu nedělá výjimku, odchylka se opravuje v modulu. Konformanci zatím žádný příkaz Platformy neověří; projdeš ji podle tohoto postupu a co ověřit nejde, napíšeš do pull requestu. Jeden modul je jeden worktree a jeden pull request; změna Organizace (slot, pool portů) jde samostatným pull requestem do jejího kořene. Plné znění standardu je `docs/module-standard.md` v `Lazurio/LazurioPlatform` (decision 0225).",
     "The Lazurio Module Standard (decision 0171) is one standard for every module: Lazurio makes no exception for a module's deviation, and the deviation is fixed in the module. No Platform command checks conformance yet; go through it with these steps and write in the pull request what could not be verified. One module is one worktree and one pull request; a change of the Organization (a slot, the port pool) is a pull request of its own to its root. The full standard is `docs/module-standard.md` in `Lazurio/LazurioPlatform` (decision 0225).",
