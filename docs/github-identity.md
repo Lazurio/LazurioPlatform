@@ -1,141 +1,182 @@
-# GitHub identities by kind of Environment: today, target and an open proposal
+# GitHub identities by kind of Environment: decided target, open technique
 
-**Status: proposal for review before any implementation.** Nothing in this
-document is decided by it, built or deployed. The numbered decisions in
-[the register](decision-register.md) stay the norm. Where this document
-names an amendment of an entry, that amendment needs a decision of the
-product owner and its own pull request to the register. Today's condition of
-0245 (a person enters an Organization's Environment only with a linked
-GitHub account) applies until such a change.
+**Status.** The product owner decided the target on 2026-12-12; the
+technique is not decided. This document records the target and proposes a
+technique for review. Nothing in it is built or deployed, and it changes no
+access. The numbered decisions in [the register](decision-register.md) stay
+the norm until a pull request to the register amends them (section 7). Today's
+condition of 0245 (a person enters an Organization's Environment only with a
+linked GitHub account) applies until then.
 
 ## 1. Six things that are not one identity
 
 | # | What | Decided by | What GitHub shows | Forgeable from inside the Environment |
 | --- | --- | --- | --- | --- |
-| 1 | **The identity that connects to GitHub**: the credential behind an API call or `git push` (a `gh` OAuth token, a GitHub App user token, an installation token from the broker, a machine account's token, an SSH key) | the Environment's sign-in, the broker | the account or App that owns the credential | no |
+| 1 | **The identity that connects to GitHub**: the credential behind an API call or `git push` (a `gh` OAuth token, a GitHub App user token, an installation token, a machine account's token, an SSH key) | the Environment's sign-in, the broker | the account or App that owns the credential | no |
 | 2 | **The visible author of a commit** (`author` and `committer`) | local Git configuration, a signature | free text matched by e-mail. "Verified" only with a signing key; a bot's signature only for commits made through the API without custom author or committer | **yes** |
-| 3 | **The author of a comment, review or pull request** (the actor) | the identity in row 1 | the account, or `<app>[bot]`; for an App user token, the person | no |
-| 4 | **The executing agent** (Codex, Claude Code, a MausBot bot, a T3 Code thread) | Lazurio | nothing; only the signature line of 0218 and the broker's record | **yes**, the signature is text |
-| 5 | **The user** the agent acts for (the assigned person, a Team, the responsible Owner or Admin) | the assignment in Lazurio Auth, the preset | nothing, unless it coincides with row 1 | depends on the path |
+| 3 | **The author of an issue, comment, review or pull request** (the actor) | the identity in row 1 | the account, or `<app>[bot]`; for an App user token, the person | no |
+| 4 | **The executing agent** (Codex, Claude Code, a MausBot bot, a T3 Code thread) | Lazurio | nothing; only a signature line in text | **yes**, the signature is text |
+| 5 | **The user** the agent acts for (the assigned person, a Team, the responsible Owner or Admin) | the assignment in Lazurio Auth | nothing, unless it coincides with row 1 | depends on the path |
 | 6 | **The user's current rights** (membership, grants, Teams, the boundaries of 0245) | GitHub Teams and grants; in the target Auth and the Deployment Repo | GitHub enforces only their intersection with row 1 | no; reach is not a mandate |
 
-Today a Work Environment folds rows 1, 3, 5 and 6 into the assigned
-person's account; row 4 is told apart only by a text signature and row 2 only
-by Git configuration. A Team Environment shows rows 1 and 3 as one bot
-shared by every Organization (`lazurio-for-github[bot]`) and row 2 as the
-Team's pseudo-identity (0148). Neither shows which Environment acted.
+Only rows 1 and 3 are proved by GitHub itself. That is why the target below
+puts the Environment's identity there, and why a signature inside a shared
+account (rows 2 and 4) is not enough.
 
-## 2. Target and today
+## 2. The target (decided 2026-12-12)
 
-| Kind | Target (proposal) | Decided today | Running today |
+- **Every Environment has its own identity that GitHub itself tells apart.**
+  Every machine step of an Environment (a commit, an issue, a comment, a
+  review, a pull request) is authored on GitHub by that Environment's own
+  identity. A signature line or a trailer inside an account shared by several
+  Environments does not meet the target.
+- **In public, a neutral name** that carries no data of the customer and no
+  person's name.
+- **Personal:** the person's own sign-in.
+- **Team and Sensitive:** only the Environment's machine identity.
+- **Work and Environment with automations:** the Environment's machine
+  identity for its machine steps; the person may in addition connect their
+  own GitHub. For an Environment with automations this needs a change of the
+  rule that the agent acts under its own identity (section 4).
+- **Ordinary chat in a Work Environment** needs no GitHub.
+
+| Kind | Target | The register today |
+| --- | --- | --- |
+| Personal | own sign-in | the same (F19) |
+| Work | own machine identity; personal GitHub optional; chat without GitHub | 0245 requires a linked GitHub account; an amendment keeping a person's own GitHub to Personal Environments is drafted, not merged |
+| Environment with automations | own machine identity; personal GitHub optional | 0169: a machine user account of the Organization's Henry, one per Organization |
+| Team | own machine identity only | 0147 and 0148: one App shared by every Organization; an App per Team was rejected |
+| Sensitive | own machine identity only | the kind is decided, its servicing is not (0207) |
+
+## 3. Two origins on GitHub
+
+| Origin | Actor on GitHub | Commit author and committer | Rights come from |
 | --- | --- | --- | --- |
-| Ordinary chat in any kind | no GitHub; a Lazurio account is enough | 0245 and 0207 require a linked GitHub account to enter an Organization's Environment | the gateway admits without GitHub; membership, devices, the Dashboard and code rest on GitHub |
-| Personal | the person's own sign-in | the same (F19) | the same |
-| Sensitive | a machine identity only | the kind is decided, its servicing and GitHub identity are not (0207) | does not exist |
-| Team | a machine identity only, **not a bot shared by every Organization** | 0147 and 0148: the shared App Lazurio for GitHub; an App per Team was rejected | the shared bot, one broker per Organization |
-| Work | **open**. Proposal: agents act under the Environment's machine identity; the person's own GitHub optionally, for working on sources directly | 0245 requires a linked GitHub account; an amendment that moves code to Lazurio and keeps the person's own GitHub to Personal Environments is drafted, not merged | the person's account (`gh` and an SSH key); F48 is an opt-in pilot |
-| Environment with automations | the agent's own machine identity only | 0169: a machine user account of the Organization's Henry | the same |
+| **A machine step** of the Environment, including everything an automation does and every agent's work that no person chose to sign | the Environment's own identity (its App's `[bot]` or its machine account) under a neutral name | the same identity; for an App, a commit the broker makes through the API, so GitHub verifies it | grants the Organization gives to that identity, never derived from a person |
+| **An explicitly personal step**: an action the person chose, in a named task, to take under their own account | the person's account | the person | the person's live rights, narrowed to one Organization |
 
-The optional personal GitHub in a Work Environment departs from the drafted
-0245 amendment and needs the product owner's decision before any text of the
-register changes.
+A reader of a public repository therefore sees from GitHub alone whether a
+step was the Environment's or a person's, and which Environment it was.
 
-## 3. Variants of a machine identity
+## 4. Proposed safe technique: personal steps apart from machine work
 
-| | V1 One App of Lazurio + broker (today's Team) | V2 An App owned by the Organization + broker | V3 An App per Environment | V4 A machine account per Environment | V5 The person's own GitHub |
-| --- | --- | --- | --- | --- | --- |
-| Actor on GitHub | `lazurio-for-github[bot]`, shared | the Organization's own `[bot]` | the Environment's `[bot]` | the Environment's account | the person |
-| Tells the Environment apart on GitHub | no | no; only the broker's record and a trailer, **to be verified** | yes, natively | yes, natively | no; the agent looks like the person |
-| Privacy in public comments | good | good | the App name is public and unique across GitHub (34 characters): an opaque slug, never a person's name | the login is public: same rule | the person's name on every agent action |
-| GitHub limits | one installation quota (5,000 to 12,500 requests per hour) shared by the Organization; 5 to 7 requests per token issue | as V1 | **at most 100 Apps registered per owner**; registration from a manifest needs a person's click within one hour; one quota per App | Terms of Service: a person creates it and answers for it, **at most one free machine account per person**; a seat each on a paid plan | 5,000 per hour per person, shared with everything else of theirs |
-| Cost | none added | a key and a broker per Organization | a key and a registration per Environment | a seat per Environment on a paid plan, 2FA and recovery per account | none |
-| Code owner, required review | an App cannot be a code owner | same | same | can, with Write | can |
-| Removal | the broker stops issuing; an issued installation token lasts up to one hour | same, plus suspending the installation | suspend or delete the App | remove from the Organization | only an Owner on GitHub, or revoking the token; Lazurio cannot close it within five minutes |
-| Merge by the bot | the brokered `gh` adapter does not refuse `gh pr merge` ([github-app#20](https://github.com/Lazurio/github-app/issues/20)) | same until fixed | same | a ruleset on a paid plan | the person may |
+1. **No personal credential by default.** An Environment starts with its
+   machine identity only. Agents and automations always act under it.
+2. **No inheritance.** The machine identity gets its own grants from the
+   Organization (Teams and repository grants for that identity). Nothing
+   derives them from the assigned or responsible person, and connecting a
+   personal GitHub never widens them.
+3. **Personal connection only by an explicit choice.** The person starts it
+   for a named task and enters the code on github.com themselves (device
+   flow). The token is a user token of a private App that the Organization
+   owns, so it reaches only that Organization
+   ([github-app#19](https://github.com/Lazurio/github-app/issues/19)); HTTPS,
+   no SSH key of the account.
+4. **Kept apart and short.** A separate helper holds the personal token, not
+   the default `gh` and Git configuration. Only a thread in which the person
+   chose it uses it, never an automation or a run without the person. It ends
+   with the task, at the latest when GitHub's eight-hour user token expires,
+   and at once on a removal. Whether Lazurio can revoke it before then
+   (`DELETE /applications/{client_id}/token`) is to be verified.
+5. **The honest limit.** Under 0172 access inside an Environment is not
+   divided: while a personal token lives there, every agent of the Environment
+   and an Admin's service entry can technically reach it. Steps 1 to 4 bound
+   that by time and process; they are not a security boundary. Team and
+   Sensitive Environments therefore allow no personal connection.
+6. **For an Environment with automations,** the rule that the agent acts under
+   its own identity and the person's rights do not pass to it gains one
+   sentence: a person who may enter may connect their own GitHub for a named
+   task, the steps under it are that person's own acts, and the agent never
+   inherits them.
 
-**Proposed for review:**
+## 5. Variants against the target
 
-- **Environment with automations:** V4, as 0169 has it: one machine account
-  per such Environment, with 2FA, a member and never an Owner.
-- **Team and Sensitive:** V2 as the smallest step that removes the shared
-  bot; V3 only where an Organization needs each Environment told apart on
-  GitHub itself and stays under 100 Apps. Chosen only after the qualification
-  in section 4.
-- **Work:** the agents as in Team. The person's own GitHub only as an option
-  for working on sources directly, through a user token of a private App the
-  Organization owns, which reaches only that App's installation
-  ([github-app#19](https://github.com/Lazurio/github-app/issues/19)), over
-  HTTPS and without the account's SSH key. Under 0172 every agent of the
-  Environment and an Admin's service entry reach that sign-in, and a removal
-  cannot close it within five minutes; 0252 names such a way as one that
-  cannot be closed.
-- **Ordinary chat:** no GitHub credential is issued at all; the broker issues
-  one only for an operation on sources.
+**Meet the target:**
 
-## 4. Telling an Environment apart: a hypothesis with a way to verify it
+| | V3 A GitHub App per Environment | V4 A machine account per Environment |
+| --- | --- | --- |
+| Actor on GitHub | the Environment's `<neutral-name>[bot]` | the Environment's account |
+| Neutral public name | the App name is unique across GitHub and at most 34 characters: an opaque slug | the login: same rule |
+| Commit attribution | commits through the API without custom author are verified as the App | a signing key of the account |
+| GitHub limits | **at most 100 Apps registered per owner**; registered from a manifest by a person's click in the browser within one hour; one quota per App (5,000 to 12,500 requests per hour) | Terms of Service: a person creates it and answers for it, **at most one free machine account per person**; on a paid plan a seat each; 5,000 requests per hour |
+| Cost and custody | one private key per Environment: needs one broker or a key service first, with rotation and removal ([github-app#29](https://github.com/Lazurio/github-app/issues/29)) | a seat per Environment (Team plan 4 USD per user per month), 2FA and recovery per account |
+| Code owner, counted approval | an App cannot be a code owner; whether its approval counts is to be verified | can, with Write |
+| Removal | the broker stops issuing, the installation is suspended or the App deleted; an issued installation token lasts up to one hour | removed from the Organization or blocked |
 
-This is not offered as a supported mechanism. Only V3 and V4 tell an
-Environment apart on GitHub natively. For V1 and V2 a qualification on a
-reference Organization with two Environments and invented data decides:
+**Proposed:** V3 by default for Work, Team and Sensitive Environments. V4 for
+an Environment whose identity must be a code owner or give counted approvals,
+such as an Organization's Henry. The qualification in section 6 decides.
 
-1. For a pull request, a comment, a review and a commit from each
-   Environment, record the actor, author, committer and "Verified" state.
-2. A commit the broker creates through the API as the App, without a custom
-   author, with a `Lazurio-Environment` trailer the **broker** adds (not the
-   Environment): is it verified and does it bind the Environment?
-3. The broker's record of which Environment got which token. It does not
-   exist yet for the Workspace routes
-   ([github-app#27](https://github.com/Lazurio/github-app/issues/27)) and is a
-   precondition. Compare it with GitHub's audit log (180 days; its API only
-   on Enterprise Cloud).
-4. Privacy: in a public repository no login, App name, author, trailer or
-   signature carries a person's name or e-mail, only an opaque Environment
-   id; the mapping to the person stays in Lazurio for the Organization Admin.
+**Do not meet the target** and are out:
+
+- **One App of Lazurio for every Organization** (0147 today): one bot shared
+  by everybody.
+- **One App per Organization:** one bot for all Environments of the
+  Organization; telling them apart would rest on a trailer or a log, which the
+  target excludes.
+- **The person's own GitHub for machine steps:** the agent looks like the
+  person. It stays only for explicitly personal steps (section 3).
+- **A signature or trailer inside any shared account.**
+
+## 6. Verification before anything is chosen
+
+On a reference Organization with two Environments and invented data:
+
+1. A commit, an issue, a comment, a review and a pull request from each
+   Environment show on GitHub that Environment's own actor and author, and the
+   two differ.
+2. The same with an explicitly personal step: GitHub shows the person, and a
+   machine step right after it shows the Environment again.
+3. In a public repository no actor, App name, login, author, trailer or
+   signature carries a customer's data or a person's name.
+4. An automation, and an agent's run without the person, cannot use the
+   personal token; after the task ends it no longer works.
 5. Removal during running work: remove the assignment while a task runs and
-   measure the refusal of the next token (target five minutes, 0252), how
-   long an issued installation token still works (up to one hour unless
-   revoked; revocation by the broker to be verified), the end of the agents'
-   sessions, and for V5 what stays open.
-6. Four eyes: the user of the Environment cannot approve the machine
-   identity's pull request without a trace, and a ruleset on a paid plan
-   refuses a merge by the bot.
-7. Quota: requests per operation and per Organization per hour.
+   measure the refusal of the next machine token (target five minutes, 0252),
+   the life of an issued installation token, the end of the agents' sessions,
+   and the end of the personal token.
+6. Four eyes: an Environment's identity cannot approve its own pull request,
+   and a ruleset on a paid plan refuses a merge by a machine identity
+   ([github-app#20](https://github.com/Lazurio/github-app/issues/20)).
+7. Quotas and the count of Apps per Organization at the expected number of
+   Environments.
 
 Evidence: version, order of steps, expected and actual result, screenshots
 without customer data.
 
-## 5. Register entries an accepted proposal would amend
+## 7. Register entries the target amends
 
 None is changed by this document.
 
-- **0245**: the condition of a linked GitHub account for Work Environments;
-  the drafted amendment on code from Lazurio, extended by the choice above.
-- **0207**: "GitHub stays a required onboarding step for every person who
-  gets an Environment of an Organization".
-- **0147 and 0148**: the shared App and the rejection of an App per Team;
-  the attribution of commits.
+- **0245**: the condition of a linked GitHub account; the drafted amendment
+  that keeps a person's own GitHub to Personal Environments gives way to the
+  optional personal connection in Work and automated Environments.
+- **0207**: GitHub as a required onboarding step.
+- **0147 and 0148**: the shared App, the rejected App per Team and the
+  attribution of commits.
+- **0169**: one machine account per Organization becomes an identity per
+  Environment.
 - **0102**: the Mission Control writer and the signed-in person's identity.
-- **F48**: the pilot's shared App sign-in, replaced by an
-  Organization-owned App for the optional personal path.
+- **F48**: the shared App sign-in pilot, replaced by the Organization-owned
+  App for personal steps.
 - **F72**: the proof that access ended rests on a person's token with the
   scope `repo`; a machine identity needs its own proof.
-- **0172 and 0252 stay as they are**; this document only applies them.
+- **0172 and 0252 stay**; section 4 applies them.
 
-## 6. Preconditions in other repositories
+## 8. Preconditions in other repositories
 
-- [github-app#20](https://github.com/Lazurio/github-app/issues/20): the
-  machine identity never merges.
+- [github-app#20](https://github.com/Lazurio/github-app/issues/20): a machine
+  identity never merges.
 - [github-app#27](https://github.com/Lazurio/github-app/issues/27): one
   record per issued or refused token.
-- [github-app#29](https://github.com/Lazurio/github-app/issues/29): the App
-  key copied into a broker per Organization and deployed by hand. V2 keeps a
-  key per Organization; V3 multiplies it per Environment and needs one
-  broker or a key service first, with rotation and an Organization's removal.
+- [github-app#29](https://github.com/Lazurio/github-app/issues/29): one copy
+  of an App key per broker, deployed by hand; an App per Environment needs one
+  broker or a key service first.
 - [github-app#36](https://github.com/Lazurio/github-app/pull/36): the read
-  for an applications host is a separate machine identity of CI; if a
-  Workspace stops being bound to a Team, its purpose must keep working.
+  for an applications host is a separate machine identity of CI; it must keep
+  working when a Workspace is bound to an Environment rather than to a Team.
 
-## 7. GitHub sources (read 2026-12-12)
+## 9. GitHub sources (read 2026-12-12)
 
 - [Terms of Service, B.3 Account Requirements](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
 - [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app): up to 100 Apps per user or organization; names unique, at most 34 characters
@@ -147,9 +188,12 @@ None is changed by this document.
 - [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
 - [Commit signature verification, bots](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification)
 - [Organization audit log](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization)
-- [GitHub pricing](https://github.com/pricing): rulesets, required reviewers and code owners on private repositories from the Team plan
+- [GitHub pricing](https://github.com/pricing)
 
-Not verified: whether an App's approval counts toward required reviews,
-whether an App can be an assignee or a requested reviewer, whether
-suspending an installation invalidates issued tokens at once, and how
-GitHub marks actions made with an App user token.
+Not verified:
+- whether an App's approval counts toward required reviews;
+- whether an App can be an assignee or a requested reviewer;
+- whether suspending an installation invalidates issued tokens at once;
+- whether Lazurio can revoke a person's user token before it expires;
+- how GitHub marks steps made with an App user token;
+- whether a private App's public profile reveals its owning Organization.
