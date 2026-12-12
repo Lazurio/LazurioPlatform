@@ -15662,6 +15662,10 @@ four leaf keys as its report items.
 > also be the one hidden custom field of a Secure note, which is what an agent's secret
 > request becomes; a note with more than one hidden field is `ambiguous`, one without
 > or with an empty one `empty`. A 0197 pilot still reads login passwords only.
+>
+> **Point 2's "runs `bw sync` first" would be amended by the [proposed addendum of
+> 2026-12-06](#f46-addendum-of-2026-12-06-proposed-a-start-syncs-only-when-the-copy-is-old-or-would-refuse-it),
+> which awaits the maintainer's decision.** Until it is decided, point 2 is the norm.
 
 **Proposed with issue #129 (root decision 0177, HumanAndMachines/Lazurio#480; the
 optional secrets of root decision 0196, the Environment ceiling); implemented in this
@@ -15808,6 +15812,74 @@ start's answer, not by a journal line.
 | Start a required-secret application without the variable | The application would fail later, in front of its user, or worse run with a default; rejected for fail closed |
 | Refuse every start when an optional name is not provided | A Module could not run on an Environment without that capability; rejected by root decision 0196 |
 | One finding code per secret reason (`runtime-secret-missing`, …) | Many codes for one condition; rejected for one code with each name's reason |
+
+### F46 addendum of 2026-12-06 (proposed): a start syncs only when the copy is old or would refuse it
+
+**Proposed on 2026-12-06; not decided. It changes a sentence of point 2 and the
+disposition of one alternative, so it needs the maintainer's decision before merge.**
+Point 2 reads "runs `bw sync` first, so a value changed in the vault takes effect at the
+next start". Every start of an application that declares `secrets` or
+`optional_secrets` therefore runs the pinned `bw` three times: `status` (the session's
+check), `sync` (a network round trip to the vault) and `list items`. `bw` is a packaged
+Node program: each run costs about a second before it does anything, and on a Remote
+Environment measured on Linux the three took about 16 s under strace, also when the vault
+held no item at all, so the sync could not have changed the answer. A burst of starts
+(the Launchpad's own start, `lazurio update`, the gateway starting apps that ended, a
+stop and a start) pays it for every application.
+
+1. **The changed sentence.** Point 2's "runs `bw sync` first, so a value changed in the
+   vault takes effect at the next start" becomes: *the read uses bw's local copy as it
+   is when bw's last sync, as `bw status` reports it in `lastSync`, is less than two
+   minutes old (`secretsSyncMaxAgeMs`), and syncs first otherwise; a value changed in
+   the vault takes effect at the first start after that limit, or at once through
+   `lazurio vault refresh`.* Any sync of the account counts: the setup's, a refresh's,
+   an agent's request saved into the vault (F54 syncs after the save), a start's.
+   `lastSync` comes from the `status` the read already runs to check the session, so
+   nothing is added for it. A `lastSync` bw does not report, or one later than now (a
+   clock set back), is not recent.
+2. **A copy that would refuse the start is synced first.** When the recent copy gives a
+   required name no value, or any name, required or optional, is held twice or empty
+   (point 5 and point 6: the answers that refuse the start), the read syncs and reads the
+   items again, and only that second answer counts. So an item a person adds or fixes
+   for a required name starts the application at the next start, without waiting for
+   the limit, and a refusal is always of the vault as it is now. An optional name that
+   is simply missing never asks for a sync: an application on an Environment without
+   that capability (root decision 0196) would otherwise sync at every start. Such an
+   item added in the vault reaches the application at the first start after the limit.
+3. **What is reported, unchanged.** A session that is no longer the unlocked one is
+   unlocked again under the lock, as before (also when `list items` is the first to
+   notice it, with no sync between); a signed-out profile is `not-connected` from the
+   session's `status`; a sync that is due and fails is `unreachable`, `not-connected`
+   or `locked` exactly as before. **What changes:** within the limit, with every
+   required name in the copy, no sync runs, so a vault that became unreachable or an
+   access revoked in the last two minutes is not noticed at that start; the start uses
+   values the Environment already holds, which F43 point 9 already says stay with it
+   after a revocation. No value reaches a file, a log, the journal or an error: the
+   copy read is bw's own encrypted store, as before.
+4. **Why two minutes.** Long enough for a burst of starts to share one sync; short
+   enough that a person who changes a value in the vault and starts the application
+   again rarely meets the old one, and when they do, the first start after two minutes,
+   or `lazurio vault refresh` (Apps → Trezor's refresh), reads the new one. A longer
+   limit saves little more, since a start after a long pause syncs anyway.
+5. **Scope.** The Environment's own vault (`vaultSecrets`, `src/vault/flow.ts`, with
+   `syncWhenNeeded` of `readSecrets`, `src/vault/session.ts`). The frozen 0197 pilot
+   (`src/vault/legacy-0197/`) still syncs first at every start, as it did.
+6. **Cost, by bw runs per start** (tests/vault-secrets.test.ts counts them against the
+   fake bw): an unlocked session and a recent copy, 2 instead of 3 and no network round
+   trip; a copy older than the limit, 3 as before; a recent copy without a required
+   name, 4 instead of 3, and that start is the one that would otherwise be refused.
+
+The alternative "Read once and keep the values in the Launchpad" stays rejected: no value
+is kept by this Platform, and the CLI and the Launchpad read the same copy by the same
+rule.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Keep a sync before every start (point 2 as it is) | About three bw runs and a network round trip at every start, also when nothing can have changed; proposed to be replaced |
+| Sync on a timer instead of at the start | A second background writer of bw's profile beside the Launchpad, and a session the timer would have to hold; not chosen |
+| Skip the sync and never sync on a missing required name | A secret just added for a required name would keep the application refused until the limit; rejected |
+| Sync also when an optional name is missing | Every start of an application whose optional capability is absent on this Environment would sync, which is the cost this removes; rejected |
+| A longer limit (an hour) | A changed value would wait far longer, for little more saved; rejected |
 
 ## F47 — Nová karta: one shell element for every app's right panel, the places that hold a remote tab, and the Environment's overview
 

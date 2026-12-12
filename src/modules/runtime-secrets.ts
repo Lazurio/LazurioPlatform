@@ -2,6 +2,7 @@ import {
   type SecretApplication,
   type VaultHost,
   type VaultSecretAbsence,
+  type VaultSecretsInput,
   type VaultSecretsRefusal,
   type VaultSecretsResult,
   vaultSecrets,
@@ -11,7 +12,9 @@ import {
 // The secrets an application declares in `lazurio.runtime` (root decision
 // 0177, decision F46): its required `secrets` and its `optional_secrets`
 // (root decision 0196, the Environment ceiling), names only. Before every
-// start their values are read from the Environment's own vault (decision F53)
+// start their values are read from the Environment's own vault (decision F53;
+// bw's local copy, synced first when it is older than a short limit or lacks
+// a required name, flow.ts `secretsSyncMaxAgeMs`)
 // and passed to the application's own process as
 // `LAZURIO_RUNTIME_SECRET_<NAME>`, and to no other process. Which
 // applications may read it is the vault's rule (flow.ts): on a work
@@ -70,8 +73,10 @@ export type RuntimeSecretSource = Readonly<{
   admit: (
     application: SecretApplication,
   ) => Promise<VaultSecretsRefusal | null>;
+  /** `required`: the names the application cannot start without; a sync is
+   * never asked for an optional one that is simply missing. */
   read: (
-    input: SecretApplication & Readonly<{ names: readonly string[] }>,
+    input: VaultSecretsInput & Readonly<{ required: readonly string[] }>,
   ) => Promise<VaultSecretsResult>;
 }>;
 
@@ -81,8 +86,7 @@ export const vaultRuntimeSecretSource = (
   Object.freeze({
     admit: (application: SecretApplication) =>
       vaultSecretsAdmission(host, application),
-    read: (input: SecretApplication & Readonly<{ names: readonly string[] }>) =>
-      vaultSecrets(host, input),
+    read: (input: VaultSecretsInput) => vaultSecrets(host, input),
   });
 
 type Declaration = Readonly<{
@@ -159,6 +163,7 @@ export async function readRuntimeSecrets(
         company: input.runtime.company,
         personalspace: input.personalspace,
         names: [...required, ...optional],
+        required,
       })
       .catch(
         (): VaultSecretsResult => ({

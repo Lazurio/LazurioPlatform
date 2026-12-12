@@ -980,16 +980,32 @@ export async function vaultSecretsAdmission(
   return ownAdmission(context, application);
 }
 
+/** How old bw's local copy of the Environment's own vault may be for a
+ * start to read it without a sync first (decision F46 as its proposed
+ * addendum of 2026-12-06 amends point 2). Two minutes cover a burst of
+ * starts (the Launchpad's own start, `lazurio update`, the gateway starting
+ * an app that ended, a stop and start) with one sync, and keep a value
+ * changed in the vault from waiting longer than that; an item added for a
+ * required name, or fixed when it was held twice or empty, is read at once
+ * (`readSecrets`), and `lazurio vault refresh` syncs on demand. */
+export const secretsSyncMaxAgeMs = 2 * 60_000;
+
+/** What a start asks of the vault: the names, and which of them the
+ * application cannot start without. Without `required` every name is. */
+export type VaultSecretsInput = SecretApplication &
+  Readonly<{ names: readonly string[]; required?: readonly string[] }>;
+
 /** The values of the runtime secrets `names` of an application (decision
- * F46, root decision 0177): a sync first, then the one item named exactly
- * so anywhere in the Environment's own vault (any of its collections), its
- * login password the value, or the one hidden field of a Secure note
- * (decision F54: the item an agent's secret request becomes). Values are
- * returned to the caller only; the journal gets the outcome and a fixed
- * reason. */
+ * F46, root decision 0177): the one item named exactly so anywhere in the
+ * Environment's own vault (any of its collections), its login password the
+ * value, or the one hidden field of a Secure note (decision F54: the item an
+ * agent's secret request becomes). bw's local copy is synced first only when
+ * it is older than `secretsSyncMaxAgeMs` or its answer would refuse the
+ * start. Values are returned to the caller only; the journal gets the
+ * outcome and a fixed reason. */
 export async function vaultSecrets(
   host: VaultHost,
-  input: SecretApplication & Readonly<{ names: readonly string[] }>,
+  input: VaultSecretsInput,
 ): Promise<VaultSecretsResult> {
   const result = await readVaultSecrets(host, input);
   host.journal?.({
@@ -1002,7 +1018,7 @@ export async function vaultSecrets(
 
 async function readVaultSecrets(
   host: VaultHost,
-  input: SecretApplication & Readonly<{ names: readonly string[] }>,
+  input: VaultSecretsInput,
 ): Promise<VaultSecretsResult> {
   const refuse = (reason: VaultSecretsRefusal): VaultSecretsResult => ({
     kind: "vault-secrets-refused",
@@ -1022,7 +1038,14 @@ async function readVaultSecrets(
     () => sharedSession(host, paths, ready.account),
     { organizationId: ready.recorded.organizationId },
     input.names,
-    { notes: true },
+    {
+      notes: true,
+      syncWhenNeeded: {
+        maxAgeMs: secretsSyncMaxAgeMs,
+        required: new Set(input.required ?? input.names),
+        now: () => (host.now?.() ?? new Date()).getTime(),
+      },
+    },
   );
   return read.ok
     ? { kind: "vault-secrets", secrets: read.secrets }
