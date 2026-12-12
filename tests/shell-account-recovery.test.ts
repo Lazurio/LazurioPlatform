@@ -7,6 +7,7 @@ import {
   rememberAccount,
 } from "../src/shell/account";
 import { parseShell, parseShellAccount } from "../src/shell/contract";
+import { watchPageReturn } from "../src/shell/document-read";
 import { createShellState } from "../src/shell/state";
 import { accountDocument } from "./fixtures/account-document";
 import { spyStore } from "./fixtures/shell-state";
@@ -221,6 +222,36 @@ test("a read cycle says whether it ended for a transient or a final cause", asyn
   expect(await ended(404)).toBe("final");
   expect(await ended("not json")).toBe("final");
   expect(await ended(200)).toBeNull();
+});
+
+test("online in a hidden tab leaves the retry available as soon as the rail is visible", async () => {
+  if (local === null) throw new Error("Invalid local fixture");
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  const window = new EventTarget();
+  let reads = 0;
+  const state = createShellState({
+    source: () => "origin",
+    read: async () => (++reads === 1 ? null : accountDocument()),
+    retry: () => true,
+    report: quiet,
+    store: null,
+    log: quiet,
+  });
+  state.provideShell(local);
+  state.requestAccount();
+  await Bun.sleep(0);
+  expect(reads).toBe(1);
+
+  watchPageReturn(document, window, state.retryAccount);
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("online"));
+  expect(reads).toBe(1);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(reads).toBe(2);
+  await Bun.sleep(0);
+  expect(state.drawn()?.environments.length).toBeGreaterThan(1);
 });
 
 test("a page shown again reads the account once more after a transient failure, never after an account or a refusal", async () => {

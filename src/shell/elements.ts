@@ -47,7 +47,11 @@ import {
   type ShellSignedOut,
   shellSchema,
 } from "./contract";
-import { createDocumentReads, readShellDocumentJson } from "./document-read";
+import {
+  createDocumentReads,
+  readShellDocumentJson,
+  watchPageReturn,
+} from "./document-read";
 import { appVersionOf, pageFrame } from "./env-frame";
 import { installShellFonts, shellFontBaseOf } from "./fonts";
 import { createFrameLayer } from "./frame-element";
@@ -346,23 +350,9 @@ const documentReads = createDocumentReads(async () => {
 });
 const readDocument = (): void => documentReads.request();
 
-// The page's document again when the page is shown again (F36's addendum of
-// 2026-10-18): on `visibilitychange` to visible, on `focus`, on `pageshow`
-// from the back-forward cache and on `online`, never by a timer, so a change
-// of the Environment's theme (or of what it lacks) reaches a page without a
-// reload, and a page whose first read failed draws its rail. Only where the
-// elements read the document themselves and after their first read; none
-// within `rereadGapMs` of the last, since the events come together.
-// The same events read the account again where its read ended for a
-// transient cause (F37's addendum of 2026-12-07), also on a page whose host
-// provides the document (the Launchpad), so the rail of a page open for
-// hours does not keep this Environment only; the state decides whether.
-const rereadGapMs = 1_000;
-let rereadAt = Number.NEGATIVE_INFINITY;
+// The rail can retry a transient account failure even where the host
+// provides the shell document (the Launchpad, F37).
 function rereadDocument(): void {
-  const now = Date.now();
-  if (now - rereadAt < rereadGapMs) return;
-  rereadAt = now;
   state.retryAccount();
   if (!requested || document.documentElement.dataset.lazurioShell === "host")
     return;
@@ -378,14 +368,7 @@ function watchEnvironmentTheme(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === environmentTheme.cacheKey) theme.stored(event.newValue);
   });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) rereadDocument();
-  });
-  window.addEventListener("focus", () => rereadDocument());
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) rereadDocument();
-  });
-  window.addEventListener("online", () => rereadDocument());
+  watchPageReturn(document, window, rereadDocument);
 }
 
 // Where you last were in each space, in this browser: a click on a space in
