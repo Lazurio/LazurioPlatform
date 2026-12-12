@@ -1388,10 +1388,12 @@ const pageTabName = (): string => {
 const notificationPermission = (): NotificationPermission | null =>
   typeof Notification === "undefined" ? null : Notification.permission;
 
-// The page's one frame layer, made on first use (frame-element.ts).
+// The page's one frame layer, made on first use (frame-element.ts). The "?"
+// of a version's label plays Lazurio's explanation of the versions where the
+// page has the guide; where it has none, the link opens the documentation.
 let frames: ReturnType<typeof createFrameLayer> | null = null;
 const frameLayer = () => {
-  frames ??= createFrameLayer(document);
+  frames ??= createFrameLayer(document, (link) => guide.play("versions", link));
   return frames;
 };
 
