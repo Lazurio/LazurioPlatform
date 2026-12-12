@@ -937,6 +937,12 @@ test.skipIf(process.platform === "win32" || uid === 0)(
       );
       expect(answer.code).toBe(10);
       expect(json(answer).reason).toBe("relay-absent");
+      // LazurioPlatform#1536: a state of this Environment, not a passing
+      // failure; the agent tells the user once and stops asking.
+      expect(json(answer).message).toContain("trying again changes nothing");
+      expect(json(answer).next_steps).toEqual([
+        "Tell the user that agents of this Environment cannot open colleagues' applications yet and that they open them in their own browser from Apps. Do not run the command again, do not look for another way in and never sign in to the application.",
+      ]);
     }
     // A relay, but no Environment browser: no hand-over is minted that
     // could not be opened.

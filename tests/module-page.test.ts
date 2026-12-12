@@ -142,9 +142,11 @@ test("the page comes from the app's loopback address and is delivered with the e
   });
   expect(asked[0]?.url).toBe("http://127.0.0.1:4310/r?x=1");
   expect(asked[0]?.init.redirect).toBe("manual");
-  expect(await page.text()).toContain(
-    '<lazurio-buddy version="staging"></lazurio-buddy></body>',
-  );
+  // No version (0249's addendum of 2026-12-06): the app itself, marked
+  // delivered for the narrowed account read; never STAGING.
+  const html = await page.text();
+  expect(html).toContain("<lazurio-buddy delivered></lazurio-buddy></body>");
+  expect(html).not.toContain("version=");
 
   const redirect = await deliverModulePage({
     ...input,
@@ -176,4 +178,26 @@ test("the page comes from the app's loopback address and is delivered with the e
     },
   });
   expect(down.status).toBe(502);
+});
+
+test("the app's own element naming STAGING does not make its page STAGING", async () => {
+  const page = await deliverModulePage({
+    request: new Request(
+      "https://launchpad.example/api/internal/hosted/module-page/notes/",
+    ),
+    target: { id: "notes", path: "/" },
+    origin: "https://notes.gamma.example",
+    entry: { host: "127.0.0.1", port: 4310 },
+    cookieName: cookie,
+    person,
+    fetcher: async () =>
+      new Response(
+        '<html><body><lazurio-buddy version="staging" lang="cs"></lazurio-buddy></body></html>',
+        { headers: { "content-type": "text/html" } },
+      ),
+  });
+  const html = await page.text();
+  expect(html).not.toContain("version=");
+  expect(html).toMatch(/<lazurio-buddy [^>]*\bdelivered\b/);
+  expect(html.split("<lazurio-buddy").length - 1).toBe(1);
 });

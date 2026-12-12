@@ -126,6 +126,7 @@ export function createSshPanel(
               alias: settings.alias,
               keyPath: settings.keyPath,
               ...(settings.codex ? { desktopLink: settings.codex.url } : {}),
+              ...(settings.localProject ? { localProject: true } : {}),
             },
             copy,
           );

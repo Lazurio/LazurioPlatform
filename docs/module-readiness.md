@@ -36,7 +36,7 @@ does not add a second standard, it names which of its rules decide readiness.
 
 | Verdict | Means |
 | --- | --- |
-| `no-application` | There is no Application: a Module without an app (V0), or a Module whose app is only a tool of the Environment (`"application": false` in `lazurio.module.json`); its tile opens STAGING. |
+| `no-application` | There is no Application: a Module without an app (V0), or a Module whose app is only a tool of the Environment (`"application": false` in `lazurio.module.json`); its tile opens STAGING. A Module with `"application": "trial"` is an Application and is judged as one; its tile opens STAGING until the field goes. Outside V3 that value is the blocker `trial-not-v3`. |
 | `not-ready` | A blocker: the Application cannot run from this Module. |
 | `ready-for-trial` | It can run as an Application, but live use still needs something (CI, contract tests), or the evidence could not be read (Git did not list the committed files). |
 | `ready-for-live` | Nothing found: people may do their real work in it. |
@@ -147,10 +147,9 @@ pinned release carries them.
   a version, never its internal files, and says so plainly when the replica is
   missing.
 - **V4, a database in Server Services.** As V3, over the same data port
-  (`store`). STAGING and DEV work on their Environment's branch in Dolt, never
-  on the production branch; only someone who has the Module gets a branch, and
-  for an Application with personal data the Organization Admin may switch the
-  branches off (decision 0249, addendum of 2026-11-22). A migration deployed
+  (`store`). STAGING and DEV work only over the Module's synthetic database,
+  never over a copy or a branch of production (decision 0249, addendum of
+  2026-12-09). A migration deployed
   automatically only expands the schema; one that drops or narrows goes only
   through an approved release with a restore from backup as the way back.
 
@@ -166,8 +165,10 @@ while a request from `app` only reads, and a runtime stating
 this holds until the Module Maintainer switches the Module's writing over to its
 Application, also while the Application runs as a trial with
 `data.writer: false`. After the switch, production data are written only in the
-Application, and STAGING and DEV write their Environment's own branch (decided, Module Standard, Applications of an
-Organization; decision 0249, addendum of 2026-11-22). The App must read the
+Application. In `app/v3`, STAGING then writes its Environment's own branch, and
+where DEV's data come from is not decided; in `app/v4`, STAGING and DEV work
+only over the Module's synthetic database (Module Standard, Applications of an
+Organization; decision 0249, addenda of 2026-11-22, 2026-12-06 and 2026-12-09). The App must read the
 variable, so the static check looks for it (or module-kit's `dataWriter`) in a
 V3 or V4 app's source, and the contract tests prove these cases.
 

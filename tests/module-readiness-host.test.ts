@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -51,7 +52,12 @@ function generated(
     templates: moduleTemplates,
     versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
   });
-  const dir = mkdtempSync(join(tmpdir(), "lazurio-readiness-host-"));
+  // The real path: readiness reads a Module only at its real path, and the
+  // temporary directory of macOS is behind a symlink (/var -> /private/var,
+  // #1488, #1523).
+  const dir = realpathSync(
+    mkdtempSync(join(tmpdir(), "lazurio-readiness-host-")),
+  );
   for (const file of plan.files) {
     mkdirSync(dirname(join(dir, file.path)), { recursive: true });
     writeFileSync(join(dir, file.path), file.content);

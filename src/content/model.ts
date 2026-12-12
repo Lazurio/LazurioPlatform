@@ -187,7 +187,10 @@ export type ContentScope =
       /** `folder`: the Organizations the Folder holds, and any other one an
        * install names; `none`: no Organization; otherwise exactly this
        * GitHub login (the handover's Organization). */
-      organizations: "folder" | "none" | Readonly<{ only: string }>;
+      organizations:
+        | "folder"
+        | "none"
+        | Readonly<{ only: string; organizationId?: number }>;
       personalspace: boolean;
       /** The person a personal Remote Environment belongs to: its
        * Personalspace must be theirs. `githubId: null` is a free personal
@@ -247,12 +250,18 @@ export function contentScope(
       });
     case "hosted-organization-personal":
     case "hosted-organization-steward":
+    case "hosted-organization-sensitive":
       // A work Environment holds the Organization of its handover only. A
       // binding without one (impossible for this preset) admits nothing.
       return machine?.owner.kind === "organization"
         ? Object.freeze({
             allowed: true,
-            organizations: Object.freeze({ only: machine.owner.organization }),
+            organizations: Object.freeze({
+              only: machine.owner.organization,
+              ...(machine.owner.organizationId === undefined
+                ? {}
+                : { organizationId: machine.owner.organizationId }),
+            }),
             personalspace: false,
             personalOwner: null,
           })

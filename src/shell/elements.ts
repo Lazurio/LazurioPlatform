@@ -26,7 +26,12 @@ import {
   shouldAskBuddyNotices,
   writeLaunchpadNoticesChoice,
 } from "./buddy-notice";
-import { type BuddyTheme, buddyAvatarSource } from "./buddy-protocol";
+import {
+  type BuddyTheme,
+  buddyAvatarSource,
+  buddyHostApplication,
+} from "./buddy-protocol";
+import { checkBuddySession, personActed } from "./buddy-session";
 import {
   buddySignalPath,
   parseBuddySignal,
@@ -1326,6 +1331,19 @@ export class LazurioColumnHead extends ShellElement {
   }
 }
 
+// Whether the person typed or clicked on this page yet: Buddy's session is
+// made by a top-level navigation only before that (buddy-session.ts).
+let pageInteracted = false;
+if (typeof document !== "undefined")
+  for (const type of ["pointerdown", "keydown"] as const)
+    document.addEventListener(
+      type,
+      () => {
+        pageInteracted = true;
+      },
+      { capture: true, once: true },
+    );
+
 /** This tab's `sessionStorage`, where it can be reached; null otherwise. */
 const sessionStore = (): Store | null => {
   try {
@@ -1388,9 +1406,15 @@ const frameLayer = () => {
   return frames;
 };
 
+/** The verified account's language, as the bubble's facts take it. */
+const viewerLocale = (
+  viewer: Readonly<{ locale: "cs" | "en" }> | null,
+): { locale?: "cs" | "en" } =>
+  viewer === null ? {} : { locale: viewer.locale };
+
 export class LazurioBuddy extends HTMLElement implements GuideElement {
-  // `hidden` too: the launcher's corner on the document follows it
-  // (`launcherOnPage`, F60's addendum of 2026-10-25). `version`: "staging"
+  // `hidden` too: the bubble redraws when the host hides or shows it.
+  // `version`: "staging"
   // or "dev" on a Module's app, whose frame this element draws with Buddy
   // (decision 0249's addendum of 2026-11-22, frame-element.ts).
   static observedAttributes = ["lang", "hidden", "version"];
@@ -1430,8 +1454,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   };
 
   // Coming back to this page, perhaps from Buddy's own page where the
-  // person signed in: his window that said he did not load asks again
-  // (#1382).
+  // person signed in: while Buddy is not available here the page asks
+  // again, and his bubble comes back on a yes (F60's addendum of
+  // 2026-12-09).
   private readonly cameBack = () => {
     if (document.visibilityState === "visible") this.bubble?.returned();
   };
@@ -1444,7 +1469,13 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     // One bubble a page: the element connected before lets go of it.
     if (before !== null && before !== this) before.follow();
     this.unfollow ??= state.listen(() => this.follow());
-    this.unframe ??= state.listenFrame(() => this.drawFrame());
+    // The frame's changes include the viewer becoming verified, which an
+    // Application's page, with no shell document, takes Buddy's origin from
+    // (review of #1568): the bubble follows them too.
+    this.unframe ??= state.listenFrame(() => {
+      this.drawFrame();
+      this.follow();
+    });
     // The frame needs the viewer's identity, so this element reads the
     // account even where it stands alone (review of #1244).
     state.requestAccount();
@@ -1587,7 +1618,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       probe: (probe) => this.view?.probe(probe),
       facts: () => {
         const shell = state.drawn();
-        if (shell === null) return null;
+        if (shell === null && !this.onApplication()) return null;
         const head = document.querySelector("lazurio-column-head");
         return {
           shell,
@@ -1596,6 +1627,11 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
           lang: this.getAttribute("lang"),
           path: location.pathname,
           theme: pageTheme(this),
+          // An Organization's Application names no Environment (plan B2).
+          application: this.onApplication()
+            ? buddyHostApplication(location.origin)
+            : null,
+          ...viewerLocale(state.viewer()),
         };
       },
       // Buddy's step before the meeting, where the page is his own Osobní
@@ -1620,7 +1656,12 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
             menu: () => this.noticeMenu(),
-            reachability: (ok, probe) => this.bubble?.reachability(ok, probe),
+            reachability: (ok, probe) => {
+              this.bubble?.reachability(ok, probe);
+              // His picture did not load as the page came up: perhaps no
+              // session yet at his Osobní Prostředí (A10, buddy-session.ts).
+              if (!ok && probe === undefined) this.checkSession();
+            },
           });
         this.view?.draw(model);
         this.followViewing();
@@ -1897,12 +1938,49 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       : (state.drawn()?.locale ?? "en");
   }
 
+  /** Once per page, when his picture failed: if his origin is reachable,
+   * makes his session as the Osobní Prostředí's Launchpad would (F60's
+   * addendum of 2026-12-10, A10). Not before Buddy's meeting. */
+  private sessionChecked = false;
+  private checkSession(): void {
+    const origin = this.origin();
+    if (this.sessionChecked || origin === null) return;
+    if (this.bubble?.model()?.meeting != null) return;
+    this.sessionChecked = true;
+    void checkBuddySession({
+      origin,
+      href: location.href,
+      topLevel: window.top === window,
+      interacted: () => personActed(document, navigator, pageInteracted),
+      fetch: (url, init) => fetch(url, init),
+      memory: browserStore(),
+      now: () => Date.now(),
+      go: (url) => location.assign(url),
+    }).then((outcome) => console.debug(`lazurio: Buddy's session ${outcome}`));
+  }
+
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
    * page, where no Buddy is drawn inside Buddy. */
   private origin(): string | null {
-    return this.isConnected && bubbleHost === this && !onBuddysOwnPage()
-      ? (state.drawn()?.buddy?.origin ?? null)
+    if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
+      return null;
+    const drawn = state.drawn();
+    if (drawn !== null) return drawn.buddy?.origin ?? null;
+    // An Organization's Application has no shell document: Buddy's origin
+    // comes from the person's verified account, only on a page its
+    // deliverer named the Application's (plan B2 of #1554).
+    return this.onApplication()
+      ? (state.viewer()?.buddy?.origin ?? null)
       : null;
+  }
+
+  /** Whether this is an Organization's Application's page, as its origin and
+   * its deliverer (`version="production"`) both say. */
+  private onApplication(): boolean {
+    return (
+      this.getAttribute("version") === "production" &&
+      buddyHostApplication(location.origin) !== null
+    );
   }
 
   /** The page's events the frame needs, while it exists: its messages, and

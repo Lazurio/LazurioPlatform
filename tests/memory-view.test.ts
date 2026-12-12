@@ -12,9 +12,11 @@ import {
   linkSlug,
   markdownBlocks,
   markdownRuns,
+  memoryAfterRead,
   memoryCount,
   memoryGroup,
   memoryListed,
+  memoryReading,
   memoryRetries,
   memoryStateLine,
   parseMemoryMap,
@@ -83,6 +85,133 @@ test("the map's answer is read defensively; every state has its sentence", () =>
   expect(memoryRetries("absent")).toBe(false);
   expect(memoryRetries("unreachable")).toBe(true);
   expect(memoryRetries("empty")).toBe(true);
+});
+
+test("a new reading shows a new memory, keeps an unchanged map still and a quiet fault away", () => {
+  const map = (ids: string[], links: [string, string][] = []) =>
+    parseMemoryMap({
+      kind: "memory",
+      state: "ready",
+      nodes: ids.map((id, born) => ({ id, title: id, type: "concept", born })),
+      links: links.map(([source, target]) => ({ source, target })),
+      truncated: false,
+    });
+  const shown = map(
+    ["people/bob", "concepts/a"],
+    [["concepts/a", "people/bob"]],
+  );
+  // Nothing shown yet: whatever was read is drawn.
+  expect(memoryAfterRead(null, shown, true)).toBe("replace");
+  expect(memoryAfterRead({ state: "unreachable" }, shown, true)).toBe(
+    "replace",
+  );
+  // The same memories and links: the map stands still, asked or not.
+  const same = map(
+    ["people/bob", "concepts/a"],
+    [["concepts/a", "people/bob"]],
+  );
+  expect(memoryAfterRead(shown, same, true)).toBe("keep");
+  expect(memoryAfterRead(shown, same, false)).toBe("keep");
+  // A memory an agent saved, a new link, a renamed memory: the map changes.
+  expect(
+    memoryAfterRead(
+      shown,
+      map(
+        ["people/bob", "concepts/a", "concepts/new"],
+        [["concepts/a", "people/bob"]],
+      ),
+      true,
+    ),
+  ).toBe("replace");
+  expect(
+    memoryAfterRead(
+      shown,
+      map(
+        ["people/bob", "concepts/a"],
+        [
+          ["concepts/a", "people/bob"],
+          ["people/bob", "concepts/a"],
+        ],
+      ),
+      true,
+    ),
+  ).toBe("replace");
+  const renamed = parseMemoryMap({
+    kind: "memory",
+    state: "ready",
+    nodes: [
+      { id: "people/bob", title: "Bob B.", type: "concept", born: 0 },
+      { id: "concepts/a", title: "concepts/a", type: "concept", born: 1 },
+    ],
+    links: [{ source: "concepts/a", target: "people/bob" }],
+  });
+  expect(memoryAfterRead(shown, renamed, true)).toBe("replace");
+  // The brain does not answer (it restarts, moves to a new release): a
+  // quiet reading keeps the last map; one the person asked for says why.
+  expect(memoryAfterRead(shown, { state: "unreachable" }, true)).toBe("keep");
+  expect(memoryAfterRead(shown, { state: "unreachable" }, false)).toBe(
+    "replace",
+  );
+  // Every memory gone is a change too, asked or not.
+  expect(memoryAfterRead(shown, { state: "empty" }, false)).toBe("replace");
+  expect(memoryAfterRead(shown, { state: "empty" }, true)).toBe("replace");
+});
+
+test("Refresh during a quiet reading is never dropped: it reads fresh right after, also after a quiet failure, and shows what it found", async () => {
+  // A reading the test finishes by hand, recorded as `fresh/quiet`.
+  const started: string[] = [];
+  const finish: ((ok: boolean) => void)[] = [];
+  const reads = memoryReading(
+    (fresh, quiet) =>
+      new Promise<void>((resolve, reject) => {
+        started.push(`${fresh ? "fresh" : "kept"}/${quiet ? "quiet" : "loud"}`);
+        finish.push((ok) => (ok ? resolve() : reject(new Error("no answer"))));
+      }),
+  );
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // The minute's quiet reading runs; another quiet one is left out.
+  const quiet = reads(false, true);
+  void reads(false, true);
+  expect(started).toEqual(["kept/quiet"]);
+  // The person clicks Refresh twice meanwhile: one fresh loud reading waits.
+  const refresh = reads(true, false);
+  const again = reads(true, false);
+  expect(started).toEqual(["kept/quiet"]);
+  // The quiet reading fails (the brain restarts): Refresh still reads.
+  finish[0]?.(false);
+  await quiet;
+  await tick();
+  expect(started).toEqual(["kept/quiet", "fresh/loud"]);
+  // While it runs, a quiet reading or another Refresh adds nothing.
+  void reads(false, true);
+  void reads(true, false);
+  finish[1]?.(true);
+  await refresh;
+  await again;
+  await tick();
+  expect(started).toEqual(["kept/quiet", "fresh/loud"]);
+  // A first open (loud, not fresh) does not hide a later Refresh.
+  const open = reads(false, false);
+  const fresher = reads(true, false);
+  finish[2]?.(true);
+  await open;
+  await tick();
+  expect(started.slice(2)).toEqual(["kept/loud", "fresh/loud"]);
+  finish[3]?.(true);
+  await fresher;
+  // What the loud reading found is shown: a fault replaces the map, which a
+  // quiet failure did not (memoryAfterRead).
+  const shown = parseMemoryMap({
+    kind: "memory",
+    state: "ready",
+    nodes: [{ id: "people/bob", title: "Bob", type: "person", born: 0 }],
+    links: [],
+  });
+  expect(memoryAfterRead(shown, { state: "unreachable" }, true)).toBe("keep");
+  expect(memoryAfterRead(shown, { state: "unreachable" }, false)).toBe(
+    "replace",
+  );
 });
 
 test("a page's answer keeps only what it can read", () => {

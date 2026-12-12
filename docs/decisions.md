@@ -1688,6 +1688,11 @@ comments and documents cite as "F14's addendum of" a date. Decisions cited by nu
 
 ### F14: the Folder's skills
 
+The [2026-12-11 addendum](#scope-of-folder-skills-2026-12-11) defines which
+presets receive the Organization skills and retires the Folder's copy of
+`oponentura`. The earlier addenda record the procedures and manifest schemas
+shipped at the time.
+
 - **Skills are owned outputs (Matěj, 2026-10-14).** The Folder carries real agent skills as
   owned outputs. The procedure of a new module has one home, the skill `new-module`, with no
   manual page beside it, and the brief the Launchpad's "+ Nový modul" hands to Chat is short and
@@ -2407,7 +2412,10 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   clear`, in the Folder's language, reading the Folder's revision itself. On a Work Environment
   every answer of a change says whose the instructions are (`notice` in `--json`).
 - **Agents write them on the person's word, or on their own with a notice and an undo** (root
-  decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). A "zapamatuj si" never edits a generated file
+  decision 0233's addendum of 2026-12-06; `manual/working-here.md` holds the procedure). Every
+  line that leaves the text, by an undo or the person's edit, is kept in
+  `undoneOwnInstructions` (newest last, never dropped); `add` refuses such a line as `line-undone`
+  unless `--on-users-word`, and a line the text holds again leaves the list (#1477). A "zapamatuj si" never edits a generated file
   (F42's addendum of 2026-10-27). When the person says "zapamatuj si", the agent proposes the
   exact line and saves it with `lazurio folder instructions add`, through the same preview and
   apply; the person sees it in Settings and can remove it there. Where a person has own
@@ -2793,6 +2801,27 @@ One call, as before, and a second only on a dispute. The skill's text is shorter
 Template revision `base-instructions-168`. Verified by `tests/folder-skills.test.ts` and the pinned
 digest. Not proven: that agents follow the order in every harness, and that the decisions it
 leads to are better; one trial is not a measurement.
+
+#### Scope of Folder skills (2026-12-11)
+
+The Environment owner decided to remove `oponentura` from the skills shipped
+with the Folder. An Organization that uses opposing review can keep its
+procedure in its own skills. The 2026-12-02 addendum records how that procedure
+works.
+
+The hosted Personal Environment omits `admin-request` and `henry-review`,
+including pointers in its generated instructions and manual. Both skills
+remain available in Work and Team Environments and on a workstation, which
+also supports Organization work. The Folder's handover describes its own
+assignment. Limiting `henry-review` to Organizations with Henry remains a
+separate decision about where that Organization-wide fact or procedure is
+maintained.
+
+Manifest schema 8 records the files generated for the preset. The next
+refresh reads the previous schema and removes retired skill files within the
+existing Folder transaction when their recorded ownership matches. The
+Antigravity projection checks its own ownership digests before retirement.
+Skill directories and other user files are preserved.
 
 ### F14: Buddy GEN3, kept as written until the old Buddy is removed
 
@@ -7752,9 +7781,11 @@ folders of the account instead of one. The second is `~/Downloads`, shown as "St
 "Downloads". It was chosen on 2026-12-03 for the downloads of the Environment browser (F39's
 addendum of 2026-12-01, which moves to `~/Downloads`): asked for consent to that change, the
 answer was to keep downloads in `~/Downloads` and have Files show that folder, and of the
-options offered the choice was "~/Downloads, Soubory ho ukážou". `~/Downloads` is where
-browsers and tools download by default, so Files now also shows what agents downloaded
-outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands for each.
+options offered the choice was "~/Downloads, Soubory ho ukážou". Matěj confirmed it on
+2026-12-09 in his own words: "Stažené soubory: do ~/Downloads a Soubory je ukážou, ano."
+`~/Downloads` is where browsers and tools download by default, so Files now also shows
+what agents downloaded outside the browser. Point 1's "one folder" becomes two; the rest of
+F35 stands for each.
 
 1. **One adapter, two places.** `openDocuments` takes a place (`documents`, the default, or
    `downloads`) and opens `<home>/Documents` or `<home>/Downloads` by the same rules: a link
@@ -7767,10 +7798,12 @@ outside the browser. Point 1's "one folder" becomes two; the rest of F35 stands 
    regular file is its download behind the same admission, anything else the page. Every
    API route takes `place=downloads`; without it, or with `place=documents`, it is the
    Documents as before. Another value, or `place` given twice, is `query-invalid`.
-3. **The page.** Above the path, "Dokumenty" and "Stažené" switch between the two places,
-   the shown one marked; the path starts with the place's name. Download, ZIP and upload
-   work in both; an upload goes to the place it began in, and a place's own archive is named
-   after its folder (`Documents.zip`, `Downloads.zip`).
+3. **The page.** "Dokumenty" and "Stažené" switch between the two places, the shown one
+   marked, in one bar with the folder's actions (upload, ZIP). The path shows only inside a
+   subfolder, under that bar, and starts with the place's name; at a place's top it would
+   only repeat the switch (#1503). Download, ZIP and upload work in both; an upload goes to
+   the place it began in, and a place's own archive is named after its folder
+   (`Documents.zip`, `Downloads.zip`).
 4. **`lazurio files link`** prints `/downloads/<path>` for a path in `~/Downloads`, and
    `/files/<path>` for one in `~/Documents` as before; a path in neither is refused.
 5. **Agents** read in the manual that the Files page also shows `~/Downloads`
@@ -14219,7 +14252,8 @@ contract (HumanAndMachines/Lazurio#549). The reference is
    addendum of 2026-11-17: the tenant and the client id of the single-tenant app the
    Organization registered in its own tenant (lowercase GUIDs), the catalog apps it
    turns on (a non-empty subset of `outlook`, `one_drive`, `share_point`, an app twice
-   refused; Teams joins in phase 2) and the Launchpad callbacks registered at Microsoft,
+   refused; Teams joins in phase 2, which came with the addendum of 2026-12-10 as
+   `microsoft_teams`) and the Launchpad callbacks registered at Microsoft,
    possibly none, at most 255 (Entra registers 256, the localhost one included), each
    exactly a work Environment's Launchpad,
    `https://launchpad.<machine>.<github-org-login>.lazurio.io/api/integrations/oauth/callback`
@@ -14445,6 +14479,82 @@ rest is unchanged.
 | Keep `sendMail` and the immediate replies in the document | Fewer requests for a reply; but an agent could send a text the person never saw in their mailbox; rejected: a draft first, then its `send` |
 | Tokens out of the agents' reach, sending confirmed by the person outside the agent | A real barrier; but a broker of its own for every company app and a confirmation surface in the Launchpad; not now, a decision of its own |
 | `Mail.Send.Shared` for shared mailboxes and "send as" | What some teams use; but Exchange permissions besides the scope and another mailbox to choose; out of scope |
+
+### F42: the Microsoft 365 company app reads Teams and writes SharePoint lists' items, `microsoft_teams` and `write_sites` (addendum of 2026-12-10)
+
+Matěj decided on 2026-12-09 (Control Plane, delivered by Buddy) for an Organization moving
+from Composio to the company app: "postav variantu 1, Teams čtení a přepisy a zápis do
+SharePointu na webech, kam smí člověk; odesílání v Teams zatím ručně, ano." The proposal
+and its review by a model of another provider are Lazurio/LazurioPlatform#1561. Points 1,
+3, 6 and 8 of addendum (c) hold with the changes below; the rest is unchanged.
+
+1. **Teams is a fourth app of the setting.** `apps` may name `microsoft_teams`, the
+   catalog's id of Teams. It brings three parts, each a curated spec of the pinned commit
+   (`teams-channels.json`, `teams-chat.json`, `meetings-calls.json`, each by its
+   SHA-256), and asks for `Team.ReadBasic.All`, `Channel.ReadBasic.All`,
+   `ChannelMessage.Read.All`, `Chat.Read`, `OnlineMeetings.Read` and
+   `OnlineMeetingTranscript.Read.All`, delegated only; the second and the last always
+   need the tenant admin's consent.
+2. **Teams' parts list their operations.** The curated specs carry everything Graph
+   can do there (sending, editing and deleting messages, members, tabs, apps,
+   recordings). Each Teams part keeps only its listed reads
+   (`microsoft365TeamsReads` in `src/integrations/microsoft365.ts`): the person's
+   teams, channels and channel messages with their replies; their chats and the
+   chats' messages; a meeting found by its join URL, its transcripts and a
+   transcript's content. No operation sends, so a message for Teams is prepared by the
+   agent and sent by the person, as Matěj decided; sending after the person's
+   confirmation needs a step the person starts outside the agent (#1561, variant 2)
+   and is not part of this addendum.
+3. **Sites keep their reads, and lists' items are written only where it is on.** The
+   setting gains `write_sites` (boolean, optional, absent and `false` off), one more
+   report item. Where it is on and the setting turns SharePoint on, the sites part asks
+   for `Sites.ReadWrite.All` in place of `Sites.Read.All` and keeps, beside every read,
+   three operations: adding an item to an existing list and changing an item or its
+   fields. Never deleting an item, `Sites.Manage.All` or `Sites.FullControl.All`. It is
+   a switch, not an app of `apps`: the app (SharePoint), its card and its spec stay the
+   same and only a scope rises, as with `send_mail`, and `apps` names catalog apps
+   whose cards the company app stands for. Where it is off the sites part keeps reads
+   only. Microsoft's delegated scopes are additive (addendum of 2026-11-17, point 2):
+   once the tenant consented to `Sites.ReadWrite.All`, tokens carry it whether or not
+   Lazurio asks, and the whole `sites.json` would then create sharing links, grant
+   permissions and delete items and pages. So the document, not the requested scopes,
+   holds the boundary, for sites as for mail. The files' spec reaches lists too,
+   through a library's list and a shared item's list (`/drives/{drive-id}/list…`,
+   `/shares/{sharedDriveItem-id}/list…`, 118 writes): the files part keeps their
+   reads and none of their writes, while files themselves are written, deleted and
+   shared as point 8 of addendum (c) says (Pablo's review of #1572).
+4. **The merge keeps operations, not only paths.** A part that lists its operations
+   brings only those, its path-level members with them; a path several parts carry is
+   merged operation by operation, each the same wherever it appears, anything else
+   still `spec-conflict`. The document's id moves to version 3
+   (`lazurio.m365.spec.v3`, with every part's scopes and kept operations), so every
+   Environment rebuilds its document once, in place, connections kept. With the seven
+   pinned specs, sending and writing on, it is 12.87 million characters and 2,755
+   paths; Outlook, OneDrive and SharePoint alone 2,731 paths (2,799 before, the
+   difference being the sites' and the files' list paths without a read).
+5. **The card stands for Teams where Teams is on.** Where `apps` names
+   `microsoft_teams`, the company app's card takes the place of Teams' card too;
+   elsewhere Teams' card stays as it was, with Composio where it is allowed.
+6. **Order.** A release that knows the two values first (an older reader refuses the
+   whole `settings` section, as point 1 of the addendum of 2026-11-17 says), then the
+   tenant admin's consent to the whole new list (a new tenant-wide consent may revoke
+   an earlier one), then the Organization turns Teams or writing on. Going back to an
+   older release does not take a consent back.
+7. **The Folder (`base-instructions-198`).** On an Organization's Environment the
+   Microsoft 365 chapter says that Teams is read only, how a transcript is found from
+   a calendar event's join URL (that an invited attendee reads it is Microsoft's
+   documentation, not yet verified on a tenant), what `GraphAccessToTranscriptsDisabled` and
+   `SpeakerAttributionNotAllowed` mean, and that a message for Teams is prepared for
+   the person to send; and that adding or changing a shared list's item is a
+   Publication, done with the person's consent and shown by the item's `webUrl`.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Sending in Teams after the person's confirmation (#1561 variant 2) | What the customer would like next; but Executor's approval is given by the agent, Teams has no drafts to filter on, so it needs a confirmation the person starts; a decision and a mechanism of its own, for mail too |
+| `Sites.Selected` (only the sites the admin assigns) | A narrow grant; but it holds only without `Files.ReadWrite.All` and `Sites.Read.All` in the same registration, so files and OneDrive would change too, and the admin assigns every site; not now |
+| `write_sites` as an app of `apps` (`share_point_write`) | One field fewer; but not a catalog app, it would need SharePoint beside it and a card rule of its own; rejected for a switch |
+| The whole `sites.json` with `Sites.ReadWrite.All` | No operation list to keep; but sharing links, permissions and deletions through any consented token; rejected |
+| `Chat.ReadWrite`, `ChannelMessage.ReadWrite` or recordings | More of Teams; but sending, editing and recordings were not decided; out of scope |
 
 ### F42: "Aplikace z ChatGPT", the apps of the person's ChatGPT account are no way to an Integrace unless allowed (addendum of 2026-10-27)
 
@@ -15569,6 +15679,12 @@ four leaf keys as its report items.
 
 ## F46 — Runtime secrets: declared names, read from the Environment vault before every start, fail closed
 
+> **Amended by root decision 0177's addendum of 2026-12-09.** The connection of an `app/v4` App to its
+> database on the Organization's database service is not read from the vault: Machines delivers it
+> (`LAZURIO_RUNTIME_SECRET_LAZURIO_SERVICE_<ID>_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE`),
+> to an Application today and, once built, to STAGING and DEV from the Environment's grant
+> ([module-databases.md](module-databases.md)). Every other runtime secret is read as below.
+>
 > **Amended by [F53](#f53--every-environment-owns-its-vault-its-own-organization-in-the-networks-vaultwarden-created-by-its-technical-account)
 > (root decision 0198, 2026-10-13).** A value is now the login password of the one
 > item named exactly like the secret anywhere in the Environment's own vault (point 2
@@ -17008,6 +17124,37 @@ device enrollment or runtime rollout.
 
 The standard client flag is documented in
 [Tailscale machine names](https://tailscale.com/kb/1098/machine-names).
+
+### Addendum 2026-12-09: a local project by default, a remote one on request
+
+Matěj decided in Control Plane r122 (2026-12-09), item 11: „SSH ze zařízení:
+krok zakládá místní projekt jako výchozí, vzdálený jen na vyžádání; ano.“ The
+page's prompt keeps steps 1 to 4 (key, registration, SSH entry, test). After a
+successful test it now sets up a local ChatGPT Desktop project. The folder is
+`Lazurio-<alias>` in the person's home. When that name belongs to something
+else, nothing in it changes and `-2`, `-3` and so on are judged the same way
+until one is free or holds a repeated setup with the same alias. Into it goes
+the `AGENTS.md` that
+`lazurio device kit --alias <alias> --file` writes in the Environment
+(LZD-0067, #1522). The agent copies it with `scp`. In a repeated setup it
+copies only when `lazurio device version` reports a higher kit revision.
+The person then adds the folder as a project. The agent there reads the
+Environment's rules live over SSH at every start, so instruction updates
+reach the computer without touching it. The `codex://` link of the
+clarification above remains, but the prompt offers it only when the person
+explicitly asks for a remote project instead. Its rules on the person's
+click, the second click and the display name stay as they are. Computers
+that already have a remote project keep it. The kit's own `ZACNETE.md`
+skips every step of the page's prompt after step 4.
+
+The local project is the default only where the Environment serves it: a
+Personal or Work Environment (`hosted-personal`,
+`hosted-organization-personal`) whose handover does not rule out SSH from the
+operator's devices, the same condition under which `manual/this-machine.md`
+carries the section the local `AGENTS.md` reads live. A Team Environment and
+the other presets have no such section, so their page keeps the remote project
+as before. The kit's text no longer calls every Environment an assigned Work
+Environment; that changes the kit's local text, so the kit takes revision 4.
 
 ## F50 — The Environment browser's contract: one module, executable vectors and an attested artifact for the forks
 
@@ -23189,6 +23336,242 @@ message from the host to the frame.
 **Honest limits.** The panels in Buddy's window work only with a T3 Code release that carries
 Lazurio/t3code#245. Live acceptance as Bob comes with that release and a Lazurio candidate with
 this addendum.
+
+### F60 addendum of 2026-12-09: Buddy's bubble only where he is available
+
+**Decided by Matěj on 2026-12-09** (Control Plane r120, 08:23Z, passed on by the coordinating
+thread BUDDY GEN4): „potřebuji, aby se ten Buddy Chat, ta ikonka dole, ukazoval ve chvíli, kdy je
+dostupný. Když je nedostupný, ať se vůbec neukazuje.“ This replaces the card of root decision
+0210's addendum of 2026-12-02 (#1382) and the neutral guide's mark that stood in for his picture
+after the meeting.
+
+1. **Available.** Buddy is available from a page when his picture,
+   `<origin>/assets/avatar.webp`, loads there. His T3 Code serves it behind his Osobní
+   Prostředí's gateway, so it loads only where three things hold at once: his T3 Code answers,
+   this browser has a session at his Osobní Prostředí, and the page's network reaches it. The
+   check already existed (root decision 0210's addendum of 2026-11-25: the picture's load, its
+   failure, or `buddyReachMs` without either); only what follows from it changes.
+2. **Nothing while not available.** Until the picture loaded, and from the moment a check says it
+   does not, the bubble is not on the page: no launcher, no grey mark, no card and no frame. The
+   element keeps it hidden (`BuddyBubbleModel.shown`, `.bubble[hidden]`) so that the picture
+   still loads and can tell, the page keeps no corner free for it (`launcherOnPage`), and no click
+   reaches it. A window that shows when a check fails closes with it.
+3. **Checks.** As before, every open asks afresh (review of #1253), and only that probe's answer
+   opens the window; a no now takes the bubble away instead of opening the card. When the person
+   comes back to the page (the tab shows or it gets the focus) while Buddy is not available, the
+   page asks once more, and a yes brings the launcher back, closed, without a reload. There is no
+   polling in between.
+4. **Before the meeting** the bubble shows as point 1 of the addendum of 2026-10-26 has it,
+   whether or not his picture loads: his T3 Code need not run yet then, and the "1" leads to
+   Začínáme on his own Osobní Prostředí, not to him.
+5. **Unchanged:** the documents' `buddy.origin`, the protocol `lazurio.buddy.*` v1 and its
+   vectors, the frame's attributes, Nová karta's `frame-ancestors`, the gateway, and the guide's
+   figure, which presents explanations with or without the bubble.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep #1382's card ("Buddy se tu nenačetl") behind the launcher | Matěj, 2026-12-09: no icon and no card where he is not available |
+| A grey or struck launcher while not available | The same words: „ať se vůbec neukazuje“ |
+| A health endpoint of his T3 Code, or a fetch of his page | A new path without a session or a cross-origin read; the picture is already served same-site behind the gateway and tells the same three things |
+| Polling while not available | Coming back to the page and every open already ask; a timer would load his picture every few seconds on every page of every Environment |
+
+**Verified by:**
+- `tests/shell-buddy.test.ts`: nothing shown before the picture tells and after it failed, no
+  click opens anything then, a late load brings the launcher; a window open when it is lost
+  closes and the bubble goes; a probe's no on an open takes the bubble away; coming back asks
+  only while he is not available, once, and opens nothing; the meeting's bubble shows either way;
+  no corner is kept without the launcher.
+- `tests/shell-buddy-reach-browser.test.ts` in headless Chromium, with the real bubble and
+  element: Buddy's origin failing leaves no launcher, card or frame on the page; answering and
+  the person coming back brings the launcher at 390 and 1280 px, whose click opens his frame;
+  lost again, the next click's probe takes the bubble away.
+
+**Honest limits.** Where the check is wrong, the bubble is wrong with it: a picture cached by
+the browser may load once after his T3 Code stopped, until the next open's probe, which goes past
+the cache. A page that cannot reach his origin no longer says why; the way back is the same as
+before (sign in at his Osobní Prostředí, turn the tailnet on), but Lazurio no longer tells the
+person on that page.
+
+### F60 addendum of 2026-12-09, host rule: a Module's app hosts the bubble
+
+**Proposed by the agent on 2026-12-09, on the coordinating thread BUDDY GEN4's handover of
+Lazurio/LazurioPlatform#1540; awaiting review in that pull request.** It amends point 2 (the
+hosts the frame takes a context from). It replaces the pull request's earlier draft of
+2026-12-08, whose variant (keep Nová karta refused and explain in the panel) Matěj did not take
+as the final answer on 2026-12-09 („chci ho vidět přímo v panelu“). What Buddy's window shows on
+such a page beyond his chat is decided separately (Lazurio/LazurioPlatform#1554).
+
+- **Why.** A Module's app in an Environment, `https://<module>.<base>.lazurio.io`, gets
+  `<lazurio-buddy>` from the Launchpad's delivery (`module-page.ts`, 0249's addendum of
+  2026-11-22), but the host rule knew only `launchpad`, `t3code` and `mausbot`. So the frame
+  learned no host there and heard no context: Buddy did not know the person was on a Module's
+  page, or in which Environment.
+- **What changes.** A host of the bubble is `https://<app>.<base>.lazurio.io` with any one label
+  but `buddy` (no Buddy inside Buddy), `browser` (the Environment browser's view) and the
+  gateway's own names (`oauth2`, `api`, `well-known`). The rest of point 2 stays: lower case, no
+  port, path or trailing slash, and a context only about the host's own Environment
+  (`acceptBuddyContext`). An Application on `lazurio.app` is no host here: it is no Environment,
+  and a context of v1 names one.
+- **Why the boundary holds.** Only that Environment's gateway serves names one label under its
+  base, behind its own admission. A Module's page runs the Module's scripts, which may post a
+  context of their own to Buddy's frame: it can name only that page's Environment, stays within
+  the closed keys and caps, and is data to Buddy. It never decides where Buddy goes or what he
+  may do; the page's origin, which the browser checks, is what names the page. A forged
+  `layout` or `shown` can only resize or close his window.
+- **Unchanged:** Nová karta's `frame-ancestors` (F47), the protocol's version, Buddy's origin
+  and when the bubble shows at all (only where Buddy is available, the
+  addendum of 2026-12-09 above).
+
+**Verified by** `tests/shell-buddy.test.ts` through the vectors (`buddy-vectors/v1`): a Module's
+app of a work Environment and of the Osobní Prostředí as hosts, with a context about its own
+Environment accepted and about another refused; Buddy's origin, the Environment browser, the
+gateway's names, an Application, another depth, the bare zone, capitals, a port, a path, a
+trailing slash, a lookalike and http refused.
+
+**Honest limits.** T3 Code mirrors the rule on its side (Lazurio/t3code#339, released in
+v0.1.14-lazurio.2); the host page never checks its own origin, so this rule is the protocol's
+reference and vectors, and the frame's port decides at run time. Checked live on 2026-12-09 on
+the test person Bob after his Buddy's T3 Code moved to v0.1.14-lazurio.2: on a Module's page his
+window offered full screen and close and heard the page's context.
+
+### F60 addendum of 2026-12-10: an Organization's Application hosts the bubble (plan B2)
+
+**Carries out the product owner's choice of 2026-12-09** (Control Plane r130, option A of
+Lazurio/LazurioPlatform#1554: „Buddy v Aplikacích: varianta A, STAGING i PROD přes nástroje
+Aplikace, bez ovládání mé karty.“) and root decision 0249 with its addendum of 2026-11-22 (the
+application host's gateway adds the bubble to an Application; 0210's „The frame and Applications“).
+This is round B2 of plan B. The bubble on `lazurio.app` is turned on later, in B5 (Machines), only
+after Buddy's routing works.
+
+- **Host rule.** `buddyHostApplication` names an Organization's Application by its origin, exactly
+  `https://<application>.<organization>.lazurio.app` (lower case, two DNS labels, no port, path or
+  trailing slash). `isBuddyHostOrigin` and `buddyHostOriginOf` now take it as a host of the bubble.
+- **Its context.** An Application is no Environment (0249). The frame (`acceptBuddyContext`)
+  takes from it only a context that names no Environment and names exactly the Organization of
+  the host origin's second label, compared without case.
+- **The page has no shell document.** The application host serves no Launchpad, so
+  `/.lazurio/shell.json` is absent. On a page the deliverer names the Application's
+  (`<lazurio-buddy version="production">` on a `lazurio.app` origin):
+  - Buddy's origin comes from the person's verified account, the narrowed viewer
+    (`/.lazurio/account/viewer`, which `accountReadPath` already reads there). Without Buddy in it,
+    no bubble shows, as 0249 says.
+  - The context is built from the origin: no Environment, the Organization's slug (and its name
+    where a document names it), no app of Lazurio's own, and the page's path.
+  - Its language is the element's, else the viewer's, else Czech (0142).
+- **Unchanged:** an Environment's pages, the protocol's version (`environment: null` was already
+  valid in v1), Buddy's origin and the availability rule (the addendum of 2026-12-09).
+
+**Verified by:**
+- the vectors (`buddy-vectors/v1`):
+  - `buddyHostApplication` for an Application and its refusals (an Environment's page, the bare
+    Organization, depth, http, a port, a path, capitals, a lookalike);
+  - an Application as a host and its origin;
+  - `acceptBuddyContext` from an Application: accepted without an Environment with its own
+    Organization; refused with an Environment, about another Organization, without one, from
+    another origin, or not from the parent.
+- `tests/shell-buddy.test.ts`: the context of an Application's page with and without a document,
+  its language, and nothing without an Application or a document.
+
+**Honest limits.** Nothing shows on `lazurio.app` until B5 serves the shell there, adds the bubble
+and narrows Buddy's `frame-ancestors`. T3 Code takes the Application as a host only with its own
+port of this rule. Not checked in a browser on an application host.
+
+### F60 addendum of 2026-12-09, #1016: no page keeps room for Buddy
+
+**Decided by the Admin of the Organization that runs the fork's release on 2026-11-16 (07:56 UTC),
+on a Ring 0 finding (Lazurio/LazurioPlatform#1016); this change agreed by Matěj on 2026-12-10**
+(Control Plane r134, 07:20:04Z: „Buddy stránkám nic nezabírá a člověk si ho odsune (#1565): ano.“).
+**The decision:** Buddy is a figure the person drags anywhere,
+on a phone and on a computer, so no host app keeps special code or logic for him; where he covers
+something, the person moves him. This addendum carries out the shell's half. It amends the
+addendum of 2026-10-25 (the page keeps the launcher's corner free).
+
+- **What changes.** `<lazurio-buddy>` no longer writes `--lazurio-buddy-clearance` on the document.
+  `launcherClearance`, `buddyClearanceProperty`, `launcherOnPage` and `buddyLauncherClearance` go.
+- **Interface v1.** The property stays declared in `shellElementInterface.properties`, because
+  interface v1 only grows. A page that reads it with a fallback reads that fallback. MausBot's
+  composer reads `var(--lazurio-buddy-clearance, 0px)` and so keeps its full width. T3 Code
+  stopped reading it before (Lazurio/t3code@0ade20f380, and a contract test keeps it so).
+- **Unchanged:** where he starts (`buddyLauncherOffset`), a host's `--lazurio-buddy-right` and
+  `--lazurio-buddy-bottom`, the person's place and keeping him inside the window on a resize
+  (`buddy-place.ts`). These place him; they make no room in a page.
+- **Not here:** showing the person that Buddy can be dragged. #1016 asks for it, and its form (a
+  hint at his first appearance, a line in the guide, or something else) waits for a decision.
+
+**Verified by** `tests/shell-buddy.test.ts` (the view and the styles write no clearance; the
+property stays declared) and `tests/shell-interface.test.ts` (every other promised name is read).
+
+### F60 addendum of 2026-12-10, A10: Buddy's session from any page
+
+**Decided by Matěj on 2026-12-10** (Control Plane r136, 17:42:20Z, item `buddy-stranka-z-odkazu-a10`,
+recorded in Lazurio/LazurioPlatform#1570): „Buddy na stránce otevřené z odkazu: stránka se jednou
+sama přenačte přes přihlášení a přihlášení se smí vracet na stránky Organizací, kde Buddy smí
+být, ano.“ This is variant (d) of the round's opposing review by a model of another vendor, as
+written below, with the gateway's half in Machines (round A10a). He was offered and did not choose
+the variant that reveals the sign-in state to those pages ((a) below) or leaving it as it is. It
+carries out the addendum of 2026-12-09 (Buddy's bubble only where he is available) for the person
+who opens a Module's page straight from a link.
+
+- **Why.** Buddy is available where his picture loads (the addendum of 2026-12-09, point 1). His
+  picture is served behind his Osobní Prostředí's gateway, whose session cookie lives on
+  `.<login>.lazurio.io` and is made only by a top-level redirect through the issuer. A person
+  signed in to Lazurio who opens a Module's page before they opened their Osobní Prostředí's
+  Launchpad in this browser has no such session yet: the picture answers 401 and no bubble shows,
+  although nothing else is missing.
+- **What changes.** When his picture did not load as the page came up, `<lazurio-buddy>` asks only
+  whether his origin is reachable: `fetch(<buddy origin>/signed-in, {mode: "no-cors", credentials:
+  "omit"})` (`buddy-session.ts`). The gateway answers that page before its admission and every
+  refused request with a bodyless 401, so any answer is opaque and tells nothing about a session;
+  only a network error (no tailnet) rejects it, and then nothing happens. Reachable, the page goes
+  top-level to `https://<login>.lazurio.io/oauth2/start?rd=<this page>`; with the person's Lazurio
+  session the issuer answers at once and the person is back on the page, now with Buddy. The
+  gateway lets the sign-in return to the framing Organizations' pages (Machines, round A10a).
+- **When not.** Only on a page standing alone (not in a frame), over https on `lazurio.io`, before
+  the person did anything on the page, after Buddy's meeting, once per page and once in ten minutes per site
+  (`localStorage` `lazurio.buddy.session-bounce` of the page's origin; without it, never). The
+  sign-in start is built from Buddy's origin only (`isShellBuddyOrigin`). "Did anything"
+  (`personActed`, review of #1570) is any of: a click or key the page's listeners saw, the browser's
+  user activation (sticky for the page's life, so it holds input from before the shell's script
+  started, and set by input in any of the page's frames, cross-origin ones included), a browser
+  without that record, or the focus on anything but the page itself (a field, or a frame such as
+  Nová karta's address).
+- **Unchanged:** the availability rule, the protocol `lazurio.buddy.*` v1, Buddy's origin, his
+  `frame-ancestors` and the gateway's cookie.
+
+**Considered and set aside** (the opposing review's table is in the Machines pull request):
+
+| Option | Why not |
+| --- | --- |
+| (a) A session probe before the gateway's admission (`/.lazurio/buddy-session`, CORS to the framing origins), the agent's first draft | A new readable session signal for pages of the framing zones and a wider single-gateway exception; a reachability check prevents the harmful case as well |
+| (b) Bounce on every page without his picture, with no check | Without tailnet it sends the person to a sign-in that cannot load and loses the page |
+| (c) Sign in only on the person's action | Nothing of Buddy may show while he is unavailable (Matěj, 2026-12-09), so there is no place for the action |
+| A cookie on `.lazurio.io` for every Environment | It widens the session of every Osobní Prostředí to every site under the zone; a security change of its own |
+
+**Verified by:**
+- `tests/shell-buddy-session.test.ts`: the sign-in start only for Buddy's origin; the bounce's
+  address, the site's memory and its ten minutes; the probe without cookies; nothing when
+  unreachable, in a frame, after the person's input, without the site's memory, off https or off
+  `lazurio.io`, or for another origin; and the element's wiring (once, only when the picture failed
+  as the page came up, not before the meeting).
+- `tests/shell-buddy-session-browser.test.ts` in headless Chrome with the browser's own `fetch`: a
+  gateway answering 401 is reachable and the page bounces once; an unreachable origin leaves it.
+  With a shell that starts late and Buddy's picture failing: nothing done on the page bounces it;
+  real keys typed into a field of a frame of another origin, with the page's body focused again,
+  and a frame that only took the focus, both leave it. The page's own listeners alone would have
+  bounced the first.
+
+**Honest limits.**
+- It needs the gateway's return domains (Machines, A10a). Until they are released on a person's
+  Osobní Prostředí, the sign-in returns to its own default page instead of the Module's.
+- Where his origin is reachable but his picture fails for another reason (his T3 Code down, no
+  right), the page reloads once for nothing, at most once in ten minutes per site. A page the
+  person opened and left untouched reloads once through the sign-in, which may show for a moment.
+- An Application on `lazurio.app` (B5) is another site: the browser sends no `SameSite=Lax` cookie
+  of `lazurio.io` there, so B5 needs its own way (a partitioned cookie or the Storage Access API),
+  decided with B5.
+- Not yet checked live.
 
 ## F61 — Buddy's chat in Lazurio is T3 Code with Hermes over ACP: the Platform's side
 

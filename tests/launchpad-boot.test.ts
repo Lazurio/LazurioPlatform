@@ -384,12 +384,12 @@ posixTest(
       expect(html).toContain(
         `<p id="catalog-status" class="row-status" role="status" aria-live="polite">${cs.catalogLoading}</p>`,
       );
+      // One update card, hidden until the page knows its state (#1530).
       expect(html).toContain(
-        '<aside class="update-notice" id="update-notice" aria-labelledby="update-notice-title" hidden>',
+        '<section id="update" class="update" hidden aria-labelledby="update-heading">',
       );
-      expect(html).toContain(
-        `data-message="updateNoticeTitle">${cs.updateNoticeTitle}<`,
-      );
+      expect(html).toContain(`data-message="updateTitle">${cs.updateTitle}<`);
+      expect(html).not.toContain('id="update-notice"');
       expect(html).toContain('<div id="catalog-body" class="stack"></div>');
       expect(html).not.toContain(">Reading Organizations…<");
       // One boot document, at the end of the head; the hostile name is

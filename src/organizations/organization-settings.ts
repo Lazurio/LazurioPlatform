@@ -56,12 +56,13 @@ const arrayLeaf = (
   Object.freeze({ kind: "array" as const, items, minItems, maxItems });
 
 /** The catalog apps an Organization may turn on through its Microsoft 365
- * company app (root decision 0162, addendum of 2026-10-14). Teams joins in
- * phase 2. */
+ * company app (root decision 0162, addendum of 2026-10-14). Teams joined on
+ * 2026-12-10, reading only (F42 addendum of that day). */
 export const microsoft365AppIds = Object.freeze([
   "outlook",
   "one_drive",
   "share_point",
+  "microsoft_teams",
 ] as const);
 
 /** A Microsoft identifier (tenant, application): a lowercase GUID, the form
@@ -156,6 +157,12 @@ const contract = objectNode({
         // for `Mail.Send`, which the tenant's admin consents to. Absent and
         // `false` are off; optional, so a setting written before stays valid.
         send_mail: booleanLeaf,
+        // Whether agents may add and change the items of existing SharePoint
+        // lists where the signed-in person may (F42 addendum of 2026-12-10):
+        // SharePoint's sites part asks for `Sites.ReadWrite.All` in place of
+        // `Sites.Read.All`. Absent and `false` are off; optional, like
+        // `send_mail`.
+        write_sites: booleanLeaf,
       },
       ["tenant_id", "client_id", "apps", "callbacks"],
     ),
@@ -196,6 +203,7 @@ export const organizationSettingsKeys = Object.freeze([
   "integrations.microsoft365.apps",
   "integrations.microsoft365.callbacks",
   "integrations.microsoft365.send_mail",
+  "integrations.microsoft365.write_sites",
   "tools",
   "workspace.tabs",
 ] as const);
@@ -216,6 +224,8 @@ export type Microsoft365Setting = Readonly<{
   callbacks: readonly string[];
   /** Whether agents may send mail the person approved; absent is off. */
   send_mail?: boolean;
+  /** Whether agents may write existing lists' items; absent is off. */
+  write_sites?: boolean;
 }>;
 
 /** A key name that looks like it carries a secret. The Microsoft 365 company

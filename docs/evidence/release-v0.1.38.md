@@ -77,9 +77,9 @@ After the stage, at 00:35:01Z, on the Owner test account's Work Environment: a F
 
 0.1.38 changes Buddy's instructions (#1437) and the generated manual (#1455). The transfer test between Claude Code and Codex is the gate of every version that changes Buddy (Matěj's decision of 2026-11-25), so it ran in full for this candidate; a shortened proof does not replace it.
 
-**Part A, the five points, passed** on the Owner test account's Personal Environment, 2026-12-07 02:05:58–02:06:04Z, against the reading of `0.1.37-rc.1`: the commit `328e3ebc`, the revision `base-instructions-187` in both `AGENTS.md` files, the default voice without own instructions, gbrain `0.60.733.0-lazurio.4` pinned and running with search by meaning on, and the Chat `0.1.10-lazurio.7` (the lane's pin). Of the 28 generated files, 16 differ only by the header and 12 in content; each content change is assigned to its pull request, and in Buddy's folder only `AGENTS.md` and `buddy-vlakna` change, by #1437.
+**Part A, the five points, passed** on the Owner test account's Personal Environment, 2026-12-07 02:05:58–02:06:04Z, against the reading of `0.1.37-rc.1`: the commit `328e3ebc`, the revision `base-instructions-187` in both `AGENTS.md` files, the default voice without own instructions, gbrain `0.60.733.0-lazurio.4` pinned and running with search by meaning on, and the Chat `0.1.10-lazurio.7`, above the lane's pin `0.1.10-lazurio.4`, which is a minimum. Of the 28 generated files, 16 differ only by the header and 12 in content; each content change is assigned to its pull request, and in Buddy's folder only `AGENTS.md` and `buddy-vlakna` change, by #1437.
 
-**Part B, the transfer itself, passed** on the same Environment and candidate, with the Chat `0.1.10-lazurio.7` of the lane's pin. It ran in both directions on 2026-12-07 19:14:04–19:27:07Z, after the test account's Claude allowance was renewed, and on Codex alone 02:26–02:40Z:
+**Part B, the transfer itself, passed** on the same Environment and candidate, with the Chat `0.1.10-lazurio.7`. It ran in both directions on 2026-12-07 19:14:04–19:27:07Z, after the test account's Claude allowance was renewed, and on Codex alone 02:26–02:40Z:
 
 | Set | Buddy wrote (5 turns) | Fresh threads asked | Answers with every mark | Source in the Brain | Tool memory used |
 | --- | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ In every set the Brain criterion of 0.1.34 held: an open decision stood as one l
 
 > Zkouška přenosu do Brainu prošla 7. 12. na `0.1.38-rc.2` (`328e3ebc`, `base-instructions-187`, gbrain `0.60.733.0-lazurio.4`, Chat `0.1.10-lazurio.7`, pin lany): oba směry Claude Opus 5.5 ↔ Codex GPT-6.2-Sol (19:14–19:27Z) i samostatně na Codexu (02:26–02:40Z), vždy pět dohod se zdrojem v Brainu, kritérium Brainu z 0.1.34 (otevřené rozhodnutí na jednom řádku `buddy/priority`, po odpovědi uzavřené a druhým čerstvým vláknem nenabídnuté), vlastní pokyn a tón i název Brain; v `~/Buddy` se obsahem mění jen „Kam dosáhneš“ v `AGENTS.md` a skill `buddy-vlakna` (#1437).
 
-The gate of a version that changes Buddy is met.
+"Pin lany" in the quote stands for the Chat the Environment runs under its lane, whose pin `0.1.10-lazurio.4` is a minimum. The gate of a version that changes Buddy is met.
 
 **The difference of Buddy's files.** Buddy's folder was rendered from the source of each tag (`renderBuddyFolder`, both locales, both profiles, with and without the old Buddy present: 8 variants, 7 files each, 56 file pairs). Every file differs from `v0.1.37` only by these lines:
 

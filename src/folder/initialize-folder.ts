@@ -32,10 +32,9 @@ import {
 import {
   isOutputPath,
   manualPaths,
-  type OutputPath,
   outputFile,
-  outputPaths,
-  skillPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
@@ -212,11 +211,12 @@ async function initialize(
       ...(layout ? { layout } : {}),
     });
     const lastManual = manualPaths[manualPaths.length - 1];
-    const lastSkill = skillPaths[skillPaths.length - 1];
+    const paths = recordedOutputPaths(desired);
+    const lastSkill = paths.at(-1);
     const planned: Planned[] = [
-      ...outputPaths.map((path: OutputPath) => ({
+      ...recordedOutputEntries(desired).map(([path, output]) => ({
         ...outputFile(folder, path),
-        content: desired[path].content,
+        content: output.content,
         receipt: path,
         step:
           path === "AGENTS.md"
@@ -279,7 +279,10 @@ async function initialize(
     await verifyManualDirectory(folder, transaction);
     if (layout) await verifyHandoverLayout(folder, layout);
     const transactionEntries = await readdir(transaction);
-    const receipts = Object.values(initializationReceipts);
+    const receipts = [
+      initializationReceipts[manualDirectoryReceipt],
+      ...planned.map((file) => initializationReceipts[file.receipt]),
+    ];
     if (
       transactionEntries.length !== receipts.length + 1 ||
       transactionEntries.some(
@@ -328,8 +331,8 @@ async function initialize(
       join(history, "initialization"),
       history,
       state,
-      ...outputDirectoriesInnermostFirst(outputPaths).map((relative) =>
-        join(folder, relative),
+      ...outputDirectoriesInnermostFirst(recordedOutputPaths(desired)).map(
+        (relative) => join(folder, relative),
       ),
       folder,
       dirname(folder),

@@ -15,7 +15,7 @@ import type { Microsoft365Here } from "./microsoft365";
 // must not carry (plan DEV-6656).
 import {
   microsoft365Card,
-  microsoft365ReplacedApps,
+  microsoft365ReplacedAppsOf,
   microsoft365Slug,
 } from "./microsoft365-card";
 import {
@@ -636,9 +636,15 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
   };
   const known = new Set<string>();
   // Where the company app is set up, its one card takes the place of
-  // Outlook's, and OneDrive's and SharePoint's go. Where it no longer is but
-  // accounts of it remain, its card stays at the end, so that "Odpojit"
+  // Outlook's, and OneDrive's and SharePoint's go; Teams' goes only where the
+  // setting turns Teams on (F42 addendum of 2026-12-10), so that elsewhere
+  // its Composio account stays reachable. Where the company app no longer is
+  // but accounts of it remain, its card stays at the end, so that "Odpojit"
   // still reaches them.
+  const replaced =
+    microsoft365 === null
+      ? []
+      : microsoft365ReplacedAppsOf(microsoft365.setting.apps);
   const listed =
     microsoft365 === null
       ? (direct.get(microsoft365Card.id) ?? []).length > 0
@@ -647,7 +653,7 @@ export function mergeIntegrations(input: MergeInput): IntegrationsOverview {
       : catalog.apps.flatMap((app) =>
           app.id === "outlook"
             ? [microsoft365Card]
-            : microsoft365ReplacedApps.includes(app.id)
+            : replaced.includes(app.id)
               ? []
               : [app],
         );

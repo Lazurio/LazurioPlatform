@@ -28,26 +28,19 @@ import {
   resolveBrowserView,
 } from "../browser/view";
 import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
-import { createFirstMeeting } from "../buddy/first-meeting";
-import type { ServiceRun } from "../buddy/gateway-refresh";
-import { createHermesGateway } from "../buddy/hermes-gateway";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
   isBuddyNoticesChoice,
 } from "../buddy/notices-choice";
-import { readPersona } from "../buddy/persona";
 import { buddyPersona as applyBuddyPersona } from "../buddy/persona-apply";
 import { buddyFolderOwed } from "../buddy/persona-folder";
 import { createPersonaSave } from "../buddy/persona-save";
-import { createBuddySignIn } from "../buddy/sign-in";
 import {
   type BuddySignalFollowerSeams,
   buddySignalFollowerFor,
 } from "../buddy/signal";
 import { buddyStatus } from "../buddy/status";
-import { type BotChecker, createBuddyTelegram } from "../buddy/telegram";
-import { createTelegramRestart } from "../buddy/telegram-restart";
 import { createComputerAttach } from "../computers/attach-ws";
 import {
   attachServers,
@@ -86,6 +79,7 @@ import {
 } from "../folder/inspect-tools-change";
 import { withFolderReadLock } from "../folder/lock";
 import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import { deviceAgentServed } from "../folder/manual";
 import {
   maxOwnInstructionsBytes,
   ownInstructionsProblem,
@@ -161,8 +155,12 @@ import {
   runEnvironmentRoutes,
   syncEnvironmentRoutes,
 } from "../ssh-access/routes";
-import { runT3Links, t3LinksEveryMs } from "../t3-links/links";
-import { syncLiveT3Links } from "../t3-links/live";
+import {
+  runT3Links,
+  t3LinkLeaseEveryMs,
+  t3LinksEveryMs,
+} from "../t3-links/links";
+import { syncLiveT3Links, tickLiveT3LinkLeases } from "../t3-links/live";
 import { shellThemeOf } from "../theme/palettes";
 import {
   fileThemeStore,
@@ -214,6 +212,7 @@ import {
 import { embeddedIdentity } from "../update/identity";
 import { runProcess } from "../update/self-check";
 import { serviceEnvironment } from "../update/service-control";
+import type { ServiceRun } from "../update/systemctl-user";
 import type { VaultHost } from "../vault/flow";
 import { enableVaultForAgents, processVaultHost } from "../vault/host";
 import { accessCheckAnswer, accessCheckFailed } from "./access-check";
@@ -229,15 +228,12 @@ import {
 } from "./buddy-gate";
 import { createBuddyRoutes } from "./buddy-routes";
 import { buddySignalPath, buddySignalStream } from "./buddy-signal-stream";
-import { telegramPairingLine } from "./buddy-view";
 import { createCatalogReading, organizationsOnly } from "./catalog-reading";
 import {
   chatPairingPath,
   createChatPromptCheck,
   isOwnScriptFetch,
-  mintBuddyPairing,
   mintChatPairing,
-  pairsBuddysOwnT3,
   publicEntry,
 } from "./chat";
 import { createComputersRoutes } from "./computers-routes";
@@ -277,6 +273,17 @@ import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
 import { deliverModulePage, modulePageTarget } from "./module-page";
+import {
+  createNativeChatPairingRoutes,
+  enforceNativeChatLeases,
+  enforceNativeChatStartup,
+  type NativeChatIssuanceEvent,
+  type NativeChatPairingSeams,
+  NativeChatStartupEnforceError,
+  nativeChatLeaseEnforceEveryMs,
+  resolveNativeChatLeaseCheckUrl,
+  runNativeChatLeaseEnforcer,
+} from "./native-chat-pairing";
 import { newModuleDescription } from "./new-module-view";
 import { type LaunchpadHolder, launchpadHolderOf } from "./new-tab/holder";
 import { openTab } from "./new-tab/hub-client";
@@ -363,10 +370,6 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
   fetcher?: AuthFetcher;
-  /** Telegram's word on a bot's token before Buddy's Hermes saves it
-   * (decision F66): by default its Bot API (`getMe`). Trusted composition,
-   * never HTTP input; tests and the preview supply their own. */
-  telegramBot?: BotChecker;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
    * healthy (default `ensureWaitMsDefault`). */
@@ -397,7 +400,23 @@ export type HostedOptions = Readonly<{
    * or there is no handover. Trusted composition, never HTTP input; tests
    * and the preview supply their own. */
   serverServices?: () => Promise<ServerServices | null>;
+  /** Dedicated native chat pairing and target-enforced five-minute revocation
+   * (decisions 0157, 0214 and 0252): loopback lease check URL and test seams.
+   * Trusted composition, never HTTP input. */
+  nativeChatPairing?: Readonly<{
+    leaseCheckUrl?: string | undefined;
+    assignedSubject?: string | null | undefined;
+    machineKind?: string | null | undefined;
+    fetcher?:
+      | ((input: string, init: RequestInit) => Promise<Response>)
+      | undefined;
+    enforceEveryMs?: number | undefined;
+    lockTimeoutMs?: number | undefined;
+    onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
+  }>;
 }>;
+
+export { enforceNativeChatStartup, NativeChatStartupEnforceError };
 
 /** The origins of Microsoft's sign-in, whose cookies and storage hold the
  * person's Microsoft session after a company app's sign-in in the
@@ -628,6 +647,11 @@ const loopbackPeer = (address: string | null) =>
     address === "::1" ||
     /^::ffff:127(?:\.[0-9]{1,3}){3}$/i.test(address));
 
+const isLoopbackListenerHost = (host: string | null, port: number) =>
+  host === `127.0.0.1:${port}` ||
+  host === `localhost:${port}` ||
+  host === `[::1]:${port}`;
+
 /** Whether an `ensure` is the readiness call of the gateway's loopback entry
  * for the Environment browser (LazurioPlatform#504, F39's addendum of
  * 2026-10-18), which the Launchpad answers without a gateway session: the
@@ -844,6 +868,16 @@ export async function startLaunchpad(
      * `src/t3-links/`): exactly where it sets Executor up. Absent: it never
      * does. */
     t3LinksAtStart?: (() => Promise<boolean>) | undefined;
+    /** Tests only: override the T3 links sync and 15-second lease enforcement
+     * ticks and intervals (`src/t3-links/`). */
+    t3LinksOptions?:
+      | Readonly<{
+          sync?: (() => Promise<unknown>) | undefined;
+          syncEveryMs?: number | undefined;
+          leaseTick?: (() => Promise<unknown>) | undefined;
+          leaseEveryMs?: number | undefined;
+        }>
+      | undefined;
     /** How this Launchpad starts following the sign by Buddy GEN4's avatar
      * (plan LZD-0033, `src/buddy/signal.ts`): only where the entry names
      * Buddy GEN4. Absent: it never follows it. */
@@ -970,6 +1004,55 @@ export async function startLaunchpad(
   const publicEnvironment = isPublicEnvironment(entry);
   if (!(await privatePage(checkBundledPage)))
     throw new LaunchpadStartRefused("asset-missing", entry);
+  // Dedicated native chat pairing and target-enforced five-minute revocation
+  // (decisions 0157, 0214 and 0252): strictly separate from browser cookie
+  // self-pairing (`GET /.lazurio/chat/pairing`), never enabled on public
+  // Environments. Startup runs one fail-closed local wall-clock UTC
+  // enforcement pass BEFORE allocating any listeners or background pollers so
+  // an Environment waking offline past a lease deadline refuses to bind/serve
+  // until expired sessions are actually closed.
+  const nativeChatLeaseCheckUrl = resolveNativeChatLeaseCheckUrl({
+    explicit: hostedOptions.nativeChatPairing?.leaseCheckUrl,
+    envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+    computersCheckUrl: computersChannel?.sessionCheckUrl,
+    hostedNonPublic: entry !== null && !publicEnvironment,
+  });
+  const nativeChatAssignedSubject = (() => {
+    if (hostedOptions.nativeChatPairing?.assignedSubject !== undefined)
+      return hostedOptions.nativeChatPairing.assignedSubject;
+    if (computersChannel !== null) return computersChannel.assignedSubject;
+    const owner = startPreferences.machine?.owner;
+    if (owner?.kind === "account") return owner.subject;
+    if (
+      owner?.kind === "organization" &&
+      owner.assignment !== undefined &&
+      "account" in owner.assignment
+    )
+      return owner.assignment.account.subject;
+    return null;
+  })();
+  const nativeChatMachineKind =
+    hostedOptions.nativeChatPairing?.machineKind !== undefined
+      ? hostedOptions.nativeChatPairing.machineKind
+      : (startPreferences.machine?.kind ?? null);
+  const nativeChatEnabled =
+    !publicEnvironment &&
+    (hostedOptions.nativeChatPairing !== undefined ||
+      (entry !== null && nativeChatLeaseCheckUrl !== null));
+  const nativeChatSeams = (): NativeChatPairingSeams => ({
+    tools: toolsEnvironment,
+    now: hostedOptions.now ?? Date.now,
+    uid: process.getuid?.(),
+    leaseCheckUrl: nativeChatLeaseCheckUrl,
+    assignedSubject: nativeChatAssignedSubject,
+    machineKind: nativeChatMachineKind,
+    fetcher: hostedOptions.nativeChatPairing?.fetcher,
+    onIssued: hostedOptions.nativeChatPairing?.onIssued,
+    lockTimeoutMs: hostedOptions.nativeChatPairing?.lockTimeoutMs,
+  });
+  if (nativeChatEnabled) {
+    await enforceNativeChatStartup(nativeChatSeams());
+  }
   const trust = entry === null ? null : createHostedTrust(entry, hostedOptions);
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
@@ -1543,6 +1626,10 @@ export async function startLaunchpad(
         ...sshHost,
         machine: current.preferences.machine,
         folder: await realpath(folder),
+        localProject: deviceAgentServed(
+          current.preferences.preset.name,
+          current.preferences.machine,
+        ),
       };
     },
     headers,
@@ -1663,14 +1750,6 @@ export async function startLaunchpad(
     fixed: () => publicEnvironment,
     journal: (line) => console.log(JSON.stringify(line)),
   });
-  // Buddy's state and his ChatGPT sign-in (decision F63): only where the
-  // recorded entry names his origin (a personal VM, F60), through his own
-  // Hermes gateway, this account's `~/.hermes`. One sign-in at a time, in this
-  // process's memory; a restart loses only its handle, as Hermes's worker
-  // still saves the sign-in the person finishes. Its journal names the
-  // operation, the outcome and the reason, never a code, a handle, a ticket
-  // or Hermes's session.
-  const buddyGateway = createHermesGateway({ home: toolsEnvironment.home });
   // The sign by Buddy GEN4's avatar (plan LZD-0033): one follower of the
   // shared T3 Code for the whole Launchpad, and the streams that pass it on.
   const buddySignal = buddySignalFollowerFor(
@@ -1690,51 +1769,6 @@ export async function startLaunchpad(
           Date.now,
           () => buddyNoticesChoice.current() === "on",
         );
-  // His Telegram (decision F66): his own bot from BotFather, connected
-  // through Hermes's own writers and read live from Hermes; the restart that
-  // brings a change in is F64's, made once he is idle, at most once in two
-  // minutes, and taken up again when the Launchpad starts. Its journal never
-  // names the token, an account, a name or a request.
-  const buddyTelegramRestart = createTelegramRestart({
-    home: toolsEnvironment.home,
-    service: {
-      run: toolsEnvironment.run,
-      env: serviceEnvironment(process.env),
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-    // What waited for a write in doubt goes on once its restart is made.
-    cleared: (why) => buddyTelegram.cleared(why),
-  });
-  const buddyTelegram = createBuddyTelegram({
-    gateway: buddyGateway,
-    home: toolsEnvironment.home,
-    owed: () => buddyTelegramRestart.owed(),
-    restartedRecently: () => buddyTelegramRestart.restartedRecently(),
-    changed: () => buddyTelegramRestart.changed(),
-    uncertain: () => buddyTelegramRestart.uncertain(),
-    blocked: () => buddyTelegramRestart.blocked(),
-    checkBot: hostedOptions.telegramBot,
-    // His words to an account his bot does not know yet: his persona's name
-    // and address in the Folder's language, as his SOUL.md has them; Buddy
-    // and vy where no persona can be read.
-    pairingText: async () => {
-      const home = toolsEnvironment.home;
-      if (home === undefined) return undefined;
-      const [read, current] = await Promise.all([
-        readPersona(home),
-        withFolderReadLock(state, () => readFolderState(state)),
-      ]);
-      return telegramPairingLine(
-        read.state === "valid"
-          ? read.persona
-          : { buddyName: "", address: "vy" },
-        messages(current.preferences.profile.locale),
-      );
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-  });
   // His persona (decision F65): read and changed from Začínáme and
   // Nastavení → Buddy over F64's core, the change applied as `lazurio buddy
   // persona --apply` applies it, and finished here once he is idle. Its
@@ -1746,56 +1780,20 @@ export async function startLaunchpad(
   const buddyPersona = createPersonaSave({
     home: toolsEnvironment.home,
     folder,
-    apply: async () => {
-      const answer = await applyBuddyPersona(
+    apply: () =>
+      applyBuddyPersona(
         { tools: toolsEnvironment, env: process.env },
         { folder, apply: true },
-      );
-      // His bot's words to an account it does not know follow the persona
-      // (F66), without holding the apply up; Buddy GEN4 has no bot.
-      if (!buddyFolderPersona)
-        void buddyTelegram.persona().catch(() => undefined);
-      return answer;
-    },
+      ),
     // Buddy GEN4: owed while ~/Buddy is not what the persona renders.
     ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
-    // His first meeting (decision F60's addendum of 2026-10-26): one turn in
-    // his conversation in Lazurio after the person's first confirmation,
-    // hidden from the person, in the Folder's language. Only where the entry
-    // names him; its journal never names a name, the text or the key.
-    // Buddy GEN4's first meeting is no Hermes turn (plan LZD-0033, R3).
-    ...(buddyGeneration(entry ?? undefined) !== 3 ||
-    toolsEnvironment.home === undefined
-      ? {}
-      : {
-          firstMeeting: {
-            meeting: createFirstMeeting({
-              home: toolsEnvironment.home,
-              path: toolsEnvironment.path,
-              xdg: toolsEnvironment.xdg,
-              run: toolsEnvironment.run,
-              journal: (line) =>
-                console.log(
-                  JSON.stringify({ scope: "buddy-first-meeting", ...line }),
-                ),
-            }),
-            locale: folderLocale,
-          },
-        }),
   });
   const buddy = createBuddyRoutes({
     present: () => entry?.buddyOrigin !== undefined,
-    shared: () => buddyGeneration(entry ?? undefined) === 4,
-    signIn: createBuddySignIn({
-      gateway: buddyGateway,
-      journal: (line) =>
-        console.log(JSON.stringify({ scope: "buddy-sign-in", ...line })),
-    }),
-    facts: () => buddyFactsOf(entry, buddyGateway, buddyService),
+    facts: () => buddyFactsOf(entry, buddyService),
     persona: buddyPersona,
-    telegram: buddyTelegram,
     locale: folderLocale,
     headers,
     // His bubble in Chat and Automate reads his step from the shell
@@ -1860,13 +1858,13 @@ export async function startLaunchpad(
       ai.state(),
       github.reading(),
       readContent(contentState),
-      // Buddy's step where the entry names him (decision F65): his sign-in
-      // as Hermes's card says it and whether his names were confirmed; and
-      // whether his T3 Code runs, for his bubble.
+      // Buddy's step where the entry names him (decision F65): whether his
+      // names were confirmed, and whether the shared T3 Code that carries
+      // him runs, for his bubble.
       entry?.buddyOrigin === undefined
         ? undefined
         : Promise.all([
-            buddyFactsOf(entry, buddyGateway, buddyService),
+            buddyFactsOf(entry, buddyService),
             buddyPersona.read(),
             buddyT3Active(buddyService, entry),
           ]).then(([facts, persona, t3]) => ({
@@ -2086,6 +2084,11 @@ export async function startLaunchpad(
       return response({ error: "operation-failed" }, 503);
     }
   }
+  const nativeChatRoutes = createNativeChatPairingRoutes({
+    seams: nativeChatSeams,
+    enabled: () => nativeChatEnabled,
+    isClosing: () => closing,
+  });
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: entry === null ? 0 : entry.listenPort,
@@ -2122,6 +2125,20 @@ export async function startLaunchpad(
           server,
           server.requestIP(request)?.address ?? null,
         );
+      }
+      // Dedicated native chat pairing & loopback revocation (decisions 0157,
+      // 0214 and 0252): strictly disjoint from browser cookie self-pairing,
+      // loopback-only (loopback peer AND loopback listener Host so reverse-
+      // proxied external requests never reach it), verified server-to-server
+      // against the gateway helper.
+      if (nativeChatRoutes.handles(url.pathname)) {
+        if (
+          !loopbackPeer(server.requestIP(request)?.address ?? null) ||
+          !isLoopbackListenerHost(request.headers.get("host"), server.port ?? 0)
+        )
+          return response({ error: "denied" }, 403);
+        server.timeout(request, 45);
+        return nativeChatRoutes.handle(request, url);
       }
       const ensureRequest = ensureRoute.exec(url.pathname);
       // The readiness call of the gateway's loopback entry for the
@@ -2565,7 +2582,7 @@ export async function startLaunchpad(
           return buddyGateAnswer(entry, false);
         server.timeout(request, 30);
         const open = await Promise.all([
-          buddyFactsOf(entry, buddyGateway, buddyService),
+          buddyFactsOf(entry, buddyService),
           buddyPersona.read(),
           buddyT3Active(buddyService, entry),
         ])
@@ -2582,9 +2599,8 @@ export async function startLaunchpad(
         // a page's own fetch (chat.ts), only where Chat is T3 Code behind
         // this Launchpad, minted for the admitted person. Since the addendum
         // of 2026-10-31 the only way a browser is paired: the Launchpad's
-        // click follows the plain origin. On exactly Buddy's recorded origin
-        // it is his own T3 Code's pairing instead (F61's addendum of
-        // 2026-10-22). A HEAD mints nothing.
+        // click follows the plain origin; Buddy GEN4's window on his origin
+        // pairs the same way. A HEAD mints nothing.
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
@@ -2596,9 +2612,11 @@ export async function startLaunchpad(
         // `t3 lazurio capabilities`, then the pairing call: 15 s each.
         server.timeout(request, 45);
         try {
-          const pairing = pairsBuddysOwnT3(entry, request.headers)
-            ? await mintBuddyPairing(toolsEnvironment, person)
-            : await mintChatPairing(entry, toolsEnvironment, person);
+          const pairing = await mintChatPairing(
+            entry,
+            toolsEnvironment,
+            person,
+          );
           return response(pairing, pairing.kind === "blocked" ? 409 : 200);
         } catch {
           return response({ error: "operation-failed" }, 500);
@@ -3978,11 +3996,7 @@ export async function startLaunchpad(
   const buddyAtStart =
     entry?.buddyOrigin === undefined
       ? Promise.resolve()
-      : Promise.all([
-          buddyPersona.start().catch(() => undefined),
-          // A restart his Telegram owed before this start (decision F66).
-          buddyTelegramRestart.start().catch(() => undefined),
-        ]).then(() => undefined);
+      : buddyPersona.start().catch(() => undefined);
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): where this
   // Launchpad sets Executor up, it keeps the operator's Codex in line with
   // what the Folder records, once now and after every change it makes.
@@ -4145,21 +4159,67 @@ export async function startLaunchpad(
       },
     );
   }
-  // The links between T3 Code servers (root decision 0157, amended
-  // 2026-11-17): once the Launchpad listens and then every five minutes, one
-  // look at a time, never awaited and never a reason for the start to fail.
-  // Each look reads the live handover again, so an edge the Organization
-  // records or removes takes effect within five minutes (`src/t3-links/`).
+  // The links between T3 Code servers (root decisions 0157 and 0252):
+  // once the Launchpad listens, a five-minute full look keeps links paired
+  // and synced, while an independent 15-second tick enforces bounded target
+  // PeerLink leases (`<= 210 s`) and drives fast transient-outage recovery on
+  // sources (`30 s -> 60 s -> 120 s`). Both run one tick at a time, never
+  // awaited at start, and stop cleanly on `close()`.
   const t3LinksAtStart = installed?.t3LinksAtStart;
+  const t3LinksOptions = installed?.t3LinksOptions;
   let stopT3Links: (() => void) | undefined;
-  if (t3LinksAtStart !== undefined)
+  let stopT3LinkLeases: (() => void) | undefined;
+  if (t3LinksAtStart !== undefined) {
     stopT3Links = runT3Links(
       async () => {
         if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.sync !== undefined) {
+          await t3LinksOptions.sync();
+          return;
+        }
         await syncLiveT3Links(homedir(), process.getuid?.());
       },
       {
-        everyMs: t3LinksEveryMs,
+        everyMs: t3LinksOptions?.syncEveryMs ?? t3LinksEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
+    stopT3LinkLeases = runT3Links(
+      async () => {
+        if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.leaseTick !== undefined) {
+          await t3LinksOptions.leaseTick();
+          return;
+        }
+        await tickLiveT3LinkLeases(
+          homedir(),
+          process.getuid?.(),
+          undefined,
+          undefined,
+          { backgroundSourceRecovery: true },
+        );
+      },
+      {
+        everyMs: t3LinksOptions?.leaseEveryMs ?? t3LinkLeaseEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
+  }
+  let stopNativeChatEnforcer: (() => void) | undefined;
+  if (nativeChatEnabled)
+    stopNativeChatEnforcer = runNativeChatLeaseEnforcer(
+      async () => {
+        if (closing) return;
+        await enforceNativeChatLeases(nativeChatSeams());
+      },
+      {
+        everyMs:
+          hostedOptions.nativeChatPairing?.enforceEveryMs ??
+          nativeChatLeaseEnforceEveryMs,
         setInterval: (tick, ms) => setInterval(tick, ms),
         clearInterval: (handle) =>
           clearInterval(handle as ReturnType<typeof setInterval>),
@@ -4196,9 +4256,10 @@ export async function startLaunchpad(
       clearInterval(audienceTimer);
       stopRoutes?.();
       stopT3Links?.();
+      stopT3LinkLeases?.();
+      stopNativeChatEnforcer?.();
       catalog.close();
       buddyPersona.close();
-      buddyTelegramRestart.close();
       buddySignal?.close();
       for (const stop of [...buddySignalStreams]) stop();
       if (!closePending)

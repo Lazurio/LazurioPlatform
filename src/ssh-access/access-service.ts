@@ -85,6 +85,57 @@ export type RegistrationAnswer =
   | Readonly<{ kind: "unreachable" }>
   | Readonly<{ kind: "malformed" }>;
 
+/** Target metadata returned by `GET /v1/t3-link-sources`, validated. */
+export type T3LinkSourceTarget = Readonly<{
+  machine: string;
+  organization: string;
+  kind: "work" | "team";
+  nodeId: string;
+  ipv4Cidr: string;
+  assignmentGeneration: number | null;
+}>;
+
+/** One authorized PeerLink source returned by `GET /v1/t3-link-sources`,
+ * validated with `validUntil` locally clamped to `<= now + t3LinkLeaseMaxTtlMs`. */
+export type T3LinkSource = Readonly<{
+  sourceNodeId: string;
+  sourceIpv4Cidr: string;
+  sourceNodeName: string;
+  sourceEnvironment: string;
+  sourceKind: "personal" | "work";
+  sourceGithubId: number;
+  assignmentGeneration: number | null;
+  /** RFC 3339 UTC whole seconds, clamped to at most `now + t3LinkLeaseMaxTtlMs`. */
+  validUntil: string;
+}>;
+
+/** Validated `GET /v1/t3-link-sources` document. */
+export type T3LinkSourcesDocument = Readonly<{
+  generatedAt: string;
+  target: T3LinkSourceTarget;
+  sources: readonly T3LinkSource[];
+}>;
+
+export type T3LinkSourcesAnswer =
+  | Readonly<{
+      kind: "answered";
+      generatedAt: string;
+      target: T3LinkSourceTarget;
+      sources: readonly T3LinkSource[];
+    }>
+  /** The service does not know this Environment (403). */
+  | Readonly<{ kind: "not-recognized" }>
+  /** It answered that it cannot answer now (503). */
+  | Readonly<{ kind: "unavailable" }>
+  /** No answer: no route, refused connection, timeout. */
+  | Readonly<{ kind: "unreachable" }>
+  /** An answer that is not the contract's: another status or shape. */
+  | Readonly<{ kind: "malformed" }>;
+
+/** Hard ceiling for a single PeerLink lease window (root decision 0252):
+ * `210s + 30s tick/revoke + 30s stream re-check + 30s headroom <= 300s`. */
+export const t3LinkLeaseMaxTtlMs = 210_000;
+
 export type AccessServiceFetch = (
   url: string,
   init: Readonly<{
@@ -101,9 +152,12 @@ const maxAnswerBytes = 1024 * 1024;
 const maxTargets = 1024;
 const targetsSchema = "machines.access-targets.v1";
 const receiptSchema = "machines.access-source-key-receipt.v1";
+const t3LinkSourcesSchema = "machines.t3-link-sources.v1";
 
 const account = /^[a-z_][a-z0-9_-]{0,31}$/;
 const utcSecond = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
+const headscaleNodeName = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const ipv4Cidr32 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/32$/;
 // One ed25519 public key as OpenSSH writes it: the type, then the blob of
 // the type string and 32 key bytes, which always starts the same way.
 const ed25519Line =
@@ -139,6 +193,45 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const hasExactly = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key));
+const isNonEmptyText = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 256 &&
+  value.trim() === value &&
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters
+  !/[\x00-\x1f\x7f]/.test(value);
+const isPositiveSafeInt = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+const isAssignmentGeneration = (value: unknown): value is number | null =>
+  value === null || isPositiveSafeInt(value);
+function isIpv4Cidr32(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = ipv4Cidr32.exec(value);
+  if (!match) return false;
+  for (let i = 1; i <= 4; i += 1) {
+    const octet = match[i] as string;
+    if (octet.length > 1 && octet.startsWith("0")) return false;
+    const n = Number(octet);
+    if (n < 0 || n > 255) return false;
+  }
+  return true;
+}
+
+/** Clamps an RFC 3339 UTC deadline to at most `now + t3LinkLeaseMaxTtlMs`,
+ * rounded down to whole UTC seconds so a skewed authority clock can never
+ * push target enforcement past the 210 s lease budget. */
+export function clampT3LinkValidUntil(
+  validUntil: string,
+  now: number,
+): string | null {
+  const until = utcInstant(validUntil);
+  if (until === null) return null;
+  const ceiling = now + t3LinkLeaseMaxTtlMs;
+  if (until <= ceiling) return validUntil;
+  return new Date(Math.floor(ceiling / 1000) * 1000)
+    .toISOString()
+    .replace(".000Z", "Z");
+}
 
 /** The targets of one answer of `GET /v1/targets` at `now`: the whole
  * answer exactly as the contract shapes it, each Environment id once, or
@@ -194,6 +287,112 @@ export function parseTargets(
   return Object.freeze(targets);
 }
 
+/** Whole-document validation of `GET /v1/t3-link-sources` at `now`:
+ * strictly enforces the contract shape, `target.kind`/`source_kind` direction
+ * (`work` <- `personal`, `team` <- `work`), unique `source_node_name` and
+ * `source_node_id`, drops expired entries (`valid_until <= now`), and locally
+ * clamps every remaining `valid_until` to `<= now + t3LinkLeaseMaxTtlMs`. */
+export function parseT3LinkSources(
+  document: unknown,
+  now: number,
+): T3LinkSourcesDocument | null {
+  if (
+    !isRecord(document) ||
+    !hasExactly(document, [
+      "schema_version",
+      "generated_at",
+      "target",
+      "sources",
+    ]) ||
+    document.schema_version !== t3LinkSourcesSchema ||
+    utcInstant(document.generated_at) === null ||
+    !isRecord(document.target) ||
+    !hasExactly(document.target, [
+      "machine",
+      "organization",
+      "kind",
+      "node_id",
+      "ipv4_cidr",
+      "assignment_generation",
+    ]) ||
+    !Array.isArray(document.sources) ||
+    document.sources.length > maxTargets
+  )
+    return null;
+  const rawTarget = document.target;
+  if (
+    !isNonEmptyText(rawTarget.machine) ||
+    !isNonEmptyText(rawTarget.organization) ||
+    (rawTarget.kind !== "work" && rawTarget.kind !== "team") ||
+    !isNonEmptyText(rawTarget.node_id) ||
+    !isIpv4Cidr32(rawTarget.ipv4_cidr) ||
+    !isAssignmentGeneration(rawTarget.assignment_generation)
+  )
+    return null;
+  const target: T3LinkSourceTarget = Object.freeze({
+    machine: rawTarget.machine,
+    organization: rawTarget.organization,
+    kind: rawTarget.kind,
+    nodeId: rawTarget.node_id,
+    ipv4Cidr: rawTarget.ipv4_cidr,
+    assignmentGeneration: rawTarget.assignment_generation,
+  });
+  const expectedSourceKind = target.kind === "work" ? "personal" : "work";
+  const seenNames = new Set<string>();
+  const seenNodeIds = new Set<string>();
+  const sources: T3LinkSource[] = [];
+  for (const item of document.sources as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !hasExactly(item, [
+        "source_node_id",
+        "source_ipv4_cidr",
+        "source_node_name",
+        "source_environment",
+        "source_kind",
+        "source_github_id",
+        "assignment_generation",
+        "valid_until",
+      ]) ||
+      !isNonEmptyText(item.source_node_id) ||
+      !isIpv4Cidr32(item.source_ipv4_cidr) ||
+      typeof item.source_node_name !== "string" ||
+      !headscaleNodeName.test(item.source_node_name) ||
+      !isNonEmptyText(item.source_environment) ||
+      item.source_kind !== expectedSourceKind ||
+      !isPositiveSafeInt(item.source_github_id) ||
+      !isAssignmentGeneration(item.assignment_generation) ||
+      seenNames.has(item.source_node_name) ||
+      seenNodeIds.has(item.source_node_id)
+    )
+      return null;
+    const until = utcInstant(item.valid_until);
+    if (until === null) return null;
+    seenNames.add(item.source_node_name);
+    seenNodeIds.add(item.source_node_id);
+    if (until <= now) continue;
+    const validUntil = clampT3LinkValidUntil(item.valid_until as string, now);
+    if (validUntil === null) return null;
+    sources.push(
+      Object.freeze({
+        sourceNodeId: item.source_node_id,
+        sourceIpv4Cidr: item.source_ipv4_cidr,
+        sourceNodeName: item.source_node_name,
+        sourceEnvironment: item.source_environment,
+        sourceKind: expectedSourceKind,
+        sourceGithubId: item.source_github_id,
+        assignmentGeneration: item.assignment_generation,
+        validUntil,
+      }),
+    );
+  }
+  return Object.freeze({
+    generatedAt: document.generated_at as string,
+    target,
+    sources: Object.freeze(sources),
+  });
+}
+
 // The body of an answer, read chunk by chunk and never past `limit` bytes:
 // past it the stream is cancelled at once and the answer is null, so an
 // oversized or endless answer costs at most the limit (and the request's
@@ -237,6 +436,7 @@ async function exchange(
   path: string,
   init: Readonly<{ method: "GET" | "PUT"; body?: string }>,
   fetchImpl: AccessServiceFetch,
+  timeoutMs = accessServiceTimeoutMs,
 ): Promise<Exchange> {
   if (!isAccessServiceOrigin(location.origin)) return { kind: "unreachable" };
   let response: Response;
@@ -249,7 +449,7 @@ async function exchange(
             headers: { "content-type": "application/json" },
             body: init.body,
           }),
-      signal: AbortSignal.timeout(accessServiceTimeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: "error",
     });
   } catch {
@@ -293,6 +493,35 @@ export async function askTargets(
   return targets === null
     ? { kind: "malformed" }
     : { kind: "answered", targets };
+}
+
+/** `GET /v1/t3-link-sources` for this target Environment (root decision 0252). */
+export async function askT3LinkSources(
+  location: AccessServiceLocation,
+  now: () => number,
+  fetchImpl: AccessServiceFetch = fetch,
+  timeoutMs = accessServiceTimeoutMs,
+): Promise<T3LinkSourcesAnswer> {
+  const answer = await exchange(
+    location,
+    "/v1/t3-link-sources",
+    { method: "GET" },
+    fetchImpl,
+    timeoutMs,
+  );
+  if (answer.kind === "unreachable") return answer;
+  if (answer.status === 403) return { kind: "not-recognized" };
+  if (answer.status === 503) return { kind: "unavailable" };
+  if (answer.status !== 200) return { kind: "malformed" };
+  const parsed = parseT3LinkSources(answer.body, now());
+  return parsed === null
+    ? { kind: "malformed" }
+    : {
+        kind: "answered",
+        generatedAt: parsed.generatedAt,
+        target: parsed.target,
+        sources: parsed.sources,
+      };
 }
 
 /** `PUT /v1/source-key` with this Environment's public key line

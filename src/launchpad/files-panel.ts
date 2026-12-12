@@ -62,6 +62,7 @@ export function createFilesPanel(
     return element;
   };
   const navLink = find<HTMLAnchorElement>("#files-open");
+  const pathNav = find<HTMLElement>("#files-path");
   const crumbs = find<HTMLOListElement>("#files-crumbs");
   const places = find<HTMLElement>("#files-places");
   const toolbar = find<HTMLDivElement>("#files-toolbar");
@@ -303,6 +304,9 @@ export function createFilesPanel(
         return link;
       }),
     );
+    // The path only inside a subfolder: at a folder's top it would name
+    // just the folder the switch above already marks.
+    pathNav.hidden = folder.length === 0;
     crumbs.replaceChildren(
       ...filesCrumbs(folder, copy, place).map((crumb) => {
         const item = element("li");

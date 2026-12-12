@@ -89,11 +89,8 @@ export function createStartPanel(
     sendAiCode: (code: string) => void;
     restartTour: () => void;
     navigate: (path: string) => void;
-    /** Buddy's step: a new code (the dialog opens on it), "Zrušit", and the
-     * dialog at one of its screens. */
+    /** Buddy's step: the dialog at one of its screens. */
     buddy: Readonly<{
-      signIn: () => void;
-      cancel: () => void;
       open: (screen: MeetScreen) => void;
     }>;
   }>,
@@ -395,21 +392,6 @@ export function createStartPanel(
     const actions: HTMLElement[] = [];
     const handlers = options.buddy;
     switch (view.action) {
-      case "sign-in":
-        actions.push(button(copy.buddySignIn, handlers.signIn, true));
-        break;
-      case "sign-in-other":
-        actions.push(button(copy.buddySignInOther, handlers.signIn, true));
-        break;
-      case "resume":
-        actions.push(
-          button(copy.buddyCancel, handlers.cancel),
-          button(copy.buddyContinue, () => handlers.open("sign-in"), true),
-        );
-        break;
-      case "new-code":
-        actions.push(button(copy.buddyNewCode, handlers.signIn, true));
-        break;
       case "introduce":
         actions.push(
           button(copy.buddyContinue, () => handlers.open("introduce"), true),

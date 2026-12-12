@@ -13,7 +13,10 @@ import { join } from "node:path";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import type { MachineBinding } from "../src/folder/machine-binding";
 import { visitorsChapter } from "../src/folder/manual";
-import { outputPaths } from "../src/folder/outputs";
+import {
+  recordedOutputEntries,
+  recordedOutputPaths,
+} from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
   type PresetName,
@@ -322,7 +325,7 @@ async function renderedBeforeTheSection(
   const path = join(folder, ".lazurio", "instructions.json");
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const content = strip(
       output,
       await readFile(join(folder, output), "utf8"),
@@ -366,11 +369,11 @@ posixTest(
             ),
           ),
         );
-        for (const output of outputPaths)
+        for (const [output, text] of recordedOutputEntries(current))
           expect([
             output,
             await readFile(join(folder, output), "utf8"),
-          ]).toEqual([output, current[output]]);
+          ]).toEqual([output, text]);
         expect(
           section(await readFile(join(folder, "AGENTS.md"), "utf8"), "cs"),
         ).toContain(tryPreset.notice.terms.cs);

@@ -1,80 +1,30 @@
-import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { open, rename, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { renderBuddyLayer } from "./buddy";
 import { inspectOutput } from "./inventory";
-import { ensureOutputDirectories } from "./output-directories";
-import { type BuddyLayerPath, buddyLayerPaths, outputFile } from "./outputs";
-import { readFolderState } from "./read-state";
-import { instructionSource } from "./render";
+import { type BuddyLayerPath, buddyLayerPaths } from "./outputs";
 
-// Buddy's Lazurio layer in the Folder (root decision 0210 with its addendum
-// of 2026-10-20 evening, point 1; decision F14's addendum of 2026-10-21).
-// Lazurio owns exactly the files of `buddyLayerPaths` and nothing else in
-// `.agents/buddy/`, which is Buddy's working directory: Buddy never edits
-// them (his own variants live in `~/.hermes/skills`), so no digest proves
-// ownership and no change of the person's is at stake. A refresh writes each
-// file over whatever bytes are there and keeps a file whose bytes are the
-// rendered ones, such as the copy an interim install placed before this
-// release; nothing beside them is listed, read, refused or removed. Only a
-// path that is no regular file of this account (a symlink, a hard link, a
-// directory) is refused, as everywhere in the Folder. Each file is replaced
-// atomically (a new file renamed over the old one), so Hermes reads the old
-// bytes or the new ones, never a part. Runs under the Folder's operation
-// lock, after the change transaction or when it found nothing to change;
-// a crash between the transaction and this step leaves the previous layer
-// in place, which the next refresh writes again.
-export async function writeBuddyLayerLocked(
+// Buddy GEN3's Lazurio layer in the Folder (root decision 0210 with its
+// addendum of 2026-10-20 evening, point 1; decision F14's addendum of
+// 2026-10-21) was written by every change of a Folder whose binding named no
+// Buddy GEN4: his rules (`.agents/buddy/.hermes.md`) and his three Lazurio
+// skills, which his Hermes loaded. Buddy GEN3 is gone (plan LZD-0033 R9), so
+// nothing loads them and Lazurio writes them no more. Lazurio owned exactly
+// the files of `buddyLayerPaths` and nothing else in `.agents/buddy/`, so a
+// change of the Folder now removes those files where they are regular files
+// of this account; a path that is anything else (a link, a directory) and
+// every other file there is left as it is. Runs under the Folder's operation
+// lock, after the change transaction or when it found nothing to change.
+export async function removeBuddyLayerLocked(
   folder: string,
   assertHeld: () => Promise<void>,
 ): Promise<readonly BuddyLayerPath[]> {
-  const { preferences } = await readFolderState(join(folder, ".lazurio"));
-  const rendered = renderBuddyLayer(instructionSource(preferences));
-  const written: BuddyLayerPath[] = [];
+  const removed: BuddyLayerPath[] = [];
   for (const path of buddyLayerPaths) {
-    const content = rendered[path];
     const observed = await inspectOutput(folder, path);
-    if (observed.kind === "unsafe")
-      throw new Error(`Unsafe Buddy layer file: ${path}`);
-    if (
-      observed.kind === "regular" &&
-      observed.digest === createHash("sha256").update(content).digest("hex")
-    )
-      continue;
-    await ensureOutputDirectories(folder, path);
-    const { directory, name } = outputFile(folder, path);
-    // A new file of its own, removed again unless the rename consumed it.
-    const temporary = join(directory, `.${name}.${randomUUID()}.lazurio`);
-    const file = await open(temporary, "wx", 0o600);
-    let renamed = false;
-    try {
-      try {
-        await file.writeFile(content, "utf8");
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      await assertHeld();
-      await rename(temporary, join(directory, name));
-      renamed = true;
-    } finally {
-      if (!renamed) await rm(temporary, { force: true });
-    }
-    await syncDirectory(directory);
-    written.push(path);
+    if (observed.kind !== "regular") continue;
+    await assertHeld();
+    await rm(join(folder, path), { force: true });
+    removed.push(path);
   }
-  return Object.freeze(written);
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  return Object.freeze(removed);
 }

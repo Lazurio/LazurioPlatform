@@ -23,10 +23,15 @@ export const folderInstructionsHelp = `folder instructions show [--folder <absol
   all. The user's own computer, a Personal Environment and a Work Environment
   assigned to one person have them; a Team Environment, an Environment with
   automations and a public Environment have none. Read-only.
-folder instructions add <line> [--folder <absolute Folder>] [--expected-revision <n>] [--json]
+folder instructions add <line> [--on-users-word] [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Appends one line to the own instructions (after -- when it starts with a
   dash). On the user's word, or on the agent's own with a notice and an
-  undo (manual/working-here.md, The user's own instructions).
+  undo (manual/working-here.md, The user's own instructions). A line that
+  left the text before (undone, deleted or rewritten) is refused as
+  line-undone, so an agent does not save it again on its own; with
+  --on-users-word, only when the user asked for that line, it is saved.
+  A line the user writes back by set or in Settings leaves that list; show
+  --json lists such lines as "undone" when there are any.
 folder instructions set (--file <path> [--exact] | --text <text>) [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Replaces the whole text; a file is UTF-8 and its final line end is not part
   of the text. With --exact the file is the text byte for byte, its final
@@ -50,7 +55,7 @@ folder instructions clear [--folder <absolute Folder>] [--expected-revision <n>]
   Exit status: 0 read, saved or unchanged, 2 blocked or usage, 1 failure.`;
 
 const usage =
-  "Usage: folder instructions show [--folder <Folder>] [--json] | folder instructions add <line> [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--folder <Folder>] [--expected-revision <n>] [--json]";
+  "Usage: folder instructions show [--folder <Folder>] [--json] | folder instructions add <line> [--on-users-word] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--folder <Folder>] [--expected-revision <n>] [--json]";
 
 export type FolderInstructionsOutput = Readonly<{
   code: number;
@@ -140,6 +145,7 @@ type Options = {
   json?: boolean | undefined;
   file?: string | undefined;
   exact?: boolean | undefined;
+  "on-users-word"?: boolean | undefined;
   text?: string | undefined;
   "expected-revision"?: string | undefined;
 };
@@ -161,6 +167,7 @@ export async function runFolderInstructionsCommand(
         json: { type: "boolean" },
         file: { type: "string" },
         exact: { type: "boolean" },
+        "on-users-word": { type: "boolean" },
         text: { type: "string" },
         "expected-revision": { type: "string" },
       },
@@ -189,6 +196,8 @@ export async function runFolderInstructionsCommand(
       command !== "set") ||
     (command === "set" &&
       (values.file === undefined) === (values.text === undefined)) ||
+    // --on-users-word belongs to add only.
+    (values["on-users-word"] === true && command !== "add") ||
     // --exact says how a file is read: with --file only.
     (values.exact === true && values.file === undefined) ||
     (expected !== undefined &&
@@ -257,6 +266,7 @@ export async function runFolderInstructionsCommand(
       text: recorded.text,
       bytes: recorded.bytes,
       maxBytes: recorded.maxBytes,
+      ...("undone" in recorded ? { undone: recorded.undone } : {}),
     };
     if (!recorded.allowed)
       return answer(
@@ -320,6 +330,20 @@ export async function runFolderInstructionsCommand(
     const line = rest[0] ?? "";
     if (/[\n\r]/.test(line) || line.trim().length === 0)
       return refusedText("not-one-line", bytesOf(line));
+    // A line that left the text before is not saved again on an agent's own
+    // (#1477); the user's word overrides, and the user's own edit always
+    // passes, through set or Settings.
+    if (
+      values["on-users-word"] !== true &&
+      (recorded.undone ?? []).includes(line)
+    )
+      return refused(
+        "line-undone",
+        {},
+        locale === "cs"
+          ? "tento řádek už z vlastních pokynů jednou zmizel (vrácením nebo úpravou uživatele), takže ho sám znovu nezapisuj. Když o něj uživatel výslovně požádal, přidej --on-users-word."
+          : "this line already left the own instructions once (undone or edited by the user), so do not save it again on your own. When the user asked for it, add --on-users-word.",
+      );
     next =
       recorded.text === ""
         ? line

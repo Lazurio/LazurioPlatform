@@ -153,6 +153,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
   let ports: readonly number[] = [];
   let apps: readonly string[] | null = null;
   let application = true;
+  let trial = false;
   try {
     const manifest = parseModuleManifest(input.manifest);
     moduleId = manifest.id;
@@ -160,6 +161,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     ports = manifest.port_leases.map((lease) => lease.port);
     apps = manifest.apps;
     application = manifest.application;
+    trial = manifest.trial;
   } catch (error) {
     add(
       "manifest-invalid",
@@ -213,6 +215,15 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     return finish(moduleId, app.package, null, findings, hostConditions);
   }
   const generation = generationOf(input);
+  // A trial is the time before the hand-over of the writing, which only a V3
+  // Module has: in V4 no Environment writes production data (0249, addendum
+  // of 2026-12-09), and V1 and V2 write nothing to hand over.
+  if (trial && generation !== "V3")
+    add(
+      "trial-not-v3",
+      "blocker",
+      `application: "trial" holds only for a V3 Module (repository-db) before the hand-over of its writing; this app is ${generation}. Remove the field.`,
+    );
   const appDir = dirname(app.package);
   const inApp = (name: string) => (appDir === "." ? name : `${appDir}/${name}`);
   // The built version (decision F58): an own server, or a static build.

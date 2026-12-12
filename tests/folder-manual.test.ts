@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderBuddyLayer } from "../src/folder/buddy";
 import { FolderAdoptionError } from "../src/folder/handover-layout";
 import {
   initializeFolder,
@@ -19,12 +18,11 @@ import {
 } from "../src/folder/initialize-folder";
 import { renderManual } from "../src/folder/manual";
 import {
-  buddyLayerPaths,
-  buddyRulesPath,
   manualPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
@@ -106,7 +104,7 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }
 });
@@ -233,13 +231,13 @@ test("no generated output mentions a rollback command or a way back to an earlie
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(outputs))
         for (const pattern of rollback)
           expect([
             journey.preset,
             path,
             locale,
-            outputs[path].match(pattern)?.[0] ?? null,
+            outputs[path]?.match(pattern)?.[0] ?? null,
           ]).toEqual([journey.preset, path, locale, null]);
     }
 });
@@ -277,9 +275,9 @@ test("no generated output forbids lazurio update or gives the product version to
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const pattern of forbidding)
-          expect([path, locale, pattern.test(outputs[path])]).toEqual([
+          expect([path, locale, pattern.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -305,13 +303,13 @@ test("no generated output forbids lazurio update or gives the product version to
           ? "`lazurio machine folder-refresh`"
           : "`lazurio update --folder <Folder>`",
       );
-      for (const path of outputPaths)
+      for (const [path, text] of recordedOutputEntries(outputs))
         for (const stale of [
           /Folder refresh needed/,
           /run it as part of the same update/,
           /spusť ho jako součást téže aktualizace/,
         ])
-          expect([path, locale, stale.test(outputs[path])]).toEqual([
+          expect([path, locale, stale.test(text)]).toEqual([
             path,
             locale,
             false,
@@ -565,7 +563,7 @@ test.skipIf(process.platform === "win32")(
       const manifest = JSON.parse(
         await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
       );
-      for (const path of outputPaths)
+      for (const path of recordedOutputPaths(manifest.outputs))
         expect(manifest.outputs[path]).toBe(
           createHash("sha256")
             .update(await readFile(join(folder, path)))
@@ -1946,7 +1944,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.os, locale];
       const identity = githubIdentity(environment.preset, environment.machine);
       const isPublic = identity === "none";
@@ -1954,10 +1951,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         environment.os === "windows"
           ? "`[DateTime]::UtcNow.ToString('u')`"
           : "`date -u`";
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const pattern of retired)
           expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
             ...where,
@@ -2203,22 +2197,18 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const team = environment.preset === "hosted-organization-team";
       const where = [environment.preset, environment.os, isPublic, locale];
       const block = `${publicationRules.map((line) => line[locale]).join("\n")}\n`;
       const consent = `${buddyPublicationRules.map((line) => line[locale]).join("\n")}\n`;
-      const worktree = publicationRules[0]?.[locale] ?? "";
       expect([
         ...where,
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-        count(layer[buddyRulesPath], consent),
-        count(layer[buddyRulesPath], worktree),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1, 1, 0]);
+      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -2260,20 +2250,7 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
             : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
         ),
       ]).toEqual([...where, !team]);
-      // Buddy's own "never" line and the line for work he hands over say the
-      // same consent.
-      expect([
-        ...where,
-        layer[buddyRulesPath].includes(
-          locale === "cs"
-            ? "- Publikuješ jen se souhlasem uživatele: na „publikuj“, nebo když ti to dovolil předem."
-            : "- You publish only with the user's consent: on “publish”, or when they allowed it in advance.",
-        ),
-      ]).toEqual([...where, true]);
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
             ...where,
@@ -2602,14 +2579,10 @@ test("every statement that the Lazurio account holds entry also names the existi
         profile: presetProfile(environment.preset, environment.os, { locale }),
       };
       const outputs = renderOutputs(composition);
-      const layer = renderBuddyLayer(composition);
       const where = [environment.preset, environment.machine?.name, locale];
       const statements = (text: string) =>
         text.split("\n").filter((line) => authority[locale].test(line));
-      for (const [path, text] of [
-        ...Object.entries(outputs),
-        ...buddyLayerPaths.map((path) => [path, layer[path]] as const),
-      ])
+      for (const [path, text] of [...Object.entries(outputs)])
         for (const line of statements(text))
           expect([...where, path, line.includes(existingPath[locale])]).toEqual(
             [...where, path, true],
@@ -2885,7 +2858,7 @@ test("the remaining rules of the Root's inventory each have one place in the man
           ...where,
           rule.path,
           text,
-          outputs[rule.path].includes(text),
+          Boolean(outputs[rule.path]?.includes(text)),
         ]).toEqual([...where, rule.path, text, rule.on(environment.preset)]);
         expect([...where, text, outputs["AGENTS.md"].includes(text)]).toEqual([
           ...where,

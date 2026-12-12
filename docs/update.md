@@ -1039,10 +1039,23 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   is shown; it changes no state. `state-invalid` is shown with its path and offers no action. The page
   shows the pill only while an update is available or under way, after a failed
   update and with `state-invalid`; "up to date" and a running check show nothing
-  (Matěj 2026-09-28, as in T3 Code). On Apps, an available verified version also
-  gets a notice once per version in this browser on this Environment's origin.
-  Update uses the pill's action. Later closes the notice, and the pill stays
-  available. When the browser blocks storage, the pill is the available surface.
+  (Matěj 2026-09-28, as in T3 Code). Apps shows the pill as one card in one place
+  (Lazurio/LazurioPlatform#1530): at the foot of the left column while the column
+  stands beside the page, otherwise (a narrow viewport, a hidden column) at the top
+  of the page, never both. It has four states a person reads: available (the
+  version, the running one, the release notes, Later and Update), updating
+  (starting, downloading and verifying, activating, or the restart that finishes
+  it; no action), done and failed (the error's code, selectable, Retry where the
+  pill offers it, and Close). Done is shown only when the running Lazurio is the
+  version this browser asked for, after the restart, never on the click. Later
+  turns the offer of that version into a quiet line at the column's foot for a
+  day, and Close does the same for a failure; then the card speaks again, and a
+  newer version speaks at once. A failed check is only a quiet line with its code,
+  since nothing was updated. The status says where its error comes from
+  (`errorSource`: `update` or `check`); `reinstall-required`, which a check finds,
+  is shown as a failure without Retry. What the browser remembers (Later, Close,
+  the update it started) stays in this browser on this Environment's origin;
+  without storage the card is shown in full and done is never claimed.
   A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line

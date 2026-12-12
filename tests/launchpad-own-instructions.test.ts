@@ -169,10 +169,19 @@ test("on the person's own computer the profile carries the own instructions, a s
       { kind: "updated", revision: second.revision + 1 },
     ]);
     expect(await app.agents()).not.toContain("## Vlastní pokyny uživatele");
-    expect((await profileOf(app.call)).ownInstructions).toEqual(none);
+    // The removed lines are kept as undone, so an agent does not save them
+    // again on its own (#1477); the person sees them in the profile.
+    expect((await profileOf(app.call)).ownInstructions).toEqual({
+      ...none,
+      undone: ["Odpovídej stručně.", "Říkej mi Matěji; začni výsledkem. 🙂"],
+    });
     expect(await app.preferences()).toEqual({
       ...before,
       revision: second.revision + 1,
+      undoneOwnInstructions: [
+        "Odpovídej stručně.",
+        "Říkej mi Matěji; začni výsledkem. 🙂",
+      ],
     });
   } finally {
     await app.close();

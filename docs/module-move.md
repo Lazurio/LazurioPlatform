@@ -180,8 +180,9 @@ the move record, moving several modules in one run.
 - How the Organization Admin stops a moved module's Application before its
   slot becomes active, and how that stop is verified on the application
   host (0249 proposes the Admin's stop; it is decided, not yet deployed).
-- Which Environment's branch of the data the Organization's STAGING uses
-  right after the switch.
+- For `app/v3`, which Environment's branch of the data the Organization's
+  STAGING uses right after the switch (an `app/v4` Module's STAGING uses its
+  synthetic database, decision 0249, addendum of 2026-12-09).
 
 The pilot answers these on a trial module with trial data before any
 person's module moves.

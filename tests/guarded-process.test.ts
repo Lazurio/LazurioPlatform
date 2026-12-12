@@ -269,6 +269,37 @@ posixTest(
 );
 
 posixTest(
+  "a stop after everything guarded ended does not wait out the grace",
+  async () => {
+    const handle = await startGuardedProcess(
+      {
+        executable: process.execPath,
+        args: ["--no-env-file", "-e", ""],
+        cwd: root,
+        env: {},
+      },
+      binary,
+    );
+    try {
+      expect((await handle.started).kind).toBe("started");
+      const deadline = performance.now() + 5000;
+      while (
+        handle.inspect().appExitCode === null &&
+        performance.now() < deadline
+      )
+        await Bun.sleep(10);
+      expect(handle.inspect().appExitCode).toBe(0);
+      const before = performance.now();
+      expect(await handle.stop(5000)).toEqual({ kind: "group-stopped" });
+      expect(performance.now() - before).toBeLessThan(2500);
+    } finally {
+      await handle.stop(50);
+    }
+  },
+  15_000,
+);
+
+posixTest(
   "guard refuses to run in a caller's existing process group",
   async () => {
     const child = Bun.spawn([binary, processGuardCommand], {

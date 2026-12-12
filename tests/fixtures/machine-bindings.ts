@@ -277,6 +277,13 @@ export const bindings = Object.freeze({
   // Machines 0.12.93 shapes: the entry on both lanes.
   organizationEntry: organizationWithEntry(),
   personalEntry: binding({ ...personal, entry: entries.personal }),
+  // Machines plan LZD-0059: a Sensitive Environment, an Organization work VM
+  // assigned to one person with the type in its handover.
+  sensitive: binding({
+    ...organization,
+    owner: { ...organization.owner, assignment: assignments.operator },
+    environment: { type: "sensitive" },
+  }),
   // Decision 0169: the Automated Environment, projected from its handover.
   automated: binding({
     ...organization,

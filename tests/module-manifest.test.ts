@@ -133,10 +133,11 @@ test("a Module declares that its app is only a tool of the Environment with appl
   expect(
     parseModuleManifest({ ...fixture(), application: false }).application,
   ).toBe(false);
-  for (const value of [true, "false", 0, null])
+  expect(parseModuleManifest(fixture()).trial).toBe(false);
+  for (const value of [true, "false", "Trial", 0, null])
     expect(() =>
       parseModuleManifest({ ...fixture(), application: value }),
-    ).toThrow("application may only be false");
+    ).toThrow('application may only be false or "trial"');
   expect(() =>
     parseModuleManifest({
       ...fixture(),
@@ -145,6 +146,21 @@ test("a Module declares that its app is only a tool of the Environment with appl
       apps: [],
       default_app: undefined,
       application: false,
+    }),
+  ).toThrow();
+});
+test('a Module whose Application runs as a read-only trial says application: "trial"', () => {
+  const trial = parseModuleManifest({ ...fixture(), application: "trial" });
+  expect(trial.application).toBe(true);
+  expect(trial.trial).toBe(true);
+  expect(() =>
+    parseModuleManifest({
+      ...fixture(),
+      tcp_port_policy: { mode: "none" },
+      port_leases: [],
+      apps: [],
+      default_app: undefined,
+      application: "trial",
     }),
   ).toThrow();
 });

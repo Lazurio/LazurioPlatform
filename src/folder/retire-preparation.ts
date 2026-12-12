@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { planProfileChange } from "./change-profile";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
-import { outputPaths, stagedName } from "./outputs";
+import { changedOutputPaths, recordedOutputPaths, stagedName } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
 import {
@@ -59,11 +59,16 @@ export async function retireIncompletePreparation(
       const files = await readdir(directory);
       // The staging order of the preparation; only a prefix of it is an
       // incomplete attempt, and a prepared marker is never retired here.
+      const stagedOutputs = files.includes("instructions.json")
+        ? parseInstructionManifest(
+            await readStateJson(directory, "instructions.json"),
+          ).outputs
+        : {};
       const sequence = [
         "before.json",
         "preferences.json",
         "instructions.json",
-        ...outputPaths.map(stagedName),
+        ...recordedOutputPaths(stagedOutputs).map(stagedName),
       ] as const;
       if (
         !files.length ||
@@ -115,7 +120,7 @@ export async function retireIncompletePreparation(
       // revision leaves bytes this product cannot render again. An output
       // the manifest does not own was never written by the attempt: nothing
       // is at its path.
-      for (const path of outputPaths) {
+      for (const path of changedOutputPaths(manifest.outputs, stagedOutputs)) {
         const recorded = recordedIdentities[path];
         if (recorded === null) {
           if ((await inspectOutput(folder, path)).kind !== "absent")

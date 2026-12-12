@@ -16,7 +16,7 @@ import {
 } from "../src/folder/apply-preparation";
 import { inspectPreparation } from "../src/folder/inspect-preparation";
 import { inspectProfileChange } from "../src/folder/inspect-profile-change";
-import { outputPaths } from "../src/folder/outputs";
+import { type OutputPath, recordedOutputPaths } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
   type PreparationStep,
@@ -566,9 +566,16 @@ for (const stop of [
           const staged = await readFile(
             join(f.state, "transaction", "AGENTS.md"),
           );
+          const marker = JSON.parse(
+            await readFile(
+              join(f.state, "transaction", "prepared.json"),
+              "utf8",
+            ),
+          );
+          const paths = recordedOutputPaths(marker.manifest.outputs);
           const stagedContents = Object.fromEntries(
             await Promise.all(
-              outputPaths.map(async (path) => [
+              paths.map(async (path) => [
                 path,
                 await readFile(
                   join(f.state, "transaction", path.replaceAll("/", "-")),
@@ -576,15 +583,9 @@ for (const stop of [
                 ),
               ]),
             ),
-          ) as Record<(typeof outputPaths)[number], string>;
-          const marker = JSON.parse(
-            await readFile(
-              join(f.state, "transaction", "prepared.json"),
-              "utf8",
-            ),
-          );
+          ) as Record<OutputPath, string>;
           // The staged manifest claims exactly the staged bytes.
-          for (const path of outputPaths)
+          for (const path of paths)
             expect(marker.manifest.outputs[path]).toBe(
               createHash("sha256").update(stagedContents[path]).digest("hex"),
             );

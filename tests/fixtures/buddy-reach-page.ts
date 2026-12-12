@@ -49,20 +49,16 @@ const root = () => host.shadowRoot;
 Object.assign(window, {
   buddyTest: {
     click: () => root()?.querySelector<HTMLButtonElement>(".launcher")?.click(),
+    returned: () => bubble.returned(),
     state: () => {
+      const launcher = root()?.querySelector<HTMLElement>(".launcher") ?? null;
       const meet = root()?.querySelector<HTMLElement>(".meet") ?? null;
-      const action = root()?.querySelector<HTMLElement>(".meet-action") ?? null;
       return {
         layout: bubble.model()?.layout ?? null,
-        card: meet !== null && !meet.hidden,
-        line: root()?.querySelectorAll(".meet-line")[1]?.textContent ?? null,
-        actionShown:
-          action !== null && getComputedStyle(action).display !== "none",
-        actionDisplay:
-          action === null ? null : getComputedStyle(action).display,
-        actionHidden: action?.hidden ?? null,
-        actionHref: action?.getAttribute("href") ?? null,
-        actionTarget: action?.getAttribute("target") ?? null,
+        // On the page: drawn and taking room, as a person would see it.
+        launcherShown:
+          launcher !== null && launcher.getBoundingClientRect().width > 0,
+        card: meet !== null && meet.getBoundingClientRect().width > 0,
         frames: root()?.querySelectorAll("iframe").length ?? 0,
       };
     },

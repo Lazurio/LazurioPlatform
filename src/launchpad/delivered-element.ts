@@ -4,18 +4,27 @@
 // whoever delivers it, never by the page. The Environment's gateway
 // delivers a Module's app in STAGING through the Launchpad (`staging`), the
 // application host's gateway an Application (`production`, Machines#1580),
-// the module kit a page in DEV (`dev`).
+// the module kit a page in DEV (`dev`). A Module app's page in an
+// Environment writes to the real data until the Application takes over
+// writing, so it is "the app" itself and the Launchpad delivers it with no
+// version (null); `staging` is named only over a verified STAGING copy of
+// the Module's data, which this line does not build yet (0249's addendum of
+// 2026-12-06).
 //
 // On an HTML page the deliverer:
 // - sets `version` on every `<lazurio-buddy>` to its own value, replacing
-//   any other, the page's own element and the module kit's included;
+//   any other, the page's own element and the module kit's included; with
+//   no version it removes the attribute, so the page names none either, and
+//   sets `delivered` instead, which keeps the narrowed account read of a
+//   page that runs an Organization's code (src/shell/account.ts): a named
+//   version says the same, so only a page without one carries it;
 // - adds, once, before `</body>` (or at the document's end where there is
 //   none), the shell script where the page does not load it and the element
 //   where the page has none;
 // - never adds a second element.
 // Any other response is returned as it came.
 
-/** The version a deliverer names. */
+/** The version a deliverer names (`deliverElement` takes null for none). */
 export type DeliveredVersion = "staging" | "production";
 
 /** The shell's script, on the page's own origin. */
@@ -66,14 +75,15 @@ export function deliveredCaching(app: string | null): string {
 }
 
 /**
- * The page with Lazurio's element delivered as `version`; any other
- * response unchanged. The body is rewritten as it streams, so its length is
- * no longer known: `Content-Length` is dropped. The caller passes a body
- * already decoded (`Content-Encoding` is dropped too).
+ * The page with Lazurio's element delivered as `version`, or with no
+ * version for null; any other response unchanged. The body is rewritten as
+ * it streams, so its length is no longer known: `Content-Length` is
+ * dropped. The caller passes a body already decoded (`Content-Encoding` is
+ * dropped too).
  */
 export function deliverElement(
   response: Response,
-  version: DeliveredVersion,
+  version: DeliveredVersion | null,
   /** The page's own origin, where an absolute reference to its shell is
    * its own; null when not known. */
   origin: string | null = null,
@@ -86,7 +96,11 @@ export function deliverElement(
     added = true;
     return [
       script ? "" : `<script type="module" src="${shellScriptSrc}"></script>`,
-      element ? "" : `<lazurio-buddy version="${version}"></lazurio-buddy>`,
+      element
+        ? ""
+        : version === null
+          ? "<lazurio-buddy delivered></lazurio-buddy>"
+          : `<lazurio-buddy version="${version}"></lazurio-buddy>`,
     ].join("");
   };
   const rewriter = new HTMLRewriter()
@@ -98,7 +112,10 @@ export function deliverElement(
     .on("lazurio-buddy", {
       element(node) {
         element = true;
-        node.setAttribute("version", version);
+        if (version === null) {
+          node.removeAttribute("version");
+          node.setAttribute("delivered", "");
+        } else node.setAttribute("version", version);
       },
     })
     .on("body", {

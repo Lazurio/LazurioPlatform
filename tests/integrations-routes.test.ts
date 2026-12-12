@@ -1134,6 +1134,98 @@ test("through Composio: the link only for the request that asked, then connected
   }
 });
 
+// A cancel says only what it did (#1424, Pablo's review of #1562): a
+// Composio sign-in whose account turned active before the cancel is
+// connected, not cancelled, and one that had already ended answers how; a
+// session it ended answers `cancelled`; an unknown one is refused.
+test("cancelling a sign-in that already connected or ended answers how it ended, not cancelled", async () => {
+  const { world, app } = await setup({}, { tools: ["composio"] });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "salesforce" })
+  ).json()) as { session: string };
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Finished in Composio after the last poll, before the cancel.
+  await setAccountStatus(world.home, "ca_101", "ACTIVE");
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+  // Cancelled once, a second cancel answers how it ended (a second
+  // account of the toolkit needs a name).
+  const again = (await (
+    await app.post("/api/integrations/connect", {
+      app: "salesforce",
+      name: "Druhý",
+    })
+  ).json()) as { session: string };
+  expect(typeof again.session).toBe("string");
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: again.session })
+    ).json(),
+  ).toEqual({ kind: "cancelled" });
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: again.session })
+    ).json(),
+  ).toEqual({ kind: "ended", reason: "cancelled" });
+  const unknown = await app.post("/api/integrations/cancel", {
+    session: "0".repeat(32),
+  });
+  expect(unknown.status).toBe(404);
+});
+
+// Pablo's second review of #1562: where Composio's accounts cannot be read
+// at the cancel, the sign-in may have connected, so nothing is cancelled
+// (503, the page keeps following it); once they can be read again, an
+// account that turned active meanwhile is connected.
+test("a cancel whose Composio check fails cancels nothing, and the sign-in connects once Composio answers again", async () => {
+  const { world, app } = await setup({}, { tools: ["composio"] });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "salesforce" })
+  ).json()) as { session: string };
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Finished in Composio, but Composio cannot be read at the cancel.
+  await setAccountStatus(world.home, "ca_101", "ACTIVE");
+  const state = join(world.home, ".fake-composio", "state.json");
+  const kept = await readFile(state, "utf8");
+  await writeFile(state, "{ not json");
+  const refused = await app.post("/api/integrations/cancel", {
+    session: started.session,
+  });
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "composio-unreadable",
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Composio answers again: the account is connected, never cancelled.
+  await writeFile(state, kept);
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+});
+
 // A Composio sign-in nobody finishes is no account (decision F42, addendum
 // of 2026-10-12): a pending account is listed only while a sign-in started
 // here waits for its toolkit, and never one left by an earlier sign-in, also

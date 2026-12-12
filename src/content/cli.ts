@@ -27,7 +27,7 @@ import { type SyncEntry, type SyncHost, syncContent } from "./sync";
  * `lazurio personalspace install`: the terminal surface of content
  * installation and synchronization. The Launchpad's
  * `POST /api/content/install` and its sweep run the same cores. */
-export const contentHelp = `organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository>] [--folder <absolute Folder>] [--json]
+export const contentHelp = `organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository> [--organization-id <id> --repository-id <id>]] [--folder <absolute Folder>] [--json]
   Installs the Organization bound to that GitHub login into the Folder: its
   root repository first (cloned into a temporary sibling, verified — remote,
   branch main, and its own lazurio.organization.json binding the login — and
@@ -44,9 +44,11 @@ export const contentHelp = `organization install <github-login> [--role module-c
   while it is not; any other database slot is left out. An existing
   repository is never fetched, switched or reset, and an
   occupied destination is never touched. The root of an Organization the
-  Folder already holds is that checkout. Otherwise a name is only a
-  candidate: --root <owner>/<repository> when named, else
-  <login>/<login>_GEN3, else the one repository of the Organization this
+  Folder already holds must match --root when named. For recovery, supply
+  --root with both decimal IDs from the approved binding. This requires
+  a GitHub identity and a verified declaration matching both live IDs.
+  Without a checkout, a named request tries only that root. Discovery tries
+  <login>/<login>_GEN4, then <login>/<login>_GEN3, then the one repository this
   account can read, each accepted only when its own lazurio.organization.json
   declares it the root of that login (root-declaration-mismatch for a named
   one that does not; root-not-found or root-ambiguous after the scan). The scope follows the user's role in the Organization, as
@@ -83,7 +85,8 @@ export const contentHelp = `organization install <github-login> [--role module-c
   an isolated git (none of the user's Git configuration, credential, askpass
   or SSH helpers, HTTPS only, exactly https://github.com/<owner>/<repository>.git);
   its root is the one the Folder holds, --root or
-  <login>/<login>_GEN3, verified in the clone, and a child anonymous Git
+  <login>/<login>_GEN4 followed by <login>/<login>_GEN3.
+  It verifies the declaration in the clone. A child anonymous Git
   cannot read is reported (clone-failed). One JSON line per step with --json,
   then the result.
 personalspace install [--folder <absolute Folder>] [--json]
@@ -191,7 +194,7 @@ const scopedRoleOf = (value: string): ScopedRole | undefined =>
       : undefined;
 
 const usage =
-  "Usage: organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository>] [--folder <Folder>] [--json] | organization sync [<github-login>] [--folder <Folder>] [--json] | personalspace install [--folder <Folder>] [--json]";
+  "Usage: organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository> [--organization-id <id> --repository-id <id>]] [--folder <Folder>] [--json] | organization sync [<github-login>] [--folder <Folder>] [--json] | personalspace install [--folder <Folder>] [--json]";
 
 /** Whether `args` is a content command (the dispatcher's question). */
 export const isContentCommand = (args: readonly string[]) =>
@@ -316,6 +319,8 @@ export async function runContentCommand(
     folder?: string | undefined;
     json?: boolean | undefined;
     root?: string | undefined;
+    "organization-id"?: string | undefined;
+    "repository-id"?: string | undefined;
     role?: string | undefined;
   };
   let positionals: string[];
@@ -329,6 +334,8 @@ export async function runContentCommand(
         folder: { type: "string" },
         json: { type: "boolean" },
         root: { type: "string" },
+        "organization-id": { type: "string" },
+        "repository-id": { type: "string" },
         role: { type: "string" },
       },
     });
@@ -344,6 +351,16 @@ export async function runContentCommand(
       `${error instanceof Error ? error.message : String(error)}\n${usage}`,
     );
   }
+  const organizationId = values["organization-id"];
+  const repositoryId = values["repository-id"];
+  const id = /^[1-9][0-9]{0,19}$/;
+  if (
+    (organizationId !== undefined || repositoryId !== undefined) &&
+    (values.root === undefined ||
+      !id.test(organizationId ?? "") ||
+      !id.test(repositoryId ?? ""))
+  )
+    throw new ContentUsageError(usage);
   const [noun, verb, ...rest] = positionals;
   const organization = noun === "organization";
   const login = rest[0];
@@ -412,7 +429,14 @@ export async function runContentCommand(
   const request: InstallRequest = {
     items: [item],
     ...(organization && values.root !== undefined
-      ? { roots: { [key]: values.root } }
+      ? {
+          roots: {
+            [key]:
+              organizationId && repositoryId
+                ? { repository: values.root, organizationId, repositoryId }
+                : values.root,
+          },
+        }
       : {}),
     // The bare form is the Organization Admin's installation; it never
     // falls back to a narrower role (the Launchpad resolves the role live

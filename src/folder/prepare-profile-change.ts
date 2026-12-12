@@ -13,9 +13,11 @@ import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import type { MachineBinding } from "./machine-binding";
 import {
+  changedOutputPaths,
   type OutputPath,
   outputFile,
   outputPaths,
+  recordedOutputEntries,
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
@@ -262,16 +264,16 @@ export async function prepareFolderChangeLocked(
   );
   await checkpoint("manifest");
   const staged: Partial<Record<OutputPath, FileIdentity>> = {};
-  for (const path of outputPaths) {
+  for (const [path, output] of recordedOutputEntries(plan.desired)) {
     const stat = await writeNew(
       join(directory, stagedName(path)),
-      plan.desired[path].content,
+      output.content,
     );
     staged[path] = { dev: String(stat.dev), ino: String(stat.ino) };
     if (path === "AGENTS.md") await checkpoint("instructions");
   }
   await checkpoint("manual");
-  for (const path of outputPaths) {
+  for (const path of changedOutputPaths(plan.previous, plan.desired)) {
     const observed = await inspectOutput(folder, path);
     const previous = before[path];
     if (previous === null || previous === undefined) {

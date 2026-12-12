@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { instructionTemplateRevision } from "../src/folder/render";
+import { messages } from "../src/launchpad/messages";
+import { noMemory } from "../src/launchpad/update-notice";
 import {
   createUpdatePill,
   createUpdatePoller,
@@ -11,7 +13,7 @@ import {
   type PillInput,
   type PillStatus,
 } from "../src/launchpad/update-pill";
-import { pillVisible } from "../src/launchpad/update-view";
+import { updateCard } from "../src/launchpad/update-view";
 import { acquireFileLock } from "../src/platform/flock";
 import { type UpdateError, updateError } from "../src/update/errors";
 import { refreshFolderWhenBehind } from "../src/update/folder-refresh";
@@ -953,7 +955,15 @@ test.skipIf(process.platform === "win32")(
     // pill, no line.
     const shown = await pill.status();
     expect(Object.keys(shown)).not.toContain("folderRefresh");
-    expect(pillVisible(shown)).toBe(false);
+    expect(
+      updateCard({
+        status: shown,
+        memory: noMemory,
+        refused: null,
+        copy: messages("en"),
+        now: now.getTime(),
+      }),
+    ).toBeNull();
     // Agents still read it.
     expect((await readStatus(environment)).folderRefresh).toEqual({
       folder,
@@ -988,3 +998,17 @@ test.skipIf(process.platform === "win32")(
     expect(calls).toHaveLength(1);
   },
 );
+
+test("the pill says where its error comes from: the update run or the check (#1530)", () => {
+  const network = updateError("network-unavailable");
+  const offered = { status: status({ lastCheck: check("1.1.0") }) };
+  expect(derive(offered).errorSource).toBeNull();
+  expect(derive({ ...offered, checkError: network }).errorSource).toBe("check");
+  expect(
+    derive({
+      ...offered,
+      checkError: network,
+      activation: { inFlight: false, failure: updateError("disk-full") },
+    }),
+  ).toMatchObject({ errorSource: "update", error: { code: "disk-full" } });
+});

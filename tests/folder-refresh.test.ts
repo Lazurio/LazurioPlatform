@@ -24,7 +24,11 @@ import {
   FolderAdoptionError,
   foreignTopLevelEntries,
 } from "../src/folder/handover-layout";
-import { outputPaths } from "../src/folder/outputs";
+import {
+  outputPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
+} from "../src/folder/outputs";
 import { renderOutputs } from "../src/folder/preview";
 import { instructionTemplateRevision } from "../src/folder/render";
 import {
@@ -115,7 +119,12 @@ async function setup() {
 async function snapshot(folder: string) {
   const files: Record<string, string> = {};
   for (const path of outputPaths)
-    files[path] = await readFile(join(folder, path), "utf8");
+    files[path] = await readFile(join(folder, path), "utf8").catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      },
+    );
   for (const name of ["preferences.json", "instructions.json"])
     files[name] = await readFile(join(folder, ".lazurio", name), "utf8");
   const history = (await readdir(join(folder, ".lazurio", "history"))).sort();
@@ -355,7 +364,12 @@ test.skipIf(process.platform === "win32")(
 async function pending(folder: string) {
   const files: Record<string, string> = {};
   for (const path of outputPaths)
-    files[path] = await readFile(join(folder, path), "utf8");
+    files[path] = await readFile(join(folder, path), "utf8").catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      },
+    );
   const transaction = join(folder, ".lazurio", "transaction");
   const journal = await lstat(transaction).then(
     async () => (await readdir(transaction)).sort(),
@@ -923,7 +937,7 @@ async function renderedBy(folder: string, revision: string) {
   const path = join(folder, ".lazurio", "instructions.json");
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const content = `${(
       await readFile(join(folder, output), "utf8")
     ).replaceAll(
@@ -1065,18 +1079,16 @@ for (const locale of ["cs", "en"] as const)
           machine: initial.machine,
           profile: initial.profile,
         });
-        for (const path of outputPaths)
-          expect(await readFile(join(folder, path), "utf8")).toBe(
-            current[path],
-          );
+        for (const [path, text] of recordedOutputEntries(current))
+          expect(await readFile(join(folder, path), "utf8")).toBe(text);
         const manifest = JSON.parse(
           await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
         );
         expect(manifest.templateRevision).toBe(instructionTemplateRevision);
         expect(manifest.preferenceRevision).toBe(2);
-        for (const path of outputPaths)
+        for (const [path, text] of recordedOutputEntries(current))
           expect(manifest.outputs[path]).toBe(
-            createHash("sha256").update(current[path]).digest("hex"),
+            createHash("sha256").update(text).digest("hex"),
           );
         // The recorded choices and the binding are carried forward unchanged.
         expect(await preferences(folder)).toEqual({ ...initial, revision: 2 });
@@ -1201,7 +1213,7 @@ async function renderedByRc13(folder: string, locale: "cs" | "en") {
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
   let replaced = 0;
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const current = await readFile(join(folder, output), "utf8");
     const content = current
       .replaceAll(instructionTemplateRevision, rc13.revision)
@@ -1244,10 +1256,8 @@ for (const locale of ["cs", "en"] as const)
           machine: initial.machine,
           profile: initial.profile,
         });
-        for (const path of outputPaths)
-          expect(await readFile(join(folder, path), "utf8")).toBe(
-            current[path],
-          );
+        for (const [path, text] of recordedOutputEntries(current))
+          expect(await readFile(join(folder, path), "utf8")).toBe(text);
         expect(
           await readFile(join(folder, "manual", "working-here.md"), "utf8"),
         ).not.toContain(rc13.line[locale]);
@@ -1288,10 +1298,8 @@ for (const stop of ["prepared", "applied"] as const)
           machine: initial.machine,
           profile: initial.profile,
         });
-        for (const path of outputPaths)
-          expect(await readFile(join(folder, path), "utf8")).toBe(
-            current[path],
-          );
+        for (const [path, text] of recordedOutputEntries(current))
+          expect(await readFile(join(folder, path), "utf8")).toBe(text);
         expect(await refreshMachineFolder(folder, after)).toEqual({
           code: 0,
           result: { kind: "unchanged" },
@@ -1324,7 +1332,7 @@ async function renderedBefore(
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
   let replaced = 0;
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const current = await readFile(join(folder, output), "utf8");
     const content = current
       .replaceAll(instructionTemplateRevision, revision)

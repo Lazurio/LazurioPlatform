@@ -4,6 +4,7 @@ import {
   workspacePreset,
 } from "../folder/presets";
 import type { ShellSetup } from "../shell/contract";
+import type { TourBox } from "../shell/guide-placement";
 import type { AiState } from "../tools/ai";
 import type {
   ComposioHeld,
@@ -217,6 +218,35 @@ export function githubRefused(overview: ToolsReading): boolean {
   );
 }
 
+/** Whether a reading of the tools left GitHub's state unknown for a while
+ * only (#1520): gh there and signed in or about to be, but the reading
+ * could not tell (gh's check of its token or the SSH proof did not reach
+ * GitHub, or the reading failed), while no sign-in of this page runs.
+ * Začínáme says "Ověřuji…" then, and nothing else reads the tools again on
+ * a page left open, so the page reads GitHub again by itself
+ * (`createGithubRecheck`). Not where it stays unknown by design: a shared
+ * Environment's gh, a gh not installed, the key GitHub refuses
+ * (`githubRefused`), a reading of another Folder revision. */
+export function githubUnsettled(
+  overview: ToolsReading,
+  currentRevision: number | null,
+  responsible: string | null,
+  running: boolean,
+): boolean {
+  if (running || currentRevision === null) return false;
+  // The reading itself failed: read again.
+  if (overview === null) return true;
+  if (
+    overview.sharedEnvironment !== false ||
+    overview.revision !== currentRevision
+  )
+    return false;
+  const github = overview.tools.find((tool) => tool.name === "gh");
+  if (github === undefined || !github.installed || githubRefused(overview))
+    return false;
+  return githubFact(overview, currentRevision, responsible) === "unknown";
+}
+
 /** The GitHub account gh is signed in with, as the same reading names it. */
 export function githubAccount(overview: ToolsReading): string | null {
   const github = overview?.tools.find((tool) => tool.name === "gh");
@@ -234,27 +264,38 @@ export function githubAccount(overview: ToolsReading): string | null {
  * 2026-10-26). `organization-absent` or `organization-unreadable` where the
  * Launchpad holds its sign-in, signed in or not, because the organization of
  * this Organization's Environment cannot be told yet (Tools' `held`): not
- * offered and not done. */
+ * offered and not done. Signed in, `checking` until the organizations'
+ * reading answered for this sign-in and `unknown` where it could not be read
+ * (#1423): the sign-in alone never says "Připojeno", since the organization
+ * it works in may still be missing. */
 export type ComposioFact =
   | "missing"
   | "unfinished"
   | "connected"
+  | "checking"
+  | "unknown"
   | "none"
   | ComposioHeld;
 
-/** `organization` is the rule of the last answer of
- * `/api/tools/composio/organizations` for this sign-in, null until read:
- * then the sign-in says it, as before. */
+/** What Začínáme knows of Composio's organizations for the sign-in of the
+ * moment: the rule of the last answer of `/api/tools/composio/organizations`,
+ * `unread` before an answer, `failed` where the last read could not be read. */
+export type ComposioOrganizationReading =
+  | OrganizationRuleView
+  | "unread"
+  | "failed";
+
 export function composioFact(
   overview: ToolsReading,
-  organization: OrganizationRuleView | null = null,
+  organization: ComposioOrganizationReading = "unread",
 ): ComposioFact {
   const composio = overview?.tools.find((tool) => tool.name === "composio");
   if (composio === undefined) return "none";
   if (composio.held !== undefined) return composio.held;
   if (composio.signIn?.state !== "signed-in") return "missing";
-  return organization === null ||
-    organization.kind === "chosen" ||
+  if (organization === "unread") return "checking";
+  if (organization === "failed") return "unknown";
+  return organization.kind === "chosen" ||
     ((organization.kind === "named" || organization.kind === "default") &&
       organization.state === "matches")
     ? "connected"
@@ -267,7 +308,8 @@ export function composioFact(
  * changed while it ran, the reader reads again for the new one, so a sign-in
  * that changes mid-read never keeps "Připojeno" (Pablo's review of #510).
  * `again` reads even when the sign-in already has an answer (Začínáme shown
- * again). */
+ * again, or Composio's dialog found it connected); a read that failed is
+ * read again whenever asked. */
 export function createComposioOrganizationReader(
   options: Readonly<{
     /** Composio's sign-in as the tools' reading names it; null signed out. */
@@ -279,30 +321,41 @@ export function createComposioOrganizationReader(
   }>,
 ): Readonly<{
   read: (again: boolean) => Promise<void>;
-  rule: () => OrganizationRuleView | null;
+  rule: () => ComposioOrganizationReading;
 }> {
-  let last: Readonly<{ signIn: string; rule: OrganizationRuleView }> | null =
-    null;
+  let last: Readonly<{
+    signIn: string;
+    rule: OrganizationRuleView | "failed";
+  }> | null = null;
   let reading = false;
+  // Asked again while a read for the same sign-in ran: its answer may be
+  // older than what asked, so one more read follows.
+  let asked = false;
   async function read(again: boolean): Promise<void> {
     const signIn = options.signIn();
-    if (signIn === null || reading || (!again && last?.signIn === signIn))
+    if (signIn === null) return;
+    if (reading) {
+      if (again) asked = true;
       return;
+    }
+    if (!again && last?.signIn === signIn && last.rule !== "failed") return;
     reading = true;
+    asked = false;
     let rule: OrganizationRuleView | null = null;
     try {
       rule = await options.read();
     } catch {}
     reading = false;
-    last = rule === null ? null : { signIn, rule };
+    last = { signIn, rule: rule ?? "failed" };
     options.changed();
     // The sign-in changed while this read ran: read for the one of now.
     if (options.signIn() !== signIn) await read(false);
+    else if (asked) await read(true);
   }
   return {
     read,
     rule: () =>
-      last !== null && last.signIn === options.signIn() ? last.rule : null,
+      last !== null && last.signIn === options.signIn() ? last.rule : "unread",
   };
 }
 
@@ -311,14 +364,15 @@ export function createComposioOrganizationReader(
 export type AiFact = AiState | "loading";
 
 /** Buddy's basic (decision F65; root decision 0210's night addendum point
- * 10), only where the Environment has him: his own ChatGPT sign-in as
- * Hermes's card says it, and whether the person confirmed his names in
- * "Seznamte se s Buddym". `loading` until `GET /api/buddy` answered. */
+ * 10), only where the Environment has him: whether he is Buddy GEN4, and
+ * whether the person confirmed his names in "Seznamte se s Buddym".
+ * `loading` until `GET /api/buddy` answered. */
 export type BuddyFact =
   | "loading"
   | Readonly<{
-      /** `not-needed` for Buddy GEN4, who has no sign-in of his own. */
-      signIn: "connected" | "none" | "unknown" | "not-needed";
+      /** `not-needed` for Buddy GEN4, who has no sign-in of his own;
+       * `unknown` where the reading names no Buddy GEN4. */
+      signIn: "unknown" | "not-needed";
       /** Null where his reading failed, or while confirmed names wait for
        * `~/Buddy` (`namesStep`): not known either way. */
       confirmed: boolean | null;
@@ -413,28 +467,21 @@ export function aiHeldByBuddy(
   );
 }
 
-/** Buddy's basic: done only when he is signed in and the person confirmed
- * his names; missing when either is known not to be; not known while it
- * is read, or while his sign-in cannot be read with the names confirmed. */
+/** Buddy's basic: done when he is Buddy GEN4 and the person confirmed his
+ * names; missing when the names are known not to be; not known otherwise. */
 function buddyState(fact: BuddyFact): "done" | "missing" | "unknown" {
   if (fact === "loading") return "unknown";
-  const signedIn = fact.signIn === "connected" || fact.signIn === "not-needed";
-  if (signedIn && fact.confirmed === true) return "done";
-  if (fact.signIn === "none" || fact.confirmed === false) return "missing";
+  if (fact.signIn === "not-needed" && fact.confirmed === true) return "done";
+  if (fact.confirmed === false) return "missing";
   return "unknown";
 }
 
 /** What Buddy's step needs next before the person met him (decision F60's
- * addendum of 2026-10-26): `sign-in` until he is signed in, then
- * `introduce`; none once his names are confirmed (a later sign-out
- * included: his own window says that) or while that is not known. */
-export function buddyNextOf(
-  fact: BuddyFact,
-): "sign-in" | "introduce" | undefined {
+ * addendum of 2026-10-26): `introduce` while his names are not confirmed;
+ * none once they are, or while that is not known. */
+export function buddyNextOf(fact: BuddyFact): "introduce" | undefined {
   if (fact === "loading" || fact.confirmed !== false) return undefined;
-  return fact.signIn === "connected" || fact.signIn === "not-needed"
-    ? "introduce"
-    : "sign-in";
+  return "introduce";
 }
 
 /** One basic: done (provided ahead counts), missing, or not known. */
@@ -1387,4 +1434,67 @@ export function readFragment(hash: string): Readonly<{
     if (part !== "") rest.push(part);
   }
   return { token: rest.join("&"), start };
+}
+
+// ---- Where the tour stands beside the right panel (#1519) -------------------
+
+/** A size in the window's pixels. */
+export type TourArea = Readonly<{ width: number; height: number }>;
+
+/** The part of the window the tour stands in: the window's visible area, or
+ * while the right panel (the Environment browser) is open the part left of
+ * its edge, where the rail, the column and the page stay in sight. The
+ * panel no longer puts the tour away (#1519: a new person signing in there
+ * lost the tour until they closed the panel); it only takes its room. */
+export function tourArea(
+  visible: TourArea,
+  panelEdge: number | null,
+): TourArea {
+  if (panelEdge === null || !Number.isFinite(panelEdge)) return visible;
+  return {
+    width: Math.max(0, Math.min(visible.width, Math.floor(panelEdge))),
+    height: visible.height,
+  };
+}
+
+/** The part of a ringed element's box that shows in `area`, below the
+ * page's sticky head when one stands over it (`head`, its bottom; 0
+ * without), or null when none of it does. The ring stands 5 px off the
+ * element, so a part cut by the head starts that far under it. */
+export function tourAnchor(
+  box: TourBox,
+  area: TourArea,
+  head: number,
+): TourBox | null {
+  const top = Math.max(box.top, head > 0 ? head + 5 : 0);
+  if (
+    box.right <= box.left ||
+    box.bottom <= box.top ||
+    box.right <= 0 ||
+    box.bottom <= top ||
+    box.left >= area.width ||
+    top >= area.height
+  )
+    return null;
+  return { left: box.left, top, right: box.right, bottom: box.bottom };
+}
+
+/** How the tour draws its stop now: at its element (`ring`; an element off
+ * screen keeps the bubble in the corner, as in a narrow window's column),
+ * or nothing while its element is not on the page. While the right panel is
+ * open it rings only an element beside the panel. One the panel covers (the
+ * sheet of a narrow window, the panel across all of the room) is
+ * `behind-panel`: the bubble stays in sight over the panel and says the
+ * guide goes on on the page under it, with a way back there, so the person
+ * never has to guess that the panel hides it (#1519, Pablo's review of
+ * #1521). */
+export type TourDraw = "ring" | "behind-panel";
+
+export function tourDraw(
+  found: boolean,
+  anchor: TourBox | null,
+  panelOpen: boolean,
+): TourDraw | null {
+  if (!found) return null;
+  return !panelOpen || anchor !== null ? "ring" : "behind-panel";
 }

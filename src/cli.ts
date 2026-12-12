@@ -151,6 +151,14 @@ import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 
 // Update commands return their own typed output and stable exit status.
+/** A command whose output is a file's exact bytes (`lazurio device`): written
+ * as it is, without the newline console.log would add (#1419). */
+function emitExact(output: CommandOutput): number {
+  if (output.stdout) process.stdout.write(output.stdout);
+  if (output.stderr) process.stderr.write(output.stderr);
+  return output.code;
+}
+
 function emit(output: CommandOutput): number {
   if (output.stdout) console.log(output.stdout);
   if (output.stderr) console.error(output.stderr);
@@ -389,24 +397,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The link alone on stdout; the notice follows on stderr.
   if (args[0] === "chat")
     return emit(await runChatCommand(args.slice(1), processContext()));
-  // Buddy's chat (decision F61), his state and his sign-in (decision F63):
-  // JSON on stdout; a running sign-in writes each state as it changes, and
-  // Ctrl-C cancels it.
-  if (args[0] === "buddy") {
-    const interrupt = new AbortController();
-    const onInterrupt = () => interrupt.abort();
-    if (args[1] === "sign-in") process.once("SIGINT", onInterrupt);
-    try {
-      return emit(
-        await runBuddyCommand(args.slice(1), {
-          ...processContext(),
-          signal: interrupt.signal,
-        }),
-      );
-    } finally {
-      process.removeListener("SIGINT", onInterrupt);
-    }
-  }
+  // Buddy's chat (decision F61), his state (decision F63) and his persona:
+  // JSON on stdout.
+  if (args[0] === "buddy")
+    return emit(await runBuddyCommand(args.slice(1), processContext()));
   // The Environment's theme (root decision 0208): its JSON on stdout.
   if (args[0] === "theme")
     return emit(await runThemeCommand(args.slice(1), processContext()));
@@ -437,7 +431,7 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The agent on the user's own computer (LZD-0067): read-only context over
   // SSH, the tool that every release updates.
   if (args[0] === "device")
-    return emit(await runDeviceCommand(args.slice(1), processContext()));
+    return emitExact(await runDeviceCommand(args.slice(1), processContext()));
   // People's computers for agents (decision F75): the list and removal.
   if (args[0] === "computer")
     return emit(await runComputerCommand(args.slice(1), processContext()));
