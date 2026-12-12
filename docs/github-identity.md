@@ -1,7 +1,8 @@
 # GitHub identities by kind of Environment: decided target, open technique
 
 **Status.** The product owner decided the target on 2026-12-12; the
-technique is not decided. This document records the target and proposes a
+technique is not decided. The explicitly personal step in section 4 is a
+proposed technique, not a way for an agent to obtain a person's rights. This document records the target and proposes a
 technique for review. Nothing in it is built or deployed, and it changes no
 access. The numbered decisions in [the register](decision-register.md) stay
 the norm until a pull request to the register amends them (section 7). Today's
@@ -52,7 +53,7 @@ account (rows 2 and 4) is not enough.
 
 | Origin | Actor on GitHub | Commit author and committer | Rights come from |
 | --- | --- | --- | --- |
-| **A machine step** of the Environment, including everything an automation does and every agent's work that no person chose to sign | the Environment's own identity (its App's `[bot]` or its machine account) under a neutral name | the same identity; for an App, a commit the broker makes through the API, so GitHub verifies it | grants the Organization gives to that identity, never derived from a person |
+| **A machine step** of the Environment, including everything an automation does and every agent's work that no person chose to sign | the Environment's own identity (its App's `[bot]` or its machine account) under a neutral name | the same identity; for an App, a commit the broker makes through the API, so GitHub verifies it | the identity's own grants from the Organization; in a Work Environment a machine step is in addition bounded by the current rights of the person the agent works for, and in an Environment with automations by the Organization's mandate. Authorship alone never decides what an agent may do |
 | **An explicitly personal step**: an action the person chose, in a named task, to take under their own account | the person's account | the person | the person's live rights, narrowed to one Organization |
 
 A reader of a public repository therefore sees from GitHub alone whether a
@@ -62,18 +63,24 @@ step was the Environment's or a person's, and which Environment it was.
 
 1. **No personal credential by default.** An Environment starts with its
    machine identity only. Agents and automations always act under it.
-2. **No inheritance.** The machine identity gets its own grants from the
-   Organization (Teams and repository grants for that identity). Nothing
-   derives them from the assigned or responsible person, and connecting a
-   personal GitHub never widens them.
+2. **No inheritance, no automatic personal rights.** The machine identity
+   gets its own grants from the Organization (Teams and repository grants for
+   that identity); connecting a personal GitHub never widens them. In a Work
+   Environment the person's current rights stay the upper bound of what the
+   agent does for them, but the machine identity never acquires them. No other
+   person, follow-up task or retry inherits a personal connection; when it is
+   unclear who acts, the action stops.
 3. **Personal connection only by an explicit choice.** The person starts it
    for a named task and enters the code on github.com themselves (device
    flow). The token is a user token of a private App that the Organization
    owns, so it reaches only that Organization
    ([github-app#19](https://github.com/Lazurio/github-app/issues/19)); HTTPS,
    no SSH key of the account.
-4. **Kept apart and short.** A separate helper holds the personal token, not
-   the default `gh` and Git configuration. Only a thread in which the person
+4. **Kept apart and short.** The personal sign-in is not exposed as a shared
+   tool of the whole Environment: a separate helper holds the personal token,
+   not the default `gh` and Git configuration, and binds it to the verified
+   person and the named action. Connecting it changes no consent to
+   Publication. Only a thread in which the person
    chose it uses it, never an automation or a run without the person. It ends
    with the task, at the latest when GitHub's eight-hour user token expires,
    and at once on a removal. Whether Lazurio can revoke it before then
@@ -81,8 +88,10 @@ step was the Environment's or a person's, and which Environment it was.
 5. **The honest limit.** Under 0172 access inside an Environment is not
    divided: while a personal token lives there, every agent of the Environment
    and an Admin's service entry can technically reach it. Steps 1 to 4 bound
-   that by time and process; they are not a security boundary. Team and
-   Sensitive Environments therefore allow no personal connection.
+   that by time and process; they are not a security boundary, and how they
+   relate to full entry into an Environment needs its own confirmation. Team
+   and Sensitive Environments therefore allow no personal connection. The
+   technique stays open.
 6. **For an Environment with automations,** the rule that the agent acts under
    its own identity and the person's rights do not pass to it gains one
    sentence: a person who may enter may connect their own GitHub for a named
