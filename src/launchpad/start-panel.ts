@@ -286,7 +286,10 @@ export function createStartPanel(
               true,
             ),
           ],
-          body: [],
+          body:
+            action.fallbackHint === undefined
+              ? []
+              : [byCodeNode(action.fallbackHint, copy)],
         };
       case "choose": {
         const choices = element("div", "start-choices");

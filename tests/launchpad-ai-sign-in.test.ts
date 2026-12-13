@@ -9,6 +9,7 @@ import { presetProfile } from "../src/folder/presets";
 import { launchpadSignInPage, startLaunchpad } from "../src/launchpad/server";
 import type { AiReading } from "../src/tools/ai";
 import type { AiProbe } from "../src/tools/ai-probe";
+import { reloadAiServices } from "../src/tools/ai-services";
 import type { SignInPage } from "../src/tools/login";
 import { runTool } from "../src/tools/status";
 import {
@@ -83,6 +84,10 @@ async function launchpad(
     tools,
     {
       login: {
+        // Keep the real refresh logic inside the fixture. The default uses
+        // process.env and could restart the host's managed Codex service.
+        reload: (tool, signedIn) =>
+          reloadAiServices({ ...tools, tool, signedIn, env: { HOME: home } }),
         firstChallengeMs: 5_000,
         pageGraceMs: 200,
         ...(options.signInPage === undefined
