@@ -84,6 +84,9 @@ jobs:
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      candidate: ${{ steps.qualify.outputs.candidate }}
+      candidate_commit: ${{ steps.qualify.outputs.candidate_commit }}
     permissions:
       contents: read
       actions: read # the qualification artifact of the candidate's Qualify run
@@ -103,7 +106,8 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - name: The candidate's qualification and canary (docs/release-cycle.md)
+      - id: qualify
+        name: The candidate's qualification and canary (docs/release-cycle.md)
         run: |
           # There is no rollback, so a final release is proven before it
           # reaches any Machine. A refusal here happens before anything is
@@ -135,6 +139,7 @@ jobs:
           #    by evidence.
           git rev-parse --verify --quiet "refs/tags/$candidate^{commit}" >/dev/null ||
             refuse "the tag $candidate does not exist"
+          candidate_commit=$(git rev-parse --short=12 "refs/tags/$candidate^{commit}")
           changed=$(git diff --name-only "refs/tags/$candidate" HEAD -- . \
             ':(exclude)qualification/' ':(exclude)docs/evidence/')
           [[ -z "$changed" ]] ||
@@ -159,6 +164,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/qualification.zip" -d "$RUNNER_TEMP/qualification"
           bun run scripts/qualify/evidence.ts check --manifest "$RUNNER_TEMP/candidate/manifest.json" \
             "$RUNNER_TEMP/qualification/qualification.jsonl"
+          {
+            echo "candidate=$candidate"
+            echo "candidate_commit=$candidate_commit"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
@@ -201,7 +210,7 @@ jobs:
 
   publish:
     name: Attest and publish
-    needs: [resolve, build]
+    needs: [resolve, qualified, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The required reviewer of this environment is the release authorization.
@@ -221,6 +230,8 @@ jobs:
       TAG: ${{ needs.resolve.outputs.tag }}
       VERSION: ${{ needs.resolve.outputs.version }}
       PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+      CANDIDATE: ${{ needs.qualified.outputs.candidate }}
+      CANDIDATE_COMMIT: ${{ needs.qualified.outputs.candidate_commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -277,16 +288,48 @@ jobs:
       - name: Draft release with every asset attached
         run: |
           # A published release is immutable and is never touched again; a
-          # draft left by a failed run of this tag is ours to replace.
+          # draft left by a failed run of this tag is replaced only after the
+          # new release notes are ready.
+          replace_draft=false
           if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$state" != "true" ]]; then
               echo "::error::$TAG is already published"
               exit 1
             fi
+            replace_draft=true
+          fi
+          flags=(--draft --verify-tag --title "$TAG")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags+=(--prerelease --generate-notes)
+          else
+            # Final releases carry the qualified candidate's tree outside
+            # qualification/ and docs/evidence/, while their parent on main
+            # may sit past later PRs merged before the canary record (#1217).
+            # Generate notes against the candidate tag (from the previous final
+            # release's candidate) before mutating any draft release.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | {tag_name, draft, prerelease}' \
+              | bun run scripts/release-notes.ts plan \
+                --version "$VERSION" \
+                --candidate "$CANDIDATE" \
+                --candidate-commit "$CANDIDATE_COMMIT" \
+                --canary-dir qualification/canary \
+              > "$RUNNER_TEMP/notes-plan.json"
+            notes_target=$(jq -r '.tag_name' "$RUNNER_TEMP/notes-plan.json")
+            notes_prev=$(jq -r '.previous_tag_name // empty' "$RUNNER_TEMP/notes-plan.json")
+            api_args=(-f "tag_name=$notes_target")
+            if [[ -n "$notes_prev" ]]; then
+              api_args+=(-f "previous_tag_name=$notes_prev")
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${api_args[@]}" --jq '.body' \
+              | bun run scripts/release-notes.ts format \
+                --plan-file "$RUNNER_TEMP/notes-plan.json" \
+              > "$RUNNER_TEMP/notes.md"
+            flags+=(--notes-file "$RUNNER_TEMP/notes.md")
+          fi
+          if [[ "$replace_draft" == "true" ]]; then
             gh release delete "$TAG" --yes
           fi
-          flags=(--draft --verify-tag --title "$TAG" --generate-notes)
-          if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); fi
           gh release create "$TAG" "${flags[@]}" \
             "$RUNNER_TEMP/release/manifest.json" \
             "$RUNNER_TEMP/release/lazurio.sigstore.json" \
