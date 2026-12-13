@@ -42,10 +42,16 @@ first part of founding in the Platform. The command that carries the plan out
   and are accepted only when the readers every Lazurio uses accept them: the
   canonical reader, and the root resolution, which must resolve the root as
   `current`. There is no second generator.
-- The Teams, and how each standard slot of the template is founded:
-  `lazurio module create <login>/<slug>` with the default Team (with `--data`
-  where the slot has a data slot), the data slot by its parent, and a
-  restricted slot (`infra`) by an Owner.
+- The Teams, and how each standard slot of the template is founded: a module
+  slot by `lazurio module create <login>/<slug> --stack <stack> --teams
+  <default Team> --dry-run` (with `--data` where the slot has a data slot),
+  then `--confirm` with the dry run's digest once a person confirms it; the
+  data slot by its parent; and a restricted slot (`infra`) by an Owner. A
+  slot that names the template's default Team gets the Organization's
+  default Team, also where the Organization has a non-default Team of the
+  same name. The dry run is not runnable as it stands: `<stack>` is the
+  stack of the slot's template's Marketplace release, which this plan does
+  not read yet, and the plan lists it among what it does not state yet.
 - What a later `--apply` would do, in order, and what only an Owner can do:
   create the GitHub Organization new, be an active Owner of it, confirm the
   plan's digest, install Lazurio's GitHub application and select its

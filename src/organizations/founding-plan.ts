@@ -342,13 +342,29 @@ function generateManifests(
   modules.teams = source.teams.map((team) => ({ ...team }));
   const defaultTeam = source.teams.find((team) => team.default)?.slug;
   const known = new Set(source.teams.map((team) => team.slug));
+  // The template's own default Team, by its slug in the template's manifest:
+  // a slot that names it means "the default Team", whatever the
+  // Organization calls its default, also where the Organization has a
+  // non-default Team of the same name.
+  const templateDefault = (
+    (templateCanonical as { teams?: unknown }).teams as
+      | { slug?: unknown; default?: unknown }[]
+      | undefined
+  )?.find((team) => team?.default === true)?.slug;
   for (const slot of modules.module_slots as Data[]) {
     if (!Array.isArray(slot.teams)) continue;
-    // A slot of the template names its default Team; the Organization's own
-    // default takes that place, and a slot never names an undeclared Team.
-    slot.teams = (slot.teams as unknown[]).map((team) =>
-      typeof team === "string" && known.has(team) ? team : defaultTeam,
-    );
+    // A slot never names an undeclared Team either: it takes the default.
+    slot.teams = [
+      ...new Set(
+        (slot.teams as unknown[]).map((team) =>
+          typeof team === "string" &&
+          team !== templateDefault &&
+          known.has(team)
+            ? team
+            : defaultTeam,
+        ),
+      ),
+    ];
   }
 
   const resolution = resolveOrganizationRootDocuments({
@@ -373,7 +389,16 @@ export type SlotFounding = Readonly<{
   /** `module`: `lazurio module create`; `data`: with its parent's `--data`;
    * `owner`: a restricted repository only the Owner founds. */
   by: "module" | "data" | "owner";
-  command?: string;
+  /** For `module`: the Teams `--teams` names and whether it founds its data
+   * slot with `--data`. */
+  teams?: readonly string[];
+  data?: boolean;
+  /** For `module`: the dry run a person starts the founding of the slot
+   * with. Not runnable as it stands: its `--stack` is the stack of the
+   * slot's template's Marketplace release, which this plan does not read
+   * yet, so it says `<stack>`; the run itself is `--confirm` with the dry
+   * run's digest, after the person confirms it. */
+  dry_run?: string;
 }>;
 
 function slotFoundings(source: FoundingSource, modules: Data): SlotFounding[] {
@@ -402,12 +427,15 @@ function slotFoundings(source: FoundingSource, modules: Data): SlotFounding[] {
           : source.teams
               .filter((team) => team.default)
               .map((team) => team.slug);
+      const data = withData.has(path);
       return {
         path,
         slug,
         repository,
         by: "module",
-        command: `lazurio module create ${source.login}/${slug}${withData.has(path) ? " --data" : ""} --teams ${teams.join(",")}`,
+        teams,
+        data,
+        dry_run: `lazurio module create ${source.login}/${slug} --stack <stack> --teams ${teams.join(",")}${data ? " --data" : ""} --dry-run`,
       };
     })
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -500,7 +528,10 @@ export function planOrganizationFounding(
       ...source.template,
       provenance: {
         local_tag: `v${source.template.release}`,
-        local_origin: template.origin as string,
+        // The source's spelling: the check above compares without letter
+        // case, as GitHub does, so a checkout whose origin is spelled
+        // otherwise gives the same plan and digest.
+        local_origin: source.template.repository,
         repository_association: "not-verified" as const,
         published_release: "not-verified" as const,
       },
@@ -525,7 +556,7 @@ export function planOrganizationFounding(
         .filter((slot) => slot.by === "module")
         .map(
           (slot) =>
-            `Found ${slot.path} as ${slot.repository}: ${slot.command}.`,
+            `Found ${slot.path} as ${slot.repository} from its template's Marketplace release: ${slot.dry_run}, where <stack> is that release's stack (not in this plan yet), then --confirm with the dry run's digest once a person confirms it.`,
         ),
     ],
     owner_steps: [
@@ -556,6 +587,7 @@ export function planOrganizationFounding(
       "the repository settings of each repository (merge methods, Actions)",
       "the ruleset of the root's default branch, where the GitHub plan allows it",
       "the Teams' grants on the root repository",
+      "the stack of each standard slot's module, from its template's Marketplace release",
       "a live read of GitHub's state (this round compares with a recorded state)",
       `that the commit ${source.template.commit} and the tag v${source.template.release} belong to ${source.template.repository} on GitHub and the tag is a published GitHub Release (the checkout's local tag and origin agree with the source but prove neither)`,
     ],

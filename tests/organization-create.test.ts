@@ -272,26 +272,36 @@ describe("two fictional Organizations", () => {
     expect(source("scripts/check-root.ts")).toBe("managed");
     expect(source("AGENTS.md")).toBe("template");
     expect(
-      result.slots.map((slot) => [slot.path, slot.by, slot.command ?? null]),
+      result.slots.map((slot) => [slot.path, slot.by, slot.dry_run ?? null]),
     ).toEqual([
       [
         "design-system",
         "module",
-        "lazurio module create Example-Bakery/design-system --teams workspace",
+        "lazurio module create Example-Bakery/design-system --stack <stack> --teams workspace --dry-run",
       ],
       ["infra", "owner", null],
       [
         "mission-control",
         "module",
-        "lazurio module create Example-Bakery/mission-control --data --teams workspace",
+        "lazurio module create Example-Bakery/mission-control --stack <stack> --teams workspace --data --dry-run",
       ],
       ["mission-control/db", "data", null],
       [
         "workspace/knowledgebase",
         "module",
-        "lazurio module create Example-Bakery/knowledgebase --teams workspace",
+        "lazurio module create Example-Bakery/knowledgebase --stack <stack> --teams workspace --dry-run",
       ],
     ]);
+    // The dry run is complete but for its stack, which the plan says it does
+    // not know yet; it never confirms anything.
+    for (const slot of result.slots.filter((item) => item.by === "module")) {
+      expect(slot.dry_run).toContain("--stack <stack>");
+      expect(slot.dry_run).toEndWith("--dry-run");
+      expect(slot.dry_run).not.toContain("--confirm");
+    }
+    expect(result.not_yet_planned.join("\n")).toContain(
+      "the stack of each standard slot's module",
+    );
     expect(result.owner_steps.map((step) => step.id)).toEqual([
       "github-organization",
       "owners-active",
@@ -318,16 +328,40 @@ describe("two fictional Organizations", () => {
       slots.find((slot) => slot.path === "workspace/knowledgebase")?.teams,
     ).toEqual(["office"]);
     expect(
-      result.slots.find((slot) => slot.path === "mission-control")?.command,
-    ).toBe(
-      "lazurio module create orchard-tools/mission-control --data --teams office",
-    );
+      result.slots.find((slot) => slot.path === "mission-control"),
+    ).toMatchObject({
+      teams: ["office"],
+      data: true,
+      dry_run:
+        "lazurio module create orchard-tools/mission-control --stack <stack> --teams office --data --dry-run",
+    });
     // Only the Owners' GitHub accounts appear: Chat needs no GitHub (0254).
     expect(result.owners).toEqual(["fictional-founder", "fictional-partner"]);
     expect(
       [...new Set(JSON.stringify(result).match(/fictional-[a-z]+/g))].sort(),
     ).toEqual(["fictional-founder", "fictional-partner"]);
   });
+});
+
+test("a non-default Team named like the template's default Team does not take the default's slots", async () => {
+  const { path, commit } = await template();
+  const source = {
+    ...bakery(commit),
+    teams: [
+      { slug: "core", display_name: "Core", default: true },
+      { slug: "workspace", display_name: "Workspace" },
+    ],
+  };
+  const { plan: result } = planned(await plan(source, path));
+  const slots = result.manifests.modules.module_slots as {
+    path: string;
+    teams?: string[];
+  }[];
+  expect(
+    slots.find((slot) => slot.path === "workspace/knowledgebase")?.teams,
+  ).toEqual(["core"]);
+  for (const slot of result.slots.filter((item) => item.by === "module"))
+    expect(slot.teams).toEqual(["core"]);
 });
 
 describe("repetition", () => {
@@ -345,6 +379,23 @@ describe("repetition", () => {
       await plan(bakery(first.commit), first.path, { expect: a.digest }),
     );
     expect(confirmed.expected).toEqual({ digest: a.digest, matches: true });
+  });
+
+  test("an origin spelled with other capitals gives the same plan and digest", async () => {
+    const upper = await template();
+    const lower = await template(undefined, {
+      origin: "https://github.com/exampletemplates/roottemplate_gen4.git",
+    });
+    expect(lower.commit).toBe(upper.commit);
+    const a = planned(await plan(bakery(upper.commit), upper.path));
+    const b = planned(
+      await plan(bakery(upper.commit), lower.path, { expect: a.digest }),
+    );
+    expect(b.digest).toBe(a.digest);
+    expect(b.expected?.matches).toBe(true);
+    expect(b.plan.template.provenance.local_origin).toBe(
+      "ExampleTemplates/RootTemplate_GEN4",
+    );
   });
 
   test("a changed source gives another digest, and --expect names the mismatch", async () => {
