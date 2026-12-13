@@ -14,9 +14,11 @@ It supplies no business dictionary, access grant or new connection.
    Look up personal modules in the personal catalog. Store only a link to
    Organization work in the Brain.
 3. For Organization work from a Personal Environment, use an existing verified
-   link or managed SSH to the assigned Work Environment. Verify identity,
-   destination and live rights. A managed SSH route can exist without a
-   handover peer. Confirmation of a different peer cannot create a route.
+   T3 Code link to the assigned Work Environment. If the link is missing or
+   fails, use only managed SSH with the configured target ID and pinned host
+   key. Verify identity, destination and live rights on either path. A managed
+   SSH route can exist without a handover peer. Confirmation of a different
+   peer cannot create a route.
    Stop the affected step if access is missing. Never pair automatically.
 4. Send only the needed task and constraints. Keep personal files, Brain
    content and credentials private. Follow the destination's instructions
@@ -32,7 +34,10 @@ ignored repositories. An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
 URL or another authoritative link. Never guess a domain or open a public
 namesake. Distinguish an unavailable checkout, denied access, failed startup
-and a missing URL. Confirm that a requested page actually opened.
+and a missing URL. Confirm that a requested page actually opened. Where
+the Environment has a shared screen, only one agent operates it at a time.
+Leave other windows untouched and use the separate Environment browser
+for web pages.
 
 A question requires no repository change. A review uses the specified head.
 For repository edits, follow the applicable worktree, PR, review and
@@ -54,7 +59,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Section in revision 206 | Personal cs | Personal en | Work cs | Work en |
+| Section in revision 207 | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -62,13 +67,13 @@ words on these fixtures and measures UTF-8 bytes separately.
 | Boundaries | 55 | 66 | 49 | 52 |
 | Context discovery | 158 | 163 | 108 | 108 |
 | Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 874 | 959 | 892 | 972 |
+| How work is done here | 873 | 958 | 891 | 971 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1770** | **1881** | **1719** | **1812** |
-| **Complete bytes** | **13847** | **13214** | **13664** | **12966** |
-| Words over 1200 | 570 | 681 | 519 | 612 |
+| **Complete words** | **1769** | **1880** | **1718** | **1811** |
+| **Complete bytes** | **13834** | **13202** | **13651** | **12954** |
+| Words over 1200 | 569 | 680 | 518 | 611 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).

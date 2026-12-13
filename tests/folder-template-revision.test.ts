@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-234",
-  digest: "a75479856c3974f6f7f44d1fa1a2c8c23670c6e898c342f2a33bc458cc78a597",
+  revision: "base-instructions-235",
+  digest: "ff452e9e5b7f2a2f7c2a40269ec5775d6a2676d0ccb4770483193eaf92668d37",
 } as const;
 
 function renderedDigest(): string {
@@ -286,6 +286,17 @@ test("only routed Environments direct web work to the Environment browser", () =
     expect(agents).toContain("Computer Use");
     const cs = composition.profile.locale === "cs";
     expect(agents).toContain(
+      cs ? "vždy jen jeden agent" : "one agent works on it at a time",
+    );
+    expect(agents).toContain(
+      cs ? "Cizí okna nech beze změny." : "Leave others’ windows untouched.",
+    );
+    expect(agents).toContain(
+      cs
+        ? "Web jen v samostatném prohlížeči Prostředí."
+        : "Use only the separate Environment browser for web pages.",
+    );
+    expect(agents).toContain(
       cs ? "nepřipojuj náhradu" : "connect a replacement",
     );
     expect(agents).toContain(cs ? "sdílí celé" : "shared across");
@@ -309,58 +320,58 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 570,
-    sectionCaps: [6, 370, 46, 55, 158, 47, 874, 60, 125, 29],
+    excessWords: 569,
+    sectionCaps: [6, 370, 46, 55, 158, 47, 873, 60, 125, 29],
     update: 35,
-    otherWords: 1089,
-    bytes: 13847,
+    otherWords: 1088,
+    bytes: 13834,
     voice: 345,
     publication: 151,
     toolsAndIntegrations: 185,
-    combinedWords: 32334,
-    combinedBytes: 240796,
+    combinedWords: 32333,
+    combinedBytes: 240783,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 681,
-    sectionCaps: [6, 372, 48, 66, 163, 46, 959, 63, 131, 27],
+    excessWords: 680,
+    sectionCaps: [6, 372, 48, 66, 163, 46, 958, 63, 131, 27],
     update: 37,
-    otherWords: 1147,
-    bytes: 13214,
+    otherWords: 1146,
+    bytes: 13202,
     voice: 346,
     publication: 194,
     toolsAndIntegrations: 194,
-    combinedWords: 39108,
-    combinedBytes: 244216,
+    combinedWords: 39107,
+    combinedBytes: 244204,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 519,
-    sectionCaps: [6, 370, 32, 49, 108, 51, 892, 60, 122, 29],
+    excessWords: 518,
+    sectionCaps: [6, 370, 32, 49, 108, 51, 891, 60, 122, 29],
     update: 48,
-    otherWords: 1041,
-    bytes: 13664,
+    otherWords: 1040,
+    bytes: 13651,
     voice: 345,
     publication: 151,
     toolsAndIntegrations: 182,
-    combinedWords: 35143,
-    combinedBytes: 262616,
+    combinedWords: 35142,
+    combinedBytes: 262603,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 612,
-    sectionCaps: [6, 372, 33, 52, 108, 53, 972, 63, 126, 27],
+    excessWords: 611,
+    sectionCaps: [6, 372, 33, 52, 108, 53, 971, 63, 126, 27],
     update: 48,
-    otherWords: 1083,
-    bytes: 12966,
+    otherWords: 1082,
+    bytes: 12954,
     voice: 346,
     publication: 194,
     toolsAndIntegrations: 189,
-    combinedWords: 42598,
-    combinedBytes: 266812,
+    combinedWords: 42597,
+    combinedBytes: 266800,
   },
 ] as const;
 for (const limit of defaults) {

@@ -84,6 +84,50 @@ test("every generated Folder teaches context discovery before choosing an app or
     }
 });
 
+test("managed SSH rules constrain SSH without excluding a verified T3 link", () => {
+  for (const source of compositions()) {
+    if (!source.machine) continue;
+    const cs = source.profile.locale === "cs";
+    const outputs = renderOutputs(source);
+    const agents = outputs["AGENTS.md"];
+    const manual = outputs["manual/this-machine.md"];
+    expect(agents).not.toMatch(
+      /(?:^|[.!?] )(?:Mezi Prostředími jen `ssh|Between Environments use only)/im,
+    );
+    expect(agents).toContain(
+      cs
+        ? "Pro SSH mezi Prostředími použij jen `ssh <id>` nastavené Lazuriem"
+        : "For SSH between Environments, use only Lazurio-managed `ssh <id>`",
+    );
+    expect(manual).toContain(cs ? "Pro SSH použij jen" : "For SSH use only");
+    expect(manual).toContain(
+      cs
+        ? "Klíč hostitele nikdy nemaž"
+        : "Never remove or accept a host key again",
+    );
+    if (source.preset !== "hosted-personal") continue;
+    for (const rule of cs
+      ? [
+          "`t3_environment_links`, jinak spravované SSH",
+          "Nepáruj. Bez ověřené cesty či práv zastav krok",
+          "bez vlastních aliasů, `-J` či `-A`",
+          "Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas.",
+        ]
+      : [
+          "`t3_environment_links`, otherwise managed SSH",
+          "Never pair. Without a verified route or rights stop",
+          "No custom aliases, `-J` or `-A`",
+          "Reach Team in two steps via your Work Environment. Report missing routes.",
+        ])
+      expect(agents).toContain(rule);
+    expect(manual).toContain(
+      cs
+        ? "Chybí-li propojení nebo selže, použij pouze spravované SSH."
+        : "If a link is missing or fails, use only managed SSH.",
+    );
+  }
+});
+
 test("route the request before any lookup, including on a managed route absent from handover", () => {
   for (const locale of ["cs", "en"] as const) {
     const cs = locale === "cs";

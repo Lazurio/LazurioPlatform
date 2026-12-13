@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-234; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-235; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -102,7 +102,7 @@ Před prvním hledáním rozliš osobní a organizační práci podle zadání, 
 - V \`manual/working-here.md\` čti před Gitem „Git a GitHub“, před zápisem „Podpis agenta na GitHubu“.
 - Pro tvorbu modulu, aplikace, nástroje, přehledu nebo webu použij \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro každé rozhraní použij i \`ui-craft\`.
 - Ověř systém (linux). Připojení vyžaduje ověřenou živou identitu a práva i při přístupu remote.
-- Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Mezi Prostředími jen \`ssh <id>\` po cestě zapsané Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti v \`manual/this-machine.md\` příslušný oddíl „Přidání počítače do tailnetu“ nebo „Připojení počítače a projektu v ChatGPT Desktopu“.
+- Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti v \`manual/this-machine.md\` „Přidání počítače do tailnetu“ nebo „Připojení počítače a projektu v ChatGPT Desktopu“.
 - Profil neuděluje přístup, publikační mandát ani oprávnění k práci na pozadí. Nečti cizí Personalspace a nekopíruj přihlašovací údaje.
 - Zachovej existující cesty a obsah Organizations a Personalspace. Jazyk profilu nepřejmenovává složky ani nepřekládá uživatelská data.
 - Chybějící nástroje, neověřená práva a neznámý stav přiznej, nic nevymýšlej; mechanismus Lazuria čti v \`manual/\`.
@@ -132,7 +132,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-234; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-235; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -232,7 +232,7 @@ Before the first lookup distinguish personal and Organization work from the requ
 - Read “Git and GitHub” before Git operations and “The agent's signature” before posting to GitHub (\`manual/working-here.md\`).
 - To build a module, app, tool, overview or website use \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). For any interface, use \`ui-craft\` too.
 - Verify OS (linux) and live identity and rights before connecting, even with remote access.
-- Never switch, sign out or stop networking. Use provided routes between tailnets only. Between Environments use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read the applicable section in \`manual/this-machine.md\`, “Adding a computer to a tailnet” or “Connecting a computer and a ChatGPT Desktop project”.
+- Never switch, sign out or stop networking. Use provided routes between tailnets only. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read \`manual/this-machine.md\` under “Adding a computer to a tailnet” or “Connecting a computer and a ChatGPT Desktop project”.
 - A profile grants no access, publication mandate or background-work authority. Do not read anyone else's Personalspace or copy credentials.
 - Preserve existing Organizations and Personalspace paths and content. Profile language neither renames folders nor translates user data.
 - Report missing tools, unverified rights and unknown state; invent nothing; read a Lazurio mechanism in \`manual/\`.
