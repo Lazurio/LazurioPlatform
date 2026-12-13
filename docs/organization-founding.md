@@ -17,12 +17,17 @@ first part of founding in the Platform. The command that carries the plan out
 - **The template checkout**: a clean Git checkout of that release. The plan
   reads the committed files at `HEAD`, never the working directory, and
   refuses a checkout with local changes, at another commit, of another
-  release or another template, or whose managed files differ from its
-  `lazurio.template.json`.
+  release or another template, whose commit carries no tag `v<release>`,
+  whose `origin` is not the named GitHub repository, or whose managed files
+  differ from its `lazurio.template.json`. The tag and the origin are what a
+  checkout proves offline. Whether the tag is a published GitHub Release of
+  that repository needs GitHub; the plan records it as not verified offline
+  and lists it among what it does not state yet.
 - **Optionally, GitHub's observed state** (`lazurio.organization-observed.v1`):
   whether the login exists, its active and invited Owners, its repositories and
-  its Teams. In this round the state is a recorded file; a live read of GitHub
-  is a later round.
+  its Teams. An Organization that exists is observed whole: a list that was not
+  read is unknown, not empty, and the state is refused. In this round the
+  state is a recorded file; a live read of GitHub is a later round.
 
 ## What the plan states
 
@@ -55,15 +60,16 @@ created.
 ## Comparing with GitHub
 
 With `--observed`, the plan names every deviation as `refused` (founding must
-not go on), `owner` (an Owner's step is still open) or `present` (something
-the plan creates already exists), and gives a status `refused`,
-`waiting-for-owner` or `ready`:
+not go on) or `owner` (an Owner's step is still open), and gives a status
+`refused`, `waiting-for-owner` or `ready`:
 
 - a different login, or the same login spelled with other capitals, is
   refused: the source names the login exactly as GitHub does;
-- an existing GitHub Organization with repositories the plan does not create
-  is refused and never adopted: a GitHub Organization for Lazurio is created
-  new, and one that holds historical source code is not connected (decision
+- an existing GitHub Organization with any repository is refused and never
+  adopted, also where a repository's name matches a planned one: a name is no
+  proof that the repository belongs to this founding. A GitHub Organization
+  for Lazurio is created new, and one that holds historical source code is
+  not connected (decision
   [0254](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows),
   point 11);
 - an Organization whose root already exists is founded already; check it with
@@ -71,7 +77,7 @@ the plan creates already exists), and gives a status `refused`,
 - a login that does not exist yet, an Owner who has not accepted the
   invitation, and an Owner on GitHub the source does not name are the Owner's
   to resolve;
-- a Team on GitHub the source does not declare is refused.
+- any Team that already exists on GitHub is refused for the same reason.
 
 ## GitHub and Chat
 

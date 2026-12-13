@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { githubRemoteCoordinate } from "../providers/git-checkout";
 import {
   compareFoundingPlan,
   type FoundingComparison,
@@ -27,7 +28,11 @@ export const createHelp = `organization create <GitHub login> --plan --source <f
   release of the Organization root template (repository, release, full
   commit). --template is a clean checkout of that release; its committed
   files at HEAD are read, its commit must be the one the source names and
-  every managed file must match its lazurio.template.json. The plan names
+  carry the tag v<release>, its origin must be the named GitHub repository,
+  and every managed file must match its lazurio.template.json. Whether that
+  tag is a published GitHub Release is not verified offline; the plan says
+  so. An existing Organization must be observed whole (--observed), and any
+  repository or Team it already has is refused. The plan names
   the root repository <login>/<login>_GEN4 and its initial content file by
   file, the two generated manifests (accepted only by the same readers every
   Lazurio uses), the Teams, how each standard slot is founded, what a later
@@ -151,7 +156,18 @@ export async function readTemplateRelease(
       );
     files.set(match[4] as string, new Uint8Array(blob));
   }
-  return Object.freeze({ commit: head.toString().trim(), files });
+  const commit = head.toString().trim();
+  const tags = git(directory, ["tag", "--points-at", commit]);
+  const remote = git(directory, ["remote", "get-url", "origin"]);
+  return Object.freeze({
+    commit,
+    files,
+    tags: Object.freeze(
+      (tags?.toString() ?? "").split("\n").filter((tag) => tag.length > 0),
+    ),
+    origin:
+      remote === null ? null : githubRemoteCoordinate(remote.toString().trim()),
+  });
 }
 
 /** The plan as an answer, or the refusal with its code. Reads the three
@@ -233,7 +249,7 @@ export function formatOrganizationCreate(
             ? "The digest matches --expect."
             : `The digest differs from --expect ${answer.expected.digest}: the source or the template release changed.`,
         ]),
-    `Template: ${plan.template.repository} ${plan.template.release} (${plan.template.commit})`,
+    `Template: ${plan.template.repository} ${plan.template.release} (${plan.template.commit}), tag ${plan.template.provenance.tag} and origin checked; published GitHub Release not verified offline`,
     `Root: ${plan.root.repository}, private, ${plan.root.files.length} files, content ${plan.root.content_digest}`,
     "",
     "What Lazurio would do (a later --apply; not run):",

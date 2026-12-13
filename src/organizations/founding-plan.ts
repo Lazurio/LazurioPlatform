@@ -169,10 +169,16 @@ export function parseFoundingSource(input: unknown): FoundingSource {
 }
 
 /** One released template, as read from a clean checkout of its tag: its
- * commit and every tracked file. */
+ * commit, every tracked file, the tags that point at the commit and the
+ * GitHub repository its `origin` names (null when it names none). The tag
+ * and the remote are what a checkout can prove offline; whether the tag is a
+ * published GitHub Release of that repository needs GitHub (a later round),
+ * and the plan says so. */
 export type TemplateRelease = Readonly<{
   commit: string;
   files: ReadonlyMap<string, Uint8Array>;
+  tags: readonly string[];
+  origin: string | null;
 }>;
 
 const digest = (bytes: Uint8Array | string) =>
@@ -218,6 +224,24 @@ function verifyTemplate(
     refuse(
       "template_release_mismatch",
       `The template checkout is release ${String(value.release)}, the source names ${source.template.release}.`,
+    );
+  const tag = `v${source.template.release}`;
+  if (!template.tags.includes(tag))
+    refuse(
+      "template_release_untagged",
+      `The template checkout's commit carries no tag ${tag}: it is not the release the source names.`,
+    );
+  if (template.origin === null)
+    refuse(
+      "template_origin_unknown",
+      "The template checkout's origin names no GitHub repository, so its provenance cannot be told.",
+    );
+  else if (
+    template.origin.toLowerCase() !== source.template.repository.toLowerCase()
+  )
+    refuse(
+      "template_repository_mismatch",
+      `The template checkout comes from ${template.origin}, the source names ${source.template.repository}.`,
     );
   const declaredName = source.template.repository.split("/")[1];
   if (value.template !== declaredName)
@@ -400,7 +424,15 @@ export type FoundingPlan = Readonly<{
   schema_version: typeof foundingPlanSchema;
   organization: Readonly<{ login: string; display_name: string }>;
   owners: readonly string[];
-  template: FoundingSource["template"];
+  template: FoundingSource["template"] &
+    Readonly<{
+      /** What the checkout proved offline, and what it could not. */
+      provenance: Readonly<{
+        tag: string;
+        origin: string;
+        published_release: "not-verified-offline";
+      }>;
+    }>;
   root: Readonly<{
     repository: string;
     private: true;
@@ -460,7 +492,14 @@ export function planOrganizationFounding(
       display_name: source.display_name,
     },
     owners,
-    template: source.template,
+    template: {
+      ...source.template,
+      provenance: {
+        tag: `v${source.template.release}`,
+        origin: template.origin as string,
+        published_release: "not-verified-offline" as const,
+      },
+    },
     root: {
       repository: rootRepository,
       private: true as const,
@@ -513,6 +552,7 @@ export function planOrganizationFounding(
       "the ruleset of the root's default branch, where the GitHub plan allows it",
       "the Teams' grants on the root repository",
       "a live read of GitHub's state (this round compares with a recorded state)",
+      `that the tag v${source.template.release} is a published GitHub Release of ${source.template.repository} (the checkout proves the tag and its origin only)`,
     ],
     manifests: { canonical, modules },
   });
@@ -550,6 +590,15 @@ export function parseObservedState(input: unknown): ObservedState {
     );
   if (typeof value.exists !== "boolean")
     refuse("observed_invalid", "exists must be true or false.");
+  // An Organization that exists is observed whole: a list that was not read
+  // is unknown, never empty, and an unknown list never lets founding go on.
+  const lists = ["owners", "pending_owners", "repositories", "teams"];
+  const unobserved = lists.filter((key) => value[key] === undefined);
+  if (value.exists === true && unobserved.length)
+    refuse(
+      "observed_incomplete",
+      `An existing Organization must be observed whole; not observed: ${unobserved.join(", ")}.`,
+    );
   const list = (key: string, pattern: RegExp) =>
     value[key] === undefined
       ? []
@@ -581,8 +630,8 @@ export function parseObservedState(input: unknown): ObservedState {
 export type Deviation = Readonly<{
   code: string;
   /** `refused`: founding must not go on; `owner`: an Owner's step is still
-   * open; `present`: something the plan creates already exists. */
-  severity: "refused" | "owner" | "present";
+   * open. */
+  severity: "refused" | "owner";
   text: string;
 }>;
 
@@ -620,21 +669,13 @@ export function compareFoundingPlan(
       `The GitHub Organization ${name} does not exist yet; an Owner creates it.`,
     );
   else {
-    const planned = new Set(
-      [plan.root.repository, ...plan.slots.map((slot) => slot.repository)].map(
-        (repository) => repository.split("/")[1]?.toLowerCase(),
-      ),
-    );
+    // Before founding, a new GitHub Organization holds nothing. A repository
+    // or a Team that exists is not proof that it belongs to this founding,
+    // not even under a planned name (an old `infra` stays an old `infra`), so
+    // founding never goes on over it (decision 0254, point 11). Evidence
+    // that something was created by this very founding is the later
+    // `--apply`'s to record, never inferred from a name.
     const root = plan.root.repository.split("/")[1]?.toLowerCase();
-    const foreign = observed.repositories.filter(
-      (repository) => !planned.has(repository.toLowerCase()),
-    );
-    if (foreign.length)
-      add(
-        "existing_organization",
-        "refused",
-        `${name} already holds repositories this plan does not create (${foreign.join(", ")}). An existing GitHub Organization with its own source code is not connected as an Organization of Lazurio (decision 0254, point 11); found a new one.`,
-      );
     if (
       observed.repositories.some(
         (repository) => repository.toLowerCase() === root,
@@ -645,16 +686,21 @@ export function compareFoundingPlan(
         "refused",
         `${plan.root.repository} already exists: this Organization is founded. Check it with \`lazurio organization check\` in its root instead.`,
       );
-    for (const repository of observed.repositories)
-      if (
-        repository.toLowerCase() !== root &&
-        planned.has(repository.toLowerCase())
-      )
-        add(
-          "repository_exists",
-          "present",
-          `${name}/${repository} already exists; the plan would found it.`,
-        );
+    const others = observed.repositories.filter(
+      (repository) => repository.toLowerCase() !== root,
+    );
+    if (others.length)
+      add(
+        "existing_organization",
+        "refused",
+        `${name} already holds repositories (${others.join(", ")}). Nothing proves they belong to this founding, even where a name matches a planned one, and an existing GitHub Organization with its own source code is not connected as an Organization of Lazurio (decision 0254, point 11); found a new one.`,
+      );
+    if (observed.teams.length)
+      add(
+        "existing_teams",
+        "refused",
+        `${name} already has Teams (${observed.teams.join(", ")}); a new Organization has none, and a Team's name is no proof that it belongs to this founding.`,
+      );
     const active = new Set(observed.owners.map((owner) => owner.toLowerCase()));
     const pending = new Set(
       observed.pending_owners.map((owner) => owner.toLowerCase()),
@@ -678,16 +724,6 @@ export function compareFoundingPlan(
           "owner",
           `${owner} owns ${name} on GitHub but the founding source does not name them: an Owner either adds them to the source or removes them on GitHub before founding goes on.`,
         );
-    for (const team of observed.teams)
-      add(
-        "team_exists",
-        plan.teams.some((planned) => planned.slug === team)
-          ? "present"
-          : "refused",
-        plan.teams.some((planned) => planned.slug === team)
-          ? `The Team ${team} already exists.`
-          : `The Team ${team} exists on GitHub but not in the founding source.`,
-      );
   }
   const status = deviations.some((item) => item.severity === "refused")
     ? "refused"

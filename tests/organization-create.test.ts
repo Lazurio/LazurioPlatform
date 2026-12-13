@@ -160,8 +160,11 @@ function templateFiles(change?: (files: Record<string, string>) => void) {
   return files;
 }
 
+/** A checkout of the fictional template's release: tagged v0.1.0 and with
+ * its origin on GitHub, unless the case says otherwise. */
 async function template(
   change?: (files: Record<string, string>) => void,
+  provenance: { tag?: string | null; origin?: string | null } = {},
 ): Promise<{ path: string; commit: string }> {
   const path = await directory();
   git(path, "init", "-q", "-b", "main");
@@ -171,6 +174,13 @@ async function template(
   }
   git(path, "add", "-A");
   git(path, "commit", "-q", "-m", "Release 0.1.0");
+  const tag = provenance.tag === undefined ? "v0.1.0" : provenance.tag;
+  if (tag !== null) git(path, "tag", "-a", tag, "-m", tag);
+  const origin =
+    provenance.origin === undefined
+      ? "https://github.com/ExampleTemplates/RootTemplate_GEN4.git"
+      : provenance.origin;
+  if (origin !== null) git(path, "remote", "add", "origin", origin);
   return { path, commit: git(path, "rev-parse", "HEAD") };
 }
 
@@ -398,12 +408,53 @@ describe("identities and releases that do not match", () => {
     expect(refusal(await plan(release, path))).toBe(
       "template_release_mismatch",
     );
-    const name = bakery(commit);
+    // A checkout of another repository whose manifest still names this
+    // template: the origin matches the source, the manifest does not.
+    const renamed = await template(undefined, {
+      origin: "https://github.com/ExampleTemplates/OtherTemplate.git",
+    });
+    const name = bakery(renamed.commit);
     name.template = {
-      ...templateOf(commit),
+      ...templateOf(renamed.commit),
       repository: "ExampleTemplates/OtherTemplate",
     };
-    expect(refusal(await plan(name, path))).toBe("template_name_mismatch");
+    expect(refusal(await plan(name, renamed.path))).toBe(
+      "template_name_mismatch",
+    );
+  });
+
+  test("a commit that is not the tagged release, and a checkout of a same-name repository elsewhere", async () => {
+    const untagged = await template(undefined, { tag: null });
+    expect(refusal(await plan(bakery(untagged.commit), untagged.path))).toBe(
+      "template_release_untagged",
+    );
+    const otherTag = await template(undefined, { tag: "v0.2.0" });
+    expect(refusal(await plan(bakery(otherTag.commit), otherTag.path))).toBe(
+      "template_release_untagged",
+    );
+    const elsewhere = await template(undefined, {
+      origin: "git@github.com:SomeoneElse/RootTemplate_GEN4.git",
+    });
+    expect(refusal(await plan(bakery(elsewhere.commit), elsewhere.path))).toBe(
+      "template_repository_mismatch",
+    );
+    const local = await template(undefined, { origin: null });
+    expect(refusal(await plan(bakery(local.commit), local.path))).toBe(
+      "template_origin_unknown",
+    );
+    // What the checkout proves offline, and what it says it does not.
+    const released = await template();
+    const { plan: result } = planned(
+      await plan(bakery(released.commit), released.path),
+    );
+    expect(result.template.provenance).toEqual({
+      tag: "v0.1.0",
+      origin: "ExampleTemplates/RootTemplate_GEN4",
+      published_release: "not-verified-offline",
+    });
+    expect(result.not_yet_planned.join("\n")).toContain(
+      "published GitHub Release",
+    );
   });
 
   test("a managed file that is not the release's, and a modified checkout", async () => {
@@ -443,6 +494,9 @@ describe("identities and releases that do not match", () => {
         login,
         exists: true,
         owners: ["example-owner"],
+        pending_owners: [],
+        repositories: [],
+        teams: [],
       });
     expect(
       compareFoundingPlan(result, observed("Other-Bakery")).deviations[0]?.code,
@@ -590,6 +644,9 @@ describe("an existing GitHub Organization stays separate", () => {
       login: "Example-Bakery",
       exists: true,
       owners: ["example-owner"],
+      pending_owners: [],
+      repositories: [],
+      teams: [],
       ...change,
     });
 
@@ -649,18 +706,57 @@ describe("an existing GitHub Organization stays separate", () => {
     ]);
   });
 
-  test("Teams the source does not declare are refused, its own are present", async () => {
+  test("a repository named like a planned slot is no proof: an old infra is refused", async () => {
+    const result = compareFoundingPlan(
+      await bakeryPlan(),
+      state({ repositories: ["infra"] }),
+    );
+    expect(result.status).toBe("refused");
+    expect(result.deviations.map((item) => item.code)).toEqual([
+      "existing_organization",
+    ]);
+    expect(result.deviations[0]?.text).toContain("even where a name matches");
+  });
+
+  test("any Team that already exists is refused, also one the source declares", async () => {
     const result = compareFoundingPlan(
       await bakeryPlan(),
       state({ teams: ["workspace", "legacy-team"] }),
     );
     expect(result.deviations.map((item) => [item.code, item.severity])).toEqual(
-      [
-        ["team_exists", "present"],
-        ["team_exists", "refused"],
-      ],
+      [["existing_teams", "refused"]],
     );
     expect(result.status).toBe("refused");
+  });
+
+  test("an existing Organization observed only in part is refused, never ready", () => {
+    for (const missing of [
+      "owners",
+      "pending_owners",
+      "repositories",
+      "teams",
+    ]) {
+      const partial: Record<string, unknown> = {
+        schema_version: "lazurio.organization-observed.v1",
+        login: "Example-Bakery",
+        exists: true,
+        owners: ["example-owner"],
+        pending_owners: [],
+        repositories: [],
+        teams: [],
+      };
+      delete partial[missing];
+      let caught: unknown;
+      try {
+        parseObservedState(partial);
+      } catch (error) {
+        caught = error;
+      }
+      expect((caught as { code?: string } | undefined)?.code).toBe(
+        "observed_incomplete",
+      );
+      expect((caught as Error).message).toContain(missing);
+    }
   });
 
   test("an observed state that contradicts itself is refused", () => {
