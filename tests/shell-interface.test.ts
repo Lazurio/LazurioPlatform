@@ -113,6 +113,7 @@ test("the promised interface v1 is exactly this", () => {
       "parseShellAccount",
       "parseShellSignedOut",
       "provideGuides",
+      "subscribeAppsLocale",
     ],
     properties: [
       "--lazurio-rail-width",

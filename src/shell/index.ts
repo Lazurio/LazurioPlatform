@@ -13,14 +13,20 @@ import { defineShellElements } from "./elements";
 // parsers and hands them over; with nobody signed in it hands over the
 // signed-out document (`parseShellSignedOut`, F36's addendum of 2026-10-06)
 // with the same `provideShell`. A page that takes part in the guide hands
-// over its explanations with `provideGuides` (decision F56). These six
+// over its explanations with `provideGuides` (decision F56). An app can
+// follow the local document's language with `subscribeAppsLocale`. These
 // exports are part of interface v1 (`interface.ts`).
 export {
   parseShell,
   parseShellAccount,
   parseShellSignedOut,
 } from "./contract";
-export { provideAccount, provideGuides, provideShell } from "./elements";
+export {
+  provideAccount,
+  provideGuides,
+  provideShell,
+  subscribeAppsLocale,
+} from "./elements";
 
 // The script's own address: its fonts are beside it (fonts.ts).
 defineShellElements(import.meta.url);

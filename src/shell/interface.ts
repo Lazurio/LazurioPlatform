@@ -189,7 +189,9 @@ export const shellElementInterface = Object.freeze({
       darkClass: "dark",
     }),
   }),
-  /** What the script exports to a host. */
+  /** What the script exports to a host. subscribeAppsLocale(listener)
+   * immediately gives the listener only "cs", "en" or null for unknown,
+   * then each change, and returns a function that ends the subscription. */
   exports: Object.freeze([
     "provideShell",
     "provideAccount",
@@ -197,6 +199,7 @@ export const shellElementInterface = Object.freeze({
     "parseShellAccount",
     "parseShellSignedOut",
     "provideGuides",
+    "subscribeAppsLocale",
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move

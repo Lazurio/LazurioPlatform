@@ -215,13 +215,49 @@ const state = createShellState({
 });
 let requested = false;
 
+// Only the local document speaks for Apps. The account, element language
+// overrides and the last rail left on screen after a failed read do not.
+type AppsLocale = Shell["locale"] | null;
+let appsLocale: AppsLocale = null;
+let pageAway = false;
+const languageChanges = new EventTarget();
+
+function publishAppsLocale(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway &&
+    shell?.schema === shellSchema &&
+    shell.current !== null &&
+    (shell.locale === "cs" || shell.locale === "en")
+      ? shell.locale
+      : null;
+  if (next === appsLocale) return;
+  appsLocale = next;
+  languageChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: the current value immediately, then each change until
+ * unsubscribed. A missing or no longer valid language is null. */
+export function subscribeAppsLocale(
+  listener: (locale: AppsLocale) => void,
+): () => void {
+  const notify = () => listener(appsLocale);
+  notify();
+  languageChanges.addEventListener("change", notify);
+  return () => languageChanges.removeEventListener("change", notify);
+}
+
+// A host handoff or a departing page supersedes even a read in flight.
+let documentGeneration = 0;
+
 /** Gives the elements the page's own document, which replaces the one
  * before; they redraw. `lazurio.shell.v1` (`parseShell`) is drawn merged with
  * the person's account once there is one; on a host's page with nobody signed
  * in, `lazurio.shell-signed-out.v1` (`parseShellSignedOut`) is drawn as the
  * logo and the sign-in key, and the column head draws nothing. */
 export function provideShell(shell: Shell | ShellSignedOut): void {
+  documentGeneration++;
   state.provideShell(shell);
+  publishAppsLocale(state.local());
 }
 
 /** Gives the elements the person's account on a host's page (`<html
@@ -339,16 +375,25 @@ function requestDocument(): void {
 // failures retry within it, so a Launchpad that restarts as the page loads
 // no longer leaves the rail an empty column. One read at a time; a request
 // during a read is one more read after it, never lost.
+let requestedGeneration = 0;
 const documentReads = createDocumentReads(async () => {
+  const generation = requestedGeneration;
+  if (generation !== documentGeneration) return;
   const shell = parseShell(await readShellDocumentJson());
+  if (generation !== documentGeneration) return;
   // A page without its document still reads the account, whose `401`
   // re-enters the Environment to sign in again (state.ts).
   if (shell === null) state.documentUnavailable();
   // Drawn again only when it says something else.
   if (shell !== null && JSON.stringify(shell) !== JSON.stringify(state.local()))
-    provideShell(shell);
+    state.provideShell(shell);
+  // Recovery may return exactly the document the rail still shows.
+  if (generation === documentGeneration) publishAppsLocale(shell);
 });
-const readDocument = (): void => documentReads.request();
+function readDocument(): void {
+  requestedGeneration = documentGeneration;
+  documentReads.request();
+}
 
 // The rail can retry a transient account failure even where the host
 // provides the shell document (the Launchpad, F37).
@@ -367,6 +412,17 @@ function watchEnvironmentTheme(): void {
   watching = true;
   window.addEventListener("storage", (event) => {
     if (event.key === environmentTheme.cacheKey) theme.stored(event.newValue);
+  });
+  window.addEventListener("pagehide", () => {
+    pageAway = true;
+    documentGeneration++;
+    publishAppsLocale(null);
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    pageAway = false;
+    if (document.documentElement.dataset.lazurioShell === "host")
+      publishAppsLocale(state.local());
   });
   watchPageReturn(document, window, rereadDocument);
 }
