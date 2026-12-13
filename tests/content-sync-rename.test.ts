@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rename, rm, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { processContentGit, rewrittenOrigin } from "../src/content/git";
 import type { ContentGitHub, RepositoryAnswer } from "../src/content/github";
+import { contentStatus } from "../src/content/status";
 import {
   type SyncEntry,
   type SyncHost,
@@ -17,6 +18,7 @@ import { readFolderCatalog } from "../src/organizations/catalog";
 import { runTool } from "../src/tools/status";
 import { type Slot, writeModule } from "./fixtures/catalog-folder";
 import {
+  contentHost,
   createWorld,
   presetFolder,
   remoteRepository,
@@ -101,15 +103,31 @@ const slots = (owner: string): Slot[] => [
   },
 ];
 
-const writeRoot = (owner: string) => async (directory: string) => {
-  await writeOrganizationRoot(directory, {
-    slug: "example",
-    forge: owner,
-    slots: slots(owner),
-    root: `${owner}/example_GEN3`,
-  });
-  await writeFile(join(directory, ".gitignore"), "workspace/\n.worktrees/\n");
-};
+const writeRoot =
+  (owner: string, converted = false) =>
+  async (directory: string) => {
+    await writeOrganizationRoot(directory, {
+      slug: "example",
+      forge: owner,
+      slots: slots(owner),
+      root: `${owner}/example_GEN3`,
+    });
+    if (converted) {
+      const path = join(directory, "lazurio.organization.json");
+      const document = JSON.parse(await readFile(path, "utf8"));
+      delete document.compatibility;
+      Object.assign(document.organization.forge_binding, {
+        binding_state: "verified",
+        organization_id: String(organizationId),
+      });
+      Object.assign(document.root_repository, {
+        binding_state: "verified",
+        repository_id: "1",
+      });
+      await writeFile(path, JSON.stringify(document));
+    }
+    await writeFile(join(directory, ".gitignore"), "workspace/\n.worktrees/\n");
+  };
 
 type GitHubState = "before" | "renamed" | "namesake" | "unavailable";
 
@@ -185,10 +203,14 @@ type Fixture = Readonly<{
  * installed before the rename. One Folder per handover binding, the same
  * checkouts moved into the one that runs: one Environment whose handover
  * changes. */
-async function environment(): Promise<Fixture> {
+async function environment(converted = false): Promise<Fixture> {
   const current = await createWorld();
   world = current;
-  await remoteRepository(current, "Old/example_GEN3", writeRoot("Old"));
+  await remoteRepository(
+    current,
+    "Old/example_GEN3",
+    writeRoot("Old", converted),
+  );
   await remoteRepository(current, "Old/web", async (directory) => {
     await writeModule(directory, "example", { id: "web" });
     await writeFile(join(directory, ".gitignore"), ".worktrees/\n");
@@ -221,10 +243,11 @@ async function environment(): Promise<Fixture> {
     run: runTool,
     env,
   });
-  // The catalog as the root declares it, with the Organization id its
-  // verified binding records (the fixture's root is unverified).
+  // Converted roots carry their own verified IDs. Supply the Organization
+  // ID separately for the older unverified fixtures.
   const readCatalog: SyncHost["readCatalog"] = async (folder) => {
     const catalog = await readFolderCatalog(folder);
+    if (converted) return catalog;
     return {
       ...catalog,
       organizations: catalog.organizations.map((entry) =>
@@ -304,7 +327,7 @@ async function environment(): Promise<Fixture> {
         "git@github.com:New/example_GEN3.git",
         work,
       );
-      await writeRoot(owner)(work);
+      await writeRoot(owner, converted)(work);
       await git(work, env, "add", "--all");
       await git(work, env, "commit", "--quiet", "-m", `declare ${owner}`);
       await git(work, env, "push", "--quiet", "origin", "HEAD:refs/heads/main");
@@ -708,6 +731,156 @@ posixTest(
     );
     expect(byPath(run)).toEqual({ ".": "blocked:unexpected-checkout" });
     expect(await head(fixture, fixture.root())).toBe(before);
+  },
+  60_000,
+);
+
+// No generation is inferred from this fixture's repository name.
+function convertedMachine(login: string): MachineBinding {
+  const base = machine(login, organizationId);
+  if (base?.owner.kind !== "organization") throw new Error("fixture");
+  return {
+    ...base,
+    owner: {
+      ...base.owner,
+      rootRepository: { locator: `${login}/example_GEN3`, repositoryId: 1 },
+    },
+  };
+}
+
+async function rootStatus(fixture: Fixture) {
+  const folder = dirname(dirname(fixture.root()));
+  const host = contentHost(
+    fixture.world,
+    github(fixture.world, () => fixture.state.now),
+  );
+  return (await contentStatus(folder, host)).items[0]?.state;
+}
+
+for (const first of ["handover", "root"] as const) {
+  posixTest(
+    `converted root follows a verified rename with the ${first} first`,
+    async () => {
+      const fixture = await environment(true);
+      const old = convertedMachine("old");
+      const renamed = convertedMachine("new");
+      await fixture.run(old);
+      await fixture.renameOnGitHub();
+      if (first === "handover") {
+        expect(byPath(await fixture.run(renamed))).toEqual({
+          ".": "current",
+          "workspace/web": "current",
+        });
+        expect(await rootStatus(fixture)).toBe("present");
+      }
+      const next = await fixture.declareRoot("New");
+      const active = first === "root" ? old : renamed;
+      expect(byPath(await fixture.run(active))).toEqual({
+        ".": "fast-forwarded",
+        "workspace/web": "current",
+      });
+      expect(await head(fixture, fixture.root())).toBe(next);
+      expect(await fixture.origin(fixture.root())).toBe(
+        "git@github.com:New/example_GEN3.git",
+      );
+      expect(await fixture.origin(fixture.web())).toBe(
+        "git@github.com:New/web.git",
+      );
+      expect(await rootStatus(fixture)).toBe("present");
+      if (first === "root") {
+        expect(byPath(await fixture.run(old, { organization: "old" }))).toEqual(
+          {
+            ".": "current",
+            "workspace/web": "current",
+          },
+        );
+      }
+      for (const binding of [active, renamed]) {
+        expect(byPath(await fixture.run(binding))).toEqual({
+          ".": "current",
+          "workspace/web": "current",
+        });
+      }
+    },
+    60_000,
+  );
+}
+
+posixTest(
+  "converted root refuses a namesake and an unavailable redirect without touching either checkout",
+  async () => {
+    const fixture = await environment(true);
+    await fixture.run(convertedMachine("old"));
+    const before = await head(fixture, fixture.root());
+    await fixture.renameOnGitHub();
+    await fixture.declareRoot("New");
+    for (const state of ["namesake", "unavailable"] as const) {
+      fixture.state.now = state;
+      expect(byPath(await fixture.run(convertedMachine("new")))).toEqual({
+        ".":
+          state === "namesake"
+            ? "blocked:unexpected-checkout"
+            : "unavailable:owner-unverified",
+      });
+      expect(await rootStatus(fixture)).toBe("blocked");
+      expect(await head(fixture, fixture.root())).toBe(before);
+      expect(await fixture.origin(fixture.root())).toBe(
+        "git@github.com:Old/example_GEN3.git",
+      );
+      expect(await fixture.origin(fixture.web())).toBe(
+        "git@github.com:Old/web.git",
+      );
+    }
+  },
+  60_000,
+);
+
+posixTest(
+  "converted root rechecks each ID before rewriting an origin",
+  async () => {
+    const fixture = await environment(true);
+    await fixture.renameOnGitHub();
+    await fixture.declareRoot("New");
+    const live = github(fixture.world, () => "renamed");
+    for (const changed of ["owner", "repository"] as const) {
+      let redirect = false;
+      const run = await fixture.run(
+        convertedMachine("new"),
+        {},
+        {
+          betweenInspections: async () => {
+            redirect = true;
+          },
+          github: {
+            ...live,
+            async repository(owner, name) {
+              const result = await live.repository(owner, name);
+              if (
+                !redirect ||
+                owner.toLowerCase() !== "old" ||
+                result.kind !== "observed"
+              )
+                return result;
+              const repo = result.repository;
+              return {
+                kind: "observed",
+                repository: {
+                  ...repo,
+                  ...(changed === "owner"
+                    ? { owner: { ...repo.owner, databaseId: namesakeId } }
+                    : { databaseId: 999 }),
+                },
+              };
+            },
+          },
+        },
+      );
+      expect(redirect).toBe(true);
+      expect(byPath(run)).toEqual({ ".": "blocked:unexpected-checkout" });
+      expect(await fixture.origin(fixture.root())).toBe(
+        "git@github.com:Old/example_GEN3.git",
+      );
+    }
   },
   60_000,
 );

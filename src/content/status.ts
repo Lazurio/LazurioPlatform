@@ -402,7 +402,7 @@ export async function contentStatus(
           host.git,
           scope.github === "anonymous" ? null : host.github,
         );
-        if (verdict !== "held") {
+        if (typeof verdict === "string") {
           items.push(
             Object.freeze({
               kind: "organization",

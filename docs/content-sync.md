@@ -807,7 +807,12 @@ A public Environment cannot verify a pinned request and refuses it without a clo
 
 Only the manual flags expire with the request. The handover binding remains
 in the Folder. For a held root, Apps content status and synchronization check the
-local declaration, origin and live identity. Synchronization also checks the
+local declaration, origin and live identity. During an Organization rename,
+the handover and the declaration can change in either order. The repository
+name must stay the same. GitHub must resolve the handover, declaration,
+origin and current name to one readable repository with both recorded IDs.
+Synchronization verifies both ends again before rewriting an old origin.
+A reused login or missing proof stops the operation. Synchronization also checks the
 fetched commit's declaration before fast-forwarding. When the live check is
 unavailable, including a Team Environment with only a git helper, synchronization
 stops before fetching. Such an Environment still needs a qualified way to verify

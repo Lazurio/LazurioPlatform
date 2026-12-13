@@ -20,7 +20,12 @@ import {
   type RootPin,
   sameRepository,
 } from "./model";
-import { matchesPin, verifyHeldRoot } from "./organization-root";
+import {
+  matchesIds,
+  matchesPin,
+  type VerifiedRoot,
+  verifyHeldRoot,
+} from "./organization-root";
 import { type ProvideOutcome, provideRepository } from "./provide";
 import {
   type RemovalMark,
@@ -143,6 +148,12 @@ export type SyncRequest = Readonly<{
 export const syncTimeoutMs = 60_000;
 export const syncConcurrency = 4;
 
+type VerifiedOrigin = Readonly<{
+  origin: string;
+  repositoryId?: number;
+  root?: VerifiedRoot;
+}>;
+
 type Scope = Readonly<{
   root?: RootPin | undefined;
   /** `only`: the handover's Organization by its login, and by its GitHub
@@ -243,9 +254,7 @@ export async function syncContent(
     const held: {
       entry: FolderCatalogOrganization;
       login: string;
-      verified?:
-        | Readonly<{ origin: string; repositoryId?: number }>
-        | undefined;
+      verified?: VerifiedOrigin | undefined;
     }[] = [];
     const renamed: SyncEntry[] = [];
     for (const entry of catalog.organizations) {
@@ -266,7 +275,10 @@ export async function syncContent(
       if (
         request.organization !== undefined &&
         login.toLowerCase() !== request.organization.toLowerCase() &&
-        entry.forgeLogin.toLowerCase() !== request.organization.toLowerCase()
+        entry.forgeLogin.toLowerCase() !== request.organization.toLowerCase() &&
+        // A named run can still use the handover login while its verified
+        // root and GitHub already use the new one.
+        !(scope.root && admits(scope, request.organization))
       )
         continue;
       if (admitted.kind === "held")
@@ -425,12 +437,10 @@ export async function syncContent(
             (repository) => `${login}/${repository.split("/")[1]}`,
             // Any other origin only with the very repository id the owner
             // check verified; without that id, none.
-            scope.root
-              ? null
-              : verifiedOrigin === undefined
-                ? undefined
-                : (verifiedOrigin.repositoryId ?? null),
-            scope.root,
+            verifiedOrigin === undefined
+              ? undefined
+              : (verifiedOrigin.repositoryId ?? null),
+            verifiedOrigin?.root,
           ),
       );
       entries.push(rootEntry);
@@ -577,7 +587,7 @@ async function admission(
   | Readonly<{
       kind: "held";
       login: string;
-      verified?: Readonly<{ origin: string; repositoryId?: number }>;
+      verified?: VerifiedOrigin;
     }>
   | Readonly<{ kind: "renamed" | "foreign" | "unverified"; login: string }>
   | null> {
@@ -590,11 +600,15 @@ async function admission(
     if (!admits(scope, declared) && String(id) !== pin.organizationId)
       return null;
     const verdict = await verifyHeldRoot(directory, pin, git, github);
-    if (verdict !== "held") return { kind: verdict, login: declared };
+    if (typeof verdict === "string") return { kind: verdict, login: declared };
     return {
       kind: "held",
-      login: declared,
-      verified: { origin: pin.repository },
+      login: verdict.repository.split("/")[0] as string,
+      verified: {
+        origin: verdict.origin,
+        repositoryId: Number(pin.repositoryId),
+        root: verdict,
+      },
     };
   }
   // The root's origin as GitHub answers it now, by the Organization id the
@@ -872,7 +886,7 @@ async function syncCheckout(
   /** The repository id a redirect must also answer with (the root's owner
    * check verified it); null: no redirect is taken at all. */
   pinned?: number | null,
-  pin?: RootPin,
+  pin?: VerifiedRoot,
 ): Promise<Outcome> {
   const { git } = context;
   const deadline = Date.now() + context.timeoutMs;
@@ -883,6 +897,8 @@ async function syncCheckout(
       return (await absentAt(directory))
         ? { result: "absent" }
         : blocked("unexpected-checkout");
+    if (pin && !sameRepository(observed.repository, pin.origin))
+      return blocked("unexpected-checkout");
     const misnamed = !expected(observed.repository);
     if (
       misnamed &&
@@ -915,6 +931,7 @@ async function syncCheckout(
         observed.repository,
         declared(observed.repository),
         pinned ?? undefined,
+        pin,
       );
       if (moved.kind !== "moved") return moved.outcome;
       origin = Object.freeze({ from: observed.repository, to: moved.to });
@@ -955,6 +972,7 @@ async function redirect(
   from: string,
   to: string,
   pinned?: number,
+  pin?: VerifiedRoot,
 ): Promise<
   | Readonly<{ kind: "moved"; to: string }>
   | Readonly<{ kind: "refused"; outcome: Outcome }>
@@ -975,6 +993,15 @@ async function redirect(
     id === undefined ||
     now.repository.databaseId !== id ||
     (pinned !== undefined && id !== pinned) ||
+    (pin &&
+      [earlier.repository, now.repository].some(
+        (live) =>
+          !live.readable ||
+          !matchesIds(pin, live) ||
+          !sameRepository(live.fullName, pin.repository) ||
+          live.owner.login.toLowerCase() !==
+            pin.repository.split("/")[0]?.toLowerCase(),
+      )) ||
     !sameRepository(now.repository.fullName, to) ||
     git.setOrigin === undefined
   )
@@ -996,7 +1023,7 @@ async function keepCurrent(
   branch: string,
   progress: (step: CheckoutStep, to: string) => void,
   remaining: () => number,
-  pin?: RootPin,
+  pin?: VerifiedRoot,
 ): Promise<Outcome> {
   const { git } = context;
   try {
