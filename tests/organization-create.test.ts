@@ -423,7 +423,7 @@ describe("identities and releases that do not match", () => {
     );
   });
 
-  test("a commit that is not the tagged release, and a checkout of a same-name repository elsewhere", async () => {
+  test("a checkout that does not agree with the source locally, and what agreeing does not prove", async () => {
     const untagged = await template(undefined, { tag: null });
     expect(refusal(await plan(bakery(untagged.commit), untagged.path))).toBe(
       "template_release_untagged",
@@ -442,19 +442,34 @@ describe("identities and releases that do not match", () => {
     expect(refusal(await plan(bakery(local.commit), local.path))).toBe(
       "template_origin_unknown",
     );
-    // What the checkout proves offline, and what it says it does not.
+    // A checkout that agrees with the source locally: an unrelated
+    // repository with the tag and origin set by hand passes these checks,
+    // so the plan claims no provenance from them.
     const released = await template();
     const { plan: result } = planned(
       await plan(bakery(released.commit), released.path),
     );
     expect(result.template.provenance).toEqual({
-      tag: "v0.1.0",
-      origin: "ExampleTemplates/RootTemplate_GEN4",
-      published_release: "not-verified-offline",
+      local_tag: "v0.1.0",
+      local_origin: "ExampleTemplates/RootTemplate_GEN4",
+      repository_association: "not-verified",
+      published_release: "not-verified",
     });
-    expect(result.not_yet_planned.join("\n")).toContain(
-      "published GitHub Release",
+    const missing = result.not_yet_planned.join("\n");
+    expect(missing).toContain(
+      "belong to ExampleTemplates/RootTemplate_GEN4 on GitHub",
     );
+    expect(missing).toContain("published GitHub Release");
+    const text = await command(
+      "Example-Bakery",
+      "--plan",
+      "--source",
+      await file(bakery(released.commit)),
+      "--template",
+      released.path,
+    );
+    expect(text.text).toContain("is NOT verified");
+    expect(text.text).not.toContain("comes from");
   });
 
   test("a managed file that is not the release's, and a modified checkout", async () => {

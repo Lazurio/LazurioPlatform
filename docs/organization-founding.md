@@ -19,10 +19,12 @@ first part of founding in the Platform. The command that carries the plan out
   refuses a checkout with local changes, at another commit, of another
   release or another template, whose commit carries no tag `v<release>`,
   whose `origin` is not the named GitHub repository, or whose managed files
-  differ from its `lazurio.template.json`. The tag and the origin are what a
-  checkout proves offline. Whether the tag is a published GitHub Release of
-  that repository needs GitHub; the plan records it as not verified offline
-  and lists it among what it does not state yet.
+  differ from its `lazurio.template.json`. The tag and the origin are local:
+  anyone can create them without GitHub, so they only catch a wrong
+  checkout and are no evidence of provenance. That the commit and the tag
+  belong to the named repository on GitHub, and that the tag is a published
+  GitHub Release, needs a trusted read of GitHub; the plan records both as
+  not verified and lists them among what it does not state yet.
 - **Optionally, GitHub's observed state** (`lazurio.organization-observed.v1`):
   whether the login exists, its active and invited Owners, its repositories and
   its Teams. An Organization that exists is observed whole: a list that was not

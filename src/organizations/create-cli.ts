@@ -28,10 +28,11 @@ export const createHelp = `organization create <GitHub login> --plan --source <f
   release of the Organization root template (repository, release, full
   commit). --template is a clean checkout of that release; its committed
   files at HEAD are read, its commit must be the one the source names and
-  carry the tag v<release>, its origin must be the named GitHub repository,
-  and every managed file must match its lazurio.template.json. Whether that
-  tag is a published GitHub Release is not verified offline; the plan says
-  so. An existing Organization must be observed whole (--observed), and any
+  carry the local tag v<release>, its configured origin must name the
+  GitHub repository the source names, and every managed file must match its
+  lazurio.template.json. A local tag and origin only catch a wrong checkout:
+  that the commit belongs to that repository on GitHub and is its published
+  Release is not verified, and the plan says so. An existing Organization must be observed whole (--observed), and any
   repository or Team it already has is refused. The plan names
   the root repository <login>/<login>_GEN4 and its initial content file by
   file, the two generated manifests (accepted only by the same readers every
@@ -249,7 +250,7 @@ export function formatOrganizationCreate(
             ? "The digest matches --expect."
             : `The digest differs from --expect ${answer.expected.digest}: the source or the template release changed.`,
         ]),
-    `Template: ${plan.template.repository} ${plan.template.release} (${plan.template.commit}), tag ${plan.template.provenance.tag} and origin checked; published GitHub Release not verified offline`,
+    `Template: ${plan.template.repository} ${plan.template.release} (${plan.template.commit}). The checkout's local tag ${plan.template.provenance.local_tag} and origin agree with the source; that the commit belongs to that repository on GitHub and is its published Release is NOT verified.`,
     `Root: ${plan.root.repository}, private, ${plan.root.files.length} files, content ${plan.root.content_digest}`,
     "",
     "What Lazurio would do (a later --apply; not run):",

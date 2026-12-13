@@ -168,12 +168,14 @@ export function parseFoundingSource(input: unknown): FoundingSource {
   });
 }
 
-/** One released template, as read from a clean checkout of its tag: its
- * commit, every tracked file, the tags that point at the commit and the
- * GitHub repository its `origin` names (null when it names none). The tag
- * and the remote are what a checkout can prove offline; whether the tag is a
- * published GitHub Release of that repository needs GitHub (a later round),
- * and the plan says so. */
+/** One template release as read from a clean checkout: its commit, every
+ * tracked file, the local tags that point at the commit and the GitHub
+ * repository its locally configured `origin` names (null when it names
+ * none). Tags and the remote are local: anyone can create them without
+ * GitHub, so they only make a checkout agree with the source, catching a
+ * wrong checkout; they prove neither that the commit belongs to that
+ * repository on GitHub nor that the tag is a published Release. That needs
+ * a trusted read of GitHub (a later round), and the plan says so. */
 export type TemplateRelease = Readonly<{
   commit: string;
   files: ReadonlyMap<string, Uint8Array>;
@@ -234,14 +236,14 @@ function verifyTemplate(
   if (template.origin === null)
     refuse(
       "template_origin_unknown",
-      "The template checkout's origin names no GitHub repository, so its provenance cannot be told.",
+      "The template checkout's origin names no GitHub repository, so it cannot even be matched with the source.",
     );
   else if (
     template.origin.toLowerCase() !== source.template.repository.toLowerCase()
   )
     refuse(
       "template_repository_mismatch",
-      `The template checkout comes from ${template.origin}, the source names ${source.template.repository}.`,
+      `The template checkout names ${template.origin} as its origin, the source names ${source.template.repository}.`,
     );
   const declaredName = source.template.repository.split("/")[1];
   if (value.template !== declaredName)
@@ -426,11 +428,13 @@ export type FoundingPlan = Readonly<{
   owners: readonly string[];
   template: FoundingSource["template"] &
     Readonly<{
-      /** What the checkout proved offline, and what it could not. */
+      /** What the checkout agrees with locally, and what is not verified:
+       * a local tag and origin are no evidence of provenance. */
       provenance: Readonly<{
-        tag: string;
-        origin: string;
-        published_release: "not-verified-offline";
+        local_tag: string;
+        local_origin: string;
+        repository_association: "not-verified";
+        published_release: "not-verified";
       }>;
     }>;
   root: Readonly<{
@@ -495,9 +499,10 @@ export function planOrganizationFounding(
     template: {
       ...source.template,
       provenance: {
-        tag: `v${source.template.release}`,
-        origin: template.origin as string,
-        published_release: "not-verified-offline" as const,
+        local_tag: `v${source.template.release}`,
+        local_origin: template.origin as string,
+        repository_association: "not-verified" as const,
+        published_release: "not-verified" as const,
       },
     },
     root: {
@@ -552,7 +557,7 @@ export function planOrganizationFounding(
       "the ruleset of the root's default branch, where the GitHub plan allows it",
       "the Teams' grants on the root repository",
       "a live read of GitHub's state (this round compares with a recorded state)",
-      `that the tag v${source.template.release} is a published GitHub Release of ${source.template.repository} (the checkout proves the tag and its origin only)`,
+      `that the commit ${source.template.commit} and the tag v${source.template.release} belong to ${source.template.repository} on GitHub and the tag is a published GitHub Release (the checkout's local tag and origin agree with the source but prove neither)`,
     ],
     manifests: { canonical, modules },
   });
