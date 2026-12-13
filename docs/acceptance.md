@@ -257,16 +257,24 @@ no documented acceptance scenario is represented as already executed here.
 ## First task in an assigned Work Environment
 
 For [first run](launchpad-development.md#first-run-of-an-environment) (#421), use the
-isolated preview with synthetic tools. Run `bun scripts/preview-launchpad.ts hosted cs
-24611 member shared-apps fresh gh-signed-out` and repeat in English (`en`). The
-`shared-apps` fixture records the operator assignment. Use the preview proxy and a
-stub for the Chat destination. Keep external requests blocked.
+isolated preview with synthetic tools. Run this command and repeat with `en`.
+
+```sh
+bun scripts/preview-launchpad.ts hosted cs 24611 member fresh shared-apps gh-signed-out
+```
+
+The `shared-apps` fixture records the operator assignment. Before opening the page,
+check that `organizations/` under the printed `folder` is empty. With AI connected
+and local GitHub signed out, expect one of three basics done. A populated example
+Organization would mask the missing content step. Use the preview proxy and a stub
+for the Chat destination. Keep external requests blocked.
 
 1. At 390 and 1280 px with reduced motion, check the AI step and the GitHub prompt
    without Buddy. Try both the provided AI and a connected account from a stubbed
    `/api/ai`. Check long account names. Keep the GitHub action and “Finish later”.
 2. Activate each first-task link by keyboard and touch. Compare the destination
-   with the sidebar, then return and reload. Check the original progress and direct
+   with the sidebar, then return and reload. Choose “Finish later” and verify the
+   AI link still works. Check the original progress, the empty directory and direct
    Apps links. No prompt, clipboard write, sign-in or download should follow the click.
    Check modified clicks and an app that takes over the navigation.
 3. Repeat with local GitHub connected. Change both Chat addresses to another valid

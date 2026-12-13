@@ -1530,6 +1530,14 @@ test("the AI step offers a first task independently of local GitHub and Buddy", 
       const input = facts({ ai: "connected", github, firstChat });
       const view = startView(input, copy);
       expect(view?.steps[0]?.chat).toEqual({ label, href: firstChat });
+      if (github === "missing") {
+        expect(view?.done).toBe(1);
+        expect(view?.steps.map((step) => step.mark)).toEqual([
+          "done",
+          "now",
+          "later",
+        ]);
+      }
       const before = startView({ ...input, firstChat: null }, copy);
       expect(view?.done).toBe(before?.done);
       expect(view?.steps.slice(1)).toEqual(before?.steps.slice(1));
