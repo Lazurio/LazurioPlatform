@@ -73,7 +73,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Section in revision 208 | Personal cs | Personal en | Work cs | Work en |
+| Section in revision 209 | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -111,8 +111,10 @@ consent, the offline response and the public issue safeguards visible.
 
 The checkout rule takes 44 words in Czech and 47 in English. The push
 check and read-only proposal take 41 and 48 respectively. Both lines have
-independent regression limits. The combined size including the manual
-decreased in every pinned composition from revision 207.
+independent regression limits. Compared with the revision 205 base,
+the complete file and manual together shrink by at least 849 words and
+6,022 bytes in each of the 112 compositions. This comparison includes
+the same access and identity guidance (0254) on both sides.
 
 The remainder includes language and profile rules, delegation, live rights,
 review, network and data boundaries, output handling and pointers to the
