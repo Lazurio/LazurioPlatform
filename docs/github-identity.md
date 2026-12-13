@@ -1,16 +1,14 @@
 # Which GitHub account an agent uses
 
-**Status — proposal for review, clarified 2026-12-12.** In a Work Environment
-or an Environment with automations, the agent acts under the GitHub account
-signed in there. The whole Environment is the access boundary (0172).
-Approval of the work priorities did not approve the earlier identity proposal.
-Changes to the agreement and rules still need separate confirmation.
+**Decided, not yet fully deployed.** Under [decision 0254, points 13–15](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows),
+when a person connects a GitHub account in a Work or Autonomous Environment,
+all agents there act under that account. The whole Environment is the access
+boundary (0172).
 
-This document changes no access, code or decisions. The new rules take effect
-only after confirmation and updates to both [the register](decision-register.md)
-and the corresponding Auth contract. Until then, 0245 still requires a linked
-GitHub account to enter an Organization's Environment. This describes the
-target, without making a claim about deployment.
+The decision removes the linked GitHub account requirement for entry to Work,
+Autonomous, Team and Sensitive Environments. Ordinary chat and work with an
+agent need no GitHub account. GitHub is needed for direct work with source
+code. The current sign-in path still uses GitHub (section 7).
 
 ## 1. What GitHub identifies
 
@@ -20,8 +18,8 @@ target, without making a claim about deployment.
 | 2 | **The visible author of a commit** (`author` and `committer`) | local Git configuration, a signature | free text matched by e-mail. "Verified" only with a signing key; a bot's signature only for commits made through the API without custom author or committer | **yes** |
 | 3 | **The author of an issue, comment, review or pull request** (the actor) | the identity in row 1 | the account, or `<app>[bot]`; for an App user token, the person | no |
 | 4 | **The executing agent** (Codex, Claude Code, a MausBot bot, a T3 Code thread) | Lazurio | nothing; only a signature line in text | **yes**, the signature is text |
-| 5 | **The user** the agent acts for (the assigned person, a Team, the responsible Owner or Admin) | the assignment in Lazurio Auth | nothing, unless it coincides with row 1 | depends on the path |
-| 6 | **The user's current rights** (membership, grants, Teams, the boundaries of 0245) | GitHub Teams and grants; in the target Auth and the Deployment Repo | GitHub checks the credential in row 1 and cannot verify the agent’s mandate | no; reach is not a mandate |
+| 5 | **The user** the agent acts for (the assigned person, a Team, the responsible Owner or Admin) | the assignment, held by the Organization’s door under 0254 | nothing, unless it coincides with row 1 | depends on the path |
+| 6 | **The user's current rights** (membership, grants, Teams, the boundaries of 0245) | GitHub Teams and grants today. Under 0254 the Organization’s door holds grants within the Deployment Repo’s boundaries | GitHub checks the credential in row 1 and cannot verify the agent’s mandate | no; reach is not a mandate |
 
 GitHub authenticates the credential and records the actor. A review under a
 signed-in account identifies that account. The same account can be used by a
@@ -31,11 +29,11 @@ distinction either.
 
 ## 2. Target by kind of Environment
 
-| Environment | GitHub access under the clarified target |
+| Environment | GitHub access under 0254 |
 | --- | --- |
 | Personal | The person keeps their own sign-in. |
 | Work | Ordinary chat and work with the agent can proceed without a personal GitHub account. If an account is connected, the agent uses it. |
-| Work with automations (Autonomous) | Agents and automations can use the signed-in account across the Environment. The agreement on the agent's own identity needs a separate amendment. |
+| Work with automations (Autonomous) | Agents and automations can use the signed-in account across the Environment. |
 | Team and Sensitive | Only the Environment's machine identity can be used. No personal sign-in. |
 
 Every Environment can have its own distinguishable machine identity. A
@@ -52,7 +50,11 @@ away from agents has been withdrawn.
 - **Machine identity.** GitHub must distinguish one Environment's machine
   identity from another's. Give it a neutral public name without customer
   data or a person's name. A shared bot and a different trailer per
-  Environment cannot provide distinct GitHub actors.
+  Environment cannot provide distinct GitHub actors. Under 0254, Lazurio's
+  GitHub App issues short-lived credentials for that Environment, limited
+  by the Organization's record. Lazurio records who made the change and in
+  which Environment. Authors cannot approve their own changes in any
+  Environment, regardless of the account used.
 
 ## 4. Access, authority and removal
 
@@ -67,7 +69,7 @@ mandate for automation and repository rules. Signing in grants no consent to
 Publication, no right to approve one's own work and no additional permissions
 outside the Environment.
 
-Existing removal rules (0252) still apply. Verify the end of access for each
+Follow 0252 as amended by 0254 for removal. Verify the end of access for each
 credential actually in use, including issued tokens and running sessions.
 Removing access to one Environment does not by itself revoke independent
 GitHub grants elsewhere.
@@ -120,20 +122,31 @@ Use test accounts and invented data in a reference Organization.
 
 Record the version, steps, expected and actual results, with no customer data.
 
-## 7. Decisions to reconcile separately
+## 7. Entry today and under decision 0254
 
-- **0245 and 0207.** The clarified target replaces the part of the 2026-11-23
-  proposal that reserved personal sign-in for Personal Environments. The
-  current linked-account condition remains in force pending the changes
-  described above. [The register draft](https://github.com/Lazurio/LazurioPlatform/pull/1365)
-  is maintained separately.
+**Today.** GitHub is still the sign-in provider. The earlier Lazurio Auth contract
+requires a linked account with at least read access to the Organization's
+root repository for Work assignments. The current assignment code checks
+Organization membership for Work Environments and requires a linked account
+only for Personal Environments.
+A Work assignment alone does not let a member sign in without GitHub.
+
+**Under 0254.** The [amendment to 0245](decision-register.md#0245--who-is-who-in-an-organization-its-deployment-repo-holds-the-boundaries-of-trust-and-lazurio-auth-holds-their-use)
+limits the linked-account condition to Personal Environments in a
+Conglomerate's tailnet. Entry to a Personal Environment outside all
+Conglomerates' tailnets with a Lazurio account alone is still planned.
+The onboarding description in 0207 reflects the earlier requirement.
+
+### Related decisions and implementation checks
+
 - **0147 and 0148.** Review the shared App and commit attribution for Team
   Environments against the requirement for distinct machine actors.
-- **0169.** Reconcile the persona account and automation agreement with
-  access to the signed-in account throughout the Environment.
+- **0169.** Check the automation's mandate separately from the account
+  available throughout the Environment.
 - **0102, F48 and F72.** Check writer attribution, sign-in scope and proof of
   removal for the credential in use.
-- **0172 and 0252** remain unchanged.
+- **0172 and 0252.** The Environment remains the boundary. For sessions and
+  removal, read 0252 with the amendments in 0254.
 
 ## 8. Related work
 
