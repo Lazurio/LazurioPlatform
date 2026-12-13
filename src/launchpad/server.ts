@@ -1322,8 +1322,8 @@ export async function startLaunchpad(
   // 2026-10-15): their page opens in the Environment browser of a Remote
   // Environment, shown in the right panel (codex by code opens nothing: its
   // page and code go to the page, F19's addendum of 2026-10-21); the
-  // sessions ask Codex itself, fresh, whether the Organization provides the
-  // AI; afterwards the running services read the sign-in, and the AI is read
+  // sessions ask the requested CLI afresh whether the Organization provides
+  // it; afterwards the running services read the sign-in, and the AI is read
   // again.
   const logins = createLoginSessions({
     ...toolsWithProofs,

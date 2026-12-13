@@ -309,7 +309,13 @@ posixTest(
         stderr: "",
       });
       const reading = await readAi(
-        { path: bin, home, platform: process.platform, run },
+        {
+          path: bin,
+          home,
+          systemConfigDir: parent,
+          platform: process.platform,
+          run,
+        },
         { converse: talk },
       );
       expect(reading).toEqual({
@@ -317,6 +323,7 @@ posixTest(
         providers: [
           { provider: "codex", state: "provided" },
           { provider: "claude", state: "not-installed" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
       expect(asked).toHaveLength(1);
@@ -382,6 +389,7 @@ posixTest(
     const environment = {
       path: `${bin}:/usr/bin:/bin`,
       home,
+      systemConfigDir: parent,
       platform: process.platform,
       run: runTool,
     };
@@ -404,6 +412,7 @@ posixTest(
             account: "a@example.com",
           },
           { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
       // Both signed out: missing.
@@ -434,6 +443,7 @@ done
         providers: [
           { provider: "codex", state: "signed-out", lapsed: true },
           { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
       // A Codex that ends before it answers, or never answers: not known.
@@ -535,6 +545,7 @@ posixTest(
       {
         path: `${bin}:/usr/bin:/bin`,
         home,
+        systemConfigDir: parent,
         platform: process.platform,
         run: runTool,
       },
@@ -560,6 +571,7 @@ posixTest(
         providers: [
           { provider: "codex", state: "provided" },
           { provider: "claude", state: "signed-in", account: "a@example.com" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
       // The Organization's pool ends; within the minute the answer stays,
@@ -622,7 +634,10 @@ test("Antigravity settings and cache parsing recognize enabled authenticated ins
     }),
   ).toEqual(["antigravity", "antigravity-work"]);
 
-  expect(antigravityReading([])).toBeNull();
+  expect(antigravityReading([])).toEqual({
+    provider: "antigravity",
+    state: "signed-out",
+  });
   expect(
     antigravityReading([
       {
@@ -742,7 +757,14 @@ test("Antigravity settings and cache parsing recognize enabled authenticated ins
   );
   const aiStep = view?.steps.find((step) => step.basic === "ai");
   expect(aiStep?.mark).toBe("done");
-  expect(aiStep?.status).toContain("Antigravity");
+  expect(view?.ai).toMatchObject({
+    kind: "choose",
+    rows: [
+      { provider: "codex" },
+      { provider: "claude" },
+      { provider: "antigravity", status: expect.stringContaining("Připojeno") },
+    ],
+  });
 
   // Absent Antigravity never suppresses Codex/Claude sign-in buttons when missing.
   const missingView = startView(
@@ -766,7 +788,11 @@ test("Antigravity settings and cache parsing recognize enabled authenticated ins
   );
   expect(missingView?.ai).toMatchObject({
     kind: "choose",
-    notInstalled: ["codex"],
+    rows: [
+      { provider: "codex", label: null },
+      { provider: "claude", label: "Přihlásit Claude" },
+      { provider: "antigravity" },
+    ],
   });
 });
 
@@ -777,19 +803,24 @@ posixTest(
     const environment = {
       path: "/nonexistent",
       home,
+      systemConfigDir: parent,
       platform: process.platform,
       run: runTool,
     };
     const userdata = join(home, ".t3", "userdata");
     const caches = join(home, ".t3", "caches");
     try {
-      // Without ~/.t3: Antigravity is absent and state stays missing.
-      expect(await readAntigravity(environment)).toBeNull();
+      // Without ~/.t3: Antigravity is available for setup and state stays missing.
+      expect(await readAntigravity(environment)).toEqual({
+        provider: "antigravity",
+        state: "signed-out",
+      });
       expect(await readAi(environment)).toEqual({
         state: "missing",
         providers: [
           { provider: "codex", state: "not-installed" },
           { provider: "claude", state: "not-installed" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
 
@@ -878,6 +909,7 @@ posixTest(
         providers: [
           { provider: "codex", state: "not-installed" },
           { provider: "claude", state: "not-installed" },
+          { provider: "antigravity", state: "signed-out" },
         ],
       });
 
@@ -912,6 +944,191 @@ posixTest(
           { provider: "antigravity", state: "signed-out" },
         ],
       });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+for (const [scenario, codex, claude, antigravity] of [
+  ["own accounts", "signed-out", "signed-out", "signed-out"],
+  ["Codex pool", "provided", "signed-out", "signed-out"],
+  ["both pooled", "provided", "provided", "signed-out"],
+  ["restricted", "provided", "restricted", "restricted"],
+] as const) {
+  posixTest(
+    `Getting started and the AI reading agree: ${scenario}`,
+    async () => {
+      const { parent, home, bin } = await scratch();
+      const environment = {
+        path: bin,
+        home,
+        platform: "linux",
+        run: runTool,
+        systemConfigDir: parent,
+      };
+      try {
+        await fakeClis(
+          bin,
+          { account: null, requiresOpenaiAuth: codex !== "provided" },
+          { loggedIn: claude !== "signed-out", authMethod: "api_key_helper" },
+        );
+        if (codex === "provided") {
+          await mkdir(join(parent, "lazurio/ai-pool"), { recursive: true });
+          await writeFile(
+            join(parent, "lazurio/ai-pool/client.json"),
+            JSON.stringify({
+              schema_version: "machines.ai-pool-client.v1",
+              ...(claude === "provided" ? {} : { clients: ["codex"] }),
+            }),
+          );
+        }
+        if (claude === "restricted") {
+          await mkdir(join(parent, "t3code"));
+          await writeFile(
+            join(parent, "t3code/policy.json"),
+            JSON.stringify({
+              limits: { providers: { allowedDrivers: ["codex"] } },
+            }),
+          );
+        }
+        const reading = await readAi(environment);
+        expect(reading.providers.map((p) => p.state)).toEqual([
+          codex,
+          claude,
+          antigravity,
+        ]);
+        expect(reading.state).toBe(
+          codex === "provided" ? "organization" : "missing",
+        );
+        expect(parseAiAnswer({ kind: "ai", ...reading })).toEqual(reading);
+        for (const locale of ["cs", "en"] as const) {
+          const copy = messages(locale);
+          const view = startView(
+            {
+              preset: "hosted-organization-personal",
+              ai: reading.state,
+              aiReading: reading,
+              github: "missing",
+              githubLogin: null,
+              content: { state: "ready" },
+              list: null,
+            },
+            copy,
+          );
+          expect(view?.steps[0]?.mark).toBe(
+            codex === "provided" ? "done" : "now",
+          );
+          expect(view?.github?.enabled).toBe(codex === "provided");
+          expect(view?.ai).toMatchObject({
+            kind: "choose",
+            rows: [
+              {
+                provider: "codex",
+                label: codex === "provided" ? null : copy.startAiSignInChatgpt,
+              },
+              {
+                provider: "claude",
+                label:
+                  claude === "signed-out" ? copy.startAiSignInClaude : null,
+              },
+              {
+                provider: "antigravity",
+                status:
+                  antigravity === "restricted"
+                    ? copy.startAiRestricted
+                    : copy.startAiChatPath,
+              },
+            ],
+          });
+        }
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+  );
+}
+
+posixTest(
+  "Claude helper needs evidence of the managed Claude layer, and a policy can exclude a working CLI",
+  async () => {
+    const { parent, home, bin } = await scratch();
+    const environment = {
+      path: bin,
+      home,
+      platform: "linux",
+      run: runTool,
+      systemConfigDir: parent,
+    };
+    try {
+      await fakeClis(
+        bin,
+        { account: null, requiresOpenaiAuth: false },
+        { loggedIn: true, apiKeySource: "apiKeyHelper" },
+      );
+      const state = async () => (await readAi(environment)).providers[1]?.state;
+      expect(await state()).toBe("signed-in");
+      await mkdir(join(parent, "lazurio/ai-pool"), { recursive: true });
+      const client = join(parent, "lazurio/ai-pool/client.json");
+      await writeFile(
+        client,
+        JSON.stringify({
+          schema_version: "machines.ai-pool-client.v1",
+          clients: ["codex"],
+        }),
+      );
+      expect(await state()).toBe("signed-in");
+      await writeFile(
+        client,
+        JSON.stringify({
+          schema_version: "machines.ai-pool-client.v1",
+          clients: ["claude"],
+        }),
+      );
+      expect(await state()).toBe("provided");
+      await rm(client);
+      await mkdir(join(parent, "claude-code"));
+      const managed = join(parent, "claude-code/managed-settings.json");
+      const apiKeyHelper = "/usr/local/lib/lazurio/ai-pool-token";
+      await writeFile(managed, JSON.stringify({ apiKeyHelper }));
+      expect(await state()).toBe("signed-in");
+      await writeFile(
+        managed,
+        JSON.stringify({
+          apiKeyHelper,
+          $comment: "Managed by Lazurio Machines: server AI pool example.",
+        }),
+      );
+      expect(await state()).toBe("provided");
+      await fakeClis(
+        bin,
+        { account: null, requiresOpenaiAuth: false },
+        { loggedIn: true, authMethod: "claude.ai" },
+      );
+      expect(await state()).toBe("signed-in");
+      await mkdir(join(parent, "t3code"));
+      const policy = join(parent, "t3code/policy.json");
+      await writeFile(
+        policy,
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+        }),
+      );
+      expect(await readAi(environment)).toEqual({
+        state: "connected",
+        providers: [
+          { provider: "codex", state: "restricted" },
+          { provider: "claude", state: "signed-in" },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      for (const data of [
+        "{",
+        '{"limits":{"providers":{"allowedDrivers":[]}}}',
+      ]) {
+        await writeFile(policy, data);
+        expect((await readAi(environment)).state).toBe("missing");
+      }
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

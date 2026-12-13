@@ -51,6 +51,8 @@ export type ToolsEnvironment = Readonly<{
    * network the way this process does. */
   network?: Readonly<Record<string, string>> | undefined;
   platform: string;
+  /** System configuration root for isolated probes (defaults to /etc). */
+  systemConfigDir?: string;
   run: ToolRunner;
   /** gh's SSH proofs the reading process keeps (decision F19, addendum of
    * 2026-10-19): the Launchpad's one `createSshProofs`, shared by every

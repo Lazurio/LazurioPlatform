@@ -32,15 +32,17 @@ export const recommendedClaudeModel = Object.freeze({
 
 /** Whether the AI as read says Chat should run on Claude: Codex answered
  * that it cannot work (signed out or not installed) and Claude Code is
- * signed in. Codex provided by the Organization, signed in, or not known
+ * signed in or provided. Codex provided by the Organization, signed in, or not known
  * keeps Codex, as before. */
 export function claudeOnly(ai: AiReading): boolean {
   const state = (provider: string) =>
     ai.providers.find((reading) => reading.provider === provider)?.state;
   const codex = state("codex");
   return (
-    (codex === "signed-out" || codex === "not-installed") &&
-    state("claude") === "signed-in"
+    (codex === "signed-out" ||
+      codex === "not-installed" ||
+      codex === "restricted") &&
+    (state("claude") === "signed-in" || state("claude") === "provided")
   );
 }
 
@@ -117,7 +119,7 @@ async function aiForChat(
   const claude = await readClaude(tools, 10_000).catch(
     () => ({ provider: "claude", state: "unknown" }) as const,
   );
-  if (claude.state !== "signed-in")
+  if (claude.state !== "signed-in" && claude.state !== "provided")
     return { state: aiState([claude]), providers: [claude] };
   const codex = await readCodex(tools, talk, 10_000).catch(
     () => ({ provider: "codex", state: "unknown" }) as const,

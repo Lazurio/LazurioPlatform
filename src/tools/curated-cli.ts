@@ -301,7 +301,7 @@ const failureText: Record<string, string> = {
   "browser-unavailable":
     "the Environment browser did not open the sign-in page, so the CLI was stopped",
   "provider-unknown":
-    "Codex did not answer whether your Organization provides the AI in this Environment, so nothing was started; try again",
+    "The provider did not report its sign-in status. Please try again.",
 };
 
 const sshFailureText: Record<SshLinkFailure, string> = {
@@ -603,7 +603,9 @@ function loginLines(
         ];
       if (state.reason === "organization-provided")
         return [
-          "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
+          state.tool === "claude"
+            ? "Your Organization provides Claude in this Environment. No sign-in is needed."
+            : "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
         ];
       return [teamGithubText.en];
     case "expired":

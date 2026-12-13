@@ -970,6 +970,7 @@ const startPanel = createStartPanel({
           aiReading,
           aiSignIn: aiSignIn.state(),
           aiPlace: aiSignInPlace(entry),
+          chat: chatHref(entry),
           githubLogin: githubAccount(toolsOverview),
           githubRefused: githubRefused(toolsOverview),
           ...githubLimitFact(),

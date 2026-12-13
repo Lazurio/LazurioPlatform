@@ -11,7 +11,7 @@ import {
   codexDevicePage,
   isAiProvider,
 } from "./ai";
-import { converse, readCodex } from "./ai-probe";
+import { converse, readClaude, readCodex } from "./ai-probe";
 import { activatableTools, findTool, type ToolEntry } from "./catalog";
 import { challengeUrl } from "./challenge-url";
 import { ghStatus } from "./gh-status";
@@ -115,8 +115,8 @@ export type LoginState =
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
   /** codex and claude, refused before anything ran: a Remote Environment
    * without its Environment browser, where the page could not return to the
-   * CLI; or an Organization that provides the AI here (Codex's provider
-   * needs no sign-in, root decision 0201 points 4 and 6). */
+   * CLI; or an Organization that provides this particular CLI
+   * (root decisions 0201 and 0229). */
   | Readonly<{
       kind: "blocked";
       tool: string;
@@ -242,6 +242,8 @@ export type LoginEnvironment = Readonly<{
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
   platform: string;
+  /** System configuration root for isolated probes (defaults to /etc). */
+  systemConfigDir?: string;
   run: ToolRunner;
   /** codex and claude: where the sign-in page opens. Absent: the
    * computer's own browser. */
@@ -324,7 +326,7 @@ const sshLinkMs = 5 * 60_000;
 // The services after an AI sign-in: a unit restart and T3 Code's refresh,
 // whose own bound is a minute.
 const servicesMs = aiSignInMs.services;
-// Codex's `account/read` before codex signs in, bounded as GET /api/ai is.
+// Fresh CLI status before sign-in, bounded as GET /api/ai is.
 const providerReadMs = 10_000;
 const defaultPageGraceMs = 3_000;
 const maxCollected = 1024 * 1024;
@@ -1419,22 +1421,15 @@ export function createLoginSessions(environment: LoginEnvironment) {
         // Environment browser.
         if (!byCode && environment.signInPage?.kind === "none")
           return blocked("no-environment-browser");
-        // Codex's own `account/read`, asked now, right before its CLI, never
-        // from a reading kept for the page (root decision 0201 points 4 and
-        // 6): a provider of the Organization that needs no OpenAI sign-in
-        // refuses it. An answer that cannot be read starts nothing either
-        // (fail closed): whether the sign-in would bypass the Organization's
-        // provider is not known. Claude has no such source.
-        if (name === "codex") {
-          const codex = await readCodex(
-            environment,
-            converse,
-            providerReadMs,
-          ).catch(() => ({ state: "unknown" }) as const);
-          if (codex.state === "provided")
-            return blocked("organization-provided");
-          if (codex.state === "unknown") return refused("provider-unknown");
-        }
+        // Ask only the requested CLI, afresh. A cached page or the other
+        // provider's pool binding cannot decide this sign-in (0201, 0229).
+        const reading = await (name === "codex"
+          ? readCodex(environment, converse, providerReadMs)
+          : readClaude(environment, providerReadMs)
+        ).catch(() => ({ state: "unknown" }) as const);
+        if (reading.state === "provided")
+          return blocked("organization-provided");
+        if (reading.state === "unknown") return refused("provider-unknown");
       }
       cancelRunning(name);
       // A gh sign-in or link may change the account or the key: what the

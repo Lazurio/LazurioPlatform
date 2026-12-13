@@ -418,8 +418,9 @@ const reading = (codex: string, claude: string): AiReading => ({
 });
 
 test("only where Codex cannot work and Claude is signed in does Chat run on Claude", () => {
-  for (const codex of ["signed-out", "not-installed"])
-    expect(claudeOnly(reading(codex, "signed-in"))).toBe(true);
+  for (const codex of ["signed-out", "not-installed", "restricted"])
+    for (const claude of ["signed-in", "provided"])
+      expect(claudeOnly(reading(codex, claude))).toBe(true);
   for (const codex of ["signed-in", "provided", "unknown"])
     expect(claudeOnly(reading(codex, "signed-in"))).toBe(false);
   for (const claude of ["signed-out", "not-installed", "unknown"])

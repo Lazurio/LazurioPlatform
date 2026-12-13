@@ -1673,7 +1673,13 @@ button.tour-later:hover { background: transparent; color: var(--fg); }
 .start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .start-status .spinner { display: inline-block; margin-right: 8px; vertical-align: -1px; }
 .start-warning { color: var(--warning-fg); font-size: 13.5px; }
-.start-choices, .start-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.start-provider { display: grid; min-width: 0; gap: 6px; overflow-wrap: anywhere; }
+.start-provider + .start-provider { border-top: 1px solid var(--lz-line); padding-top: 10px; }
+.start-provider .start-head { align-items: center; }
+.start-provider .start-text { flex: 1 1 14rem; }
+.start-provider :is(button, .button) { max-width: 100%; height: auto; min-height: 34px; white-space: normal; }
+@media (pointer: coarse) { .start-provider :is(button, .button) { min-height: 44px; } }
+.start-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* OpenAI's Blossom on "Přihlásit ChatGPT" (docs/licensing.md): its frame
    holds the prescribed clear space, so it is drawn larger than an icon for
    the mark to match Claude's; and only in OpenAI's black or white, never a
@@ -1682,7 +1688,7 @@ button.tour-later:hover { background: transparent; color: var(--fg); }
 button.primary .provider-openai { color: #ffffff; }
 button:not(.primary) .provider-openai { color: #000000; }
 /* ChatGPT's sign-in by code (root decision 0201 point 10): a quiet button
-   and its line beneath the two sign-ins; while its code waits, the block of
+   and its line beneath Codex; while its code waits, the block of
    gh's code (device-code-block.ts). */
 .start-by-code { display: grid; justify-items: start; gap: 2px; }
 .start-by-code-hint { color: var(--muted-fg); font-size: 13px; }

@@ -985,3 +985,44 @@ posixTest(
   },
   20_000,
 );
+
+posixTest(
+  "a pooled Codex does not block Claude, but a managed Claude helper does",
+  async () => {
+    const opened = await scratch();
+    const { sessions } = sessionsFor(opened, {
+      systemConfigDir: opened.home,
+      platform: "linux",
+      signInPage: environmentBrowser().page,
+    });
+    try {
+      await writeFile(join(opened.home, "codex.provided"), "");
+      const first = await sessions.start("claude");
+      expect(first.kind).toBe("pending");
+      if (first.kind === "pending") sessions.cancel("claude", first.session);
+      await mkdir(join(opened.home, "lazurio/ai-pool"), { recursive: true });
+      await writeFile(
+        join(opened.home, "lazurio/ai-pool/client.json"),
+        JSON.stringify({
+          schema_version: "machines.ai-pool-client.v1",
+          clients: ["claude"],
+        }),
+      );
+      await writeFile(join(opened.home, "claude.provided"), "");
+      expect(await sessions.start("claude")).toEqual({
+        kind: "blocked",
+        tool: "claude",
+        reason: "organization-provided",
+      });
+      expect(
+        (await calls(opened.home, "claude")).filter(
+          (c) => c.args[1] === "login",
+        ),
+      ).toHaveLength(1);
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+  20_000,
+);

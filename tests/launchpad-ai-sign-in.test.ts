@@ -1,5 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initializeFolder } from "../src/folder/initialize-folder";
@@ -72,6 +79,7 @@ async function launchpad(
     path: `${bin}:/usr/bin:/bin`,
     home,
     xdg: {},
+    systemConfigDir: home,
     platform: process.platform,
     run: runTool,
   };
@@ -516,6 +524,65 @@ posixTest(
       );
     } finally {
       log.mockRestore();
+      await opened.close();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(process.platform !== "linux")(
+  "GET /api/ai reflects managed layers and policy, and a cached reading cannot allow a managed Claude login",
+  async () => {
+    const browser = environmentBrowser();
+    const opened = await launchpad({ signInPage: browser.page, keptAi: true });
+    try {
+      await writeFile(join(opened.home, "codex.provided"), "");
+      expect((await opened.get("/api/ai")).body).toEqual({
+        kind: "ai",
+        state: "organization",
+        providers: [
+          { provider: "codex", state: "provided" },
+          { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "signed-out" },
+        ],
+      });
+      await mkdir(join(opened.home, "claude-code"));
+      await writeFile(
+        join(opened.home, "claude-code/managed-settings.json"),
+        JSON.stringify({
+          $comment: "Managed by Lazurio Machines: server AI pool example.",
+          apiKeyHelper: "/usr/local/lib/lazurio/ai-pool-token",
+        }),
+      );
+      await writeFile(join(opened.home, "claude.provided"), "");
+      expect(
+        await opened.post("/api/tools/login/start", { tool: "claude" }),
+      ).toEqual({
+        status: 409,
+        body: {
+          kind: "blocked",
+          tool: "claude",
+          reason: "organization-provided",
+        },
+      });
+      expect(browser.opened).toEqual([]);
+      await mkdir(join(opened.home, "t3code"));
+      await writeFile(
+        join(opened.home, "t3code/policy.json"),
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+        }),
+      );
+      expect((await opened.get("/api/ai?fresh=1")).body).toEqual({
+        kind: "ai",
+        state: "organization",
+        providers: [
+          { provider: "codex", state: "restricted" },
+          { provider: "claude", state: "provided" },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+    } finally {
       await opened.close();
     }
   },

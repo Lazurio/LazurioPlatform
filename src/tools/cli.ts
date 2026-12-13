@@ -137,9 +137,9 @@ tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
   code, turn sign-in with a code on in your ChatGPT security settings (for a
   work account, the admin of its ChatGPT workspace allows it) and enter the
   same code again; the
-  command waits until it expires. Claude has no sign-in with a code. Where the
-  Organization provides AI (Codex's provider needs no sign-in) codex is not
-  signed in (blocked, organization-provided). A code of Claude's code page
+  command waits until it expires. Claude has no sign-in with a code. If the Organization provides
+  Codex or Claude, only that provider's sign-in is blocked
+  (organization-provided). A code of Claude's code page
   is pasted here. Signed in is what codex login status and claude auth status
   confirm; then the Codex app-server unit Lazurio manages is restarted (codex)
   and T3 Code turns the signed-in providers on and reads them again. Exit 0

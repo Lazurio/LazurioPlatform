@@ -9,7 +9,8 @@
 //   an Organization's AI pool (root decision 0181) configures Codex on its
 //   work Environments, so its AI is provided and the step is done without the
 //   person.
-// - Claude Code answers through `claude auth status --json` (`loggedIn`).
+// - Claude Code reports its login and helper through `claude auth status
+//   --json`. A helper needs corroboration from the managed pool files.
 // - Antigravity signs in directly inside Lazurio Chat's Settings → Providers
 //   and records its live readiness in `~/.t3/userdata/settings.json` and
 //   `~/.t3/caches/<instanceId>.json`.
@@ -150,11 +151,12 @@ export function aiServicesReady(services: AiServices): boolean {
 
 /** One CLI's answer: signed in (`account` its e-mail when it names one),
  * signed out, provided by the configuration (no sign-in needed), not on the
- * operator's PATH, or no answer. */
+ * operator's PATH, restricted by Chat policy, or no answer. */
 export type AiProviderState =
   | "signed-in"
   | "signed-out"
   | "provided"
+  | "restricted"
   | "not-installed"
   | "unknown";
 
@@ -263,7 +265,10 @@ export function codexReading(
 
 /** `claude auth status --json` as Claude Code prints it, whatever its exit
  * code: `loggedIn` true or false, and the e-mail. */
-export function claudeReading(stdout: string): AiProviderReading {
+export function claudeReading(
+  stdout: string,
+  managed = false,
+): AiProviderReading {
   let value: unknown;
   try {
     value = JSON.parse(stdout.trim());
@@ -273,6 +278,13 @@ export function claudeReading(stdout: string): AiProviderReading {
   if (!isRecord(value) || typeof value.loggedIn !== "boolean")
     return { provider: "claude", state: "unknown" };
   if (!value.loggedIn) return { provider: "claude", state: "signed-out" };
+  // A personal helper uses the same auth method as a managed one.
+  if (
+    managed &&
+    (value.authMethod === "api_key_helper" ||
+      value.apiKeySource === "apiKeyHelper")
+  )
+    return { provider: "claude", state: "provided" };
   const label = email(value.email);
   return {
     provider: "claude",
@@ -322,13 +334,10 @@ export function enabledAntigravityInstances(
  * signed in when at least one enabled instance matches its filename
  * (`instanceId`), has `driver === "antigravity"`, `enabled === true`,
  * `installed === true`, `status === "ready"`, and
- * `auth.status === "authenticated"`; signed out when enabled instances exist
- * without an authenticated ready one; null when no Antigravity instance is
- * enabled. */
+ * `auth.status === "authenticated"`. Disabled instances are available for setup. */
 export function antigravityReading(
   entries: readonly AntigravityCacheEntry[],
-): AiProviderReading | null {
-  if (entries.length === 0) return null;
+): AiProviderReading {
   for (const { instanceId, cache } of entries) {
     if (
       !isRecord(cache) ||
@@ -356,7 +365,7 @@ export function antigravityReading(
 
 /** The Environment's AI from its providers: provided wins (the Organization's
  * pool), then any sign-in; missing only when every provider answered that it
- * cannot work (signed out or not installed); otherwise not known. */
+ * cannot work (signed out, restricted or not installed); otherwise not known. */
 export function aiState(providers: readonly AiProviderReading[]): AiState {
   if (providers.some((reading) => reading.state === "provided"))
     return "organization";
@@ -365,7 +374,9 @@ export function aiState(providers: readonly AiProviderReading[]): AiState {
   return providers.length > 0 &&
     providers.every(
       (reading) =>
-        reading.state === "signed-out" || reading.state === "not-installed",
+        reading.state === "signed-out" ||
+        reading.state === "not-installed" ||
+        reading.state === "restricted",
     )
     ? "missing"
     : "unknown";
@@ -381,6 +392,7 @@ const providerStates: readonly AiProviderState[] = [
   "signed-in",
   "signed-out",
   "provided",
+  "restricted",
   "not-installed",
   "unknown",
 ];
