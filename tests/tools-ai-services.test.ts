@@ -481,3 +481,87 @@ test("after a sign-in with the hosted Folder the Chat defaults are applied again
     await scratch.close();
   }
 });
+
+test("reloadAiServices reconciles Chat defaults and provider refresh against policy when Codex is restricted", async () => {
+  const scratch = await home(true);
+  try {
+    const systemConfigDir = join(scratch.directory, "etc");
+    await mkdir(join(systemConfigDir, "t3code"), { recursive: true });
+    await writeFile(
+      join(systemConfigDir, "t3code/policy.json"),
+      JSON.stringify({
+        limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+      }),
+    );
+    await writeFile(join(scratch.directory, "claude"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o700,
+    });
+    await writeFile(join(scratch.directory, "codex"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o700,
+    });
+    const providerPayloads: unknown[] = [];
+    const writtenModels: unknown[] = [];
+    const asked = runner((argv) => {
+      if (argv[1] === "auth" && argv[2] === "status")
+        return ok('{"loggedIn":true,"email":"a@example.invalid"}');
+      if (argv[1] === "lazurio" && argv[2] === "capabilities")
+        return ok('{"providerRefresh":true}');
+      if (argv[1] === "lazurio" && argv[2] === "providers") {
+        providerPayloads.push(JSON.parse(argv[5] ?? "{}"));
+        return ok(
+          JSON.stringify({
+            version: 1,
+            providers: [
+              {
+                provider: "claude",
+                instanceId: "claudeAgent",
+                enabled: true,
+                status: "ready",
+                auth: "authenticated",
+              },
+            ],
+          }),
+        );
+      }
+      if (argv[1] === "lazurio" && argv[2] === "model") {
+        const payload = argv[5]
+          ? (JSON.parse(argv[5]) as { selection?: unknown })
+          : undefined;
+        if (payload?.selection !== undefined) {
+          writtenModels.push(payload.selection);
+          return ok(
+            JSON.stringify({
+              version: 1,
+              current: payload.selection,
+              lastManaged: payload.selection,
+            }),
+          );
+        }
+        return ok(
+          JSON.stringify({ version: 1, current: null, lastManaged: null }),
+        );
+      }
+      return ok();
+    });
+    const result = await reloadAiServices({
+      tool: "claude",
+      signedIn: ["codex", "claude"],
+      path: `${scratch.directory}:${scratch.path}`,
+      home: scratch.directory,
+      platform: "linux",
+      systemConfigDir,
+      run: asked.run,
+      env: { HOME: scratch.directory },
+      folder: scratch.directory,
+    });
+    expect(providerPayloads).toEqual([{ providers: ["claude"], enable: true }]);
+    expect(result.t3.state).toBe("refreshed");
+    expect(result.chat).toEqual({ state: "managed", ai: "claude" });
+    expect(writtenModels).toHaveLength(1);
+    expect((writtenModels[0] as { instanceId?: string }).instanceId).toBe(
+      "claudeAgent",
+    );
+  } finally {
+    await scratch.close();
+  }
+});

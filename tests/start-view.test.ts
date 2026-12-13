@@ -5,6 +5,7 @@ import type { ContentFact } from "../src/launchpad/content-view";
 import { messages } from "../src/launchpad/messages";
 import { pageRoute } from "../src/launchpad/routes";
 import {
+  type AiAction,
   carriesOrganization,
   optionalRows,
   type StartFacts,
@@ -17,7 +18,7 @@ import {
   type VaultPageModel,
   type VaultPagePerson,
 } from "../src/launchpad/vault-page-view";
-import type { AiServices } from "../src/tools/ai";
+import type { AiProviderReading, AiServices } from "../src/tools/ai";
 import type { VaultStatus } from "../src/vault/flow";
 
 // Nastavení → Začínáme (root decision 0201 points 1-3; the wireframe's
@@ -52,10 +53,40 @@ const missing = (item: ContentItem): ContentFact => ({
   item,
 });
 
+const available: AiProviderReading[] = [
+  { provider: "codex", state: "signed-out" },
+  { provider: "claude", state: "signed-out" },
+  { provider: "antigravity", state: "signed-out" },
+];
+const choices = (copy = cs): AiAction => ({
+  kind: "choose",
+  rows: [
+    {
+      provider: "codex",
+      name: "Codex (ChatGPT)",
+      status: null,
+      label: copy.startAiSignInChatgpt,
+      codeHint: copy.startAiByCodeSetting,
+      primary: true,
+    },
+    {
+      provider: "claude",
+      name: "Claude",
+      status: null,
+      label: copy.startAiSignInClaude,
+    },
+    {
+      provider: "antigravity",
+      name: "Antigravity",
+      status: copy.startAiChatPath,
+      label: null,
+    },
+  ],
+});
 const facts = (overrides: Partial<StartFacts> = {}): StartFacts => ({
   preset: "hosted-organization-personal",
   ai: "missing",
-  aiReading: { state: "missing", providers: [] },
+  aiReading: { state: "missing", providers: available },
   github: "missing",
   githubLogin: null,
   content: missing(organization),
@@ -70,7 +101,7 @@ test("a new work Environment: AI now, GitHub after it, the content after GitHub"
     done: 0,
     total: 3,
     steps: [
-      // Only the title and the two sign-ins (Matěj, 2026-10-16).
+      // Provider rows carry the sign-in options.
       { basic: "ai", mark: "now", title: "Připojit AI", status: null },
       // What GitHub is for; its number says it comes after AI.
       {
@@ -90,32 +121,19 @@ test("a new work Environment: AI now, GitHub after it, the content after GitHub"
     github: { enabled: false },
     // ChatGPT or Claude, nothing said before them; beneath them ChatGPT by
     // code with the setting it needs (root decision 0201 point 10).
-    ai: { kind: "choose", cancel: false, byCode: { hint: byCodeHint } },
+    ai: choices(),
     // No Buddy on a work Environment (decision F65).
     buddy: null,
   });
 });
 
-test("the AI step from the CLIs: the Organization's, the person's accounts, or not known", () => {
+test("the AI step keeps accounts and actions with their providers", () => {
   const ai = (overrides: Partial<StartFacts>) =>
     startView(facts(overrides), cs)?.steps[0];
-  expect(
-    ai({
-      ai: "organization",
-      aiReading: {
-        state: "organization",
-        providers: [{ provider: "codex", state: "provided" }],
-      },
-    }),
-  ).toEqual({
-    basic: "ai",
-    mark: "done",
-    title: "Připojit AI",
-    status: "Zajišťuje vaše Organizace.",
-  });
-  expect(
-    ai({
+  const view = startView(
+    facts({
       ai: "connected",
+      chat: "https://chat.example.com",
       aiReading: {
         state: "connected",
         providers: [
@@ -126,10 +144,39 @@ test("the AI step from the CLIs: the Organization's, the person's accounts, or n
             account: "a@example.com",
           },
           { provider: "claude", state: "signed-in", account: "b@example.com" },
+          {
+            provider: "antigravity",
+            state: "signed-in",
+            account: "c@example.com",
+          },
         ],
       },
-    })?.status,
-  ).toBe("Připojeno: ChatGPT, a@example.com; Claude, b@example.com");
+    }),
+    cs,
+  );
+  expect(view?.steps[0]).toMatchObject({ mark: "done", status: null });
+  expect(view?.ai).toMatchObject({
+    kind: "choose",
+    rows: [
+      {
+        provider: "codex",
+        status: "Připojeno: a@example.com",
+        label: cs.startAiOtherAccount,
+        codeHint: byCodeHint,
+      },
+      {
+        provider: "claude",
+        status: "Připojeno: b@example.com",
+        label: cs.startAiOtherAccount,
+      },
+      {
+        provider: "antigravity",
+        status: `Připojeno: c@example.com · ${cs.startAiChatPath}`,
+        chat: "https://chat.example.com",
+        label: cs.startAiOpenChat,
+      },
+    ],
+  });
   expect(
     startView(
       facts({
@@ -142,8 +189,8 @@ test("the AI step from the CLIs: the Organization's, the person's accounts, or n
         },
       }),
       en,
-    )?.steps[0]?.status,
-  ).toBe("Connected: OpenAI API key");
+    )?.ai,
+  ).toMatchObject({ rows: [{ status: "Connected: OpenAI API key" }] });
   expect(ai({ ai: "unknown", aiReading: null })?.status).toBe(
     "Nepodařilo se ověřit, jestli tu AI funguje.",
   );
@@ -154,66 +201,28 @@ test("the AI step from the CLIs: the Organization's, the person's accounts, or n
   ).toEqual({ enabled: true });
 });
 
-test("Připojit AI: only the title and ChatGPT or Claude, in the Environment browser and on a computer alike, and nothing without it (F19's addendum of 2026-10-15, F36's of 2026-10-16)", () => {
+test("Getting started offers each provider with its own sign-in method", () => {
   const step = (overrides: Partial<StartFacts>, copy = cs) => {
     const view = startView(facts(overrides), copy);
-    return { step: view?.steps[0], ai: view?.ai };
+    if (!view) throw new Error("Missing onboarding");
+    return view;
   };
-  // With the Environment browser too: no line and no sentence before the
-  // choice, in either language (Matěj, 2026-10-16).
-  for (const copy of [cs, en])
-    expect(step({ aiPlace: "panel" }, copy)).toEqual({
-      step: {
-        basic: "ai",
-        mark: "now",
-        title: copy.startAiTitle,
-        status: null,
-      },
-      ai: {
-        kind: "choose",
-        cancel: false,
-        byCode: { hint: copy.startAiByCodeSetting },
-      },
+  for (const copy of [cs, en]) {
+    for (const aiPlace of ["panel", "own"] as const)
+      expect(step({ aiPlace }, copy).ai).toEqual(choices(copy));
+    expect(
+      step({ aiPlace: "none", chat: "https://chat.example.com" }, copy).ai,
+    ).toMatchObject({
+      rows: [
+        { label: null, status: copy.startAiNoBrowser },
+        { label: null, status: copy.startAiNoBrowser },
+        { label: copy.startAiOpenChat, chat: "https://chat.example.com" },
+      ],
     });
-  expect(step({ aiPlace: "own" }).ai).toEqual({
+  }
+  expect(step({ ai: "unknown", aiReading: null }).ai).toEqual({
     kind: "choose",
-    cancel: false,
-    byCode: { hint: byCodeHint },
-  });
-  // An AI that could not be checked is offered too.
-  expect(step({ ai: "unknown", aiReading: null, aiPlace: "own" }).ai).toEqual({
-    kind: "choose",
-    cancel: false,
-    byCode: { hint: byCodeHint },
-  });
-  // Without the Environment browser the step says why and starts nothing.
-  expect(step({ aiPlace: "none" })).toEqual({
-    step: {
-      basic: "ai",
-      mark: "now",
-      title: "Připojit AI",
-      status: "Přihlášení tu teď nejde otevřít.",
-    },
-    ai: { kind: "none" },
-  });
-  // Provided by the Organization: done, nothing runs.
-  expect(
-    step({
-      ai: "organization",
-      aiPlace: "panel",
-      aiReading: {
-        state: "organization",
-        providers: [{ provider: "codex", state: "provided" }],
-      },
-    }),
-  ).toEqual({
-    step: {
-      basic: "ai",
-      mark: "done",
-      title: "Připojit AI",
-      status: "Zajišťuje vaše Organizace.",
-    },
-    ai: { kind: "none" },
+    rows: [],
   });
   // Still checking: nothing offered yet.
   expect(step({ ai: "loading", aiReading: null }).ai).toEqual({ kind: "none" });
@@ -321,19 +330,19 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
       aiPlace: "panel",
       aiSignIn: { kind: "failed", tool: "codex", reason },
     });
-    expect([
-      failed?.steps[0]?.mark,
-      failed?.steps[0]?.status,
-      failed?.ai,
-    ]).toEqual([
-      "failed",
-      status,
-      {
-        kind: "retry",
-        tool: "codex",
-        fallbackHint: `${cs.startAiCodeFallback} ${byCodeHint}`,
-      },
-    ]);
+    expect(failed?.steps[0]).toMatchObject({ mark: "failed", status });
+    expect(failed?.ai).toMatchObject({
+      kind: "choose",
+      rows: [
+        {
+          provider: "codex",
+          label: cs.startAiRetry,
+          codeHint: `${cs.startAiCodeFallback} ${byCodeHint}`,
+        },
+        { provider: "claude", label: cs.startAiSignInClaude },
+        { provider: "antigravity" },
+      ],
+    });
   }
   const connected = {
     ai: "connected" as const,
@@ -355,14 +364,13 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
     basic: "ai",
     mark: "done",
     title: "Připojit AI",
-    status: "Připojeno: ChatGPT, a@example.com",
+    status: null,
   });
-  expect(view(connected)?.ai).toEqual({ kind: "connected" });
-  // "Přihlásit jiný účet": the choice again, with Zrušit.
-  expect(view({ ...connected, aiChoosing: true })?.ai).toEqual({
-    kind: "choose",
-    cancel: true,
-    byCode: { hint: byCodeHint },
+  expect(view(connected)?.ai).toMatchObject({
+    rows: [
+      { status: "Připojeno: a@example.com", label: cs.startAiOtherAccount },
+      { label: cs.startAiSignInClaude },
+    ],
   });
   // Signing the second one in keeps the step done.
   expect(
@@ -378,10 +386,12 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
     basic: "ai",
     mark: "done",
     title: "Připojit AI",
-    status: "Připojeno: ChatGPT, a@example.com",
+    status: null,
     warning: "Přihlášení vypršelo. Zkuste to prosím znovu.",
   });
-  expect(retried?.ai).toEqual({ kind: "retry", tool: "claude" });
+  expect(retried?.ai).toMatchObject({
+    rows: [{ status: "Připojeno: a@example.com" }, { label: cs.startAiRetry }],
+  });
   // Chat could not turn the provider on: a clear sentence beside the account.
   expect(
     view({
@@ -504,9 +514,15 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
     lapsed: true as const,
   };
   const choose = {
-    kind: "choose" as const,
-    cancel: false,
-    byCode: { hint: byCodeHint },
+    kind: "choose",
+    rows: [
+      {
+        provider: "codex",
+        label: cs.startAiSignInChatgpt,
+        codeHint: byCodeHint,
+      },
+      { provider: "claude", label: cs.startAiSignInClaude },
+    ],
   };
   // The only AI here: the step is to do, with why and both sign-ins.
   const alone = startView(
@@ -525,7 +541,7 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
     title: "Připojit AI",
     status: "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
   });
-  expect(alone?.ai).toEqual(choose);
+  expect(alone?.ai).toMatchObject(choose);
   expect(
     startView(
       facts({
@@ -549,7 +565,7 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
   expect(unknown?.steps[0]?.status).toBe(
     "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
   );
-  expect(unknown?.ai).toEqual(choose);
+  expect(unknown?.ai).toMatchObject(choose);
   // Claude works: the step stays done, with the line beside the account and
   // "Přihlásit jiný účet" for ChatGPT.
   const connected = startView(
@@ -569,10 +585,15 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
     basic: "ai",
     mark: "done",
     title: "Připojit AI",
-    status: "Připojeno: Claude, a@example.com",
+    status: null,
     warning: "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
   });
-  expect(connected?.ai).toEqual({ kind: "connected" });
+  expect(connected?.ai).toMatchObject({
+    rows: [
+      { label: cs.startAiSignInChatgpt, codeHint: byCodeHint },
+      { status: "Připojeno: a@example.com" },
+    ],
+  });
   // An ordinary sign-out says nothing more than before.
   expect(
     startView(
@@ -601,11 +622,7 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
   );
   for (const copy of [cs, en])
     for (const aiPlace of ["panel", "own"] as const)
-      expect(view({ aiPlace }, copy)?.ai).toEqual({
-        kind: "choose",
-        cancel: false,
-        byCode: { hint: copy.startAiByCodeSetting },
-      });
+      expect(view({ aiPlace }, copy)?.ai).toEqual(choices(copy));
   // Starting: the usual line.
   expect(
     view({
@@ -648,10 +665,16 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
       byCode: true,
     },
   });
-  expect([expired?.steps[0]?.status, expired?.ai]).toEqual([
+  expect(expired?.steps[0]?.status).toBe(
     "Přihlášení vypršelo. Zkuste to prosím znovu.",
-    { kind: "retry", tool: "codex", byCode: true },
-  ]);
+  );
+  expect(expired?.ai).toMatchObject({
+    rows: [
+      { label: cs.startAiRetry, retryByCode: true },
+      { provider: "claude" },
+      { provider: "antigravity" },
+    ],
+  });
   // Never for Claude's sign-in, the Organization's AI, a reading under way,
   // an Environment without its browser, or a Team Environment.
   expect(
@@ -672,7 +695,13 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
   expect(
     view({ aiSignIn: { kind: "failed", tool: "claude", reason: "expired" } })
       ?.ai,
-  ).toEqual({ kind: "retry", tool: "claude" });
+  ).toMatchObject({
+    rows: [
+      { provider: "codex" },
+      { provider: "claude", label: cs.startAiRetry },
+      { provider: "antigravity" },
+    ],
+  });
   expect(
     view({
       ai: "organization",
@@ -681,11 +710,23 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
         providers: [{ provider: "codex", state: "provided" }],
       },
     })?.ai,
-  ).toEqual({ kind: "none" });
+  ).toEqual({
+    kind: "choose",
+    rows: [
+      {
+        provider: "codex",
+        name: "Codex (ChatGPT)",
+        label: null,
+        status: cs.startAiOrganization,
+      },
+    ],
+  });
   expect(view({ ai: "loading", aiReading: null })?.ai).toEqual({
     kind: "none",
   });
-  expect(view({ aiPlace: "none" })?.ai).toEqual({ kind: "none" });
+  expect(view({ aiPlace: "none" })?.ai).toMatchObject({
+    rows: [{ label: null }, { label: null }, { status: cs.startAiChatPath }],
+  });
   expect(view({ preset: "hosted-organization-team" })).toBeNull();
 });
 
@@ -1238,9 +1279,13 @@ test("the Automated Environment has the Začínáme of a work Environment: AI, t
   expect(startView(pooled, cs)?.steps[0]).toMatchObject({
     basic: "ai",
     mark: "done",
-    status: "Zajišťuje vaše Organizace.",
+    status: null,
   });
-  expect(startView(pooled, cs)?.ai).toEqual({ kind: "none" });
+  expect(startView(pooled, cs)?.ai).toMatchObject({
+    rows: [
+      { provider: "codex", label: null, status: "Zajišťuje vaše Organizace." },
+    ],
+  });
   expect(startView(pooled, cs)?.github).toEqual({ enabled: true });
   expect(startCount(pooled)).toBe("1/3");
   // Without the pool, the person connects an AI as on a work Environment.
@@ -1304,7 +1349,10 @@ test("the responsible user's own account on the Automated Environment: not done,
   expect(en.startGithubSwitch).toBe("Switch account");
   // Before AI it waits for its turn, as every GitHub action does.
   const early = startView(
-    own({ ai: "missing", aiReading: { state: "missing", providers: [] } }),
+    own({
+      ai: "missing",
+      aiReading: { state: "missing", providers: available },
+    }),
     cs,
   );
   expect(early?.steps[1]?.mark).toBe("later");
@@ -1359,19 +1407,16 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
     ],
   });
   // Codex here, Claude Code not installed: only ChatGPT, with its code.
-  expect(view({ aiReading: reading("not-installed") })?.ai).toEqual({
-    kind: "choose",
-    cancel: false,
-    byCode: { hint: byCodeHint },
-    notInstalled: ["claude"],
+  expect(view({ aiReading: reading("not-installed") })?.ai).toMatchObject({
+    rows: [
+      { codeHint: byCodeHint },
+      { label: null, status: expect.stringContaining("Claude") },
+    ],
   });
-  // Both installed: both, as before.
-  expect(view({ aiReading: reading("signed-out") })?.ai).toEqual({
-    kind: "choose",
-    cancel: false,
-    byCode: { hint: byCodeHint },
+  expect(view({ aiReading: reading("signed-out") })?.ai).toMatchObject({
+    rows: [{ codeHint: byCodeHint }, { label: cs.startAiSignInClaude }],
   });
-  // Neither installed: both stay, and a click says which one is missing.
+  // No broken sign-in when neither CLI is installed.
   expect(
     view({
       aiReading: {
@@ -1382,7 +1427,7 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
         ],
       },
     })?.ai,
-  ).not.toHaveProperty("notInstalled");
+  ).toMatchObject({ rows: [{ label: null }, { label: null }] });
   // The click found Claude missing before the reading said so: the step
   // names it, offers ChatGPT and never "Zkusit znovu".
   for (const [copy, status] of [
@@ -1403,11 +1448,8 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
       copy,
     );
     expect(failed?.steps[0]).toMatchObject({ mark: "failed", status });
-    expect(failed?.ai).toEqual({
-      kind: "choose",
-      cancel: false,
-      byCode: { hint: copy.startAiByCodeSetting },
-      notInstalled: ["claude"],
+    expect(failed?.ai).toMatchObject({
+      rows: [{ codeHint: copy.startAiByCodeSetting }, { label: null }],
     });
   }
   // Connected with ChatGPT: the line under the account, no retry.
@@ -1425,7 +1467,9 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
   expect(connected?.steps[0]?.warning).toBe(
     "Claude zatím není nainstalovaný v tomto Prostředí, proto se tu přihlásit nedá.",
   );
-  expect(connected?.ai).toEqual({ kind: "connected" });
+  expect(connected?.ai).toMatchObject({
+    rows: [{ label: cs.startAiOtherAccount }, { label: null }],
+  });
   // Installed afterwards and "Zkontrolovat znovu": the fresh reading settles
   // the failure (aiSignInAfterReading), and the step offers both again,
   // nothing said, as for any Environment with both CLIs.
@@ -1435,10 +1479,8 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
   );
   const again = view({ aiReading: reading("signed-out"), aiSignIn: settled });
   expect(again?.steps[0]).toMatchObject({ mark: "now", status: null });
-  expect(again?.ai).toEqual({
-    kind: "choose",
-    cancel: false,
-    byCode: { hint: byCodeHint },
+  expect(again?.ai).toMatchObject({
+    rows: [{ codeHint: byCodeHint }, { label: cs.startAiSignInClaude }],
   });
 });
 
@@ -1462,10 +1504,16 @@ for (const [locale, copy, hint] of [
       }),
       copy,
     );
-    expect(failed?.ai).toEqual({
-      kind: "retry",
-      tool: "codex",
-      fallbackHint: `${hint} ${copy.startAiByCodeSetting}`,
+    expect(failed?.ai).toMatchObject({
+      rows: [
+        {
+          provider: "codex",
+          label: copy.startAiRetry,
+          codeHint: `${hint} ${copy.startAiByCodeSetting}`,
+        },
+        { provider: "claude" },
+        { provider: "antigravity" },
+      ],
     });
     expect(failed?.steps[0]?.mark).toBe("failed");
   });

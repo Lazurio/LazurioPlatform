@@ -1,4 +1,4 @@
-import type { AiProvider } from "../tools/ai";
+import { type AiProvider, isAiProvider } from "../tools/ai";
 import { buddyPartNode, drawnKey } from "./buddy-dialog";
 import type { BuddyStepView, MeetScreen } from "./buddy-view";
 import { deviceCodeBlock } from "./device-code-block";
@@ -6,6 +6,7 @@ import type { ComposioFact } from "./first-run";
 import type { MessageKey } from "./messages";
 import {
   type AiAction,
+  type AiRow,
   carriesOrganization,
   type DemoRow,
   type DemoStartView,
@@ -25,8 +26,8 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // agenty" with the Environment's vault, "Volitelné" and "Prohlídka
 // aplikace". Every value is drawn with textContent. The AI step signs
 // ChatGPT and Claude in through their CLIs (F19's addendum of 2026-10-15):
-// its two buttons, each with its mark (F36's addendum of 2026-10-16),
-// beneath them ChatGPT's quieter "Přihlásit kódem" with its line (root
+// each has its own row alongside Antigravity in Chat,
+// beneath Codex, ChatGPT's quieter "Přihlásit kódem" with its line (root
 // decision 0201 point 10) and, while its code waits, the code and OpenAI's
 // page in the block of gh's code (device-code-block.ts), "Otevřít
 // přihlášení", "Zrušit", "Zkusit znovu", "Přihlásit jiný účet" and
@@ -140,8 +141,6 @@ export function createStartPanel(
   // A focus asked for on the AI step ("Připojit AI" from a stopped
   // preparation, a line or a hand-over without AI), taken once it is drawn.
   let focusAi = false;
-  // "Přihlásit jiný účet" opened the choice on a connected step.
-  let choosing = false;
   // What was drawn last: the page asks again on every change of a fact (each
   // second while an installation runs), and the steps are drawn again only
   // when they say something else, so a focused button keeps its focus.
@@ -230,12 +229,12 @@ export function createStartPanel(
     tool: AiProvider,
     label: string,
     primary = false,
+    byCode = false,
   ): HTMLButtonElement => {
     const node = button(
       label,
       () => {
-        choosing = false;
-        options.signInAi(tool);
+        options.signInAi(tool, byCode);
       },
       primary,
     );
@@ -244,11 +243,10 @@ export function createStartPanel(
     return node;
   };
 
-  /** ChatGPT's sign-in by code beneath the two (root decision 0201 point
+  /** ChatGPT's sign-in by code beneath Codex (root decision 0201 point
    * 10): a quiet button, then its one line, that the setting comes first. */
   const byCodeNode = (hint: string, copy: Copy): HTMLElement => {
     const start = button(copy.startAiByCode, () => {
-      choosing = false;
       options.signInAi("codex", true);
     });
     start.classList.add("link-button");
@@ -257,6 +255,53 @@ export function createStartPanel(
     box.append(start, element("p", "start-by-code-hint", hint));
     return box;
   };
+
+  function appLink(label: string, href: string, app?: "chat") {
+    const link = element("a", "button", label);
+    link.href = href;
+    if (app === undefined) link.dataset.route = "";
+    else
+      link.addEventListener("click", (event) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const asked = new CustomEvent("lazurio-app", {
+          detail: { app, href },
+          cancelable: true,
+        });
+        document.dispatchEvent(asked);
+        if (asked.defaultPrevented) event.preventDefault();
+      });
+    return link;
+  }
+
+  function providerRow(row: AiRow, copy: Copy): HTMLElement {
+    const node = element("div", "start-provider");
+    node.dataset.aiProvider = row.provider;
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", row.name);
+    const head = element("div", "start-head");
+    const text = element("div", "start-text");
+    text.append(element("p", "row-title", row.name));
+    if (row.status !== null)
+      text.append(element("p", "start-status", row.status));
+    head.append(text);
+    if (row.label !== null) {
+      if (row.chat) head.append(appLink(row.label, row.chat, "chat"));
+      else if (isAiProvider(row.provider))
+        head.append(
+          signInButton(row.provider, row.label, row.primary, row.retryByCode),
+        );
+    }
+    node.append(head);
+    if (row.codeHint) node.append(byCodeNode(row.codeHint, copy));
+    return node;
+  }
 
   /** The AI step's buttons, and what its body holds: the choice of ChatGPT
    * or Claude, or the code's field. */
@@ -267,57 +312,11 @@ export function createStartPanel(
     switch (action.kind) {
       case "none":
         return { actions: [], body: [] };
-      case "connected":
-        return {
-          actions: [
-            button(copy.startAiOtherAccount, () => {
-              choosing = true;
-              render();
-            }),
-          ],
-          body: [],
-        };
-      case "retry":
-        return {
-          actions: [
-            button(
-              copy.startAiRetry,
-              () => options.signInAi(action.tool, action.byCode === true),
-              true,
-            ),
-          ],
-          body:
-            action.fallbackHint === undefined
-              ? []
-              : [byCodeNode(action.fallbackHint, copy)],
-        };
-      case "choose": {
-        const choices = element("div", "start-choices");
-        // Only the AI whose CLI is here: an absent one could only fail.
-        const here = (tool: AiProvider) =>
-          !(action.notInstalled ?? []).includes(tool);
-        if (here("codex"))
-          choices.append(
-            signInButton("codex", copy.startAiSignInChatgpt, true),
-          );
-        if (here("claude"))
-          choices.append(
-            signInButton("claude", copy.startAiSignInClaude, !here("codex")),
-          );
-        if (action.cancel)
-          choices.append(
-            button(copy.startAiCancel, () => {
-              choosing = false;
-              render();
-            }),
-          );
+      case "choose":
         return {
           actions: [],
-          body: here("codex")
-            ? [choices, byCodeNode(action.byCode.hint, copy)]
-            : [choices],
+          body: action.rows.map((row) => providerRow(row, copy)),
         };
-      }
       case "by-code": {
         // The code and OpenAI's page, as gh's dialog shows its code.
         const block = element("div", "start-by-code-block");
@@ -502,26 +501,7 @@ export function createStartPanel(
     const action = row.action;
     if (action !== null) {
       const control = element("div", "row-control");
-      const link = element("a", "button", action.label);
-      link.href = action.href;
-      if (action.app === undefined) link.dataset.route = "";
-      else
-        link.addEventListener("click", (event) => {
-          if (
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          )
-            return;
-          const asked = new CustomEvent("lazurio-app", {
-            detail: { app: action.app, href: action.href },
-            cancelable: true,
-          });
-          document.dispatchEvent(asked);
-          if (asked.defaultPrevented) event.preventDefault();
-        });
+      const link = appLink(action.label, action.href, action.app);
       control.append(link);
       main.append(control);
     }
@@ -559,10 +539,7 @@ export function createStartPanel(
       return;
     }
     demoGroup.hidden = true;
-    const view =
-      facts === null
-        ? null
-        : startView({ ...facts, aiChoosing: choosing }, copy);
+    const view = facts === null ? null : startView(facts, copy);
     // A Team Environment: its Organization prepares it. The services
     // Environment says where its AI comes from instead, since T3 Code and
     // the bots send a signed-out AI here (#771).

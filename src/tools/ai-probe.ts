@@ -7,7 +7,9 @@ import { chatT3Home } from "../t3-links/settings";
 import {
   type AiProviderReading,
   type AiReading,
+  type AiReadingProvider,
   type AntigravityCacheEntry,
+  aiReadingProviders,
   aiState,
   antigravityReading,
   claudeReading,
@@ -214,12 +216,13 @@ export async function readClaude(
     .catch(() => "timeout" as const);
   return result === "timeout"
     ? { provider: "claude", state: "unknown" }
-    : claudeReading(result.stdout);
+    : claudeReading(result.stdout, await managedClaude(environment));
 }
 
+const absent = Symbol("absent");
 const maxCacheFileBytes = 512 * 1024;
 
-async function readCacheJson(path: string): Promise<unknown> {
+async function readJson(path: string): Promise<unknown> {
   try {
     const stat = await lstat(path);
     if (
@@ -245,26 +248,96 @@ async function readCacheJson(path: string): Promise<unknown> {
     } finally {
       await handle.close();
     }
-  } catch {
-    return undefined;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? absent
+      : undefined;
   }
 }
 
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+async function managedClaude(environment: ToolsEnvironment): Promise<boolean> {
+  if (environment.platform !== "linux") return false;
+  const root = environment.systemConfigDir ?? "/etc";
+  const settings = await readJson(
+    join(root, "claude-code/managed-settings.json"),
+  );
+  if (
+    object(settings) &&
+    typeof settings.$comment === "string" &&
+    settings.$comment.startsWith(
+      "Managed by Lazurio Machines: server AI pool ",
+    ) &&
+    settings.apiKeyHelper === "/usr/local/lib/lazurio/ai-pool-token"
+  )
+    return true;
+  const client = await readJson(join(root, "lazurio/ai-pool/client.json"));
+  // v1 omits clients when both layers are present.
+  return (
+    object(client) &&
+    client.schema_version === "machines.ai-pool-client.v1" &&
+    (client.clients === undefined ||
+      (Array.isArray(client.clients) && client.clients.includes("claude")))
+  );
+}
+
+const drivers: Record<AiReadingProvider, string> = {
+  codex: "codex",
+  claude: "claudeAgent",
+  antigravity: "antigravity",
+};
+
+/** An omitted list leaves providers unrestricted. Never offer sign-in on
+ * the strength of an unreadable policy or an invalid list. */
+export async function allowedAiDrivers(
+  environment: Pick<ToolsEnvironment, "platform" | "systemConfigDir">,
+): Promise<readonly string[] | undefined> {
+  if (environment.platform !== "linux") return undefined;
+  const policy = await readJson(
+    join(environment.systemConfigDir ?? "/etc", "t3code/policy.json"),
+  );
+  if (policy === absent) return undefined;
+  if (!object(policy)) return [];
+  const { limits } = policy;
+  if (limits === undefined) return undefined;
+  if (!object(limits)) return [];
+  const { providers } = limits;
+  if (providers === undefined) return undefined;
+  if (!object(providers)) return [];
+  const list = providers.allowedDrivers;
+  if (list === undefined) return undefined;
+  return Array.isArray(list) && list.every((item) => typeof item === "string")
+    ? list
+    : [];
+}
+
+/** Whether `provider` is permitted by an `allowedAiDrivers` policy reading. */
+export function aiProviderAllowed(
+  allowed: readonly string[] | undefined,
+  provider: AiReadingProvider,
+): boolean {
+  return allowed === undefined || allowed.includes(drivers[provider]);
+}
+
 /** Reads Lazurio Chat's Antigravity provider status for enabled instances
- * (`~/.t3/userdata/settings.json` + `~/.t3/caches/<instanceId>.json`). Returns
- * null when Antigravity is not enabled or the home is unavailable. */
+ * (`~/.t3/userdata/settings.json` + `~/.t3/caches/<instanceId>.json`). Disabled
+ * instances stay visible for setup. */
 export async function readAntigravity(
   environment: ToolsEnvironment,
-): Promise<AiProviderReading | null> {
-  if (!environment.home) return null;
+): Promise<AiProviderReading> {
+  const unknown = { provider: "antigravity", state: "unknown" } as const;
+  if (!environment.home) return unknown;
   const t3Home = join(environment.home, chatT3Home);
   const settings = await readSettings(
     [t3Home, join(t3Home, "userdata")],
     join(t3Home, "userdata", "settings.json"),
   );
-  if (settings === "unsafe") return null;
+  if (settings === "unsafe") return unknown;
   const instanceIds = enabledAntigravityInstances(settings.document);
-  if (instanceIds.length === 0) return null;
+  if (instanceIds.length === 0) return antigravityReading([]);
   const cachesDir = join(t3Home, "caches");
   const cachesSafe = await lstat(cachesDir).then(
     (stat) => stat.isDirectory() && !stat.isSymbolicLink(),
@@ -274,7 +347,7 @@ export async function readAntigravity(
     instanceIds.map(async (instanceId) => ({
       instanceId,
       cache: cachesSafe
-        ? await readCacheJson(join(cachesDir, `${instanceId}.json`))
+        ? await readJson(join(cachesDir, `${instanceId}.json`))
         : undefined,
     })),
   );
@@ -287,13 +360,23 @@ export async function readAi(
   options: Readonly<{ converse?: Converse; timeoutMs?: number }> = {},
 ): Promise<AiReading> {
   const timeout = options.timeoutMs ?? 10_000;
-  const [codex, claude, antigravity] = await Promise.all([
-    readCodex(environment, options.converse ?? converse, timeout),
-    readClaude(environment, timeout),
-    readAntigravity(environment),
-  ]);
-  const providers: readonly AiProviderReading[] = Object.freeze(
-    antigravity === null ? [codex, claude] : [codex, claude, antigravity],
+  const allowed = await allowedAiDrivers(environment);
+  const probes: Record<AiReadingProvider, () => Promise<AiProviderReading>> = {
+    codex: () => readCodex(environment, options.converse ?? converse, timeout),
+    claude: () => readClaude(environment, timeout),
+    antigravity: () => readAntigravity(environment),
+  };
+  const providers = Object.freeze(
+    await Promise.all(
+      aiReadingProviders.map(async (provider): Promise<AiProviderReading> => {
+        if (!aiProviderAllowed(allowed, provider))
+          return { provider, state: "restricted" };
+        return probes[provider]().catch(() => ({
+          provider,
+          state: "unknown" as const,
+        }));
+      }),
+    ),
   );
   return Object.freeze({ state: aiState(providers), providers });
 }

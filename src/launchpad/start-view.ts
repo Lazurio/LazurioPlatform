@@ -3,6 +3,7 @@ import {
   type AiProvider,
   type AiProviderReading,
   type AiReading,
+  type AiReadingProvider,
   aiProviderName,
   aiServicesReady,
   chatModelReady,
@@ -81,29 +82,20 @@ export type GithubAction = Readonly<{
   kind?: "reconnect" | "switch" | "open";
 }> | null;
 
-/** What the AI step offers besides its line (root decision 0201 points 3-6,
- * the wireframe's states). */
+export type AiRow = Readonly<{
+  provider: AiReadingProvider;
+  name: string;
+  status: string | null;
+  label: string | null;
+  chat?: string;
+  codeHint?: string;
+  retryByCode?: true;
+  primary?: true;
+}>;
+
 export type AiAction =
-  /** Nothing to do: the Organization's AI, a reading under way, no
-   * Environment browser, or the services reading a new sign-in. */
   | Readonly<{ kind: "none" }>
-  /** "Přihlásit ChatGPT" and "Přihlásit Claude" (both may be signed in),
-   * each with its mark and nothing said before them; `cancel` where they
-   * were opened from a connected step. Beneath them `byCode`: ChatGPT's
-   * quieter "Přihlásit kódem" with its one line, that the setting comes
-   * first (root decision 0201 point 10). */
-  | Readonly<{
-      kind: "choose";
-      cancel: boolean;
-      byCode: Readonly<{ hint: string }>;
-      /** The AI whose CLI is not installed here: its sign-in is left out,
-       * since it could only fail (ChatGPT's by code with Codex). Absent
-       * when both are there, and never both: then both are offered and a
-       * click says what is missing. */
-      notInstalled?: readonly AiProvider[];
-    }>
-  /** Connected: "Přihlásit jiný účet" opens the choice again. */
-  | Readonly<{ kind: "connected" }>
+  | Readonly<{ kind: "choose"; rows: readonly AiRow[] }>
   /** Signing in: "Otevřít přihlášení" (the right panel again, or the page
    * itself in the computer's own browser; none before the page is open),
    * "Zrušit", and the field for the code of Claude's code page. */
@@ -116,15 +108,7 @@ export type AiAction =
     }>
   /** ChatGPT's sign-in by code under way: the code and OpenAI's page for it
    * (the block of gh's code in its sign-in dialog), and "Zrušit". */
-  | Readonly<{ kind: "by-code"; url: string; code: string }>
-  /** "Zkusit znovu" for the sign-in that did not finish; `byCode`: by code
-   * again. */
-  | Readonly<{
-      kind: "retry";
-      tool: AiProvider;
-      byCode?: true;
-      fallbackHint?: string;
-    }>;
+  | Readonly<{ kind: "by-code"; url: string; code: string }>;
 
 export type StartView = Readonly<{
   intro: string;
@@ -146,8 +130,8 @@ export type StartFacts = TourFacts &
     aiSignIn?: AiSignIn;
     /** Where its page opens; the computer's own browser when absent. */
     aiPlace?: AiSignInPlace;
-    /** "Přihlásit jiný účet" opened the choice on a connected step. */
-    aiChoosing?: boolean;
+    /** Chat origin from this Environment's entry, where available. */
+    chat?: string | null;
     /** The GitHub login gh is signed in with, when it names one. */
     githubLogin: string | null;
     /** GitHub refuses this Environment's key over SSH although the account
@@ -172,18 +156,83 @@ export type StartFacts = TourFacts &
     buddyStep?: BuddyStepFacts;
   }>;
 
-/** "ChatGPT, a@b.c": one signed-in account. */
-function accountLabel(reading: AiProviderReading, copy: Copy): string | null {
-  if (reading.state !== "signed-in") return null;
-  const name =
-    reading.provider === "claude"
-      ? "Claude"
-      : reading.provider === "antigravity"
-        ? "Antigravity"
-        : reading.method === "api-key"
-          ? copy.startAiApiKey
-          : "ChatGPT";
-  return reading.account === undefined ? name : `${name}, ${reading.account}`;
+const providerNames: Record<AiReadingProvider, string> = {
+  codex: "Codex (ChatGPT)",
+  claude: "Claude",
+  antigravity: "Antigravity",
+};
+
+function aiRow(
+  reading: AiProviderReading,
+  facts: StartFacts,
+  copy: Copy,
+): AiRow {
+  const { provider, state } = reading;
+  const base = { provider, name: providerNames[provider], label: null };
+  if (state === "restricted")
+    return { ...base, status: copy.startAiRestricted };
+  if (state === "provided")
+    return { ...base, status: copy.startAiOrganization };
+  const account =
+    reading.account ??
+    (reading.method === "api-key" ? copy.startAiApiKey : undefined);
+  const connected = state === "signed-in";
+  const status = connected
+    ? account === undefined
+      ? copy.startConnected
+      : fill(copy.startAiConnected, { accounts: account })
+    : state === "unknown"
+      ? copy.startAiUnknown
+      : null;
+  if (!isAiProvider(provider)) {
+    return {
+      ...base,
+      status:
+        status === null
+          ? copy.startAiChatPath
+          : `${status} · ${copy.startAiChatPath}`,
+      ...(facts.chat ? { label: copy.startAiOpenChat, chat: facts.chat } : {}),
+    };
+  }
+
+  const failed =
+    facts.aiSignIn?.kind === "failed" && facts.aiSignIn.tool === provider
+      ? facts.aiSignIn
+      : undefined;
+  if (state === "not-installed" || failed?.reason === "not-installed")
+    return {
+      ...base,
+      status: failed
+        ? null
+        : fill(copy.startAiNotInstalled, { name: aiProviderName[provider] }),
+    };
+  if (facts.aiPlace === "none" || failed?.reason === "no-environment-browser")
+    return {
+      ...base,
+      status: status ?? (failed ? null : copy.startAiNoBrowser),
+    };
+  const label = failed
+    ? copy.startAiRetry
+    : connected
+      ? copy.startAiOtherAccount
+      : provider === "codex"
+        ? copy.startAiSignInChatgpt
+        : copy.startAiSignInClaude;
+  const codeHint =
+    provider !== "codex" ||
+    failed?.byCode ||
+    failed?.reason === "provider-unknown"
+      ? undefined
+      : failed
+        ? `${copy.startAiCodeFallback} ${copy.startAiByCodeSetting}`
+        : copy.startAiByCodeSetting;
+  return {
+    ...base,
+    status,
+    label,
+    ...(codeHint === undefined ? {} : { codeHint }),
+    ...(failed?.byCode ? { retryByCode: true as const } : {}),
+  };
 }
 
 /** Why the last sign-in did not finish, in one sentence. */
@@ -253,7 +302,6 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
       { kind: "none" },
     ];
   const signIn = facts.aiSignIn ?? idleAiSignIn;
-  const place = facts.aiPlace ?? "own";
   const ready = facts.ai === "organization" || facts.ai === "connected";
   // Codex holds an OpenAI sign-in that no longer works (revoked, expired or
   // stored half): the step says so, and its sign-in is offered again.
@@ -261,42 +309,6 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     (reading) => reading.lapsed === true,
   );
   const mark: StartMark = ready ? "done" : "now";
-  // A CLI that is not installed cannot sign in: its button is left out,
-  // and so is the one whose click just said so.
-  const absent: AiProvider[] = (facts.aiReading?.providers ?? [])
-    .filter(
-      (reading): reading is AiProviderReading & { provider: AiProvider } =>
-        isAiProvider(reading.provider) && reading.state === "not-installed",
-    )
-    .map((reading) => reading.provider);
-  if (
-    signIn.kind === "failed" &&
-    signIn.reason === "not-installed" &&
-    !absent.includes(signIn.tool)
-  )
-    absent.push(signIn.tool);
-  const choose: AiAction = {
-    kind: "choose",
-    cancel: ready,
-    byCode: { hint: copy.startAiByCodeSetting },
-    ...(absent.length === 1 ? { notInstalled: absent } : {}),
-  };
-  // A sign-in that did not finish starts again the way it started.
-  const retry = (failed: Extract<AiSignIn, { kind: "failed" }>): AiAction => ({
-    kind: "retry",
-    tool: failed.tool,
-    ...(failed.byCode === true ? { byCode: true as const } : {}),
-    ...(failed.tool === "codex" &&
-    !failed.byCode &&
-    place !== "none" &&
-    facts.ai !== "loading" &&
-    !absent.includes("codex") &&
-    failed.reason !== "provider-unknown"
-      ? {
-          fallbackHint: `${copy.startAiCodeFallback} ${copy.startAiByCodeSetting}`,
-        }
-      : {}),
-  });
   // A sign-in under way says where to finish it.
   if (signIn.kind === "starting")
     return [
@@ -356,77 +368,54 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
       },
       { kind: "none" },
     ];
-  if (facts.ai === "organization")
-    return [
-      { ...base, mark: "done", status: copy.startAiOrganization },
-      { kind: "none" },
-    ];
-  // Signed in to one of them: the accounts, and another one on request.
-  if (facts.ai === "connected") {
-    const accounts = (facts.aiReading?.providers ?? [])
-      .map((reading) => accountLabel(reading, copy))
-      .filter((label): label is string => label !== null);
+  if (facts.ai === "loading")
+    return [{ ...base, mark, status: copy.startChecking }, { kind: "none" }];
+  const rows = (facts.aiReading?.providers ?? []).map((reading) =>
+    aiRow(reading, facts, copy),
+  );
+  const primary = rows.findIndex(
+    (row) =>
+      row.label !== null &&
+      !row.chat &&
+      (!ready || (signIn.kind === "failed" && signIn.tool === row.provider)),
+  );
+  const action: AiAction = {
+    kind: "choose",
+    rows: rows.map((row, i) =>
+      i === primary ? { ...row, primary: true } : row,
+    ),
+  };
+  const failure =
+    signIn.kind === "failed" ? aiFailure(signIn, copy) : undefined;
+  if (ready) {
     const warning =
-      signIn.kind === "failed"
-        ? aiFailure(signIn, copy)
-        : (aiServicesWarning(signIn, copy) ??
-          (lapsed ? copy.startAiLapsed : undefined));
+      failure ??
+      aiServicesWarning(signIn, copy) ??
+      (lapsed ? copy.startAiLapsed : undefined);
     return [
       {
         ...base,
-        mark: "done",
-        status:
-          accounts.length === 0
-            ? copy.startConnected
-            : fill(copy.startAiConnected, { accounts: accounts.join("; ") }),
+        mark,
+        status: null,
         ...(warning === undefined ? {} : { warning }),
       },
-      facts.aiChoosing === true
-        ? choose
-        : signIn.kind === "failed" &&
-            signIn.reason !== "no-environment-browser" &&
-            signIn.reason !== "not-installed"
-          ? retry(signIn)
-          : { kind: "connected" },
+      action,
     ];
   }
-  if (signIn.kind === "failed")
-    return [
-      { ...base, mark: "failed", status: aiFailure(signIn, copy) },
-      signIn.reason === "no-environment-browser"
-        ? { kind: "none" }
-        : signIn.reason === "not-installed"
-          ? choose
-          : retry(signIn),
-    ];
-  // Without the Environment browser the page could not return to the CLI.
-  if (place === "none" && facts.ai !== "loading")
-    return [
-      { ...base, mark: "now", status: copy.startAiNoBrowser },
-      { kind: "none" },
-    ];
-  switch (facts.ai) {
-    // Only the title and the two sign-ins (Matěj, 2026-10-16).
-    case "missing":
-      return [
-        { ...base, mark: "now", status: lapsed ? copy.startAiLapsed : null },
-        choose,
-      ];
-    case "unknown":
-      return [
-        {
-          ...base,
-          mark: "now",
-          status: lapsed ? copy.startAiLapsed : copy.startAiUnknown,
-        },
-        choose,
-      ];
-    case "loading":
-      return [
-        { ...base, mark: "now", status: copy.startChecking },
-        { kind: "none" },
-      ];
-  }
+  return [
+    {
+      ...base,
+      mark: failure ? "failed" : mark,
+      status:
+        failure ??
+        (lapsed
+          ? copy.startAiLapsed
+          : rows.length === 0
+            ? copy.startAiUnknown
+            : null),
+    },
+    action,
+  ];
 }
 
 function githubStep(facts: StartFacts, copy: Copy): [StartStep, GithubAction] {

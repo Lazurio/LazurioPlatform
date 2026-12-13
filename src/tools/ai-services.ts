@@ -9,6 +9,7 @@ import {
   type T3Provider,
   type T3Reload,
 } from "./ai";
+import { aiProviderAllowed, allowedAiDrivers } from "./ai-probe";
 import { resolveOnPath, signInLabel, type ToolRunner } from "./status";
 
 // After `lazurio tools login codex|claude` confirmed the sign-in, the running
@@ -232,6 +233,7 @@ export async function reloadAiServices(
     path: string | undefined;
     home: string | undefined;
     platform: string;
+    systemConfigDir?: string | undefined;
     run: ToolRunner;
     /** The process environment `systemctl --user` needs (its runtime
      * directory and bus). */
@@ -243,6 +245,12 @@ export async function reloadAiServices(
     chat?: typeof chatDefaults;
   }>,
 ): Promise<AiServices> {
+  const allowed = await allowedAiDrivers({
+    platform: input.platform,
+    ...(input.systemConfigDir === undefined
+      ? {}
+      : { systemConfigDir: input.systemConfigDir }),
+  });
   const appServer =
     input.tool === "codex"
       ? await restartCodexAppServer({
@@ -251,10 +259,14 @@ export async function reloadAiServices(
           run: input.run,
         }).catch(() => Object.freeze({ state: "failed" as const }))
       : undefined;
+  const signedInProviders = input.signedIn.includes(input.tool)
+    ? input.signedIn
+    : [...input.signedIn, input.tool];
+  const allowedProviders = signedInProviders.filter((provider) =>
+    aiProviderAllowed(allowed, provider),
+  );
   const t3 = await refreshT3Providers({
-    providers: input.signedIn.includes(input.tool)
-      ? input.signedIn
-      : [...input.signedIn, input.tool],
+    providers: allowedProviders,
     path: input.path,
     home: input.home,
     platform: input.platform,
@@ -270,6 +282,9 @@ export async function reloadAiServices(
             path: input.path,
             home: input.home,
             platform: input.platform,
+            ...(input.systemConfigDir === undefined
+              ? {}
+              : { systemConfigDir: input.systemConfigDir }),
             run: input.run,
           },
           { apply: true, folder: input.folder },
