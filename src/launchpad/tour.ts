@@ -3,6 +3,7 @@ import {
   tourPlacement,
   tourWidth,
 } from "../shell/guide-placement";
+import { chatLink } from "./chat-link";
 import {
   finishedTourProgress,
   firstProgress,
@@ -294,7 +295,7 @@ export function createTour(
     const behind = mode === "behind-panel";
     // The buttons are drawn again only for another stop, language or way of
     // drawing, so the focus stays on them.
-    const drawn = `${next}\n${copy.tourLater}\n${behind}`;
+    const drawn = JSON.stringify([next, copy.tourLater, behind, stop.chat]);
     const moved = drawn !== drawnFor;
     drawnFor = drawn;
     target = stop.target;
@@ -337,6 +338,9 @@ export function createTour(
                   advance,
                 ),
               ]),
+        ...(!behind && stop.chat
+          ? [chatLink(stop.chat, "button first-task")]
+          : []),
         ...(stop.later ? [button(copy.tourLater, "tour-later", putAway)] : []),
       );
     }

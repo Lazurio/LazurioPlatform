@@ -254,6 +254,65 @@ marketplace billing or hosted runner is a prerequisite to the first local instal
 consumer. Their future launch gates remain explicit in the corresponding contracts;
 no documented acceptance scenario is represented as already executed here.
 
+## First task in an assigned Work Environment
+
+For [first run](launchpad-development.md#first-run-of-an-environment) (#421), use the
+isolated preview with synthetic tools. Run this command and repeat with `en`.
+
+```sh
+bun scripts/preview-launchpad.ts hosted cs 24611 member fresh shared-apps gh-signed-out
+```
+
+The `shared-apps` fixture records the operator assignment. Before opening the page,
+check that `organizations/` under the printed `folder` is empty. With AI connected
+and local GitHub signed out, expect one of three basics done. A populated example
+Organization would mask the missing content step. Use the preview proxy and a stub
+for the Chat destination. Block all external requests, including avatar images.
+Open Apps and Getting started in clean browser contexts with the preview's own
+boot document. Record the actual AI reading and the sidebar Chat destination.
+The hosted page can carry the shell in its HTML without fetching it again.
+
+1. At 390 and 1280 px with reduced motion, check the AI step and the GitHub prompt
+   without Buddy. Check the separate Codex, Claude and Antigravity rows, long
+   accounts, provider actions and restrictions, the GitHub action and
+   “Finish later”. Add `codex-signed-out` to the command above for each of the
+   following cases. Start each in a clean preview with zero of three steps
+   done and no first-task links.
+
+   - **Working AI.** Skip the sign-in buttons. Use only the preview’s temporary
+     home, the parent directory of the printed `codexApprove` path. Never use
+     your own home. Create empty files for the fake tools, first
+     `.codex/auth.json`, then `.claude/.credentials.json`. Create their parent
+     directories as needed.
+     Remove the files in the same order. Choose “Check again” after each
+     change. Expect both first-task links with Codex, with both providers and
+     with Claude alone. Removing the last file should hide both links.
+   - **Chat setup failure.** Choose “Sign in with a code” for Codex. When the
+     code appears, create the empty file at the printed `codexApprove` path.
+     Verify that `/api/tools/login/poll` reports a successful sign-in with
+     `services.chat.state` set to `unavailable`. Expect a connected Codex row,
+     a warning about Chat’s default model and no first-task links.
+
+2. Return to the original preview with working AI. Activate each first-task
+   link by keyboard and touch. Compare the destination with the sidebar,
+   then return and reload. Choose “Finish later” and verify the AI link still
+   works. Check the original progress, the empty directory and direct Apps
+   links. No prompt, clipboard write, sign-in or download should follow the click.
+   Check modified clicks and an app that takes over the navigation.
+3. Remove `gh-signed-out` to connect local GitHub. This also removes the fake
+   provided Codex. With only GitHub connected expect one of three and no task
+   link. Supply the same working provider to both previews to compare GitHub
+   states (for example via a stub for every `/api/ai` read, including fresh
+   reads). With GitHub and AI, expect two of three and the AI step link.
+4. Change both Chat addresses to another valid origin. Test a missing or
+   mismatched Chat in the current Environment of both the boot shell and
+   subsequent shell responses. Also test a cold load without a boot document.
+   Withhold the task links when the destinations disagree, Chat reports a
+   failure, or AI is missing or unknown. Preserve retry and Admin guidance.
+5. Separately, on an authorized test fixture, have the member compose and send a
+   text-only sorting task. Confirm that repository reads and writes still require
+   their respective permissions. The preview alone cannot establish those results.
+
 ## Maker onboarding acceptance
 
 From the official CLI, select a pinned community profile, create a new Lazurio Environment

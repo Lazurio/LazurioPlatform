@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 import { aiSignInAfterReading } from "../src/launchpad/ai-sign-in";
 import type { ContentItem, ContentList } from "../src/launchpad/content-client";
 import type { ContentFact } from "../src/launchpad/content-view";
+import { tourStop } from "../src/launchpad/first-run";
 import { messages } from "../src/launchpad/messages";
 import { pageRoute } from "../src/launchpad/routes";
 import {
   type AiAction,
   carriesOrganization,
+  firstChatHref,
   optionalRows,
   type StartFacts,
   startCount,
@@ -18,7 +20,11 @@ import {
   type VaultPageModel,
   type VaultPagePerson,
 } from "../src/launchpad/vault-page-view";
-import type { AiProviderReading, AiServices } from "../src/tools/ai";
+import {
+  type AiProviderReading,
+  type AiServices,
+  aiState,
+} from "../src/tools/ai";
 import type { VaultStatus } from "../src/vault/flow";
 
 // Nastavení → Začínáme (root decision 0201 points 1-3; the wireframe's
@@ -1518,3 +1524,178 @@ for (const [locale, copy, hint] of [
     expect(failed?.steps[0]?.mark).toBe("failed");
   });
 }
+
+test("the AI step offers a first task independently of local GitHub and Buddy", () => {
+  for (const [copy, label] of [
+    [cs, "Zadat první úkol v Chatu"],
+    [en, "Start your first task in Chat"],
+  ] as const) {
+    for (const github of ["missing", "connected", "unknown"] as const) {
+      const firstChat = "https://chat.example.org";
+      const input = facts({ ai: "connected", github, firstChat });
+      const view = startView(input, copy);
+      expect(view?.steps[0]?.chat).toEqual({ label, href: firstChat });
+      if (github === "missing") {
+        expect(view?.done).toBe(1);
+        expect(view?.steps.map((step) => step.mark)).toEqual([
+          "done",
+          "now",
+          "later",
+        ]);
+      }
+      const before = startView({ ...input, firstChat: null }, copy);
+      expect(view?.done).toBe(before?.done);
+      expect(view?.steps.slice(1)).toEqual(before?.steps.slice(1));
+      expect(view?.github).toEqual(before?.github);
+    }
+  }
+});
+
+function assignedWork() {
+  const sidebarChat = "https://chat.example.org";
+  const entry = {
+    launchpadOrigin: "https://apps.example.org",
+    t3codeOrigin: sidebarChat,
+    moduleOriginTemplate: "https://{module}.example.org",
+  };
+  const owner = {
+    kind: "organization",
+    organization: "example",
+    team: null,
+    assignment: { kind: "operator", githubLogin: "example", githubId: 1 },
+  } as const;
+  return {
+    preset: "hosted-organization-personal",
+    owner,
+    entry,
+    sidebarChat,
+    ai: "connected",
+    signIn: { kind: "idle" },
+  } as const;
+}
+
+test("one usable provider offers a first task without replacing any provider action", () => {
+  const work = assignedWork();
+  const chat = work.sidebarChat;
+  const apps = { chat: true, automate: false };
+  for (const copy of [cs, en]) {
+    const check = (providers: AiProviderReading[], ready: boolean) => {
+      const ai = aiState(providers);
+      const input = facts({
+        ai,
+        aiReading: { state: ai, providers },
+        chat,
+        firstChat: firstChatHref({ ...work, ai }),
+      });
+      const view = startView(input, copy);
+      const expected = ready
+        ? { label: copy.startFirstTask, href: chat }
+        : undefined;
+      expect(view?.steps[0]?.chat).toEqual(expected);
+      expect(view?.done).toBe(ready ? 1 : 0);
+      const withoutLink = startView({ ...input, firstChat: null }, copy);
+      expect(view?.github).toEqual(withoutLink?.github);
+      expect(view?.steps[2]?.mark).toBe("later");
+      expect(view?.ai).toEqual(withoutLink?.ai);
+      for (const step of ["gear", "github"] as const)
+        expect(tourStop(step, input, apps, copy).chat).toEqual(expected);
+      return view?.ai;
+    };
+    check(available, false);
+    check([], false);
+    for (const active of available)
+      check(
+        available.map((row) =>
+          row === active ? { ...row, state: "signed-in" } : row,
+        ),
+        true,
+      );
+    for (const pooledClaude of [false, true]) {
+      expect(
+        check(
+          [
+            { provider: "codex", state: "provided" },
+            {
+              provider: "claude",
+              state: pooledClaude ? "provided" : "signed-out",
+            },
+            { provider: "antigravity", state: "signed-out" },
+          ],
+          true,
+        ),
+      ).toMatchObject({
+        rows: [
+          { provider: "codex", status: copy.startAiOrganization, label: null },
+          {
+            provider: "claude",
+            label: pooledClaude ? null : copy.startAiSignInClaude,
+          },
+          { provider: "antigravity", label: copy.startAiOpenChat, chat },
+        ],
+      });
+    }
+    const restricted = available.map((row) => ({
+      ...row,
+      state: "restricted" as const,
+    }));
+    expect(check(restricted, false)).toMatchObject({
+      rows: restricted.map(() => ({
+        label: null,
+        status: copy.startAiRestricted,
+      })),
+    });
+  }
+});
+
+test("the first task needs an assigned Work Environment, working AI and the same Chat as the sidebar", () => {
+  const input = assignedWork();
+  const { owner, entry, sidebarChat } = input;
+  expect(firstChatHref(input)).toBe(sidebarChat);
+  // The shell document appends a slash to the recorded origin.
+  expect(firstChatHref({ ...input, sidebarChat: `${sidebarChat}/` })).toBe(
+    `${sidebarChat}/`,
+  );
+  expect(
+    firstChatHref({ ...input, sidebarChat: `${sidebarChat}/?prompt=example` }),
+  ).toBeNull();
+  expect(firstChatHref({ ...input, ai: "organization" })).toBe(sidebarChat);
+  for (const ai of ["loading", "missing", "unknown"] as const)
+    expect(firstChatHref({ ...input, ai })).toBeNull();
+  for (const preset of [
+    "local",
+    "hosted-personal",
+    "hosted-organization-team",
+    "hosted-organization-steward",
+  ])
+    expect(firstChatHref({ ...input, preset })).toBeNull();
+  expect(firstChatHref({ ...input, owner: undefined })).toBeNull();
+  expect(
+    firstChatHref({
+      ...input,
+      owner: { kind: "organization", organization: "example", team: null },
+    }),
+  ).toBeNull();
+  for (const kind of ["team", "services", "automation"] as const)
+    expect(
+      firstChatHref({
+        ...input,
+        owner: { ...owner, assignment: { ...owner.assignment, kind } },
+      }),
+    ).toBeNull();
+  expect(
+    firstChatHref({ ...input, entry: { ...entry, audience: "public" } }),
+  ).toBeNull();
+  expect(firstChatHref({ ...input, entry: null })).toBeNull();
+  for (const target of [null, "https://other.example.org"])
+    expect(firstChatHref({ ...input, sidebarChat: target })).toBeNull();
+  const after = (services: AiServices) =>
+    firstChatHref({
+      ...input,
+      signIn: { kind: "signed-in", tool: "codex", services },
+    });
+  const t3 = { state: "refreshed", providers: [] } as const;
+  expect(after({ t3, chat: { state: "managed" } })).toBe(sidebarChat);
+  expect(after({ t3, chat: { state: "unavailable" } })).toBeNull();
+  expect(after({ t3: { state: "failed", reason: "not-running" } })).toBeNull();
+  expect(after({ t3: { state: "not-installed" } })).toBeNull();
+});

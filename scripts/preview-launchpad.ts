@@ -3,7 +3,7 @@
 // local|hosted|personal cs|en [port] [owner|steward|member] [fresh]`.
 // `personal` is a personal Remote Environment (`hosted-personal`; with
 // `personal-tabs=none|one|two` its own modules and tabs, below); `fresh`
-// leaves the Folder without any Organization, as a new Environment is before
+// anywhere after the mode leaves the Folder without any Organization, as it is before
 // its content is prepared (root decision 0188). The role is what the preview's GitHub
 // identity answers for the example Organization: an Owner (the default), a
 // Steward (`maintain` on its module repositories) or a member. One
@@ -169,6 +169,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -248,7 +249,7 @@ const mode =
   process.argv[2] === "hosted" || process.argv[2] === "personal"
     ? process.argv[2]
     : "local";
-const fresh = process.argv[6] === "fresh";
+const fresh = process.argv.slice(3).includes("fresh");
 const composioOff = process.argv.slice(3).includes("composio-off");
 const publicEnvironment =
   process.argv[2] === "hosted" && process.argv.slice(3).includes("public");
@@ -1493,6 +1494,13 @@ const previewPill: UpdatePill | undefined =
       });
 if (signalFile === null && previewPill !== undefined)
   await mkdir(join(signalBase, "update"), { recursive: true, mode: 0o700 });
+// Refuse a populated first-run fixture before a browser can test it.
+if (
+  fresh &&
+  mode === "hosted" &&
+  (await readdir(join(folder, "organizations"))).length > 0
+)
+  throw new Error("A fresh hosted preview must start without Organizations.");
 const app = await startLaunchpad(
   folder,
   undefined,

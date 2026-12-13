@@ -148,7 +148,12 @@ import { createShell } from "./shell";
 import { createSshPanel } from "./ssh-panel";
 import { keyGroups, parseSshOverview } from "./ssh-view";
 import { createStartPanel, type StartVaultRow } from "./start-panel";
-import { demoModule, demoStartView, startCount } from "./start-view";
+import {
+  demoModule,
+  demoStartView,
+  firstChatHref,
+  startCount,
+} from "./start-view";
 import { createThemePanel } from "./theme-panel";
 import { withAppsTheme } from "./theme-view";
 import { createToolsPanel } from "./tools-panel";
@@ -632,11 +637,23 @@ function githubLimitFact(): {
 }
 function firstRunFacts(): TourFacts | null {
   if (profileState === null) return null;
+  const ai = aiFact();
   return {
     preset: profileState.preset,
     // A public Environment's demo onboarding (decision F55), by the entry.
     ...(isPublicEnvironment(entry) ? { audience: "public" as const } : {}),
-    ai: aiFact(),
+    ai,
+    firstChat: firstChatHref({
+      preset: profileState.preset,
+      owner: current.machine?.owner,
+      entry,
+      sidebarChat:
+        shellDocument === null
+          ? null
+          : (currentEnvironment(shellDocument)?.apps.chat ?? null),
+      ai,
+      signIn: aiSignIn.state(),
+    }),
     github: githubFact(
       toolsOverview,
       profileState.revision,

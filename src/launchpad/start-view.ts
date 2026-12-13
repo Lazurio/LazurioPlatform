@@ -17,6 +17,8 @@ import {
   buddyStep,
 } from "./buddy-view";
 import { moduleRoute } from "./catalog-view";
+import type { PublicEntry } from "./chat";
+import { chatHref } from "./chat-view";
 import type { ContentList } from "./content-client";
 import {
   aiHeldByBuddy,
@@ -28,10 +30,13 @@ import {
   contentBlockedBy,
   demoAi,
   demoOnboarding,
+  type FirstTask,
+  firstTask,
   hasOnboarding,
   personaGithub,
   type TourFacts,
 } from "./first-run";
+import type { MachineView } from "./machine-view";
 import type { MessageKey } from "./messages";
 import { vaultPath } from "./routes";
 import { heldLine } from "./tools-view";
@@ -58,7 +63,45 @@ type Copy = Readonly<Record<MessageKey, string>>;
  * earlier one, or a stop. */
 export type StartMark = "done" | "now" | "later" | "failed";
 
+/** An admitted operator can compose a task before finishing source setup.
+ * The entry is already validated by the same parser as the sidebar. */
+export function firstChatHref({
+  preset,
+  owner,
+  entry,
+  sidebarChat,
+  ai,
+  signIn,
+}: Readonly<{
+  preset: string;
+  owner: MachineView["owner"] | undefined;
+  entry: PublicEntry | null;
+  sidebarChat: string | null;
+  ai: TourFacts["ai"];
+  signIn: AiSignIn;
+}>): string | null {
+  if (
+    preset !== "hosted-organization-personal" ||
+    owner?.kind !== "organization" ||
+    owner.assignment?.kind !== "operator" ||
+    sidebarChat === null ||
+    sidebarChat.replace(/\/$/, "") !== chatHref(entry) ||
+    entry?.audience === "public" ||
+    (ai !== "connected" && ai !== "organization")
+  )
+    return null;
+  if (
+    signIn.kind === "signed-in" &&
+    signIn.services !== undefined &&
+    (signIn.services.t3.state === "not-installed" ||
+      !aiServicesReady(signIn.services))
+  )
+    return null;
+  return sidebarChat;
+}
+
 export type StartStep = Readonly<{
+  chat?: FirstTask;
   basic: Basic;
   mark: StartMark;
   title: string;
@@ -587,7 +630,7 @@ export function startView(facts: StartFacts, copy: Copy): StartView | null {
             status: null,
           },
         ]),
-    ai,
+    { ...ai, ...firstTask(facts, copy) },
     github,
     contentStep(facts, copy),
   ];

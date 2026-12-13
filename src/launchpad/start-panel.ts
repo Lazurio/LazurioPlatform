@@ -1,6 +1,7 @@
 import { type AiProvider, isAiProvider } from "../tools/ai";
 import { buddyPartNode, drawnKey } from "./buddy-dialog";
 import type { BuddyStepView, MeetScreen } from "./buddy-view";
+import { chatLink } from "./chat-link";
 import { deviceCodeBlock } from "./device-code-block";
 import type { ComposioFact } from "./first-run";
 import type { MessageKey } from "./messages";
@@ -257,26 +258,10 @@ export function createStartPanel(
   };
 
   function appLink(label: string, href: string, app?: "chat") {
+    if (app === "chat") return chatLink({ label, href });
     const link = element("a", "button", label);
     link.href = href;
-    if (app === undefined) link.dataset.route = "";
-    else
-      link.addEventListener("click", (event) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        const asked = new CustomEvent("lazurio-app", {
-          detail: { app, href },
-          cancelable: true,
-        });
-        document.dispatchEvent(asked);
-        if (asked.defaultPrevented) event.preventDefault();
-      });
+    link.dataset.route = "";
     return link;
   }
 
@@ -591,6 +576,7 @@ export function createStartPanel(
       }
       if (step.basic === "ai") {
         const parts = aiParts(view.ai, copy);
+        if (step.chat) actions.push(chatLink(step.chat, "button first-task"));
         actions.push(...parts.actions);
         body = parts.body;
       }

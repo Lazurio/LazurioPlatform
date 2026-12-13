@@ -3026,6 +3026,12 @@ their user, and since [F27's addendum of 2026-10-30](decisions.md#addendum-2026-
 account, signed in by its responsible user. A Team Environment acts through the
 Organization's app, its basics are the Organization's, and it gets none of it.
 
+- **A first task in Chat** (0201, F36, #421). An admitted member of an assigned Work
+  Environment can open the same Chat as the sidebar from the AI step and either GitHub
+  prompt. The link needs connected or Organization-provided AI and matching Chat
+  destinations in the entry and the current shell. A reported Chat failure hides it.
+  It passes no prompt and leaves the remaining basics visible. The current assignment
+  and entry rule (0245) still applies. Signing in to the local GitHub CLI is separate.
 - **The basics** (0201 point 1): an AI an agent can work with, GitHub signed in as the
   user, and the content (the Organization, on the personal Environment the
   Personalspace). They are read live, never stored, in the order AI → GitHub → content
@@ -3243,7 +3249,9 @@ Organization's app, its basics are the Organization's, and it gets none of it.
 - **Tests.** `tests/first-run.test.ts` (the basics and their order, the tour's stops and
   words, "Dokončím později", the stored progress, the line per state, where a stop
   leads, GitHub's fact, the fragment), `tests/start-view.test.ts` (Začínáme's steps,
-  the count and the optional rows), `tests/ai-status.test.ts` (the CLIs' answers, the
+  the count, optional rows, provider actions and first-task eligibility), the
+  [first-task browser checks](acceptance.md#first-task-in-an-assigned-work-environment),
+  `tests/ai-status.test.ts` (the CLIs' answers, the
   probe over fake processes and fake CLIs, `GET /api/ai`),
   `tests/content-client.test.ts` (the client against stubs of the fixed API),
   `tests/content-view.test.ts` (steps, the stop and where it leads, the prompt),

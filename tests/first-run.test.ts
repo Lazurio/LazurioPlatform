@@ -1364,3 +1364,32 @@ test("an Organization here whose root resolves conflict keeps the basics done an
     ),
   ).toBeNull();
 });
+
+test("both GitHub prompts keep Finish later and offer the Environment's Chat", () => {
+  const apps = { chat: true, automate: false };
+  for (const firstChat of [
+    "https://chat.example.org",
+    "https://other.example.org",
+  ]) {
+    const work = fresh("hosted-organization-personal", {
+      ai: "organization",
+      firstChat,
+    });
+    for (const step of ["gear", "github"] as const) {
+      const stop = tourStop(step, work, apps, en);
+      expect(stop.chat).toEqual({
+        label: "Start your first task in Chat",
+        href: firstChat,
+      });
+      expect(stop.later).toBe(true);
+      expect(stop.next).toBeNull();
+      expect(
+        tourStop(step, { ...work, firstChat: null }, apps, en).chat,
+      ).toBeUndefined();
+    }
+    expect(
+      tourStop("gear", { ...work, github: "connected" }, apps, en).chat,
+    ).toBeUndefined();
+    expect(tourStop("settings-start", work, apps, en).chat).toBeUndefined();
+  }
+});
