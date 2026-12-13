@@ -179,6 +179,27 @@ export type ContentFailure = Readonly<{
   cause?: ContentFailureCause;
 }>;
 
+/** A named root and both immutable GitHub IDs from the recorded handover. */
+export type RootPin = Readonly<{
+  repository: string;
+  organizationId: string;
+  repositoryId: string;
+}>;
+
+export function handoverRoot(
+  machine: MachineBinding | null,
+): RootPin | undefined {
+  const owner = machine?.owner;
+  if (owner?.kind !== "organization" || !owner.rootRepository) return undefined;
+  if (owner.organizationId === undefined)
+    throw new Error("Missing root owner ID");
+  return Object.freeze({
+    repository: owner.rootRepository.locator,
+    organizationId: String(owner.organizationId),
+    repositoryId: String(owner.rootRepository.repositoryId),
+  });
+}
+
 /** What the Folder's recorded preset admits. */
 export type ContentScope =
   | Readonly<{ allowed: false; reason: "prepared-by-hosting" }>

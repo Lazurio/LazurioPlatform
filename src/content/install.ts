@@ -34,6 +34,8 @@ import {
   type ContentStep,
   type ContentWarningCode,
   contentScope,
+  handoverRoot,
+  type RootPin,
   repositoryPattern,
   type StepKey,
   sameRepository,
@@ -85,7 +87,7 @@ import {
 // credential helper, in an isolated git (`anonymousGitEnvironment`); nothing
 // is created, granted or pushed there.
 
-type NamedRoot = string | (Readonly<{ repository: string }> & RootIds);
+type NamedRoot = string | RootPin;
 
 export type InstallRequest = Readonly<{
   /** Absent: everything this Environment holds. */
@@ -183,9 +185,11 @@ export async function planContentInstall(
   host: ContentHost,
 ): Promise<ContentPlan> {
   let scope: ContentScope;
+  let pin: RootPin | undefined;
   try {
     const kind = await readFolderKind(folder);
     scope = contentScope(kind.preset, kind.machine);
+    pin = handoverRoot(kind.machine);
   } catch {
     return { kind: "not-allowed", reason: "folder-unreadable" };
   }
@@ -214,6 +218,24 @@ export async function planContentInstall(
   for (const [login, root] of Object.entries(request.roots ?? {}))
     roots[login.toLowerCase()] =
       typeof root === "string" ? root : Object.freeze({ ...root });
+  // Apps and unattended recovery supply no flags. An explicit CLI name
+  // may confirm the handover, but never weaken or replace its IDs.
+  if (pin) {
+    if (typeof scope.organizations !== "object")
+      return { kind: "not-allowed", reason: "not-for-this-environment" };
+    const login = scope.organizations.only.toLowerCase();
+    const named = roots[login];
+    if (
+      named !== undefined &&
+      (typeof named === "string"
+        ? !sameRepository(named, pin.repository)
+        : !sameRepository(named.repository, pin.repository) ||
+          named.organizationId !== pin.organizationId ||
+          named.repositoryId !== pin.repositoryId)
+    )
+      return { kind: "not-allowed", reason: "not-for-this-environment" };
+    roots[login] = pin;
+  }
   const roles: Record<string, OrganizationRole> = {};
   for (const [login, role] of Object.entries(request.roles ?? {}))
     roles[login.toLowerCase()] = role;

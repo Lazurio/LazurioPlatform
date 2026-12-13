@@ -6,6 +6,7 @@ import {
   installContent,
   planContentInstall,
 } from "../src/content/install";
+import { createContentJobs } from "../src/content/jobs";
 import { tryContentLock } from "../src/content/lock";
 import {
   isDestinationName,
@@ -2295,4 +2296,106 @@ posixTest(
     expect(steps.at(-1)?.detail).toContain("lazurio organization check");
     expect(steps.at(-1)?.detail).not.toContain("--write");
   },
+);
+
+function movedAlpha(base = bindings.organization) {
+  if (base.owner.kind !== "organization") throw new Error("Wrong fixture");
+  return {
+    ...base,
+    owner: {
+      ...base.owner,
+      organization: "alpha",
+      organizationId: 1,
+      rootRepository: { locator: pin.repository, repositoryId: 42 },
+    },
+  };
+}
+
+posixTest(
+  "Apps recovers the handover root without flags and CLI cannot override it",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    await alphaRoot("alpha_GEN3");
+    await remoteRepository(world, "Alpha/web", (directory) =>
+      writeModule(directory, "alpha", { id: "web" }),
+    );
+    const repositories = {
+      [pin.repository]: { databaseId: 42 },
+      "Alpha/alpha_GEN3": archive,
+      "Alpha/web": {},
+    };
+    const { github, calls } = stubGitHub(world, { repositories });
+    const folder = await presetFolder(
+      world,
+      "hosted-organization-personal",
+      movedAlpha(),
+    );
+    const host = contentHost(world, github);
+    for (const root of [
+      "Alpha/alpha_GEN3",
+      { ...pin, repositoryId: "41" },
+      { ...pin, organizationId: "2" },
+    ]) {
+      expect(
+        await planContentInstall(folder, { roots: { alpha: root } }, host),
+      ).toMatchObject({ kind: "not-allowed" });
+    }
+    expect(calls).toEqual([]);
+    for (const roots of [
+      undefined,
+      { alpha: "Alpha/alpha_GEN4" },
+      { alpha: pin },
+    ]) {
+      expect(await planContentInstall(folder, { roots }, host)).toMatchObject({
+        kind: "planned",
+        roots: { alpha: pin },
+      });
+    }
+    const jobs = createContentJobs({ folder, host: () => host });
+    expect(await jobs.start({})).toMatchObject({ kind: "started" });
+    await jobs.settled();
+    expect(jobs.latest()).toMatchObject({ state: "succeeded" });
+    expect(
+      await exists(
+        join(folder, "organizations", "alpha_GEN4", "workspace", "web"),
+      ),
+    ).toBe(true);
+    const replaced = stubGitHub(world, {
+      repositories: { ...repositories, [pin.repository]: { databaseId: 9 } },
+    });
+    expect((await resolveAlpha(replaced.github, folder)).result).toMatchObject({
+      state: "failed",
+      failure: { code: "root-declaration-mismatch" },
+    });
+  },
+  30000,
+);
+
+posixTest(
+  "an inaccessible handover root stops recovery before the readable archive",
+  async () => {
+    world = await createWorld();
+    await alphaRoot("alpha_GEN3");
+    for (const base of [bindings.organization, bindings.organizationPublic]) {
+      const folder = await presetFolder(
+        world,
+        "hosted-organization-personal",
+        movedAlpha(base),
+      );
+      const { github, calls } = stubGitHub(world, {
+        repositories: { "Alpha/alpha_GEN3": archive },
+      });
+      const { result } = await resolveAlpha(github, folder);
+      expect(result).toMatchObject({
+        state: "failed",
+        failure: { code: "root-declaration-mismatch" },
+      });
+      expect(calls.some((c) => c.args[1]?.toLowerCase() === "alpha_gen3")).toBe(
+        false,
+      );
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+  },
+  30000,
 );
