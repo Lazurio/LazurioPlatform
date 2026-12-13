@@ -761,6 +761,15 @@ export function compareFoundingPlan(
           "owner",
           `${owner} owns ${name} on GitHub but the founding source does not name them: an Owner either adds them to the source or removes them on GitHub before founding goes on.`,
         );
+    // An invitation is ownership waiting to be accepted: one for a person the
+    // source does not name is the Owner's to resolve, never ready.
+    for (const owner of observed.pending_owners)
+      if (!listed.has(owner.toLowerCase()))
+        add(
+          "pending_owner_not_in_source",
+          "owner",
+          `${owner} is invited to own ${name} on GitHub but the founding source does not name them: accepting would make them an Owner outside the agreed list, so an Owner either adds them to the source or withdraws the invitation before founding goes on.`,
+        );
   }
   const status = deviations.some((item) => item.severity === "refused")
     ? "refused"

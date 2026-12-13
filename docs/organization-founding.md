@@ -16,7 +16,9 @@ first part of founding in the Platform. The command that carries the plan out
   repository, release and full commit.
 - **The template checkout**: a clean Git checkout of that release. The plan
   reads the committed files at `HEAD`, never the working directory, and
-  refuses a checkout with local changes, at another commit, of another
+  writes nothing into the checkout, not even Git's index. It refuses a
+  checkout with local changes or with a file that is neither tracked nor
+  ignored by the template's own rules, at another commit, of another
   release or another template, whose commit carries no tag `v<release>`,
   whose `origin` is not the named GitHub repository, or whose managed files
   differ from its `lazurio.template.json`. The tag and the origin are local:
@@ -83,8 +85,9 @@ not go on) or `owner` (an Owner's step is still open), and gives a status
 - an Organization whose root already exists is founded already; check it with
   `lazurio organization check` in its root instead;
 - a login that does not exist yet, an Owner who has not accepted the
-  invitation, and an Owner on GitHub the source does not name are the Owner's
-  to resolve;
+  invitation, an Owner on GitHub the source does not name, and an invitation
+  to own the Organization for a person the source does not name are the
+  Owner's to resolve;
 - any Team that already exists on GitHub is refused for the same reason.
 
 ## GitHub and Chat

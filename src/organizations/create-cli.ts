@@ -90,6 +90,9 @@ function git(directory: string, args: string[]): Buffer | null {
       LC_ALL: "C",
       GIT_TERMINAL_PROMPT: "0",
       GIT_CONFIG_NOSYSTEM: "1",
+      // Reading never writes: no optional lock, so `status` does not
+      // refresh and rewrite the template checkout's index.
+      GIT_OPTIONAL_LOCKS: "0",
     },
   });
   return result.status === 0 && Buffer.isBuffer(result.stdout)
@@ -124,15 +127,18 @@ export async function readTemplateRelease(
       "template_not_checkout",
       `${directory} has no commit.`,
     );
+  // Clean means nothing but the commit: no change to a tracked file and no
+  // file that is neither tracked nor ignored by the template's own rules.
   const status = git(directory, [
+    "--no-optional-locks",
     "status",
     "--porcelain",
-    "--untracked-files=no",
+    "--untracked-files=all",
   ]);
   if (status === null || status.length)
     throw new FoundingRefusal(
       "template_checkout_modified",
-      `${directory} has changes against its commit; use a clean checkout of the release.`,
+      `${directory} has changes against its commit or files it does not track; use a clean checkout of the release.`,
     );
   const tree = git(directory, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]);
   if (tree === null)

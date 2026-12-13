@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseCanonicalOrganization } from "../src/organizations/canonical-manifest";
@@ -523,6 +530,35 @@ describe("identities and releases that do not match", () => {
     expect(text.text).not.toContain("comes from");
   });
 
+  test("a file the checkout neither tracks nor ignores is refused; an ignored one is not", async () => {
+    const untracked = await template();
+    await writeFile(join(untracked.path, "notes.txt"), "local\n");
+    expect(refusal(await plan(bakery(untracked.commit), untracked.path))).toBe(
+      "template_checkout_modified",
+    );
+    const ignored = await template();
+    await writeFile(
+      join(ignored.path, ".git", "info", "exclude"),
+      "notes.txt\n",
+    );
+    await writeFile(join(ignored.path, "notes.txt"), "local\n");
+    planned(await plan(bakery(ignored.commit), ignored.path));
+  });
+
+  test("planning does not write the template checkout's index, even where Git would refresh it", async () => {
+    const { path, commit } = await template();
+    // A newer time on a tracked file with the same content: a plain
+    // `git status` would refresh the index and rewrite it.
+    const later = new Date("2026-06-01T00:00:00Z");
+    await utimes(join(path, "AGENTS.md"), later, later);
+    const index = join(path, ".git", "index");
+    const before = await readFile(index);
+    planned(await plan(bakery(commit), path));
+    planned(await plan(bakery(commit), path));
+    expect(Buffer.compare(await readFile(index), before)).toBe(0);
+    await expect(readFile(join(path, ".git", "index.lock"))).rejects.toThrow();
+  });
+
   test("a managed file that is not the release's, and a modified checkout", async () => {
     const changed = await template((files) => {
       files["scripts/check-root.ts"] = "export const check = false;\n";
@@ -742,6 +778,17 @@ describe("an existing GitHub Organization stays separate", () => {
       status: "ready",
       deviations: [],
     });
+  });
+
+  test("an invitation for a person the source does not name is the Owner's, never ready", async () => {
+    const result = compareFoundingPlan(
+      await bakeryPlan(),
+      state({ pending_owners: ["qa-guest"] }),
+    );
+    expect(result.status).toBe("waiting-for-owner");
+    expect(result.deviations.map((item) => [item.code, item.severity])).toEqual(
+      [["pending_owner_not_in_source", "owner"]],
+    );
   });
 
   test("what is still the Owner's: the Organization itself, a pending invitation, an Owner the source does not know", async () => {
