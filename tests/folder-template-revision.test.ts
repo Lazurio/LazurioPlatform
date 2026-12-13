@@ -10,7 +10,10 @@ import {
   sectionBytes,
 } from "../src/folder/own-instructions";
 import { renderOutputs } from "../src/folder/preview";
-import { instructionTemplateRevision } from "../src/folder/render";
+import {
+  instructionTemplateRevision,
+  renderInstructionsResult,
+} from "../src/folder/render";
 import { maxVoiceBytes } from "../src/folder/voice";
 import { integrationsCatalog } from "../src/integrations/catalog";
 import { toolCatalog } from "../src/tools/catalog";
@@ -30,8 +33,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-206",
-  digest: "1aa751a59c400ca74435bd658c3c05d582ab3eb81cbac1db91c9f4d902ee6a9a",
+  revision: "base-instructions-231",
+  digest: "4c95a53585ef657c4d3f89edf8cbb904d3bc27424159ae2374b2b22cef26d9b3",
 } as const;
 
 function renderedDigest(): string {
@@ -71,12 +74,18 @@ test("default and maximum plain voice fit the generated-document budget across p
     expect(
       Buffer.byteLength(renderOutputs(composition)["AGENTS.md"]),
     ).toBeLessThanOrEqual(32 * 1024);
-    const custom = renderOutputs({
+    const input = {
       ...composition,
       agentVoice: {
         overrides: { [composition.profile.locale]: "x".repeat(8192) },
       },
-    })["AGENTS.md"];
+    };
+    const custom = renderOutputs(input)["AGENTS.md"];
+    expect(renderInstructionsResult(input)).toEqual({
+      text: custom,
+      personTextWithheld: false,
+    });
+    expect(custom).toContain("x".repeat(8192));
     expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
     expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
   }

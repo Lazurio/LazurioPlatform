@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
-import { presetProfile } from "../src/folder/presets";
+import { githubIdentity, presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
+import { compositions } from "./fixtures/folder-compositions";
 import { journeys } from "./fixtures/journeys";
+import { bindings } from "./fixtures/machine-bindings";
 
 // The agent consumes these generated documents, not the source root's rules.
 // This checks the instruction contract; it is not evidence of model compliance.
@@ -80,4 +82,68 @@ test("every generated Folder teaches context discovery before choosing an app or
         expect(routing).toContain("AGENTS.md");
       }
     }
+});
+
+test("route the request before any lookup, including on a managed route absent from handover", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const cs = locale === "cs";
+    for (const machine of [bindings.personal, bindings.personalAssigned]) {
+      const o = renderOutputs({
+        preset: "hosted-personal",
+        machine,
+        profile: presetProfile("hosted-personal", "linux", { locale }),
+      });
+      const a = o["AGENTS.md"];
+      const first = a.indexOf(
+        cs ? "Před prvním hledáním" : "Before the first lookup",
+      );
+      expect(first).toBeGreaterThan(-1);
+      expect(first).toBeLessThan(
+        a.indexOf("lazurio module list personalspace"),
+      );
+      for (const doc of [a, o["manual/working-here.md"]]) {
+        expect(doc).toContain(
+          cs
+            ? "v přiděleném Pracovním Prostředí"
+            : "in the assigned Work Environment",
+        );
+        expect(doc).toContain(
+          cs ? "výsledek, ověření" : "result, verification",
+        );
+        expect(doc).not.toMatch(
+          /Tady začni v osobním|start with the Owner's personal|U otázky na člověka, Organizaci|For a question about a person, an Organization/,
+        );
+      }
+      expect(a).toContain("t3_environment_links");
+      expect(a).toContain("ssh <id>");
+      expect(a).toContain(
+        cs ? "Bez ověřené cesty" : "Without a verified route",
+      );
+      expect(o["manual/working-here.md"]).toContain(
+        cs ? "Osobní kontext" : "Personal context",
+      );
+    }
+  }
+});
+
+test("questions, repository changes and other threads have distinct scopes", () => {
+  for (const c of compositions()) {
+    const a = renderOutputs(c)["AGENTS.md"];
+    const cs = c.profile.locale === "cs";
+    if (githubIdentity(c.preset, c.machine) === "none") {
+      expect(a).not.toMatch(
+        /zapiš bez ptaní jako GitHub Issue|File an open question|as a PR or issue|jako PR nebo issue/,
+      );
+      continue;
+    }
+    if (c.preset === "hosted-organization-sensitive") continue;
+    expect(a).toContain(
+      cs ? "Pro změnu v repozitáři" : "For a repository change",
+    );
+    expect(a).toContain(cs ? "Vlastní úkol" : "Your own task");
+    expect(a).toContain(
+      cs ? "výslovné přání uživatele" : "explicit user request",
+    );
+    expect(a).not.toMatch(/Každý úkol děláš|Do every task in/);
+  }
 });

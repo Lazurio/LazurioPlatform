@@ -6,6 +6,7 @@ import {
   personTextBudget,
   sectionBytes,
 } from "../src/folder/own-instructions";
+import { presetProfile } from "../src/folder/presets";
 import {
   agentsDocumentMaxBytes,
   renderInstructions,
@@ -13,6 +14,7 @@ import {
 } from "../src/folder/render";
 import { maxVoiceBytes } from "../src/folder/voice";
 import { compositions } from "./fixtures/folder-compositions";
+import { bindings } from "./fixtures/machine-bindings";
 
 // A Folder whose person-written text no longer fits next to a longer template
 // (Lazurio/LazurioPlatform#755, LZD-0012 task-2026-12-06-720): the planner's
@@ -33,39 +35,56 @@ const withOwnInstructions = () =>
     ownInstructionsAllowed(composition.preset, composition.machine),
   );
 
-test("the longest voice with the longest own instructions never yields an AGENTS.md over the limit", () => {
-  let withheld = 0;
+// Probe renderer headroom in isolation. This pair remains inadmissible
+// to the preferences planner even when both sections fit on the page.
+test("both individual maxima fit every pinned composition before the shared budget check", () => {
   for (const composition of withOwnInstructions()) {
     const locale = composition.profile.locale;
+    const voice = longVoice(locale);
+    const section = ownInstructionsSection(
+      locale,
+      composition.preset,
+      composition.machine,
+      longInstructions,
+    );
+    expect(personTextBudget(locale, voice, section).fits).toBe(false);
     const full = {
       ...composition,
-      agentVoice: longVoice(locale),
+      agentVoice: voice,
       ownInstructions: longInstructions,
     };
     const result = renderInstructionsResult(full);
+    expect(result.personTextWithheld).toBe(false);
+    expect(result.text).toContain("ě".repeat(maxVoiceBytes / 2));
+    expect(result.text).toContain(longInstructions);
     expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
     expect(renderInstructions(full)).toBe(result.text);
-    if (result.personTextWithheld) {
-      withheld++;
-      // Set aside whole, said in its place; the default voice applies.
-      expect(result.text).not.toContain(longInstructions);
-      expect(result.text).not.toContain("ě".repeat(64));
-      expect(result.text).toContain(
-        locale === "cs"
-          ? "Vlastní tón a pokyny uživatele jsou uložené"
-          : "The user's own voice and instructions are saved",
-      );
-      // The rest of the document is there: the manual's pointers at its end.
-      expect(result.text).toContain(
-        locale === "cs" ? "## Manuál" : "## Manual",
-      );
-    } else {
-      expect(result.text).toContain(longInstructions);
-    }
   }
-  // The two together exceed the person's budget, so at least one pinned
-  // composition must exercise the set-aside form.
-  expect(withheld).toBeGreaterThan(0);
+});
+
+test("saved text exceeding the document limit is set aside whole, with the manual still visible", () => {
+  for (const locale of ["cs", "en"] as const) {
+    // A long literal fence in both alphabets grows the rendered delimiters.
+    const voice = "`".repeat(4096) + "~".repeat(4096);
+    const own = "`".repeat(2048) + "~".repeat(2048);
+    const result = renderInstructionsResult({
+      preset: "hosted-personal",
+      machine: assignedRoutes(80),
+      profile: presetProfile("hosted-personal", "linux", { locale }),
+      agentVoice: { overrides: { [locale]: voice } },
+      ownInstructions: own,
+    });
+    expect(result.personTextWithheld).toBe(true);
+    expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
+    expect(result.text).not.toContain("`".repeat(64));
+    expect(result.text).not.toContain("~".repeat(64));
+    expect(result.text).toContain(
+      locale === "cs"
+        ? "Vlastní tón a pokyny uživatele jsou uložené"
+        : "The user's own voice and instructions are saved",
+    );
+    expect(result.text).toContain(locale === "cs" ? "## Manuál" : "## Manual");
+  }
 });
 
 test("a person's text within the document limit renders in full, without the notice", () => {
@@ -185,3 +204,41 @@ test.each(
   },
   30_000,
 );
+
+function assignedRoutes(count: number) {
+  const machine = bindings.personalAssigned;
+  const peer = machine.relationships?.peers.find(
+    (entry) => entry.access === "assigned",
+  );
+  if (!peer?.ssh) throw new Error("Missing assigned route fixture");
+  const ssh = peer.ssh;
+  const peers = Array.from({ length: count }, (_, index) => ({
+    ...peer,
+    name: `work-${index}`,
+    environment: `work-${index}.${peer.organization}`,
+    ssh: { ...ssh, host: `work-${index}.example.invalid` },
+  }));
+  return { ...machine, relationships: { zone: "personal" as const, peers } };
+}
+
+test("all 80 assigned routes and a full voice fit together in both locales", () => {
+  const machine = assignedRoutes(80);
+  for (const locale of ["cs", "en"] as const) {
+    const input = {
+      preset: "hosted-personal",
+      machine,
+      profile: presetProfile("hosted-personal", "linux", { locale }),
+    };
+    for (const agentVoice of [undefined, longVoice(locale)]) {
+      const result = renderInstructionsResult(
+        agentVoice ? { ...input, agentVoice } : input,
+      );
+      expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
+      expect(result.personTextWithheld).toBe(false);
+      if (agentVoice)
+        expect(result.text).toContain("ě".repeat(maxVoiceBytes / 2));
+      for (const peer of machine.relationships.peers)
+        expect(result.text).toContain(`\`ssh ${peer.environment}\``);
+    }
+  }
+});

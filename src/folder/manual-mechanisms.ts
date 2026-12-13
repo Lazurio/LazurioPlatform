@@ -95,7 +95,7 @@ export const moduleWebsiteExample: Text = t(
   "The example every company has is its website: the process says how the texts are written and which colours are used, the data is the pages, texts and images, and the app is the website itself with its preview. That is why it is enough to send the agent a screenshot and write “fix this sentence”: the website's module tells it where the text lies and how to publish the change.",
 );
 
-// The live check of the role, shared by both chapters and the skill
+// The live check of the role, in mechanisms (linked from admin) and the skill
 // `admin-request`. Until decision 0228 is deployed and Lazurio Auth answers
 // for the role, the Platform's own role check reads an active Organization
 // Owner (the GitHub Organization's owner role) as the Organization Admin (`src/content/role.ts`); the text says so
@@ -478,7 +478,10 @@ export const organizationAdmin: readonly Text[] = [
     "This chapter holds the Organization Admin's procedures; verify their role before Organization administration. The sole shared part is Roles in an Application: for an application-role change in an already deployed app of their own module, a Module Maintainer or Module Contributor with a verified live grant and deployed Module role observer may use it too. They go directly to that section and perform none of the other procedures reserved for the Organization Admin. Whoever qualifies for neither path prepares a request as described in `manual/mechanisms.md`; report unverifiable `admin` authority as a blocker by the role check below. The general model is here; the concrete temporary paths, the Organization Admins' names, the administrative station and the current rights are in the Organization's `AGENTS.md` and skills. Read them before the first change; where they and this chapter disagree, the Organization's text holds for the procedure and this chapter for the principles; file the conflict as an issue in the Organization's root repository.",
   ),
   blank,
-  ...roleCheck,
+  t(
+    "Před správním úkonem projdi [Jak poznáš roli uživatele](mechanisms.md#jak-poznáš-roli-uživatele) a ověř živě jednající účet podle nasazené autority Organizace. Jméno ani záznam v repozitáři právo nedokládají. Při `owner` smí ověřený aktivní Vlastník Organizace na GitHubu přímo bez žádosti provést jen popsané správní úkony. Role mu nedává vstup do Prostředí ani správní stanoviště. Identita Teamu nikdy není Adminem Organizace. Při `admin` je tato cesta zatím blokovaná. GitHub ani výstup `lazurio organization role` nenahrazují nasazené přihlášení a podporované živé ověření účinné role konkrétního účtu Lazurio. Chybí-li postup nebo důkaz, označ roli za neověřenou, zastav správní úkon a vysvětli blokaci.",
+    "Before any administrative action, follow [How you tell the user's role](mechanisms.md#how-you-tell-the-users-role) and verify the acting account live under the Organization's deployed authority. A name or repository record proves no right. Under `owner`, a verified active GitHub Organization Owner may perform only the specified administrative actions directly without a request. The role grants neither Environment entry nor an administrative station. A Team identity is never an Organization Admin. Under `admin`, this path is currently blocked. Neither GitHub nor `lazurio organization role` replaces deployed sign-in and supported live verification of the specific Lazurio account's effective role. If the procedure or proof is missing, mark the role unverified, stop the administrative action and explain the blocker.",
+  ),
   blank,
   t("## Kde Admin Organizace pracuje", "## Where the Organization Admin works"),
   t(
