@@ -3097,3 +3097,63 @@ test("the offer to file the user's bug and the guide to a fixable report render 
         ]).toEqual([...label, false]);
     }
 });
+
+// Decision 0254 (Lazurio/LazurioPlatform#1222): the Organization's door issues
+// GEN4 SSH and browser entry credentials only for an Organization's
+// Environments; a Personal Environment belongs to its person and the network of
+// Personal Environments stays open for a separate decision, with today's state
+// kept separate from the target in both locales across Personal, Work and Team
+// Environments.
+test("the manual limits the Organization's door to an Organization's Environments and keeps Personal Environments open (0254)", () => {
+  const cases = [
+    { preset: "hosted-personal", machine: bindings.personal },
+    { preset: "hosted-organization-personal", machine: bindings.organization },
+    { preset: "hosted-organization-team", machine: bindings.team },
+  ] as const;
+  const expected = {
+    cs: {
+      forbidden: "každý vstup přes SSH i web krátkodobé povolení",
+      orgDoor:
+        "Cílově, v GEN4, je každý vstup přes SSH i web do Prostředí Organizace krátkodobé povolení, které podle záznamu Organizace vydají ve chvíli vstupu její dveře a zapíšou, zatímco Lazurio Auth dokládá jen, kdo člověk je (decision 0254)",
+      personalOpen:
+        "Osobní Prostředí patří svému člověku a dveře Organizace o vstupu do něj nerozhodují: síť Osobních Prostředí, která z přihlášení potřebuje jen pas (Lazurio účet), zůstává v rozhodnutí 0254 otevřená pro samostatné rozhodnutí.",
+      today:
+        "Dnes ještě žádná Organizace vlastní dveře nemá, Lazurio Auth rozhoduje za všechny Organizace společně a do nasazení platí dosavadní cesty a klíče.",
+      personalGithub:
+        "vstup do Osobního Prostředí ale dál vyžaduje připojený GitHub (rozhodnutí 0245)",
+      todayGithub:
+        "Dnes se do Prostředí Organizace vstupuje přihlášením přes GitHub",
+    },
+    en: {
+      forbidden:
+        "every entry by SSH or in the browser is a short-lived credential",
+      orgDoor:
+        "As the target, in GEN4, every entry by SSH or in the browser into an Organization's Environments is a short-lived credential that the Organization's door issues from its record at the moment of entry and records, while Lazurio Auth proves only who the person is (decision 0254)",
+      personalOpen:
+        "A Personal Environment belongs to its person and an Organization's door does not decide entry into it: the network of Personal Environments, which needs only the passport (the Lazurio account) from the sign-in, stays open in decision 0254 for a separate decision.",
+      today:
+        "Today no Organization has its own door yet, Lazurio Auth decides for all Organizations together, and until deployment entries keep their present ways and keys.",
+      personalGithub:
+        "entry into a Personal Environment still requires a linked GitHub account (decision 0245)",
+      todayGithub:
+        "Today people enter an Organization's Environments by signing in through GitHub",
+    },
+  } as const;
+  for (const { preset, machine } of cases)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const lazurio = outputs["manual/lazurio.md"];
+      const mechanisms = outputs["manual/mechanisms.md"];
+      const rules = expected[locale];
+      expect(lazurio).not.toContain(rules.forbidden);
+      expect(lazurio).toContain(rules.orgDoor);
+      expect(lazurio).toContain(rules.personalOpen);
+      expect(lazurio).toContain(rules.today);
+      expect(mechanisms).toContain(rules.personalGithub);
+      expect(mechanisms).toContain(rules.todayGithub);
+    }
+});
