@@ -274,6 +274,14 @@ export function machineBinding(
       ...(context.owner.organization_id === undefined
         ? {}
         : { organizationId: context.owner.organization_id }),
+      ...(context.owner.root_repository === undefined
+        ? {}
+        : {
+            rootRepository: Object.freeze({
+              locator: context.owner.root_repository.locator,
+              repositoryId: context.owner.root_repository.repository_id,
+            }),
+          }),
     }),
     network,
     host: Object.freeze({

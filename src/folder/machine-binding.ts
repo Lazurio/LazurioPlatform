@@ -123,6 +123,7 @@ export type MachineOwner =
        * refresh records it, and it is what proves a renamed Organization is
        * the same one (`ownerOrganizationCorrection`, #1281). */
       organizationId?: number;
+      rootRepository?: Readonly<{ locator: string; repositoryId: number }>;
     }>;
 
 // This Machine's tailnet peers from its own point of view, as Machines derives
@@ -567,6 +568,7 @@ function owner(input: unknown): MachineOwner {
       githubId: value.githubId,
     });
   }
+  const pinned = ownDataValue(input, "rootRepository") !== undefined;
   const assigned = ownDataValue(input, "assignment") !== undefined;
   const identified = ownDataValue(input, "organizationId") !== undefined;
   const value = stateFields(input, [
@@ -575,6 +577,7 @@ function owner(input: unknown): MachineOwner {
     "team",
     ...(assigned ? ["assignment"] : []),
     ...(identified ? ["organizationId"] : []),
+    ...(pinned ? ["rootRepository"] : []),
   ]);
   if (
     value.kind !== "organization" ||
@@ -583,6 +586,26 @@ function owner(input: unknown): MachineOwner {
     (identified && !isGithubId(value.organizationId))
   )
     throw new Error("Invalid Machine owner");
+  const root = pinned
+    ? stateFields(value.rootRepository, ["locator", "repositoryId"])
+    : undefined;
+  let rootRepository: OrganizationOwner["rootRepository"];
+  if (root) {
+    if (
+      !identified ||
+      !isGithubId(root.repositoryId) ||
+      typeof root.locator !== "string" ||
+      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?![.]{1,2}$)(?!.*[.]git$)[A-Za-z0-9._-]{1,100}$/i.test(
+        root.locator,
+      ) ||
+      root.locator.split("/")[0]?.toLowerCase() !== value.organization
+    )
+      throw new Error("Invalid Machine root");
+    rootRepository = Object.freeze({
+      locator: root.locator,
+      repositoryId: root.repositoryId,
+    });
+  }
   const bound = {
     kind: "organization" as const,
     organization: value.organization,
@@ -593,6 +616,7 @@ function owner(input: unknown): MachineOwner {
     ...bound,
     ...(assigned ? { assignment: assignment(value.assignment) } : {}),
     ...(identified ? { organizationId: value.organizationId as number } : {}),
+    ...(rootRepository ? { rootRepository } : {}),
   });
 }
 
@@ -922,9 +946,14 @@ export function machineIdentity(machine: MachineBinding | null) {
   const {
     assignment: _,
     organizationId: __,
+    rootRepository: ___,
     ...named
   } = machine.owner as MachineBinding["owner"] &
-    Readonly<{ assignment?: unknown; organizationId?: unknown }>;
+    Readonly<{
+      assignment?: unknown;
+      organizationId?: unknown;
+      rootRepository?: unknown;
+    }>;
   const owner =
     named.kind === "account"
       ? { kind: named.kind, username: named.username, subject: named.subject }
@@ -952,14 +981,24 @@ export function sameMachine(
     JSON.stringify(machineIdentity(live))
   )
     return false;
-  const recordedId =
-    recorded?.owner.kind === "organization"
-      ? recorded.owner.organizationId
-      : undefined;
-  if (recordedId === undefined) return true;
+  if (recorded?.owner.kind !== "organization") return true;
   return (
     live?.owner.kind === "organization" &&
-    live.owner.organizationId === recordedId
+    keepsOwnerIds(recorded.owner, live.owner)
+  );
+}
+
+type OrganizationOwner = Extract<MachineOwner, { kind: "organization" }>;
+
+// A handover can introduce either ID. Once recorded, both survive even
+// the owner-rename correction. A locator can follow the same repository.
+function keepsOwnerIds(recorded: OrganizationOwner, live: OrganizationOwner) {
+  return (
+    (recorded.organizationId === undefined ||
+      recorded.organizationId === live.organizationId) &&
+    (!recorded.rootRepository ||
+      recorded.rootRepository.repositoryId ===
+        live.rootRepository?.repositoryId)
   );
 }
 
@@ -1003,7 +1042,7 @@ export function ownerOrganizationCorrection(
   const recordedOwner = recorded.owner;
   const liveOwner = live.owner;
   const recordedId = recordedOwner.organizationId;
-  if (recordedId === undefined || recordedId !== liveOwner.organizationId)
+  if (recordedId === undefined || !keepsOwnerIds(recordedOwner, liveOwner))
     return null;
   return JSON.stringify(
     machineIdentity({
