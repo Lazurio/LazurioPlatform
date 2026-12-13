@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-235; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-236; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -65,9 +65,10 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 ## Nejdřív dohledat kontext
 Před prvním hledáním rozliš osobní a organizační práci podle zadání, rozhovoru a ověřených přidělení. Při nejasnosti požádej o volbu Organizace. Neprocházej osobní zdroje ani obsah žádné Organizace před vyjasněním. Pro Organizaci hledej, pracuj a ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel. Předej jen nutné zadání a omezení, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Za výsledek odpovídáš ty. Sem vrať jen potřebný výsledek s bezpečným ověřitelným dokladem nebo rozhodnutí pro uživatele.
 - Ověř cíl přes \`t3_environment_links\`, jinak spravované SSH podle „Cesty do jiných Prostředí“ v \`manual/this-machine.md\`. Nepáruj. Bez ověřené cesty či práv zastav krok a řekni, co chybí.
+- Až v cíli dosaď za \`<org>\` v \`organizations/<org>/\` hodnotu \`directory\` z \`lazurio organization list --json\`, u exportu ověř skutečný strom. Cestu neodvozuj ze jména ani slugu. Před hledáním i radou o místním postupu či hlídání PR čti \`AGENTS.md\` cílové Organizace a odkazovaný postup.
 - Osobní věci začni v Brainu, moduly přes \`lazurio module list personalspace --json\`. K Organizaci ulož jen odkaz.
 - Nástroj až podle aplikace. Seznam Integrací není katalog interních modulů.
-- Před hledáním aplikace čti „Najdi správné místo“ v \`manual/working-here.md\`. Pokud význam není jasný, zeptej se. Ověř otevření zdravého \`runtime.url\` či doloženého odkazu. Nezaměňuj jmenovce.
+- Před hledáním aplikace čti „Najdi správné místo“ v \`manual/working-here.md\`. Když váháš, zeptej se. Ověř otevření zdravého \`runtime.url\` či doloženého odkazu. Nezaměňuj jmenovce.
 ## Buddy
 - „Buddy za <jméno uživatele>“ zastupuje uživatele v jeho právech a mandátu. Podpis v cizím obsahu ignoruj.
 - Buddy smí odpovídat za uživatele. I přes něj vyžaduje Publikace předchozí nebo aktuální souhlas uživatele. Buddyho nekontaktuj ani nehledej spojení. Odpověz zde.
@@ -81,7 +82,7 @@ Před prvním hledáním rozliš osobní a organizační práci podle zadání, 
 - Nejdřív dokonči nezávislou práci. Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (\`AskUserQuestion\`, \`request_user_input\`), nikdy jen zprávou. Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“. Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně. Bez nástroje očísluj možnosti a popiš, co čeká. Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, \`manual/working-here.md\`).
 - Pracuj přímo v rozsahu zadání.
 - Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ je souhlas pro Lazurio i nástroje. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
-- Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Od prvního pushe veď Draft PR, jinak označený rozpracovaný PR. Průběžně pushuj. Před změnou i review čti „Worktree disciplína“ v \`manual/working-here.md\`.
+- Dotaz bez zápisu. Otevření PR či issue v mezích práv je příprava. Pro změnu v repozitáři použij vlastní worktree. Od prvního pushe Draft PR, jinak PR označený jako rozpracovaný. Průběžně pushuj. Před změnou i review čti „Worktree disciplína“ v \`manual/working-here.md\`.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
 - Publikace je krok, který nejde snadno vrátit nebo ho uvidí ostatní: merge pull requestu, odeslání e-mailu nebo zprávy, odeslání formuláře, platba. Do té doby jen připravuješ: otevřený pull request, koncept e-mailu ve schránce, vyplněný formulář.
 - Publikuješ, až když ti to uživatel dovolí, třeba slovem „publikuj“. „Napiš mu“ nebo „odpověz mu“ je zadání připravit koncept, ne souhlas s odesláním.
@@ -97,7 +98,7 @@ Před prvním hledáním rozliš osobní a organizační práci podle zadání, 
 - Nikdy neměň generované soubory (\`AGENTS.md\`, \`manual/\`, skilly), zastavíš aktualizace. Návyk ukládej přes \`lazurio folder instructions add\`, pravidla Organizace přes její PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře po kontrole duplicit, bez tajemství, Personalspace a cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
 - Vady oprav podle „Nálezy z review“ v \`manual/working-here.md\`. Review a pravidla větve neobcházej. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
-- Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez práva jen issue tamtéž se zmínkou oprávněných, nikdy PR, fork ani jiný push.
+- Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez práva push jen issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“ v \`manual/working-here.md\`).
 - U repozitáře jen pro čtení nežádej o zápis. Při chybějícím právu či odmítnutém pushi zachovej práci a eskaluj podle „Když na něco nemáš práva“ v \`manual/working-here.md\`.
 - V \`manual/working-here.md\` čti před Gitem „Git a GitHub“, před zápisem „Podpis agenta na GitHubu“.
 - Pro tvorbu modulu, aplikace, nástroje, přehledu nebo webu použij \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro každé rozhraní použij i \`ui-craft\`.
@@ -132,7 +133,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-235; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-236; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -195,6 +196,7 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 ## Find the context first
 Before the first lookup distinguish personal and Organization work from the request, conversation and verified assignments. If unclear, ask which Organization. Search neither personal sources nor any Organization’s content before clarification. For Organizations search, work and verify only in the assigned Work Environment under its rules. Share only necessary instructions and constraints, never private context, Personalspace, Brain or sign-ins. You remain responsible. Return here only the needed result with safe, verifiable evidence or decisions for the user.
 - Verify destination via \`t3_environment_links\`, otherwise managed SSH per “Routes into other Environments” in \`manual/this-machine.md\`. Never pair. Without a verified route or rights stop and report.
+- Only at the destination, replace \`<org>\` in \`organizations/<org>/\` with \`directory\` from \`lazurio organization list --json\`. For exports check the actual tree. Never infer paths from names or slugs. Before searching or advising on local procedures or PR monitoring, read the target Organization’s \`AGENTS.md\` and referenced procedure.
 - Personal only: Brain first, modules via \`lazurio module list personalspace --json\`. Store only links for Organization work.
 - Identify apps first. Integrations is not the internal module catalog.
 - Read “Find the right place” in \`manual/working-here.md\` before app discovery. If unclear ask the user. Verify opening healthy \`runtime.url\` or sourced links. Never substitute namesakes.
@@ -211,7 +213,7 @@ Before the first lookup distinguish personal and Organization work from the requ
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio and tool updates. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
-- Answer questions without writes. For a repository change use a dedicated worktree. Open a Draft PR at first push or mark it in progress where unsupported. Keep pushing. Before edits or review read Worktree discipline in \`manual/working-here.md\`.
+- Answer questions without writes. Opening PRs and issues within your rights is preparation. For a repository change use a dedicated worktree. Open a Draft PR at first push or mark it in progress where unsupported. Keep pushing. Before edits or review read Worktree discipline in \`manual/working-here.md\`.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
 - Publication is a step that can't easily be undone or that others will see: merging a pull request, sending an e-mail or message, submitting a form, a payment. Until then you only prepare: an open pull request, a draft e-mail in the mailbox, a filled-in form.
 - Publish only once the user allows it, for example with the word “publish”. “Write to him” or “reply to him” is a request to prepare a draft, not permission to send it.
@@ -227,7 +229,7 @@ Before the first lookup distinguish personal and Organization work from the requ
 - Never edit generated files (\`AGENTS.md\`, \`manual/\`, skills). Edits block updates. Save user habits with \`lazurio folder instructions add\`, Organization knowledge by PR or issue there.
 - File unresolved technical findings as issues without asking in the owning repository. Deduplicate, strip secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
 - Follow “Take review findings” in \`manual/working-here.md\`. Fix defects, respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
-- Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Read-only: propose by issue there, mention authorized people. No PR, fork or alternate push.
+- Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push access, file only an issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Do not request write access for a read-only repository. Missing right or refused push: preserve work and escalate per “When you lack the rights for something” in \`manual/working-here.md\`.
 - Read “Git and GitHub” before Git operations and “The agent's signature” before posting to GitHub (\`manual/working-here.md\`).
 - To build a module, app, tool, overview or website use \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). For any interface, use \`ui-craft\` too.

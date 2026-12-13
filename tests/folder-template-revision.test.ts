@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-235",
-  digest: "ff452e9e5b7f2a2f7c2a40269ec5775d6a2676d0ccb4770483193eaf92668d37",
+  revision: "base-instructions-236",
+  digest: "8f917c586b2cd6b7a477234ea673bf3e6e986c84bab98f3ef5705812b1bee12e",
 } as const;
 
 function renderedDigest(): string {
@@ -320,58 +320,58 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 569,
-    sectionCaps: [6, 370, 46, 55, 158, 47, 873, 60, 125, 29],
+    excessWords: 636,
+    sectionCaps: [6, 370, 46, 55, 200, 47, 898, 60, 125, 29],
     update: 35,
-    otherWords: 1088,
-    bytes: 13834,
+    otherWords: 1215,
+    bytes: 14324,
     voice: 345,
-    publication: 151,
+    publication: 160,
     toolsAndIntegrations: 185,
-    combinedWords: 32333,
-    combinedBytes: 240783,
+    combinedWords: 32278,
+    combinedBytes: 240308,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 680,
-    sectionCaps: [6, 372, 48, 66, 163, 46, 958, 63, 131, 27],
+    excessWords: 758,
+    sectionCaps: [6, 372, 48, 66, 210, 46, 989, 63, 131, 27],
     update: 37,
-    otherWords: 1146,
-    bytes: 13202,
+    otherWords: 1215,
+    bytes: 13756,
     voice: 346,
-    publication: 194,
+    publication: 203,
     toolsAndIntegrations: 194,
-    combinedWords: 39107,
-    combinedBytes: 244204,
+    combinedWords: 39017,
+    combinedBytes: 243930,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 518,
-    sectionCaps: [6, 370, 32, 49, 108, 51, 891, 60, 122, 29],
+    excessWords: 577,
+    sectionCaps: [6, 370, 32, 49, 142, 51, 916, 60, 122, 29],
     update: 48,
-    otherWords: 1040,
-    bytes: 13651,
+    otherWords: 1090,
+    bytes: 14057,
     voice: 345,
-    publication: 151,
+    publication: 160,
     toolsAndIntegrations: 182,
-    combinedWords: 35142,
-    combinedBytes: 262603,
+    combinedWords: 35052,
+    combinedBytes: 261830,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 611,
-    sectionCaps: [6, 372, 33, 52, 108, 53, 971, 63, 126, 27],
+    excessWords: 685,
+    sectionCaps: [6, 372, 33, 52, 151, 53, 1002, 63, 126, 27],
     update: 48,
-    otherWords: 1082,
-    bytes: 12954,
+    otherWords: 1147,
+    bytes: 13445,
     voice: 346,
-    publication: 194,
+    publication: 203,
     toolsAndIntegrations: 189,
-    combinedWords: 42597,
-    combinedBytes: 266800,
+    combinedWords: 42473,
+    combinedBytes: 266278,
   },
 ] as const;
 for (const limit of defaults) {
@@ -412,6 +412,7 @@ for (const limit of defaults) {
     const work = sections[6]?.split("\n") ?? [];
     const cs = locale === "cs";
     for (const [marker, cap] of [
+      ["CODEOWNERS", cs ? 41 : 48],
       ["AskUserQuestion", cs ? 58 : 62],
       ["`lazurio update`", limit.update],
       ["decision 0172", cs ? 34 : 38],
@@ -422,6 +423,11 @@ for (const limit of defaults) {
       expect(lines, marker).toHaveLength(1);
       expect(wordCount(lines.join("")), marker).toBeLessThanOrEqual(cap);
     }
+    const checkout = text
+      .split("\n")
+      .filter((line) => line.includes("`directory`"));
+    expect(checkout).toHaveLength(1);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 44 : 47);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);

@@ -28,7 +28,15 @@ It supplies no business dictionary, access grant or new connection.
 
 ## Inside the target
 
-Read its instructions, map, glossary and applicable skills. Check the module
+Read the selected entry's `directory` from `lazurio organization list --json`
+at the destination. It fills the placeholder in `organizations/<org>/`.
+The slug in `organization`, display name and GitHub login can all differ
+from this directory. For an export verify the actual directory tree.
+Read that checkout's `AGENTS.md` and the procedure it references before
+the first search or advice about local practices, including who monitors
+a pull request after handover. Cite the applicable rule or report the gap.
+
+Read the map, glossary and applicable skills. Check the module
 catalog and search relevant checkouts directly, since root search can miss
 ignored repositories. An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
@@ -49,6 +57,12 @@ of the next step. Delegation leaves verification with the delegator and
 grants no authority to message independent threads. That contact needs
 an explicit user request. Profile restrictions and live rights still apply.
 
+Where the profile and live rights permit, opening a PR or filing an issue
+is preparation. Without push access, propose the change in the same
+repository by issue. Follow “A repository you only read” to verify human
+owners for the affected paths from CODEOWNERS, then Organization Owners
+if necessary. Exclude bots and omit the mention if nobody can be verified.
+
 ## Default instruction budget
 
 Render the Linux Personal and Work fixtures in both locales with
@@ -59,41 +73,46 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Section in revision 207 | Personal cs | Personal en | Work cs | Work en |
+| Section in revision 208 | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 158 | 163 | 108 | 108 |
+| Context discovery | 200 | 210 | 142 | 151 |
 | Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 873 | 958 | 891 | 971 |
+| How work is done here | 898 | 989 | 916 | 1002 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1769** | **1880** | **1718** | **1811** |
-| **Complete bytes** | **13834** | **13202** | **13651** | **12954** |
-| Words over 1200 | 569 | 680 | 518 | 611 |
+| **Complete words** | **1836** | **1958** | **1777** | **1885** |
+| **Complete bytes** | **14324** | **13756** | **14057** | **13445** |
+| Words over 1200 | 636 | 758 | 577 | 685 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 304, 278, 373 and
-360 words for the entire work section. The following lines alone exceed
+With the other sections above, a 1200-word file leaves 262, 231, 339 and
+317 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
 consent, the offline response and the public issue safeguards visible.
 
 | Within the work section | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Worktree, Ready and Publication | 151 | 194 | 151 | 194 |
+| Worktree, Ready and Publication | 160 | 203 | 160 | 203 |
 | Questions | 58 | 62 | 58 | 62 |
 | Updates | 35 | 37 | 48 | 48 |
 | Full access and sandbox | 85 | 92 | 85 | 92 |
 | Technical findings | 46 | 47 | 46 | 47 |
-| **Subtotal** | **375** | **432** | **388** | **443** |
+| **Subtotal** | **384** | **441** | **397** | **452** |
+
+The checkout rule takes 44 words in Czech and 47 in English. The push
+check and read-only proposal take 41 and 48 respectively. Both lines have
+independent regression limits. The combined size including the manual
+decreased in every pinned composition from revision 207.
 
 The remainder includes language and profile rules, delegation, live rights,
 review, network and data boundaries, output handling and pointers to the

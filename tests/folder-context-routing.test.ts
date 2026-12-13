@@ -73,7 +73,19 @@ test("every generated Folder teaches context discovery before choosing an app or
       }
       if (journey.preset === "hosted-personal") {
         expect(routing).toContain("personalspace");
-        expect(routing).not.toContain("lazurio organization list");
+        // The catalog is for the verified destination only. No local or
+        // unscoped Organization lookup belongs in a Personal Environment.
+        const destination =
+          locale === "cs" ? "Až v cíli" : "Only at the destination";
+        expect(routing).toContain(destination);
+        expect(routing.slice(0, routing.indexOf(destination))).not.toContain(
+          "lazurio organization list",
+        );
+        expect(routing.match(/lazurio organization list/g)).toHaveLength(1);
+        expect(routing.indexOf("t3_environment_links")).toBeGreaterThan(-1);
+        expect(routing.indexOf("t3_environment_links")).toBeLessThan(
+          routing.indexOf(destination),
+        );
         expect(routing).toContain(
           locale === "cs" ? "Pracovním Prostředí" : "Work Environment",
         );
@@ -82,6 +94,95 @@ test("every generated Folder teaches context discovery before choosing an app or
         expect(routing).toContain("AGENTS.md");
       }
     }
+});
+
+test("the destination resolves the actual checkout and reads local rules before discovery or advice", () => {
+  for (const c of compositions()) {
+    const cs = c.profile.locale === "cs";
+    const outputs = renderOutputs(c);
+    for (const doc of [
+      outputs["AGENTS.md"],
+      outputs["manual/working-here.md"],
+    ]) {
+      const lookup = cs
+        ? "Až v cíli dosaď za `<org>` v `organizations/<org>/` hodnotu `directory` z `lazurio organization list --json`"
+        : "Only at the destination, replace `<org>` in `organizations/<org>/` with `directory` from `lazurio organization list --json`";
+      const before = cs
+        ? "Před hledáním i radou o místním postupu či hlídání PR čti `AGENTS.md` cílové Organizace a odkazovaný postup."
+        : "Before searching or advising on local procedures or PR monitoring, read the target Organization’s `AGENTS.md` and referenced procedure.";
+      expect(doc).toContain(lookup);
+      expect(doc).toContain(
+        cs
+          ? "u exportu ověř skutečný strom"
+          : "For exports check the actual tree",
+      );
+      expect(doc).toContain(
+        cs
+          ? "Cestu neodvozuj ze jména ani slugu."
+          : "Never infer paths from names or slugs.",
+      );
+      expect(doc).toContain(before);
+      expect(doc.indexOf(lookup)).toBeLessThan(doc.indexOf(before));
+      if (c.preset !== "hosted-personal") {
+        expect(doc).toContain("lazurio module list");
+        expect(doc.indexOf(before)).toBeLessThan(
+          doc.indexOf("lazurio module list"),
+        );
+      }
+    }
+  }
+});
+
+test("only writers describe authorized PR and issue preparation and live human owners", () => {
+  for (const c of compositions()) {
+    const cs = c.profile.locale === "cs";
+    const outputs = renderOutputs(c);
+    const agents = outputs["AGENTS.md"];
+    const manual = outputs["manual/working-here.md"];
+    const writes =
+      githubIdentity(c.preset, c.machine) !== "none" &&
+      c.preset !== "hosted-organization-sensitive";
+    const preparation = cs
+      ? "Otevření PR či issue v mezích práv je příprava."
+      : "Opening PRs and issues within your rights is preparation.";
+    const heading = cs
+      ? "Repozitář, který jen čteš"
+      : "A repository you only read";
+    for (const doc of [agents, manual])
+      expect(doc.includes(preparation)).toBe(writes);
+    expect(manual.includes(`## ${heading}`)).toBe(writes);
+    expect(agents.includes("CODEOWNERS")).toBe(writes);
+    expect(
+      manual.includes(
+        cs
+          ? "V mezích práv otevírat pull requesty a zapisovat issue"
+          : "Within your rights, open pull requests and file issues",
+      ),
+    ).toBe(writes);
+    if (!writes) continue;
+    const proposal =
+      agents.split("\n").find((line) => line.includes("CODEOWNERS")) ?? "";
+    expect(proposal).toContain(heading);
+    expect(proposal).toContain("manual/working-here.md");
+    expect(proposal).toContain(
+      cs
+        ? "Bez práva push jen issue tamtéž, nikdy PR, fork ani jiný push"
+        : "Without push access, file only an issue there. No PR, fork or alternate push",
+    );
+    expect(proposal).toContain(
+      cs
+        ? "živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů"
+        : "path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub",
+    );
+    expect(manual).toContain(
+      cs
+        ? "Boty vynech. @zmínka stačí, issue jim nepřiřazuj."
+        : "Leave bots out. An @mention is enough; do not assign the issue.",
+    );
+    expect(manual).toContain(
+      cs ? "issue zapiš bez @zmínky" : "file the issue without an @mention",
+    );
+  }
 });
 
 test("managed SSH rules constrain SSH without excluding a verified T3 link", () => {
