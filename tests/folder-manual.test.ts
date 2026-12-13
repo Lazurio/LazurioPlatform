@@ -2036,7 +2036,7 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
         : [
             "as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one",
             "open a normal pull request and say in its description that it is in progress",
-            "a Draft PR you switch to Ready for review (`gh pr ready`), and for a normal pull request you say so in its description",
+            "After verification, switch a finished Draft PR to Ready for review (`gh pr ready`). For a normal pull request, mark it ready in its description.",
           ])
         expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
           ...where,

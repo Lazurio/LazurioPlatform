@@ -32,9 +32,13 @@ Read the selected entry's `directory` from `lazurio organization list --json`
 at the destination. It fills the placeholder in `organizations/<org>/`.
 The slug in `organization`, display name and GitHub login can all differ
 from this directory. For an export verify the actual directory tree.
-Read that checkout's `AGENTS.md` and the procedure it references before
-the first search or advice about local practices, including who monitors
-a pull request after handover. Cite the applicable rule or report the gap.
+Once the target is clear, open `organizations/<org>/AGENTS.md` and the
+procedure it references before the first search or advice on local rules.
+This includes read-only questions about plan scope, handover and review
+responsibility. Cite the rule or say what evidence is missing. Both the
+PR and handover sections point back to this lookup before giving general
+guidance. A general question unrelated to an Organization needs no such
+lookup.
 
 Read the map, glossary and applicable skills. Check the module
 catalog and search relevant checkouts directly, since root search can miss
@@ -73,29 +77,29 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Section in revision 209 | Personal cs | Personal en | Work cs | Work en |
+| Section in revision 210 | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 200 | 210 | 142 | 151 |
+| Context discovery | 196 | 207 | 139 | 150 |
 | Buddy | 47 | 46 | 51 | 53 |
 | How work is done here | 898 | 989 | 916 | 1002 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1836** | **1958** | **1777** | **1885** |
-| **Complete bytes** | **14324** | **13756** | **14057** | **13445** |
-| Words over 1200 | 636 | 758 | 577 | 685 |
+| **Complete words** | **1832** | **1955** | **1774** | **1884** |
+| **Complete bytes** | **14320** | **13735** | **14049** | **13431** |
+| Words over 1200 | 632 | 755 | 574 | 684 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 262, 231, 339 and
-317 words for the entire work section. The following lines alone exceed
+With the other sections above, a 1200-word file leaves 266, 234, 342 and
+318 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
 consent, the offline response and the public issue safeguards visible.
@@ -109,11 +113,11 @@ consent, the offline response and the public issue safeguards visible.
 | Technical findings | 46 | 47 | 46 | 47 |
 | **Subtotal** | **384** | **441** | **397** | **452** |
 
-The checkout rule takes 44 words in Czech and 47 in English. The push
+The checkout rule takes 41 words in Czech and 44 in English. The push
 check and read-only proposal take 41 and 48 respectively. Both lines have
 independent regression limits. Compared with the revision 205 base,
-the complete file and manual together shrink by at least 849 words and
-6,022 bytes in each of the 112 compositions. This comparison includes
+the complete file and manual together shrink by at least 879 words and
+6,198 bytes in each of the 112 compositions. This comparison includes
 the same access and identity guidance (0254) on both sides.
 
 The remainder includes language and profile rules, delegation, live rights,

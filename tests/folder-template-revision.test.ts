@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-237",
-  digest: "aa3ffdc437a64ec2dbe5e8a8690f307afbca49ed1caec9a511c73abb05db7c18",
+  revision: "base-instructions-238",
+  digest: "daaa61c2aa7941dda82592120c8c0ed40de311514913461eba8b43a176547e4f",
 } as const;
 
 function renderedDigest(): string {
@@ -320,58 +320,58 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 636,
-    sectionCaps: [6, 370, 46, 55, 200, 47, 898, 60, 125, 29],
+    excessWords: 632,
+    sectionCaps: [6, 370, 46, 55, 196, 47, 898, 60, 125, 29],
     update: 35,
-    otherWords: 1215,
-    bytes: 14324,
+    otherWords: 1142,
+    bytes: 14320,
     voice: 345,
     publication: 160,
     toolsAndIntegrations: 185,
-    combinedWords: 32636,
-    combinedBytes: 243120,
+    combinedWords: 32597,
+    combinedBytes: 242918,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 758,
-    sectionCaps: [6, 372, 48, 66, 210, 46, 989, 63, 131, 27],
+    excessWords: 755,
+    sectionCaps: [6, 372, 48, 66, 207, 46, 989, 63, 131, 27],
     update: 37,
-    otherWords: 1215,
-    bytes: 13756,
+    otherWords: 1212,
+    bytes: 13735,
     voice: 346,
     publication: 203,
     toolsAndIntegrations: 194,
-    combinedWords: 39470,
-    combinedBytes: 246860,
+    combinedWords: 39430,
+    combinedBytes: 246686,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 577,
-    sectionCaps: [6, 370, 32, 49, 142, 51, 916, 60, 122, 29],
+    excessWords: 574,
+    sectionCaps: [6, 370, 32, 49, 139, 51, 916, 60, 122, 29],
     update: 48,
-    otherWords: 1090,
-    bytes: 14057,
+    otherWords: 1087,
+    bytes: 14049,
     voice: 345,
     publication: 160,
     toolsAndIntegrations: 182,
-    combinedWords: 35410,
-    combinedBytes: 264642,
+    combinedWords: 35372,
+    combinedBytes: 264436,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 685,
-    sectionCaps: [6, 372, 33, 52, 151, 53, 1002, 63, 126, 27],
+    excessWords: 684,
+    sectionCaps: [6, 372, 33, 52, 150, 53, 1002, 63, 126, 27],
     update: 48,
-    otherWords: 1147,
-    bytes: 13445,
+    otherWords: 1146,
+    bytes: 13431,
     voice: 346,
     publication: 203,
     toolsAndIntegrations: 189,
-    combinedWords: 42926,
-    combinedBytes: 269208,
+    combinedWords: 42888,
+    combinedBytes: 269041,
   },
 ] as const;
 for (const limit of defaults) {
@@ -427,7 +427,7 @@ for (const limit of defaults) {
       .split("\n")
       .filter((line) => line.includes("`directory`"));
     expect(checkout).toHaveLength(1);
-    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 44 : 47);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 41 : 44);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);

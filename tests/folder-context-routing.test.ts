@@ -105,31 +105,102 @@ test("the destination resolves the actual checkout and reads local rules before 
       outputs["manual/working-here.md"],
     ]) {
       const lookup = cs
-        ? "Až v cíli dosaď za `<org>` v `organizations/<org>/` hodnotu `directory` z `lazurio organization list --json`"
-        : "Only at the destination, replace `<org>` in `organizations/<org>/` with `directory` from `lazurio organization list --json`";
+        ? "Až v cíli urči `<org>` z `directory` v `lazurio organization list --json`"
+        : "Only at the destination, get `<org>` from `directory` in `lazurio organization list --json`";
       const before = cs
-        ? "Před hledáním i radou o místním postupu či hlídání PR čti `AGENTS.md` cílové Organizace a odkazovaný postup."
-        : "Before searching or advising on local procedures or PR monitoring, read the target Organization’s `AGENTS.md` and referenced procedure.";
-      expect(doc).toContain(lookup);
-      expect(doc).toContain(
+        ? "Před hledáním i radou otevři `organizations/<org>/AGENTS.md` a odkazovaný postup."
+        : "Before searching or advising, open `organizations/<org>/AGENTS.md` and the referenced procedure.";
+      const evidence = cs
+        ? "Místní pravidla (rozsah plánu, předání, hlídání PR) dolož, mezery přiznej."
+        : "Cite local rules (plan scope, handover, PR monitoring) or report gaps.";
+      const route = doc.split("\n").find((line) => line.includes(lookup));
+      if (!route) throw new Error(`Missing checkout rule: ${lookup}`);
+      expect(route).toContain(
         cs
-          ? "u exportu ověř skutečný strom"
-          : "For exports check the actual tree",
+          ? "nebo výpisu stromu exportu, nikdy ze jména či slugu."
+          : "or the export’s directory listing, never names or slugs.",
       );
-      expect(doc).toContain(
-        cs
-          ? "Cestu neodvozuj ze jména ani slugu."
-          : "Never infer paths from names or slugs.",
-      );
-      expect(doc).toContain(before);
-      expect(doc.indexOf(lookup)).toBeLessThan(doc.indexOf(before));
+      expect(route).toContain(before);
+      expect(route).toContain(evidence);
+      expect(route.indexOf(lookup)).toBeLessThan(route.indexOf(before));
+      expect(route.indexOf(before)).toBeLessThan(route.indexOf(evidence));
       if (c.preset !== "hosted-personal") {
+        const choice =
+          doc === outputs["AGENTS.md"]
+            ? cs
+              ? "Organizaci pro práci i dotaz vyber podle zadání a vlákna. Nejasnosti vyřeš otázkou před čtením."
+              : "Identify the Organization from request and thread, even for questions. If unclear, ask before reading."
+            : cs
+              ? "Při nejasnosti se zeptej před čtením dat."
+              : "If unclear, ask before reading data.";
+        expect(doc).toContain(choice);
+        expect(doc.indexOf(choice)).toBeLessThan(doc.indexOf(lookup));
         expect(doc).toContain("lazurio module list");
-        expect(doc.indexOf(before)).toBeLessThan(
+        expect(doc.indexOf(evidence)).toBeLessThan(
           doc.indexOf("lazurio module list"),
         );
       }
     }
+  }
+});
+
+test("PR and handover guidance points to the local procedure before giving defaults", () => {
+  for (const c of compositions()) {
+    const cs = c.profile.locale === "cs";
+    const manual = renderOutputs(c)["manual/working-here.md"];
+    const writes =
+      githubIdentity(c.preset, c.machine) !== "none" &&
+      c.preset !== "hosted-organization-sensitive";
+    const sections = manual.split(/^## /mu);
+    const pr = sections.find((part) =>
+      part.startsWith(cs ? "Bez ptaní smíš" : "Without asking you may"),
+    );
+    const handover = sections.find((part) =>
+      part.startsWith(
+        cs
+          ? "Předání práce a nezávislá vlákna"
+          : "Handover and independent threads",
+      ),
+    );
+    if (!writes) {
+      expect(pr).toBeUndefined();
+      expect(handover).toBeUndefined();
+      continue;
+    }
+    if (!pr || !handover) throw new Error("Missing PR or handover section");
+    for (const section of [pr, handover]) {
+      const first = section.split("\n")[1] ?? "";
+      expect(first).toContain(
+        cs
+          ? "otevři `organizations/<org>/AGENTS.md` a odkazovaný postup"
+          : "open `organizations/<org>/AGENTS.md` and the referenced procedure",
+      );
+      expect(first).toContain(
+        cs ? "Najdi správné místo" : "Find the right place",
+      );
+    }
+    expect(pr.split("\n")[1]).toContain(
+      cs ? "I u dotazu na Draft PR" : "Even for a question about a Draft PR",
+    );
+    expect(pr).toContain(
+      cs
+        ? "Dolož, zda změna vyžaduje plán a co plán pokrývá. Chybějící pravidlo přiznej."
+        : "Cite the rule for when a plan is required and what it covers. Report missing rules.",
+    );
+    expect(pr).toContain("gh pr create --draft");
+    expect(handover.split("\n")[1]).toContain(
+      cs ? "Při předání PR" : "For PR handover",
+    );
+    expect(handover).toContain(
+      cs
+        ? "Dolož, kdo přebírá hlídání PR a kdo odpovídá za posudek. Chybí-li podklad, nehádej a řekni to."
+        : "Cite the rule identifying who takes over PR monitoring and who is responsible for review. Report missing evidence instead of guessing.",
+    );
+    expect(handover).toContain(
+      cs
+        ? "Delegováním odpovědnost nepředáváš."
+        : "Delegating does not transfer responsibility.",
+    );
   }
 });
 
