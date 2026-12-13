@@ -11,7 +11,10 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines pull request **#1099** (root decision 0181, addendum of 2026-11-05), which
+Machines **#2015**, merge commit `c71c477e5465a66555ba2c4ab7480c8962db4371`
+(SHA-256 `835de363662471082ed0a5bc9c0bc1c3c3c555c682db2e0da391e164b2811551`).
+It adds the optional Organization root binding to the schema of #1897.
+The older history below starts with Machines pull request **#1099** (root decision 0181, addendum of 2026-11-05), which
 adds only the personal branch's optional member `services`, a Personal Environment's
 own AI pool ([below](#a-personal-environments-own-ai-pool-root-decision-0181-addendum-of-2026-11-05)),
 to the schema of Machines #1072 and changes nothing else, taken byte for byte from
@@ -93,12 +96,22 @@ and never mixing owner or host kinds:
 
 | Branch | `machine.kind` | `owner` | `host` | `network` | `relationships` |
 | --- | --- | --- | --- | --- | --- |
-| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, organization_id?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` | optional | optional, `zone: "work"` |
+| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, organization_id?, root_repository?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` | optional | optional, `zone: "work"` |
 | Personal VM | `personal-vm`; `machine.name` is the DNS slug | `{kind: "principal", github_login, github_id}` | `{kind: "provider-estate", estate_id, custody_repository, record_path}` | required | optional, `zone: "personal"` |
 
 `operator`, `installed` and `account` are shared; `operator.os_user` may differ from
 `machine.name`. `MachineContext` in `src/machine/context.ts` is the union of the two
 branches, and the conformance tests cover both with real-shaped fixtures.
+
+**Converted Organization roots (0251).** Only the Organization branch admits
+`owner.root_repository` with `locator` and a positive integer `repository_id`.
+It requires `owner.organization_id` and the locator must belong to that login.
+The Folder records the pair as `owner.rootRepository` with `locator` and
+`repositoryId`. A refresh can add the binding. Once recorded, both IDs must
+survive every refresh, including a login correction. A renamed locator still
+requires verification against the live repository and its declaration before use.
+See [content recovery](content-sync.md) for the checks.
+Machines #2015 reserves the format. Emission requires a compatible Platform release.
 
 Two fields are new since v0.12.59, both optional, both closed shapes with no
 defaults, and both copied into the Machine binding exactly as written (absent stays

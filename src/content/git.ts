@@ -115,6 +115,8 @@ export type ContentGit = Readonly<{
     local: string,
     remote: string,
   ): Promise<"equal" | "behind" | "ahead" | "diverged" | null>;
+  /** The canonical declaration in a fetched commit, before moving HEAD. */
+  rootManifestAt?(directory: string, commit: string): Promise<string | null>;
   /** Fast-forwards the checked-out branch to `commit`; never a merge, a
    * stash, a hook or a reset. Whether `HEAD` is `commit` afterwards. */
   fastForward(directory: string, commit: string): Promise<boolean>;
@@ -681,6 +683,13 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       const ahead = await ancestor(directory, remote, local);
       if (ahead === null) return null;
       return ahead ? "ahead" : "diverged";
+    },
+    async rootManifestAt(directory, commit) {
+      if (commitOf(commit) === null) return null;
+      const path = "lazurio.organization.json";
+      const entry = await read(directory, ["ls-tree", commit, "--", path]);
+      if (!entry || !/^100(644|755) blob /.test(entry)) return null;
+      return read(directory, ["cat-file", "blob", `${commit}:${path}`]);
     },
     async fastForward(directory, commit) {
       if (commitOf(commit) === null) return false;

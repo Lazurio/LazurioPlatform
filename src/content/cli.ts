@@ -484,11 +484,13 @@ export async function runContentCommand(
     if (result.kind === "not-allowed") {
       print(
         { kind: "blocked", reason: result.reason },
-        result.reason === "prepared-by-hosting"
-          ? "This Environment's content is prepared by its hosting; nothing to install here (prepared-by-hosting)."
-          : result.reason === "folder-unreadable"
-            ? "The Folder's state could not be read (folder-unreadable)."
-            : `This Environment never holds ${itemLabel(item)} (not-for-this-environment).`,
+        result.reason === "root-binding-conflict"
+          ? "The requested root conflicts with this Environment's handover. Check the repository and both GitHub IDs or omit the root flags (root-binding-conflict)."
+          : result.reason === "prepared-by-hosting"
+            ? "This Environment's content is prepared by its hosting; nothing to install here (prepared-by-hosting)."
+            : result.reason === "folder-unreadable"
+              ? "The Folder's state could not be read (folder-unreadable)."
+              : `This Environment never holds ${itemLabel(item)} (not-for-this-environment).`,
       );
       return result.reason === "folder-unreadable" ? 1 : 2;
     }

@@ -26,11 +26,22 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "organization"],
+          "dependentRequired": { "root_repository": ["organization_id"] },
           "properties": {
             "kind": { "const": "organization" },
             "organization": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "organization_key": { "type": "string", "minLength": 1, "maxLength": 128 },
             "organization_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "root_repository": {
+              "description": "The approved root of a converted Organization binding (0251). The reader verifies the owner, locator and both IDs against GitHub and the canonical declaration before use. Machines does not emit this member yet.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["locator", "repository_id"],
+              "properties": {
+                "locator": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?![.]{1,2}$)(?!.*[.][gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$" },
+                "repository_id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+              }
+            },
             "team": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "assignment": { "$ref": "#/$defs/organization_assignment" }
           }

@@ -166,3 +166,71 @@ test.skipIf(process.platform === "win32")(
     }
   },
 );
+
+const moved = (
+  login = "example",
+  repositoryId = 42,
+  locator = `${login}/home`,
+) =>
+  binding({
+    ...organization,
+    owner: {
+      ...operatorOwner,
+      assignment: assignments.operator,
+      organization: login,
+      organization_id: 7001,
+      root_repository: { locator, repository_id: repositoryId },
+    },
+  });
+
+test("a converted handover carries the root only with its own Organization", () => {
+  expect(moved()?.owner).toMatchObject({
+    organizationId: 7001,
+    rootRepository: { locator: "example/home", repositoryId: 42 },
+  });
+  expect(() => moved("example", 42, "other/home")).toThrow();
+  expect(() => moved("example", 0)).toThrow();
+  expect(() =>
+    binding({
+      ...organization,
+      owner: {
+        ...organization.owner,
+        root_repository: { locator: "example/home", repository_id: 42 },
+      },
+    }),
+  ).toThrow();
+});
+
+test.skipIf(process.platform === "win32")(
+  "a refresh can adopt a root once and follow a rename but cannot forget or replace its ID",
+  async () => {
+    const { parent, folder } = await folderOf(
+      keyed("example", "Example", 7001),
+    );
+    try {
+      expect(
+        await refreshMachineFolder(folder, moved(), undefined),
+      ).toMatchObject({ code: 0 });
+      for (const changed of [
+        keyed("example", "Example", 7001),
+        moved("example", 43),
+        moved("renamed", 43),
+        keyed("renamed", "Renamed", 7001),
+      ]) {
+        await expect(
+          refreshMachineFolder(folder, changed, undefined),
+        ).rejects.toEqual(
+          new FolderAdoptionError("binding-changed", ".lazurio"),
+        );
+      }
+      expect(
+        await refreshMachineFolder(folder, moved("renamed"), undefined),
+      ).toMatchObject({
+        code: 0,
+        result: { bindingCorrected: "owner-renamed" },
+      });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);

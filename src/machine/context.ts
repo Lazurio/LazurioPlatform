@@ -206,6 +206,7 @@ export type OrganizationWorkspaceContext = Readonly<{
     /** The GitHub Organization's immutable id (#1281), where Machines
      * writes it. */
     organization_id?: number;
+    root_repository?: Readonly<{ locator: string; repository_id: number }>;
     team?: string;
     assignment?: OrganizationAssignment;
   }>;
@@ -351,6 +352,13 @@ export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
     if (!validate(input)) throw new Error("Schema mismatch");
+    if (
+      input.owner.kind === "organization" &&
+      input.owner.root_repository &&
+      input.owner.root_repository.locator.split("/")[0]?.toLowerCase() !==
+        input.owner.organization
+    )
+      throw new Error("Root belongs to another Organization");
     if (!readHere(input)) throw new Error("Not read by this Platform");
     freeze(input);
     return input;

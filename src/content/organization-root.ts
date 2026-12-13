@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { parseCanonicalOrganization } from "../organizations/canonical-manifest";
 import type { Catalog } from "../organizations/catalog";
+import { readOrganizationDocuments } from "../organizations/read-documents";
 import type { ContentGit } from "./git";
-import type { ContentGitHub } from "./github";
-import { repositoryPattern, sameRepository } from "./model";
+import type { ContentGitHub, GitHubRepository } from "./github";
+import { type RootPin, repositoryPattern, sameRepository } from "./model";
 
 // Where an Organization's ROOT repository is, for a GitHub login (Matěj,
 // 2026-10-05; root decision 0188): a name is never trusted, it is only a
@@ -57,6 +58,16 @@ export type RootIds = Readonly<{
   organizationId: string;
   repositoryId: string;
 }>;
+
+export function matchesIds(ids: RootIds, live: GitHubRepository | null) {
+  return (
+    live !== null &&
+    live.owner.kind === "Organization" &&
+    live.databaseId !== undefined &&
+    ids.organizationId === String(live.owner.databaseId) &&
+    ids.repositoryId === String(live.databaseId)
+  );
+}
 
 export type RootResolution =
   | Readonly<{
@@ -117,6 +128,88 @@ export function canonicalRoot(
         },
       }
     : { repository };
+}
+
+// A converted root keeps its name during an Organization rename. Only the
+// owner can differ, and only after GitHub has proved both coordinates.
+export type VerifiedRoot = RootPin &
+  Readonly<{
+    origin: string;
+    declared: string;
+  }>;
+
+function pinnedDeclaration(document: unknown, pin: RootPin) {
+  try {
+    const declaration = canonicalRoot(parseCanonicalOrganization(document));
+    if (
+      declaration?.ids?.organizationId === pin.organizationId &&
+      declaration.ids.repositoryId === pin.repositoryId
+    )
+      return declaration.repository;
+  } catch {}
+  return null;
+}
+
+export function matchesPin(document: unknown, pin: VerifiedRoot) {
+  const repository = pinnedDeclaration(document, pin);
+  // A commit can retain the checkout's verified declaration while the
+  // handover leads, or introduce the live name while the handover lags.
+  return (
+    repository !== null &&
+    (sameRepository(repository, pin.repository) ||
+      sameRepository(repository, pin.declared))
+  );
+}
+
+/** No git-only or anonymous proof is sufficient for a converted binding. */
+export async function verifyHeldRoot(
+  directory: string,
+  pin: RootPin,
+  git: ContentGit,
+  github: ContentGitHub | null,
+): Promise<VerifiedRoot | "unverified" | "foreign"> {
+  if (!github) return "unverified";
+  const documents = await readOrganizationDocuments(directory).catch(
+    () => null,
+  );
+  if (
+    documents?.kind !== "documents-observed" ||
+    documents.canonical.kind !== "present"
+  )
+    return "foreign";
+  const declared = pinnedDeclaration(documents.canonical.value, pin);
+  if (!declared) return "foreign";
+  const observed = await git.inspect(directory).catch(() => null);
+  if (observed?.kind !== "checkout") return "unverified";
+  const origin = observed.repository;
+  const name = pin.repository.split("/")[1] as string;
+  const coordinates = new Set(
+    [pin.repository, declared, origin].map((value) => value.toLowerCase()),
+  );
+  let current: string | undefined;
+  for (const coordinate of coordinates) {
+    const [owner, repo] = coordinate.split("/") as [string, string];
+    if (repo !== name.toLowerCase()) return "foreign";
+    const answer = await github.repository(owner, name).catch(() => null);
+    if (answer?.kind !== "observed" || !answer.repository.readable)
+      return "unverified";
+    const live = answer.repository;
+    if (
+      !matchesIds(pin, live) ||
+      !sameRepository(live.fullName, `${live.owner.login}/${name}`) ||
+      (current !== undefined && !sameRepository(current, live.fullName))
+    )
+      return "foreign";
+    if (current === undefined) {
+      current = live.fullName;
+      // When all three still use the old login, also verify the redirect
+      // destination directly before allowing it to become the new origin.
+      coordinates.add(current.toLowerCase());
+    }
+  }
+  return current
+    ? { ...pin, repository: current, origin, declared }
+    : "unverified";
 }
 
 function declaration(document: unknown, login: string, repository: string) {

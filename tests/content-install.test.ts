@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { lstat, readdir, readFile, symlink } from "node:fs/promises";
+import { lstat, readdir, readFile, rename, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type InstallRequest,
   installContent,
   planContentInstall,
 } from "../src/content/install";
+import { createContentJobs } from "../src/content/jobs";
 import { tryContentLock } from "../src/content/lock";
 import {
   isDestinationName,
@@ -19,6 +20,7 @@ import {
   verifyOrganizationRole,
 } from "../src/content/role";
 import { contentStatus } from "../src/content/status";
+import { syncContent } from "../src/content/sync";
 import { contentFact } from "../src/launchpad/content-view";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { expectedLegacyProjection } from "../src/organizations/legacy-projection";
@@ -2295,4 +2297,297 @@ posixTest(
     expect(steps.at(-1)?.detail).toContain("lazurio organization check");
     expect(steps.at(-1)?.detail).not.toContain("--write");
   },
+);
+
+function movedAlpha(base = bindings.organization) {
+  if (base.owner.kind !== "organization") throw new Error("Wrong fixture");
+  return {
+    ...base,
+    owner: {
+      ...base.owner,
+      organization: "alpha",
+      organizationId: 1,
+      rootRepository: { locator: pin.repository, repositoryId: 42 },
+    },
+  };
+}
+
+posixTest(
+  "Apps recovers the handover root without flags and CLI cannot override it",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    await alphaRoot("alpha_GEN3");
+    await remoteRepository(world, "Alpha/web", (directory) =>
+      writeModule(directory, "alpha", { id: "web" }),
+    );
+    const repositories = {
+      [pin.repository]: { databaseId: 42 },
+      "Alpha/alpha_GEN3": archive,
+      "Alpha/web": {},
+    };
+    const { github, calls } = stubGitHub(world, { repositories });
+    const folder = await presetFolder(
+      world,
+      "hosted-organization-personal",
+      movedAlpha(),
+    );
+    const host = contentHost(world, github);
+    for (const root of [
+      "Alpha/alpha_GEN3",
+      { ...pin, repositoryId: "41" },
+      { ...pin, organizationId: "2" },
+    ]) {
+      expect(
+        await planContentInstall(folder, { roots: { alpha: root } }, host),
+      ).toMatchObject({ kind: "not-allowed", reason: "root-binding-conflict" });
+    }
+    expect(calls).toEqual([]);
+    for (const roots of [
+      undefined,
+      { alpha: "Alpha/alpha_GEN4" },
+      { alpha: pin },
+    ]) {
+      expect(await planContentInstall(folder, { roots }, host)).toMatchObject({
+        kind: "planned",
+        roots: { alpha: pin },
+      });
+    }
+    const jobs = createContentJobs({ folder, host: () => host });
+    expect(await jobs.start({})).toMatchObject({ kind: "started" });
+    await jobs.settled();
+    expect(jobs.latest()).toMatchObject({ state: "succeeded" });
+    expect(
+      await exists(
+        join(folder, "organizations", "alpha_GEN4", "workspace", "web"),
+      ),
+    ).toBe(true);
+    const replaced = stubGitHub(world, {
+      repositories: { ...repositories, [pin.repository]: { databaseId: 9 } },
+    });
+    expect((await contentStatus(folder, host)).items[0]?.state).toBe("present");
+    expect(
+      (await contentStatus(folder, { ...host, github: replaced.github }))
+        .items[0],
+    ).toMatchObject({ state: "blocked", reason: "root-declaration-mismatch" });
+    expect((await resolveAlpha(replaced.github, folder)).result).toMatchObject({
+      state: "failed",
+      failure: { code: "root-declaration-mismatch" },
+    });
+  },
+  30000,
+);
+
+posixTest(
+  "an inaccessible handover root stops recovery before the readable archive",
+  async () => {
+    world = await createWorld();
+    await alphaRoot("alpha_GEN3");
+    for (const base of [bindings.organization, bindings.organizationPublic]) {
+      const folder = await presetFolder(
+        world,
+        "hosted-organization-personal",
+        movedAlpha(base),
+      );
+      const { github, calls } = stubGitHub(world, {
+        repositories: { "Alpha/alpha_GEN3": archive },
+      });
+      const { result } = await resolveAlpha(github, folder);
+      expect(result).toMatchObject({
+        state: "failed",
+        failure: { code: "root-declaration-mismatch" },
+      });
+      expect(calls.some((c) => c.args[1]?.toLowerCase() === "alpha_gen3")).toBe(
+        false,
+      );
+      expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    }
+  },
+  30000,
+);
+
+posixTest(
+  "sync verifies the handover against the live root and the exact incoming commit",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    const folder = await presetFolder(
+      world,
+      "hosted-organization-personal",
+      movedAlpha(),
+    );
+    const root = join(folder, "organizations", "alpha_GEN4");
+    const live = (id: number) =>
+      stubGitHub(world as World, {
+        repositories: { [pin.repository]: { databaseId: id } },
+      }).github;
+    const host = contentHost(world, live(42));
+    expect((await resolveAlpha(host.github, folder)).result).toMatchObject({
+      state: "succeeded",
+    });
+    const before = await host.git.inspect(root);
+    const manifest = join(root, "lazurio.organization.json");
+    const original = await readFile(manifest, "utf8");
+    const changed = JSON.parse(original);
+    changed.root_repository.repository_id = "43";
+    const run = async (...args: string[]) => {
+      const result = await runChild(
+        [
+          "git",
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.invalid",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        {
+          cwd: root,
+          env: {
+            PATH: Bun.env.PATH ?? "/usr/bin:/bin",
+            HOME: (world as World).home,
+            ...(world as World).gitEnv,
+          },
+        },
+      );
+      if (result.exitCode !== 0) throw new Error(result.stderr);
+    };
+    const working = join(world.root, "other");
+    await run(
+      "clone",
+      "-q",
+      join(world.remotes, "Alpha", "alpha_GEN4.git"),
+      working,
+    );
+    const publish = async (document: string) => {
+      await writeFile(join(working, "lazurio.organization.json"), document);
+      await run("-C", working, "commit", "-qam", "fixture");
+      await run("-C", working, "push", "-q", "origin", "HEAD:main");
+    };
+    const outcome = async (id: number) => {
+      const result = await syncContent(folder, { ...host, github: live(id) });
+      if (result.kind !== "content-sync") throw new Error(result.kind);
+      return result.entries[0];
+    };
+    expect(await outcome(43)).toMatchObject({
+      result: "blocked",
+      reason: "unexpected-checkout",
+    });
+    expect(await outcome(42)).toMatchObject({ result: "current" });
+    await publish(JSON.stringify(changed));
+    expect(await outcome(42)).toMatchObject({
+      result: "blocked",
+      reason: "unexpected-checkout",
+    });
+    expect(await host.git.inspect(root)).toEqual(before);
+    expect(await readFile(manifest, "utf8")).toBe(original);
+    await publish(original);
+    expect(await outcome(42)).toMatchObject({ result: "fast-forwarded" });
+    await run(
+      "remote",
+      "set-url",
+      "origin",
+      "git@github.com:Alpha/alpha_GEN3.git",
+    );
+    expect(await outcome(42)).toMatchObject({
+      result: "blocked",
+      reason: "unexpected-checkout",
+    });
+    expect(await host.git.inspect(root)).toMatchObject({
+      repository: "Alpha/alpha_GEN3",
+    });
+  },
+  30000,
+);
+
+posixTest(
+  "a Team root with no identity check stops before git reads the remote",
+  async () => {
+    world = await createWorld();
+    await verifiedAlpha();
+    const folder = await presetFolder(
+      world,
+      "hosted-organization-team",
+      movedAlpha(bindings.assignedTeam),
+    );
+    const root = join(folder, "organizations", "alpha_GEN4");
+    const clone = await runChild(
+      ["git", "clone", "-q", "git@github.com:Alpha/alpha_GEN4.git", root],
+      {
+        cwd: folder,
+        env: {
+          PATH: Bun.env.PATH ?? "/usr/bin:/bin",
+          HOME: world.home,
+          ...world.gitEnv,
+        },
+      },
+    );
+    expect(clone.exitCode).toBe(0);
+    const { github, calls } = stubGitHub(world, {
+      repositories: { [pin.repository]: { databaseId: 42 } },
+    });
+    const host = contentHost(world, github);
+    let reads = 0;
+    const result = await syncContent(folder, {
+      ...host,
+      git: {
+        ...host.git,
+        async remoteHead() {
+          reads++;
+          return { kind: "failed" as const };
+        },
+      },
+    });
+    expect(result).toMatchObject({
+      kind: "content-sync",
+      entries: [{ result: "unavailable", reason: "owner-unverified" }],
+    });
+    expect(reads).toBe(0);
+    expect(calls).toEqual([]);
+  },
+);
+
+posixTest(
+  "restoring the pre-move Folder explicitly restores its retained archive reader",
+  async () => {
+    world = await createWorld();
+    await alphaRoot("alpha_GEN3");
+    const { github } = stubGitHub(world, {
+      repositories: { "Alpha/alpha_GEN3": archive },
+      membership: { kind: "member", state: "active", role: "member" },
+    });
+    const before = bindings.organization;
+    if (before.owner.kind !== "organization") throw new Error("Wrong fixture");
+    const folder = await presetFolder(world, "hosted-organization-personal", {
+      ...before,
+      owner: { ...before.owner, organization: "alpha", organizationId: 1 },
+    });
+    expect((await resolveAlpha(github, folder)).result).toMatchObject({
+      state: "succeeded",
+      items: [{ repository: "Alpha/alpha_GEN3" }],
+    });
+    const marker = join(folder, "organizations", "alpha_GEN3", "local.txt");
+    await writeFile(marker, "preserve");
+    const snapshot = join((world as World).root, "checkpoint");
+    await rename(folder, snapshot);
+    const converted = await presetFolder(
+      world,
+      "hosted-organization-personal",
+      movedAlpha(),
+    );
+    await rename(converted, folder);
+    expect((await resolveAlpha(github, folder)).result).toMatchObject({
+      state: "failed",
+    });
+    expect(await readdir(join(folder, "organizations"))).toEqual([]);
+    await rename(folder, converted);
+    await rename(snapshot, folder);
+    expect((await resolveAlpha(github, folder)).result).toMatchObject({
+      state: "succeeded",
+      items: [{ repository: "Alpha/alpha_GEN3" }],
+    });
+    expect(await readFile(marker, "utf8")).toBe("preserve");
+  },
+  30000,
 );
