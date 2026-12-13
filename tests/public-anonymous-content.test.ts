@@ -1098,14 +1098,16 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
   const teamOnly = {
     en: [
       "On GitHub you act as the brokered Organization identity",
-      "check live whether the Team's identity may push to it",
-      "assign them an issue in the Organization's root repository",
+      "**Check the live right.** In a Team Environment `gh` is the Team's brokered identity",
+      "`git push --dry-run origin HEAD`",
+      "An issue in the Organization's root repository, assigned to whoever may grant it",
       "## A repository you only read: propose the change in an issue",
     ],
     cs: [
       "Na GitHubu jednáš jako brokerovaná identita Organizace",
-      "ověř živě, jestli do něj identita Teamu smí pushovat",
-      "přiřaď mu issue v kořenovém repozitáři Organizace",
+      "**Ověř živé právo.** Na týmovém Environmentu je `gh` brokerovaná identita Teamu",
+      "`git push --dry-run origin HEAD`",
+      "Issue v kořenovém repozitáři Organizace, přiřazené tomu, kdo to smí",
       "## Repozitář, který jen čteš: změnu navrhni v issue",
     ],
   };
@@ -1137,6 +1139,16 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     const team = render(bindings.teamEntry, "hosted-organization-team", locale);
     expect(team.agents).toContain("(Lazurio for GitHub)");
     expect(team.manual).toContain("(Lazurio for GitHub)");
+    expect(team.agents).toContain(
+      locale === "en"
+        ? "Before proposing changes verify push access (`git push --dry-run origin HEAD`)"
+        : "Před návrhem ověř právo push (`git push --dry-run origin HEAD`)",
+    );
+    expect(team.agents).toContain(
+      locale === "en"
+        ? "escalate per “When you lack the rights for something”"
+        : "eskaluj podle „Když na něco nemáš práva“",
+    );
     const both = `${team.agents}\n${team.manual}`;
     for (const line of teamOnly[locale]) expect(both).toContain(line);
     for (const line of [...expected[locale], work[locale]])
