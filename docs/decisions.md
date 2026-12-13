@@ -1801,7 +1801,7 @@ shipped at the time.
   `manual/troubleshooting.md`. For open questions, `AGENTS.md` keeps filing without asking, the
   clean-up before filing, the public repository clause and the limits of the mandate, and the
   manual keeps when to stop and that an issue is not a plan.
-- **The budget.** For the pinned compositions `AGENTS.md` must fit 32 KiB with a full plain voice,
+- **The budget.** The generated `AGENTS.md` stays under 32 KiB with the longest custom voice,
   because Codex loads only the first 32 KiB. `tests/folder-template-revision.test.ts` renders
   every pinned composition with every optional tool, a note, the other profile axes and an
   8,192-byte custom voice, and fails above 32 KiB, before a release.
@@ -1962,13 +1962,19 @@ shipped at the time.
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
   cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
+  exact head (2026-11-02). If repository rules permit a small change without
+  a plan code, use their naming convention for the branch, worktree and
+  sidecar. Never invent a plan code. Verification, review and Publication
+  requirements still apply.
 - **Independent threads (0218).** Message another independent thread only
   at the user's explicit request. Delegating part of one's own task within
   its mandate and available tools is distinct from coordinating independent
   work. The delegator verifies the result and remains responsible for it.
   The Organization's main roadmap holds ordering and dependencies. For a
   repository change, its pull request carries verification and an assignee.
+  Keep the dependency with the issue or pull request and mention the owner
+  of the next step in a comment. Each Organization identifies its own queue
+  owner. Buddy steers threads at the user's request.
   The public and Sensitive variants keep the boundary without GitHub writes.
 - **A Team Environment and a public Environment.** On the Team preset F31 holds: a named user
   publishes its pull requests, the agent never merges, not even on „Publikuj“, and asks „Komu
@@ -15410,7 +15416,8 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
    Machines run it, or before their handover. It is never `fail`.
 9. **The Folder.** In a Personal Environment, one line of `AGENTS.md` names
    the Brain in place of "gbrain only on the user's explicit instruction".
-   Apply F14 before reading. For personal context consult the Brain first.
+   Apply F14 before reading. For personal context consult the Brain first
+   and keep lasting personal knowledge there per `manual/working-here.md`.
    For Organization work, including a question, use the assigned Work
    Environment from the first lookup. Never search the Brain to disambiguate
    an Organization. Keep only a link to its work in the Brain (0180, 0246).

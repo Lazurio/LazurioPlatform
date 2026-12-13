@@ -203,6 +203,57 @@ test("questions, repository changes and other threads have distinct scopes", () 
       continue;
     }
     if (c.preset === "hosted-organization-sensitive") continue;
+    const manual = outputs["manual/working-here.md"];
+    for (const entry of cs
+      ? [
+          "## Worktree disciplína",
+          "bez kódu plánu",
+          "Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
+          "v odpojeném checkoutu jeho přesného headu",
+          "## Předání práce a nezávislá vlákna (0218)",
+          "Výsledek sám ověř.",
+          "pokud si přímou koordinaci výslovně nepřeje uživatel",
+          "komentář s @zmínkou toho, kdo má další krok",
+          "## Podpis agenta na GitHubu",
+          "## Když na něco nemáš práva",
+          "## Nálezy z review",
+          "## Git a GitHub",
+        ]
+      : [
+          "## Worktree discipline",
+          "without a plan code",
+          "Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
+          "in a detached checkout of its exact head",
+          "## Handover and independent threads (0218)",
+          "Verify the result yourself.",
+          "unless the user explicitly asks for direct coordination",
+          "comment with an @mention of whoever has the next step",
+          "## The agent's signature on GitHub",
+          "## When you lack the rights for something",
+          "## Take review findings",
+          "## Git and GitHub",
+        ])
+      expect(manual).toContain(entry);
+    expect(manual).toContain("companiesascode.worktree.v1");
+    expect(manual).toContain("conversation_origin");
+    expect(manual).toContain("Agent: environment <UUID> · T3 thread <UUID>");
+    expect(manual).not.toMatch(
+      /## (Vlákna se mezi sebou nekoordinují|Threads do not coordinate)/,
+    );
+    for (const heading of cs
+      ? [
+          "Worktree disciplína",
+          "Předání práce a nezávislá vlákna",
+          "Podpis agenta",
+          "Nálezy z review",
+        ]
+      : [
+          "Worktree discipline",
+          "Handover and independent threads",
+          "The agent's signature",
+          "Take review findings",
+        ])
+      expect(a).toContain(heading);
     expect(a).toContain(
       cs
         ? "U repozitáře jen pro čtení nežádej o zápis"

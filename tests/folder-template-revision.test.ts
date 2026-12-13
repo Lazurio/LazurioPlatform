@@ -9,15 +9,18 @@ import {
   personTextBudget,
   sectionBytes,
 } from "../src/folder/own-instructions";
+import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import {
   instructionTemplateRevision,
+  publicationRules,
   renderInstructionsResult,
 } from "../src/folder/render";
-import { maxVoiceBytes } from "../src/folder/voice";
+import { defaultVoices, maxVoiceBytes } from "../src/folder/voice";
 import { integrationsCatalog } from "../src/integrations/catalog";
 import { toolCatalog } from "../src/tools/catalog";
 import { compositions, environments } from "./fixtures/folder-compositions";
+import { bindings } from "./fixtures/machine-bindings";
 
 // The template revision names the bytes of the generated Folder (decision
 // F14). A Folder records the revision and the digests of what it rendered;
@@ -33,8 +36,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-233",
-  digest: "18cba4e8543cef902dc515916a19f62c8f3f4717946b37cd52fb9a2c412fb793",
+  revision: "base-instructions-234",
+  digest: "a75479856c3974f6f7f44d1fa1a2c8c23670c6e898c342f2a33bc458cc78a597",
 } as const;
 
 function renderedDigest(): string {
@@ -291,3 +294,154 @@ test("only routed Environments direct web work to the Environment browser", () =
     );
   }
 });
+
+// These fixtures use ordinary whitespace. Each non-whitespace run counts
+// once, as in wc -w. Count the whole file, including the voice and markup.
+// The 1,200-word target is exceeded. Keep each reviewed overrun local to
+// its exact fixture, and cap the mandatory blocks independently so growing
+// them cannot buy space. See docs/folder-context-routing.md.
+const wordCount = (text: string) => text.match(/\S+/gu)?.length ?? 0;
+const targetWords = 1200;
+// Render order: title and metadata, framed voice, Environment, boundaries,
+// discovery, Buddy, work, tools, Integrations, manual links. Publication
+// is part of work. The voice and Publication also have independent caps.
+const defaults = [
+  {
+    preset: "hosted-personal",
+    locale: "cs",
+    excessWords: 570,
+    sectionCaps: [6, 370, 46, 55, 158, 47, 874, 60, 125, 29],
+    update: 35,
+    otherWords: 1089,
+    bytes: 13847,
+    voice: 345,
+    publication: 151,
+    toolsAndIntegrations: 185,
+    combinedWords: 32334,
+    combinedBytes: 240796,
+  },
+  {
+    preset: "hosted-personal",
+    locale: "en",
+    excessWords: 681,
+    sectionCaps: [6, 372, 48, 66, 163, 46, 959, 63, 131, 27],
+    update: 37,
+    otherWords: 1147,
+    bytes: 13214,
+    voice: 346,
+    publication: 194,
+    toolsAndIntegrations: 194,
+    combinedWords: 39108,
+    combinedBytes: 244216,
+  },
+  {
+    preset: "hosted-organization-personal",
+    locale: "cs",
+    excessWords: 519,
+    sectionCaps: [6, 370, 32, 49, 108, 51, 892, 60, 122, 29],
+    update: 48,
+    otherWords: 1041,
+    bytes: 13664,
+    voice: 345,
+    publication: 151,
+    toolsAndIntegrations: 182,
+    combinedWords: 35143,
+    combinedBytes: 262616,
+  },
+  {
+    preset: "hosted-organization-personal",
+    locale: "en",
+    excessWords: 612,
+    sectionCaps: [6, 372, 33, 52, 108, 53, 972, 63, 126, 27],
+    update: 48,
+    otherWords: 1083,
+    bytes: 12966,
+    voice: 346,
+    publication: 194,
+    toolsAndIntegrations: 189,
+    combinedWords: 42598,
+    combinedBytes: 266812,
+  },
+] as const;
+for (const limit of defaults) {
+  const { preset, locale } = limit;
+  test(`default instructions stay within budget: ${preset} / ${locale}`, () => {
+    const source = {
+      preset,
+      machine:
+        preset === "hosted-personal"
+          ? bindings.personal
+          : bindings.organization,
+      profile: presetProfile(preset, "linux", { locale }),
+    };
+    const outputs = renderOutputs(source);
+    const text = outputs["AGENTS.md"];
+    expect(renderInstructionsResult(source)).toEqual({
+      text,
+      personTextWithheld: false,
+    });
+    const words = wordCount(text);
+    expect(Math.max(0, words - targetWords)).toBeLessThanOrEqual(
+      limit.excessWords,
+    );
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(limit.bytes);
+
+    const sections = text.split(/(?=^## )/mu);
+    expect(sections).toHaveLength(limit.sectionCaps.length);
+    for (const [index, cap] of limit.sectionCaps.entries()) {
+      const section = sections[index];
+      if (!section) throw new Error(`Missing section ${index}`);
+      expect(wordCount(section), section.split("\n")[0]).toBeLessThanOrEqual(
+        cap,
+      );
+    }
+
+    // Count each obligation inside the work section independently. F14
+    // keeps these visible even when the procedure lives in the manual.
+    const work = sections[6]?.split("\n") ?? [];
+    const cs = locale === "cs";
+    for (const [marker, cap] of [
+      ["AskUserQuestion", cs ? 58 : 62],
+      ["`lazurio update`", limit.update],
+      ["decision 0172", cs ? 34 : 38],
+      ["CODEX_SANDBOX_NETWORK_DISABLED", cs ? 51 : 54],
+      ["`Lazurio/*`", cs ? 46 : 47],
+    ] as const) {
+      const lines = work.filter((line) => line.includes(marker));
+      expect(lines, marker).toHaveLength(1);
+      expect(wordCount(lines.join("")), marker).toBeLessThanOrEqual(cap);
+    }
+    const voice = defaultVoices[locale];
+    const publication = publicationRules.map((rule) => rule[locale]).join("\n");
+    expect(text).toContain(voice);
+    expect(text).toContain(publication);
+    const start = text.indexOf(
+      locale === "cs" ? "\n## Nástroje\n" : "\n## Tools\n",
+    );
+    const end = text.indexOf(
+      locale === "cs" ? "\n## Manuál\n" : "\n## Manual\n",
+    );
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const tools = text.slice(start, end);
+    expect(tools).toContain("lazurio integrations list --json");
+    expect(wordCount(voice)).toBeLessThanOrEqual(limit.voice);
+    expect(wordCount(publication)).toBeLessThanOrEqual(limit.publication);
+    expect(wordCount(tools)).toBeLessThanOrEqual(limit.toolsAndIntegrations);
+    // No exemption for any other text, including voice framing and metadata.
+    const remaining =
+      words - wordCount(voice) - wordCount(publication) - wordCount(tools);
+    expect(remaining).toBeLessThanOrEqual(limit.otherWords);
+
+    const combined = [
+      text,
+      ...Object.entries(outputs)
+        .filter(([path]) => path.startsWith("manual/"))
+        .map(([, body]) => body),
+    ].join("");
+    expect(wordCount(combined)).toBeLessThanOrEqual(limit.combinedWords);
+    expect(Buffer.byteLength(combined, "utf8")).toBeLessThanOrEqual(
+      limit.combinedBytes,
+    );
+  });
+}

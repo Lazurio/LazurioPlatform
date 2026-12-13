@@ -700,7 +700,7 @@ test("previews run beside the stable application: in the Environment browser whe
     });
   const withBrowser = render(bindings.organizationBrowser);
   expect(withBrowser["AGENTS.md"]).toContain(
-    "- Never run an application in progress in place of the stable one from `main` (its `runtime.url`): run it from the worktree on its own loopback port and show it in a new tab of the Environment browser (`manual/this-machine.md`).",
+    "- Show worktree previews on separate loopback ports in a new Environment browser tab. Preserve stable `main` (`runtime.url`).",
   );
   expect(withBrowser["manual/this-machine.md"]).toContain(
     "as the point Development preview of the section The Environment browser below describes.",
@@ -711,7 +711,13 @@ test("previews run beside the stable application: in the Environment browser whe
 
   const overSsh = render(bindings.related);
   expect(overSsh["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port; `manual/this-machine.md` says how to show it.",
+    "- Preserve stable `main`. Before previews read “Stable applications” in `manual/working-here.md`.",
+  );
+  expect(overSsh["manual/working-here.md"]).toContain(
+    "from the worktree as a separate process on a free loopback port of its own",
+  );
+  expect(overSsh["manual/working-here.md"]).toContain(
+    "## Stable applications and development previews",
   );
   // The SSH line about `localhost` is gone: the Environment browser opens it.
   expect(overSsh["AGENTS.md"]).not.toContain("connects here over SSH");
@@ -740,7 +746,7 @@ test("previews run beside the stable application: in the Environment browser whe
     "The handover does not record where the user connects from.",
   );
   expect(render(null)["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port and open it in this computer's browser (`manual/working-here.md`).",
+    "- Preview worktrees on separate loopback ports in the local browser. Preserve stable `main`.",
   );
   for (const journey of journeys) {
     const outputs = renderOutputs({
@@ -799,7 +805,9 @@ test("work products go to the Documents folder of the execution OS", () => {
         : "in `~/Documents/<task>/`",
     );
     expect(agents).toContain(
-      "never write anything at the top level of the Folder",
+      journey.os === "windows"
+        ? "never write anything at the top level of the Folder"
+        : "Never write to the Folder root.",
     );
   }
 });
@@ -1196,20 +1204,24 @@ test("an update the Operator asks for updates the tools and pulls every module; 
         agents.includes(
           cs
             ? "Lazurio, nástroje i všechny checkouty"
-            : "Lazurio, the tools and every checkout",
+            : "Lazurio, tools and all checkouts",
         ),
       ).toBe(journey.preset !== "hosted-personal");
       // AGENTS.md keeps the rule: the request is the consent, and the steps
       // are in the manual (#758).
       expect(agents).toContain(
         cs
-          ? "Žádost „Aktualizuj“ je souhlas pro Lazurio"
-          : "An update request grants consent for Lazurio",
+          ? "„Aktualizuj“ je souhlas pro Lazurio"
+          : "“Update” authorizes Lazurio",
       );
       expect(agents).toContain(
         cs
-          ? "Postup a hlášení viz `manual/troubleshooting.md`"
-          : "Follow and report per `manual/troubleshooting.md`",
+          ? journey.preset === "local"
+            ? "Čti Aktualizace produktu v `manual/troubleshooting.md`"
+            : "Čti „Aktualizace na tomhle Environmentu“ v `manual/troubleshooting.md`"
+          : journey.preset === "local"
+            ? "Follow Product update in `manual/troubleshooting.md`"
+            : "Follow Updates in this Environment in `manual/troubleshooting.md`",
       );
       expect(troubleshooting).toContain(
         cs
@@ -1369,8 +1381,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
       const workingHere = outputs["manual/working-here.md"];
       expect(outputs["AGENTS.md"]).toContain(
         locale === "cs"
-          ? "- U repozitáře jen pro čtení nežádej o zápis. Chybí-li potřebné právo nebo GitHub odmítne push, zachovej práci"
-          : "- Do not request write access for a read-only repository. If a required right is missing or GitHub refuses a push, preserve the work",
+          ? "- U repozitáře jen pro čtení nežádej o zápis. Při chybějícím právu či odmítnutém pushi zachovej práci a eskaluj podle „Když na něco nemáš práva“ v `manual/working-here.md`."
+          : "- Do not request write access for a read-only repository. Missing right or refused push: preserve work and escalate per “When you lack the rights for something” in `manual/working-here.md`.",
       );
       for (const sentence of locale === "cs"
         ? [
@@ -1493,21 +1505,21 @@ test("agents ask people through the harness's question tool, and the handoff's c
       // are in the manual's safe habits.
       for (const part of cs
         ? [
-            "- Nejdřív udělej, co na odpovědi nezávisí",
-            "Jen nezbytnou odpověď, rozhodnutí či úkon uživatele vyžádej nástrojem (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen zprávou",
+            "- Nejdřív dokonči nezávislou práci",
+            "Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (`AskUserQuestion`, `request_user_input`), nikdy jen zprávou",
             "Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“",
-            "Publikaci nedoporučuj, její volba znamená „Publikuj“ v tomto vlákně",
-            "Bez nástroje napiš očíslované možnosti a co čeká",
-            "Subagent, bot Lazurio MausBotu a automatický reviewer předají otázku ve výsledku zadavateli místo použití nástroje (0211, Otázky v `manual/working-here.md`).",
+            "Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně",
+            "Bez nástroje očísluj možnosti a popiš, co čeká",
+            "Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, `manual/working-here.md`).",
           ]
         : [
-            "- First do what does not depend on the answer",
-            "Request only necessary user decisions, answers or actions through the tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never by message alone",
-            "Give context above 2–4 options, recommended first marked “(Recommended)”",
+            "- Finish independent work first",
+            "Request necessary answers, decisions and actions via the question tool (`AskUserQuestion`, `request_user_input`), never by message alone",
+            "Put context above 2–4 options, recommended first “(Recommended)”",
             "Never recommend Publication",
-            "Choosing it means “Publish” in this thread",
-            "Without the tool number the options and say what waits",
-            "Subagents, Lazurio MausBot bots and automated reviewers return questions to their caller without using the tool (0211, Questions in `manual/working-here.md`).",
+            "Selecting it means “Publish” in this thread",
+            "Without the tool number options and state what waits",
+            "Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, `manual/working-here.md`).",
           ])
         expect(rule).toContain(part);
       for (const part of cs
@@ -2101,8 +2113,8 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
         ...where,
         agents.includes(
           cs
-            ? "se řiď oddílem Git a GitHub v `manual/working-here.md`."
-            : "follow the section Git and GitHub in `manual/working-here.md`.",
+            ? "- V `manual/working-here.md` čti před Gitem „Git a GitHub“, před zápisem „Podpis agenta na GitHubu“."
+            : "- Read “Git and GitHub” before Git operations and “The agent's signature” before posting to GitHub (`manual/working-here.md`).",
         ),
       ]).toEqual([...where, !isPublic]);
       // The safe habits: in AGENTS.md in one line, in the manual in full.
@@ -2110,24 +2122,18 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
         ? ([
             [
               agents,
-              "- Místo na disku uvolňuj jen tím, o čem víš jistě, že se nepoužívá;",
+              "- Před úklidem čti „Bezpečné návyky“ v `manual/working-here.md`. Maž jen prokazatelně nepoužívané.",
             ],
-            [
-              agents,
-              `Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock}`,
-            ],
+            [agents, `Před zápisem času spusť ${clock}`],
             [workingHere, "- **Místo na disku jen s jistotou.**"],
             [workingHere, "- **Čas podle hodin.**"],
           ] as const)
         : ([
             [
               agents,
-              "- Free disk space only with what you know for certain is unused;",
+              "- Before cleanup read “Safe habits” in `manual/working-here.md`. Delete only proven unused items.",
             ],
-            [
-              agents,
-              `Before you write a time into a PR, a plan or a note, run ${clock}`,
-            ],
+            [agents, `Before recording time run ${clock}`],
             [workingHere, "- **Disk space only with certainty.**"],
             [workingHere, "- **Time from the clock.**"],
           ] as const))
@@ -2345,13 +2351,13 @@ test("threads do not coordinate, the Environment's network is never switched, an
         agents.includes(`${before}\n${threadsRule[locale]}\n`),
         working.includes(
           locale === "cs"
-            ? "## Vlákna se mezi sebou nekoordinují (rozhodnutí 0218, dodatky 2026-10-31)"
-            : "## Threads do not coordinate with each other (decision 0218, addenda 2026-10-31)",
+            ? "## Předání práce a nezávislá vlákna (0218)"
+            : "## Handover and independent threads (0218)",
         ),
         working.includes(
           locale === "cs"
-            ? "Delegace tvé vlastní práce na tvé subagenty koordinací není."
-            : "Delegating your own work to your subagents is not coordination.",
+            ? "Delegace vlastního úkolu neopravňuje ke kontaktu s nezávislými vlákny."
+            : "Delegating your own task gives no authority to contact independent threads.",
         ),
       ]).toEqual([...where, isPublic ? 0 : 1, !isPublic, !isPublic, !isPublic]);
       // The network: one line in AGENTS.md on every Environment, public ones
@@ -2480,15 +2486,15 @@ test("every pull request has an assignee and a browser check before Ready, an as
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const ready = cs
-        ? "- Před Ready ověř v prohlížeči, co lidé uvidí. Urči assignee pro dokončení do `main`, vyžádej review a chybějící souhlas s Publikací."
-        : "- Before Ready verify what people will see in a browser. Assign someone to take the PR to `main`, request review and obtain any missing Publication consent.";
+        ? "- Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací."
+        : "- Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.";
       expect([...where, agents.split("\n").includes(ready)]).toEqual([
         ...where,
         !isPublic,
       ]);
       const publicRepository = cs
-        ? "ve veřejném repozitáři (`Lazurio/*`) nejmenuj zákaznickou Organizaci, její moduly ani Prostředí"
-        : "in a public repository (`Lazurio/*`) never name a customer Organization, its modules or Environments";
+        ? "V `Lazurio/*` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí"
+        : "Never name customer Organizations, modules or Environments in `Lazurio/*`";
       const manual = cs
         ? [
             "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",

@@ -100,11 +100,11 @@ test("towards people the place is Prostředí in Czech and the Environment in En
   const rules = {
     cs: [
       "- Česky piš toto Prostředí, velké P a střední rod (Osobní, Pracovní, Týmové), případně Prostředí na serveru. Anglicky Environment, Remote Environment. Automatizace patří do Pracovního Prostředí (Henry). Zařízení uživatele je „váš počítač“. Mašina, VM a server nejsou názvy pro uživatele. Machine je technický pojem (0207).",
-      "- Piš Lazurio, Apps, Přehled Organizace, Nastavení, Organizace a tento, tato, toto. Launchpad a Dashboard jsou interní názvy. Příkazy zachovej přesně (0170).",
+      "- Piš Lazurio, Apps, Přehled Organizace, Nastavení, Organizace a tento, tato, toto. Launchpad a Dashboard jsou interní názvy. Příkazy zachovej přesně (rozhodnutí 0170).",
     ],
     en: [
       "- Say Personal, Work or Team Environment, Remote Environment if hosted. Czech uses toto Prostředí, capital P and neuter (Osobní, Pracovní, Týmové), Prostředí na serveru if needed. Automations use a Work Environment (Henry). Say “your computer” (váš počítač). Machine, VM and server are technical terms only (0207).",
-      "- Use Lazurio, Apps, Organization overview, Settings, Organization and in Czech Organizace and tento, tato, toto. Launchpad and Dashboard are internal names. Preserve commands exactly (0170).",
+      "- Use Lazurio, Apps, Organization overview, Settings, Organization and in Czech Organizace and tento, tato, toto. Launchpad and Dashboard are internal names. Preserve commands exactly (decision 0170).",
     ],
   };
   for (const journey of journeys)

@@ -152,8 +152,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
       ...(allowed ? { chatgptAppsAllowed: true } : {}),
     });
   const off = {
-    cs: "Aplikace z ChatGPT tu Organizace nepovoluje: aplikace, pluginy a konektory účtu ChatGPT (v Codexu `codex_apps`, správa a návrhy pluginů) nejsou cestou k Integraci. Nepoužívej je, pluginy nehledej, nenavrhuj ani nepřipojuj",
-    en: "The Organization does not allow ChatGPT apps here: the ChatGPT account's apps, plugins and connectors (Codex's `codex_apps`, plugin management and suggestions) are no way to an Integration. Do not use them, and never search, suggest or connect a plugin",
+    cs: "Organizace zakazuje aplikace, konektory a pluginy ChatGPT (`codex_apps`). Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Povolit je smí jen Admin Organizace.",
+    en: "Organization forbids ChatGPT apps, connectors and plugins (`codex_apps`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.",
   };
   for (const locale of ["cs", "en"] as const) {
     // Unset and `false` say the same: not allowed.
@@ -176,8 +176,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     expect(allowed.agents).not.toContain(off[locale]);
     expect(personal(locale, false).agents).toContain(
       locale === "cs"
-        ? "Aplikace z ChatGPT jsou tu vypnuté: aplikace, pluginy a konektory účtu ChatGPT"
-        : "ChatGPT apps are off here: the ChatGPT account's apps, plugins and connectors",
+        ? "Aplikace, konektory a pluginy ChatGPT (`codex_apps`) jsou vypnuté. Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Zapnout je smí jen uživatel v Apps → Integrace."
+        : "ChatGPT apps are off here, including connectors and plugins (`codex_apps`). Never use, search, suggest or connect them. Only the user can enable them in Apps → Integrations.",
     );
     expect(personal(locale, true).agents).toContain(
       locale === "cs"
@@ -196,13 +196,13 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "Výsledky technických kontrol (`lazurio doctor`, `doctor:task`, nesoulad URL repozitáře"
-        : "Do not show the user the results of technical checks (`lazurio doctor`, `doctor:task`, a repository URL mismatch",
+        ? "Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue."
+        : "Report only blocking diagnostics. Update existing issues for known findings.",
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "„Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly)"
-        : "Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills)",
+        ? "Nikdy neměň generované soubory (`AGENTS.md`, `manual/`, skilly), zastavíš aktualizace. Návyk ukládej přes `lazurio folder instructions add`, pravidla Organizace přes její PR či issue."
+        : "Never edit generated files (`AGENTS.md`, `manual/`, skills). Edits block updates. Save user habits with `lazurio folder instructions add`, Organization knowledge by PR or issue there.",
     );
     // A Personal Environment has the person's own instructions (root
     // decision 0233), so its rule sends a habit of the person to the command

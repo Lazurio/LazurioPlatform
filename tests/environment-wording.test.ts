@@ -6,6 +6,7 @@ import { renderManual } from "../src/folder/manual";
 import { presetNames, presetProfile } from "../src/folder/presets";
 import {
   environmentWording,
+  folderEnvironmentWording,
   renderInstructions,
   visitorsWording,
 } from "../src/folder/render";
@@ -44,8 +45,8 @@ const allowlist: readonly [string, (text: string) => string][] = [
     "the wording rule",
     (text) =>
       text
-        .replaceAll(environmentWording.cs, "")
-        .replaceAll(environmentWording.en, ""),
+        .replaceAll(folderEnvironmentWording.cs, "")
+        .replaceAll(folderEnvironmentWording.en, ""),
   ],
   // The visitors' section of a public Environment repeats the rule for the
   // agents visitors talk to (plan DEV-6668 slice 5) and names the same words.
@@ -183,7 +184,7 @@ test("the generated Folder instructions and manual say Environment towards peopl
         toolNotes: { [tools[0] as string]: "A note for agents." },
       };
       const agents = renderInstructions(source);
-      expect(agents).toContain(environmentWording[locale]);
+      expect(agents).toContain(folderEnvironmentWording[locale]);
       found.push(...findings(`${preset}/${locale}/AGENTS.md`, agents));
       for (const [path, text] of Object.entries(renderManual(source)))
         found.push(...findings(`${preset}/${locale}/${path}`, text));
@@ -393,15 +394,19 @@ test('the kind is enough in English too: no "only yours" or "shared by the Team"
 
 test("the generated rule tells agents to say Prostředí in Czech and Environment in English", () => {
   for (const locale of ["cs", "en"] as const) {
-    const rule = environmentWording[locale];
-    expect(rule).toContain("Prostředí");
-    expect(rule).toContain("Remote Environment");
-    expect(rule).toContain("Prostředí na serveru");
-    expect(rule).toContain("Lazurio");
-    // Cited by its number in the public register (#758).
-    expect(rule).toContain(
-      locale === "cs" ? "rozhodnutí 0170" : "decision 0170",
-    );
+    for (const rule of [
+      folderEnvironmentWording[locale],
+      environmentWording[locale],
+    ]) {
+      expect(rule).toContain("Prostředí");
+      expect(rule).toContain("Remote Environment");
+      expect(rule).toContain("Prostředí na serveru");
+      expect(rule).toContain("Lazurio");
+      // Cited by its number in the public register (#758).
+      expect(rule).toContain(
+        locale === "cs" ? "rozhodnutí 0170" : "decision 0170",
+      );
+    }
   }
 });
 

@@ -36,8 +36,66 @@ and a missing URL. Confirm that a requested page actually opened.
 
 A question requires no repository change. A review uses the specified head.
 For repository edits, follow the applicable worktree, PR, review and
-Publication rules. Delegation within a task gives no authority to contact
-independent threads. Profile restrictions and live rights still apply.
+Publication rules. Read “Worktree discipline” before edits or review.
+Even when a repository permits a small change without a plan code, keep
+the sidecar, verification and review. Use its naming convention without
+inventing a code. “Handover and independent threads” identifies the owner
+of the next step. Delegation leaves verification with the delegator and
+grants no authority to message independent threads. That contact needs
+an explicit user request. Profile restrictions and live rights still apply.
+
+## Default instruction budget
+
+Render the Linux Personal and Work fixtures in both locales with
+`presetProfile` and `renderOutputs` as in
+`tests/folder-template-revision.test.ts`. Count the complete UTF-8
+`AGENTS.md` using `wc -w -c`, including markup, binding data, the built-in
+voice and required tools. These four fixtures have no optional tools, tool
+notes, custom voice or own instructions. The test counts whitespace-delimited
+words on these fixtures and measures UTF-8 bytes separately.
+
+| Section in revision 206 | Personal cs | Personal en | Work cs | Work en |
+| --- | ---: | ---: | ---: | ---: |
+| Title and metadata | 6 | 6 | 6 | 6 |
+| Framed voice | 370 | 372 | 370 | 372 |
+| Environment | 46 | 48 | 32 | 33 |
+| Boundaries | 55 | 66 | 49 | 52 |
+| Context discovery | 158 | 163 | 108 | 108 |
+| Buddy | 47 | 46 | 51 | 53 |
+| How work is done here | 874 | 959 | 892 | 972 |
+| Tools | 60 | 63 | 60 | 63 |
+| Integrations | 125 | 131 | 122 | 126 |
+| Manual links | 29 | 27 | 29 | 27 |
+| **Complete words** | **1770** | **1881** | **1719** | **1812** |
+| **Complete bytes** | **13847** | **13214** | **13664** | **12966** |
+| Words over 1200 | 570 | 681 | 519 | 612 |
+
+The 800–1200 word goal remains unmet. The built-in voice itself takes
+345 or 346 words. Discovery must precede the first lookup (F14, F44).
+Agents need the enabled tool purposes (F18), account and route checks,
+unverified states and connection limits (F42) before using a service.
+
+With the other sections above, a 1200-word file leaves 304, 278, 373 and
+360 words for the entire work section. The following lines alone exceed
+that space. They keep the consent and revocation rules, the question tool
+and fallback, the update mandate, the distinction between access and
+consent, the offline response and the public issue safeguards visible.
+
+| Within the work section | Personal cs | Personal en | Work cs | Work en |
+| --- | ---: | ---: | ---: | ---: |
+| Worktree, Ready and Publication | 151 | 194 | 151 | 194 |
+| Questions | 58 | 62 | 58 | 62 |
+| Updates | 35 | 37 | 48 | 48 |
+| Full access and sandbox | 85 | 92 | 85 | 92 |
+| Technical findings | 46 | 47 | 46 | 47 |
+| **Subtotal** | **375** | **432** | **388** | **443** |
+
+The remainder includes language and profile rules, delegation, live rights,
+review, network and data boundaries, output handling and pointers to the
+applicable procedures. The tests cap each section and the complete file
+per fixture. They also cap the combined words and bytes of the file and
+all manual pages so moving a procedure cannot hide total growth. These
+are regression limits for these fixtures. They grant no extra input space.
 
 ## Evidence and limits
 
