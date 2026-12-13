@@ -687,13 +687,21 @@ export function compareFoundingPlan(
   const add = (code: string, severity: Deviation["severity"], text: string) =>
     deviations.push({ code, severity, text });
   const name = plan.organization.login;
-  if (observed.login.toLowerCase() !== name.toLowerCase())
+  if (observed.login.toLowerCase() !== name.toLowerCase()) {
+    // The observation belongs to another Organization: stop at the refusal
+    // instead of attributing that Organization's repositories, Teams, Owners,
+    // invitations or absence to the target Organization.
     add(
       "login_mismatch",
       "refused",
       `The observed state is of ${observed.login}, the plan founds ${name}.`,
     );
-  else if (observed.login !== name)
+    return Object.freeze({
+      status: "refused",
+      deviations: Object.freeze(deviations),
+    });
+  }
+  if (observed.login !== name)
     add(
       "login_case_mismatch",
       "refused",

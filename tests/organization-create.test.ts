@@ -530,19 +530,73 @@ describe("identities and releases that do not match", () => {
     expect(text.text).not.toContain("comes from");
   });
 
-  test("a file the checkout neither tracks nor ignores is refused; an ignored one is not", async () => {
+  test("only files ignored by the template's own committed .gitignore pass; local ignore rules and untracked .gitignore do not", async () => {
     const untracked = await template();
     await writeFile(join(untracked.path, "notes.txt"), "local\n");
     expect(refusal(await plan(bakery(untracked.commit), untracked.path))).toBe(
       "template_checkout_modified",
     );
-    const ignored = await template();
+
+    const committed = await template((files) => {
+      files[".gitignore"] = "*.tmp\nnode_modules/\n";
+    });
+    await writeFile(join(committed.path, "cache.tmp"), "local\n");
+    await mkdir(join(committed.path, "node_modules", "pkg"), {
+      recursive: true,
+    });
     await writeFile(
-      join(ignored.path, ".git", "info", "exclude"),
+      join(committed.path, "node_modules", "pkg", ".gitignore"),
+      "*\n",
+    );
+    await writeFile(
+      join(committed.path, "node_modules", "pkg", "index.js"),
+      "export {};\n",
+    );
+    const clean = planned(await plan(bakery(committed.commit), committed.path));
+    expect(clean.plan.root.files.map((item) => item.path)).not.toContain(
+      "cache.tmp",
+    );
+
+    const infoExclude = await template();
+    await writeFile(
+      join(infoExclude.path, ".git", "info", "exclude"),
       "notes.txt\n",
     );
-    await writeFile(join(ignored.path, "notes.txt"), "local\n");
-    planned(await plan(bakery(ignored.commit), ignored.path));
+    await writeFile(join(infoExclude.path, "notes.txt"), "local\n");
+    expect(
+      refusal(await plan(bakery(infoExclude.commit), infoExclude.path)),
+    ).toBe("template_checkout_modified");
+
+    const coreExcludes = await template();
+    const excludeFile = join(coreExcludes.path, ".git", "local-excludes");
+    await writeFile(excludeFile, "notes.txt\n");
+    git(coreExcludes.path, "config", "core.excludesFile", excludeFile);
+    await writeFile(join(coreExcludes.path, "notes.txt"), "local\n");
+    expect(
+      refusal(await plan(bakery(coreExcludes.commit), coreExcludes.path)),
+    ).toBe("template_checkout_modified");
+
+    const selfIgnoringRoot = await template();
+    await writeFile(
+      join(selfIgnoringRoot.path, ".gitignore"),
+      ".gitignore\nnotes.txt\n",
+    );
+    await writeFile(join(selfIgnoringRoot.path, "notes.txt"), "local\n");
+    expect(
+      refusal(
+        await plan(bakery(selfIgnoringRoot.commit), selfIgnoringRoot.path),
+      ),
+    ).toBe("template_checkout_modified");
+
+    const selfIgnoringSub = await template((files) => {
+      files[".gitignore"] = "*.tmp\n";
+    });
+    await mkdir(join(selfIgnoringSub.path, "sub"), { recursive: true });
+    await writeFile(join(selfIgnoringSub.path, "sub", ".gitignore"), "*\n");
+    await writeFile(join(selfIgnoringSub.path, "sub", "notes.txt"), "local\n");
+    expect(
+      refusal(await plan(bakery(selfIgnoringSub.commit), selfIgnoringSub.path)),
+    ).toBe("template_checkout_modified");
   });
 
   test("planning does not write the template checkout's index, even where Git would refresh it", async () => {
@@ -587,10 +641,10 @@ describe("identities and releases that do not match", () => {
     );
   });
 
-  test("GitHub's login against the plan's", async () => {
+  test("GitHub's login against the plan's: another Organization stops at login_mismatch, letter case still compares", async () => {
     const { path, commit } = await template();
     const { plan: result } = planned(await plan(bakery(commit), path));
-    const observed = (login: string) =>
+    const observed = (login: string, extra: Record<string, unknown> = {}) =>
       parseObservedState({
         schema_version: "lazurio.organization-observed.v1",
         login,
@@ -599,13 +653,51 @@ describe("identities and releases that do not match", () => {
         pending_owners: [],
         repositories: [],
         teams: [],
+        ...extra,
       });
-    expect(
-      compareFoundingPlan(result, observed("Other-Bakery")).deviations[0]?.code,
-    ).toBe("login_mismatch");
+
+    const otherExisting = compareFoundingPlan(
+      result,
+      observed("Other-Bakery", {
+        owners: ["other-owner"],
+        pending_owners: ["other-guest"],
+        repositories: ["other-repo"],
+        teams: ["other-team"],
+      }),
+    );
+    expect(otherExisting.status).toBe("refused");
+    expect(otherExisting.deviations.map((item) => item.code)).toEqual([
+      "login_mismatch",
+    ]);
+
+    const otherMissing = compareFoundingPlan(
+      result,
+      parseObservedState({
+        schema_version: "lazurio.organization-observed.v1",
+        login: "Other-Bakery",
+        exists: false,
+      }),
+    );
+    expect(otherMissing.status).toBe("refused");
+    expect(otherMissing.deviations.map((item) => item.code)).toEqual([
+      "login_mismatch",
+    ]);
+
     const cased = compareFoundingPlan(result, observed("example-bakery"));
     expect(cased.status).toBe("refused");
-    expect(cased.deviations[0]?.code).toBe("login_case_mismatch");
+    expect(cased.deviations.map((item) => item.code)).toEqual([
+      "login_case_mismatch",
+    ]);
+
+    const casedPending = compareFoundingPlan(
+      result,
+      observed("example-bakery", { pending_owners: ["extra-guest"] }),
+    );
+    expect(casedPending.status).toBe("refused");
+    expect(casedPending.deviations.map((item) => item.code)).toEqual([
+      "login_case_mismatch",
+      "pending_owner_not_in_source",
+    ]);
   });
 });
 

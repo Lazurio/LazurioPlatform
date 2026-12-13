@@ -18,7 +18,9 @@ first part of founding in the Platform. The command that carries the plan out
   reads the committed files at `HEAD`, never the working directory, and
   writes nothing into the checkout, not even Git's index. It refuses a
   checkout with local changes or with a file that is neither tracked nor
-  ignored by the template's own rules, at another commit, of another
+  ignored by the template's own committed `.gitignore` rules (local
+  `.git/info/exclude`, `core.excludesFile` and untracked `.gitignore` files
+  do not exempt untracked files), at another commit, of another
   release or another template, whose commit carries no tag `v<release>`,
   whose `origin` is not the named GitHub repository, or whose managed files
   differ from its `lazurio.template.json`. The tag and the origin are local:
@@ -73,8 +75,10 @@ With `--observed`, the plan names every deviation as `refused` (founding must
 not go on) or `owner` (an Owner's step is still open), and gives a status
 `refused`, `waiting-for-owner` or `ready`:
 
-- a different login, or the same login spelled with other capitals, is
-  refused: the source names the login exactly as GitHub does;
+- a different login is refused without comparing the other Organization's
+  state; the same login spelled with other capitals is also refused (the
+  source names the login exactly as GitHub does), while still comparing that
+  Organization's observed state;
 - an existing GitHub Organization with any repository is refused and never
   adopted, also where a repository's name matches a planned one: a name is no
   proof that the repository belongs to this founding. A GitHub Organization

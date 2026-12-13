@@ -128,14 +128,49 @@ export async function readTemplateRelease(
       `${directory} has no commit.`,
     );
   // Clean means nothing but the commit: no change to a tracked file and no
-  // file that is neither tracked nor ignored by the template's own rules.
-  const status = git(directory, [
+  // file that is neither tracked nor ignored by the template's own committed
+  // `.gitignore` rules. `ls-files --exclude-per-directory=.gitignore` ignores
+  // local `.git/info/exclude` and `core.excludesFile`; rejecting any
+  // untracked `.gitignore` entry prevents a local `.gitignore` from hiding
+  // itself and other untracked files.
+  const trackedStatus = git(directory, [
     "--no-optional-locks",
     "status",
     "--porcelain",
-    "--untracked-files=all",
+    "--untracked-files=no",
   ]);
-  if (status === null || status.length)
+  const untracked = git(directory, [
+    "--no-optional-locks",
+    "ls-files",
+    "--others",
+    "--exclude-per-directory=.gitignore",
+    "-z",
+  ]);
+  const ignored = git(directory, [
+    "--no-optional-locks",
+    "ls-files",
+    "--others",
+    "--ignored",
+    "--exclude-per-directory=.gitignore",
+    "--directory",
+    "-z",
+  ]);
+  const hasUntrackedGitignore =
+    ignored
+      ?.toString()
+      .split("\0")
+      .some((entry) => {
+        const lower = entry.toLowerCase();
+        return lower === ".gitignore" || lower.endsWith("/.gitignore");
+      }) ?? false;
+  if (
+    trackedStatus === null ||
+    trackedStatus.length ||
+    untracked === null ||
+    untracked.length ||
+    ignored === null ||
+    hasUntrackedGitignore
+  )
     throw new FoundingRefusal(
       "template_checkout_modified",
       `${directory} has changes against its commit or files it does not track; use a clean checkout of the release.`,
