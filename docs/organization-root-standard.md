@@ -91,7 +91,8 @@ overwritten.
 
 Managed files reach a root as a pull request:
 
-- a new root receives them when it is created (`lazurio organization create`);
+- a new root receives them when it is created (`lazurio organization create`;
+  its plan is in [Founding an Organization](organization-founding.md));
 - an existing root receives a new template release as an ordinary reviewed
   pull request that rewrites only the managed files and the managed blocks of
   `AGENTS.md` and updates `lazurio.template.json` (decision
