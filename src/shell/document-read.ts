@@ -103,16 +103,19 @@ export function createDocumentReads(
 }
 
 /** The events that refresh the document and the rail (F36, F37) often
- * arrive together. Allow one read per second, without a timer. */
+ * arrive together. Throttle within one stay on the page. A departure
+ * invalidates the previous read, so its timestamp cannot delay the first
+ * visible refresh after a back/forward cache restore. */
 export function watchPageReturn(
   document: Pick<Document, "hidden" | "addEventListener">,
   window: Pick<Window, "addEventListener">,
   reread: () => void,
 ): void {
   let last = Number.NEGATIVE_INFINITY;
+  let away = false;
   const refresh = () => {
     // A background reconnect must not consume the next visible read.
-    if (document.hidden) return;
+    if (away || document.hidden) return;
     const now = Date.now();
     if (now - last < 1_000) return;
     last = now;
@@ -120,8 +123,14 @@ export function watchPageReturn(
   };
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("focus", refresh);
+  window.addEventListener("pagehide", () => {
+    away = true;
+    last = Number.NEGATIVE_INFINITY;
+  });
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) refresh();
+    if (!event.persisted) return;
+    away = false;
+    refresh();
   });
   window.addEventListener("online", refresh);
 }

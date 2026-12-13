@@ -595,6 +595,11 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   document. A response overtaken by a host handoff or departure cannot restore
   the old language. The host's `lang` attributes and the account's language
   do not supply this value. Subscribing reads no document and stores nothing.
+  On a back/forward cache return, the host can restore its own document
+  immediately. A page that reads the document needs one replacement read
+  when visible, even within a second of the last focus. The pre-departure
+  result is obsolete. Focus, visibility and restore events still share one
+  refresh per second during the same stay on the page.
   Consumers keep explicit choices and use their normal fallback when the
   script, the export or the value is unavailable. Run
   `bun test tests/shell-viewer-browser.test.ts` with `LAZURIO_TEST_CHROME`
