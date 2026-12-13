@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { curatedApps } from "../scripts/integrations-apps";
 import { recordedOutputPaths } from "../src/folder/outputs";
 import {
   maxOwnInstructionsBytes,
@@ -11,6 +12,8 @@ import {
 import { renderOutputs } from "../src/folder/preview";
 import { instructionTemplateRevision } from "../src/folder/render";
 import { maxVoiceBytes } from "../src/folder/voice";
+import { integrationsCatalog } from "../src/integrations/catalog";
+import { toolCatalog } from "../src/tools/catalog";
 import { compositions, environments } from "./fixtures/folder-compositions";
 
 // The template revision names the bytes of the generated Folder (decision
@@ -27,8 +30,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-203",
-  digest: "3fa83b3af98b2b64a4b4607883a05523373779ded98328cf0839e0cdba17657f",
+  revision: "base-instructions-204",
+  digest: "f2e147bfcd2e27088cada65f0ea58c1fdec55461a0515c03a693786b536b8c09",
 } as const;
 
 function renderedDigest(): string {
@@ -227,6 +230,41 @@ test("every agent is pointed to the manual for a Lazurio mechanism, in AGENTS.md
       cs
         ? "**Mechanismus z manuálu, ne odhadem.**"
         : "**A mechanism from the manual, not a guess.**",
+    );
+  }
+});
+
+// Exercise the generated instructions, including optional tools and skills,
+// as well as both sides of the Integrations catalog generation.
+test("only routed Environments direct web work to the Environment browser", () => {
+  const retired = /browser[ _-]*use(?![a-z])|@browser\b/i;
+  for (const catalog of [toolCatalog, curatedApps, integrationsCatalog.apps])
+    expect(JSON.stringify(catalog)).not.toMatch(retired);
+
+  for (const composition of compositions()) {
+    const outputs = renderOutputs(composition);
+    for (const [path, content] of Object.entries(outputs))
+      expect(`${path}\n${content}`).not.toMatch(retired);
+
+    const agents = outputs["AGENTS.md"];
+    const manual = outputs["manual/this-machine.md"];
+    const routed = composition.machine?.entry?.browserOrigin !== undefined;
+    for (const text of [agents, manual]) {
+      expect(text.includes("preview_*")).toBe(routed);
+      expect(text.includes("agent-browser --cdp 9222 --session")).toBe(routed);
+    }
+    if (!routed) continue;
+    expect(agents).toMatch(/T3 Code.*preview_\*.*lazurio browser window/);
+    expect(agents).toContain("2FA");
+    expect(agents).toContain("CAPTCHA");
+    expect(agents).toContain("Computer Use");
+    const cs = composition.profile.locale === "cs";
+    expect(agents).toContain(
+      cs ? "nepřipojuj náhradu" : "connect a replacement",
+    );
+    expect(agents).toContain(cs ? "sdílí celé" : "shared across");
+    expect(agents).toContain(
+      cs ? "nikdy nepřihlašuj" : "Never sign in to Lazurio",
     );
   }
 });
