@@ -387,6 +387,8 @@ export type TourFacts = Readonly<{
   ai: AiFact;
   github: GithubFact;
   content: ContentFact;
+  /** A plain Chat destination for an assigned member with working AI (0201). */
+  firstChat?: string | null;
   /** GitHub's rate limit as read now, while `github` is `limited`: its
    * reset (an ISO time), null where GitHub names none (#1223). */
   githubLimitReset?: string | null | undefined;
@@ -717,7 +719,19 @@ export type TourTarget =
   | "tab-chat"
   | "tab-automate";
 
+export type FirstTask = Readonly<{ label: string; href: string }>;
+
+export function firstTask(
+  facts: Pick<TourFacts, "firstChat">,
+  copy: Copy,
+): { chat?: FirstTask } {
+  return facts.firstChat
+    ? { chat: { label: copy.startFirstTask, href: facts.firstChat } }
+    : {};
+}
+
 export type TourStop = Readonly<{
+  chat?: FirstTask;
   target: TourTarget;
   title: string;
   /** Why, in a few plain words; the whole bubble stays within about a
@@ -740,7 +754,7 @@ export function tourStop(
   step: TourStep,
   facts: Pick<
     TourFacts,
-    "preset" | "audience" | "ai" | "github" | "content" | "buddy"
+    "preset" | "audience" | "ai" | "github" | "content" | "buddy" | "firstChat"
   >,
   apps: Readonly<{ chat: boolean; automate: boolean }>,
   copy: Copy,
@@ -779,7 +793,14 @@ export function tourStop(
               copy.tourGearGithubPersonaTitle,
               copy.tourGearGithubPersonaText,
             )
-          : stop("gear", copy.tourGearGithubTitle, copy.tourGearGithubText);
+          : {
+              ...stop(
+                "gear",
+                copy.tourGearGithubTitle,
+                copy.tourGearGithubText,
+              ),
+              ...firstTask(facts, copy),
+            };
       if (failed)
         return stop("gear", copy.tourGearFailedTitle, copy.tourGearFailedText);
       return personal
@@ -810,7 +831,10 @@ export function tourStop(
             copy.tourGithubPersonaTitle,
             copy.tourGithubPersonaText,
           )
-        : stop("start-github", copy.tourGithubTitle, copy.tourGithubText);
+        : {
+            ...stop("start-github", copy.tourGithubTitle, copy.tourGithubText),
+            ...firstTask(facts, copy),
+          };
     case "prepare":
       if (failed)
         return stop(

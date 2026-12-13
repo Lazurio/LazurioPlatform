@@ -7,6 +7,7 @@ import { pageRoute } from "../src/launchpad/routes";
 import {
   type AiAction,
   carriesOrganization,
+  firstChatHref,
   optionalRows,
   type StartFacts,
   startCount,
@@ -1518,3 +1519,92 @@ for (const [locale, copy, hint] of [
     expect(failed?.steps[0]?.mark).toBe("failed");
   });
 }
+
+test("the AI step offers a first task independently of local GitHub and Buddy", () => {
+  for (const [copy, label] of [
+    [cs, "Zadat první úkol v Chatu"],
+    [en, "Start your first task in Chat"],
+  ] as const) {
+    for (const github of ["missing", "connected", "unknown"] as const) {
+      const firstChat = "https://chat.example.org";
+      const input = facts({ ai: "connected", github, firstChat });
+      const view = startView(input, copy);
+      expect(view?.steps[0]?.chat).toEqual({ label, href: firstChat });
+      const before = startView({ ...input, firstChat: null }, copy);
+      expect(view?.done).toBe(before?.done);
+      expect(view?.steps.slice(1)).toEqual(before?.steps.slice(1));
+      expect(view?.github).toEqual(before?.github);
+    }
+  }
+});
+
+test("the first task needs an assigned Work Environment, working AI and the same Chat as the sidebar", () => {
+  const sidebarChat = "https://chat.example.org";
+  const entry = {
+    launchpadOrigin: "https://apps.example.org",
+    t3codeOrigin: sidebarChat,
+    moduleOriginTemplate: "https://{module}.example.org",
+  };
+  const owner = {
+    kind: "organization",
+    organization: "example",
+    team: null,
+    assignment: { kind: "operator", githubLogin: "example", githubId: 1 },
+  } as const;
+  const input = {
+    preset: "hosted-organization-personal",
+    owner,
+    entry,
+    sidebarChat,
+    ai: "connected",
+    signIn: { kind: "idle" },
+  } as const;
+  expect(firstChatHref(input)).toBe(sidebarChat);
+  // The shell document appends a slash to the recorded origin.
+  expect(firstChatHref({ ...input, sidebarChat: `${sidebarChat}/` })).toBe(
+    `${sidebarChat}/`,
+  );
+  expect(
+    firstChatHref({ ...input, sidebarChat: `${sidebarChat}/?prompt=example` }),
+  ).toBeNull();
+  expect(firstChatHref({ ...input, ai: "organization" })).toBe(sidebarChat);
+  for (const ai of ["loading", "missing", "unknown"] as const)
+    expect(firstChatHref({ ...input, ai })).toBeNull();
+  for (const preset of [
+    "local",
+    "hosted-personal",
+    "hosted-organization-team",
+    "hosted-organization-steward",
+  ])
+    expect(firstChatHref({ ...input, preset })).toBeNull();
+  expect(firstChatHref({ ...input, owner: undefined })).toBeNull();
+  expect(
+    firstChatHref({
+      ...input,
+      owner: { kind: "organization", organization: "example", team: null },
+    }),
+  ).toBeNull();
+  for (const kind of ["team", "services", "automation"] as const)
+    expect(
+      firstChatHref({
+        ...input,
+        owner: { ...owner, assignment: { ...owner.assignment, kind } },
+      }),
+    ).toBeNull();
+  expect(
+    firstChatHref({ ...input, entry: { ...entry, audience: "public" } }),
+  ).toBeNull();
+  expect(firstChatHref({ ...input, entry: null })).toBeNull();
+  for (const target of [null, "https://other.example.org"])
+    expect(firstChatHref({ ...input, sidebarChat: target })).toBeNull();
+  const after = (services: AiServices) =>
+    firstChatHref({
+      ...input,
+      signIn: { kind: "signed-in", tool: "codex", services },
+    });
+  const t3 = { state: "refreshed", providers: [] } as const;
+  expect(after({ t3, chat: { state: "managed" } })).toBe(sidebarChat);
+  expect(after({ t3, chat: { state: "unavailable" } })).toBeNull();
+  expect(after({ t3: { state: "failed", reason: "not-running" } })).toBeNull();
+  expect(after({ t3: { state: "not-installed" } })).toBeNull();
+});

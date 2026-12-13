@@ -254,6 +254,28 @@ marketplace billing or hosted runner is a prerequisite to the first local instal
 consumer. Their future launch gates remain explicit in the corresponding contracts;
 no documented acceptance scenario is represented as already executed here.
 
+## First task in an assigned Work Environment
+
+For [first run](launchpad-development.md#first-run-of-an-environment) (#421), use the
+isolated preview with synthetic tools. Run `bun scripts/preview-launchpad.ts hosted cs
+24611 member shared-apps fresh gh-signed-out` and repeat in English (`en`). The
+`shared-apps` fixture records the operator assignment. Use the preview proxy and a
+stub for the Chat destination. Keep external requests blocked.
+
+1. At 390 and 1280 px with reduced motion, check the AI step and the GitHub prompt
+   without Buddy. Try both the provided AI and a connected account from a stubbed
+   `/api/ai`. Check long account names. Keep the GitHub action and “Finish later”.
+2. Activate each first-task link by keyboard and touch. Compare the destination
+   with the sidebar, then return and reload. Check the original progress and direct
+   Apps links. No prompt, clipboard write, sign-in or download should follow the click.
+   Check modified clicks and an app that takes over the navigation.
+3. Repeat with local GitHub connected. Change both Chat addresses to another valid
+   origin. Withhold the link for missing or unknown AI, a missing or mismatched
+   destination, or a reported Chat failure. Preserve retry and Admin guidance.
+4. Separately, on an authorized test fixture, have the member compose and send a
+   text-only sorting task. Confirm that repository reads and writes still require
+   their respective permissions. The preview alone cannot establish those results.
+
 ## Maker onboarding acceptance
 
 From the official CLI, select a pinned community profile, create a new Lazurio Environment
