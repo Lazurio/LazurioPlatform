@@ -292,7 +292,9 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     facts.ai !== "loading" &&
     !absent.includes("codex") &&
     failed.reason !== "provider-unknown"
-      ? { fallbackHint: copy.startAiCodeFallback }
+      ? {
+          fallbackHint: `${copy.startAiCodeFallback} ${copy.startAiByCodeSetting}`,
+        }
       : {}),
   });
   // A sign-in under way says where to finish it.

@@ -328,7 +328,11 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
     ]).toEqual([
       "failed",
       status,
-      { kind: "retry", tool: "codex", fallbackHint: cs.startAiCodeFallback },
+      {
+        kind: "retry",
+        tool: "codex",
+        fallbackHint: `${cs.startAiCodeFallback} ${byCodeHint}`,
+      },
     ]);
   }
   const connected = {
@@ -1438,14 +1442,19 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
   });
 });
 
-test("a stalled ChatGPT browser sign-in keeps retry and offers a code for the same account", () => {
-  for (const [copy, hint] of [
-    [cs, "Ve vlastním prohlížeči se přihlaste kódem ke stejnému účtu ChatGPT."],
-    [
-      en,
-      "Use a code in your own browser to sign in to the same ChatGPT account.",
-    ],
-  ] as const) {
+for (const [locale, copy, hint] of [
+  [
+    "cs",
+    cs,
+    "Ve vlastním prohlížeči se přihlaste kódem ke stejnému účtu ChatGPT.",
+  ],
+  [
+    "en",
+    en,
+    "Use a code in your own browser to sign in to the same ChatGPT account.",
+  ],
+] as const) {
+  test(`stalled ChatGPT sign-in (${locale}): retry keeps both the account and security setting guidance`, () => {
     const failed = startView(
       facts({
         aiPlace: "panel",
@@ -1456,8 +1465,8 @@ test("a stalled ChatGPT browser sign-in keeps retry and offers a code for the sa
     expect(failed?.ai).toEqual({
       kind: "retry",
       tool: "codex",
-      fallbackHint: hint,
+      fallbackHint: `${hint} ${copy.startAiByCodeSetting}`,
     });
     expect(failed?.steps[0]?.mark).toBe("failed");
-  }
-});
+  });
+}
