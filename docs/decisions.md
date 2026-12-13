@@ -9160,7 +9160,7 @@ reopened it); the Organization's download ran before any AI was connected, stopp
 `root-not-found`, and "Vyřešit v Chatu" opened a Chat whose agent was not signed in; and
 the member, who could not fix the Organization's root, was still sent to Chat.
 
-1. **The basics, read live.** An Environment that signs in as its person is usable when it
+1. **The basics, read live.** An Environment that signs in as its person is fully set up when it
    has an AI an agent can work with, GitHub signed in as the person, and its content. They
    are checked from the Environment's own state, never stored, so every browser reads the
    same. A basic provided ahead is done without the person: an Organization's AI pool, which
@@ -9240,6 +9240,21 @@ Verified by unit and route tests: `tests/first-run.test.ts`, `tests/start-view.t
 the admission), `tests/content-view.test.ts`, `tests/content-routes.test.ts`
 (`root-access`), `tests/first-run-shell.test.ts` and `tests/shell-host.test.ts`; and in a
 browser (root decision 0178) on a local Launchpad in both languages.
+
+### F36 addendum of 2026-12-13: first task in Chat (0201, #421)
+
+Decided, pending delivery. In an assigned Work Environment, offer an ordinary
+link to the same Chat as the sidebar from the AI step and the tour’s GitHub
+prompt. Show it for connected or Organization-provided AI when the Environment
+has a valid Chat target and no reported Chat failure. Keep the existing sign-in,
+retry and Admin guidance. Public demos, personal, team and automated Environments
+keep their existing paths.
+
+Opening the link leaves composing and sending to the member. It passes no
+prompt, starts no download and records no progress. On return, read the same
+live basics in the same order. Keep “Finish later”, direct links into Apps,
+the content gates and the separate repair action in point 6 above. Assignment,
+entry (0245) and repository permissions are unchanged.
 
 ### F36 addendum of 2026-11-11: a ChatGPT sign-in that no longer works reads signed out
 
