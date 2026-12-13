@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { aiSignInAfterReading } from "../src/launchpad/ai-sign-in";
 import type { ContentItem, ContentList } from "../src/launchpad/content-client";
 import type { ContentFact } from "../src/launchpad/content-view";
+import { tourStop } from "../src/launchpad/first-run";
 import { messages } from "../src/launchpad/messages";
 import { pageRoute } from "../src/launchpad/routes";
 import {
@@ -19,7 +20,11 @@ import {
   type VaultPageModel,
   type VaultPagePerson,
 } from "../src/launchpad/vault-page-view";
-import type { AiProviderReading, AiServices } from "../src/tools/ai";
+import {
+  type AiProviderReading,
+  type AiServices,
+  aiState,
+} from "../src/tools/ai";
 import type { VaultStatus } from "../src/vault/flow";
 
 // Nastavení → Začínáme (root decision 0201 points 1-3; the wireframe's
@@ -1546,7 +1551,7 @@ test("the AI step offers a first task independently of local GitHub and Buddy", 
   }
 });
 
-test("the first task needs an assigned Work Environment, working AI and the same Chat as the sidebar", () => {
+function assignedWork() {
   const sidebarChat = "https://chat.example.org";
   const entry = {
     launchpadOrigin: "https://apps.example.org",
@@ -1559,7 +1564,7 @@ test("the first task needs an assigned Work Environment, working AI and the same
     team: null,
     assignment: { kind: "operator", githubLogin: "example", githubId: 1 },
   } as const;
-  const input = {
+  return {
     preset: "hosted-organization-personal",
     owner,
     entry,
@@ -1567,6 +1572,84 @@ test("the first task needs an assigned Work Environment, working AI and the same
     ai: "connected",
     signIn: { kind: "idle" },
   } as const;
+}
+
+test("one usable provider offers a first task without replacing any provider action", () => {
+  const work = assignedWork();
+  const chat = work.sidebarChat;
+  const apps = { chat: true, automate: false };
+  for (const copy of [cs, en]) {
+    const check = (providers: AiProviderReading[], ready: boolean) => {
+      const ai = aiState(providers);
+      const input = facts({
+        ai,
+        aiReading: { state: ai, providers },
+        chat,
+        firstChat: firstChatHref({ ...work, ai }),
+      });
+      const view = startView(input, copy);
+      const expected = ready
+        ? { label: copy.startFirstTask, href: chat }
+        : undefined;
+      expect(view?.steps[0]?.chat).toEqual(expected);
+      expect(view?.done).toBe(ready ? 1 : 0);
+      const withoutLink = startView({ ...input, firstChat: null }, copy);
+      expect(view?.github).toEqual(withoutLink?.github);
+      expect(view?.steps[2]?.mark).toBe("later");
+      expect(view?.ai).toEqual(withoutLink?.ai);
+      for (const step of ["gear", "github"] as const)
+        expect(tourStop(step, input, apps, copy).chat).toEqual(expected);
+      return view?.ai;
+    };
+    check(available, false);
+    check([], false);
+    for (const active of available)
+      check(
+        available.map((row) =>
+          row === active ? { ...row, state: "signed-in" } : row,
+        ),
+        true,
+      );
+    for (const pooledClaude of [false, true]) {
+      expect(
+        check(
+          [
+            { provider: "codex", state: "provided" },
+            {
+              provider: "claude",
+              state: pooledClaude ? "provided" : "signed-out",
+            },
+            { provider: "antigravity", state: "signed-out" },
+          ],
+          true,
+        ),
+      ).toMatchObject({
+        rows: [
+          { provider: "codex", status: copy.startAiOrganization, label: null },
+          {
+            provider: "claude",
+            label: pooledClaude ? null : copy.startAiSignInClaude,
+          },
+          { provider: "antigravity", label: copy.startAiOpenChat, chat },
+        ],
+      });
+    }
+    const restricted = available.map((row) => ({
+      ...row,
+      state: "restricted" as const,
+    }));
+    expect(check(restricted, false)).toMatchObject({
+      rows: restricted.map(() => ({
+        label: null,
+        status: copy.startAiRestricted,
+      })),
+    });
+  }
+});
+
+test("the first task needs an assigned Work Environment, working AI and the same Chat as the sidebar", () => {
+  const input = assignedWork();
+  const { owner, entry, sidebarChat } = input;
   expect(firstChatHref(input)).toBe(sidebarChat);
   // The shell document appends a slash to the recorded origin.
   expect(firstChatHref({ ...input, sidebarChat: `${sidebarChat}/` })).toBe(

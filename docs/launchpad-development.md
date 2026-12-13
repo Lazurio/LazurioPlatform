@@ -3249,7 +3249,7 @@ Organization's app, its basics are the Organization's, and it gets none of it.
 - **Tests.** `tests/first-run.test.ts` (the basics and their order, the tour's stops and
   words, "Dokončím později", the stored progress, the line per state, where a stop
   leads, GitHub's fact, the fragment), `tests/start-view.test.ts` (Začínáme's steps,
-  the count, optional rows and first-task eligibility), the
+  the count, optional rows, provider actions and first-task eligibility), the
   [first-task browser checks](acceptance.md#first-task-in-an-assigned-work-environment),
   `tests/ai-status.test.ts` (the CLIs' answers, the
   probe over fake processes and fake CLIs, `GET /api/ai`),

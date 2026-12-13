@@ -267,20 +267,33 @@ The `shared-apps` fixture records the operator assignment. Before opening the pa
 check that `organizations/` under the printed `folder` is empty. With AI connected
 and local GitHub signed out, expect one of three basics done. A populated example
 Organization would mask the missing content step. Use the preview proxy and a stub
-for the Chat destination. Keep external requests blocked.
+for the Chat destination. Block all external requests, including avatar images.
+Open Apps and Getting started in clean browser contexts with the preview's own
+boot document. Record the actual AI reading and the sidebar Chat destination.
+The hosted page can carry the shell in its HTML without fetching it again.
 
 1. At 390 and 1280 px with reduced motion, check the AI step and the GitHub prompt
-   without Buddy. Try both the provided AI and a connected account from a stubbed
-   `/api/ai`. Check long account names. Keep the GitHub action and “Finish later”.
+   without Buddy. Check the separate Codex, Claude and Antigravity rows. Repeat
+   with `codex-signed-out` added to start without AI. Connecting one allowed
+   provider in the synthetic preview should enable both links. Disconnect one
+   of two working providers and then the last. Keep the remaining provider
+   actions, restrictions, GitHub action and “Finish later”. Check long accounts.
 2. Activate each first-task link by keyboard and touch. Compare the destination
    with the sidebar, then return and reload. Choose “Finish later” and verify the
    AI link still works. Check the original progress, the empty directory and direct
    Apps links. No prompt, clipboard write, sign-in or download should follow the click.
    Check modified clicks and an app that takes over the navigation.
-3. Repeat with local GitHub connected. Change both Chat addresses to another valid
-   origin. Withhold the link for missing or unknown AI, a missing or mismatched
-   destination, or a reported Chat failure. Preserve retry and Admin guidance.
-4. Separately, on an authorized test fixture, have the member compose and send a
+3. Remove `gh-signed-out` to connect local GitHub. This also removes the fake
+   provided Codex. With only GitHub connected expect one of three and no task
+   link. Supply the same working provider to both previews to compare GitHub
+   states (for example via a stub for every `/api/ai` read, including fresh
+   reads). With GitHub and AI, expect two of three and the AI step link.
+4. Change both Chat addresses to another valid origin. Test a missing or
+   mismatched Chat in the current Environment of both the boot shell and
+   subsequent shell responses. Also test a cold load without a boot document.
+   Withhold the task links when the destinations disagree, Chat reports a
+   failure, or AI is missing or unknown. Preserve retry and Admin guidance.
+5. Separately, on an authorized test fixture, have the member compose and send a
    text-only sorting task. Confirm that repository reads and writes still require
    their respective permissions. The preview alone cannot establish those results.
 
