@@ -224,6 +224,62 @@ test("a read cycle says whether it ended for a transient or a final cause", asyn
   expect(await ended(200)).toBeNull();
 });
 
+test("a 403 environment_unknown ends a cycle for a later read, every other refusal stays final", async () => {
+  // F37's addendum of 2026-12-13: the Dashboard answers an Environment it has
+  // no card for yet with 403 {"error":"environment_unknown"}; a release adds the
+  // card while the page stays open, so the page reads again when shown.
+  const refused = async (body: string, status = 403) => {
+    let failure = null as AccountReadFailure | null;
+    let calls = 0;
+    const store = spyStore();
+    store.setItem(accountCacheKey, "{}");
+    await readAccountJson(
+      async () => {
+        calls++;
+        return new Response(body, { status });
+      },
+      100,
+      quiet,
+      store,
+      [0, 0],
+      { refused: () => false },
+      null,
+      undefined,
+      (kind) => {
+        failure = kind;
+      },
+    );
+    return { failure, calls, kept: store.getItem(accountCacheKey) };
+  };
+  const unknown = await refused(
+    JSON.stringify({ error: "environment_unknown" }),
+  );
+  // Once per cycle: the answer would not change within it.
+  expect(unknown).toEqual({ failure: "transient", calls: 1, kept: null });
+  expect(
+    (await refused(JSON.stringify({ error: "not_assigned" }))).failure,
+  ).toBe("final");
+  expect((await refused("environment_unknown")).failure).toBe("final");
+  expect(
+    (
+      await refused(
+        JSON.stringify({
+          error: "environment_unknown",
+          pad: "x".repeat(2_000),
+        }),
+      )
+    ).failure,
+  ).toBe("final");
+  expect(
+    (await refused(JSON.stringify({ error: "environment_unknown" }), 404))
+      .failure,
+  ).toBe("final");
+  expect(
+    (await refused(JSON.stringify({ error: "environment_unknown" }), 401))
+      .failure,
+  ).toBe("final");
+});
+
 test("online in a hidden tab leaves the retry available as soon as the rail is visible", async () => {
   if (local === null) throw new Error("Invalid local fixture");
   const document = Object.assign(new EventTarget(), { hidden: false });

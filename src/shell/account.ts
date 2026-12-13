@@ -49,8 +49,11 @@ type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /** How an account read cycle ended without an account: `transient` where a
  * later read may answer (a timeout, an unreachable gateway, a `408` or `5xx`
- * with the retries spent), `final` otherwise (a refusal, no relay, an answer
- * that is no JSON, a re-entry that reloads the page). */
+ * with the retries spent, or a `403` whose body says `environment_unknown`:
+ * the Dashboard has no card for this Environment yet, which a release adds
+ * while the page stays open, F37's addendum of 2026-12-13), `final` otherwise
+ * (any other refusal, no relay, an answer that is no JSON, a re-entry that
+ * reloads the page). */
 export type AccountReadFailure = "transient" | "final";
 type Debug = (message: string) => void;
 
@@ -247,6 +250,7 @@ export async function readAccountJson(
   failed: (failure: AccountReadFailure) => void = () => {},
 ): Promise<unknown> {
   let reason = "unreachable";
+  let later = false;
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -260,8 +264,11 @@ export async function readAccountJson(
         signal: controller.signal,
       });
       if (response.ok) return (await response.json()) as unknown;
-      // No error body is used; release this response before a new attempt.
-      void response.body?.cancel().catch(() => {});
+      // Only a 403's reason is read, to tell an Environment the Dashboard does
+      // not know yet; every other error body is released unread.
+      const unknownEnvironment =
+        response.status === 403 && (await saysEnvironmentUnknown(response));
+      if (!unknownEnvironment) void response.body?.cancel().catch(() => {});
       if (response.status === 401 && reentry.refused()) {
         log(
           "Lazurio shell: the account was refused (401); the page re-enters the Environment to sign in again.",
@@ -270,8 +277,13 @@ export async function readAccountJson(
         return null;
       }
       if ([401, 403, 404].includes(response.status)) forget(store);
-      reason = String(response.status);
+      reason = unknownEnvironment
+        ? "403 environment_unknown"
+        : String(response.status);
       retry = response.status === 408 || response.status >= 500;
+      // Not retried within this cycle (the answer will not change in a
+      // second), but a later cycle may answer: the page reads again when shown.
+      if (unknownEnvironment) later = true;
     } catch (error) {
       reason = controller.signal.aborted
         ? "timeout"
@@ -284,7 +296,7 @@ export async function readAccountJson(
     }
     const delay = retryDelaysMs[attempt];
     if (!retry || delay === undefined) {
-      failed(retry ? "transient" : "final");
+      failed(retry || later ? "transient" : "final");
       break;
     }
     await new Promise((resolve) => setTimeout(resolve, delay));
@@ -293,6 +305,29 @@ export async function readAccountJson(
     `Lazurio shell: no account (${reason}); the rail shows this Environment only.`,
   );
   return null;
+}
+
+/** The longest refusal body (characters) read for its reason; a longer one is not the
+ * Dashboard's `{ "error": "<reason>" }` and stays final. */
+const refusalBodyChars = 1_024;
+
+/** Whether a refusal's body is the Dashboard's `{ "error":
+ * "environment_unknown" }` (its account API names an unknown Environment so,
+ * and the gateway's relay passes every answer but a `401` unchanged).
+ * Anything else, unreadable or longer than `refusalBodyChars`, is no. */
+async function saysEnvironmentUnknown(response: Response): Promise<boolean> {
+  try {
+    const text = await response.text();
+    if (text.length > refusalBodyChars) return false;
+    const body = JSON.parse(text) as unknown;
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      (body as { error?: unknown }).error === "environment_unknown"
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Reads the account document: the parsed `lazurio.account.v1`, or null. */
@@ -348,8 +383,11 @@ export function pageAccountJson(
  * page's read ended without one for a transient cause (F37's addendum of
  * 2026-12-07): a page open for hours, like the one Lazurio App keeps, then
  * recovers its rail when it is shown again, instead of keeping "this
- * Environment only" until a reload. True when it did; a refusal, no relay or
- * an answer stays final for the page as before. */
+ * Environment only" until a reload. The same holds after a `403
+ * environment_unknown` (F37's addendum of 2026-12-13): an Environment the
+ * Dashboard learns of by a release appears on the next showing. True when it
+ * did; any other refusal, no relay or an answer stays final for the page as
+ * before. */
 export function retryPageAccount(): boolean {
   if (!pageReadTransient) return false;
   pageReadTransient = false;

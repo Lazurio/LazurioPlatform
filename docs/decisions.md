@@ -10973,6 +10973,35 @@ an account or after a final end) and `tests/shell-account.test.ts` (an answered
 page read is never read again). Installed consumers receive it only through a
 qualified Platform release and their normal update lane.
 
+### Addendum 2026-12-13 — an Environment the Dashboard does not know yet is read again when shown
+
+**Decided by Buddy for Matěj on 2026-12-13, within his mandate and as reversible**
+(HumanAndMachine-ai/Machines#2037, issuecomment-7674184469; #1597). Matěj had to
+reload the page to see a newly added Environment in the switcher. The Dashboard
+answered the page's one read `403` with `{"error":"environment_unknown"}` while it
+had no card for that Environment. That end was final for the page, so the card that
+a release added later never reached the page that stayed open.
+
+1. **One refusal becomes transient.** A `403` whose body is the Dashboard's
+   `{"error":"environment_unknown"}` ends the cycle `transient`, so the page reads
+   again when shown, as after a timeout (the addendum of 2026-12-07). It is not
+   retried within the cycle, because the answer will not change within a second.
+2. **Only that body.** The shell reads only a `403`'s body, at most 1 024
+   characters, as JSON. Anything else stays `final`: another reason, a longer or
+   unreadable body, a `401`, a `404`. Every other error body is still released
+   unread.
+3. **Nothing else changes.** There is still no poller and no read in a hidden tab.
+   The page reads again only on the events of the addendum of 2026-12-07, at most
+   once a second. The remembered account is still forgotten on the `403`. The
+   Dashboard and the gateway are untouched: the account API already names an
+   unknown Environment so, and the relay passes every answer but a `401`
+   unchanged.
+
+Tests: `tests/shell-account-recovery.test.ts` (the `environment_unknown` body ends
+`transient` after one call and forgets the remembered account; another reason, a
+bare string, a body over the limit, a `404` and a `401` with that body stay final).
+Installed consumers receive it only through a qualified Platform release.
+
 ## F38 — The Environment browser of a Remote Environment: one Chromium, a window per thread, a view behind the gateway
 
 **Decided by Matěj 2026-10-05 (plan DEV-6646, root decision 0191); implemented in this
