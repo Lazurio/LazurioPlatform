@@ -46,6 +46,12 @@ export const accountDocumentReadMs = 12_000;
 const accountRetryDelaysMs = [250, 750] as const;
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+
+/** How an account read cycle ended without an account: `transient` where a
+ * later read may answer (a timeout, an unreachable gateway, a `408` or `5xx`
+ * with the retries spent), `final` otherwise (a refusal, no relay, an answer
+ * that is no JSON, a re-entry that reloads the page). */
+export type AccountReadFailure = "transient" | "final";
 type Debug = (message: string) => void;
 
 const debug: Debug = (message) => console.debug(message);
@@ -238,6 +244,7 @@ export async function readAccountJson(
   reentry: Reentry = pageReentry(),
   language: AccountLanguage | null = null,
   path: string = accountDocumentPath,
+  failed: (failure: AccountReadFailure) => void = () => {},
 ): Promise<unknown> {
   let reason = "unreachable";
   for (let attempt = 0; ; attempt += 1) {
@@ -259,6 +266,7 @@ export async function readAccountJson(
         log(
           "Lazurio shell: the account was refused (401); the page re-enters the Environment to sign in again.",
         );
+        failed("final");
         return null;
       }
       if ([401, 403, 404].includes(response.status)) forget(store);
@@ -275,7 +283,10 @@ export async function readAccountJson(
       clearTimeout(timer);
     }
     const delay = retryDelaysMs[attempt];
-    if (!retry || delay === undefined) break;
+    if (!retry || delay === undefined) {
+      failed(retry ? "transient" : "final");
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
   log(
@@ -300,26 +311,48 @@ export async function readShellAccount(
 }
 
 let pageRead: Promise<unknown> | null = null;
+/** Whether this page's read ended without an account for a transient cause
+ * (`AccountReadFailure`), so a later read may answer (`retryPageAccount`). */
+let pageReadTransient = false;
 
 /** The account document's JSON of this page: read on the first call, in
  * the `language` it names (the Environment's, `accountReadHeaders`), the
  * same answer for every later one whatever it names (one shared bounded
- * cycle per page load). The page's readers pass the same language, the
- * `locale` of its shell document: the elements wait for that document before
- * they read (state.ts), and the Launchpad's Apps passes its boot document's,
- * the same Folder's language. */
+ * cycle per page load, until `retryPageAccount` starts another). The page's
+ * readers pass the same language, the `locale` of its shell document: the
+ * elements wait for that document before they read (state.ts), and the
+ * Launchpad's Apps passes its boot document's, the same Folder's language. */
 export function pageAccountJson(
   language: AccountLanguage | null = null,
 ): Promise<unknown> {
-  pageRead ??= readAccountJson(
-    fetch,
-    accountDocumentReadMs,
-    debug,
-    browserStore(),
-    accountRetryDelaysMs,
-    pageReentry(),
-    language,
-    accountReadPath(typeof document === "undefined" ? null : document),
-  );
+  if (pageRead === null) {
+    pageReadTransient = false;
+    pageRead = readAccountJson(
+      fetch,
+      accountDocumentReadMs,
+      debug,
+      browserStore(),
+      accountRetryDelaysMs,
+      pageReentry(),
+      language,
+      accountReadPath(typeof document === "undefined" ? null : document),
+      (failure) => {
+        pageReadTransient = failure === "transient";
+      },
+    );
+  }
   return pageRead;
+}
+
+/** Lets the next `pageAccountJson` read the account again, only where this
+ * page's read ended without one for a transient cause (F37's addendum of
+ * 2026-12-07): a page open for hours, like the one Lazurio App keeps, then
+ * recovers its rail when it is shown again, instead of keeping "this
+ * Environment only" until a reload. True when it did; a refusal, no relay or
+ * an answer stays final for the page as before. */
+export function retryPageAccount(): boolean {
+  if (!pageReadTransient) return false;
+  pageReadTransient = false;
+  pageRead = null;
+  return true;
 }

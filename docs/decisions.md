@@ -10921,6 +10921,43 @@ shared-apps` shows both with a stand-in account relay. Installed consumers recei
 only through a qualified Platform release, and colleagues reach an application only
 once the Dashboard, Auth and the gateway (LZD-0009 M3 to M5) are deployed.
 
+### Addendum 2026-12-07 — the rail reads the account again when the page is shown again
+
+**Proposed by Matěj on 2026-12-04, from Lazurio App on macOS:** the rail sometimes
+shows only the Environment it is on, and stays so. The cause is the bounded read
+of the addendum of 2026-10-09: when its cycle ends without an account, the page
+never asks again, and Lazurio App keeps one page open for hours, so one bad
+moment at start (an Environment waking up, a slow owner, a short network loss)
+lasts all day. Viewing an Environment you are not the assignee of shows it
+plainly, since only the assignee's page may draw the remembered account.
+
+1. **Again when shown, only after a transient end.** `readAccountJson` now says
+   how a cycle ended without an account (`AccountReadFailure`): `transient` after
+   the retries were spent on a timeout, an unreachable gateway, `408` or `5xx`;
+   `final` for a refusal, no relay, an answer that is no JSON, or a re-entry.
+   Where the page's read ended `transient`, the events that already read the
+   page's document again (F36's addendum of 2026-10-18: visible again, focus,
+   `pageshow` from the back-forward cache, `online`, at most once a second)
+   start one more bounded cycle (`retryPageAccount`, `retryAccount`). A `final`
+   end stays final for the page, as before.
+2. **No poller.** Nothing reads on a timer; a page nobody looks at reads
+   nothing, and each new cycle is the same bounded one (at most three attempts).
+3. **The rail only.** Apps keeps the answer it read as it loaded and its local
+   favourites fallback, so a later read never overwrites, uploads or discards a
+   favourite edited meanwhile; Apps' deliberate recovery stays with #275.
+   Settings → SSH's "added by" label, which asks `pageAccountJson` when shown,
+   may get the newer answer; it is a label and grants nothing.
+4. **Nothing else changes.** No element, attribute or member of
+   `lazurio.shell.v1` or `lazurio.account.v1` is added; the gateway and the
+   Dashboard are untouched. The answer still updates the rail, the last
+   Environment report and the viewer as the first read would have.
+
+Tests: `tests/shell-account-recovery.test.ts` (a cycle's transient and final ends;
+the state reads again once after a transient end, never while a read runs, after
+an account or after a final end) and `tests/shell-account.test.ts` (an answered
+page read is never read again). Installed consumers receive it only through a
+qualified Platform release and their normal update lane.
+
 ## F38 — The Environment browser of a Remote Environment: one Chromium, a window per thread, a view behind the gateway
 
 **Decided by Matěj 2026-10-05 (plan DEV-6646, root decision 0191); implemented in this
