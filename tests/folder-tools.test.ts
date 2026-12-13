@@ -869,12 +869,17 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
               ? "MCP servery přicházejí na řadu až po CLI z katalogu"
               : "MCP servers come after the catalog CLIs",
           );
-          expect(text).toContain(
-            locale === "cs"
-              ? "neuděluje přístup, nic neinstaluje a nepinuje verzi"
-              : "it grants no access, installs nothing and pins no version",
-          );
         }
+        expect(output.instructions).toContain(
+          locale === "cs"
+            ? "Výpis neuděluje přístup, neinstaluje ani nepinuje verzi."
+            : "Listing grants no access, installs nothing and pins no version.",
+        );
+        expect(output.manual).toContain(
+          locale === "cs"
+            ? "neuděluje přístup, nic neinstaluje a nepinuje verzi"
+            : "it grants no access, installs nothing and pins no version",
+        );
       }
     }
   // A source without the key renders what an empty selection renders, and an
