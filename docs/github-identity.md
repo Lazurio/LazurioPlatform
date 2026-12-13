@@ -36,10 +36,10 @@ distinction either.
 | Work with automations (Autonomous) | Agents and automations can use the signed-in account across the Environment. |
 | Team and Sensitive | Only the Environment's machine identity can be used. No personal sign-in. |
 
-Every Environment can have its own distinguishable machine identity. A
-connected account does not require a second identity alongside it. The
-earlier suggestion to choose an account for each action and keep its sign-in
-away from agents has been withdrawn.
+Every Environment must have a distinguishable identity on GitHub. A person
+who connects an account keeps its real identity. Agents use that account
+without a second identity or a new choice for each action. The credential
+requirements in section 5 apply only when a machine identity acts.
 
 ## 3. What other GitHub users see
 
@@ -51,9 +51,9 @@ away from agents has been withdrawn.
   identity from another's. Give it a neutral public name without customer
   data or a person's name. A shared bot and a different trailer per
   Environment cannot provide distinct GitHub actors. Under 0254, Lazurio's
-  GitHub App issues short-lived credentials for that Environment, limited
-  by the Organization's record. Lazurio records who made the change and in
-  which Environment. Authors cannot approve their own changes in any
+  GitHub App must issue short-lived credentials for that Environment, limited
+  by the Organization's record. Lazurio must record who made the change and
+  in which Environment. Authors cannot approve their own changes in any
   Environment, regardless of the account used.
 
 ## 4. Access, authority and removal
@@ -74,24 +74,34 @@ credential actually in use, including issued tokens and running sessions.
 Removing access to one Environment does not by itself revoke independent
 GitHub grants elsewhere.
 
-## 5. Options for a distinct machine identity
+## 5. Machine access to code and visible attribution
 
-These options apply when the Environment uses a machine identity. The
-implementation remains open.
+Decision 0254 requires both of the following when an Environment uses a
+machine identity.
 
-| | A GitHub App per Environment | A machine account per Environment |
-| --- | --- | --- |
-| Actor on GitHub | the Environment's `<neutral-name>[bot]` | the Environment's account |
-| Neutral public name | the App name is unique across GitHub and at most 34 characters: an opaque slug | a distinct neutral login |
-| Commit attribution | commits through the API without custom author are verified as the App | a signing key of the account |
-| Registration | Each user or organization can register up to **100 GitHub Apps**. If using a manifest, complete the entire flow, including the temporary code exchange, within one hour. | Under the Terms of Service, a person creates the account and is responsible for it. Each person may have **at most one free machine account**. |
-| Primary REST API rate limit | GitHub counts requests with installation access tokens **per installation**. The limit is 15,000 requests per hour for a GitHub Enterprise Cloud organization. Elsewhere it starts at 5,000 and scales with repository and user counts up to 12,500 per hour. | A personal access token normally uses the account's limit of 5,000 requests per hour. |
-| Cost and custody | one private key per Environment: needs one broker or a key service first, with rotation and removal ([github-app#29](https://github.com/Lazurio/github-app/issues/29)) | 2FA and recovery per account. For example, a machine account that joins an organization on GitHub Team uses one paid seat in that organization. |
-| Code owner, counted approval | an App cannot be a code owner; whether its approval counts is to be verified | depends on repository permissions and rules |
-| Removal | the broker stops issuing, the installation is suspended or the App deleted; an issued installation token lasts up to one hour | removed from the Organization or blocked |
+- **Access to code.** Lazurio's GitHub App issues short-lived credentials for
+  the specific Environment. The Organization's record limits which repositories
+  and permissions the credentials cover. A machine account's own token cannot
+  replace this grant.
+- **Visible identity.** GitHub must show a distinct, neutrally named actor for
+  each Environment. Lazurio must also record the person and Environment
+  behind each change. That internal record alone cannot distinguish actors
+  on GitHub.
 
-A full GitHub user account can be a reviewer where an App cannot. Verify
-the required role and branch rules before choosing a machine identity.
+**Open implementation question.** How will GitHub show which Environment
+acted when Lazurio's App issues the credentials? GitHub [attributes API calls made with an installation token to the App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation).
+Two installations of the same App therefore show the same actor, even
+with separate tokens, permissions and rate limits. Changing a commit's
+author or adding a trailer to a comment does not change that actor.
+
+### GitHub constraints
+
+| Constraint | Consequence for verification |
+| --- | --- |
+| Installation tokens | A token expires after one hour. Check its actual repository and permission scope against the Organization's record. |
+| Primary REST API rate limit | GitHub counts requests with installation access tokens **per installation**. The limit is 15,000 requests per hour for a GitHub Enterprise Cloud organization. Elsewhere it starts at 5,000 and scales with repository and user counts up to 12,500 per hour. |
+| Registration | Each user or organization can register up to **100 GitHub Apps**. App names must be unique and at most 34 characters. If using a manifest, complete the entire flow, including the temporary code exchange, within one hour. |
+| Review | An App cannot be a code owner. Check the repository's rules before counting any approval. |
 
 For example, one App installed in 100 organizations has 100 separate
 primary REST rate limits for installation tokens. GitHub attributes API
@@ -99,26 +109,36 @@ requests from all 100 installations to the same App.
 
 ## 6. How to verify the target
 
-Use test accounts and invented data in a reference Organization.
+Use test accounts and invented data in reference Organizations.
 
-1. Complete ordinary chat in a Work Environment without a personal GitHub
-   account. Check that the Personal Environment keeps its own sign-in.
-2. Connect an account in a Work Environment and repeat in an Environment
-   with automations. Have different agents submit a comment and a permitted
+1. Complete ordinary chat and work with an agent without a personal GitHub
+   account in Work and Autonomous Environments. Check that the Personal
+   Environment keeps its own sign-in.
+2. Connect an account in a Work Environment and repeat in an Autonomous
+   Environment. Have different agents submit a comment and a permitted
    review in separate tasks. Include an unattended run. GitHub should show
    the connected account each time without a second identity or repeated
    account selection.
-3. Check two distinct machine identities on commits, issues, comments,
-   reviews and pull requests. Verify their neutral public names and GitHub
-   actors. Check commit author and committer separately. Team and Sensitive
+3. For two Environments using machine identities, verify that Lazurio's
+   GitHub App issues short-lived credentials for each. Check the expiry
+   and allowed repositories and permissions against the Organization's
+   record. Confirm that access outside that scope fails. Team and Sensitive
    Environments must offer only the machine path.
-4. Verify that sign-in alone cannot authorize Publication or self-approval.
-   Check the reviewer's actual permissions on another author's change.
-5. Exercise removal during a task under 0252. Record when new access is
-   refused, issued credentials expire or are revoked, and running sessions
-   end. Verify that unrelated external grants have not changed.
-6. For the machine option being tested, check quotas, key custody and the
-   number of Apps or seats required.
+4. Compare the actors GitHub shows on issues, comments, reviews and pull
+   requests from the two Environments. Require distinct neutral identities.
+   As a negative test, use installation tokens from the same App in two
+   Organizations. The shared App actor fails this check even though the
+   installation IDs differ.
+   Check commit authors, committers and signatures separately. Verify that
+   Lazurio records the person and Environment for each change.
+5. Verify that signing in alone cannot authorize Publication. Check that
+   authors cannot approve their own work through either identity and that
+   a reviewer has permission to review another author's change.
+6. Remove a person's access during a task under 0252 as amended by 0254.
+   Verify that the person can no longer reach repositories through that
+   Environment. Record when new credentials are refused, existing ones
+   expire or are revoked, and running sessions end. Check that independent
+   GitHub grants elsewhere are unchanged.
 
 Record the version, steps, expected and actual results, with no customer data.
 
@@ -161,7 +181,7 @@ The onboarding description in 0207 reflects the earlier requirement.
 - [github-app#36](https://github.com/Lazurio/github-app/pull/36) covers
   CI access for an applications host, separate from the Environment's account.
 
-## 9. GitHub sources (read 2026-12-12)
+## 9. GitHub sources (read 2026-12-13)
 
 - [Terms of Service, B.3 Account Requirements](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
 - [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app): up to 100 Apps per user or organization; names unique, at most 34 characters
@@ -177,10 +197,11 @@ The onboarding description in 0207 reflects the earlier requirement.
 - [Accounts that consume a license on GitHub Team](https://docs.github.com/en/billing/reference/github-license-users)
 - [GitHub pricing](https://github.com/pricing)
 
-The following questions remain open.
+### Other open implementation questions
+
 - whether an App's approval counts toward required reviews;
 - whether an App can be an assignee or a requested reviewer;
 - whether suspending an installation invalidates issued tokens at once;
 - whether Lazurio can revoke a person's user token before it expires;
-- how GitHub marks steps made with an App user token;
+- which audit events identify both the App and the person for a user token;
 - whether a private App's public profile reveals its owning Organization.
