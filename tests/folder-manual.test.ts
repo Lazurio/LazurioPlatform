@@ -1369,8 +1369,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
       const workingHere = outputs["manual/working-here.md"];
       expect(outputs["AGENTS.md"]).toContain(
         locale === "cs"
-          ? "- Chybí-li právo nebo GitHub odmítne push, zachovej práci"
-          : "- If a right is missing or GitHub refuses a push, preserve the work",
+          ? "- U repozitáře jen pro čtení nežádej o zápis. Chybí-li potřebné právo nebo GitHub odmítne push, zachovej práci"
+          : "- Do not request write access for a read-only repository. If a required right is missing or GitHub refuses a push, preserve the work",
       );
       for (const sentence of locale === "cs"
         ? [

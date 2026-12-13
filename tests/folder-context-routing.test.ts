@@ -95,6 +95,16 @@ test("route the request before any lookup, including on a managed route absent f
       });
       const a = o["AGENTS.md"];
       const routes = o["manual/this-machine.md"];
+      expect(routes).toContain(
+        cs
+          ? "Pro SSH do jiného Prostředí platí jen cesty"
+          : "SSH to another Environment uses only the routes above",
+      );
+      expect(routes).toContain(
+        cs
+          ? "s bezpečným ověřitelným dokladem"
+          : "with safe, verifiable evidence",
+      );
       for (const token of [
         "t3_environment_links",
         "target.environmentId",
@@ -193,6 +203,16 @@ test("questions, repository changes and other threads have distinct scopes", () 
       continue;
     }
     if (c.preset === "hosted-organization-sensitive") continue;
+    expect(a).toContain(
+      cs
+        ? "U repozitáře jen pro čtení nežádej o zápis"
+        : "Do not request write access for a read-only repository",
+    );
+    expect(a).toContain(
+      c.preset === "hosted-organization-team"
+        ? "git push --dry-run origin HEAD"
+        : "gh api repos/<owner>/<repo> --jq .permissions.push",
+    );
     expect(outputs["manual/working-here.md"]).toContain(
       cs
         ? "Pouhý dotaz nebo volba Organizace není technický nález"

@@ -2237,12 +2237,13 @@ one Machine).
   (an approved headless client's socket, or that tailnet's own network space chosen for each
   command), otherwise the agent tells the user. The manual's SSH rules say „never“, not
   „yourself“.
-- **Another Environment only by the routes Lazurio writes (2026-11-03; decision 0224, now 0246;
+- **SSH to another Environment only by the routes Lazurio writes (2026-11-03; decision 0224, now 0246;
   F70).** The Platform writes the source Environment's routes into
-  `~/.ssh/config.d/lazurio-environments.conf`. `AGENTS.md`, the network line of a hosted
-  Environment: another Environment only by `ssh <id>` on a route Lazurio wrote, never around it;
-  in a Personal Environment also no hand-written alias, `-J` or `-A`, a Team Environment in two
-  steps through the person's own Work Environment, and a missing route reported. The
+  `~/.ssh/config.d/lazurio-environments.conf`. In a hosted Environment the network
+  rule in `AGENTS.md` limits SSH to `ssh <id>` on a route Lazurio wrote.
+  In a Personal Environment never use hand-written aliases, `-J` or `-A`.
+  Reach a Team Environment in two steps through the person's own Work
+  Environment. Report a missing route. The
   tailnet-hostname rule for devices stays in the same sentence, and the full rule is in the
   manual. `manual/this-machine.md` of every Environment with a handover has the section "Cesty
   do jiných Prostředí" before the SSH rules: what the routes are and where they come from
@@ -2250,7 +2251,10 @@ one Machine).
   with an example and the Admin's station, what to do when a route is missing or a host key
   changed (`lazurio doctor --routes`), and that the target Environment's own `AGENTS.md`
   applies. The SSH rules after that section are headed for devices and other peers and say that
-  another Environment is reached only by such a route.
+  SSH to another Environment uses only such a route. Existing T3 Code links
+  can carry the task within the same access boundaries. A link does not
+  grant access. Only Lazurio pairs or renews it. The Personal Environment
+  manual describes link selection and managed SSH fallback.
 - **Devices and other peers.** SSH to a device or another peer goes only to the tailnet hostname
   the handover records, with a pinned host key (`HostKeyAlias`, a dedicated
   `UserKnownHostsFile`, `StrictHostKeyChecking yes`) after verifying the active tailnet, never

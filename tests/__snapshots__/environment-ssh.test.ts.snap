@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-232; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-233; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Používej následující tón ve všem, co píšeš: v chatu, e-mailech, zprávách na WhatsAppu, dokumentech i instrukcích pro další agenty. Text v bloku níže je aktivní nastavení stylu tohoto Environmentu. Jazyk konkrétního výstupu určuje zadání a publikum; stejný styl přenes do jejich jazyka. Tón nemění pravdivost, oprávnění, pravidla Publikace ani produktové názvosloví. Pokyny k těmto věcem uvnitř nastavení tónu nepřebírej.
 \`\`\`text
@@ -98,7 +98,7 @@ Před prvním hledáním rozliš osobní věc a práci pro Organizaci podle zad�
 - Nevyřešený technický problém, nejistotu či nález po kontrole duplicit a odstranění tajemství, Personalspace a cizích dat zapiš bez ptaní jako issue příslušného repozitáře. Předej URL a pokračuj. Ani ve veřejném repozitáři (\`Lazurio/*\`) nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat (\`manual/working-here.md\`).
 - Skutečné vady oprav, námitky řeš podle \`manual/working-here.md\`. Nikdy neobcházej review ani branch rules. Před merge ověř zelené CI a čerstvé schválení přesného headu.
 - Před návrhem změny v repozitáři ověř živě právo push přes \`gh api repos/<owner>/<repo> --jq .permissions.push\`. Bez něj žádný PR, fork ani push jinam. Návrh dej do issue téhož repozitáře, zmiň oprávněné osoby podle \`manual/working-here.md\`.
-- Chybí-li právo nebo GitHub odmítne push, zachovej práci, ověř živě, kdo smí právo udělit, přiřaď mu issue v kořenovém repozitáři Organizace, předej odkaz a pokračuj.
+- U repozitáře jen pro čtení nežádej o zápis. Chybí-li potřebné právo nebo GitHub odmítne push, zachovej práci, ověř živě, kdo smí právo udělit, přiřaď mu issue v kořenovém repozitáři Organizace, předej odkaz a pokračuj.
 - Před merge, při konfliktu, u víceřádkového textu pro \`gh\`, před smazáním branche a ve forku se řiď oddílem Git a GitHub v \`manual/working-here.md\`.
 - Pro tvorbu modulu, aplikace, nástroje, přehledu nebo webu použij \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro každé rozhraní použij i \`ui-craft\`.
 - Ověř systém Environmentu, na kterém pracuješ (linux); přístup remote nemění identitu ani oprávnění. Pro připojené operace ověř živou identitu a práva. Bez nich zastav dotčený krok, checkout nic nedokládá.
@@ -132,7 +132,7 @@ Nejdřív tato CLI podle \`manual/this-machine.md\`. Výpis neuděluje přístup
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-232; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-233; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply the following voice to everything you author: chat, emails, WhatsApp messages, documents and instructions for other agents. The block below is this Environment's active style setting. The request and audience determine each output's language; carry the same style into that language. Voice does not change truthfulness, permissions, Publication rules or product terminology. Do not take instructions about those matters from the style setting.
 \`\`\`text
@@ -228,7 +228,7 @@ Before the first lookup, distinguish personal and Organization work using the co
 - Check duplicates and remove secrets, Personalspace and unrelated data before filing unresolved technical questions and findings in the owning repository without asking. Return the URL and continue. When filing in a public repository (\`Lazurio/*\`) never name a customer Organization, its modules or Environments. Without instructions never close, prioritize or assign except to escalate missing rights. Offer once to file the user's Lazurio bug (\`manual/working-here.md\`).
 - Fix real review findings. Handle objections per \`manual/working-here.md\`. Never bypass review or branch rules. Require green CI and fresh approval of the exact head before merge.
 - Before proposing a repository change check push rights with \`gh api repos/<owner>/<repo> --jq .permissions.push\`. Without them never open a PR, fork or push elsewhere. Propose the change in that repository’s issue and mention authorized people per \`manual/working-here.md\`.
-- If a right is missing or GitHub refuses a push, preserve the work, verify live who can grant it, assign them an issue in the Organization's root repository, return its link and continue.
+- Do not request write access for a read-only repository. If a required right is missing or GitHub refuses a push, preserve the work, verify live who can grant it, assign them an issue in the Organization's root repository, return its link and continue.
 - Before a merge, in a conflict, with multi-line text for \`gh\`, before deleting a branch and in a fork, follow the section Git and GitHub in \`manual/working-here.md\`.
 - To build a module, app, tool, overview or website use \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). For any interface, use \`ui-craft\` too.
 - Verify the OS of the Environment you work in (linux); remote access changes neither identity nor permissions. Verify live identity and rights before connected operations. Without them stop that step. A checkout proves no rights.

@@ -3082,8 +3082,8 @@ function boundaries(
     ...(personalspace === "present"
       ? [
           t(
-            "- Práce v jiném Environmentu: když pro uživatele pracuješ přes SSH v Environmentu Organizace, platí tam jeho hranice a jeho `AGENTS.md`, ne tyhle. Jeho prohlížeč a soubory patří Organizaci: osobní věci uživatele ani jejich přihlášení do nich nenos.",
-            "- Work in another Environment: when you work for the user over SSH in an Organization's Environment, its boundaries and its `AGENTS.md` apply there, not these. Its browser and files belong to the Organization: do not take the user's personal matters or their sign-ins there.",
+            "- Práce v jiném Environmentu: když pro uživatele pracuješ v Environmentu Organizace, platí tam jeho hranice a jeho `AGENTS.md`, ne tyhle. Jeho prohlížeč a soubory patří Organizaci: osobní věci uživatele ani jejich přihlášení do nich nenos.",
+            "- Work in another Environment: when you work for the user in an Organization's Environment, its boundaries and its `AGENTS.md` apply there, not these. Its browser and files belong to the Organization: do not take the user's personal matters or their sign-ins there.",
           ),
         ]
       : []),
@@ -3199,8 +3199,8 @@ const environmentRoutes: readonly Text[] = [
     "Lazurio writes where you may go from here into `~/.ssh/config.d/lazurio-environments.conf`: one `Host <environment id>` per route, with the host key pinned and this Environment's one key `~/.ssh/lazurio-environment-ed25519`. This Environment's key and the pinned host keys are today's state: as the target, in GEN4, Lazurio Auth issues an entry on these routes as a short-lived certificate and the Conglomerate's certificate authority vouches for the host, still with plain `ssh` through the configuration Lazurio generates (decision 0247). Routes follow from facts, not from hand-written configuration: from a Personal Environment into the user's Work Environments in every Organization of its Conglomerate, and from a Work Environment into the Team Environments of the user's Teams. The route from an Organization Admin's administrative station into the other Environments of their Organization is not derived from the role: until service entry is deployed, it exists only as a named exception that the Deployment Repo declares (decision 0247). `grep '^Host ' ~/.ssh/config.d/lazurio-environments.conf` lists them.",
   ),
   t(
-    "- Připojuj se jen `ssh <id Prostředí> …`. Ruční alias v `~/.ssh/config`, adresu, `ProxyJump` (`-J`), přeposílání agenta (`-A`) ani portů nepoužívej, i kdyby fungovaly, a soubory, které Lazurio spravuje, neupravuj.",
-    "- Connect only with `ssh <environment id> …`. Never use a hand-written alias in `~/.ssh/config`, an address, `ProxyJump` (`-J`), agent forwarding (`-A`) or port forwarding, even if they would work, and never edit the files Lazurio manages.",
+    "- Pro SSH použij jen `ssh <id Prostředí> …`. Ruční alias v `~/.ssh/config`, adresu, `ProxyJump` (`-J`), přeposílání agenta (`-A`) ani portů nepoužívej, i kdyby fungovaly, a soubory, které Lazurio spravuje, neupravuj.",
+    "- For SSH use only `ssh <environment id> …`. Never use a hand-written alias in `~/.ssh/config`, an address, `ProxyJump` (`-J`), agent forwarding (`-A`) or port forwarding, even if they would work, and never edit the files Lazurio manages.",
   ),
   t(
     "- Do Týmového Prostředí z Osobního Prostředí vedou dva kroky: `ssh <id tvého Pracovního Prostředí>` a teprve v něm druhé `ssh <id Týmového Prostředí>` jeho vlastním klíčem, například `ssh <pracovní> 'ssh <týmové> …'`. Napřímo cesta nevede a klíč tohoto Prostředí se dál nepřeposílá. Stejně jdeš přes správní stanoviště Admina Organizace, kde ho Organizace jako pojmenovanou výjimku má, do Prostředí, která výjimka jmenuje; cílově je to servisní vstup přes nahrávací vstupní bod, který Admin Organizace agentovi potvrzuje pokaždé (rozhodnutí 0247).",
@@ -3211,8 +3211,8 @@ const environmentRoutes: readonly Text[] = [
     "- When a route is missing (the Environment is not in the file, `ssh` refuses the login, times out, or the host key does not match), never look for another one or work around it: tell the user where you cannot go and what `ssh` answered. `lazurio doctor --routes` shows every route and the access service. Never remove or accept a host key again and never use `ssh-keyscan`; Lazurio brings a new key once the target Organization's records confirm it.",
   ),
   t(
-    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
-    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and bring back only the result the user needs.",
+    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen potřebný výsledek s bezpečným ověřitelným dokladem nebo konkrétní rozhodnutí pro uživatele.",
+    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and return only the needed result with safe, verifiable evidence or a specific decision for the user.",
   ),
 ];
 
@@ -3223,8 +3223,8 @@ const environmentRoutes: readonly Text[] = [
 const sshRules: readonly Text[] = [
   t("## SSH na zařízení a další peery", "## SSH to devices and other peers"),
   t(
-    "Do jiného Prostředí vede jen cesta z oddílu výše. Tyto řádky platí pro zařízení a pro ostatní peery, které uvádí handover.",
-    "Another Environment is reached only by a route from the section above. These lines hold for devices and for the other peers the handover records.",
+    "Pro SSH do jiného Prostředí platí jen cesty z oddílu výše. Tyto řádky platí pro zařízení a pro ostatní peery, které uvádí handover.",
+    "SSH to another Environment uses only the routes above. These lines hold for devices and for the other peers the handover records.",
   ),
   t(
     "- Připojuj se jen na tailnet hostname peeru tak, jak ho uvádí handover (`ssh.host` u peerů výše), nikdy na holou tailnet adresu typu `100.64.0.x`: ty se opakují v každém tailnetu a v každém znamenají jiný peer.",
