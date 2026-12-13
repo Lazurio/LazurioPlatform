@@ -191,6 +191,13 @@ test("creation checks the catalog first and routes an existing module to its own
       );
       expect(standard).not.toContain("lazurio module create");
       if (journey.preset === "hosted-personal") {
+        const route = create.indexOf(
+          locale === "cs"
+            ? "od prvního hledání v přiděleném Pracovním Prostředí"
+            : "in the assigned Work Environment from the first lookup",
+        );
+        expect(route).toBeGreaterThan(0);
+        expect(route).toBeLessThan(catalog);
         expect(create).not.toContain("admin-request");
         expect(standard).not.toContain("admin-request");
       }

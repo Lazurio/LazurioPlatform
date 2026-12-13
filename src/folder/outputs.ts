@@ -7,68 +7,36 @@ export const manualEntries = Object.freeze([
   {
     path: "manual/lazurio.md",
     title: { cs: "Lazurio", en: "Lazurio" },
-    summary: {
-      cs: "co je Lazurio, model spolupráce a jeho hranice",
-      en: "what Lazurio is, the collaboration model and its boundaries",
-    },
   },
   {
     path: "manual/this-machine.md",
     title: { cs: "Tenhle Environment", en: "This Environment" },
-    summary: {
-      cs: "druh, Owner, preset, zóny, co kam smí, jak s tebou uživatel pracuje, nástroje, peers v tailnetu a SSH",
-      en: "kind, Owner, preset, zones, what may reach what, how the user works with you, tools, tailnet peers and SSH",
-    },
   },
   {
     path: "manual/working-here.md",
     title: { cs: "Jak se tu pracuje", en: "Working here" },
-    summary: {
-      cs: "pull requesty a Publikace, Git a GitHub, bezpečné návyky, review, handoff, otevřené otázky, chybějící práva, vlastní pokyny, Integrace a tajné údaje",
-      en: "pull requests and Publication, Git and GitHub, safe habits, review, handoff, open questions, missing rights, own instructions, Integrations and secrets",
-    },
   },
   {
     path: "manual/roles.md",
     title: { cs: "Role", en: "Roles" },
-    summary: {
-      cs: "Uživatel, Kolega, úrovně přístupu, Owner, Buddy, Task Agent",
-      en: "User, Kolega, levels of access, Owner, Buddy, Task Agent",
-    },
   },
   {
     path: "manual/mechanisms.md",
     title: { cs: "Jak Lazurio funguje", en: "How Lazurio works" },
-    summary: {
-      cs: "Prostředí, Organizace a role, moduly a přístupy, Integrace, Publikace, zdroj AI, zařízení a síť, aktualizace; co udělá uživatel a co Admin",
-      en: "Environments, Organizations and roles, modules and access, Integrations, Publication, the AI source, devices and the network, updates; what the user does and what the Admin does",
-    },
   },
   {
     path: "manual/admin.md",
     title: { cs: "Admin Organizace", en: "The Organization Admin" },
-    summary: {
-      cs: "jak poznat Admina, správní stanoviště, žádosti kolegů, zdroj AI, zařízení, přístupy a co Admin nedělá",
-      en: "how to tell the Admin, the administrative station, colleagues' requests, the AI source, devices, access and what the Admin does not do",
-    },
   },
   {
     path: "manual/glossary.md",
     title: { cs: "Slovník", en: "Glossary" },
-    summary: {
-      cs: "pojmy, které agent na Environmentu potřebuje",
-      en: "the terms an agent in an Environment needs",
-    },
   },
   {
     path: "manual/troubleshooting.md",
     title: {
       cs: "Instalace, aktualizace a řešení problémů",
       en: "Installation, updates and troubleshooting",
-    },
-    summary: {
-      cs: "instalace a aktualizace i s checkouty, identita Environmentu, odmítnutí a hlášení problémů",
-      en: "installation and updates with the checkouts, the Environment's identity, refusals and reporting",
     },
   },
 ] as const);

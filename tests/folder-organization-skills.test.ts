@@ -7,11 +7,11 @@ import { journeys } from "./fixtures/journeys";
 // only the Folder's `.agents/skills` and Claude Code announces a nested
 // `.claude/skills` only once it works with a file in that checkout
 // (Lazurio/LazurioPlatform#867). Every Environment tells its agents so, in
-// AGENTS.md and in the manual, in both languages.
+// the destination's AGENTS.md and in the manual, in both languages.
 
 const agentsLine = {
-  cs: "a její skilly odtud harness nenačte: projdi `organizations/<org>/.agents/skills/` (`manual/working-here.md`).",
-  en: "where your harness does not load its skills: go through `organizations/<org>/.agents/skills/` (`manual/working-here.md`).",
+  cs: "Projdi `organizations/<org>/.agents/skills/`, z kořene Folderu je harness nenačte.",
+  en: "Check `organizations/<org>/.agents/skills/`, which the harness misses at the Folder root.",
 } as const;
 
 const manualParts = {
@@ -38,10 +38,14 @@ test("every Environment tells its agents to go through the Organization's skills
       const where = [journey.preset, journey.os, locale];
       const agents = outputs["AGENTS.md"];
       const manual = outputs["manual/working-here.md"];
-      expect([...where, agents.includes(agentsLine[locale])]).toEqual([
-        ...where,
-        true,
-      ]);
+      if (journey.preset === "hosted-personal") {
+        expect(agents).not.toContain("organizations/<org>/.agents/skills/");
+        expect(agents).toContain(
+          locale === "cs"
+            ? "v přiděleném Pracovním Prostředí podle jeho pravidel"
+            : "in the assigned Work Environment under its rules",
+        );
+      } else expect(agents).toContain(agentsLine[locale]);
       for (const part of manualParts[locale])
         expect([...where, part, manual.includes(part)]).toEqual([
           ...where,

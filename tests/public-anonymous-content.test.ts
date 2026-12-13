@@ -1090,8 +1090,8 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     cs: "**Na veřejném Environmentu** nemáš na GitHubu žádnou identitu: veřejné repozitáře Organizace jen čteš anonymně a nic odsud nepublikuješ, žádný push, pull request ani issue, ani tam, kde o ně žádá jiné pravidlo tady.",
   };
   const work = {
-    en: "- Your work stays in a worktree. Nothing is published from this public Environment: no push, pull request, issue or merge, also where another rule here asks for one.",
-    cs: "- Tvoje práce zůstává ve worktree. Z tohoto veřejného Environmentu se nic nepublikuje: žádný push, pull request, issue ani merge, ani tam, kde o ně žádá jiné pravidlo tady.",
+    en: "- Answer questions without changes. Make changes in your own worktree. Nothing is published from this public Environment: no push, pull request, issue or merge, also where another rule here asks for one.",
+    cs: "- Prostý dotaz vyřiď bez změn. Změny dělej ve vlastním worktree. Z tohoto veřejného Environmentu se nic nepublikuje: žádný push, pull request, issue ani merge, ani tam, kde o ně žádá jiné pravidlo tady.",
   };
   // What a Team's texts say about its GitHub identity and its ways to
   // propose a change or ask for a right, none of which a public one has.

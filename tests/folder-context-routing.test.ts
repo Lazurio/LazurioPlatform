@@ -22,7 +22,7 @@ test("every generated Folder teaches context discovery before choosing an app or
           : "## Find the context first";
       const routing = agents.slice(
         agents.indexOf(heading),
-        agents.indexOf(locale === "cs" ? "## Nástroje" : "## Tools"),
+        agents.indexOf("\n## ", agents.indexOf(heading)),
       );
       expect(agents).toContain(heading);
       expect(routing).toContain("manual/working-here.md");
@@ -75,7 +75,7 @@ test("every generated Folder teaches context discovery before choosing an app or
         expect(routing).toContain("personalspace");
         expect(routing).not.toContain("lazurio organization list");
         expect(routing).toContain(
-          locale === "cs" ? "pracovním Environmentu" : "work Environment",
+          locale === "cs" ? "Pracovním Prostředí" : "Work Environment",
         );
       } else {
         expect(routing).toContain("lazurio organization list --json");
@@ -94,6 +94,25 @@ test("route the request before any lookup, including on a managed route absent f
         profile: presetProfile("hosted-personal", "linux", { locale }),
       });
       const a = o["AGENTS.md"];
+      const routes = o["manual/this-machine.md"];
+      for (const token of [
+        "t3_environment_links",
+        "target.environmentId",
+        "target.projectId",
+        "threadId",
+        "t3 auth",
+        "t3 environment",
+        "lazurio-environments.conf",
+      ])
+        expect(routes).toContain(token);
+      expect(routes).toContain(
+        cs ? "Nikdy nežádej párovací kód" : "Never request pairing codes",
+      );
+      expect(routes).toContain(
+        cs
+          ? "Potvrzení nenahradí cestu ani práva"
+          : "Confirmation grants neither a route nor rights",
+      );
       const first = a.indexOf(
         cs ? "Před prvním hledáním" : "Before the first lookup",
       );
@@ -107,8 +126,33 @@ test("route the request before any lookup, including on a managed route absent f
             ? "v přiděleném Pracovním Prostředí"
             : "in the assigned Work Environment",
         );
+        const choice = cs
+          ? "požádej o volbu Organizace"
+          : "ask which Organization";
+        expect(doc).toContain(choice);
         expect(doc).toContain(
-          cs ? "výsledek, ověření" : "result, verification",
+          cs ? "ověřených přidělení" : "verified assignments",
+        );
+        expect(doc).toContain(
+          cs ? "Za výsledek odpovídáš ty." : "You remain responsible.",
+        );
+        expect(doc).toContain(
+          cs
+            ? "nikdy soukromý kontext, Personalspace, Brain ani přihlášení"
+            : "never private context, Personalspace, Brain or sign-ins",
+        );
+        expect(doc).toContain(
+          cs
+            ? "Neprocházej osobní zdroje ani obsah žádné Organizace"
+            : "Search neither personal sources nor any Organization’s content",
+        );
+        expect(doc.indexOf(choice)).toBeLessThan(
+          doc.indexOf("lazurio module list personalspace"),
+        );
+        expect(doc).toContain(
+          cs
+            ? "výsledek s bezpečným ověřitelným dokladem"
+            : "result with safe, verifiable evidence",
         );
         expect(doc).not.toMatch(
           /Tady začni v osobním|start with the Owner's personal|U otázky na člověka, Organizaci|For a question about a person, an Organization/,
@@ -128,22 +172,39 @@ test("route the request before any lookup, including on a managed route absent f
 
 test("questions, repository changes and other threads have distinct scopes", () => {
   for (const c of compositions()) {
-    const a = renderOutputs(c)["AGENTS.md"];
+    const outputs = renderOutputs(c);
+    const a = outputs["AGENTS.md"];
     const cs = c.profile.locale === "cs";
+    expect(a).toContain(cs ? "Vlastní úkol" : "Your own task");
+    expect(a).toContain(
+      cs ? "výslovné přání uživatele" : "explicit user request",
+    );
+    expect(a).not.toMatch(/Každý úkol děláš|Do every task in/);
     if (githubIdentity(c.preset, c.machine) === "none") {
+      expect(outputs["manual/lazurio.md"]).not.toMatch(
+        /Zapiš issue|File the issue|file an issue in/,
+      );
+      expect(outputs["manual/working-here.md"]).not.toMatch(
+        /gh pr create|gh pr merge|gh pr ready/,
+      );
       expect(a).not.toMatch(
         /zapiš bez ptaní jako GitHub Issue|File an open question|as a PR or issue|jako PR nebo issue/,
       );
       continue;
     }
     if (c.preset === "hosted-organization-sensitive") continue;
+    expect(outputs["manual/working-here.md"]).toContain(
+      cs
+        ? "Pouhý dotaz nebo volba Organizace není technický nález"
+        : "A question or a choice of Organization alone is no technical finding",
+    );
+    expect(a).toContain(
+      cs
+        ? "čerstvé schválení přesného headu"
+        : "fresh approval of the exact head",
+    );
     expect(a).toContain(
       cs ? "Pro změnu v repozitáři" : "For a repository change",
     );
-    expect(a).toContain(cs ? "Vlastní úkol" : "Your own task");
-    expect(a).toContain(
-      cs ? "výslovné přání uživatele" : "explicit user request",
-    );
-    expect(a).not.toMatch(/Každý úkol děláš|Do every task in/);
   }
 });

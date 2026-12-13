@@ -970,8 +970,12 @@ for (const locale of ["cs", "en"] as const)
           entry: handoverEntry("workspace.example.lazurio.io"),
         });
         await initializeMachineFolder(folder, work, { ...noChoices, locale });
-        const voice = { overrides: { [locale]: "ě".repeat(4096) } };
-        const own = "x".repeat(4096);
+        // Both plain maxima now fit. Long literal fences exercise the same
+        // recovery path with saved text that genuinely overflows the page.
+        const voice = {
+          overrides: { [locale]: "`".repeat(4096) + "~".repeat(4096) },
+        };
+        const own = "~".repeat(2048) + "`".repeat(2048);
         const path = join(folder, ".lazurio", "preferences.json");
         await writeFile(
           path,
@@ -993,7 +997,8 @@ for (const locale of ["cs", "en"] as const)
         const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
         expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(32 * 1024);
         expect(agents).not.toContain(own);
-        expect(agents).not.toContain("ě".repeat(64));
+        expect(agents).not.toContain("`".repeat(64));
+        expect(agents).not.toContain("~".repeat(64));
         expect(agents).toContain(
           locale === "cs"
             ? "Vlastní tón a pokyny uživatele jsou uložené"

@@ -33,8 +33,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-231",
-  digest: "4c95a53585ef657c4d3f89edf8cbb904d3bc27424159ae2374b2b22cef26d9b3",
+  revision: "base-instructions-232",
+  digest: "66307a5b1b0caeb1831eb3f4ff743a57d0fbfde7c4a542dfcef3603769818b08",
 } as const;
 
 function renderedDigest(): string {
@@ -87,7 +87,9 @@ test("default and maximum plain voice fit the generated-document budget across p
     });
     expect(custom).toContain("x".repeat(8192));
     expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
-    expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
+    const start = custom.indexOf("x".repeat(8192));
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(start).toBeLessThan(1500);
   }
 });
 
@@ -138,6 +140,9 @@ test("the default voice and the longest own instructions fit the generated-docum
     const agents = renderOutputs({ ...composition, ownInstructions: text })[
       "AGENTS.md"
     ];
+    expect(
+      renderInstructionsResult({ ...composition, ownInstructions: text }),
+    ).toEqual({ text: agents, personTextWithheld: false });
     expect(agents).toContain(text);
     tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
     // The planner's budget agrees: the default voice leaves the whole bound.
@@ -216,6 +221,15 @@ test("a custom voice and own instructions that fill their shared budget fit the 
         agentVoice: voice,
         ownInstructions: text,
       })["AGENTS.md"];
+      expect(
+        renderInstructionsResult({
+          ...composition,
+          agentVoice: voice,
+          ownInstructions: text,
+        }),
+      ).toEqual({ text: agents, personTextWithheld: false });
+      expect(agents).toContain(section.join("\n"));
+      expect(agents).toContain("v".repeat(voiceBytes));
       expect(agents).toContain(text);
       tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
     }

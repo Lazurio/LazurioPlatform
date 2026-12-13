@@ -56,6 +56,7 @@ test("both individual maxima fit every pinned composition before the shared budg
     const result = renderInstructionsResult(full);
     expect(result.personTextWithheld).toBe(false);
     expect(result.text).toContain("ě".repeat(maxVoiceBytes / 2));
+    expect(result.text).toContain(section.join("\n"));
     expect(result.text).toContain(longInstructions);
     expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
     expect(renderInstructions(full)).toBe(result.text);
@@ -221,7 +222,7 @@ function assignedRoutes(count: number) {
   return { ...machine, relationships: { zone: "personal" as const, peers } };
 }
 
-test("all 80 assigned routes and a full voice fit together in both locales", () => {
+test("all 80 assigned routes fit with either or both maxima in both locales", () => {
   const machine = assignedRoutes(80);
   for (const locale of ["cs", "en"] as const) {
     const input = {
@@ -229,14 +230,26 @@ test("all 80 assigned routes and a full voice fit together in both locales", () 
       machine,
       profile: presetProfile("hosted-personal", "linux", { locale }),
     };
-    for (const agentVoice of [undefined, longVoice(locale)]) {
-      const result = renderInstructionsResult(
-        agentVoice ? { ...input, agentVoice } : input,
-      );
+    for (const [agentVoice, ownInstructions] of [
+      [undefined, ""],
+      [longVoice(locale), ""],
+      [undefined, longInstructions],
+      [longVoice(locale), longInstructions],
+    ] as const) {
+      const result = renderInstructionsResult({
+        ...input,
+        ...(agentVoice ? { agentVoice } : {}),
+        ...(ownInstructions ? { ownInstructions } : {}),
+      });
+      if (ownInstructions) expect(result.text).toContain(ownInstructions);
       expect(bytes(result.text)).toBeLessThanOrEqual(agentsDocumentMaxBytes);
       expect(result.personTextWithheld).toBe(false);
       if (agentVoice)
         expect(result.text).toContain("ě".repeat(maxVoiceBytes / 2));
+      expect(
+        result.text.match(/^### (?:Organization|Organizace) /gm),
+      ).toHaveLength(1);
+      expect(result.text.match(/^- `ssh work-/gm)).toHaveLength(80);
       for (const peer of machine.relationships.peers)
         expect(result.text).toContain(`\`ssh ${peer.environment}\``);
     }

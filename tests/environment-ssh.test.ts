@@ -417,22 +417,22 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
   // assigned peers, those need no confirmation and any other still does.
   const boundary = {
     plain: {
-      cs: "- Organizace: na osobním Remote Environmentu nejsou namountovaná žádná repa Organizací. Práce v Organizaci (kód, repozitáře, běhy) probíhá přes SSH na pracovním Remote Environmentu přiděleném uživateli: to s cestou, kterou zapsalo Lazurio, je přidělené, každé jiné ti uživatel musí potvrdit. Repozitáře Organizací sem nikdy neklonuj.",
-      en: "- Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work (code, repositories, runs) happens over SSH in a work Remote Environment assigned to the user: one with a route Lazurio wrote is, any other the user must confirm. Never clone Organization repositories here.",
+      cs: "- Organizace: její repozitáře sem nemountuj ani neklonuj. Přidělení se spravovanou cestou nepotvrzuješ, každé jiné musí uživatel potvrdit.",
+      en: "- Organizations: never mount or clone their repositories here. For a managed route you do not confirm assignment. The user must confirm any other.",
     },
     assigned: {
-      cs: "- Organizace: na osobním Remote Environmentu nejsou namountovaná žádná repa Organizací. Práce v Organizaci (kód, repozitáře, běhy) probíhá přes SSH na pracovním Remote Environmentu přiděleném uživateli. Ta z oddílu „Z tohoto Osobního Prostředí“ a ta s cestou, kterou zapsalo Lazurio, jsou přidělená; každé jiné ti uživatel musí potvrdit. Repozitáře Organizací sem nikdy neklonuj.",
-      en: "- Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work (code, repositories, runs) happens over SSH in a work Remote Environment assigned to the user. Those in the section From this Personal Environment and those with a route Lazurio wrote are assigned; any other the user must confirm. Never clone Organization repositories here.",
+      cs: "- Organizace: její repozitáře sem nemountuj ani neklonuj. Přidělení uvedená níže nebo se spravovanou cestou nepotvrzuješ, každé jiné musí uživatel potvrdit.",
+      en: "- Organizations: never mount or clone their repositories here. For listed assignments or a managed route you do not confirm assignment. The user must confirm any other.",
     },
   };
   const work = {
     plain: {
-      cs: "- Práce v Organizaci (kód, repozitáře, běhy) patří na pracovní Remote Environment přidělený uživateli, nikdy na tenhle Environment: připoj se přes SSH a pracuj tam. Pracovní Prostředí se spravovanou cestou je přidělené a nepotvrzuješ ho; jiné ti uživatel musí potvrdit jako přiřazené jemu. Repozitář Organizace sem nikdy neklonuj.",
-      en: "- Organization work (code, repositories, runs) belongs in a work Remote Environment assigned to the user, never in this Environment: connect over SSH and work there. A Work Environment with a managed route is assigned and you do not confirm it; any other the user must confirm is assigned to them. Never clone an Organization repository into this personal Remote Environment.",
+      cs: "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
+      en: "- Even the first Organization lookup belongs in the assigned Work Environment. For a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
     },
     assigned: {
-      cs: "- Práce v Organizaci (kód, repozitáře, běhy) patří na pracovní Remote Environment přidělený uživateli, nikdy na tenhle Environment: připoj se přes SSH a pracuj tam. Přidělená Pracovní Prostředí uvádí `AGENTS.md` (Z tohoto Osobního Prostředí) a spravované cesty; jejich přidělení nepotvrzuješ, každé jiné ti uživatel musí potvrdit jako přiřazené jemu. Repozitář Organizace sem nikdy neklonuj.",
-      en: "- Organization work (code, repositories, runs) belongs in a work Remote Environment assigned to the user, never in this Environment: connect over SSH and work there. `AGENTS.md` (From this Personal Environment) and the managed routes list the assigned Work Environments; you do not confirm their assignment, any other the user must confirm is assigned to them. Never clone an Organization repository into this personal Remote Environment.",
+      cs: "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení z `AGENTS.md` nebo se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
+      en: "- Even the first Organization lookup belongs in the assigned Work Environment. For assignments in `AGENTS.md` or a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
     },
   };
   for (const locale of ["cs", "en"] as const) {
@@ -453,6 +453,13 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
         machine,
         profile: presetProfile("hosted-personal", "linux", { locale }),
       });
+    const multiple = render(twoOrganizations)["AGENTS.md"];
+    const label = locale === "cs" ? "Organizace" : "Organization";
+    for (const org of ["example", "lazurioexampleorganization"]) {
+      const row = `### ${label} \`${org}\`\n- \`ssh lazurio-bob.${org}\``;
+      expect(multiple).toContain(row);
+      expect(multiple.split(`\`ssh lazurio-bob.${org}\``)).toHaveLength(2);
+    }
     const outputs = render(bindings.personalAssigned);
     const agents = outputs["AGENTS.md"];
     const start = agents.indexOf(`\n${heading[locale]}\n`);

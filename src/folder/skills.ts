@@ -81,8 +81,8 @@ export function skillDocument(
 // them. Both forms of `lazurio module create` found the module, and
 // `--data` its data repository (F52 addenda of 2026-10-14).
 const newModuleDescription = t(
-  "Použij pro nový modul, aplikaci, nástroj, přehled nebo web, i ze zadání „+ Nový modul“. Nejdřív ověř katalog. Pro úpravu nebo převod existujícího modulu použij module-standard.",
-  "Use for a new module, app, tool, overview or website, including the “+ Nový modul” brief. Check the catalog first. For changes or migration of an existing module use module-standard.",
+  "Použij pro nový modul, aplikaci, nástroj, přehled nebo web, i ze zadání „+ Nový modul“. Nejdřív urči cíl a pak ověř jeho katalog. Pro úpravu nebo převod existujícího modulu použij module-standard.",
+  "Use for a new module, app, tool, overview or website, including the “+ Nový modul” brief. Identify the target before checking its catalog. For changes or migration of an existing module use module-standard.",
 );
 
 function newModule(preset: PresetName): readonly Text[] {
@@ -92,6 +92,14 @@ function newModule(preset: PresetName): readonly Text[] {
     ? "`lazurio module list personalspace --json`"
     : "`lazurio module list <Org> --json`";
   return [
+    ...(!organizations
+      ? [
+          t(
+            "Než otevřeš katalog, rozliš osobní a organizační práci podle `AGENTS.md`. Při nejasnosti se zeptej. Pro Organizaci pokračuj od prvního hledání v přiděleném Pracovním Prostředí. Tady pokračuj jen pro osobní modul.",
+            "Before opening a catalog distinguish personal and Organization work per `AGENTS.md`. Ask if unclear. For an Organization continue in the assigned Work Environment from the first lookup. Continue here only for a personal module.",
+          ),
+        ]
+      : []),
     t(
       `Nejdřív ověř, kam zadání patří. Projdi katalog cílového prostoru (${catalog}${personal && organizations ? " pro Organizaci, `lazurio module list personalspace --json` pro osobní prostor" : ""}) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho \`AGENTS.md\` a skillu \`module-standard\`. Neúplný přístup k seznamu nedokazuje, že modul chybí.`,
       `First identify where the work belongs. Check the target catalog (${catalog}${personal && organizations ? " for an Organization, `lazurio module list personalspace --json` for personal space" : ""}) and the documentation of similar modules. If the module exists, work in its repository under its \`AGENTS.md\` and the \`module-standard\` skill. Incomplete access to the list does not prove a module is missing.`,
@@ -388,13 +396,13 @@ function newModulePlace(
   if (personal)
     return [
       t(
-        "Tenhle Environment drží jen osobní prostor, takže modul patří sem:",
-        "This Environment holds only the personal space, so the module goes here:",
+        "V tomto Prostředí vznikají jen osobní moduly.",
+        "Only personal modules are created in this Environment.",
       ),
       personalPlace,
       t(
-        "Modul Organizace sem nepatří: vzniká na pracovním Environmentu Organizace. Když ho uživatel chce, řekni mu to.",
-        "An Organization's module does not belong here: it is created on a work Environment of the Organization. When the user wants one, tell them so.",
+        "Modul Organizace řeš v přiděleném Pracovním Prostředí podle jeho pokynů.",
+        "Handle an Organization's module in the assigned Work Environment under its instructions.",
       ),
     ];
   return [

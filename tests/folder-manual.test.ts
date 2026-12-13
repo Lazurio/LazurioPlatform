@@ -1035,8 +1035,8 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
   // The rule that agents never message Buddy stays beside it (root decision
   // 0210, its night addendum of 2026-10-20, point 4).
   const noChannel = {
-    cs: "nehledáš cestu, jak mu poslat zprávu nebo ho upozornit",
-    en: "do not look for a way to send Buddy a message or notify Buddy",
+    cs: "Buddyho nekontaktuj ani nehledej spojení.",
+    en: "Never contact Buddy or seek a channel.",
   } as const;
   for (const locale of ["cs", "en"] as const) {
     const outputs = renderOutputs({
@@ -1192,17 +1192,24 @@ test("an update the Operator asks for updates the tools and pulls every module; 
       const cs = locale === "cs";
       const agents = outputs["AGENTS.md"];
       const troubleshooting = outputs["manual/troubleshooting.md"];
+      expect(
+        agents.includes(
+          cs
+            ? "Lazurio, nástroje i všechny checkouty"
+            : "Lazurio, the tools and every checkout",
+        ),
+      ).toBe(journey.preset !== "hosted-personal");
       // AGENTS.md keeps the rule: the request is the consent, and the steps
       // are in the manual (#758).
       expect(agents).toContain(
         cs
-          ? "jeho žádost o aktualizaci (třeba „Aktualizuj“) je souhlas pro Lazurio"
-          : "their request to update (for example „Aktualizuj“) is that consent for Lazurio",
+          ? "Žádost „Aktualizuj“ je souhlas pro Lazurio"
+          : "An update request grants consent for Lazurio",
       );
       expect(agents).toContain(
         cs
-          ? "Postup a co pak uživateli říct je v `manual/troubleshooting.md`"
-          : "The procedure and what to tell the user afterwards are in `manual/troubleshooting.md`",
+          ? "Postup a hlášení viz `manual/troubleshooting.md`"
+          : "Follow and report per `manual/troubleshooting.md`",
       );
       expect(troubleshooting).toContain(
         cs
@@ -1486,24 +1493,21 @@ test("agents ask people through the harness's question tool, and the handoff's c
       // are in the manual's safe habits.
       for (const part of cs
         ? [
-            "si vyžádej nástrojem svého harnessu na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen textem ve zprávě",
-            "(ověřovací kód, přihlášení, potvrzení)",
-            "2–4 volby, doporučenou první s označením „(Doporučeno)“, kontext ve zprávě nad otázkou.",
-            "Nejdřív udělej, co na odpovědi nezávisí",
-            "Volba Publikace v nástroji je výslovný pokyn k Publikaci v aktuálním threadu, stejně jako „Publikuj“.",
-            "Bez nástroje na otázky se zeptej textem s očíslovanými volbami a napiš, co do té doby stojí.",
-            "Jako subagent, bot Lazurio MausBotu nebo automatický reviewer uživatele v relaci nemáš: nástroj nepoužij a otázku předej ve svém výstupu tomu, kdo ti práci zadal",
-            "Otázky v `manual/working-here.md`",
+            "- Nejdřív udělej, co na odpovědi nezávisí",
+            "Jen nezbytnou odpověď, rozhodnutí či úkon uživatele vyžádej nástrojem (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen zprávou",
+            "Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“",
+            "Publikaci nedoporučuj, její volba znamená „Publikuj“ v tomto vlákně",
+            "Bez nástroje napiš očíslované možnosti a co čeká",
+            "Subagent, bot Lazurio MausBotu a automatický reviewer předají otázku ve výsledku zadavateli místo použití nástroje (0211, Otázky v `manual/working-here.md`).",
           ]
         : [
-            "through your harness's question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never only in a message",
-            "(a verification code, a sign-in, a confirmation)",
-            "2–4 options, the recommended one first marked “(Recommended)”, the context in the message above.",
-            "First do what does not depend on the answer",
-            "A Publication choice made in the tool is an explicit instruction to Publish in the current thread, just like “Publish”.",
-            "Without a question tool, ask in text with numbered options and say what is on hold.",
-            "As a subagent, a Lazurio MausBot bot or an automated reviewer there is no user in your session: do not use the tool, and pass the question in your output to whoever gave you the work",
-            "Questions in `manual/working-here.md`",
+            "- First do what does not depend on the answer",
+            "Request only necessary user decisions, answers or actions through the tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never by message alone",
+            "Give context above 2–4 options, recommended first marked “(Recommended)”",
+            "Never recommend Publication",
+            "Choosing it means “Publish” in this thread",
+            "Without the tool number the options and say what waits",
+            "Subagents, Lazurio MausBot bots and automated reviewers return questions to their caller without using the tool (0211, Questions in `manual/working-here.md`).",
           ])
         expect(rule).toContain(part);
       for (const part of cs
@@ -1533,6 +1537,17 @@ test("agents ask people through the harness's question tool, and the handoff's c
       // The handoff block is text and holds no question any more.
       const workingHere = outputs["manual/working-here.md"];
       const opening = "```text\n## Handoff\n";
+      if (githubIdentity(environment.preset, environment.machine) === "none") {
+        expect(workingHere).not.toContain(opening);
+        expect(workingHere).toContain(
+          cs ? "nic odsud nepublikuješ" : "publish nothing from here",
+        );
+        expect(workingHere).not.toContain("gh pr ready");
+        expect(workingHere).not.toContain(
+          cs ? "Komu mám říct" : "Whom should I ask",
+        );
+        continue;
+      }
       const start = workingHere.indexOf(opening);
       const end = workingHere.indexOf("\n```\n", start + opening.length);
       expect([...where, start > 0, end > start]).toEqual([
@@ -1601,8 +1616,8 @@ test("a chat without network asks for full access instead of reporting the appli
           : "- You work with full access, without a sandbox and without per-command approvals; this Environment is the boundary (decision 0172). It is a capability, not consent: Publication and writes to connected applications still wait for the user's instruction.",
       );
       const rule = cs
-        ? "- Než použiješ cokoli, co potřebuje internet (Integrace přes Executor nebo Composio, `gh`, stahování, `git fetch` nebo `git push`), ověř proměnnou `CODEX_SANDBOX_NETWORK_DISABLED`. Když je `1`, běží chat v sandboxu bez sítě: nic nezkoušej, aplikaci nehlas jako odpojenou, nedostupnou ani s vypršeným časem a řekni uživateli srozumitelně v jeho jazyce, co má udělat; česky: „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Chyba sítě nebo vypršený čas v chatu s plným přístupem zůstává běžnou chybou (`manual/troubleshooting.md`)."
-        : "- Before you use anything that needs the internet (Integrations through Executor or Composio, `gh`, downloads, `git fetch` or `git push`), check `CODEX_SANDBOX_NETWORK_DISABLED`. When it is `1`, the chat runs in a sandbox without network: do not try, do not report the application as disconnected, unavailable or timed out, and tell the user plainly, in their language, what to do; in English: “To reach <what>, I need full access. Please switch the permission below the message box to Full access and send me your message again.” A network error or timeout in a chat with full access stays an ordinary error (`manual/troubleshooting.md`).";
+        ? "- Před přístupem k internetu ověř `CODEX_SANDBOX_NETWORK_DISABLED`. Při `1` nic nezkoušej, nehlas odpojení, nedostupnost ani timeout. V jazyce uživatele řekni „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Při plném přístupu řeš běžnou chybu podle `manual/troubleshooting.md`."
+        : "- Before internet use check `CODEX_SANDBOX_NETWORK_DISABLED`. If `1`, do not try or report disconnection, unavailability or timeout. Say in the user's language “To reach <what>, I need full access. Please switch the permission below the message box to Full access and send me your message again.” With full access handle ordinary errors per `manual/troubleshooting.md`.";
       expect([journey.preset, locale, fullAccess > 0]).toEqual([
         journey.preset,
         locale,
@@ -1908,7 +1923,7 @@ test("an Organization's Environment asks who needs a secret before it names one 
 // - the safe habits: disk space only with certainty, a time from `date -u`,
 //   nothing that must survive in `/tmp` (not on Windows), and on a macOS
 //   workstation the missing `timeout`.
-test("the agent's work is a pull request, GitHub is the authority for source code, and every agent has the Git, fork and safety rules (decisions of 2026-10-24)", () => {
+test("repository changes follow the permitted GitHub workflow, with local safeguards even without an identity (decisions of 2026-10-24)", () => {
   const environments = [
     ...journeys,
     {
@@ -2014,7 +2029,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
           ...where,
           sentence,
-          true,
+          !isPublic,
         ]);
       // GitHub for source code, the Lazurio account for entry, Headscale for
       // the network: in the identity line where the user's own sign-ins are
@@ -2077,7 +2092,9 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
         expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
           ...where,
           sentence,
-          true,
+          !isPublic ||
+            sentence.includes("git checkout --ours") ||
+            sentence.includes("git log --oneline"),
         ]);
       // One pointer in AGENTS.md, wherever something can be merged or pushed.
       expect([
@@ -2249,7 +2266,7 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
             ? "Když ti uživatel Publikaci dovolil předem, na tento úkol nebo pro celé vlákno, a neodvolal ji, dvojotázku nepokládej"
             : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
         ),
-      ]).toEqual([...where, !team]);
+      ]).toEqual([...where, !team && !isPublic]);
       for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
@@ -2314,7 +2331,7 @@ test("threads do not coordinate, the Environment's network is never switched, an
       const where = [environment.preset, environment.machine?.name, locale];
       // Threads: once in AGENTS.md right after the Publication block (after
       // a Team Environment's named publisher), and in full in the manual;
-      // neither on a public Environment, which has nothing on GitHub.
+      // the public variant keeps the boundary without a GitHub signature.
       const block = publicationRules.map((line) => line[locale]).join("\n");
       const before =
         environment.preset === "hosted-organization-team"
@@ -2382,7 +2399,7 @@ test("threads do not coordinate, the Environment's network is never switched, an
         true,
         recordedTailnet,
       ]);
-      // One worktree per pull request, several per plan, each cleaned up
+      // Where PRs are allowed, one worktree per PR, each cleaned up
       // with its own pull request.
       for (const sentence of locale === "cs"
         ? [
@@ -2396,7 +2413,7 @@ test("threads do not coordinate, the Environment's network is never switched, an
         expect([...where, sentence, working.includes(sentence)]).toEqual([
           ...where,
           sentence,
-          true,
+          !isPublic,
         ]);
       for (const [path, text] of Object.entries(outputs)) {
         expect([...where, path, text.includes("Pablo")]).toEqual([
@@ -2463,8 +2480,8 @@ test("every pull request has an assignee and a browser check before Ready, an as
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const ready = cs
-        ? "- Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne do `main`, a požádej uživatele o kontrolu a souhlas s Publikací."
-        : "- When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who takes it to `main`, and ask the user to review it and allow Publication.";
+        ? "- Před Ready ověř v prohlížeči, co lidé uvidí. Urči assignee pro dokončení do `main`, vyžádej review a chybějící souhlas s Publikací."
+        : "- Before Ready verify what people will see in a browser. Assign someone to take the PR to `main`, request review and obtain any missing Publication consent.";
       expect([...where, agents.split("\n").includes(ready)]).toEqual([
         ...where,
         !isPublic,
@@ -2514,7 +2531,7 @@ test("every pull request has an assignee and a browser check before Ready, an as
         expect([...where, part, working.includes(part)]).toEqual([
           ...where,
           part,
-          true,
+          !isPublic || part.startsWith("- **"),
         ]);
       // On a public Environment nothing is published or filed from here.
       if (!isPublic)
@@ -2672,11 +2689,12 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
 test("the remaining rules of the Root's inventory each have one place in the manual or a skill, in both languages (Lazurio/LazurioPlatform#757)", () => {
   type Rule = {
     path: OutputPath;
-    on: (preset: string) => boolean;
+    on: (preset: string, writes: boolean) => boolean;
     cs: string;
     en: string;
   };
   const every = () => true;
+  const writing = (_preset: string, writes: boolean) => writes;
   const building = (preset: string) => preset !== "hosted-personal";
   const vault = (preset: string) => preset !== "local";
   const working = "manual/working-here.md";
@@ -2684,7 +2702,7 @@ test("the remaining rules of the Root's inventory each have one place in the man
     {
       // Fresh approval (root manual/pull-request-handoff.md).
       path: working,
-      on: every,
+      on: writing,
       cs: "starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu.",
       en: "by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`.",
     },
@@ -2718,7 +2736,7 @@ test("the remaining rules of the Root's inventory each have one place in the man
     {
       // A review of someone else's pull request.
       path: working,
-      on: every,
+      on: writing,
       cs: "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`).",
       en: "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`).",
     },
@@ -2771,21 +2789,21 @@ test("the remaining rules of the Root's inventory each have one place in the man
     {
       // A Release under a standing mandate a decision records.
       path: working,
-      on: every,
+      on: writing,
       cs: "a ty jen na výslovný pokyn uživatele nebo podle stálého mandátu, který pro vymezený rozsah zapsalo rozhodnutí.",
       en: "and you only on the user's explicit instruction or under a standing mandate that a decision records for a defined scope.",
     },
     {
       // When in doubt, copy nothing.
       path: working,
-      on: every,
+      on: writing,
       cs: "V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
       en: "When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
     },
     {
       // A fork's release tag.
       path: working,
-      on: every,
+      on: writing,
       cs: "a každý publikovaný stav má neměnný release tag, který se nikdy nepoužije znovu.",
       en: "and every published state has an immutable release tag that is never used again.",
     },
@@ -2832,8 +2850,8 @@ test("the remaining rules of the Root's inventory each have one place in the man
     },
   ];
   const formal = {
-    cs: "- Uživatele oslovuj formálně, vykej jim (vy, váš, vám malým písmenem, výzvy v množném čísle, bez minulého času, který by určil rod); pravidla psaná pro agenty zůstávají v ty.",
-    en: "- Address users formally; in Czech that is vykání (vy, váš, vám in lowercase, imperatives in the plural, no past tense that would fix a gender), while rules written for agents keep ty.",
+    cs: "- Česky uživatelům vykej (vy, váš, vám malým písmenem, výzvy v množném čísle, bez rodového minulého času). Agentům tykej.",
+    en: "- Address users formally. In Czech use lowercase vy, váš, vám, plural imperatives and no gendered past tense. Use ty for agents.",
   } as const;
   const environments = [
     ...journeys,
@@ -2859,7 +2877,15 @@ test("the remaining rules of the Root's inventory each have one place in the man
           rule.path,
           text,
           Boolean(outputs[rule.path]?.includes(text)),
-        ]).toEqual([...where, rule.path, text, rule.on(environment.preset)]);
+        ]).toEqual([
+          ...where,
+          rule.path,
+          text,
+          rule.on(
+            environment.preset,
+            githubIdentity(environment.preset, environment.machine) !== "none",
+          ),
+        ]);
         expect([...where, text, outputs["AGENTS.md"].includes(text)]).toEqual([
           ...where,
           text,
