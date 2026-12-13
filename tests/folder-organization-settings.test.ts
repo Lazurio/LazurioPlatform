@@ -81,7 +81,7 @@ test.skipIf(process.platform === "win32")(
         });
         const before = Object.fromEntries(
           await Promise.all(
-            manifestOutputPaths[8].map(async (path) => [
+            manifestOutputPaths[9].map(async (path) => [
               path,
               await read(folder, path),
             ]),
@@ -132,7 +132,7 @@ test.skipIf(process.platform === "win32")(
         const ungoverned = await preferences(folder);
         expect("organizationSettings" in ungoverned).toBe(false);
         expect(ungoverned.tools).toEqual(["composio", "wacli"]);
-        for (const path of manifestOutputPaths[8])
+        for (const path of manifestOutputPaths[9])
           expect(await read(folder, path)).toBe(before[path] as string);
       },
     );
