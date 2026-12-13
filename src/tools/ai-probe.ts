@@ -292,8 +292,8 @@ const drivers: Record<AiReadingProvider, string> = {
 
 /** An omitted list leaves providers unrestricted. Never offer sign-in on
  * the strength of an unreadable policy or an invalid list. */
-async function allowedDrivers(
-  environment: ToolsEnvironment,
+export async function allowedAiDrivers(
+  environment: Pick<ToolsEnvironment, "platform" | "systemConfigDir">,
 ): Promise<readonly string[] | undefined> {
   if (environment.platform !== "linux") return undefined;
   const policy = await readJson(
@@ -312,6 +312,14 @@ async function allowedDrivers(
   return Array.isArray(list) && list.every((item) => typeof item === "string")
     ? list
     : [];
+}
+
+/** Whether `provider` is permitted by an `allowedAiDrivers` policy reading. */
+export function aiProviderAllowed(
+  allowed: readonly string[] | undefined,
+  provider: AiReadingProvider,
+): boolean {
+  return allowed === undefined || allowed.includes(drivers[provider]);
 }
 
 /** Reads Lazurio Chat's Antigravity provider status for enabled instances
@@ -352,7 +360,7 @@ export async function readAi(
   options: Readonly<{ converse?: Converse; timeoutMs?: number }> = {},
 ): Promise<AiReading> {
   const timeout = options.timeoutMs ?? 10_000;
-  const allowed = await allowedDrivers(environment);
+  const allowed = await allowedAiDrivers(environment);
   const probes: Record<AiReadingProvider, () => Promise<AiProviderReading>> = {
     codex: () => readCodex(environment, options.converse ?? converse, timeout),
     claude: () => readClaude(environment, timeout),
@@ -361,7 +369,7 @@ export async function readAi(
   const providers = Object.freeze(
     await Promise.all(
       aiReadingProviders.map(async (provider): Promise<AiProviderReading> => {
-        if (allowed !== undefined && !allowed.includes(drivers[provider]))
+        if (!aiProviderAllowed(allowed, provider))
           return { provider, state: "restricted" };
         return probes[provider]().catch(() => ({
           provider,

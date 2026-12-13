@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -546,6 +546,77 @@ test("without a reading Claude Code is asked first, and Codex's sign-in only whe
           ? ["account/read"]
           : ["config/read"],
       );
+    } finally {
+      await env.done();
+    }
+  }
+});
+
+test("without a reading, policy restricting Codex recommends Claude when signed in and refuses Codex when Claude is signed out", async () => {
+  for (const [claudeStatus, expectedWritten, expectedState] of [
+    [
+      '{"loggedIn":true,"email":"a@example.invalid"}',
+      [recommendedClaudeModel],
+      "managed",
+    ],
+    ['{"loggedIn":false}', [], "unavailable"],
+  ] as const) {
+    const env = await environment({ current: null, lastManaged: null });
+    try {
+      const systemConfigDir = join(env.home, "etc");
+      await mkdir(join(systemConfigDir, "t3code"), { recursive: true });
+      await writeFile(
+        join(systemConfigDir, "t3code/policy.json"),
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+        }),
+      );
+      await writeFile(join(env.home, "claude"), "#!/bin/sh\nexit 0\n", {
+        mode: 0o700,
+      });
+      const run = env.tools.run;
+      const tools: ToolsEnvironment = {
+        ...env.tools,
+        platform: "linux",
+        systemConfigDir,
+        run: async (argv, ...rest) =>
+          argv.at(1) === "auth"
+            ? { exitCode: 0, stdout: claudeStatus, stderr: "" }
+            : run(argv, ...rest),
+      };
+      // Codex is signed in, but policy forbids it: neither account/read nor
+      // config/read may be used to recommend Codex.
+      const asked: string[] = [];
+      const converse: Converse = async (_command, _env, input) => {
+        const method = input
+          .split("\n")
+          .filter((line) => line.trim() !== "")
+          .map((line) => JSON.parse(line) as { id?: number; method?: string })
+          .find((message) => message.id === 1)?.method;
+        asked.push(method ?? "?");
+        return [
+          '{"id":0,"result":{}}',
+          JSON.stringify(
+            method === "account/read"
+              ? {
+                  id: 1,
+                  result: {
+                    account: { type: "chatgpt", email: "c@example.invalid" },
+                    requiresOpenaiAuth: true,
+                  },
+                }
+              : configRead(null),
+          ),
+        ];
+      };
+      const result = await chatDefaults(tools, {
+        apply: true,
+        folder: env.home,
+        converse,
+      });
+      expect(result.state).toBe(expectedState);
+      expect(env.written).toEqual([...expectedWritten]);
+      expect(asked).toEqual([]);
     } finally {
       await env.done();
     }
