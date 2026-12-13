@@ -307,18 +307,50 @@ export async function readAccountJson(
   return null;
 }
 
-/** The longest refusal body (characters) read for its reason; a longer one is not the
- * Dashboard's `{ "error": "<reason>" }` and stays final. */
-const refusalBodyChars = 1_024;
+/** The most of a refusal's body read for its reason, in bytes: the
+ * Dashboard's `{ "error": "<reason>" }` is far shorter. Reading stops past it,
+ * so a longer or endless body is never read to its end and stays final. */
+const refusalBodyBytes = 1_024;
+
+/** A refusal's body up to `refusalBodyBytes`, or null where it is longer,
+ * cannot be read or has none. Reading stops as soon as the limit is passed. */
+async function boundedRefusalText(response: Response): Promise<string | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > refusalBodyBytes) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    void reader.cancel().catch(() => {});
+    return null;
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
 
 /** Whether a refusal's body is the Dashboard's `{ "error":
  * "environment_unknown" }` (its account API names an unknown Environment so,
  * and the gateway's relay passes every answer but a `401` unchanged).
- * Anything else, unreadable or longer than `refusalBodyChars`, is no. */
+ * Anything else, unreadable or longer than `refusalBodyBytes`, is no. */
 async function saysEnvironmentUnknown(response: Response): Promise<boolean> {
+  const text = await boundedRefusalText(response);
+  if (text === null) return false;
   try {
-    const text = await response.text();
-    if (text.length > refusalBodyChars) return false;
     const body = JSON.parse(text) as unknown;
     return (
       typeof body === "object" &&

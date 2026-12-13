@@ -471,3 +471,39 @@ test("a 403 whose body cannot be read still forgets the remembered account and s
   expect(failure).toBe("final");
   expect(store.getItem(accountCacheKey)).toBeNull();
 });
+
+test("a 403 body that keeps arriving past the limit ends the read at once and stays final", async () => {
+  // Two 600-byte chunks pass the 1 024-byte limit, and the body never ends
+  // by itself: the read must stop at the limit, not wait for the end.
+  let cancelled = false;
+  const endless = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(600).fill(0x20));
+      controller.enqueue(new Uint8Array(600).fill(0x20));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  let failure = null as AccountReadFailure | null;
+  const store = spyStore();
+  store.setItem(accountCacheKey, "{}");
+  const started = Date.now();
+  await readAccountJson(
+    async () => new Response(endless, { status: 403 }),
+    5_000,
+    quiet,
+    store,
+    [0],
+    { refused: () => false },
+    null,
+    undefined,
+    (kind) => {
+      failure = kind;
+    },
+  );
+  expect(Date.now() - started).toBeLessThan(1_000);
+  expect(failure).toBe("final");
+  expect(cancelled).toBe(true);
+  expect(store.getItem(accountCacheKey)).toBeNull();
+});
