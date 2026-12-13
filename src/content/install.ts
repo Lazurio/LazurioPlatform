@@ -43,6 +43,7 @@ import {
 } from "./model";
 import {
   canonicalRoot,
+  matchesIds,
   type RootIds,
   type RootResolution,
   resolveAnonymousRoot,
@@ -233,7 +234,7 @@ export async function planContentInstall(
           named.organizationId !== pin.organizationId ||
           named.repositoryId !== pin.repositoryId)
     )
-      return { kind: "not-allowed", reason: "not-for-this-environment" };
+      return { kind: "not-allowed", reason: "root-binding-conflict" };
     roots[login] = pin;
   }
   const roles: Record<string, OrganizationRole> = {};
@@ -447,16 +448,6 @@ type RootCheck = Readonly<{
   live: GitHubRepository | null;
   requireIds: boolean;
 }>;
-
-function matchesIds(ids: RootIds, live: GitHubRepository | null) {
-  return (
-    live !== null &&
-    live.owner.kind === "Organization" &&
-    live.databaseId !== undefined &&
-    ids.organizationId === String(live.owner.databaseId) &&
-    ids.repositoryId === String(live.databaseId)
-  );
-}
 
 function matchesBinding(
   declared: ReturnType<typeof canonicalRoot>,

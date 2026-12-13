@@ -16,8 +16,11 @@ import {
   type ContentScope,
   type ContentStatus,
   contentScope,
+  handoverRoot,
+  type RootPin,
   sameRepository,
 } from "./model";
+import { verifyHeldRoot } from "./organization-root";
 
 // What this Environment should hold and what it holds now (`GET
 // /api/content`). Reads only: the Folder's preset and catalog, the presence of
@@ -347,9 +350,11 @@ export async function contentStatus(
 ): Promise<ContentStatus> {
   let scope: ContentScope;
   let organizationId: number | undefined;
+  let pin: RootPin | undefined;
   try {
     const kind = await readFolderKind(folder);
     scope = contentScope(kind.preset, kind.machine);
+    pin = handoverRoot(kind.machine);
     organizationId =
       kind.machine?.owner.kind === "organization"
         ? kind.machine.owner.organizationId
@@ -384,12 +389,33 @@ export async function contentStatus(
         );
     } else {
       const login = scope.organizations.only;
-      items.push(
-        organizationItem(
-          login,
-          organizationsOf(catalog.organizations, login, organizationId),
-        ),
+      const held = organizationsOf(
+        catalog.organizations,
+        login,
+        organizationId,
       );
+      const item = organizationItem(login, held);
+      if (pin && held.length === 1 && held[0]) {
+        const verdict = await verifyHeldRoot(
+          join(folder, "organizations", held[0].directory),
+          pin,
+          host.git,
+          scope.github === "anonymous" ? null : host.github,
+        );
+        if (verdict !== "held") {
+          items.push(
+            Object.freeze({
+              kind: "organization",
+              login,
+              state: "blocked",
+              reason:
+                verdict === "foreign"
+                  ? "root-declaration-mismatch"
+                  : "owner-unverified",
+            }),
+          );
+        } else items.push(item);
+      } else items.push(item);
     }
   }
   if (scope.personalspace)

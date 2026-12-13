@@ -8,12 +8,19 @@ import type { CatalogOrganization as FolderCatalogOrganization } from "../organi
 import { readFolderCatalog } from "../organizations/catalog";
 import { readOrganizationDocuments } from "../organizations/read-documents";
 import { resolveOrganizationRoot } from "../organizations/root-resolution";
+import { parseUniqueJson } from "../providers/unique-json";
 import { accessEnd, removalIdentity } from "./access-ended";
 import type { ContentGit, RemoteAnswer, SyncRemote } from "./git";
 import { type ContentHost, readFolderKind } from "./host";
 import { declaredChildren } from "./install";
 import { tryContentLock } from "./lock";
-import { contentScope, sameRepository } from "./model";
+import {
+  contentScope,
+  handoverRoot,
+  type RootPin,
+  sameRepository,
+} from "./model";
+import { matchesPin, verifyHeldRoot } from "./organization-root";
 import { type ProvideOutcome, provideRepository } from "./provide";
 import {
   type RemovalMark,
@@ -137,6 +144,7 @@ export const syncTimeoutMs = 60_000;
 export const syncConcurrency = 4;
 
 type Scope = Readonly<{
+  root?: RootPin | undefined;
   /** `only`: the handover's Organization by its login, and by its GitHub
    * id where the handover names one (`organizationId`, #1281). */
   organizations:
@@ -157,6 +165,7 @@ export function syncScope(
   machine: MachineBinding | null,
 ): Scope {
   const scope = contentScope(preset, machine);
+  const root = handoverRoot(machine);
   const organizationId =
     machine?.owner.kind === "organization" &&
     machine.owner.organizationId !== undefined
@@ -169,6 +178,7 @@ export function syncScope(
             only: machine.owner.organization,
             ...organizationId,
           },
+          ...(root ? { root } : {}),
           remote: "configured",
         }
       : { organizations: "none", remote: "configured" };
@@ -177,6 +187,7 @@ export function syncScope(
       typeof scope.organizations === "object"
         ? { ...scope.organizations, ...organizationId }
         : scope.organizations,
+    ...(root ? { root } : {}),
     remote: scope.github === "anonymous" ? "anonymous" : "account",
   };
 }
@@ -414,9 +425,12 @@ export async function syncContent(
             (repository) => `${login}/${repository.split("/")[1]}`,
             // Any other origin only with the very repository id the owner
             // check verified; without that id, none.
-            verifiedOrigin === undefined
-              ? undefined
-              : (verifiedOrigin.repositoryId ?? null),
+            scope.root
+              ? null
+              : verifiedOrigin === undefined
+                ? undefined
+                : (verifiedOrigin.repositoryId ?? null),
+            scope.root,
           ),
       );
       entries.push(rootEntry);
@@ -569,6 +583,20 @@ async function admission(
   | null> {
   const declared = entry.forgeLogin as string;
   const id = entry.forgeOrganizationId;
+  // A converted root cannot use the rename heuristic or a git-only
+  // credential helper as evidence of its identity.
+  if (scope.root) {
+    const pin = scope.root;
+    if (!admits(scope, declared) && String(id) !== pin.organizationId)
+      return null;
+    const verdict = await verifyHeldRoot(directory, pin, git, github);
+    if (verdict !== "held") return { kind: verdict, login: declared };
+    return {
+      kind: "held",
+      login: declared,
+      verified: { origin: pin.repository },
+    };
+  }
   // The root's origin as GitHub answers it now, by the Organization id the
   // root declares: `same` (with the owner's login now), `other` (another
   // Organization's), `unknown` when it cannot be told (the checkout could
@@ -844,6 +872,7 @@ async function syncCheckout(
   /** The repository id a redirect must also answer with (the root's owner
    * check verified it); null: no redirect is taken at all. */
   pinned?: number | null,
+  pin?: RootPin,
 ): Promise<Outcome> {
   const { git } = context;
   const deadline = Date.now() + context.timeoutMs;
@@ -908,6 +937,7 @@ async function syncCheckout(
         branch,
         progress,
         remaining,
+        pin,
       ),
     );
   } catch {
@@ -966,6 +996,7 @@ async function keepCurrent(
   branch: string,
   progress: (step: CheckoutStep, to: string) => void,
   remaining: () => number,
+  pin?: RootPin,
 ): Promise<Outcome> {
   const { git } = context;
   try {
@@ -997,6 +1028,17 @@ async function keepCurrent(
     // meanwhile.
     const now = await git.inspect(directory);
     if (now.kind !== "checkout") return blocked("unexpected-checkout");
+    if (pin) {
+      if (!sameRepository(now.repository, pin.repository))
+        return blocked("unexpected-checkout");
+      try {
+        const manifest = await git.rootManifestAt?.(directory, fetched.commit);
+        if (!manifest || !matchesPin(parseUniqueJson(manifest), pin))
+          return blocked("unexpected-checkout");
+      } catch {
+        return blocked("unexpected-checkout");
+      }
+    }
     const again = await localBlock(
       git,
       directory,

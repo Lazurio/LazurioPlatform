@@ -48,6 +48,7 @@ export type ContentItem =
  * hosting prepares), `not-for-this-environment` (an item its kind never
  * holds), `folder-unreadable` (the Folder's state could not be read). */
 export type ContentRefusal =
+  | "root-binding-conflict"
   | "prepared-by-hosting"
   | "not-for-this-environment"
   | "folder-unreadable";
