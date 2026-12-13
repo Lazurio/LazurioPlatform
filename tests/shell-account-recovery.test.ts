@@ -374,3 +374,100 @@ test("a page shown again reads the account once more after a transient failure, 
   expect(reads).toBe(1);
   expect(final.drawn()?.environments).toHaveLength(1);
 });
+
+test("after a 403 environment_unknown the page reads once, nothing while hidden, and once more when shown", async () => {
+  if (local === null) throw new Error("Invalid local fixture");
+  // The page's read as elements.ts wires it (pageAccountJson and
+  // retryPageAccount), with this test's fetch: one cycle, allowed again only
+  // after a transient end.
+  let calls = 0;
+  const fetcher = async () =>
+    ++calls === 1
+      ? new Response(JSON.stringify({ error: "environment_unknown" }), {
+          status: 403,
+        })
+      : answer(200);
+  let pending: Promise<unknown> | null = null;
+  let later = false;
+  const read = () => {
+    if (pending === null)
+      pending = readAccountJson(
+        fetcher,
+        100,
+        quiet,
+        null,
+        [0, 0],
+        { refused: () => false },
+        null,
+        undefined,
+        (kind) => {
+          later = kind === "transient";
+        },
+      );
+    return pending;
+  };
+  const retry = () => {
+    if (!later) return false;
+    later = false;
+    pending = null;
+    return true;
+  };
+  const state = createShellState({
+    source: () => "origin",
+    read,
+    retry,
+    report: quiet,
+    store: null,
+    log: quiet,
+  });
+  state.provideShell(local);
+  state.requestAccount();
+  await Bun.sleep(0);
+  await pending;
+  await Bun.sleep(0);
+  // One request for the refusal, no retry within the cycle.
+  expect(calls).toBe(1);
+  expect(state.drawn()?.environments.length).toBe(1);
+
+  const document = Object.assign(new EventTarget(), { hidden: true });
+  const window = new EventTarget();
+  watchPageReturn(document, window, state.retryAccount);
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(new Event("focus"));
+  // Nothing while the tab is hidden.
+  expect(calls).toBe(1);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await pending;
+  await Bun.sleep(0);
+  // Shown again: one new read, and the answer draws the full list.
+  expect(calls).toBe(2);
+  expect(state.drawn()?.environments.length).toBeGreaterThan(1);
+});
+
+test("a 403 whose body cannot be read still forgets the remembered account and stays final", async () => {
+  let failure = null as AccountReadFailure | null;
+  const store = spyStore();
+  store.setItem(accountCacheKey, "{}");
+  const broken = new ReadableStream({
+    start(controller) {
+      controller.error(new Error("connection reset"));
+    },
+  });
+  await readAccountJson(
+    async () => new Response(broken, { status: 403 }),
+    100,
+    quiet,
+    store,
+    [0],
+    { refused: () => false },
+    null,
+    undefined,
+    (kind) => {
+      failure = kind;
+    },
+  );
+  expect(failure).toBe("final");
+  expect(store.getItem(accountCacheKey)).toBeNull();
+});
