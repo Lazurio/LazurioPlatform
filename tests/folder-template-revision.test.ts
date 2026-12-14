@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-240",
-  digest: "75b993e68944114b4f00f64bbe6ba56702c84249736bca2cb78b2e0db5008b72",
+  revision: "base-instructions-241",
+  digest: "2536bb8fa22f71a733ca3bfe76e13e4b4d642a97a6166e8de80f75f7cf7fd405",
 } as const;
 
 function renderedDigest(): string {
@@ -338,12 +338,12 @@ const defaults = [
     sectionCaps: [6, 372, 48, 66, 201, 46, 970, 63, 131, 27],
     update: 36,
     otherWords: 1190,
-    bytes: 13586,
+    bytes: 13579,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 194,
     combinedWords: 39386,
-    combinedBytes: 246412,
+    combinedBytes: 246405,
   },
   {
     preset: "hosted-organization-personal",
@@ -352,12 +352,12 @@ const defaults = [
     sectionCaps: [6, 370, 32, 49, 139, 51, 910, 60, 122, 29],
     update: 45,
     otherWords: 1082,
-    bytes: 14014,
+    bytes: 14011,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 182,
     combinedWords: 35314,
-    combinedBytes: 264082,
+    combinedBytes: 264079,
   },
   {
     preset: "hosted-organization-personal",
@@ -366,12 +366,12 @@ const defaults = [
     sectionCaps: [6, 372, 33, 52, 150, 53, 994, 63, 126, 27],
     update: 45,
     otherWords: 1141,
-    bytes: 13409,
+    bytes: 13402,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 189,
     combinedWords: 42805,
-    combinedBytes: 268640,
+    combinedBytes: 268633,
   },
 ] as const;
 for (const limit of defaults) {

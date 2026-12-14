@@ -2,7 +2,7 @@
 
 exports[`rendered AGENTS.md snapshot: local / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -73,7 +73,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Nejdřív dokonči nezávislou práci. Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (\`AskUserQuestion\`, \`request_user_input\`), nikdy jen zprávou. Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“. Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně. Bez nástroje očísluj možnosti a popiš, co čeká. Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, \`manual/working-here.md\`).
 - Pracuj přímo podle zadání.
 - Nesdílej data mezi Organizacemi. Vrať jen ověřený výsledek, bezpečný ověřitelný doklad a rozhodnutí.
-- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů beze ztrát („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ povoluje aktualizaci Lazuria, nástrojů i všech checkoutů. Čti Aktualizace produktu v \`manual/troubleshooting.md\`.
+- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů bezeztrátově („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ je souhlas pro Lazurio, nástroje i všechny checkouty. Čti Aktualizace produktu v \`manual/troubleshooting.md\`.
 - Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“, \`manual/working-here.md\`).
 - Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Otevření PR či issue v mezích práv je příprava. Průběžně pushuj. Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný. Před změnou i review čti „Worktree disciplína“.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
@@ -125,7 +125,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`rendered AGENTS.md snapshot: local / en 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -196,7 +196,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Product update in \`manual/troubleshooting.md\`.
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Product update in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -248,7 +248,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -373,7 +373,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -446,7 +446,7 @@ General questions skip Organization lookup. Before the first lookup distinguish 
 - Lead with the outcome and explain concisely.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio and tool updates. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio and tool updates. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -498,7 +498,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -573,7 +573,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Nejdřív dokonči nezávislou práci. Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (\`AskUserQuestion\`, \`request_user_input\`), nikdy jen zprávou. Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“. Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně. Bez nástroje očísluj možnosti a popiš, co čeká. Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, \`manual/working-here.md\`).
 - Pracuj přímo podle zadání.
 - Nesdílej data mezi Organizacemi. Vrať jen ověřený výsledek, bezpečný ověřitelný doklad a rozhodnutí.
-- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů beze ztrát („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ povoluje aktualizaci Lazuria, nástrojů i všech checkoutů. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
+- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů bezeztrátově („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ je souhlas pro Lazurio, nástroje i všechny checkouty. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
 - Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“, \`manual/working-here.md\`).
 - Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Otevření PR či issue v mezích práv je příprava. Průběžně pushuj. Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný. Před změnou i review čti „Worktree disciplína“.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
@@ -626,7 +626,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -701,7 +701,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -754,7 +754,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -828,7 +828,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Nejdřív dokonči nezávislou práci. Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (\`AskUserQuestion\`, \`request_user_input\`), nikdy jen zprávou. Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“. Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně. Bez nástroje očísluj možnosti a popiš, co čeká. Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, \`manual/working-here.md\`).
 - Pracuj přímo podle zadání.
 - Nesdílej data mezi Organizacemi. Vrať jen ověřený výsledek, bezpečný ověřitelný doklad a rozhodnutí.
-- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů beze ztrát („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ povoluje aktualizaci Lazuria, nástrojů i všech checkoutů. Na týmovém Environmentu se aktualizací všem jeho uživatelům na chvíli restartuje Lazurio (Launchpad). Nástroje i checkouty jsou společné. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
+- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů bezeztrátově („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ je souhlas pro Lazurio, nástroje i všechny checkouty. Na týmovém Environmentu se aktualizací všem jeho uživatelům na chvíli restartuje Lazurio (Launchpad). Nástroje i checkouty jsou společné. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
 - Před návrhem ověř právo push (\`git push --dry-run origin HEAD\`). Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“, \`manual/working-here.md\`).
 - Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Otevření PR či issue v mezích práv je příprava. Průběžně pushuj. Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný. Před změnou i review čti „Worktree disciplína“.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
@@ -883,7 +883,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / en 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -957,7 +957,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. On a Team Environment an update restarts Lazurio (the Launchpad) for all its users for a moment. Tools and checkouts are shared. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. On a Team Environment an update restarts Lazurio (the Launchpad) for all its users for a moment. Tools and checkouts are shared. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`git push --dry-run origin HEAD\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -1012,7 +1012,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -1091,7 +1091,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Nejdřív dokonči nezávislou práci. Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (\`AskUserQuestion\`, \`request_user_input\`), nikdy jen zprávou. Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“. Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně. Bez nástroje očísluj možnosti a popiš, co čeká. Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, \`manual/working-here.md\`).
 - Pracuj přímo podle zadání.
 - Nesdílej data mezi Organizacemi. Vrať jen ověřený výsledek, bezpečný ověřitelný doklad a rozhodnutí.
-- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů beze ztrát („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ povoluje aktualizaci Lazuria, nástrojů i všech checkoutů. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
+- Na začátku práce spusť na pozadí \`lazurio update\` (decisions 0161, F17). Aktualizuj checkouty Organizací i modulů bezeztrátově („Aktuální checkouty“). Novější nástroje nabídni uživateli, aktualizuj až s jeho souhlasem. „Aktualizuj“ je souhlas pro Lazurio, nástroje i všechny checkouty. Čti „Aktualizace na tomhle Environmentu“ v \`manual/troubleshooting.md\`.
 - Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“, \`manual/working-here.md\`).
 - Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Otevření PR či issue v mezích práv je příprava. Průběžně pushuj. Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný. Před změnou i review čti „Worktree disciplína“.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
@@ -1144,7 +1144,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / en 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -1223,7 +1223,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -1276,7 +1276,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`relationships: AGENTS.md points to the manual, which lists one line per peer 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -1350,7 +1350,7 @@ General questions skip Organization lookup. Before the first lookup distinguish 
 - Lead with the outcome and explain concisely.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio and tool updates. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio and tool updates. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -1402,7 +1402,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -1478,7 +1478,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -1531,7 +1531,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 2`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -1606,7 +1606,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. On a Team Environment an update restarts Lazurio (the Launchpad) for all its users for a moment. Tools and checkouts are shared. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. On a Team Environment an update restarts Lazurio (the Launchpad) for all its users for a moment. Tools and checkouts are shared. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`git push --dry-run origin HEAD\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
@@ -1661,7 +1661,7 @@ Verify and prefer these CLIs (Enabled tools in \`manual/this-machine.md\`). List
 
 exports[`the Owner line names the Team only under hosted-organization-team 1`] = `
 "# Lazurio
-<!-- base-instructions-240; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-241; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -1736,7 +1736,7 @@ code identifiers and exact quotations.
 - Finish independent work first. Request necessary answers, decisions and actions via the question tool (\`AskUserQuestion\`, \`request_user_input\`), never by message alone. Put context above 2–4 options, recommended first “(Recommended)”. Never recommend Publication. Selecting it means “Publish” in this thread. Without the tool number options and state what waits. Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, \`manual/working-here.md\`).
 - Work directly within scope.
 - Separate Organizations’ data. Return only verified results, safe verifiable evidence and decisions.
-- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer users newer tools. Update only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Read “Updates in this Environment” (\`manual/troubleshooting.md\`).
+- At the start of work, run \`lazurio update\` in the background (decisions 0161, F17). Update Organization and module checkouts losslessly (“Current checkouts”). Offer tool updates. Install only with their consent. “Update” authorizes Lazurio, tools and all checkouts. Follow Updates in this Environment in \`manual/troubleshooting.md\`.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.

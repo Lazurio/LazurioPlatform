@@ -109,7 +109,7 @@ words on these fixtures and measures UTF-8 bytes separately.
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
 | **Complete words** | **1812** | **1930** | **1768** | **1876** |
-| **Complete bytes** | **14157** | **13586** | **14014** | **13409** |
+| **Complete bytes** | **14157** | **13579** | **14011** | **13402** |
 | Words over 1200 | 612 | 730 | 568 | 676 |
 
 Revision 212 exceeds the 800–1200 word goal. The built-in voice itself takes
@@ -140,7 +140,7 @@ The target stays unchanged.
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Words | 32564 | 39386 | 35314 | 42805 |
-| UTF-8 bytes | 242655 | 246412 | 264082 | 268640 |
+| UTF-8 bytes | 242655 | 246405 | 264079 | 268633 |
 
 Compared with revision 211, these four defaults save 11, 12, 1 and 1
 words in the root file and 21, 24, 3 and 9 words including the manual.
@@ -164,12 +164,19 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-The following stress figures are for revision 211. Among 68 eligible
+Across all 112 compositions, the root and manual together shrink by
+2–40 words and 41–280 bytes from revision 211, and by 924–5490 words
+and 6376–32604 bytes from revision 205. The 420 skill pairs match
+across harnesses. Both separate Buddy outputs match the base in both
+languages with default and synthetic preferences after normalizing the
+revision marker.
+
+In the revision 212 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29218 bytes. The document ceiling
+and 4096 bytes of own instructions is 29063 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18423 and 17825 bytes, or 28446 and
-28179 with both maxima. This sample cannot bound arbitrary route names,
+the Czech and English defaults take 18264 and 17694 bytes, or 28287 and
+28048 with both maxima. This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.

@@ -418,7 +418,24 @@ test("only writers describe authorized PR and issue preparation and live human o
           : "Within your rights, open pull requests and file issues",
       ),
     ).toBe(writes);
-    if (!writes) continue;
+    if (!writes) {
+      expect(agents).toContain(
+        cs
+          ? "Technické kontroly ukaž jen při blokaci."
+          : "Report only blocking diagnostics.",
+      );
+      expect(agents).toContain(
+        cs
+          ? "Nezávislou práci dokonči. Uživateli v závěru uveď nevyřešené otázky, nejistoty a nálezy, co víš, co chybí a komu věc patří"
+          : "Finish independent work. Report unresolved questions, uncertainties and findings to the user at the end. Include known facts, gaps and who is responsible",
+      );
+      expect(agents).not.toContain(
+        cs
+          ? "Známé nálezy doplň do jejich issue."
+          : "Update existing issues for known findings.",
+      );
+      continue;
+    }
     const proposal =
       agents.split("\n").find((line) => line.includes("CODEOWNERS")) ?? "";
     expect(proposal).toContain(heading);
