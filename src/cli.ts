@@ -124,6 +124,7 @@ import {
   roleHelp,
   runOrganizationRoleCommand,
 } from "./organizations/role-cli";
+import { routeHelp, runOrganizationRoute } from "./organizations/route";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
@@ -377,6 +378,18 @@ export async function runCli(args: string[]): Promise<number> {
     return emit(await runRecoverCommand(args.slice(1)));
   // Its answer already says whether an update is available.
   if (args[0] === "doctor") return emit(await runDoctorCommand(args.slice(1)));
+  // Only the requested payload or a closed error code, no update diagnostics.
+  if (
+    args[0] === "organization" &&
+    (args[1] === "directory" ||
+      args[1] === "target" ||
+      args[1] === "instructions")
+  ) {
+    const result = await runOrganizationRoute(args);
+    if (result.code === 0) console.log(result.stdout);
+    else console.error(result.stderr);
+    return result.code;
+  }
   const code = await runOtherCommand(args);
   // Every other command ends with the one-line notice (docs/update.md
   // "Surfaces"): from `last-check.json` only, on stderr, never the network.
@@ -808,6 +821,7 @@ private Organization metadata: keep it in the owning scope, not public logs.
 This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
     console.log(catalogHelp);
     console.log(roleHelp);
+    console.log(routeHelp);
     console.log(checkHelp);
     console.log(contentHelp);
     console.log(moduleHelp);

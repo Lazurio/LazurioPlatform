@@ -477,3 +477,66 @@ test("git gets the operator's SSH and Git configuration, never a token", () => {
     GIT_CONFIG_VALUE_0: "y",
   });
 });
+
+posixTest(
+  "declaration snapshots cover every requested repository and reject partial GraphQL results",
+  async () => {
+    const { github, calls } = await fakeGh(`
+case "$*" in
+  "api graphql "*"beta"*) echo '{"data":{"r0":{"id":"id","nameWithOwner":"Acorn/beta","isArchived":false,"defaultBranchRef":{"name":"main","target":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}' ;;
+  *) echo '{"data":{},"errors":[{"message":"hidden"}]}' ;;
+esac`);
+    const fingerprint = await github.declarationSnapshot?.(["Acorn/beta"]);
+    // Preserve the SHA-256 of the UTF-8 repository tuple across runtimes.
+    expect(fingerprint).toBe(
+      "bd9e60e992eeb08b400b4bc07069a3e7d012d34c31e1bee5c4334e54a204adae",
+    );
+    expect(
+      await github.declarationSnapshot?.(["Acorn/beta", "Acorn/other"]),
+    ).toBeNull();
+    expect(await github.declarationSnapshot?.(["Acorn/other"])).toBeNull();
+    expect(await github.declarationSnapshot?.(["other/../bad"])).toBeNull();
+    expect(await calls()).toHaveLength(3);
+  },
+);
+
+posixTest(
+  "a thousand-repository scan checks 999 other tips in twenty bounded queries",
+  async () => {
+    const names = Array.from({ length: 999 }, (_, i) => `Acorn/synthetic${i}`);
+    const responses = [];
+    for (let i = 0; i < names.length; i += 50) {
+      const data = Object.fromEntries(
+        names.slice(i, i + 50).map((name, j) => [
+          `r${j}`,
+          {
+            id: `id${i + j}`,
+            nameWithOwner: name,
+            isArchived: false,
+            defaultBranchRef: {
+              name: "main",
+              target: { oid: "a".repeat(40) },
+            },
+          },
+        ]),
+      );
+      responses.push(
+        '  *"name:\\"synthetic' +
+          i +
+          '\\""*) echo \'' +
+          JSON.stringify({ data }) +
+          "' ;;",
+      );
+    }
+    const { github, calls } = await fakeGh(
+      ['case "$*" in', ...responses, "  *) exit 1 ;;", "esac"].join("\n"),
+    );
+    expect(await github.declarationSnapshot?.(names)).toMatch(/^[a-f0-9]{64}$/);
+    const queries = await calls();
+    expect(queries).toHaveLength(20);
+    expect(queries.map((q) => q.match(/:repository\(/g)?.length)).toEqual([
+      ...Array(19).fill(50),
+      49,
+    ]);
+  },
+);

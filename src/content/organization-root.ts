@@ -84,6 +84,7 @@ export type RootResolution =
   | Readonly<{
       kind: "resolved";
       source: RootSource;
+      snapshot?: string;
       ids?: RootIds;
       repository: string;
       /** A public Environment's further name candidates, tried in order when
@@ -138,7 +139,7 @@ export type VerifiedRoot = RootPin &
     declared: string;
   }>;
 
-function pinnedDeclaration(document: unknown, pin: RootPin) {
+export function pinnedDeclaration(document: unknown, pin: RootPin) {
   try {
     const declaration = canonicalRoot(parseCanonicalOrganization(document));
     if (
@@ -372,7 +373,6 @@ export async function resolveOrganizationRootRepository(
   }>,
 ): Promise<RootResolution> {
   const { login, github } = input;
-  const lower = login.toLowerCase();
   // An Organization the Folder already holds is its own root.
   const held = await heldRoot(input);
   if (held !== null) return held;
@@ -414,16 +414,65 @@ export async function resolveOrganizationRootRepository(
       });
   }
 
+  return scanPublishedRoots(github, login, { alreadyChecked: candidates });
+}
+
+// An assigned sync without a handover pin needs the complete, unique
+// published answer. In that case skip no names and refuse partial scans.
+// Installation keeps its original candidate order and fallback semantics.
+export async function scanPublishedRoots(
+  github: ContentGitHub,
+  login: string,
+  mode:
+    | { alreadyChecked: readonly string[] }
+    | { selected: string; previous: string | null },
+): Promise<RootResolution> {
+  const lower = login.toLowerCase();
+  const alreadyChecked =
+    "alreadyChecked" in mode ? mode.alreadyChecked : undefined;
+  const candidates = alreadyChecked ?? [];
+  const unavailable = () =>
+    failed(
+      "github-unavailable",
+      "GitHub did not answer while the root repository was looked up",
+    );
   // The scan of what this account can read in the Organization.
   const listed = await github.organizationRepositories(login);
   if (listed === "unavailable") return unavailable();
-  const repositories = listed
+  if (
+    !alreadyChecked &&
+    (listed.length > scanLimit ||
+      listed.some((name) => !namesRootOf(name, login)))
+  )
+    return unavailable();
+  let repositories = listed
     .filter(
       (repository) =>
         repository.split("/")[0]?.toLowerCase() === lower &&
         !candidates.some((candidate) => sameRepository(repository, candidate)),
     )
     .slice(0, scanLimit);
+  // A prior full scan is reusable only for the identical competing
+  // repositories at the identical published commits. Always read the root.
+  let snapshot: string | null = null;
+  let reused = false;
+  const competing =
+    "selected" in mode
+      ? repositories
+          .filter((name) => !sameRepository(name, mode.selected))
+          .sort()
+      : [];
+  const observe = async () =>
+    github.declarationSnapshot?.(competing).catch(() => null) ?? null;
+  if ("selected" in mode) {
+    const target = repositories.filter((name) =>
+      sameRepository(name, mode.selected),
+    );
+    if (target.length !== 1) return unavailable();
+    snapshot = await observe();
+    reused = snapshot !== null && snapshot === mode.previous;
+    if (reused) repositories = target;
+  }
   const matches: RootDeclaration[] = [];
   let unanswered = false;
   for (let start = 0; start < repositories.length; start += scanConcurrency) {
@@ -435,6 +484,7 @@ export async function resolveOrganizationRootRepository(
       if (typeof answer === "object") matches.push(answer);
       if (answer === "unavailable") unanswered = true;
     });
+    if (!alreadyChecked && unanswered) return unavailable();
   }
   if (matches.length > 1) {
     const names = matches.map((match) => match.repository);
@@ -444,11 +494,14 @@ export async function resolveOrganizationRootRepository(
       Object.freeze(names),
     );
   }
+  if (snapshot && !reused && (await observe()) !== snapshot)
+    return unavailable();
   const [match] = matches;
   if (match !== undefined)
     return Object.freeze({
       kind: "resolved",
       source: "scan",
+      ...(snapshot ? { snapshot } : {}),
       ...match,
     });
   // A repository GitHub did not answer for might be the root: not "none".
