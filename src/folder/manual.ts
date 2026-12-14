@@ -128,12 +128,12 @@ const sensitiveMailCalendarChat = t(
 // record what fails or is missing; a Sensitive Environment hands it to the
 // person instead (`sensitiveWork`).
 const responsibilityIntro: Text = t(
-  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam to zapíšeš. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Než zapíšeš issue, vyhledej shodné a postupuj podle pravidel o issues v `manual/working-here.md`.",
-  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where you record it. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. Before filing an issue, search for a matching one and follow the issue rules in `manual/working-here.md`.",
+  "Nejdřív urči odpovědnost. Chybu Lazuria neobcházej v modulu ani kvůli modulu nezaváděj výjimku v Lazuriu. Před zápisem ověř duplicity podle „Otevřené otázky jdou do GitHub Issues“ v `manual/working-here.md`.",
+  "Identify who is responsible. Never work around Lazurio defects in modules or make Lazurio exceptions for a module. Before filing, check for duplicates per “Open questions go to GitHub Issues” in `manual/working-here.md`.",
 );
 const responsibilityUnsure: Text = t(
-  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Zapiš issue tam, kde se problém projevil, napiš, proč si nejsi jistý, a řekni to uživateli.",
-  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? File the issue where the problem shows, say why you are unsure, and tell the user.",
+  "Mezi Lazuriem a modulem rozhoduje umístění dotčeného kódu. Zůstává-li původ nálezu nejasný, zapiš issue tam, kde se problém projevil. Vysvětli nejistotu v issue i uživateli.",
+  "Locate the affected code to distinguish a Lazurio defect from a module defect. If the source remains unclear, file the finding where it surfaced. Explain the uncertainty in the issue and to the user.",
 );
 const alreadyHasIntro: Text = t(
   "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: zapiš issue do `Lazurio/LazurioPlatform` a řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
@@ -148,19 +148,21 @@ const readOnlyKnowledgePlace: Text = t(
   "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; you hand it to the user (Open questions go to the user in `manual/working-here.md`).",
 );
 const sensitiveResponsibilityIntro: Text = t(
-  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam se to zapisuje. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Z tohoto Citlivého Prostředí nic z toho na GitHub nezapisuješ: řekni uživateli, čí je to věc a kam patří, bez dat, která patří jen sem, a zapíše to uživatel nebo agent v Pracovním Prostředí.",
-  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where it is recorded. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. From this Sensitive Environment you write none of it to GitHub: tell the user whose matter it is and where it belongs, without the data that belong only here, and the user or an agent in a Work Environment records it.",
+  "Urči odpovědnost podle tabulky. Chybu Lazuria neobcházej v modulu ani kvůli modulu nezaváděj výjimku v Lazuriu. Z Citlivého Prostředí na GitHub nezapisuj. Řekni uživateli, kdo odpovídá a kam nález patří, bez dat, která patří jen sem. Nález zapíše uživatel nebo agent v Pracovním Prostředí.",
+  "Identify who is responsible. Never work around Lazurio defects in modules or make Lazurio exceptions for a module. Write nothing to GitHub from a Sensitive Environment. Tell the user who is responsible and where the finding belongs, omitting data that must stay here. The user or a Work Environment agent records it.",
 );
 const readOnlyResponsibilityUnsure: Text = t(
-  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Řekni uživateli, kde se problém projevil a proč si nejsi jistý.",
-  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? Tell the user where the problem shows and why you are unsure.",
+  "Odpovědnost Lazuria či modulu urči podle dotčeného kódu. Při nejistotě uživateli popiš, kde se problém projevil a proč si nejsi jistý.",
+  "Locate the affected code to distinguish a Lazurio defect from a module defect. If unsure, tell the user where the problem surfaced and why you are unsure.",
 );
 const readOnlyAlreadyHasIntro: Text = t(
   "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
   "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
 );
 
-const lazurio: readonly Text[] = [
+// The map names the same owners on every profile. Only profiles that can
+// write to GitHub get filing instructions and links to the proposal procedure.
+const lazurio = (writes: boolean, cards: boolean): readonly Text[] => [
   t("## Co je Lazurio", "## What Lazurio is"),
   t(
     "Lazurio je sdílený rámec, ve kterém uživatelé a stroje společně pracují na práci firem (Organizace, Teamy a moduly) i na osobních záležitostech uživatele (Personalspace a Buddy, kterého má každý uživatel ve svém Osobním Prostředí). Lazurio je jediný aktuální název produktu; dřívější názvy zůstávají jen v historických záznamech (decision 0128).",
@@ -318,33 +320,33 @@ const lazurio: readonly Text[] = [
   responsibilityIntro,
   blank,
   t(
-    "| Co nefunguje nebo chybí | Kdo to dodá | Kam to zapíšeš |",
-    "| What fails or is missing | Who delivers it | Where you record it |",
+    "| Co nefunguje nebo chybí | Kdo odpovídá | Kam to patří |",
+    "| What fails or is missing | Who is responsible | Where it belongs |",
   ),
   same("| --- | --- | --- |"),
   t(
-    "| Samotné Lazurio: Folder a tyto instrukce, příkaz `lazurio`, aktualizace, Launchpad (Apps, Nastavení, Soubory, Integrace), Chat, prohlížeč Prostředí, trezor, mechanismus Integrací, Module Standard a zakládání modulů | Lazurio | issue ve veřejném `Lazurio/LazurioPlatform`, bez obsahu Organizace |",
-    "| Lazurio itself: the Folder and these instructions, the `lazurio` command, updates, the Launchpad (Apps, Settings, Files, Integrations), Chat, the Environment browser, the vault, the Integrations mechanism, the Module Standard and module creation | Lazurio | an issue in the public `Lazurio/LazurioPlatform`, without Organization content |",
+    `| Samotné Lazurio: Folder a tyto instrukce, příkaz \`lazurio\`, aktualizace, Launchpad (Apps, Nastavení, Soubory, Integrace), Chat, prohlížeč Prostředí, trezor, mechanismus Integrací, Module Standard a zakládání modulů | Lazurio | ${writes ? "issue ve veřejném `Lazurio/LazurioPlatform`, bez obsahu Organizace" : "veřejný `Lazurio/LazurioPlatform` bez obsahu Organizace"} |`,
+    `| Lazurio itself: the Folder and these instructions, the \`lazurio\` command, updates, the Launchpad (Apps, Settings, Files, Integrations), Chat, the Environment browser, the vault, the Integrations mechanism, the Module Standard and module creation | Lazurio | ${writes ? "an issue in the public `Lazurio/LazurioPlatform`, without Organization content" : "public `Lazurio/LazurioPlatform` without Organization content"} |`,
   ),
   t(
-    "| Funkce, data nebo chyba jednoho modulu (Aplikace, jako CRM nebo sklad) | v Organizaci Správci modulu, jinak Admin Organizace; v Personalspace uživatel | issue v repozitáři modulu, s @zmínkou lidí, které určuje CODEOWNERS, a Správců modulu podle živých práv |",
-    "| A feature, the data or a defect of one module (an Application, such as a CRM or a warehouse) | in an Organization its Module Maintainers, otherwise the Organization Admin; in the Personalspace the user | an issue in the module's repository, mentioning the people CODEOWNERS names and the Module Maintainers by live rights |",
+    `| Funkce, data nebo chyba modulu | V Organizaci Správci modulu, jinak Admin Organizace. V Personalspace uživatel. | ${writes ? "Návrh změny začni ověřením práva push. Publikace vyžaduje platný mandát („Repozitář, který jen čteš“, `manual/working-here.md`). Nevyřešený nález patří do issue v repozitáři modulu, kde @zmiň lidi z CODEOWNERS a Správce modulu podle živých práv." : "Nález či návrh změny předej uživateli podle oddílu Handoff v `manual/working-here.md`."} |`,
+    `| Module features, data or defects | In an Organization, Module Maintainers, otherwise the Organization Admin. In Personalspace, the user. | ${writes ? "Proposed changes start with a push access check. Publication requires a valid mandate (“A repository you only read”, `manual/working-here.md`). Report unresolved findings in an issue in the module repository and @mention people named by CODEOWNERS and Module Maintainers with verified live rights." : "Pass the finding or proposed change to the user per Handoff in `manual/working-here.md`."} |`,
   ),
   t(
-    "| Pravidla, slovník, manifest a sada modulů Organizace | Admin Organizace | pull request nebo issue do kořenového repozitáře Organizace |",
-    "| An Organization's rules, glossary, manifest and set of modules | the Organization Admin | a pull request or issue in the Organization's root repository |",
+    `| Pravidla, slovník, manifest a sada modulů Organizace | Admin Organizace | ${writes ? "pull request nebo issue do kořenového repozitáře Organizace" : "kořenový repozitář Organizace"} |`,
+    `| An Organization's rules, glossary, manifest and set of modules | the Organization Admin | ${writes ? "a pull request or issue in the Organization's root repository" : "the Organization’s root repository"} |`,
   ),
   t(
-    "| Přístup: členství, Team, grant, nový repozitář, branch rules | Admin Organizace, nebo kdo to smí podle GitHubu | uděláš to jen na výslovný pokyn uživatele, který k tomu má pravomoc, a jen když živé právo má i identita, pod kterou tu na GitHubu jednáš (na týmovém Prostředí identita Organizace, ne uživatel); chybí-li právo jí, issue v kořenovém repozitáři Organizace přiřazené Adminovi Organizace, jediná výjimka z pravidla nepřiřazovat (oddíl o chybějících právech v `manual/working-here.md`) |",
-    "| Access: membership, a Team, a grant, a new repository, branch rules | the Organization Admin, or whoever GitHub lets do it | you do it only on the explicit instruction of a user with the authority for it, and only when the identity you act under on GitHub holds the live right as well (on a Team Environment the Organization's identity, not the user); when that identity lacks it, an issue in the Organization's root repository assigned to the Organization Admin, the one exception to never assigning (the missing-rights section of `manual/working-here.md`) |",
+    `| Přístup: členství, Team, grant, nový repozitář, branch rules | Admin Organizace nebo kdo má právo podle GitHubu | Jen na výslovný pokyn oprávněného uživatele a s živým právem jednající identity. ${writes ? "V Týmovém Prostředí jedná identita Organizace. Chybějící právo řeš podle „Když na něco nemáš práva“ v `manual/working-here.md`." : "Odsud na GitHub nezapisuj."} |`,
+    `| Access: membership, Team, grant, new repository, branch rules | Organization Admin or whoever GitHub authorizes | Require an authorized user’s explicit instruction and live rights for the acting identity. ${writes ? "A Team Environment uses the Organization’s identity. For missing rights follow “When you lack the rights for something” in `manual/working-here.md`." : "No GitHub writes here."} |`,
   ),
   t(
-    "| Paměť, disk, výkon nebo síť tohoto Prostředí | Owner Prostředí; v Organizaci Admin Organizace | v Organizaci, když uživatel není Admin Organizace ani Vlastník Organizace, žádost Adminovi Organizace a do repozitáře `infra` nic nenavrhuj; agent Admina Organizace nebo Vlastníka Organizace změnu dnes připraví jako pull request do `infra`, cílově v Přehledu Organizace (decision 0245; `manual/mechanisms.md`, oddíl Změny serverů a Prostředí); jinak uživateli řekni, co přesně chybí |",
-    "| Memory, disk, performance or network of this Environment | the Environment's Owner; in an Organization the Organization Admin | in an Organization, when the user is neither the Organization Admin nor an Organization Owner, a request to the Organization Admin, proposing nothing in the `infra` repository; the agent of the Organization Admin or of an Organization Owner prepares the change today as a pull request in `infra`, as the target in the Organization's Dashboard (decision 0245; `manual/mechanisms.md`, section Changes to servers and Environments); otherwise tell the user exactly what is missing |",
+    `| Paměť, disk, výkon nebo síť tohoto Prostředí | Owner Prostředí, v Organizaci Admin Organizace | V Organizaci patří žádost Adminovi Organizace, pokud uživatel není její Admin ani Vlastník. ${writes ? "V takovém případě do `infra` nic nenavrhuj. Agent Admina či Vlastníka Organizace dnes připraví PR do `infra`, cílově v Přehledu Organizace." : "Předej podklady uživateli, do `infra` nic nenavrhuj."} Viz „Změny serverů a Prostředí“ (0245, \`manual/mechanisms.md\`). Mimo Organizaci řekni uživateli, co přesně chybí. |`,
+    `| Memory, disk, performance or network of this Environment | Environment Owner, or Organization Admin in an Organization | In an Organization, prepare a request to the Organization Admin unless the user is an Admin or Owner. ${writes ? "In that case propose nothing in `infra`. The Organization Admin’s or Owner’s agent prepares a PR in `infra` today, eventually in the Organization’s Dashboard." : "Give the user the details and propose nothing in `infra`."} See “Changes to servers and Environments” (0245, \`manual/mechanisms.md\`). Outside an Organization tell the user exactly what is missing. |`,
   ),
   t(
-    "| Připojení aplikace (pošta, kalendář, chat) | uživatel sám na kartě Integrace, aplikaci pro celou Organizaci Admin Organizace | odkaz na kartu Integrace; chybí-li aplikace v katalogu nebo selhává samotný mechanismus, issue v `Lazurio/LazurioPlatform` |",
-    "| Connecting an app (mail, calendar, chat) | the user on the Integration's card, an app for the whole Organization the Organization Admin | a link to the Integration's card; when the app is missing from the catalog or the mechanism itself fails, an issue in `Lazurio/LazurioPlatform` |",
+    `| Připojení aplikace (pošta, kalendář, chat) | uživatel, pro celou Organizaci Admin Organizace | ${cards ? "Dej uživateli odkaz na kartu Integrace. " : ""}${writes ? "Chybějící aplikace v katalogu či chyba mechanismu patří do issue v `Lazurio/LazurioPlatform`." : "Chybějící aplikaci v katalogu či chybu mechanismu řeší Lazurio."} |`,
+    `| Connecting an app (mail, calendar, chat) | the user, or the Organization Admin for Organization-wide apps | ${cards ? "Give the user a link to the Integration's card. " : ""}${writes ? "Missing catalog entries or mechanism failures belong in an issue in `Lazurio/LazurioPlatform`." : "Lazurio handles missing catalog entries and integration failures."} |`,
   ),
   t(
     "| Obsah práce: data, rozhodnutí, priorita | uživatel a Kolegové v Organizaci | Knowledgebase, Mission Control a repozitáře Organizace podle tabulky výše |",
@@ -4141,6 +4143,11 @@ export function renderManual(
   const source = parseInstructionSource(input);
   const { locale } = source.profile;
   const note = generated[locale];
+  const overview = lazurio(
+    writesToGithub(source.preset, source.machine),
+    source.preset !== "hosted-organization-sensitive" &&
+      !visitorPreset(source.machine)?.withheld.includes("integrations"),
+  );
   const organization = source.preset !== "hosted-personal";
   const titled = (title: Text, body: readonly Text[]) =>
     document(locale, title, note, body);
@@ -4148,10 +4155,10 @@ export function renderManual(
     "manual/lazurio.md": titled(
       same("Lazurio"),
       source.preset === "hosted-organization-sensitive"
-        ? lazurio.map((text) => sensitiveLazurio.get(text) ?? text)
+        ? overview.map((text) => sensitiveLazurio.get(text) ?? text)
         : githubIdentity(source.preset, source.machine) === "none"
-          ? lazurio.map((text) => publicLazurio.get(text) ?? text)
-          : lazurio,
+          ? overview.map((text) => publicLazurio.get(text) ?? text)
+          : overview,
     ),
     "manual/this-machine.md": thisMachine(source),
     "manual/working-here.md": titled(t("Jak se tu pracuje", "Working here"), [

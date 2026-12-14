@@ -449,6 +449,154 @@ test("PR and handover guidance points to the local procedure before giving defau
   }
 });
 
+// A finding and a concrete change in the same repository have different
+// recipients. Follow the actual section names in each generated profile.
+function section(doc: string, title: string) {
+  const match = doc
+    .split(/^## /mu)
+    .find(
+      (part) =>
+        part.startsWith(`${title}\n`) ||
+        part.startsWith(`${title}:`) ||
+        part.startsWith(`${title} `),
+    );
+  if (!match) throw new Error(`Missing section: ${title}`);
+  return match;
+}
+
+for (const locale of ["cs", "en"] as const) {
+  for (const access of ["writer", "public", "sensitive"] as const) {
+    test(`module findings and proposals in the responsibility map: ${locale} / ${access}`, () => {
+      const cs = locale === "cs";
+      const sources = compositions().filter((c) => {
+        const profile =
+          c.preset === "hosted-organization-sensitive"
+            ? "sensitive"
+            : githubIdentity(c.preset, c.machine) === "none"
+              ? "public"
+              : "writer";
+        return c.profile.locale === locale && profile === access;
+      });
+      expect(sources.length).toBeGreaterThan(0);
+      for (const source of sources) {
+        const outputs = renderOutputs(source);
+        const working = outputs["manual/working-here.md"];
+        const map = section(
+          outputs["manual/lazurio.md"],
+          cs ? "Kdo za co odpovídá" : "Who is responsible for what",
+        );
+        const row = map
+          .split("\n")
+          .find((line) =>
+            line.includes(cs ? "Správci modulu" : "Module Maintainers"),
+          );
+        if (!row) throw new Error("Missing module responsibility");
+        const proposal = cs
+          ? "Repozitář, který jen čteš"
+          : "A repository you only read";
+        const missing = cs
+          ? "Když na něco nemáš práva"
+          : "When you lack the rights for something";
+        const servers = cs
+          ? "Změny serverů a Prostředí"
+          : "Changes to servers and Environments";
+        const card = cs
+          ? "odkaz na kartu Integrace"
+          : "a link to the Integration's card";
+        expect(row.includes(proposal)).toBe(access === "writer");
+        expect(row).toContain("manual/working-here.md");
+        expect(row).toContain(
+          cs
+            ? "jinak Admin Organizace. V Personalspace uživatel."
+            : "otherwise the Organization Admin. In Personalspace, the user.",
+        );
+        expect(map).toContain(servers);
+        expect(map).toContain("manual/mechanisms.md");
+        expect(section(outputs["manual/mechanisms.md"], servers)).toContain(
+          "Deployment Repo",
+        );
+        expect(map).toContain(
+          cs
+            ? "žádost Adminovi Organizace"
+            : "request to the Organization Admin",
+        );
+        expect(map).toContain(
+          cs ? "do `infra` nic nenavrhuj" : "propose nothing in `infra`",
+        );
+        expect(map).toContain(
+          cs ? "co přesně chybí" : "exactly what is missing",
+        );
+        const cards =
+          source.preset !== "hosted-organization-sensitive" &&
+          source.machine?.entry?.audience !== "public";
+        expect(map.includes(card)).toBe(cards);
+        if (!cards)
+          expect(map).not.toMatch(/kart[ěu] Integrace|Integration's card/);
+        if (access !== "writer") {
+          expect(map).not.toMatch(
+            /CODEOWNERS|@|push|pull request|issue|chybějících právech|missing-rights/i,
+          );
+          expect(map).not.toContain(missing);
+          expect(map).not.toContain(proposal);
+          expect(row).toContain(
+            cs
+              ? "předej uživateli podle oddílu Handoff"
+              : "to the user per Handoff",
+          );
+          expect(section(working, "Handoff")).toContain(
+            cs
+              ? "bez dat, která patří jen sem"
+              : "without the data that belong only here",
+          );
+          continue;
+        }
+        expect(map).toContain(missing);
+        expect(section(working, missing)).toContain(
+          cs ? "**Zjisti, kdo to smí.**" : "**Find out who may grant it.**",
+        );
+        const issues = cs
+          ? "Otevřené otázky jdou do GitHub Issues"
+          : "Open questions go to GitHub Issues";
+        expect(map).toContain(issues);
+        expect(section(working, issues)).toContain(
+          cs ? "**Před zápisem**" : "**Before filing,**",
+        );
+        const [route, finding] = row.split(
+          cs ? "Nevyřešený nález" : "Report unresolved findings",
+        );
+        if (!route || !finding) throw new Error("Missing proposal or finding");
+        expect(route).toContain(cs ? "Návrh změny" : "Proposed change");
+        expect(route).toContain(proposal);
+        expect(route).toContain("push");
+        expect(route).toContain(cs ? "Publikace" : "Publication");
+        expect(route).not.toMatch(/CODEOWNERS|issue|@|pull request/i);
+        expect(finding).toContain(
+          cs ? "issue v repozitáři modulu" : "issue in the module repository",
+        );
+        expect(finding).toContain(
+          cs
+            ? "@zmiň lidi z CODEOWNERS a Správce modulu podle živých práv"
+            : "@mention people named by CODEOWNERS and Module Maintainers with verified live rights",
+        );
+        const procedure = section(working, proposal);
+        const publication = cs
+          ? "Tvoje práce, Publikace, Release"
+          : "Your work, Publication, Release";
+        expect(procedure).toContain(publication);
+        expect(section(working, publication)).toContain(
+          cs ? "**Publikace**" : "**Publication**",
+        );
+        expect(procedure).toContain(
+          cs ? "**S právem push**" : "**With push,**",
+        );
+        expect(procedure).toContain(
+          cs ? "**Bez práva push**" : "**Without push,**",
+        );
+      }
+    });
+  }
+}
+
 test("only writers describe authorized PR and issue preparation and live human owners", () => {
   for (const c of compositions()) {
     const cs = c.profile.locale === "cs";

@@ -88,6 +88,14 @@ owner stops watching. The recipient links the PR, reads its current state
 and watches remaining checks or reviews. Watching through merge requires
 the corresponding mandate. Delegates never start watches.
 
+The responsibility map separates an unresolved module finding from a
+proposed change. For a finding, mention the people named by CODEOWNERS and
+the Module Maintainers with verified live rights in the module issue.
+For a change, the map points to the push check and Publication rules.
+Public and Sensitive profiles hand both cases to the user. They make no
+GitHub writes or infrastructure proposals. The map keeps the server change
+procedure and only directs users to Integration cards where available.
+
 Without push access, propose the change in the same
 repository in an unassigned issue. Follow “A repository you only read”
 to verify human owners for the affected paths from CODEOWNERS, then
@@ -107,7 +115,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 213 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 214 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -123,7 +131,7 @@ words on these fixtures and measures UTF-8 bytes separately.
 | **Complete bytes** | **14134** | **13577** | **13994** | **13395** |
 | Words over 1200 | 610 | 728 | 568 | 676 |
 
-Revision 213 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 214 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
@@ -150,12 +158,11 @@ The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32531 | 39311 | 35285 | 42734 |
-| UTF-8 bytes | 242545 | 246286 | 263981 | 268504 |
+| Words | 32465 | 39201 | 35219 | 42624 |
+| UTF-8 bytes | 242226 | 245876 | 263662 | 268094 |
 
-Compared with revision 212, the Personal defaults save two words each.
-The Work defaults retain their word counts. Including the manual, the
-four defaults save 33, 75, 29 and 71 words respectively.
+Root sizes are unchanged from revision 213. Including the manual, the
+four defaults save 66, 110, 66 and 110 words respectively.
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1772, 1889, 1742 and 1850 words respectively.
 These counts retain the built-in voice.
@@ -177,13 +184,13 @@ pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
 Across all 112 compositions, the root and manual together shrink by
-9–77 words and 76–145 bytes from revision 212, and by 933–5499 words
-and 6468–32680 bytes from revision 205. The 420 skill pairs match
+66–200 words and 319–1026 bytes from revision 213, and by 1070–5660 words
+and 7331–33541 bytes from revision 205. The 420 skill pairs match
 across harnesses. Both separate Buddy outputs match the base in both
 languages with default and synthetic preferences after normalizing the
 revision marker.
 
-In the revision 213 stress check, among 68 eligible
+In the revision 214 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
 and 4096 bytes of own instructions is 29040 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
