@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { parse } from "node:path";
 import { parseUniqueJson } from "../providers/unique-json";
 import { ghStatus, parseRateLimit, rateLimited } from "../tools/gh-status";
@@ -668,7 +667,9 @@ export function ghContentGitHub(
       return { kind: "unavailable" };
     },
     async declarationSnapshot(repositories) {
-      const hash = createHash("sha256");
+      // The browser imports the viewer parser from this module. Keep hashing
+      // local to the server operation so it pulls in no Node polyfills.
+      const hash = new Bun.CryptoHasher("sha256");
       for (let start = 0; start < repositories.length; start += 50) {
         const names = repositories.slice(start, start + 50);
         if (!names.every((name) => repositoryPattern.test(name))) return null;

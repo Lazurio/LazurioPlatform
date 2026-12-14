@@ -487,7 +487,10 @@ case "$*" in
   *) echo '{"data":{},"errors":[{"message":"hidden"}]}' ;;
 esac`);
     const fingerprint = await github.declarationSnapshot?.(["Acorn/beta"]);
-    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    // Preserve the SHA-256 of the UTF-8 repository tuple across runtimes.
+    expect(fingerprint).toBe(
+      "bd9e60e992eeb08b400b4bc07069a3e7d012d34c31e1bee5c4334e54a204adae",
+    );
     expect(
       await github.declarationSnapshot?.(["Acorn/beta", "Acorn/other"]),
     ).toBeNull();
