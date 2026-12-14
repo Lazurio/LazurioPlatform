@@ -742,13 +742,23 @@ documents name no Buddy.
 
 On a personal VM the Machine hostname has no Organization label
 (`https://launchpad.<login>.lazurio.io`, `https://{module}.<login>.lazurio.io`).
-A Personal Environment in Lazurio's personal tailnet (decision 0246) is to be
-named `https://launchpad.<login>.personal.lazurio.io`; this binding and the schema do
-not accept that form yet (issue #944).
+For Lazurio's personal tailnet, decision 0246 specifies
+`https://launchpad.<login>.personal.lazurio.io`. For example, take the
+[personal VM fixture](../tests/fixtures/machine-context-personal.json) with its
+GitHub principal as owner and set `entry` to
+[`handoverEntry("example.personal.lazurio.io")`](../tests/fixtures/machine-bindings.ts),
+which omits `buddy`. The [schema](../src/machine/lazurio-machine.v1.schema.json)
+and [reader](../src/machine/context.ts) accept this handover, and the resulting
+[binding](../src/folder/machine-binding.ts) passes validation.
 
-The binding records it one member to one, as `entry` next to the relationships:
+The schema also allows `https://buddy.<login>.personal.lazurio.io` as Buddy's
+origin and `lazurio-account` as the personal owner's kind. The reader
+[rejects the entire handover](../tests/handover-unread-shapes.test.ts) if either
+is present ([#944](https://github.com/Lazurio/LazurioPlatform/issues/944)).
 
-| Handover | Binding (`entry.`) | Rule (the schema's, checked again on the binding) |
+The binding records `entry` alongside the relationships.
+
+| Handover | Binding (`entry.`) | Binding rule |
 | --- | --- | --- |
 | `launchpad.external_origin` | `externalOrigin` | `https://<hostname>`: lowercase DNS labels, no port, path, query or trailing slash |
 | `launchpad.auth_check_url` | `authCheckUrl` | https hostname and a non-empty path, no port or query |
@@ -763,7 +773,7 @@ The binding records it one member to one, as `entry` next to the relationships:
 | `environment_relay.socket` | `environmentRelaySocket` (optional) | `/run/<directory>/<name>.sock`, lowercase letters, digits and `-`, at most 100 characters |
 | `sign_out.path` | `signOutPath` (optional) | exactly `/.lazurio/sign-out` |
 | `audience` | `audience` (optional) | exactly `public` |
-| `buddy.external_origin` | `buddyOrigin` (optional, a personal VM only) | `https://buddy.<slug>.lazurio.io` of the Launchpad origin's own base host |
+| `buddy.external_origin` | `buddyOrigin` (optional, a personal VM only) | [Only `https://buddy.<slug>.lazurio.io`](../src/shell/contract.ts), with the same base host as the Launchpad |
 
 The relay's socket and the sign-out's path are recorded only when the handover
 carries them; neither is rendered into the Folder or part of the Launchpad's public
@@ -774,10 +784,10 @@ handover has no `mausbot`, so an entry recorded from an older handover is unchan
 byte for byte. A present but invalid `mausbot` refuses the whole handover
 (`machine-context-invalid`), as every other entry value does.
 
-The entry's values are kept exactly as written; nothing is normalized. The projection checks every
-value by the same rules the schema imposes and refuses the handover
-(`machine-context-invalid`) otherwise; a recorded binding whose entry is anything a
-handover could not carry (for example only the four Launchpad values) is not read.
+The entry's values are kept exactly as written. The [projection](../src/machine/binding.ts)
+rejects a handover that violates the binding rules above (`machine-context-invalid`).
+A recorded binding with only the four Launchpad values, for example, fails
+validation because the entry also requires T3 Code and the module origin template.
 `lazurio machine inspect` prints the handover as written, `entry` included, after the
 same projection.
 
