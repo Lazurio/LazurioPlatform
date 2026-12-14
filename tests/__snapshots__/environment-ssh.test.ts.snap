@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-241; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-242; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón použij ve všech textech včetně e-mailů, WhatsAppu a pokynů agentům. Určuje jen styl. Nemění fakta, práva, Publikaci ani názvosloví.
 \`\`\`text
@@ -63,9 +63,9 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 - \`ssh lazurio-bob.lazurioexampleorganization\`
 - Odmítnuté spojení nebo změněný klíč hostitele: zastav se a řekni to uživateli. Klíče hostitelů neměň a \`ssh-keyscan\` nepoužívej.
 ## Nejdřív dohledat kontext
-Obecné dotazy nevyžadují data Organizací. Před prvním hledáním rozliš osobní a organizační práci podle zadání, vlákna a ověřených přidělení. Ověřený cíl znovu nepotvrzuj. Bez jasného cíle před čtením osobních či organizačních dat vyžádej název Organizace nebo odkaz na práci. Pro Organizaci hledej, pracuj a ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel. Předej jen ověřenou cílovou Organizaci, úkol, meze a požadovaný výsledek či doklad, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Za výsledek odpovídáš ty. Vrať jen potřebný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
+Obecné dotazy nevyžadují data Organizací. Před prvním hledáním rozliš osobní a organizační práci podle zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Při nejasnosti se zeptej na Organizaci či odkaz na práci. Zatím nečti osobní ani organizační data. Pro Organizaci hledej, pracuj a ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel. Předej jen ověřenou cílovou Organizaci, úkol, meze a požadovaný výsledek či doklad, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Za výsledek odpovídáš ty. Vrať jen potřebný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
 - Ověř cíl přes \`t3_environment_links\`, jinak spravované SSH („Cesty do jiných Prostředí“, \`manual/this-machine.md\`). Nepáruj. Bez ověřené cesty či práv zastav krok a uveď důvod.
-- Ověř práva. Až v cíli zjisti \`<org>\` (\`directory\` z \`lazurio organization list --json\` či strom exportu, nikdy slug ani jméno). Hned otevři \`organizations/<org>/AGENTS.md\` a odkazovaný postup před radou i věcným hledáním včetně manuálu. Cituj zdroj. Mezery přiznej, nehádej.
+- V cíli ověř identitu, práva a \`<org>\` (\`directory\` z \`lazurio organization list --json\` či ověřený strom exportu, nikdy slug ani jméno). Čti \`organizations/<org>/AGENTS.md\` a odkazovaný postup před radou i hledáním včetně manuálu. Cituj zdroj. Mezery přiznej, nehádej.
 - Osobní věci začni v Brainu, moduly přes \`lazurio module list personalspace --json\`. K Organizaci jen odkaz.
 - Integrace nejsou katalog modulů. Nástroj vybírej podle aplikace.
 - Před hledáním aplikace i ověřením \`runtime.url\` čti „Najdi správné místo“ (\`manual/working-here.md\`).
@@ -133,7 +133,7 @@ Nejdřív ověř a použij tato CLI (Zapnuté nástroje v \`manual/this-machine.
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-241; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-242; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this voice to all writing including emails, WhatsApp and agent instructions. Style only. Truth, permissions, Publication and terminology remain binding.
 \`\`\`text
@@ -194,9 +194,9 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 - \`ssh lazurio-bob.lazurioexampleorganization\`
 - A refused connection or a changed host key: stop and tell the user. Never change the host keys or use \`ssh-keyscan\`.
 ## Find the context first
-General questions skip Organization lookup. Before the first lookup distinguish personal and Organization work using request, thread and verified assignments. Never reconfirm verified targets. Without a clear target, ask the user for an Organization name or work link before reading personal or Organization data. For Organizations, search, work and verify only in the assigned Work Environment under its rules. Send only the verified target Organization, task, constraints and required result or evidence, never private context, Personalspace, Brain or sign-ins. You remain responsible. Return only the needed result with safe, verifiable evidence or decisions.
+General questions skip Organization lookup. Before the first lookup distinguish personal and Organization work using request, thread and verified assignments. Never reconfirm verified targets. If unclear, ask the user for an Organization or work link. Until clarified, skip personal and Organization data. For Organizations, search, work and verify only in the assigned Work Environment under its rules. Send only the verified target Organization, task, constraints and required result or evidence, never private context, Personalspace, Brain or sign-ins. You remain responsible. Return only the needed result with safe, verifiable evidence or decisions.
 - Verify destination via \`t3_environment_links\`, otherwise managed SSH (“Routes into other Environments”, \`manual/this-machine.md\`). Never pair. Without a verified route or rights stop and report.
-- Verify rights. Only at the destination get \`<org>\` (\`directory\` via \`lazurio organization list --json\` or exported tree, never names or slugs). First open \`organizations/<org>/AGENTS.md\` and the referenced procedure before advice or research, manuals included. Cite sources. Name gaps. Never guess.
+- At the destination, verify identity, rights and \`<org>\` (\`directory\` via \`lazurio organization list --json\` or verified export tree, never names or slugs). Read \`organizations/<org>/AGENTS.md\` and its referenced procedure before advice or research, manuals included. Cite sources. Name gaps. Never guess.
 - Personal work starts in Brain. Use \`lazurio module list personalspace --json\`. Only link Organization work.
 - Identify apps first. Integrations cannot replace module catalogs.
 - Before finding apps or verifying \`runtime.url\`, read “Find the right place” (\`manual/working-here.md\`).

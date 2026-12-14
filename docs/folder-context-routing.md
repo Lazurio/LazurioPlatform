@@ -33,8 +33,9 @@ Answer general questions without looking up an Organization. For work
 or local advice, check the task, handoff or conversation against verified
 assignments. Do not ask again for a verified target. An explicit question
 about procedures in this Work Environment calls for the rules of its
-verified assigned Organization only. The assignment and path identify a
-source and grant no further access.
+named Organization only, after verifying the assignment and access rights.
+This identifies a policy source without choosing an Organization for a
+specific task or granting access to other data.
 
 Neither a single folder, Owner, Team, slug, general manual nor a matching
 title establishes the target. Where it is absent or ambiguous, ask for
@@ -55,7 +56,7 @@ are unavailable, name the gap and do not infer a procedure. The PR,
 handover and Git sections point back to this lookup. Read the local
 procedure before applying general Git guidance.
 
-Read the map, glossary and applicable skills. Check the module
+For the work itself, read the map, glossary and applicable skills. Check the module
 catalog and search relevant checkouts directly, since root search can miss
 ignored repositories. An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
@@ -66,18 +67,28 @@ the Environment has a shared screen, only one agent operates it at a time.
 Leave other windows untouched and use the separate Environment browser
 for web pages.
 
-A question requires no repository change. A review uses the specified head.
-For repository edits, follow the applicable worktree, PR, review and
-Publication rules. Read “Worktree discipline” before edits or review.
+A question or standalone review requires no PR. Review the exact head.
+Read “Worktree discipline” before edits or review. Within the profile and
+live rights, preparation includes creating a dedicated worktree for a
+repository change, committing, pushing to the PR branch and opening a PR
+or issue. Use Draft from the first push or mark the PR in progress if
+Draft is unavailable. Finish approved work in the same PR. Check the
+verified Organization’s rules for new scope and plan requirements.
 Even when a repository permits a small change without a plan code, keep
 the sidecar, verification and review. Use its naming convention without
-inventing a code. “Handover and independent threads” identifies the owner
-of the next step. Delegation leaves verification with the delegator and
-grants no authority to message independent threads. That contact needs
-an explicit user request. Profile restrictions and live rights still apply.
+inventing a code.
 
-Where the profile and live rights permit, opening a PR or filing an issue
-is preparation. Without push access, propose the change in the same
+“Handover and independent threads” distinguishes delegation from explicit
+takeover of a whole PR. Delegation leaves responsibility and verification
+with the delegator. Contacting independent threads requires an explicit
+user request. Check the local scope of a handover. One owner handles checks
+and waiting, an independent reviewer assesses the change, and Publication
+still requires a valid mandate. Where T3 Code supports it, the previous
+owner stops watching. The recipient links the PR, reads its current state
+and watches remaining checks or reviews. Watching through merge requires
+the corresponding mandate. Delegates never start watches.
+
+Without push access, propose the change in the same
 repository in an unassigned issue. Follow “A repository you only read”
 to verify human owners for the affected paths from CODEOWNERS, then
 Organization Owners if necessary. Exclude bots and omit the mention if
@@ -96,28 +107,28 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 212 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 213 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 191 | 201 | 139 | 150 |
+| Context discovery | 189 | 199 | 139 | 150 |
 | Buddy | 47 | 46 | 51 | 53 |
 | How work is done here | 883 | 970 | 910 | 994 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1812** | **1930** | **1768** | **1876** |
-| **Complete bytes** | **14157** | **13579** | **14011** | **13402** |
-| Words over 1200 | 612 | 730 | 568 | 676 |
+| **Complete words** | **1810** | **1928** | **1768** | **1876** |
+| **Complete bytes** | **14134** | **13577** | **13994** | **13395** |
+| Words over 1200 | 610 | 728 | 568 | 676 |
 
-Revision 212 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 213 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 271, 240, 342 and
+With the other sections above, a 1200-word file leaves 273, 242, 342 and
 318 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
@@ -132,20 +143,21 @@ consent, the offline response and the public issue safeguards visible.
 | Technical findings | 45 | 45 | 45 | 45 |
 | **Subtotal** | **382** | **435** | **392** | **444** |
 
-The checkout rule is capped at 39 words in Czech and 41 in English.
+The checkout rule is capped at 38 words in Czech and 41 in English.
 The push check and read-only proposal have independent limits of 40 and
 48 respectively. Each overrun above 1,200 is limited to the exact fixture.
 The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32564 | 39386 | 35314 | 42805 |
-| UTF-8 bytes | 242655 | 246405 | 264079 | 268633 |
+| Words | 32531 | 39311 | 35285 | 42734 |
+| UTF-8 bytes | 242545 | 246286 | 263981 | 268504 |
 
-Compared with revision 211, these four defaults save 11, 12, 1 and 1
-words in the root file and 21, 24, 3 and 9 words including the manual.
+Compared with revision 212, the Personal defaults save two words each.
+The Work defaults retain their word counts. Including the manual, the
+four defaults save 33, 75, 29 and 71 words respectively.
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1774, 1891, 1742 and 1850 words respectively.
+and Host lines leaves 1772, 1889, 1742 and 1850 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -165,18 +177,18 @@ pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
 Across all 112 compositions, the root and manual together shrink by
-2–40 words and 41–280 bytes from revision 211, and by 924–5490 words
-and 6376–32604 bytes from revision 205. The 420 skill pairs match
+9–77 words and 76–145 bytes from revision 212, and by 933–5499 words
+and 6468–32680 bytes from revision 205. The 420 skill pairs match
 across harnesses. Both separate Buddy outputs match the base in both
 languages with default and synthetic preferences after normalizing the
 revision marker.
 
-In the revision 212 stress check, among 68 eligible
+In the revision 213 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29063 bytes. The document ceiling
+and 4096 bytes of own instructions is 29040 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18264 and 17694 bytes, or 28287 and
-28048 with both maxima. This sample cannot bound arbitrary route names,
+the Czech and English defaults take 18241 and 17692 bytes, or 28264 and
+28046 with both maxima. This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.

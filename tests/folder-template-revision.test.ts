@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-241",
-  digest: "2536bb8fa22f71a733ca3bfe76e13e4b4d642a97a6166e8de80f75f7cf7fd405",
+  revision: "base-instructions-242",
+  digest: "ea95792f7f817a8f9e73fbaeb2f1c42dcbeb4c6086fe441e9469dd70ceeb2c7b",
 } as const;
 
 function renderedDigest(): string {
@@ -320,30 +320,30 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 612,
-    sectionCaps: [6, 370, 46, 55, 191, 47, 883, 60, 125, 29],
+    excessWords: 610,
+    sectionCaps: [6, 370, 46, 55, 189, 47, 883, 60, 125, 29],
     update: 35,
-    otherWords: 1123,
-    bytes: 14157,
+    otherWords: 1121,
+    bytes: 14134,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 185,
-    combinedWords: 32564,
-    combinedBytes: 242655,
+    combinedWords: 32531,
+    combinedBytes: 242545,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 730,
-    sectionCaps: [6, 372, 48, 66, 201, 46, 970, 63, 131, 27],
+    excessWords: 728,
+    sectionCaps: [6, 372, 48, 66, 199, 46, 970, 63, 131, 27],
     update: 36,
-    otherWords: 1190,
-    bytes: 13579,
+    otherWords: 1188,
+    bytes: 13577,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 194,
-    combinedWords: 39386,
-    combinedBytes: 246405,
+    combinedWords: 39311,
+    combinedBytes: 246286,
   },
   {
     preset: "hosted-organization-personal",
@@ -352,12 +352,12 @@ const defaults = [
     sectionCaps: [6, 370, 32, 49, 139, 51, 910, 60, 122, 29],
     update: 45,
     otherWords: 1082,
-    bytes: 14011,
+    bytes: 13994,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 182,
-    combinedWords: 35314,
-    combinedBytes: 264079,
+    combinedWords: 35285,
+    combinedBytes: 263981,
   },
   {
     preset: "hosted-organization-personal",
@@ -366,12 +366,12 @@ const defaults = [
     sectionCaps: [6, 372, 33, 52, 150, 53, 994, 63, 126, 27],
     update: 45,
     otherWords: 1141,
-    bytes: 13402,
+    bytes: 13395,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 189,
-    combinedWords: 42805,
-    combinedBytes: 268633,
+    combinedWords: 42734,
+    combinedBytes: 268504,
   },
 ] as const;
 for (const limit of defaults) {
@@ -427,7 +427,7 @@ for (const limit of defaults) {
       .split("\n")
       .filter((line) => line.includes("`directory`"));
     expect(checkout).toHaveLength(1);
-    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 39 : 41);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 38 : 41);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);

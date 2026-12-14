@@ -29,7 +29,7 @@ test("every generated Folder teaches context discovery before choosing an app or
       expect(routing).toContain("lazurio module list");
       expect(routing).toContain("runtime.url");
       expect(routing).toContain(
-        locale === "cs" ? "vyžádej název Organizace" : "ask the user",
+        locale === "cs" ? "zeptej na Organizaci" : "ask the user",
       );
       expect(routing).toContain(
         locale === "cs"
@@ -97,7 +97,9 @@ test("every generated Folder teaches context discovery before choosing an app or
         // The catalog is for the verified destination only. No local or
         // unscoped Organization lookup belongs in a Personal Environment.
         const destination =
-          locale === "cs" ? "Až v cíli" : "Only at the destination";
+          locale === "cs"
+            ? "V cíli ověř identitu"
+            : "At the destination, verify identity";
         expect(routing).toContain(destination);
         expect(routing.slice(0, routing.indexOf(destination))).not.toContain(
           "lazurio organization list",
@@ -126,11 +128,11 @@ test("the destination resolves the actual checkout and reads local rules before 
       outputs["manual/working-here.md"],
     ]) {
       const lookup = cs
-        ? "Ověř práva. Až v cíli zjisti `<org>` (`directory` z `lazurio organization list --json`"
-        : "Verify rights. Only at the destination get `<org>` (`directory` via `lazurio organization list --json`";
+        ? "V cíli ověř identitu, práva a `<org>` (`directory` z `lazurio organization list --json`"
+        : "At the destination, verify identity, rights and `<org>` (`directory` via `lazurio organization list --json`";
       const before = cs
-        ? "Hned otevři `organizations/<org>/AGENTS.md` a odkazovaný postup před radou i věcným hledáním včetně manuálu."
-        : "First open `organizations/<org>/AGENTS.md` and the referenced procedure before advice or research, manuals included.";
+        ? "Čti `organizations/<org>/AGENTS.md` a odkazovaný postup před radou i hledáním včetně manuálu."
+        : "Read `organizations/<org>/AGENTS.md` and its referenced procedure before advice or research, manuals included.";
       const evidence = cs
         ? "Cituj zdroj. Mezery přiznej, nehádej."
         : "Cite sources. Name gaps. Never guess.";
@@ -144,11 +146,11 @@ test("the destination resolves the actual checkout and reads local rules before 
         ? "Obecné dotazy nevyžadují data Organizací."
         : "General questions skip Organization lookup.";
       const ask = cs
-        ? "Bez jasného cíle před čtením osobních či organizačních dat vyžádej název Organizace nebo odkaz na práci."
-        : "Without a clear target, ask the user for an Organization name or work link before reading personal or Organization data.";
+        ? "Při nejasnosti se zeptej na Organizaci či odkaz na práci. Zatím nečti osobní ani organizační data."
+        : "If unclear, ask the user for an Organization or work link. Until clarified, skip personal and Organization data.";
       const local = cs
-        ? "K výslovnému dotazu na zdejší postup čti jen pravidla Organizace ověřené přidělením."
-        : "If asked specifically about rules here, verify assignment. Read only that Organization’s rules.";
+        ? "K výslovnému dotazu na zdejší postup ověř jmenovité přidělení i práva. Čti jen pravidla této Organizace."
+        : "If asked about rules here, verify the named assignment and rights. Read only that Organization’s rules.";
       const work =
         c.preset === "hosted-organization-personal" &&
         githubIdentity(c.preset, c.machine) !== "none";
@@ -157,8 +159,8 @@ test("the destination resolves the actual checkout and reads local rules before 
       if (c.preset !== "hosted-personal") {
         steps.push(
           cs
-            ? "I pro radu ověř Organizaci ze zadání, předání či vlákna podle přidělení. Ověřený cíl znovu nepotvrzuj."
-            : "Check task, handoff or thread against Organization assignments, even for advice. Never reconfirm verified targets.",
+            ? "I u rady ověř zadání, předání či vlákno podle přidělení. Ověřený cíl nepotvrzuj."
+            : "Check task, handoff or thread against assignments, even for advice. Never reconfirm verified targets.",
         );
         if (work) steps.push(local);
         steps.push(
@@ -193,8 +195,8 @@ test("the destination resolves the actual checkout and reads local rules before 
       } else {
         expect(doc).toContain(
           cs
-            ? "Ověř identitu a aktuální práva."
-            : "Verify identity and permissions live.",
+            ? "V cíli ověř identitu, práva a"
+            : "At the destination, verify identity, rights",
         );
         expect(doc).toContain(
           cs ? "Pokračuj v nezávislé práci." : "Continue independent work.",
@@ -204,8 +206,8 @@ test("the destination resolves the actual checkout and reads local rules before 
       if (!route) throw new Error(`Missing checkout rule: ${lookup}`);
       expect(route).toContain(
         cs
-          ? "či strom exportu, nikdy slug ani jméno)."
-          : "or exported tree, never names or slugs).",
+          ? "či ověřený strom exportu, nikdy slug ani jméno)."
+          : "or verified export tree, never names or slugs).",
       );
       expect(route).not.toMatch(
         /Až v cíli ověř práva|Only at the destination verify rights/,
@@ -232,7 +234,7 @@ test("local rules precede even a substantive manual search, while routing guidan
     const root = outputs["AGENTS.md"];
     const checkout = "`organizations/<org>/AGENTS.md`";
     const priority = cs
-      ? "před radou i věcným hledáním včetně manuálu."
+      ? "před radou i hledáním včetně manuálu."
       : "before advice or research, manuals included.";
     const verify = cs
       ? "Postup k ověření cíle čti kdykoli."
@@ -245,8 +247,8 @@ test("local rules precede even a substantive manual search, while routing guidan
     expect(manual.indexOf(verify)).toBeLessThan(manual.indexOf(rule));
     expect(manual).toContain(
       cs
-        ? "Přidělení a cesta dokládají zdroj pravidel, nepovolují další přístup. Chybí-li pravidlo, řekni které."
-        : "Assignment and path locate rules, granting no further access. Identify missing rules.",
+        ? "Přidělení a cesta dokládají zdroj pravidel, nikoli cíl konkrétní práce ani další přístup. Bez práv zastav dotčený krok a řekni proč. Chybějící pravidlo pojmenuj."
+        : "Assignment and path locate rules without selecting work or granting access. Without rights, stop the affected step and explain why. Name missing rules.",
     );
     expect(manual).toContain(
       cs
@@ -275,21 +277,19 @@ test("neither a matching title nor an unspecified PR identifies the Organization
       const manual = outputs["manual/working-here.md"];
       expect(manual).toContain(
         cs
-          ? "Stejný název ve více Organizacích, neurčený PR ani obecný manuál cíl neurčují. Neprocházej kandidáty."
-          : "Matching titles across Organizations, an unspecified PR or a general manual cannot identify the target. Never search candidates.",
+          ? "Shoda názvů, neurčený PR ani obecný manuál nestačí. Neprocházej kandidáty."
+          : "Matching titles, unspecified PRs and general manuals never suffice. Never search candidates.",
       );
       for (const doc of [manual, outputs["AGENTS.md"]]) {
         expect(doc).not.toContain("Váháš-li, zeptej se před čtením.");
         expect(doc).not.toContain("If unsure, ask the user before reading.");
         expect(doc).toContain(
           cs
-            ? "Bez jasného cíle před čtením osobních či organizačních dat vyžádej název Organizace nebo odkaz na práci."
-            : "Without a clear target, ask the user for an Organization name or work link before reading personal or Organization data.",
+            ? "Při nejasnosti se zeptej na Organizaci či odkaz na práci. Zatím nečti osobní ani organizační data."
+            : "If unclear, ask the user for an Organization or work link. Until clarified, skip personal and Organization data.",
         );
         expect(doc).toContain(
-          cs
-            ? "Ověřený cíl znovu nepotvrzuj."
-            : "Never reconfirm verified targets.",
+          cs ? "Ověřený cíl nepotvrzuj." : "Never reconfirm verified targets.",
         );
       }
     }
@@ -315,6 +315,15 @@ test("PR and handover guidance points to the local procedure before giving defau
           : "Handover and independent threads",
       ),
     );
+    for (const tool of [
+      "unwatch_pull_request",
+      "link_pull_request",
+      "pull_request_read",
+      "watch_pull_request",
+    ]) {
+      expect(manual.includes(`\`${tool}\``)).toBe(writes);
+      expect(outputs["AGENTS.md"]).not.toContain(tool);
+    }
     if (!writes) {
       expect(pr).toBeUndefined();
       expect(handover).toBeUndefined();
@@ -341,9 +350,57 @@ test("PR and handover guidance points to the local procedure before giving defau
     );
     expect(pr).toContain(
       cs
-        ? "dolož z místního postupu, zda změna vyžaduje plán a co pokrývá"
-        : "cite the local procedure for when a plan is required and what it covers",
+        ? "ověř v místním postupu nutnost a rozsah plánu"
+        : "check the local procedure for plan requirements and scope",
     );
+    for (const text of cs
+      ? [
+          "Schválený záměr dokonči ve stejném rozpracovaném PR.",
+          "Nový rozsah řeš podle místních pravidel. Bez ověřené Organizace neuplatňuj její výjimky.",
+          "V mezích práv smíš pro změnu v repozitáři založit vlastní worktree, průběžně commitovat a pushovat do větve PR, otevřít PR či issue.",
+          "Dotaz ani samostatné review nezakládají PR.",
+        ]
+      : [
+          "Finish approved work in the same ongoing PR.",
+          "Follow local rules for new scope. Verify the Organization before applying its exceptions.",
+          "Within your rights, create a dedicated worktree for a repository change, commit and push regularly to the PR branch, and open a PR or file an issue.",
+          "Questions and standalone reviews require no PR.",
+        ])
+      expect(pr).toContain(text);
+    expect(
+      pr.indexOf(cs ? "vlastní worktree" : "dedicated worktree"),
+    ).toBeLessThan(pr.indexOf("gh pr create --draft"));
+    const ordered = cs
+      ? [
+          "Po výslovném převzetí celého PR odpovídá za kontroly a čekání jediný příjemce.",
+          "Posudek dělá nezávislý recenzent.",
+          "Delegát hlídání nezapíná.",
+          "V T3 Code podle dostupných nástrojů předávající ukončí hlídání",
+          "`unwatch_pull_request`",
+          "Příjemce ihned připojí PR (`link_pull_request`)",
+          "ověří stav (`pull_request_read`)",
+          "pokud čeká na kontroly či posudky",
+          "`watch_pull_request`",
+          'S příslušným mandátem hlídá až do sloučení (`until: "merged"`)',
+        ]
+      : [
+          "After explicit takeover of the whole PR, one recipient handles checks and waits for results.",
+          "Review remains with an independent reviewer.",
+          "Delegates never start watches.",
+          "In T3 Code, where supported, the previous owner stops watching",
+          "`unwatch_pull_request`",
+          "The recipient immediately links the PR (`link_pull_request`)",
+          "checks its state (`pull_request_read`)",
+          "pending checks or reviews",
+          "`watch_pull_request`",
+          'If authorized, watch through merge (`until: "merged"`)',
+        ];
+    let last = -1;
+    for (const text of ordered) {
+      const index = handover.indexOf(text);
+      expect(index, text).toBeGreaterThan(last);
+      last = index;
+    }
     expect(pr).toContain("gh pr create --draft");
     expect(handover).toContain(
       cs
@@ -381,8 +438,8 @@ test("PR and handover guidance points to the local procedure before giving defau
     );
     expect(handover).toContain(
       cs
-        ? "dolož z místního postupu rozsah předání, kdo přebírá hlídání PR a kdo odpovídá za posudek"
-        : "cite the local procedure for scope, who takes over PR monitoring and who is responsible for review",
+        ? "ověř rozsah podle místního postupu"
+        : "check the local procedure for scope",
     );
     expect(handover).toContain(
       cs
@@ -414,8 +471,8 @@ test("only writers describe authorized PR and issue preparation and live human o
     expect(
       manual.includes(
         cs
-          ? "V mezích práv otevírat pull requesty a zapisovat issue"
-          : "Within your rights, open pull requests and file issues",
+          ? "V mezích práv smíš pro změnu v repozitáři založit vlastní worktree, průběžně commitovat a pushovat do větve PR, otevřít PR či issue."
+          : "Within your rights, create a dedicated worktree for a repository change, commit and push regularly to the PR branch, and open a PR or file an issue.",
       ),
     ).toBe(writes);
     if (!writes) {
@@ -576,8 +633,8 @@ test("route the request before any lookup, including on a managed route absent f
             : "in the assigned Work Environment",
         );
         const choice = cs
-          ? "vyžádej název Organizace nebo odkaz na práci"
-          : "ask the user for an Organization name or work link";
+          ? "zeptej na Organizaci či odkaz na práci"
+          : "ask the user for an Organization or work link";
         expect(doc).toContain(choice);
         const brief = cs
           ? "Předej jen ověřenou cílovou Organizaci, úkol, meze a požadovaný výsledek či doklad"
@@ -601,8 +658,8 @@ test("route the request before any lookup, including on a managed route absent f
         );
         expect(doc).toContain(
           cs
-            ? "před čtením osobních či organizačních dat"
-            : "before reading personal or Organization data",
+            ? "Zatím nečti osobní ani organizační data."
+            : "Until clarified, skip personal and Organization data.",
         );
         expect(doc.indexOf(choice)).toBeLessThan(
           doc.indexOf("lazurio module list personalspace"),
