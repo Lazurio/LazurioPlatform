@@ -209,14 +209,21 @@ migration implementation.
 
 ## Lazurio's personal tailnet (decision 0246)
 
-Decided, not yet deployed. People enter every Environment only through a tailnet. A
+The target model requires a tailnet to enter any Environment. A
 Personal Environment outside a Conglomerate is a node of Lazurio's personal tailnet,
 which runs on Lazurio's Personal Conglomerate Host, apart from Lazurio's own
 Conglomerate Host. The Personal Conglomerate Host works like a Conglomerate Host
 (Headscale, gateway and DNS-01 certificates), only for Personal Environments outside
-any Conglomerate, and its tailnet has no Organization and no Organization Admin. This
-repository has no code for it yet, and today's Platform does not accept its names
-(issue #944).
+any Conglomerate, and its tailnet has no Organization and no Organization Admin.
+
+The Platform can read a handover with `https://launchpad.<login>.personal.lazurio.io`
+as the Launchpad origin, a GitHub principal as owner and no Buddy. The
+[reader](../src/machine/context.ts) rejects a Buddy origin in that zone or a
+personal owner keyed to a Lazurio account. The [shell](../src/browser/contract/pure.ts)
+derives `<login>.personal` from the Launchpad origin. That two-label ID alone
+does not identify a Personal Environment. Parsing a handover does not
+establish full support for this model or show what has been deployed
+([#944](https://github.com/Lazurio/LazurioPlatform/issues/944)).
 
 - **People.** Each person is one network user there, signed in with the Lazurio
   account; the assignment of a Personal Environment, not membership of an Organization,
