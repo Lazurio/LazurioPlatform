@@ -10,18 +10,18 @@ import { journeys } from "./fixtures/journeys";
 // the destination's AGENTS.md and in the manual, in both languages.
 
 const agentsLine = {
-  cs: "Projdi `organizations/<org>/.agents/skills/`, z kořene Folderu je harness nenačte.",
-  en: "Check `organizations/<org>/.agents/skills/`, which the harness misses at the Folder root.",
+  cs: "Projdi `organizations/<org>/.agents/skills/`, kořen je nenačte.",
+  en: "Check `organizations/<org>/.agents/skills/` (not loaded at root).",
 } as const;
 
 const manualParts = {
   cs: [
-    "Codex spuštěný v kořeni Folderu skilly Organizace nenačte (načte je jen spuštěný v jejím checkoutu) a Claude Code je ohlásí, až když pracuješ se soubory v jejím checkoutu.",
+    "Codex načte skilly Organizace jen při spuštění v jejím checkoutu, nikoli v kořeni Folderu. Claude Code je ohlásí až při práci s jejími soubory.",
     "projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`",
     "Skilly nekopíruj ani neodkazuj do kořene Folderu.",
   ],
   en: [
-    "Codex started in the Folder's root does not load the Organization's skills (only when started in its checkout), and Claude Code announces them only once you work with files in its checkout.",
+    "Codex loads Organization skills only when started in its checkout, never at the Folder root. Claude Code announces them when working with files there.",
     "go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`",
     "Never copy or link skills into the Folder's root.",
   ],

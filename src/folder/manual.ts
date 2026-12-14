@@ -51,15 +51,14 @@ import {
   operatorConnectsOverSsh,
   organizationCheckout,
   organizationForbidsComposio,
-  organizationScope,
   ownSignInIdentity,
   parseInstructionSource,
   peerLine,
   personaIdentity,
-  personalRouting,
   publicationRules,
   publicIdentity,
   renderedTools,
+  requestScope,
   sensitiveIntegrations,
   sensitivePublicationRules,
   sharedEnvironment,
@@ -547,8 +546,8 @@ const beforeRewrite = t(
 const gitAndGitHub: readonly Text[] = [
   t("## Git a GitHub", "## Git and GitHub"),
   t(
-    "Před obecným postupem Git pro práci či radu v Organizaci otevři `organizations/<org>/AGENTS.md` a odkazovaný postup (viz „Najdi správné místo“).",
-    "Before the general Git procedure for Organization work or advice, open `organizations/<org>/AGENTS.md` and the referenced procedure (see “Find the right place”).",
+    "Před obecným postupem Git otevři místní postup Organizace („Najdi správné místo“).",
+    "Before the general Git procedure, open the local procedure for Organization work (“Find the right place”).",
   ),
   blank,
   publicRepositories,
@@ -968,7 +967,11 @@ function workingHere(
     ),
     blank,
     t("### Najdi správné místo", "### Find the right place"),
-    preset === "hosted-personal" ? personalRouting : organizationScope,
+    ...requestScope(preset, machine),
+    t(
+      "Postup k ověření cíle čti kdykoli. Stejný název ve více Organizacích, neurčený PR ani obecný manuál cíl neurčují. Neprocházej kandidáty. Ověř identitu a aktuální práva. Pokračuj v nezávislé práci. Přidělení a cesta dokládají zdroj pravidel, nepovolují další přístup. Chybí-li pravidlo, řekni které.",
+      "You can always read target verification instructions. Matching titles across Organizations, an unspecified PR or a general manual cannot identify the target. Never search candidates. Verify identity and permissions live. Continue independent work. Assignment and path locate rules, granting no further access. Identify missing rules.",
+    ),
     ...(preset === "hosted-personal"
       ? [
           t(
@@ -987,19 +990,19 @@ function workingHere(
     // Folder's `.agents/skills` and Claude Code announces a nested
     // `.claude/skills` only once it works with a file inside that checkout.
     t(
-      "Skilly Organizace jsou v jejím checkoutu: `organizations/<org>/.agents/skills/` pro Codex a `.claude/skills/` pro Claude Code. Codex spuštěný v kořeni Folderu skilly Organizace nenačte (načte je jen spuštěný v jejím checkoutu) a Claude Code je ohlásí, až když pracuješ se soubory v jejím checkoutu. Před prací v Organizaci proto projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Skill, který na úkol sedí, si přečti celý a řiď se jím jako skillem svého harnessu. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
-      "The Organization's skills are in its checkout: `organizations/<org>/.agents/skills/` for Codex and `.claude/skills/` for Claude Code. Codex started in the Folder's root does not load the Organization's skills (only when started in its checkout), and Claude Code announces them only once you work with files in its checkout. So before Organization work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read the skill that fits the task in full and follow it as you would your harness's own. Never copy or link skills into the Folder's root.",
+      "V checkoutu Organizace používá Codex `.agents/skills/` a Claude Code `.claude/skills/`. Codex načte skilly Organizace jen při spuštění v jejím checkoutu, nikoli v kořeni Folderu. Claude Code je ohlásí až při práci s jejími soubory. Před prací projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Vhodný skill přečti celý a dodržuj jako vlastní. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
+      "In Organization checkouts Codex uses `.agents/skills/` and Claude Code `.claude/skills/`. Codex loads Organization skills only when started in its checkout, never at the Folder root. Claude Code announces them when working with files there. Before work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read matching skills fully and follow them like harness skills. Never copy or link skills into the Folder's root.",
     ),
     // Guest Modules (root decision 0221, DEV-6694), in general terms only.
     ...(preset === "hosted-personal"
       ? []
       : [
           t(
-            "Nasdílené moduly jiné Organizace najdeš pod jménem domovské Organizace v `workspace/<Org>_GEN3/<modul>`, v manifestu podle `home_organization` a ve výstupu `lazurio module list <Org> --json` mezi `guests` podle `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje. Bez jejích práv na GitHubu chybí jen tento modul. Po získání přístupu Lazurio automaticky naklonuje dostupné moduly při hodinové synchronizaci nebo `lazurio update`. Sloty `restricted` vyžadují instalaci Adminem Organizace, obsah Týmového Prostředí připravuje hosting. Před prací čti `README.md` a `AGENTS.md` ve složce i modulu a dodrž pravidla domovské Organizace. Lazurio modul aktualizuje, ale nespouští ho ani ho nepovažuje za Knowledgebase či Mission Control hostitelské Organizace." +
+            "Sdílené moduly jiné Organizace najdeš v `workspace/<Org>_GEN3/<modul>`, v manifestu podle `home_organization` a ve výstupu `lazurio module list <Org> --json` mezi `guests` podle `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje. Bez jejích práv na GitHubu chybí jen tento modul. Přístupné moduly Lazurio naklonuje při hodinové synchronizaci či `lazurio update`. Sloty `restricted` vyžadují instalaci Adminem Organizace, obsah Týmového Prostředí připravuje hosting. Před prací čti `README.md` a `AGENTS.md` ve složce i modulu a dodrž pravidla domovské Organizace. Lazurio modul aktualizuje, nespouští jej ani nepovažuje za hostitelskou Knowledgebase či Mission Control." +
               (sensitive
                 ? ""
                 : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
-            "Find another Organization's shared Modules under the home Organization's name in `workspace/<Org>_GEN3/<module>`, by `home_organization` in the manifest and by `homeOrganization` among `guests` in `lazurio module list <Org> --json`. The repository belongs to the home Organization. Nothing is copied. Without its GitHub permissions only that Module is absent. Once access is granted, Lazurio clones accessible Modules automatically at the next hourly sync or `lazurio update`. Only an Organization Admin can install `restricted` slots. Hosting prepares Team Environment content. Before work, read `README.md` and `AGENTS.md` in both the folder and the Module and follow the home Organization's rules. Lazurio updates the Module but never starts it or counts it as the host Organization's Knowledgebase or Mission Control." +
+            "Find another Organization's shared Modules in `workspace/<Org>_GEN3/<module>`, by `home_organization` in the manifest and by `homeOrganization` among `guests` in `lazurio module list <Org> --json`. The repository belongs to the home Organization. Nothing is copied. Without its GitHub permissions only that Module is absent. Lazurio clones accessible Modules during hourly sync or `lazurio update`. Only an Organization Admin can install `restricted` slots. Hosting prepares Team Environment content. Before work, read `README.md` and `AGENTS.md` in both the folder and the Module and follow the home Organization's rules. Lazurio updates the Module but never starts it or treats it as host Knowledgebase or Mission Control." +
               (sensitive
                 ? ""
                 : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
@@ -1032,12 +1035,12 @@ function workingHere(
       "### Open a verified destination, not a guess",
     ),
     t(
-      "Ověř `lazurio module status <Org>/<modul> --json`. Spuštění viz `manual/troubleshooting.md`, na macOS přes Launchpad. Převezmi přesné `runtime.url` zdravé aplikace nebo odkaz z Launchpadu. Selhání spuštění či chybějící URL přiznej, adresu nevymýšlej. Cestu ověř v aplikaci nebo dokumentaci a zobrazený cíl v prohlížeči.",
+      "Ověř `lazurio module status <Org>/<modul> --json`. Spuštění viz `manual/troubleshooting.md`, na macOS přes Launchpad. Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání spuštění či chybějící URL přiznej, adresu nevymýšlej. Cestu ověř v aplikaci nebo dokumentaci a zobrazený cíl v prohlížeči.",
       "Check `lazurio module status <Org>/<module> --json`. For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",
     ),
     t(
-      "Při nejasnosti shrň zjištění a polož konkrétní otázku. Rozliš chybějící checkout, právo a nejasný pojem. Ujasni si, zda jde o obchodní záznam nebo zřízení služby. Ověř práva jen k požadované operaci. Upřesnění patří přes review do slovníku či pravidel dané Organizace, nikdy do Folderu ani jiné Organizace.",
-      "If unclear, state findings and ask a focused question. Distinguish missing checkouts, denied access and ambiguous terms. Clarify whether the user means a business record or service provisioning. Check rights only for the requested operation. Submit clarifications for review in the owning Organization’s glossary or rules. Never copy them into the Folder or another Organization.",
+      "Nejasnost shrň a konkrétně se zeptej. Rozliš chybějící checkout, oprávnění a nejasný pojem, obchodní záznam a zřízení služby. Ověř jen potřebná práva. Upřesnění patří po review výhradně do slovníku či pravidel dané Organizace.",
+      "If unclear, summarize findings and ask a focused question. Distinguish missing checkouts, denied access and ambiguous terms. Distinguish a business record from service provisioning. Check only necessary rights. Submit clarifications for review only in the owning Organization’s glossary or rules.",
     ),
     blank,
     // Stable applications and development previews (Matěj's decision of
@@ -1134,12 +1137,12 @@ function workingHere(
           // one, else a normal pull request that says it is in progress.
           t("## Bez ptaní smíš", "## Without asking you may"),
           t(
-            "I u dotazu na Draft PR v konkrétní Organizaci otevři `organizations/<org>/AGENTS.md` a odkazovaný postup (viz „Najdi správné místo“). Dolož, zda změna vyžaduje plán a co plán pokrývá. Chybějící pravidlo přiznej.",
-            "Even for a question about a Draft PR in a specific Organization, open `organizations/<org>/AGENTS.md` and the referenced procedure (see “Find the right place”). Cite the rule for when a plan is required and what it covers. Report missing rules.",
+            "I u dotazu na Draft PR v Organizaci dolož z místního postupu, zda změna vyžaduje plán a co pokrývá („Najdi správné místo“).",
+            "Even for a question about a Draft PR in an Organization, cite the local procedure for when a plan is required and what it covers (“Find the right place”).",
           ),
           blank,
           t(
-            "V mezích práv otevírat pull requesty a zapisovat issue. Práci průběžně commituj a pushuj do PR branche. Od prvního pushe veď změnu jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Jinak otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný.",
+            "V mezích práv otevírat pull requesty a zapisovat issue. Průběžně commituj a pushuj do PR větve. Od prvního pushe veď změnu jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Jinak otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný.",
             "Within your rights, open pull requests and file issues. Commit and push regularly to the PR branch. From the first push show the change as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Otherwise open a normal pull request and say in its description that it is in progress.",
           ),
           blank,
@@ -1226,8 +1229,8 @@ function workingHere(
             "## Handover and independent threads (0218)",
           ),
           t(
-            "Při předání PR v Organizaci i při dotazu na něj otevři `organizations/<org>/AGENTS.md` a odkazovaný postup (viz „Najdi správné místo“). Dolož, kdo přebírá hlídání PR a kdo odpovídá za posudek. Chybí-li podklad, nehádej a řekni to.",
-            "For PR handover in an Organization, including questions about it, open `organizations/<org>/AGENTS.md` and the referenced procedure (see “Find the right place”). Cite the rule identifying who takes over PR monitoring and who is responsible for review. Report missing evidence instead of guessing.",
+            "Při předání PR i radě dolož z místního postupu rozsah předání, kdo přebírá hlídání PR a kdo odpovídá za posudek („Najdi správné místo“). Publikuj jen v mezích platného mandátu.",
+            "For PR handover or advice, cite the local procedure for scope, who takes over PR monitoring and who is responsible for review (“Find the right place”). Publish only within a valid mandate.",
           ),
           t(
             "Delegováním odpovědnost nepředáváš. Deleguj jen v mezích zadání, mandátu a dostupných nástrojů. Výsledek sám ověř. Delegace vlastního úkolu neopravňuje ke kontaktu s nezávislými vlákny. Nepiš jim, pokud si přímou koordinaci výslovně nepřeje uživatel.",

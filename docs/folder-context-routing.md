@@ -29,20 +29,29 @@ It supplies no business dictionary, access grant or new connection.
 
 ## Inside the target
 
-Answer general questions without looking up an Organization. For local
-advice or work, identify the Organization from the request, handoff or
-conversation. A folder, Owner, Team or general manual cannot establish
-the target. If unclear, ask before reading any Organization's data.
-Verify identity and current permissions.
+Answer general questions without looking up an Organization. For work
+or local advice, check the task, handoff or conversation against verified
+assignments. Do not ask again for a verified target. An explicit question
+about procedures in this Work Environment calls for the rules of its
+verified assigned Organization only. The assignment and path identify a
+source and grant no further access.
 
+Neither a single folder, Owner, Team, slug, general manual nor a matching
+title establishes the target. Where it is absent or ambiguous, ask for
+the Organization name or a link to the affected work before reading any
+personal or Organization data. Do not search candidates. Continue
+independent work. Target verification guidance is always available.
+
+Verify identity and current rights.
 Read the selected entry's `directory` from `lazurio organization list --json`
 at the destination. It fills the placeholder in `organizations/<org>/`.
 The slug in `organization`, display name and GitHub login can all differ
 from this directory. For an export verify the actual directory tree.
-Once the target is clear, open `organizations/<org>/AGENTS.md` and the
-procedure it references before the first search or advice on local rules.
+Immediately open `organizations/<org>/AGENTS.md` and the procedure it
+references before advice or substantive research, even in the general manual.
 This includes read-only questions about plan scope, handover and review
-responsibility. Cite the rule or say what evidence is missing. The PR,
+responsibility. Cite the rule. If the Organization is known but its rules
+are unavailable, name the gap and do not infer a procedure. The PR,
 handover and Git sections point back to this lookup. Read the local
 procedure before applying general Git guidance.
 
@@ -87,28 +96,28 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 211 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 212 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 192 | 201 | 139 | 150 |
+| Context discovery | 191 | 201 | 139 | 150 |
 | Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 893 | 982 | 911 | 995 |
+| How work is done here | 883 | 970 | 910 | 994 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1823** | **1942** | **1769** | **1877** |
-| **Complete bytes** | **14316** | **13710** | **14041** | **13414** |
-| Words over 1200 | 623 | 742 | 569 | 677 |
+| **Complete words** | **1812** | **1930** | **1768** | **1876** |
+| **Complete bytes** | **14157** | **13586** | **14014** | **13409** |
+| Words over 1200 | 612 | 730 | 568 | 676 |
 
-Revision 211 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 212 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 270, 240, 342 and
+With the other sections above, a 1200-word file leaves 271, 240, 342 and
 318 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
@@ -116,12 +125,12 @@ consent, the offline response and the public issue safeguards visible.
 
 | Within the work section | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Worktree, Ready and Publication | 160 | 201 | 160 | 201 |
+| Worktree, Ready and Publication | 159 | 200 | 159 | 200 |
 | Questions | 58 | 62 | 58 | 62 |
-| Updates | 35 | 37 | 48 | 48 |
+| Updates | 35 | 36 | 45 | 45 |
 | Full access and sandbox | 85 | 92 | 85 | 92 |
-| Technical findings | 46 | 47 | 46 | 47 |
-| **Subtotal** | **384** | **439** | **397** | **450** |
+| Technical findings | 45 | 45 | 45 | 45 |
+| **Subtotal** | **382** | **435** | **392** | **444** |
 
 The checkout rule is capped at 39 words in Czech and 41 in English.
 The push check and read-only proposal have independent limits of 40 and
@@ -130,16 +139,14 @@ The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32585 | 39410 | 35317 | 42814 |
-| UTF-8 bytes | 242914 | 246663 | 264141 | 268713 |
+| Words | 32564 | 39386 | 35314 | 42805 |
+| UTF-8 bytes | 242655 | 246412 | 264082 | 268640 |
 
-Across the same 112 compositions, revision 211 saves 911–5450 words
-and 6331–32515 bytes combined compared with revision 205. Both include
-the same access and identity guidance (0254). Compared with revision 210,
-the combined savings are 12–121 words and 4–534 bytes. For the four
-defaults above, excluding just the profile comment and the Preset,
-Name, Owner, Tailnet and Host lines leaves 1785, 1903, 1743 and 1851
-words respectively. These counts retain the built-in voice.
+Compared with revision 211, these four defaults save 11, 12, 1 and 1
+words in the root file and 21, 24, 3 and 9 words including the manual.
+Excluding just the profile comment and the Preset, Name, Owner, Tailnet
+and Host lines leaves 1774, 1891, 1742 and 1850 words respectively.
+These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
 review, network and data boundaries, output handling and pointers to the
@@ -155,7 +162,9 @@ assignment without a matching peer. The Folder revision digest covers the
 rendered outputs of the pinned compositions, including both skill trees.
 The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
-planner's shared 8192-byte budget including framing. Among 68 eligible
+planner's shared 8192-byte budget including framing.
+
+The following stress figures are for revision 211. Among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
 and 4096 bytes of own instructions is 29218 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
