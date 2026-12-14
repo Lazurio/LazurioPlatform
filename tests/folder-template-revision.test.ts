@@ -320,58 +320,58 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 632,
-    sectionCaps: [6, 370, 46, 55, 196, 47, 898, 60, 125, 29],
+    excessWords: 623,
+    sectionCaps: [6, 370, 46, 55, 192, 47, 893, 60, 125, 29],
     update: 35,
-    otherWords: 1142,
-    bytes: 14320,
+    otherWords: 1133,
+    bytes: 14316,
     voice: 345,
     publication: 160,
     toolsAndIntegrations: 185,
-    combinedWords: 32597,
-    combinedBytes: 242918,
+    combinedWords: 32585,
+    combinedBytes: 242914,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 755,
-    sectionCaps: [6, 372, 48, 66, 207, 46, 989, 63, 131, 27],
+    excessWords: 742,
+    sectionCaps: [6, 372, 48, 66, 201, 46, 982, 63, 131, 27],
     update: 37,
-    otherWords: 1212,
-    bytes: 13735,
+    otherWords: 1201,
+    bytes: 13710,
     voice: 346,
-    publication: 203,
+    publication: 201,
     toolsAndIntegrations: 194,
-    combinedWords: 39430,
-    combinedBytes: 246686,
+    combinedWords: 39410,
+    combinedBytes: 246663,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 574,
-    sectionCaps: [6, 370, 32, 49, 139, 51, 916, 60, 122, 29],
+    excessWords: 569,
+    sectionCaps: [6, 370, 32, 49, 139, 51, 911, 60, 122, 29],
     update: 48,
-    otherWords: 1087,
-    bytes: 14049,
+    otherWords: 1082,
+    bytes: 14041,
     voice: 345,
     publication: 160,
     toolsAndIntegrations: 182,
-    combinedWords: 35372,
-    combinedBytes: 264436,
+    combinedWords: 35317,
+    combinedBytes: 264141,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 684,
-    sectionCaps: [6, 372, 33, 52, 150, 53, 1002, 63, 126, 27],
+    excessWords: 677,
+    sectionCaps: [6, 372, 33, 52, 150, 53, 995, 63, 126, 27],
     update: 48,
-    otherWords: 1146,
-    bytes: 13431,
+    otherWords: 1141,
+    bytes: 13414,
     voice: 346,
-    publication: 203,
+    publication: 201,
     toolsAndIntegrations: 189,
-    combinedWords: 42888,
-    combinedBytes: 269041,
+    combinedWords: 42814,
+    combinedBytes: 268713,
   },
 ] as const;
 for (const limit of defaults) {
@@ -412,7 +412,7 @@ for (const limit of defaults) {
     const work = sections[6]?.split("\n") ?? [];
     const cs = locale === "cs";
     for (const [marker, cap] of [
-      ["CODEOWNERS", cs ? 41 : 48],
+      ["CODEOWNERS", cs ? 40 : 48],
       ["AskUserQuestion", cs ? 58 : 62],
       ["`lazurio update`", limit.update],
       ["decision 0172", cs ? 34 : 38],
@@ -427,7 +427,7 @@ for (const limit of defaults) {
       .split("\n")
       .filter((line) => line.includes("`directory`"));
     expect(checkout).toHaveLength(1);
-    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 41 : 44);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 39 : 41);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);

@@ -87,28 +87,28 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Regression limits from revision 210 | Personal cs | Personal en | Work cs | Work en |
+| Revision 211 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 196 | 207 | 139 | 150 |
+| Context discovery | 192 | 201 | 139 | 150 |
 | Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 898 | 989 | 916 | 1002 |
+| How work is done here | 893 | 982 | 911 | 995 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1832** | **1955** | **1774** | **1884** |
-| **Complete bytes** | **14320** | **13735** | **14049** | **13431** |
-| Words over 1200 | 632 | 755 | 574 | 684 |
+| **Complete words** | **1823** | **1942** | **1769** | **1877** |
+| **Complete bytes** | **14316** | **13710** | **14041** | **13414** |
+| Words over 1200 | 623 | 742 | 569 | 677 |
 
-Revision 210 exceeded the 800–1200 word goal. The built-in voice itself takes
+Revision 211 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 266, 234, 342 and
+With the other sections above, a 1200-word file leaves 270, 240, 342 and
 318 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
@@ -116,19 +116,30 @@ consent, the offline response and the public issue safeguards visible.
 
 | Within the work section | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Worktree, Ready and Publication | 160 | 203 | 160 | 203 |
+| Worktree, Ready and Publication | 160 | 201 | 160 | 201 |
 | Questions | 58 | 62 | 58 | 62 |
 | Updates | 35 | 37 | 48 | 48 |
 | Full access and sandbox | 85 | 92 | 85 | 92 |
 | Technical findings | 46 | 47 | 46 | 47 |
-| **Subtotal** | **384** | **441** | **397** | **452** |
+| **Subtotal** | **384** | **439** | **397** | **450** |
 
-The checkout rule is capped at 41 words in Czech and 44 in English. The
-push check and read-only proposal have independent limits of 41 and 48
-respectively. Compared with the revision 205 base, revision 210 reduced
-the complete file and manual together by at least 879 words and
-6,198 bytes in each of the 112 compositions. This comparison includes
-the same access and identity guidance (0254) on both sides.
+The checkout rule is capped at 39 words in Czech and 41 in English.
+The push check and read-only proposal have independent limits of 40 and
+48 respectively. Each overrun above 1,200 is limited to the exact fixture.
+The target stays unchanged.
+
+| Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
+| --- | ---: | ---: | ---: | ---: |
+| Words | 32585 | 39410 | 35317 | 42814 |
+| UTF-8 bytes | 242914 | 246663 | 264141 | 268713 |
+
+Across the same 112 compositions, revision 211 saves 911–5450 words
+and 6331–32515 bytes combined compared with revision 205. Both include
+the same access and identity guidance (0254). Compared with revision 210,
+the combined savings are 12–121 words and 4–534 bytes. For the four
+defaults above, excluding just the profile comment and the Preset,
+Name, Owner, Tailnet and Host lines leaves 1785, 1903, 1743 and 1851
+words respectively. These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
 review, network and data boundaries, output handling and pointers to the
@@ -144,8 +155,15 @@ assignment without a matching peer. The Folder revision digest covers the
 rendered outputs of the pinned compositions, including both skill trees.
 The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
-planner's shared budget. The route stress case uses 80 synthetic short aliases
-in one Organization. It does not bound arbitrary handover values.
+planner's shared 8192-byte budget including framing. Among 68 eligible
+compositions, the largest isolated render with both an 8192-byte voice
+and 4096 bytes of own instructions is 29218 bytes. The document ceiling
+remains 32768 bytes. With 80 synthetic short aliases in one Organization,
+the Czech and English defaults take 18423 and 17825 bytes, or 28446 and
+28179 with both maxima. This sample cannot bound arbitrary route names,
+tool notes or Markdown fences. The overflow check verifies that both
+blocks are withheld together, the notice is visible and the saved text
+survives intact.
 
 These checks verify generated bytes. To evaluate agent behavior, start a
 fresh conversation with the recorded revision and inspect the first lookup,
