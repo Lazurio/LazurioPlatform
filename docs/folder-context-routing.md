@@ -62,8 +62,10 @@ are unavailable, name the gap and do not infer a procedure. The PR,
 handover and Git sections point back to this lookup. Read the local
 procedure before applying general Git guidance.
 
-For the work itself, read the map, glossary and applicable skills. Check the module
-catalog and search relevant checkouts directly, since root search can miss
+Choose sources only after reading those rules and the linked procedure.
+Within a module, apply its nearest `AGENTS.md` before selecting data.
+Consult the map, glossary and applicable skills. Check the module catalog
+and search relevant checkouts directly, since root search can miss
 ignored repositories. An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
 URL or another authoritative link. Never guess a domain or open a public
@@ -125,7 +127,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 216 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 217 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -141,7 +143,7 @@ words on these fixtures and measures UTF-8 bytes separately.
 | **Complete bytes** | **14119** | **13572** | **13993** | **13383** |
 | Words over 1200 | 606 | 725 | 565 | 672 |
 
-Revision 216 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 217 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
@@ -168,11 +170,9 @@ The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32453 | 39177 | 35206 | 42599 |
-| UTF-8 bytes | 242085 | 245778 | 263537 | 267982 |
+| Words | 32452 | 39175 | 35205 | 42597 |
+| UTF-8 bytes | 242084 | 245778 | 263536 | 267982 |
 
-Compared with revision 215, the four defaults save 0, 3, 0 and 1 words.
-Including the manual, they save 5, 16, 6 and 12 words respectively.
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1768, 1886, 1739 and 1846 words respectively.
 These counts retain the built-in voice.
@@ -193,16 +193,16 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, the root and manual together shrink by
-2–16 words and 6–89 bytes from revision 215, and by 1076–5673 words
-and 7384–33585 bytes from revision 205. Counting the root alone, 56
-fixtures gain up to two words and 27 bytes over 215. All four default roots stay within their previous limits.
+Across all 112 compositions, root counts match revision 216. Including
+the manual, each Czech fixture saves one word and one byte. Each English
+fixture saves two words at the same byte count. Compared with revision 205,
+the root and manual together shrink by 1077–5675 words and 7385–33585 bytes.
 The 420 skill pairs match
 across harnesses. Both separate Buddy outputs match the base in both
 languages with default and synthetic preferences after normalizing the
 revision marker.
 
-In the revision 216 stress check, among 68 eligible
+In the revision 217 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
 and 4096 bytes of own instructions is 29025 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,

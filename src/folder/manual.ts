@@ -963,10 +963,7 @@ function workingHere(
   const sensitive = preset === "hosted-organization-sensitive";
   const writes = writesToGithub(preset, machine);
   return [
-    t(
-      "## Nejdřív pochop, o čem je řeč",
-      "## First understand what the user means",
-    ),
+    t("## Kontext", "## Context"),
     blank,
     t("### Najdi správné místo", "### Find the right place"),
     ...requestScope(preset, machine),
@@ -984,8 +981,8 @@ function workingHere(
       : []),
     ...organizationCheckout,
     t(
-      "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`. Projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Katalog čte i staré deklarace.",
-      "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files. Consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads legacy declarations.",
+      "Nejdřív čti jen pravidla a postup. Podklady vyber podle kaskády (role, osobní overlay, workspace), v modulu až podle bližšího `AGENTS.md`. Projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Katalog čte i staré deklarace.",
+      "Read only rules and linked procedures first. Select sources using the cascade (role, person overlay, workspace). Apply module `AGENTS.md` before choosing data. Consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads legacy declarations.",
     ),
     // The Organization's skills (Lazurio/LazurioPlatform#867): a chat starts
     // in the Folder's root (root decision 0189), where Codex loads only the
@@ -1011,10 +1008,7 @@ function workingHere(
           ),
         ]),
     blank,
-    t(
-      "### Projdi moduly, potom připojené služby",
-      "### Look through modules, then connected services",
-    ),
+    t("### Moduly před službami", "### Modules before services"),
     t(
       "`lazurio module list <Org> --json` ukáže moduly, aplikace i důvody nedostupnosti. Názvy pohledů se mohou lišit. Čti dokumentaci, případně kód. Dodrž pokyny Organizace, jinak použij `rg` v checkoutech z manifestu. Kořenový gitignore může skrýt moduly, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
       "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read docs, then code as needed. Follow Organization search rules, otherwise use `rg` in declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
@@ -1032,10 +1026,7 @@ function workingHere(
       "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
     ),
     blank,
-    t(
-      "### Otevři ověřený cíl, ne odhad",
-      "### Open a verified destination, not a guess",
-    ),
+    t("### Otevři ověřený cíl", "### Open the verified destination"),
     t(
       "Ověř `lazurio module status <Org>/<modul> --json`. Spuštění viz `manual/troubleshooting.md`, na macOS přes Launchpad. Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání spuštění či chybějící URL přiznej, adresu nevymýšlej. Cestu ověř v aplikaci nebo dokumentaci a zobrazený cíl v prohlížeči.",
       "Check `lazurio module status <Org>/<module> --json`. For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",

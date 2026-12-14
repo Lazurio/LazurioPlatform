@@ -41,8 +41,8 @@ test("every generated Folder teaches context discovery before choosing an app or
       if (locale === "cs") expect(manual).toContain("### Najdi správné místo");
       expect(manual).toContain(
         locale === "cs"
-          ? "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`."
-          : "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files.",
+          ? "kaskády (role, osobní overlay, workspace), v modulu až podle bližšího `AGENTS.md`."
+          : "cascade (role, person overlay, workspace). Apply module `AGENTS.md` before choosing data.",
       );
       expect(manual).toContain("MAP.md");
       expect(manual).toContain("GLOSSARY.md");
@@ -343,8 +343,28 @@ test("local rules precede even a substantive manual search, while routing guidan
     if (!rule) throw new Error("Missing destination instructions");
     expect(rule).toContain(priority);
     expect(manual.split(rule)).toHaveLength(2);
-    expect(manual.indexOf(verify)).toBeGreaterThan(-1);
-    expect(manual.indexOf(verify)).toBeLessThan(manual.indexOf(rule));
+    const position = (part: string) => {
+      const index = manual.indexOf(part);
+      expect(index, part).toBeGreaterThan(-1);
+      return index;
+    };
+    const ruleIndex = position(rule);
+    expect(position(verify)).toBeLessThan(ruleIndex);
+    const selection = position(
+      cs
+        ? "Nejdřív čti jen pravidla a postup. Podklady vyber"
+        : "Read only rules and linked procedures first. Select sources",
+    );
+    expect(selection).toBeGreaterThan(ruleIndex);
+    const moduleRule = position(
+      cs
+        ? "v modulu až podle bližšího `AGENTS.md`"
+        : "Apply module `AGENTS.md` before choosing data.",
+    );
+    expect(moduleRule).toBeGreaterThan(selection);
+    for (const source of ["`MAP.md`", "`lazurio.organization.json`"])
+      expect(position(source), source).toBeGreaterThan(moduleRule);
+
     expect(manual).toContain(
       cs
         ? "Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč."
