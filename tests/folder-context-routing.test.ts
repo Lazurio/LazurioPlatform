@@ -29,15 +29,16 @@ test("every generated Folder teaches context discovery before choosing an app or
       expect(routing).toContain("lazurio module list");
       expect(routing).toContain("runtime.url");
       expect(routing).toContain(
-        locale === "cs" ? "žádej Organizaci" : "ask which Organization",
+        locale === "cs" ? "Žádej Organizaci" : "Request Organization",
       );
       expect(routing).toContain(
         locale === "cs"
           ? "Integrace nejsou katalog modulů. Aplikace určí nástroj."
-          : "Identify apps first. Integrations cannot replace module catalogs.",
+          : "Identify apps first. Integrations aren't module catalogs.",
       );
 
       const manual = outputs["manual/working-here.md"];
+      if (locale === "cs") expect(manual).toContain("### Najdi správné místo");
       expect(manual).toContain(
         locale === "cs"
           ? "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`."
@@ -64,7 +65,7 @@ test("every generated Folder teaches context discovery before choosing an app or
       const personal = journey.preset === "hosted-personal";
       expect(routing).toContain(
         locale === "cs"
-          ? `Před hledáním aplikace${personal ? "" : " či modulu jiné Organizace"} i ověřením \`runtime.url\` čti „Najdi správné místo“ (\`manual/working-here.md\`).`
+          ? `Před hledáním aplikace${personal ? "" : " či modulu jiné Organizace"} i kontrolou \`runtime.url\` čti [postup](manual/working-here.md#najdi-správné-místo).`
           : `Before finding apps${personal ? "" : " or another Organization's Modules"} or verifying \`runtime.url\`, read “Find the right place” (\`manual/working-here.md\`).`,
       );
       if (journey.preset === "hosted-personal") {
@@ -128,11 +129,11 @@ test("the destination resolves the actual checkout and reads local rules before 
       outputs["manual/working-here.md"],
     ]) {
       const lookup = cs
-        ? "V cíli ověř identitu a práva. Za `<org>` dosaď jen cílové `directory` (katalog Organizací `lazurio organization list --json`"
-        : "At the destination, verify identity and rights. For `<org>` extract only the chosen `directory` (Organization catalog `lazurio organization list --json`";
+        ? "V cíli ověř identitu a práva. Vstup do cílového `directory` (`<org>`, katalog `lazurio organization list --json`"
+        : "At the destination, verify identity and rights. Enter only the target `directory` (`<org>`, catalog `lazurio organization list --json`";
       const before = cs
-        ? "Čti `organizations/<org>/AGENTS.md` a odkazovaný postup před radou i hledáním včetně manuálu."
-        : "Read `organizations/<org>/AGENTS.md` and linked procedure before advice or research, manuals included.";
+        ? "Čti `organizations/<org>/AGENTS.md` (od kořene) a odkazovaný postup před radou i hledáním včetně manuálu."
+        : "Read `organizations/<org>/AGENTS.md` (Folder-relative) and linked procedure before advice or research, manuals included.";
       const evidence = cs
         ? "Cituj, mezery přiznej, nehádej."
         : "Cite, report gaps, never guess.";
@@ -143,14 +144,14 @@ test("the destination resolves the actual checkout and reads local rules before 
             : "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
         );
       const general = cs
-        ? "Obecný výklad nevyžaduje Organizaci."
-        : "General questions skip Organization lookup.";
+        ? "Obecné dotazy bez Organizace."
+        : "General questions skip Organizations.";
       const ask = cs
-        ? "Váháš-li, žádej Organizaci či odkaz. Zatím nečti osobní ani organizační data. Cestu neurčuje jméno ani slug."
-        : "If unsure, ask which Organization or request a link before accessing data. Names and slugs never define paths.";
+        ? "Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta."
+        : "Unsure? Request Organization or link before access. No paths from names or slugs.";
       const local = cs
-        ? "Ke zdejšímu postupu ověř jmenovité přidělení i práva. Čti jen pravidla této Organizace."
-        : "For rules here, verify named assignment and rights. Read only that Organization’s rules.";
+        ? "Zdejší postup? Ověř jmenovité přidělení i práva. Čti jen místní pravidla."
+        : "Rules here? Verify named assignment and rights. Read local rules only.";
       const work =
         c.preset === "hosted-organization-personal" &&
         githubIdentity(c.preset, c.machine) !== "none";
@@ -159,7 +160,7 @@ test("the destination resolves the actual checkout and reads local rules before 
       if (c.preset !== "hosted-personal") {
         steps.push(
           cs
-            ? "I u rady ber jen zadání, předání či vlákno a ověřená přidělení. Ověřený cíl nepotvrzuj."
+            ? "I radu opři o úkol, předání či vlákno a ověřené přidělení. Ověřený cíl nepotvrzuj."
             : "Match task, handoff or thread to verified assignments, even for advice. Never reconfirm verified targets.",
         );
         if (work) steps.push(local);
@@ -231,6 +232,52 @@ test("the destination resolves the actual checkout and reads local rules before 
 });
 
 for (const locale of ["cs", "en"] as const) {
+  test(`Organization work and later searches stay in the selected directory: ${locale}`, () => {
+    const cs = locale === "cs";
+    const scope = cs
+      ? "- Pracuj uvnitř. Vynech kořen Folderu i globy přes Organizace."
+      : "- Work inside. Skip Folder root and cross-Organization globs.";
+    const inputs = compositions().filter((c) => c.profile.locale === locale);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      const o = renderOutputs(input);
+      const manual = o["manual/working-here.md"];
+      for (const doc of [o["AGENTS.md"], manual]) {
+        const lines = doc.split("\n");
+        const index = lines.findIndex((line) =>
+          line.includes("lazurio organization list --json"),
+        );
+        expect(index).toBeGreaterThan(-1);
+        const route = lines[index];
+        if (!route) throw new Error("Missing destination rule");
+        expect(route).toContain(
+          cs
+            ? "Vstup do cílového `directory` (`<org>`,"
+            : "Enter only the target `directory` (`<org>`,",
+        );
+        expect(route).toContain("`organizations/<org>/AGENTS.md`");
+        expect(lines[index + 1]).toBe(scope);
+        expect(doc.split(scope)).toHaveLength(2);
+        expect(doc).not.toMatch(/organizations\/[*?[]/u);
+      }
+      expect(manual).not.toContain(
+        cs
+          ? "Pracuj v ověřeném checkoutu podle"
+          : "Work in the verified checkout per",
+      );
+      expect(manual).toContain(
+        cs
+          ? "Mezi Organizacemi nikdy nekopíruj secrets, zákaznická data, obchodní strategii ani osobní overlaye"
+          : "Never copy secrets, customer data, business strategy or personal overlays between Organizations",
+      );
+      expect(manual).toContain(
+        cs
+          ? "použij `rg` v checkoutech z manifestu"
+          : "use `rg` in declared checkouts",
+      );
+    }
+  });
+
   test(`only the selected Organization’s directory is needed from the full catalog: ${locale}`, () => {
     const cs = locale === "cs";
     const command = "lazurio organization list --json";
@@ -240,8 +287,8 @@ for (const locale of ["cs", "en"] as const) {
       const o = renderOutputs(source);
       const manual = o["manual/working-here.md"];
       const scope = cs
-        ? "Katalog včetně modulů nevypisuj ani nesdílej. Vyžaduj jedinou shodu v `organizations`."
-        : "Never print or forward the full catalog including modules. Require one `organizations` match.";
+        ? "Katalog včetně modulů nevypisuj ani nesdílej. Z jediné shody v `organizations` vezmi jen `directory`."
+        : "Never print or forward the full catalog including modules. Require one `organizations` match. Extract only its `directory`.";
       expect(manual).toContain(scope);
       expect(manual).toContain(command);
       expect(manual.indexOf(scope)).toBeLessThan(manual.indexOf(command));
@@ -252,15 +299,13 @@ for (const locale of ["cs", "en"] as const) {
         expect(line).toContain("`lazurio organization list --json`");
         expect(line).not.toMatch(/\bjq\b|--folder|--filter/);
         const steps = [
-          cs
-            ? "žádej Organizaci či odkaz"
-            : "ask which Organization or request a link",
+          cs ? "Žádej Organizaci či odkaz" : "Request Organization or link",
           cs
             ? "V cíli ověř identitu a práva."
             : "At the destination, verify identity and rights.",
           cs
-            ? "Za `<org>` dosaď jen cílové `directory`"
-            : "For `<org>` extract only the chosen `directory`",
+            ? "Vstup do cílového `directory` (`<org>`, katalog"
+            : "Enter only the target `directory` (`<org>`, catalog",
           command,
           "`organizations/<org>/AGENTS.md`",
           cs ? "odkazovaný postup" : "linked procedure",
@@ -340,8 +385,8 @@ test("neither a matching title nor an unspecified PR identifies the Organization
         expect(doc).not.toContain("If unsure, ask the user before reading.");
         expect(doc).toContain(
           cs
-            ? "Váháš-li, žádej Organizaci či odkaz. Zatím nečti osobní ani organizační data. Cestu neurčuje jméno ani slug."
-            : "If unsure, ask which Organization or request a link before accessing data. Names and slugs never define paths.",
+            ? "Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta."
+            : "Unsure? Request Organization or link before access. No paths from names or slugs.",
         );
         expect(doc).toContain(
           cs ? "Ověřený cíl nepotvrzuj." : "Never reconfirm verified targets.",
@@ -831,9 +876,7 @@ test("route the request before any lookup, including on a managed route absent f
           ? "Potvrzení nenahradí cestu ani práva"
           : "Confirmation grants neither a route nor rights",
       );
-      const first = a.indexOf(
-        cs ? "Před prvním hledáním" : "Before the first lookup",
-      );
+      const first = a.indexOf(cs ? "Před hledáním" : "Before searching");
       expect(first).toBeGreaterThan(-1);
       expect(first).toBeLessThan(
         a.indexOf("lazurio module list personalspace"),
@@ -845,12 +888,12 @@ test("route the request before any lookup, including on a managed route absent f
             : "in the assigned Work Environment",
         );
         const choice = cs
-          ? "žádej Organizaci či odkaz"
-          : "ask which Organization or request a link";
+          ? "Žádej Organizaci či odkaz"
+          : "Request Organization or link";
         expect(doc).toContain(choice);
         const brief = cs
-          ? "Předej jen ověřenou cílovou Organizaci, úkol, meze a požadovaný výsledek či doklad"
-          : "Send only the verified target Organization, task, limits and required output or evidence";
+          ? "Předej jen ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad"
+          : "Send only verified Organization, task, limits and required result or proof";
         expect(doc).toContain(brief);
         expect(doc.indexOf(choice)).toBeLessThan(doc.indexOf(brief));
         expect(doc).toContain("lazurio module list personalspace");
@@ -868,11 +911,7 @@ test("route the request before any lookup, including on a managed route absent f
             ? "nikdy soukromý kontext, Personalspace, Brain ani přihlášení"
             : "never private context, Personalspace, Brain or sign-ins",
         );
-        expect(doc).toContain(
-          cs
-            ? "Zatím nečti osobní ani organizační data."
-            : "before accessing data.",
-        );
+        expect(doc).toContain(cs ? "Váháš-li, nečti data." : "before access.");
         expect(doc.indexOf(choice)).toBeLessThan(
           doc.indexOf("lazurio module list personalspace"),
         );

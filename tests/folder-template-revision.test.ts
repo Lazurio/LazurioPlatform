@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-244",
-  digest: "fd8029c84745c2eaab6c7d2313e1fe252d5586543f3158e13c7027f9424d3991",
+  revision: "base-instructions-245",
+  digest: "3dc33bf52287566fbbfbdd37b30081e47ab8e349c8eada76ee7da7506c797243",
 } as const;
 
 function renderedDigest(): string {
@@ -324,26 +324,26 @@ const defaults = [
     sectionCaps: [6, 370, 46, 55, 185, 47, 883, 60, 125, 29],
     update: 35,
     otherWords: 1117,
-    bytes: 14130,
+    bytes: 14119,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 185,
-    combinedWords: 32458,
-    combinedBytes: 242174,
+    combinedWords: 32453,
+    combinedBytes: 242085,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 728,
-    sectionCaps: [6, 372, 48, 66, 199, 46, 970, 63, 131, 27],
+    excessWords: 725,
+    sectionCaps: [6, 372, 48, 66, 196, 46, 970, 63, 131, 27],
     update: 36,
-    otherWords: 1188,
-    bytes: 13574,
+    otherWords: 1185,
+    bytes: 13572,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 194,
-    combinedWords: 39193,
-    combinedBytes: 245834,
+    combinedWords: 39177,
+    combinedBytes: 245778,
   },
   {
     preset: "hosted-organization-personal",
@@ -356,22 +356,22 @@ const defaults = [
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 182,
-    combinedWords: 35212,
-    combinedBytes: 263612,
+    combinedWords: 35206,
+    combinedBytes: 263537,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 673,
-    sectionCaps: [6, 372, 33, 52, 147, 53, 994, 63, 126, 27],
+    excessWords: 672,
+    sectionCaps: [6, 372, 33, 52, 146, 53, 994, 63, 126, 27],
     update: 45,
-    otherWords: 1138,
-    bytes: 13384,
+    otherWords: 1137,
+    bytes: 13383,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 189,
-    combinedWords: 42611,
-    combinedBytes: 268036,
+    combinedWords: 42599,
+    combinedBytes: 267982,
   },
 ] as const;
 for (const limit of defaults) {
@@ -427,7 +427,7 @@ for (const limit of defaults) {
       .split("\n")
       .filter((line) => line.includes("`directory`"));
     expect(checkout).toHaveLength(1);
-    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 38 : 41);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 38 : 40);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);

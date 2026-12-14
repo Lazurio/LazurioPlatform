@@ -971,8 +971,8 @@ function workingHere(
     t("### Najdi správné místo", "### Find the right place"),
     ...requestScope(preset, machine),
     t(
-      "Postup ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci. Katalog včetně modulů nevypisuj ani nesdílej. Vyžaduj jedinou shodu v `organizations`.",
-      "Read target verification guidance anytime. Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work. Never print or forward the full catalog including modules. Require one `organizations` match.",
+      "Postup ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci. Katalog včetně modulů nevypisuj ani nesdílej. Z jediné shody v `organizations` vezmi jen `directory`.",
+      "Read target verification guidance anytime. Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work. Never print or forward the full catalog including modules. Require one `organizations` match. Extract only its `directory`.",
     ),
     ...(preset === "hosted-personal"
       ? [
@@ -982,7 +982,7 @@ function workingHere(
           ),
         ]
       : []),
-    organizationCheckout,
+    ...organizationCheckout,
     t(
       "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`. Projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Katalog čte i staré deklarace.",
       "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files. Consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads legacy declarations.",
@@ -1478,8 +1478,8 @@ function workingHere(
     blank,
     t("## Organizace", "## Organizations"),
     t(
-      "Pracuj v ověřeném checkoutu podle „Najdi správné místo“, nikdy z kořene Folderu. Mezi Organizacemi nikdy nekopíruj secrets, zákaznická data, obchodní strategii ani osobní overlaye; obecné vzory, anonymizované šablony a poučení v obecné podobě jsou v pořádku.",
-      "Work in the verified checkout per “Find the right place”, never from the Folder root. Never copy secrets, customer data, business strategy or personal overlays between Organizations; general patterns, anonymized templates and lessons in general form are fine.",
+      "Mezi Organizacemi nikdy nekopíruj secrets, zákaznická data, obchodní strategii ani osobní overlaye; obecné vzory, anonymizované šablony a poučení v obecné podobě jsou v pořádku.",
+      "Never copy secrets, customer data, business strategy or personal overlays between Organizations; general patterns, anonymized templates and lessons in general form are fine.",
     ),
     blank,
     ...(preset === "hosted-personal"

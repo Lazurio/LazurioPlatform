@@ -51,8 +51,11 @@ Extract only that entry’s `directory` locally for `<org>` in
 `organizations/<org>/`. Never print or forward the full catalog.
 The slug in `organization`, display name and GitHub login can all differ
 from this directory. For an export verify the actual directory tree.
-Immediately open `organizations/<org>/AGENTS.md` and the procedure it
-references before advice or substantive research, even in the general manual.
+Enter the selected directory. The path `organizations/<org>/AGENTS.md`
+is relative to the Folder root. Read that file and the procedure it
+references first, before advice or substantive research, even in the
+general manual. Keep the work and all later searches inside the selected
+checkout. Never work from the Folder root or use globs across Organizations.
 This includes read-only questions about plan scope, handover and review
 responsibility. Cite the rule. If the Organization is known but its rules
 are unavailable, name the gap and do not infer a procedure. The PR,
@@ -122,29 +125,29 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 215 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 216 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 185 | 199 | 136 | 147 |
+| Context discovery | 185 | 196 | 136 | 146 |
 | Buddy | 47 | 46 | 51 | 53 |
 | How work is done here | 883 | 970 | 910 | 994 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1806** | **1928** | **1765** | **1873** |
-| **Complete bytes** | **14130** | **13574** | **13993** | **13384** |
-| Words over 1200 | 606 | 728 | 565 | 673 |
+| **Complete words** | **1806** | **1925** | **1765** | **1872** |
+| **Complete bytes** | **14119** | **13572** | **13993** | **13383** |
+| Words over 1200 | 606 | 725 | 565 | 672 |
 
-Revision 215 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 216 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 277, 242, 345 and
-321 words for the entire work section. The following lines alone exceed
+With the other sections above, a 1200-word file leaves 277, 245, 345 and
+322 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
 consent, the offline response and the public issue safeguards visible.
@@ -158,20 +161,20 @@ consent, the offline response and the public issue safeguards visible.
 | Technical findings | 45 | 45 | 45 | 45 |
 | **Subtotal** | **382** | **435** | **392** | **444** |
 
-The checkout rule is capped at 38 words in Czech and 41 in English.
+The checkout rule is capped at 38 words in Czech and 40 in English.
 The push check and read-only proposal have independent limits of 40 and
 48 respectively. Each overrun above 1,200 is limited to the exact fixture.
 The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32458 | 39193 | 35212 | 42611 |
-| UTF-8 bytes | 242174 | 245834 | 263612 | 268036 |
+| Words | 32453 | 39177 | 35206 | 42599 |
+| UTF-8 bytes | 242085 | 245778 | 263537 | 267982 |
 
-Compared with revision 214, the four defaults save 4, 0, 3 and 3 words.
-Including the manual, they save 7, 8, 7 and 13 words respectively.
+Compared with revision 215, the four defaults save 0, 3, 0 and 1 words.
+Including the manual, they save 5, 16, 6 and 12 words respectively.
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1768, 1889, 1739 and 1847 words respectively.
+and Host lines leaves 1768, 1886, 1739 and 1846 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -191,21 +194,20 @@ pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
 Across all 112 compositions, the root and manual together shrink by
-1–13 words and 4–58 bytes from revision 214, and by 1074–5665 words
-and 7335–33571 bytes from revision 205. Counting the root alone, two
-Sensitive fixtures gain one word and 56 fixtures gain up to 26 bytes
-over 214. All four default roots stay within their previous limits.
+2–16 words and 6–89 bytes from revision 215, and by 1076–5673 words
+and 7384–33585 bytes from revision 205. Counting the root alone, 56
+fixtures gain up to two words and 27 bytes over 215. All four default roots stay within their previous limits.
 The 420 skill pairs match
 across harnesses. Both separate Buddy outputs match the base in both
 languages with default and synthetic preferences after normalizing the
 revision marker.
 
-In the revision 215 stress check, among 68 eligible
+In the revision 216 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29036 bytes. The document ceiling
+and 4096 bytes of own instructions is 29025 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18237 and 17689 bytes, or 28260 and
-28043 with both maxima. This sample cannot bound arbitrary route names,
+the Czech and English defaults take 18226 and 17687 bytes, or 28249 and
+28041 with both maxima. This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.
