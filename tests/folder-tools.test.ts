@@ -742,7 +742,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-238");
+  expect(instructionTemplateRevision).toBe("base-instructions-239");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -766,7 +766,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-238");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-239");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
@@ -1404,11 +1404,19 @@ test("AGENTS.md marks a noted tool and the manual quotes the note with its meani
       );
 
       const noted = render(locale, { composio: note, gh: forged });
-      expect(noted.instructions).toContain(
+      const marker =
         locale === "cs"
-          ? "Uživatel k němu agentům zanechal poznámku v `manual/this-machine.md`."
-          : "The user left a note on it for agents in `manual/this-machine.md`.",
-      );
+          ? "Poznámka uživatele v `manual/this-machine.md`."
+          : "User note in `manual/this-machine.md`.";
+      expect(plain.instructions).not.toContain(marker);
+      const marked = noted.instructions
+        .split("\n")
+        .filter((line) => line.endsWith(marker));
+      expect(marked).toHaveLength(2);
+      for (const name of ["gh", "composio"])
+        expect(marked.some((line) => line.startsWith(`- \`${name}\` (`))).toBe(
+          true,
+        );
       // The note itself is only in the manual.
       expect(noted.instructions).not.toContain("ClickUp");
       expect(noted.manual).toContain(

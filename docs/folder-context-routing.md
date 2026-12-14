@@ -20,13 +20,20 @@ It supplies no business dictionary, access grant or new connection.
    SSH route can exist without a handover peer. Confirmation of a different
    peer cannot create a route.
    Stop the affected step if access is missing. Never pair automatically.
-4. Send only the needed task and constraints. Keep personal files, Brain
-   content and credentials private. Follow the destination's instructions
+4. Name the verified target Organization in the handoff. Include only the
+   task, constraints and required result or evidence. Keep personal files,
+   Brain content and credentials private. Follow the destination's instructions
    from the first lookup through execution and verification. Return only the
    needed result, safe verifiable evidence and decisions for the user in the
    same conversation. Keep records in their owning Organization.
 
 ## Inside the target
+
+Answer general questions without looking up an Organization. For local
+advice or work, identify the Organization from the request, handoff or
+conversation. A folder, Owner, Team or general manual cannot establish
+the target. If unclear, ask before reading any Organization's data.
+Verify identity and current permissions.
 
 Read the selected entry's `directory` from `lazurio organization list --json`
 at the destination. It fills the placeholder in `organizations/<org>/`.
@@ -35,10 +42,9 @@ from this directory. For an export verify the actual directory tree.
 Once the target is clear, open `organizations/<org>/AGENTS.md` and the
 procedure it references before the first search or advice on local rules.
 This includes read-only questions about plan scope, handover and review
-responsibility. Cite the rule or say what evidence is missing. Both the
-PR and handover sections point back to this lookup before giving general
-guidance. A general question unrelated to an Organization needs no such
-lookup.
+responsibility. Cite the rule or say what evidence is missing. The PR,
+handover and Git sections point back to this lookup. Read the local
+procedure before applying general Git guidance.
 
 Read the map, glossary and applicable skills. Check the module
 catalog and search relevant checkouts directly, since root search can miss
@@ -63,9 +69,13 @@ an explicit user request. Profile restrictions and live rights still apply.
 
 Where the profile and live rights permit, opening a PR or filing an issue
 is preparation. Without push access, propose the change in the same
-repository by issue. Follow “A repository you only read” to verify human
-owners for the affected paths from CODEOWNERS, then Organization Owners
-if necessary. Exclude bots and omit the mention if nobody can be verified.
+repository in an unassigned issue. Follow “A repository you only read”
+to verify human owners for the affected paths from CODEOWNERS, then
+Organization Owners if necessary. Exclude bots and omit the mention if
+nobody can be verified.
+Mentioning an owner does not assign the issue. Escalate a missing right
+only when the authorized operation needs it. A read-only proposal needs
+no request for write access.
 
 ## Default instruction budget
 
@@ -77,7 +87,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Section in revision 210 | Personal cs | Personal en | Work cs | Work en |
+| Regression limits from revision 210 | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -93,7 +103,7 @@ words on these fixtures and measures UTF-8 bytes separately.
 | **Complete bytes** | **14320** | **13735** | **14049** | **13431** |
 | Words over 1200 | 632 | 755 | 574 | 684 |
 
-The 800–1200 word goal remains unmet. The built-in voice itself takes
+Revision 210 exceeded the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
@@ -113,10 +123,10 @@ consent, the offline response and the public issue safeguards visible.
 | Technical findings | 46 | 47 | 46 | 47 |
 | **Subtotal** | **384** | **441** | **397** | **452** |
 
-The checkout rule takes 41 words in Czech and 44 in English. The push
-check and read-only proposal take 41 and 48 respectively. Both lines have
-independent regression limits. Compared with the revision 205 base,
-the complete file and manual together shrink by at least 879 words and
+The checkout rule is capped at 41 words in Czech and 44 in English. The
+push check and read-only proposal have independent limits of 41 and 48
+respectively. Compared with the revision 205 base, revision 210 reduced
+the complete file and manual together by at least 879 words and
 6,198 bytes in each of the 112 compositions. This comparison includes
 the same access and identity guidance (0254) on both sides.
 

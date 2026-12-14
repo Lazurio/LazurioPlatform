@@ -51,6 +51,7 @@ import {
   operatorConnectsOverSsh,
   organizationCheckout,
   organizationForbidsComposio,
+  organizationScope,
   ownSignInIdentity,
   parseInstructionSource,
   peerLine,
@@ -546,8 +547,8 @@ const beforeRewrite = t(
 const gitAndGitHub: readonly Text[] = [
   t("## Git a GitHub", "## Git and GitHub"),
   t(
-    "Tahle pravidla brání tichým chybám: merge headu, který nikdo neschválil, ztraceným změnám, poškozenému textu a zavřeným pull requestům.",
-    "These rules prevent silent mistakes: merging a head nobody approved, lost changes, mangled text and closed pull requests.",
+    "Před obecným postupem Git pro práci či radu v Organizaci otevři `organizations/<org>/AGENTS.md` a odkazovaný postup (viz „Najdi správné místo“).",
+    "Before the general Git procedure for Organization work or advice, open `organizations/<org>/AGENTS.md` and the referenced procedure (see “Find the right place”).",
   ),
   blank,
   publicRepositories,
@@ -967,17 +968,12 @@ function workingHere(
     ),
     blank,
     t("### Najdi správné místo", "### Find the right place"),
-    preset === "hosted-personal"
-      ? personalRouting
-      : t(
-          "Organizaci urči podle zadání a vlákna. Owner, Team ani název složky nestačí. Při nejasnosti se zeptej před čtením dat.",
-          "Identify the Organization from the request and conversation. Owner, Team or directory alone cannot decide. If unclear, ask before reading data.",
-        ),
+    preset === "hosted-personal" ? personalRouting : organizationScope,
     ...(preset === "hosted-personal"
       ? [
           t(
-            "Osobní kontext začni v Brainu, moduly přes `lazurio module list personalspace --json`. Pro Organizaci ověř cestu a práva podle `manual/this-machine.md`. Bez nich zastav krok a řekni, co chybí. Nehledej v osobních datech ani sem neklonuj repozitáře Organizací.",
-            "Personal context starts in the Brain, modules via `lazurio module list personalspace --json`. Verify routes and rights for Organization work per `manual/this-machine.md`. If missing, stop and report. Never search personal data or clone Organization repositories here for that work.",
+            "Osobní kontext začni v Brainu, moduly přes `lazurio module list personalspace --json`. Pro Organizaci ověř cestu i práva (`manual/this-machine.md`). Bez nich zastav krok a uveď důvod. Nečti osobní data ani sem neklonuj její repozitáře.",
+            "Personal context starts in the Brain, modules via `lazurio module list personalspace --json`. For Organization work verify routes and rights (`manual/this-machine.md`). If missing, stop and report. Never use personal data or clone its repositories here.",
           ),
         ]
       : []),
@@ -999,11 +995,11 @@ function workingHere(
       ? []
       : [
           t(
-            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace." +
+            "Nasdílené moduly jiné Organizace najdeš pod jménem domovské Organizace v `workspace/<Org>_GEN3/<modul>`, v manifestu podle `home_organization` a ve výstupu `lazurio module list <Org> --json` mezi `guests` podle `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje. Bez jejích práv na GitHubu chybí jen tento modul. Po získání přístupu Lazurio automaticky naklonuje dostupné moduly při hodinové synchronizaci nebo `lazurio update`. Sloty `restricted` vyžadují instalaci Adminem Organizace, obsah Týmového Prostředí připravuje hosting. Před prací čti `README.md` a `AGENTS.md` ve složce i modulu a dodrž pravidla domovské Organizace. Lazurio modul aktualizuje, ale nespouští ho ani ho nepovažuje za Knowledgebase či Mission Control hostitelské Organizace." +
               (sensitive
                 ? ""
                 : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
-            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control." +
+            "Find another Organization's shared Modules under the home Organization's name in `workspace/<Org>_GEN3/<module>`, by `home_organization` in the manifest and by `homeOrganization` among `guests` in `lazurio module list <Org> --json`. The repository belongs to the home Organization. Nothing is copied. Without its GitHub permissions only that Module is absent. Once access is granted, Lazurio clones accessible Modules automatically at the next hourly sync or `lazurio update`. Only an Organization Admin can install `restricted` slots. Hosting prepares Team Environment content. Before work, read `README.md` and `AGENTS.md` in both the folder and the Module and follow the home Organization's rules. Lazurio updates the Module but never starts it or counts it as the host Organization's Knowledgebase or Mission Control." +
               (sensitive
                 ? ""
                 : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
@@ -1022,10 +1018,14 @@ function workingHere(
       ? []
       : [
           t(
-            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů mezi Integracemi nevylučuje modul ani naopak. Jednoznačnou externí službu či dodanou URL použij přímo. Nejasný pojem neposílej do veřejného vyhledávání ani nenahrazuj jmenovcem. Význam potvrď v aktuálním zdroji, úryvek nestačí.",
-            "Verify services and accounts via `lazurio integrations list --json`. Zero matches among Integrations cannot rule out a module or vice versa. Use a clearly identified external service or supplied URL directly. Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
+            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů mezi Integracemi nevylučuje modul ani naopak. Jednoznačnou externí službu či dodanou URL použij přímo.",
+            "Verify services and accounts via `lazurio integrations list --json`. Zero matches among Integrations cannot rule out a module or vice versa. Use a clearly identified external service or supplied URL directly.",
           ),
         ]),
+    t(
+      "Nejasný pojem neposílej do veřejného vyhledávání ani nenahrazuj jmenovcem. Význam potvrď v aktuálním zdroji, úryvek nestačí.",
+      "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
+    ),
     blank,
     t(
       "### Otevři ověřený cíl, ne odhad",
@@ -1036,8 +1036,8 @@ function workingHere(
       "Check `lazurio module status <Org>/<module> --json`. For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",
     ),
     t(
-      "Při nejasnosti řekni, co víš, a konkrétně se zeptej. Rozliš chybějící checkout, chybějící právo a nejasný pojem. Ověř, zda jde o obchodní záznam nebo zřízení služby. Posuzuj jen práva k požadované operaci. Upřesnění patří přes review do slovníku či pravidel příslušné Organizace. Nekopíruj ho do Folderu ani jiné Organizace.",
-      "If unclear, state your findings and ask a focused question. Distinguish a missing checkout, denied access and ambiguous terminology. Clarify whether the user means a business record or provisioning a service. Check rights only for the requested operation. Submit clarifications for review in the owning Organization’s glossary or instructions. Never copy them into generated files or another Organization.",
+      "Při nejasnosti shrň zjištění a polož konkrétní otázku. Rozliš chybějící checkout, právo a nejasný pojem. Ujasni si, zda jde o obchodní záznam nebo zřízení služby. Ověř práva jen k požadované operaci. Upřesnění patří přes review do slovníku či pravidel dané Organizace, nikdy do Folderu ani jiné Organizace.",
+      "If unclear, state findings and ask a focused question. Distinguish missing checkouts, denied access and ambiguous terms. Clarify whether the user means a business record or service provisioning. Check rights only for the requested operation. Submit clarifications for review in the owning Organization’s glossary or rules. Never copy them into the Folder or another Organization.",
     ),
     blank,
     // Stable applications and development previews (Matěj's decision of
@@ -1139,8 +1139,8 @@ function workingHere(
           ),
           blank,
           t(
-            "V mezích práv otevírat pull requesty a zapisovat issue. Práci ve worktree nenechávej jen lokálně. Průběžně commituj a pushuj do PR branche. Od prvního pushe veď změnu jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Jinak otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný.",
-            "Within your rights, open pull requests and file issues. Never leave work only in the worktree. Commit and push to the PR branch continuously. From the first push show the change as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Otherwise open a normal pull request and say in its description that it is in progress.",
+            "V mezích práv otevírat pull requesty a zapisovat issue. Práci průběžně commituj a pushuj do PR branche. Od prvního pushe veď změnu jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Jinak otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný.",
+            "Within your rights, open pull requests and file issues. Commit and push regularly to the PR branch. From the first push show the change as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Otherwise open a normal pull request and say in its description that it is in progress.",
           ),
           blank,
           t(

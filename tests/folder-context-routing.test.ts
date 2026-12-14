@@ -36,6 +36,11 @@ test("every generated Folder teaches context discovery before choosing an app or
       );
 
       const manual = outputs["manual/working-here.md"];
+      expect(manual).toContain(
+        locale === "cs"
+          ? "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`."
+          : "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files.",
+      );
       expect(manual).toContain("MAP.md");
       expect(manual).toContain("GLOSSARY.md");
       expect(manual).toContain("lazurio.organization.json");
@@ -52,8 +57,14 @@ test("every generated Folder teaches context discovery before choosing an app or
       // Organization can be.
       const guests =
         locale === "cs"
-          ? "Moduly jiné Organizace: `manual/working-here.md`."
-          : "Another Organization's Modules: `manual/working-here.md`.";
+          ? "modulu jiné Organizace"
+          : "another Organization's Modules";
+      const personal = journey.preset === "hosted-personal";
+      expect(routing).toContain(
+        locale === "cs"
+          ? `Před hledáním aplikace${personal ? "" : " či modulu jiné Organizace"} čti „Najdi správné místo“ (\`manual/working-here.md\`).`
+          : `Before finding apps${personal ? "" : " or another Organization's Modules"}, read “Find the right place” (\`manual/working-here.md\`).`,
+      );
       if (journey.preset === "hosted-personal") {
         expect(routing).not.toContain(guests);
         expect(manual).not.toContain("workspace/<Org>_GEN3/");
@@ -62,6 +73,14 @@ test("every generated Folder teaches context discovery before choosing an app or
         for (const text of [
           "`workspace/<Org>_GEN3/<",
           "home_organization",
+          "guests",
+          "restricted",
+          locale === "cs"
+            ? "Před prací čti `README.md` a `AGENTS.md` ve složce i modulu"
+            : "Before work, read `README.md` and `AGENTS.md` in both the folder and the Module",
+          locale === "cs"
+            ? "Bez jejích práv na GitHubu chybí jen tento modul"
+            : "Without its GitHub permissions only that Module is absent",
           "homeOrganization",
           "README.md",
           "AGENTS.md",
@@ -105,36 +124,61 @@ test("the destination resolves the actual checkout and reads local rules before 
       outputs["manual/working-here.md"],
     ]) {
       const lookup = cs
-        ? "Až v cíli urči `<org>` z `directory` v `lazurio organization list --json`"
-        : "Only at the destination, get `<org>` from `directory` in `lazurio organization list --json`";
+        ? "Až v cíli zjisti `<org>` z `lazurio organization list --json` (`directory`)"
+        : "Only at the destination, resolve `<org>` via `lazurio organization list --json` (`directory`)";
       const before = cs
         ? "Před hledáním i radou otevři `organizations/<org>/AGENTS.md` a odkazovaný postup."
         : "Before searching or advising, open `organizations/<org>/AGENTS.md` and the referenced procedure.";
       const evidence = cs
         ? "Místní pravidla (rozsah plánu, předání, hlídání PR) dolož, mezery přiznej."
         : "Cite local rules (plan scope, handover, PR monitoring) or report gaps.";
+      if (doc === outputs["manual/working-here.md"])
+        expect(doc).toContain(
+          cs
+            ? "Nejasný pojem neposílej do veřejného vyhledávání ani nenahrazuj jmenovcem. Význam potvrď v aktuálním zdroji, úryvek nestačí."
+            : "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
+        );
+      const general = cs
+        ? "Obecné dotazy nevyžadují data Organizací."
+        : "General questions skip Organization lookup.";
+      expect(doc).toContain(general);
+      expect(doc.indexOf(general)).toBeLessThan(doc.indexOf(lookup));
+      if (c.preset !== "hosted-personal") {
+        const scope = cs
+          ? [
+              general,
+              "Pro místní radu i práci urči Organizaci ze zadání, předání či vlákna.",
+              "Složka, Owner, Team ani manuál nestačí.",
+              "Váháš-li, zeptej se před čtením.",
+              "Ověř identitu a aktuální práva.",
+            ]
+          : [
+              general,
+              "For local advice or work, identify the Organization from request, handoff or thread.",
+              "Folders, Owner, Team or manuals never suffice.",
+              "If unsure, ask the user before reading.",
+              "Verify identity and permissions live.",
+            ];
+        let previous = -1;
+        for (const step of [...scope, lookup]) {
+          expect(doc).toContain(step);
+          const index = doc.indexOf(step);
+          expect(index).toBeGreaterThan(previous);
+          previous = index;
+        }
+      }
       const route = doc.split("\n").find((line) => line.includes(lookup));
       if (!route) throw new Error(`Missing checkout rule: ${lookup}`);
       expect(route).toContain(
         cs
-          ? "nebo výpisu stromu exportu, nikdy ze jména či slugu."
-          : "or the export’s directory listing, never names or slugs.",
+          ? "či stromu exportu, nikdy podle jména nebo slugu."
+          : "or exported tree, never names or slugs.",
       );
       expect(route).toContain(before);
       expect(route).toContain(evidence);
       expect(route.indexOf(lookup)).toBeLessThan(route.indexOf(before));
       expect(route.indexOf(before)).toBeLessThan(route.indexOf(evidence));
       if (c.preset !== "hosted-personal") {
-        const choice =
-          doc === outputs["AGENTS.md"]
-            ? cs
-              ? "Organizaci pro práci i dotaz vyber podle zadání a vlákna. Nejasnosti vyřeš otázkou před čtením."
-              : "Identify the Organization from request and thread, even for questions. If unclear, ask before reading."
-            : cs
-              ? "Při nejasnosti se zeptej před čtením dat."
-              : "If unclear, ask before reading data.";
-        expect(doc).toContain(choice);
-        expect(doc.indexOf(choice)).toBeLessThan(doc.indexOf(lookup));
         expect(doc).toContain("lazurio module list");
         expect(doc.indexOf(evidence)).toBeLessThan(
           doc.indexOf("lazurio module list"),
@@ -147,7 +191,8 @@ test("the destination resolves the actual checkout and reads local rules before 
 test("PR and handover guidance points to the local procedure before giving defaults", () => {
   for (const c of compositions()) {
     const cs = c.profile.locale === "cs";
-    const manual = renderOutputs(c)["manual/working-here.md"];
+    const outputs = renderOutputs(c);
+    const manual = outputs["manual/working-here.md"];
     const writes =
       githubIdentity(c.preset, c.machine) !== "none" &&
       c.preset !== "hosted-organization-sensitive";
@@ -188,6 +233,27 @@ test("PR and handover guidance points to the local procedure before giving defau
         : "Cite the rule for when a plan is required and what it covers. Report missing rules.",
     );
     expect(pr).toContain("gh pr create --draft");
+    for (const doc of [outputs["AGENTS.md"], manual]) {
+      expect(doc).toContain(
+        cs
+          ? "Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný."
+          : "Open a Draft PR at first push. Where unsupported, mark it in progress.",
+      );
+    }
+    const git = sections.find((part) =>
+      part.startsWith(cs ? "Git a GitHub" : "Git and GitHub"),
+    );
+    if (!git) throw new Error("Missing Git procedure");
+    const first = git.split("\n")[1] ?? "";
+    expect(first).toContain(
+      cs ? "Před obecným postupem Git" : "Before the general Git procedure",
+    );
+    expect(first).toContain("`organizations/<org>/AGENTS.md`");
+    expect(first).toContain(cs ? "odkazovaný postup" : "referenced procedure");
+    expect(first).toContain(
+      cs ? "Najdi správné místo" : "Find the right place",
+    );
+    expect(manual.indexOf(pr)).toBeLessThan(manual.indexOf(git));
     expect(handover.split("\n")[1]).toContain(
       cs ? "Při předání PR" : "For PR handover",
     );
@@ -234,11 +300,24 @@ test("only writers describe authorized PR and issue preparation and live human o
     const proposal =
       agents.split("\n").find((line) => line.includes("CODEOWNERS")) ?? "";
     expect(proposal).toContain(heading);
+    expect(proposal).toContain(
+      cs ? "Zmiň živě ověřené" : "Mention path owners",
+    );
+    const escalation = cs
+      ? "U repozitáře jen pro čtení nežádej o zápis"
+      : "Do not request write access for a read-only repository";
+    expect(agents).toContain(escalation);
+    expect(agents.indexOf(proposal)).toBeLessThan(agents.indexOf(escalation));
+    expect(manual).toContain(
+      cs
+        ? "Repozitář, který jen čteš, chybějící právo není."
+        : "A repository you only read is not a missing right.",
+    );
     expect(proposal).toContain("manual/working-here.md");
     expect(proposal).toContain(
       cs
-        ? "Bez práva push jen issue tamtéž, nikdy PR, fork ani jiný push"
-        : "Without push access, file only an issue there. No PR, fork or alternate push",
+        ? "Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push"
+        : "Without push, file only an unassigned issue there. No PR, fork or alternate push",
     );
     expect(proposal).toContain(
       cs
@@ -353,9 +432,18 @@ test("route the request before any lookup, including on a managed route absent f
             : "in the assigned Work Environment",
         );
         const choice = cs
-          ? "požádej o volbu Organizace"
-          : "ask which Organization";
+          ? "zeptej se na cílovou Organizaci"
+          : "ask the user which Organization";
         expect(doc).toContain(choice);
+        const brief = cs
+          ? "Předej jen ověřenou cílovou Organizaci, úkol, meze a požadovaný výsledek či doklad"
+          : "Send only the verified target Organization, task, constraints and required result or evidence";
+        expect(doc).toContain(brief);
+        expect(doc.indexOf(choice)).toBeLessThan(doc.indexOf(brief));
+        expect(doc).toContain("lazurio module list personalspace");
+        expect(doc.indexOf(brief)).toBeLessThan(
+          doc.indexOf("lazurio module list personalspace"),
+        );
         expect(doc).toContain(
           cs ? "ověřených přidělení" : "verified assignments",
         );
@@ -369,7 +457,7 @@ test("route the request before any lookup, including on a managed route absent f
         );
         expect(doc).toContain(
           cs
-            ? "Neprocházej osobní zdroje ani obsah žádné Organizace"
+            ? "Neprocházej osobní zdroje ani obsah žádné Organizace před vyjasněním."
             : "Search neither personal sources nor any Organization’s content",
         );
         expect(doc.indexOf(choice)).toBeLessThan(

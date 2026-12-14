@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-238",
-  digest: "daaa61c2aa7941dda82592120c8c0ed40de311514913461eba8b43a176547e4f",
+  revision: "base-instructions-239",
+  digest: "f7a581d3bb15b8522b340d52f3ccf38c143d8a6a2a9c6c2538c31651fc22eb9e",
 } as const;
 
 function renderedDigest(): string {

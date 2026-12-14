@@ -168,11 +168,29 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     const allowed = organization(locale, {
       integrations: { chatgpt_apps: { allowed: true } },
     });
-    expect(allowed.agents).toContain(
-      locale === "cs"
-        ? "Aplikace z ChatGPT tu Organizace povoluje: aplikaci, kterou katalog Integrací nemá"
-        : "The Organization allows ChatGPT apps here: an app the catalog of Integrations does not have",
-    );
+    for (const [output, authority] of [
+      [
+        allowed,
+        locale === "cs"
+          ? "Aplikace z ChatGPT tu Organizace povoluje"
+          : "The Organization allows ChatGPT apps here",
+      ],
+      [
+        personal(locale, true),
+        locale === "cs"
+          ? "Aplikace z ChatGPT tu uživatel zapnul"
+          : "The user turned ChatGPT apps on here",
+      ],
+    ] as const) {
+      for (const doc of [output.agents, output.manual]) {
+        const rule = doc.split("\n").find((line) => line.includes(authority));
+        expect(rule).toContain(
+          locale === "cs"
+            ? "Přes účet ChatGPT (`codex_apps`) používej jen aplikace mimo katalog Integrací (`lazurio integrations list --json`). Ostatní vždy přes Integraci. Plugin sám nepřipojuj."
+            : "Use ChatGPT account apps (`codex_apps`) only outside the Integrations catalog (`lazurio integrations list --json`). Always use the Integration for listed apps. Never connect plugins yourself.",
+        );
+      }
+    }
     expect(allowed.agents).not.toContain(off[locale]);
     expect(personal(locale, false).agents).toContain(
       locale === "cs"
