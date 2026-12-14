@@ -35,7 +35,12 @@ import {
   type World,
   writeOrganizationRoot,
 } from "./fixtures/content-world";
-import { assignments, binding, bindings } from "./fixtures/machine-bindings";
+import {
+  assignments,
+  binding,
+  bindings,
+  workRelationships,
+} from "./fixtures/machine-bindings";
 import handover from "./fixtures/machine-context.json";
 import { writeOwnedFixture as writeFile } from "./fixtures/owned-files";
 import { runChild } from "./fixtures/run-child";
@@ -1052,6 +1057,25 @@ posixTest(
     }, false);
     await fixture.run(machine);
     expect(await runOrganizationRoute(args, host)).toEqual(success);
+    const remove = spyOn(fsPromises, "unlink").mockRejectedValueOnce(
+      new Error("unlink failed"),
+    );
+    const touch = spyOn(fsPromises, "lutimes").mockRejectedValueOnce(
+      new Error("touch failed"),
+    );
+    try {
+      await expect(fixture.run(machine)).rejects.toThrow(
+        "directory-invalidation-failed",
+      );
+    } finally {
+      remove.mockRestore();
+      touch.mockRestore();
+    }
+    await observe(async () => {
+      expect((await runOrganizationRoute(args, host)).code).toBe(1);
+    }, false);
+    await fixture.run(machine);
+    expect(await runOrganizationRoute(args, host)).toEqual(success);
     if (process.getuid?.() !== 0) {
       // A real directory permission failure prevents both rename and unlink.
       await fsPromises.chmod(file, 0o400);
@@ -1197,7 +1221,7 @@ posixTest(
                 expiresAt: "2099-01-01T00:00:00Z",
               }
             : null,
-        active: async () => true,
+        active: async () => Date.parse("2099-01-01T00:00:00Z"),
         probe: async () => "selected-work",
       },
     );
@@ -1613,4 +1637,325 @@ posixTest(
     expect([during, await Bun.file(receipt).exists()]).toEqual([false, false]);
   },
   30000,
+);
+
+async function assignedRoot(staticPeers = false) {
+  const fixture = await environment(true);
+  const input = {
+    ...handover,
+    owner: {
+      ...handover.owner,
+      organization: "old",
+      organization_key: "Acorn",
+      assignment: assignments.operator,
+      ...(staticPeers ? {} : { organization_id: organizationId }),
+    },
+    relationships: workRelationships,
+    ...(staticPeers
+      ? {}
+      : {
+          access_service: {
+            origin: "http://host.tailnet.example.invalid:8444",
+          },
+        }),
+  };
+  const work = binding(input);
+  const published = stubGitHub(fixture.world, {
+    repositories: { "Old/example_GEN3": {}, "Old/web": {}, "Old/notes": {} },
+  }).github;
+  const githubHost = {
+    ...github(fixture.world, () => fixture.state.now),
+    declaration: published.declaration,
+    organizationRepositories: published.organizationRepositories,
+  };
+  const run = (
+    github: ContentGitHub = githubHost,
+    request: Parameters<typeof syncContent>[2] = {},
+  ) => fixture.run(work, request, { github });
+  const place = () => ({
+    machine: work,
+    authSourced: false,
+    generation: null,
+    folder: dirname(dirname(fixture.root())),
+    lockDirectory: fixture.world.lockDirectory,
+    organizationKey: "Acorn",
+  });
+  const receipt = () =>
+    Bun.file(
+      `${syncRecordFile(place().lockDirectory, place().folder)}.directory`,
+    ).exists();
+  const host = {
+    github: githubHost,
+    context: async () => place(),
+    sources: async () => ({ kind: "unreachable" as const }),
+  };
+  const args = ["organization", "instructions", "acorn", "--json"];
+  return { fixture, work, run, host, args, receipt, place };
+}
+
+posixTest(
+  "static Work requires a named inbound personal assignment and exact live IDs before and after the read",
+  async () => {
+    const { run, host, args, place, work, receipt } = await assignedRoot(true);
+    await run();
+    expect(await receipt()).toBe(true);
+    expect(await runOrganizationRoute(args, host)).toEqual({
+      code: 0,
+      stdout: '{"directory":"example_GEN3","rules":"Use the local guide."}',
+      stderr: "",
+    });
+    const peer = work.relationships?.peers.find(
+      (item) => item.kind === "personal-vm",
+    );
+    if (!peer?.ssh) throw new Error("fixture");
+    const context = place();
+    for (const bad of [
+      { ...context, authSourced: true },
+      {
+        ...context,
+        machine: {
+          ...work,
+          accessService: { origin: "http://host.tailnet.example.invalid:8444" },
+        },
+      },
+      ...[
+        [],
+        [peer, { ...peer, name: "second" }],
+        [{ ...peer, ssh: { ...peer.ssh, direction: "outbound" as const } }],
+      ].map((peers) => ({
+        ...context,
+        machine: { ...work, relationships: { zone: "work" as const, peers } },
+      })),
+    ]) {
+      const answer = await runOrganizationRoute(args, {
+        ...host,
+        context: async () => bad,
+      });
+      expect(answer.code).toBe(1);
+      expect(answer.stdout).toBe("");
+    }
+    let reads = 0;
+    expect(
+      (
+        await runOrganizationRoute(args, {
+          ...host,
+          context: async () =>
+            ++reads === 1
+              ? context
+              : { ...context, machine: { ...work, contextDigest: "changed" } },
+        })
+      ).code,
+    ).toBe(1);
+    let stages = 0;
+    const revoked = await runOrganizationRoute(args, {
+      ...host,
+      context: async () =>
+        ++stages < 3
+          ? context
+          : { ...context, machine: { ...work, contextDigest: "revoked" } },
+    });
+    expect(revoked).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: "unverified-assignment",
+    });
+    const result = await host.github.repository("Old", "example_GEN3");
+    if (result.kind !== "observed") throw new Error("fixture");
+    const repo = result.repository;
+    for (const replacement of [
+      { ...repo, databaseId: 999 },
+      { ...repo, owner: { ...repo.owner, databaseId: 777 } },
+      {
+        ...repo,
+        owner: { ...repo.owner, login: "New" },
+        fullName: "New/example_GEN3",
+      },
+    ]) {
+      const bad = {
+        ...host.github,
+        repository: async () => ({ ...result, repository: replacement }),
+      };
+      expect(
+        (await runOrganizationRoute(args, { ...host, github: bad })).stdout,
+      ).toBe("");
+      await run(bad);
+      expect(await receipt()).toBe(false);
+    }
+  },
+  30000,
+);
+
+for (const staticPeers of [false, true])
+  posixTest(
+    `unpinned root preserves original IDs before a fast-forward and on retry (static=${staticPeers})`,
+    async () => {
+      const { fixture, run, host, receipt } = await assignedRoot(staticPeers);
+      await run();
+      const before = await git(
+        fixture.root(),
+        fixture.world.gitEnv,
+        "rev-parse",
+        "HEAD",
+      );
+      const copy = await mkdtemp(join(fixture.world.root, "replacement-"));
+      const local = (...args: string[]) =>
+        git(copy, fixture.world.gitEnv, ...args);
+      await local(
+        "clone",
+        "--quiet",
+        "git@github.com:Old/example_GEN3.git",
+        ".",
+      );
+      const path = join(copy, "lazurio.organization.json");
+      const doc = JSON.parse(await readFile(path, "utf8"));
+      doc.root_repository.repository_id = "777";
+      await writeFile(path, JSON.stringify(doc));
+      await local("commit", "-am", "replacement with preserved history");
+      await local("push", "origin", "HEAD:main");
+      const swapped = {
+        ...host.github,
+        repository: async (owner: string, name: string) => {
+          const value = await host.github.repository(owner, name);
+          return value.kind === "observed" && name === "example_GEN3"
+            ? { ...value, repository: { ...value.repository, databaseId: 777 } }
+            : value;
+        },
+      };
+      for (const github of [swapped, swapped, host.github]) {
+        const entries = await run(github);
+        expect(byPath(entries)["."]).toBe("blocked:unexpected-checkout");
+        expect(
+          await git(fixture.root(), fixture.world.gitEnv, "rev-parse", "HEAD"),
+        ).toBe(before);
+        expect(await receipt()).toBe(false);
+      }
+    },
+    30000,
+  );
+
+posixTest(
+  "ordinary sync and module open reuse uniqueness only for unchanged competing heads",
+  async () => {
+    const { run, host, receipt, args } = await assignedRoot(true);
+    let heads = "a".repeat(64);
+    const counts = { lists: 0, declarations: 0, snapshots: 0 };
+    const github = {
+      ...host.github,
+      organizationRepositories: async (login: string) => {
+        counts.lists++;
+        return host.github.organizationRepositories(login);
+      },
+      declaration: async (owner: string, name: string) => {
+        counts.declarations++;
+        return host.github.declaration(owner, name);
+      },
+      declarationSnapshot: async (names: readonly string[]) => {
+        counts.snapshots++;
+        expect(names).toEqual(["Old/notes", "Old/web"]);
+        return heads;
+      },
+    };
+    const sample = () => {
+      const result = [counts.lists, counts.snapshots, counts.declarations];
+      counts.lists = 0;
+      counts.snapshots = 0;
+      counts.declarations = 0;
+      return result;
+    };
+    await run(github);
+    const first = sample();
+    await run(github);
+    const again = sample();
+    await run(github, { organization: "old", repository: "workspace/web" });
+    const moduleOpen = sample();
+    expect((await runOrganizationRoute(args, { ...host, github })).code).toBe(
+      0,
+    );
+    const lookup = sample();
+    expect({ first, again, moduleOpen, lookup }).toEqual({
+      first: [1, 2, 3],
+      again: [1, 1, 1],
+      moduleOpen: [1, 1, 1],
+      lookup: [0, 0, 1],
+    });
+    heads = "b".repeat(64);
+    await run(github);
+    expect(sample()).toEqual([1, 2, 3]);
+    expect(await receipt()).toBe(true);
+    let revision = 0;
+    await run({
+      ...github,
+      declarationSnapshot: async () => String(++revision).repeat(64),
+    });
+    expect(await receipt()).toBe(false);
+    sample();
+    await run({ ...github, declarationSnapshot: async () => null });
+    expect(sample()).toEqual([1, 0, 3]);
+    expect(await receipt()).toBe(true);
+    await run(github);
+    expect(sample()).toEqual([1, 2, 3]);
+    const doc = await host.github.declaration("Old", "example_GEN3");
+    if (doc.kind !== "file") throw new Error("fixture");
+    const other = structuredClone(doc.value) as {
+      root_repository: { locator: string; repository_id: string };
+    };
+    other.root_repository.locator = "Old/notes";
+    other.root_repository.repository_id = "99";
+    heads = "c".repeat(64);
+    await run({
+      ...github,
+      declaration: async (owner, name) =>
+        name === "notes"
+          ? { kind: "file", value: other }
+          : github.declaration(owner, name),
+    });
+    expect(await receipt()).toBe(false);
+  },
+  30000,
+);
+
+for (const staticPeers of [true, false])
+  posixTest(
+    `an unpinned assignment follows an owner rename only with a handover ID (static=${staticPeers})`,
+    async () => {
+      const { fixture, run, receipt } = await assignedRoot(staticPeers);
+      await run();
+      const original = await head(fixture, fixture.root());
+      await fixture.renameOnGitHub();
+      const next = await fixture.declareRoot("New");
+      const entries = byPath(await run());
+      expect(entries["."]).toBe(
+        staticPeers ? "blocked:unexpected-checkout" : "fast-forwarded",
+      );
+      expect(await head(fixture, fixture.root())).toBe(
+        staticPeers ? original : next,
+      );
+      expect(await receipt()).toBe(false);
+      if (!staticPeers) expect(byPath(await run())["."]).toBe("current");
+    },
+    30000,
+  );
+
+posixTest(
+  "an assigned legacy checkout can still synchronize without producing a location",
+  async () => {
+    const fixture = await environment();
+    const work = binding({
+      ...handover,
+      owner: {
+        ...handover.owner,
+        organization: "old",
+        organization_id: organizationId,
+        assignment: assignments.operator,
+      },
+      relationships: workRelationships,
+    });
+    expect(byPath(await fixture.run(work))["."]).toBe("current");
+    const folder = dirname(dirname(fixture.root()));
+    expect(
+      await Bun.file(
+        `${syncRecordFile(fixture.world.lockDirectory, folder)}.directory`,
+      ).exists(),
+    ).toBe(false);
+  },
 );

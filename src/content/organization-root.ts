@@ -84,6 +84,7 @@ export type RootResolution =
   | Readonly<{
       kind: "resolved";
       source: RootSource;
+      snapshot?: string;
       ids?: RootIds;
       repository: string;
       /** A public Environment's further name candidates, tried in order when
@@ -413,7 +414,7 @@ export async function resolveOrganizationRootRepository(
       });
   }
 
-  return scanPublishedRoots(github, login, candidates);
+  return scanPublishedRoots(github, login, { alreadyChecked: candidates });
 }
 
 // An assigned sync without a handover pin needs the complete, unique
@@ -422,9 +423,13 @@ export async function resolveOrganizationRootRepository(
 export async function scanPublishedRoots(
   github: ContentGitHub,
   login: string,
-  alreadyChecked?: readonly string[],
+  mode:
+    | { alreadyChecked: readonly string[] }
+    | { selected: string; previous: string | null },
 ): Promise<RootResolution> {
   const lower = login.toLowerCase();
+  const alreadyChecked =
+    "alreadyChecked" in mode ? mode.alreadyChecked : undefined;
   const candidates = alreadyChecked ?? [];
   const unavailable = () =>
     failed(
@@ -440,13 +445,34 @@ export async function scanPublishedRoots(
       listed.some((name) => !namesRootOf(name, login)))
   )
     return unavailable();
-  const repositories = listed
+  let repositories = listed
     .filter(
       (repository) =>
         repository.split("/")[0]?.toLowerCase() === lower &&
         !candidates.some((candidate) => sameRepository(repository, candidate)),
     )
     .slice(0, scanLimit);
+  // A prior full scan is reusable only for the identical competing
+  // repositories at the identical published commits. Always read the root.
+  let snapshot: string | null = null;
+  let reused = false;
+  const competing =
+    "selected" in mode
+      ? repositories
+          .filter((name) => !sameRepository(name, mode.selected))
+          .sort()
+      : [];
+  const observe = async () =>
+    github.declarationSnapshot?.(competing).catch(() => null) ?? null;
+  if ("selected" in mode) {
+    const target = repositories.filter((name) =>
+      sameRepository(name, mode.selected),
+    );
+    if (target.length !== 1) return unavailable();
+    snapshot = await observe();
+    reused = snapshot !== null && snapshot === mode.previous;
+    if (reused) repositories = target;
+  }
   const matches: RootDeclaration[] = [];
   let unanswered = false;
   for (let start = 0; start < repositories.length; start += scanConcurrency) {
@@ -468,11 +494,14 @@ export async function scanPublishedRoots(
       Object.freeze(names),
     );
   }
+  if (snapshot && !reused && (await observe()) !== snapshot)
+    return unavailable();
   const [match] = matches;
   if (match !== undefined)
     return Object.freeze({
       kind: "resolved",
       source: "scan",
+      ...(snapshot ? { snapshot } : {}),
       ...match,
     });
   // A repository GitHub did not answer for might be the root: not "none".

@@ -26,7 +26,7 @@ export async function activeT3Link(
       file.uid !== process.getuid?.() ||
       (file.mode & 0o022) !== 0
     )
-      return false;
+      return null;
   }
   const db = new Database(path, { readonly: true });
   try {
@@ -39,7 +39,7 @@ export async function activeT3Link(
       )
       .all(recorded.peerEnvironmentId);
     const item = rows[0];
-    if (!item || rows.length !== 1) return false;
+    if (!item || rows.length !== 1) return null;
     const link = parseLinkList({
       links: [
         {
@@ -51,14 +51,14 @@ export async function activeT3Link(
       ],
     })?.[0];
     const now = Date.now();
-    return (
-      !!link &&
+    return link &&
       isRecorded(link, recorded) &&
       link.urls.includes(origin) &&
       link.linkedAt <= now &&
-      link.expiresAt === Date.parse(recorded.expiresAt) &&
+      link.expiresAt >= Date.parse(recorded.expiresAt) &&
       link.expiresAt > now
-    );
+      ? link.expiresAt
+      : null;
   } finally {
     db.close();
   }

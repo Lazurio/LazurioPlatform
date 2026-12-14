@@ -183,56 +183,93 @@ assignment key, compared case-insensitively as an Environment ID component.
 Only a handover without a separate key uses the GitHub login as the key.
 A slug, directory or alias cannot select a checkout.
 
-1. In Personal, `lazurio organization target <key> --json` returns only
-   `{"environmentId":"…"}`. It checks one live assignment and the enabled,
-   managed link before and after probing the Work server's public descriptor.
-   It reads one peer row from the running Chat's SQLite store in read-only
-   mode. The origin, peer, creation and expiration must match, with a current
-   fenced link and no recorded error. Missing WAL files or an incompatible
-   schema stop the lookup. Listing peers could probe other destinations and
-   update labels. No session, pairing or setting change is needed.
-2. Use that ID with the existing linked transport. Send the key, task, limits
-   and requested result. Reachability alone cannot prove delivery.
+1. In Personal, run `lazurio organization target <key> --json`. Multiple
+   assignments require an explicit choice. With that choice use
+   `lazurio organization target <key> --environment <id> --json` with the
+   exact assigned Environment ID. Both forms return only
+   `{"environmentId":"…"}`, the linked T3 ID. Only the selected peer is probed.
+2. Use that T3 ID with the existing linked transport. Send the key, task,
+   limits and requested result. Reachability alone cannot prove delivery.
 3. In Work, run `lazurio organization instructions <key> --json`. Use the
    returned `directory` under `organizations/` and apply the returned `rules`
    directly. Follow the relevant local procedure before selecting data.
    Keep the response in Work and return only the necessary result and safe
    evidence. For just the path, `lazurio organization directory <key> --json`
-   returns only `{"directory":"…"}`. Both check the current assignment,
-   operator, GitHub account, membership, read permission, repository and
-   Organization IDs and the tracked local `AGENTS.md`. A path grants no access.
+   returns only `{"directory":"…"}`. Both require the assigned operator's
+   live GitHub ID, membership, read permission, both immutable IDs and tracked
+   local `AGENTS.md`. A path grants no access.
+
+### Assignment and transport
+
+Each side checks its own current [link authority](t3-links.md) before and
+after network checks. A changed handover stops the operation.
+
+- With `access_service`, only live answers for the assigned edge count.
+  Work also checks the owner ID, source GitHub ID, generation and lease.
+  Outages, stale leases and revocation never enable a handover fallback.
+- Without the service, only a direct, non-Auth assignment in the root-managed
+  handover qualifies. Personal requires a named assigned outbound Work peer
+  with pinned host keys. Work requires a named operator with a GitHub ID and
+  exactly one inbound Personal peer. It checks the handover again before
+  returning the rules. T3 handles admission of the actual sender. These
+  commands do not authenticate a remote session or compare accounts across
+  machines.
+
+Personal checks the enabled managed link against one read-only peer row
+before and after probing the public T3 descriptor. Origin, peer ID and
+creation must match. The fenced, error-free row must be current. T3 can
+extend the original expiry past its recorded end. A shorter expiry or a
+decrease during the probe fails. The descriptor must confirm the peer,
+`linkFence` and `mcpModeLimitHeader`. T3 permits Work or an omitted tier
+during upgrades. Missing WAL files or an incompatible schema stop lookup.
+No session, pairing or setting change is needed.
 
 ### How the location is verified
 
-Only content sync can record a location. Under the content lock it retires
-the old record before discovery. If removal fails, sync invalidates the proof through the held lock’s
-metadata and stops.
-After fast-forwarding, sync checks the final commit, origin, declarations,
-alias conflicts and tracked rules. A later change of another checkout's
-alias cannot redirect a key. The next sync checks conflicts again.
+Content sync retires the previous record under the content lock before
+discovery. Failure to remove it stops sync. Changing the lock timestamp
+invalidates the proof, with atomic retirement by rename if the timestamp
+update also fails. If storage denies all three operations, no persistent
+invalidation is possible. Sync stops before changing content.
 
 A handover pin always wins, including refusal on mismatch. Without a pin,
-the assigned operator needs an Organization ID in the handover and a
-[verified published root](#where-the-root-repository-is). Sync uses the
-installer's GitHub scan for this Organization only, without name candidates.
-It requires exactly one declaring root among readable non-archived repositories.
-This costs one paginated listing and up to 1,000 declaration reads per eligible
-unpinned sync, in batches of eight. A larger list, an incomplete scan or a
-different repository leaves no location. Both IDs must match GitHub, the
-synchronized origin and the canonical binding. Lookup rechecks the selected
-published declaration for an unpinned root. This does not recover an empty
-Folder or replace a missing migration record.
+the verified canonical declaration at the original commit, the live GitHub
+repository and the proposed commit must agree on both immutable IDs before
+fast-forwarding. A replacement with the same name and history fails on
+every retry. Only the direct handover path can omit the owner ID and then
+the owner login must match exactly apart from case. No rename is inferred.
+An unverified legacy declaration cannot issue a location.
+
+Sync checks the final commit, origin, declarations, alias conflicts and
+tracked rules. Without a pin it also requires one [verified published
+root](#where-the-root-repository-is) among at most 1,000 readable,
+non-archived repositories of this Organization. It always reads that root.
+The previous scan of other repositories is reusable only with a matching
+digest of their names, GitHub IDs, default branches and commit IDs. The
+digest grants no access. A changed set or unavailable snapshot requires
+the full scan. An incomplete scan, ambiguity or a snapshot that changes
+during the scan leaves no location.
+
+For N repositories, one snapshot takes up to ceil((N − 1) / 50) GitHub
+GraphQL requests. These counts exclude identity, access and Git operations.
+
+| Unpinned operation | Paginated lists | Snapshots | Published declarations |
+| --- | ---: | ---: | ---: |
+| First sync with stable snapshots | 1 | 2 | N |
+| Repeat sync or module open, unchanged competitors | 1 | 1 | 1 |
+| Targeted Work lookup | 0 | 0 | 1 |
 
 Lookup never scans the catalog, refreshes the checkout or accepts a Folder
 override or export. It reads only the selected root after admission and checks
-the rule bytes against their published Git blob. Local custody assumes stable
-operator-owned paths without a hostile process acting as the same OS user.
-Unsupported profiles, outages and missing evidence stop the dependent step.
-Invalid input exits with 2, refusal with 1 and only a reason code on stderr.
-List and catalog API responses are unchanged.
+the rule bytes against their published Git blob. A later alias edit elsewhere
+cannot redirect a key. Local custody assumes stable operator-owned paths
+without a hostile process acting as the same OS user. Unsupported profiles,
+outages and missing evidence stop the dependent step. Invalid input exits
+with 2, refusal with 1 and only a reason code on stderr. List and catalog
+API responses are unchanged.
 
-Run `bun test tests/organization-route.test.ts tests/content-sync-rename.test.ts`
-with the pinned Bun version on Linux. The fixtures use local Git remotes, a
+Run `bun test tests/organization-route.test.ts tests/content-sync-rename.test.ts tests/content-github.test.ts`
+with the pinned Bun version on Linux. Fixtures use local Git remotes, a
 temporary peer database and simulated service responses. They do not perform
 a live handoff.
 

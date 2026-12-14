@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { parse } from "node:path";
+import { parseUniqueJson } from "../providers/unique-json";
 import { ghStatus, parseRateLimit, rateLimited } from "../tools/gh-status";
 import type { ToolsEnvironment } from "../tools/overview";
 import { type GithubLimit, resolveOnPath } from "../tools/status";
@@ -114,6 +116,9 @@ export type ContentGitHub = Readonly<{
   organizationRepositories(
     organization: string,
   ): Promise<readonly string[] | "unavailable">;
+  /** Digest of exact repository identities and default branch tips. A
+   * missing or partial answer cannot replace reading declarations. */
+  declarationSnapshot?(repositories: readonly string[]): Promise<string | null>;
   /** Every Organization membership of the viewer this sign-in can see
    * (`GET user/memberships/orgs`), or `unavailable`. A 404 of `membership`
    * is also what a sign-in that cannot see the membership gets; a listing
@@ -661,6 +666,64 @@ export function ghContentGitHub(
       if (answer.kind === "error" && answer.status === "404")
         return { kind: "missing" };
       return { kind: "unavailable" };
+    },
+    async declarationSnapshot(repositories) {
+      const hash = createHash("sha256");
+      for (let start = 0; start < repositories.length; start += 50) {
+        const names = repositories.slice(start, start + 50);
+        if (!names.every((name) => repositoryPattern.test(name))) return null;
+        const fields = names.map((full, i) => {
+          const [owner, name] = full.split("/");
+          return `r${i}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){id nameWithOwner isArchived defaultBranchRef{name target{oid}}}`;
+        });
+        const response = await run([
+          "api",
+          "graphql",
+          "--raw-field",
+          `query=query{${fields.join(" ")}}`,
+        ]);
+        if (response.kind !== "ok") return null;
+        try {
+          const answer = parseUniqueJson(response.stdout) as {
+            errors?: unknown;
+            data: Record<
+              string,
+              {
+                id: string;
+                nameWithOwner: string;
+                isArchived: boolean;
+                defaultBranchRef: { name: string; target: { oid: string } };
+              }
+            >;
+          };
+          if (answer.errors !== undefined) return null;
+          for (const [i, name] of names.entries()) {
+            const item = answer.data[`r${i}`];
+            if (
+              !item ||
+              item.nameWithOwner !== name ||
+              item.isArchived !== false ||
+              typeof item.id !== "string" ||
+              !item.id
+            )
+              return null;
+            const ref = item.defaultBranchRef;
+            if (
+              typeof ref.name !== "string" ||
+              !ref.name ||
+              typeof ref.target.oid !== "string" ||
+              !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(ref.target.oid)
+            )
+              return null;
+            hash.update(
+              JSON.stringify([name, item.id, ref.name, ref.target.oid]),
+            );
+          }
+        } catch {
+          return null;
+        }
+      }
+      return hash.digest("hex");
     },
     async organizationRepositories(organization) {
       if (!githubLoginPattern.test(organization)) return "unavailable";

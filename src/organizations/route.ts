@@ -8,7 +8,11 @@ import {
   synchronizedPin,
   workRoot,
 } from "../content/work-directory";
-import type { MachineBinding } from "../folder/machine-binding";
+import {
+  assignedEnvironments,
+  isEnvironmentId,
+  type MachineBinding,
+} from "../folder/machine-binding";
 import { visitorPreset } from "../folder/presets";
 import { machineBinding, ownerOrganizationKey } from "../machine/binding";
 import { bindMachineOperator, readMachineContext } from "../machine/context";
@@ -30,12 +34,14 @@ import {
   type RecordedLink,
   readT3LinksState,
   t3LinkOrigin,
+  t3LinkRole,
 } from "../t3-links/links";
 import { linkedEnvironmentsOn } from "../t3-links/settings";
 
-export const routeHelp = `organization target <Organization> [--json]
+export const routeHelp = `organization target <Organization> [--environment <id>] [--json]
   On a Personal Environment, check one assigned, reachable Work Environment
-  by Organization key. Return its linked T3 environmentId only.
+  by Organization key. Narrow to an exact assigned Environment if needed.
+  Return its linked T3 environmentId only.
 organization directory <Organization> [--json]
   Inside the assigned Work Environment, verify access and local AGENTS.md.
   Return only the checkout name under organizations/.
@@ -46,6 +52,7 @@ organization instructions <Organization> --json
 type Context = Readonly<{
   machine: MachineBinding;
   generation: number | null;
+  authSourced?: boolean;
   organizationKey?: string | undefined;
   folder: string;
   lockDirectory: string;
@@ -62,7 +69,7 @@ type SourceHost = Readonly<{
   context(): Promise<Context>;
   targets(location: AccessServiceLocation): Promise<TargetsAnswer>;
   linked(environment: string): Promise<RecordedLink | null>;
-  active(origin: string, recorded: RecordedLink): Promise<boolean>;
+  active(origin: string, recorded: RecordedLink): Promise<number | null>;
   probe(origin: string): Promise<string | null>;
 }>;
 
@@ -76,11 +83,13 @@ async function liveHost() {
   return {
     github,
     async context() {
-      const { context, digest, generation } = await readMachineContext();
+      const { context, digest, generation, authSourced } =
+        await readMachineContext();
       const folder = bindMachineOperator(context, operator);
       return {
         machine: machineBinding(context, digest),
         generation,
+        authSourced,
         organizationKey: ownerOrganizationKey(context),
         folder,
         lockDirectory: contentLockDirectory(trustedInstallBase(home)),
@@ -130,10 +139,22 @@ export async function probeEnvironment(
       if (length > 65536) return null;
       chunks.push(part.value);
     }
-    const value = parseUniqueJson(Buffer.concat(chunks).toString("utf8")) as {
+    const value = parseUniqueJson(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+    ) as {
       environmentId?: unknown;
+      lazurioEnvironmentTier?: unknown;
+      capabilities?: { linkFence?: unknown; mcpModeLimitHeader?: unknown };
     };
-    return typeof value.environmentId === "string" ? value.environmentId : null;
+    // T3 permits older peers without a tier during rolling upgrades, but
+    // both guarantees are mandatory even on an already paired connection.
+    return typeof value?.environmentId === "string" &&
+      (value.lazurioEnvironmentTier === undefined ||
+        value.lazurioEnvironmentTier === "work") &&
+      value.capabilities?.linkFence === true &&
+      value.capabilities.mcpModeLimitHeader === true
+      ? value.environmentId
+      : null;
   } finally {
     await reader.cancel();
   }
@@ -157,13 +178,52 @@ function stop(reason: Failure): never {
   throw new Refused(reason);
 }
 
-async function assignedTarget(key: string, host: SourceHost) {
-  const { machine, generation } = await host.context();
-  const location = accessServiceOf(machine);
-  if (machine.kind !== "personal-vm" || visitorPreset(machine) || !location)
+async function assignedTarget(
+  key: string,
+  host: SourceHost,
+  exact: string | undefined,
+) {
+  const { machine, generation, authSourced } = await host.context();
+  if (machine.kind !== "personal-vm" || visitorPreset(machine))
     stop("unverified-assignment");
-  // The access service replaces historical peers. Use the same validated
-  // Environment identities as managed T3 links, never a cached outage fallback.
+  const location = accessServiceOf(machine);
+  const matches = (environment: string) =>
+    environment.split(".")[1] === key &&
+    (exact === undefined || environment === exact);
+  if (!location) {
+    if (
+      machine.accessService !== undefined ||
+      authSourced !== false ||
+      generation !== null ||
+      machine.owner.kind !== "principal"
+    )
+      stop("unverified-assignment");
+    const role = t3LinkRole(machine);
+    if (role.kind !== "source") stop("unverified-assignment");
+    const choices = role.targets.filter((t) => matches(t.environment));
+    const peer = choices[0];
+    if (choices.length !== 1 || !peer) stop("unverified-assignment");
+    const target = assignedEnvironments(machine).find(
+      (t) => t.environment === peer.environment,
+    );
+    const entries = machine.relationships?.peers.filter(
+      (t) => t.environment === peer.environment,
+    );
+    const entry = entries?.[0];
+    const origin = t3LinkOrigin(peer.environment);
+    if (
+      !target ||
+      !origin ||
+      entries?.length !== 1 ||
+      entry?.kind !== "workspace-vm" ||
+      entry.zone !== "work" ||
+      entry.ssh?.direction !== "outbound" ||
+      !target.hostKeys.length
+    )
+      stop("unverified-assignment");
+    return { machine, generation, target, origin, until: Infinity };
+  }
+  // An explicitly configured service always supersedes the peer list.
   const current = await host.targets(location);
   if (current.kind !== "answered")
     stop(
@@ -171,50 +231,59 @@ async function assignedTarget(key: string, host: SourceHost) {
         ? "unverified-assignment"
         : "unavailable",
     );
-  const peers = liveTargetsForSource(machine, current.targets).filter(
-    (peer) => peer.organization === key,
+  const peers = liveTargetsForSource(machine, current.targets).filter((peer) =>
+    matches(peer.environment),
   );
   const peer = peers[0];
   if (!peer || peers.length !== 1) stop("unverified-assignment");
-  const target = current.targets.find(
+  const candidates = current.targets.filter(
     (item) => item.environment === peer.environment,
   );
+  const target = candidates[0];
   const origin = t3LinkOrigin(peer.environment);
-  if (!target || !origin || (utcInstant(target.validUntil) ?? 0) <= Date.now())
+  if (!target || candidates.length !== 1 || !origin)
     stop("unverified-assignment");
-  return { machine, generation, target, origin };
+  const until = utcInstant(target.validUntil) ?? 0;
+  if (until <= Date.now()) stop("unverified-assignment");
+  return { machine, generation, target, origin, until };
 }
 
-async function personalTarget(key: string, host: SourceHost) {
-  const { machine, generation, target, origin } = await assignedTarget(
-    key,
-    host,
-  );
+async function personalTarget(
+  key: string,
+  host: SourceHost,
+  exact: string | undefined,
+) {
+  const before = await assignedTarget(key, host, exact);
+  const { target, origin } = before;
   const link = await host.linked(target.environment);
+  if (!link) stop("unavailable");
+  // T3 extends an active row without rewriting Lazurio's original record.
+  const expiry = await host.active(origin, link);
   if (
-    !link ||
-    !(Date.parse(link.expiresAt) > Date.now()) ||
-    !(await host.active(origin, link))
+    !expiry ||
+    expiry <= Date.now() ||
+    (await host.probe(origin)) !== link.peerEnvironmentId
   )
     stop("unavailable");
-  if ((await host.probe(origin)) !== link.peerEnvironmentId)
-    stop("unavailable");
-  const after = await assignedTarget(key, host);
+  const after = await assignedTarget(key, host, exact);
   const current = await host.linked(target.environment);
   if (
-    after.machine.contextDigest !== machine.contextDigest ||
-    after.generation !== generation ||
+    after.machine.contextDigest !== before.machine.contextDigest ||
+    after.generation !== before.generation ||
     after.target.environment !== target.environment ||
     after.target.host !== target.host ||
     after.target.user !== target.user ||
+    JSON.stringify(after.target.hostKeys) !== JSON.stringify(target.hostKeys) ||
     current?.peerEnvironmentId !== link.peerEnvironmentId ||
     current.linkedAt !== link.linkedAt ||
-    current.expiresAt !== link.expiresAt ||
-    !(Date.parse(current.expiresAt) > Date.now()) ||
-    (utcInstant(target.validUntil) ?? 0) <= Date.now()
+    current.expiresAt !== link.expiresAt
   )
     stop("unverified-assignment");
-  if (!(await host.active(origin, current))) stop("unavailable");
+  const renewed = await host.active(origin, current);
+  if (!renewed || renewed < expiry || renewed <= Date.now())
+    stop("unavailable");
+  if (Math.min(before.until, after.until) <= Date.now())
+    stop("unverified-assignment");
   return { environmentId: link.peerEnvironmentId };
 }
 
@@ -226,8 +295,17 @@ async function assignment(requested: string, host: WorkHost) {
   const work = workRoot(machine);
   const location = accessServiceOf(machine);
   const key = (place.organizationKey ?? work?.login)?.toLowerCase();
-  if (!work || !location || key !== requested.toLowerCase())
-    stop("unverified-assignment");
+  if (!work || key !== requested.toLowerCase()) stop("unverified-assignment");
+  if (!location) {
+    if (!work.inbound || place.authSourced !== false || generation !== null)
+      stop("unverified-assignment");
+    return {
+      place,
+      work,
+      identity: JSON.stringify(["handover", work.inbound]),
+      until: Infinity,
+    };
+  }
   const { githubId } = work;
   const answer = await host.sources(location);
   if (answer.kind !== "answered")
@@ -250,7 +328,18 @@ async function assignment(requested: string, host: WorkHost) {
     (utcInstant(source.validUntil) ?? 0) <= Date.now()
   )
     stop("unverified-assignment");
-  return { place, work, source, target };
+  return {
+    place,
+    work,
+    identity: JSON.stringify([
+      "service",
+      target.nodeId,
+      source.sourceNodeId,
+      source.sourceEnvironment,
+      source.assignmentGeneration,
+    ]),
+    until: utcInstant(source.validUntil) ?? 0,
+  };
 }
 
 async function verifyViewer(host: WorkHost, githubId: number) {
@@ -273,7 +362,7 @@ export async function workInstructions(key: string, provided?: WorkHost) {
 }
 
 async function checkedInstructions(key: string, host: WorkHost) {
-  const { place, work, source, target } = await assignment(key, host);
+  const { place, work, identity, until } = await assignment(key, host);
   const { githubId } = work;
   await verifyViewer(host, githubId);
   const pin = work.pin ?? (await synchronizedPin(place).catch(() => null));
@@ -318,17 +407,24 @@ async function checkedInstructions(key: string, host: WorkHost) {
     after.place.generation !== place.generation ||
     after.place.machine.contextDigest !== place.machine.contextDigest ||
     after.work.githubId !== githubId ||
-    after.target.nodeId !== target.nodeId ||
-    after.source.sourceNodeId !== source.sourceNodeId ||
-    after.source.sourceEnvironment !== source.sourceEnvironment ||
-    after.source.assignmentGeneration !== source.assignmentGeneration ||
-    (utcInstant(source.validUntil) ?? 0) <= Date.now()
+    after.identity !== identity ||
+    Math.min(until, after.until) <= Date.now()
   )
     stop("unverified-assignment");
   const rules = await readWorkDirectory(place, pin).catch(() => null);
   if (!rules) stop("rules-unavailable");
-  if ((utcInstant(after.source.validUntil) ?? 0) <= Date.now())
-    stop("unverified-assignment");
+  // A static handover has no lease. Check its custody and bytes again
+  // after reading local files, before returning their contents.
+  if (work.inbound) {
+    const final = await host.context();
+    if (
+      final.authSourced !== false ||
+      final.generation !== null ||
+      final.machine.contextDigest !== place.machine.contextDigest
+    )
+      stop("unverified-assignment");
+  }
+  if (Math.min(until, after.until) <= Date.now()) stop("unverified-assignment");
   return rules;
 }
 
@@ -336,14 +432,19 @@ export async function runOrganizationRoute(
   args: readonly string[],
   provided?: WorkHost | SourceHost,
 ) {
-  const [, verb, name, format] = args;
+  const [, verb, name] = args;
+  const narrow = verb === "target" && args[3] === "--environment";
+  const exact = narrow ? args[4] : undefined;
+  const end = narrow ? 5 : 3;
+  const format = args[end];
   if (
     args[0] !== "organization" ||
     (verb !== "directory" && verb !== "target" && verb !== "instructions") ||
     (verb === "instructions" && format !== "--json") ||
     !name ||
     !validKey(name) ||
-    !(args.length === 3 || (args.length === 4 && format === "--json"))
+    (narrow && !isEnvironmentId(exact)) ||
+    !(args.length === end || (args.length === end + 1 && format === "--json"))
   )
     return { code: 2, stdout: "", stderr: "invalid-target" };
   try {
@@ -351,7 +452,7 @@ export async function runOrganizationRoute(
     const key = name.toLowerCase();
     const result =
       verb === "target" && "targets" in host
-        ? await personalTarget(key, host)
+        ? await personalTarget(key, host, exact)
         : verb === "directory" && "sources" in host
           ? { directory: (await workInstructions(key, host)).directory }
           : verb === "instructions" && "sources" in host

@@ -60,7 +60,7 @@ test("the Personal side resolves only a unique live assignment and matching reac
     expiresAt: validUntil,
   };
   const host = {
-    active: async () => true,
+    active: async () => Date.parse("2099-01-01T00:00:00Z"),
     context: async () => ({
       machine,
       generation: null,
@@ -102,6 +102,41 @@ test("the Personal side resolves only a unique live assignment and matching reac
     });
   }
   expect(probes).toHaveLength(1);
+  const exact = [
+    "organization",
+    "target",
+    "Acorn",
+    "--environment",
+    "studio.acorn",
+    "--json",
+  ];
+  const second = { ...selected, environment: "second.acorn" };
+  const two = {
+    ...host,
+    targets: async () => ({
+      kind: "answered" as const,
+      targets: [other, second, selected],
+    }),
+  };
+  expect(await runOrganizationRoute(exact, two)).toEqual({
+    code: 0,
+    stdout: '{"environmentId":"peer-1"}',
+    stderr: "",
+  });
+  const checked = probes.length;
+  for (const request of [
+    [...args.slice(0, 3), "studio.acorn"],
+    [...exact.slice(0, 4), "second.unrelated"],
+    [...exact.slice(0, 4), "absent.acorn"],
+    [...exact, "--environment", "second.acorn"],
+    ["organization", "directory", ...exact.slice(2)],
+    ["organization", "instructions", ...exact.slice(2)],
+  ]) {
+    const rejected = await runOrganizationRoute(request, two);
+    expect(rejected.code).not.toBe(0);
+    expect(rejected.stdout).toBe("");
+  }
+  expect(probes.length).toBe(checked);
   let live = true;
   const revoked = await runOrganizationRoute(args, {
     ...host,
@@ -119,6 +154,20 @@ test("the Personal side resolves only a unique live assignment and matching reac
     stdout: "",
     stderr: "unverified-assignment",
   });
+  let assigned = true;
+  const lost = await runOrganizationRoute(exact, {
+    ...two,
+    targets: async () => ({
+      kind: "answered",
+      targets: assigned ? [second, selected] : [second],
+    }),
+    probe: async () => {
+      assigned = false;
+      return "peer-1";
+    },
+  });
+  expect(lost.code).toBe(1);
+  expect(lost.stdout).toBe("");
   for (const field of ["linkedAt", "expiresAt"]) {
     let calls = 0;
     const replaced = await runOrganizationRoute(args, {
@@ -130,7 +179,7 @@ test("the Personal side resolves only a unique live assignment and matching reac
     expect(replaced.stdout).toBe("");
   }
   for (const changed of [
-    { active: async () => false },
+    { active: async () => null },
     { probe: async () => "peer-2" },
     {
       probe: async () => {
@@ -150,6 +199,32 @@ test("the Personal side resolves only a unique live assignment and matching reac
 
 test("reachability uses only the public descriptor and refuses redirects, credentials and oversized bodies", async () => {
   const origin = "https://t3code.studio.acorn.lazurio.io";
+  const descriptor = {
+    environmentId: "peer-1",
+    serverVersion: "1.0",
+    label: "Studio",
+    platform: { os: "linux", arch: "x64" },
+    capabilities: { linkFence: true, mcpModeLimitHeader: true },
+  };
+  for (const invalid of [
+    { capabilities: {} },
+    { capabilities: { linkFence: true } },
+    { capabilities: { linkFence: false, mcpModeLimitHeader: true } },
+    { lazurioEnvironmentTier: "team" },
+    { lazurioEnvironmentTier: "personal" },
+    { lazurioEnvironmentTier: "unknown" },
+  ]) {
+    expect(
+      await probeEnvironment(origin, async () =>
+        Response.json({ ...descriptor, ...invalid }),
+      ),
+    ).toBeNull();
+  }
+  expect(
+    await probeEnvironment(origin, async () =>
+      Response.json({ ...descriptor, lazurioEnvironmentTier: "work" }),
+    ),
+  ).toBe("peer-1");
   expect(
     await probeEnvironment(origin, async (url, options) => {
       expect(url).toBe(`${origin}/.well-known/t3/environment`);
@@ -159,7 +234,7 @@ test("reachability uses only the public descriptor and refuses redirects, creden
         credentials: "omit",
       });
       expect(options.headers).toBeUndefined();
-      return Response.json({ environmentId: "peer-1" });
+      return Response.json(descriptor);
     }),
   ).toBe("peer-1");
   expect(
@@ -235,6 +310,41 @@ test("target checks only the matching fenced T3 row, including replacement durin
       '{"environmentId":"peer-1"}',
     );
     expect(db.query("PRAGMA data_version").get()).toEqual(changes);
+    const day = 86400000;
+    const start = Date.now() - day * 40;
+    const stamp = (n: number) => new Date(start + n * day).toISOString();
+    const recorded = { ...link, linkedAt: stamp(0), expiresAt: stamp(30) };
+    const renewal = { ...host, linked: async () => recorded };
+    const renew = (days: number) =>
+      db.run("UPDATE peer_environment_links SET linked_at=?,expires_at=?", [
+        recorded.linkedAt,
+        stamp(days),
+      ]);
+    renew(30);
+    expect((await runOrganizationRoute(args, renewal)).code).toBe(1);
+    renew(50);
+    expect(
+      (
+        await runOrganizationRoute(args, {
+          ...renewal,
+          probe: async () => {
+            renew(70);
+            return "peer-1";
+          },
+        })
+      ).stdout,
+    ).toBe('{"environmentId":"peer-1"}');
+    expect(
+      (
+        await runOrganizationRoute(args, {
+          ...renewal,
+          probe: async () => {
+            renew(60);
+            return "peer-1";
+          },
+        })
+      ).code,
+    ).toBe(1);
     for (const sql of [
       "DELETE FROM peer_environment_links",
       "UPDATE peer_environment_links SET linked_at='2026-02-01T00:00:00Z'",
@@ -257,4 +367,105 @@ test("target checks only the matching fenced T3 row, including replacement durin
     db.close();
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("an assigned pinned handover selects only the requested peer and never replaces an access service answer", async () => {
+  const personal = bindings.personalAssigned;
+  const example = personal.relationships?.peers.find(
+    (peer) => peer.access === "assigned",
+  );
+  if (!example?.ssh) throw new Error("fixture");
+  const peer = {
+    ...example,
+    environment: "studio.acorn",
+    organization: "old",
+    ssh: example.ssh,
+  };
+  const other = {
+    ...peer,
+    environment: "second.acorn",
+    name: "second",
+    ssh: { ...peer.ssh, host: "second.example.invalid" },
+  };
+  const machine = {
+    ...personal,
+    relationships: { zone: "personal" as const, peers: [peer, other] },
+  };
+  const seen: string[] = [];
+  const host = {
+    context: async () => ({
+      machine,
+      generation: null,
+      authSourced: false,
+      folder: "unused",
+      lockDirectory: "unused",
+    }),
+    targets: async () => ({ kind: "unreachable" as const }),
+    linked: async (name: string) => {
+      seen.push(name);
+      return {
+        peerEnvironmentId: "peer-1",
+        linkedAt: "2026-01-01T00:00:00Z",
+        expiresAt: "2099-01-01T00:00:00Z",
+      };
+    },
+    active: async () => Date.parse("2099-01-01T00:00:00Z"),
+    probe: async () => "peer-1",
+  };
+  const args = [
+    "organization",
+    "target",
+    "Acorn",
+    "--environment",
+    "studio.acorn",
+    "--json",
+  ];
+  expect((await runOrganizationRoute(args.slice(0, 3), host)).code).toBe(1);
+  expect(await runOrganizationRoute(args, host)).toEqual({
+    code: 0,
+    stdout: '{"environmentId":"peer-1"}',
+    stderr: "",
+  });
+  expect(seen).toEqual(["studio.acorn", "studio.acorn"]);
+  const place = await host.context();
+  for (const bad of [
+    { ...place, authSourced: true },
+    {
+      ...place,
+      machine: {
+        ...machine,
+        accessService: { origin: "http://host.tailnet.example.invalid:8444" },
+      },
+    },
+    ...[
+      [other],
+      [peer, peer],
+      [{ ...peer, ssh: { ...peer.ssh, hostKeys: [] } }],
+      [{ ...peer, ssh: { ...peer.ssh, direction: "inbound" as const } }],
+    ].map((peers) => ({
+      ...place,
+      machine: {
+        ...machine,
+        relationships: { ...machine.relationships, peers },
+      },
+    })),
+  ]) {
+    expect(
+      (await runOrganizationRoute(args, { ...host, context: async () => bad }))
+        .code,
+    ).toBe(1);
+  }
+  expect(seen).toHaveLength(2);
+  let reads = 0;
+  expect(
+    (
+      await runOrganizationRoute(args, {
+        ...host,
+        context: async () =>
+          ++reads === 1
+            ? place
+            : { ...place, machine: { ...machine, contextDigest: "changed" } },
+      })
+    ).code,
+  ).toBe(1);
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, lutimes, unlink } from "node:fs/promises";
+import { lstat, lutimes, rename, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { assignedPerson, type MachineBinding } from "../folder/machine-binding";
 import {
@@ -22,6 +22,7 @@ import {
 import { parseUniqueJson } from "../providers/unique-json";
 import { accessServiceOf } from "../ssh-access/access-service";
 import { replaceFile } from "../ssh-access/environments";
+import { t3LinkRole } from "../t3-links/links";
 import type { ContentGit } from "./git";
 import type { ContentGitHub } from "./github";
 import { contentLockFile } from "./lock";
@@ -55,17 +56,48 @@ export function workRoot(machine: MachineBinding | null) {
   const person = assignedPerson(machine.owner.assignment);
   const pin = handoverRoot(machine);
   const login = machine.owner.organization.toLowerCase();
+  const service = accessServiceOf(machine);
+  let inbound: string | undefined;
+  if (!service) {
+    if (
+      machine.accessService !== undefined ||
+      "account" in machine.owner.assignment
+    )
+      return null;
+    const role = t3LinkRole(machine);
+    if (
+      (role.kind !== "target" && role.kind !== "both") ||
+      role.sources.length !== 1
+    )
+      return null;
+    const peers = machine.relationships?.peers.filter(
+      (peer) => peer.name === role.sources[0],
+    );
+    const peer = peers?.[0];
+    if (
+      peers?.length !== 1 ||
+      peer?.kind !== "personal-vm" ||
+      peer.zone !== "personal" ||
+      peer.organization !== null ||
+      peer.ssh?.direction !== "inbound"
+    )
+      return null;
+    inbound = peer.name;
+  }
   if (
     !person ||
-    !accessServiceOf(machine) ||
-    machine.owner.organizationId === undefined ||
+    (service && machine.owner.organizationId === undefined) ||
     (pin && pin.repository.split("/")[0]?.toLowerCase() !== login)
   )
     return null;
   return {
     pin,
     login,
-    organizationId: String(machine.owner.organizationId),
+    inbound,
+    organizationId:
+      machine.owner.organizationId === undefined
+        ? undefined
+        : String(machine.owner.organizationId),
     githubId: person.githubId,
     preset,
   };
@@ -121,6 +153,7 @@ function binding(
   files: string,
   blob: string,
   pin: RootPin,
+  snapshot: string | null,
 ) {
   return hash([
     place.folder,
@@ -131,6 +164,7 @@ function binding(
     files,
     blob,
     pin,
+    snapshot,
   ]);
 }
 
@@ -151,6 +185,7 @@ export type WorkCandidate = Readonly<{
   directory: string;
   origin: string;
   repositoryId: number;
+  organizationId: string;
   commit: string;
 }>;
 function matchesRoot(root: ReturnType<typeof canonicalRoot>, pin: RootPin) {
@@ -168,15 +203,21 @@ async function publishedPin(
   work: Work,
   candidate: WorkCandidate,
   github: ContentGitHub,
-): Promise<RootPin | null> {
+  previous: Awaited<ReturnType<typeof selector>>,
+) {
   const viewer = await github.viewer();
   if (viewer.kind !== "signed-in" || viewer.viewer.databaseId !== work.githubId)
     return null;
   const expected = {
     repository: candidate.origin,
-    organizationId: work.organizationId,
+    organizationId: candidate.organizationId,
     repositoryId: String(candidate.repositoryId),
   };
+  if (
+    work.organizationId !== undefined &&
+    work.organizationId !== candidate.organizationId
+  )
+    return null;
   const name = candidate.origin.split("/")[1];
   if (!name) return null;
   const answer = await github.repository(work.login, name);
@@ -196,14 +237,25 @@ async function publishedPin(
   )
     return null;
   let pin = work.pin;
+  let snapshot: string | null = null;
   if (!pin) {
-    const selected = await scanPublishedRoots(github, work.login);
+    if (
+      previous &&
+      (!matchesIds(previous.pin, live) ||
+        !sameRepository(previous.pin.repository, candidate.origin))
+    )
+      return null;
+    const selected = await scanPublishedRoots(github, work.login, {
+      selected: candidate.origin,
+      previous: previous?.snapshot ?? null,
+    });
     if (selected.kind !== "resolved" || !selected.ids) return null;
     pin = { repository: selected.repository, ...selected.ids };
+    snapshot = selected.snapshot ?? null;
   }
   return matchesIds(pin, live) &&
     sameRepository(pin.repository, candidate.origin)
-    ? pin
+    ? { pin, snapshot }
     : null;
 }
 
@@ -273,7 +325,11 @@ async function retire(place: Place) {
           ),
         );
     } catch {
-      throw failure;
+      // The record may still be removable by atomic rename if both
+      // unlink and updating the lock timestamp failed.
+      await rename(receipt(place), `${receipt(place)}.retired`).catch(() => {
+        throw failure;
+      });
     }
     throw failure;
   }
@@ -289,6 +345,7 @@ export async function beginWorkDirectory(
   if (!machine || !work || work.preset !== preset) return null;
   const place = { folder, lockDirectory, machine };
   const path = receipt(place);
+  const previous = await selector(place).catch(() => null);
   await retire(place);
   const parent = await parentStamp(place).catch(() => null);
   if (!parent) return null;
@@ -304,8 +361,9 @@ export async function beginWorkDirectory(
       candidate.origin.split("/")[0]?.toLowerCase() !== work.login
     )
       return;
-    const pin = await publishedPin(work, candidate, github);
-    if (!pin) return;
+    const published = await publishedPin(work, candidate, github, previous);
+    if (!published) return;
+    const { pin, snapshot } = published;
     const root = join(folder, "organizations", directory);
     const files = await evidence(place, directory);
     const head = await git.inspect(root);
@@ -327,7 +385,7 @@ export async function beginWorkDirectory(
       return;
     const blob = await git.rootRulesBlob?.(root, commit);
     if (!blob || !(await uniqueRoot(folder, catalog, directory, pin))) return;
-    const proof = binding(place, parent, directory, files, blob, pin);
+    const proof = binding(place, parent, directory, files, blob, pin, snapshot);
     if (
       (await parentStamp(place)) !== parent ||
       files !== (await evidence(place, directory))
@@ -336,7 +394,9 @@ export async function beginWorkDirectory(
     await replaceFile(
       lockDirectory,
       basename(path),
-      Buffer.from(JSON.stringify({ directory, files, proof, blob, pin })),
+      Buffer.from(
+        JSON.stringify({ directory, files, proof, blob, pin, snapshot }),
+      ),
       0o600,
     );
   };
@@ -344,7 +404,7 @@ export async function beginWorkDirectory(
 
 async function selector(place: Place) {
   const bytes = await readOwnerOnlyFileBytes(receipt(place), ownerUid(), 2048);
-  const { directory, files, proof, blob, pin } = parseUniqueJson(
+  const { directory, files, proof, blob, pin, snapshot } = parseUniqueJson(
     bytes.toString("utf8"),
   ) as Record<string, unknown> & { pin: RootPin };
   const parent = await parentStamp(place);
@@ -358,13 +418,20 @@ async function selector(place: Place) {
     typeof pin?.repository !== "string" ||
     !repositoryPattern.test(pin.repository) ||
     pin.repository.split("/")[0]?.toLowerCase() !== work.login ||
-    pin.organizationId !== work.organizationId ||
+    typeof pin.organizationId !== "string" ||
+    !/^[1-9][0-9]*$/.test(pin.organizationId) ||
+    (work.organizationId !== undefined &&
+      pin.organizationId !== work.organizationId) ||
     typeof pin.repositoryId !== "string" ||
     !/^[1-9][0-9]*$/.test(pin.repositoryId) ||
-    proof !== binding(place, parent, directory, files, blob, pin)
+    !(
+      snapshot === null ||
+      (typeof snapshot === "string" && /^[0-9a-f]{64}$/.test(snapshot))
+    ) ||
+    proof !== binding(place, parent, directory, files, blob, pin, snapshot)
   )
     return null;
-  return { directory, files, blob, parent, pin };
+  return { directory, files, blob, parent, pin, snapshot };
 }
 
 // The one coordinate to recheck online. No checkout access at this stage.
