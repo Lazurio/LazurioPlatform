@@ -1956,6 +1956,58 @@ for (const staticPeers of [true, false])
     30000,
   );
 
+for (const pinned of [false, true])
+  posixTest(
+    `assigned rules are available on the first sync after a verified owner rename (pinned=${pinned})`,
+    async () => {
+      const { fixture, host, work, args, place } = await assignedRoot(true);
+      if (work.owner.kind !== "organization") throw new Error("fixture");
+      const renamed: MachineBinding = {
+        ...work,
+        owner: {
+          ...work.owner,
+          organization: "new",
+          organizationId,
+          ...(pinned
+            ? {
+                rootRepository: {
+                  locator: "new/example_GEN3",
+                  repositoryId: 1,
+                },
+              }
+            : {}),
+        },
+      };
+      await fixture.renameOnGitHub();
+      const next = await fixture.declareRoot("New");
+      const published = stubGitHub(fixture.world, {
+        repositories: { "New/example_GEN3": {} },
+      }).github;
+      const live = {
+        ...host.github,
+        declaration: published.declaration,
+        organizationRepositories: published.organizationRepositories,
+      };
+      const entries = await fixture.run(renamed, {}, { github: live });
+      expect(entries[0]).toMatchObject({
+        result: "fast-forwarded",
+        to: next,
+        origin: { from: "Old/example_GEN3", to: "New/example_GEN3" },
+      });
+      const receiver = {
+        ...host,
+        github: live,
+        context: async () => ({ ...place(), machine: renamed }),
+      };
+      expect(await runOrganizationRoute(args, receiver)).toEqual({
+        code: 0,
+        stdout: '{"directory":"example_GEN3","rules":"Use the local guide."}',
+        stderr: "",
+      });
+    },
+    30000,
+  );
+
 posixTest(
   "an assigned legacy checkout can still synchronize without producing a location",
   async () => {

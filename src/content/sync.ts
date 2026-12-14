@@ -485,7 +485,7 @@ export async function syncContent(
       ) {
         candidate = {
           directory: organization.directory,
-          origin: verifiedOrigin.origin,
+          origin: rootEntry.origin?.to ?? verifiedOrigin.origin,
           repositoryId: verifiedOrigin.repositoryId,
           organizationId: verifiedOrigin.root.organizationId,
           commit: rootEntry.to,
