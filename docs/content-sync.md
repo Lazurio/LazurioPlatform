@@ -179,25 +179,39 @@ credential or treats a present checkout as proof of access. GitHub stays the aut
 ## One assigned Organization before a handoff
 
 Ask for the Organization or work link if the target is unclear. Use the
-assignment key, compared case-insensitively as an Environment ID component.
-Only a handover without a separate key uses the GitHub login as the key.
-A slug, directory or alias cannot select a checkout.
+assigned network ID `<machine>.<zone>` for the whole handoff. The runtime
+DNS zone, `owner.organization_key` and GitHub login can all differ. Neither
+the key nor the login is a fallback for the zone.
 
-1. In Personal, run `lazurio organization target <key> --json`. Multiple
-   assignments require an explicit choice. With that choice use
-   `lazurio organization target <key> --environment <id> --json` with the
-   exact assigned Environment ID. Both forms return only
-   `{"environmentId":"…"}`, the linked T3 ID. Only the selected peer is probed.
-2. Use that T3 ID with the existing linked transport. Send the key, task,
-   limits and requested result. Reachability alone cannot prove delivery.
-3. In Work, run `lazurio organization instructions <key> --json`. Use the
+1. In Personal, run `lazurio organization target studio.acornco --json`.
+   Only the selected peer is probed. The response is just
+   `{"environmentId":"…"}`, the linked T3 ID.
+2. Use that T3 ID with the existing linked transport. Send the original
+   network ID, task, limits and requested result. Reachability alone cannot
+   prove delivery.
+3. In Work, run `lazurio organization instructions studio.acornco --json`. Use the
    returned `directory` under `organizations/` and apply the returned `rules`
    directly. Follow the relevant local procedure before selecting data.
    Keep the response in Work and return only the necessary result and safe
-   evidence. For just the path, `lazurio organization directory <key> --json`
+   evidence. For just the path, `lazurio organization directory studio.acornco --json`
    returns only `{"directory":"…"}`. Both require the assigned operator's
    live GitHub ID, membership, read permission, both immutable IDs and tracked
    local `AGENTS.md`. A path grants no access.
+
+The short form `acornco` matches a runtime zone case-insensitively.
+Personal requires a unique assignment or an explicit selection such as
+`target acornco --environment studio.acornco`. Work can check a zone
+against itself but cannot use it to distinguish two destinations there.
+Use the full, lowercase ID for a specific Environment. Never derive it from
+a repository name, path or Organization alias.
+
+Work checks the machine name and the exact `<zone>-<machine>` ID in its
+fresh managed handover. This avoids guessing where a hyphenated name
+starts. A declared T3 origin must match the exact network ID. An older
+handover can omit the entry, but missing or conflicting machine identity
+stops lookup. A live target must also name the same machine and runtime
+zone in `target.machine` and `target.organization` and have kind `work`.
+A Team Environment cannot receive this handoff.
 
 ### Assignment and transport
 
@@ -262,7 +276,7 @@ GraphQL requests. These counts exclude identity, access and Git operations.
 Lookup never scans the catalog, refreshes the checkout or accepts a Folder
 override or export. It reads only the selected root after admission and checks
 the rule bytes against their published Git blob. A later alias edit elsewhere
-cannot redirect a key. Local custody assumes stable operator-owned paths
+cannot redirect a lookup. Local custody assumes stable operator-owned paths
 without a hostile process acting as the same OS user. Unsupported profiles,
 outages and missing evidence stop the dependent step. Invalid input exits
 with 2, refusal with 1 and only a reason code on stderr. List and catalog

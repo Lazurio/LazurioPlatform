@@ -89,6 +89,7 @@ test("the Personal side resolves only a unique live assignment and matching reac
     [],
     [other],
     [selected, { ...selected, environment: "second.acorn" }],
+    [selected, { ...selected, environment: "7.acorn" }],
     [{ ...selected, validUntil: "2000-01-01T00:00:00Z" }],
   ]) {
     const answer = await runOrganizationRoute(args, {
@@ -129,6 +130,10 @@ test("the Personal side resolves only a unique live assignment and matching reac
     [...exact.slice(0, 4), "second.unrelated"],
     [...exact.slice(0, 4), "absent.acorn"],
     [...exact, "--environment", "second.acorn"],
+    ["organization", "target", "studio.acorn", "--environment", "studio.acorn"],
+    ["organization", "target", "studio.acorn", "--environment", "second.acorn"],
+    ["organization", "target", "7.acorn"],
+    ["organization", "target", "studio.a.corn"],
     ["organization", "directory", ...exact.slice(2)],
     ["organization", "instructions", ...exact.slice(2)],
   ]) {
@@ -440,6 +445,7 @@ test("an assigned pinned handover selects only the requested peer and never repl
     ...[
       [other],
       [peer, peer],
+      [{ ...peer, https: ["t3code.second.acorn.lazurio.io"] }],
       [{ ...peer, ssh: { ...peer.ssh, hostKeys: [] } }],
       [{ ...peer, ssh: { ...peer.ssh, direction: "inbound" as const } }],
     ].map((peers) => ({

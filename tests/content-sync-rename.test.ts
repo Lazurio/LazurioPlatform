@@ -39,6 +39,7 @@ import {
   assignments,
   binding,
   bindings,
+  handoverEntry,
   workRelationships,
 } from "./fixtures/machine-bindings";
 import handover from "./fixtures/machine-context.json";
@@ -968,6 +969,7 @@ posixTest(
     const host = {
       context: async () => ({
         machine,
+        machineId: `old-${machine.name}`,
         folder,
         lockDirectory,
         generation: null,
@@ -1027,7 +1029,7 @@ posixTest(
       ...host,
       context: async () => ({
         ...(await host.context()),
-        organizationKey: "Acorn",
+        machineId: `acorn-${machine.name}`,
       }),
       sources: async () => ({
         ...authority,
@@ -1366,6 +1368,7 @@ posixTest(
     const fixture = await environment(true);
     const input = {
       ...handover,
+      machine: { ...handover.machine, id: "acorn-workspace" },
       owner: {
         ...handover.owner,
         organization: "old",
@@ -1399,7 +1402,7 @@ posixTest(
         folder: dirname(dirname(fixture.root())),
         lockDirectory: fixture.world.lockDirectory,
         generation: null,
-        organizationKey,
+        machineId: input.machine.id,
       }),
       sources: async () => ({
         kind: "answered" as const,
@@ -1639,10 +1642,21 @@ posixTest(
   30000,
 );
 
-async function assignedRoot(staticPeers = false) {
+async function assignedRoot(staticPeers = false, distinct = false) {
   const fixture = await environment(true);
   const input = {
     ...handover,
+    machine: { ...handover.machine, id: "acorn-workspace" },
+    ...(distinct
+      ? {
+          machine: {
+            ...handover.machine,
+            name: "studio",
+            id: "acornco-studio",
+          },
+          entry: handoverEntry("studio.acornco.lazurio.io"),
+        }
+      : {}),
     owner: {
       ...handover.owner,
       organization: "old",
@@ -1678,7 +1692,7 @@ async function assignedRoot(staticPeers = false) {
     generation: null,
     folder: dirname(dirname(fixture.root())),
     lockDirectory: fixture.world.lockDirectory,
-    organizationKey: "Acorn",
+    machineId: input.machine.id,
   });
   const receipt = () =>
     Bun.file(
@@ -1959,3 +1973,235 @@ posixTest(
     ).toBe(false);
   },
 );
+
+for (const direct of [true, false])
+  posixTest(
+    `target and instructions share a network identity independent of the key, login and path (direct=${direct})`,
+    async () => {
+      const { work, run, host, place } = await assignedRoot(direct, true);
+      await run();
+      const env = "studio.acornco";
+      const second = "another.acornco";
+      const origin = "https://t3code.studio.acornco.lazurio.io";
+      const service = { origin: "http://host.tailnet.example.invalid:8444" };
+      const personal = bindings.personalAssigned;
+      const peer = personal.relationships?.peers.find(
+        (item) => item.access === "assigned",
+      );
+      if (!peer?.ssh || !work.entry || work.owner.kind !== "organization")
+        throw new Error("fixture");
+      const ssh = peer.ssh;
+      const entry = work.entry;
+      const peers = [env, second].map((environment) => ({
+        ...peer,
+        environment,
+        organization: "old",
+        name: `acornco-${environment.split(".")[0]}-vm`,
+        ssh: { ...ssh, host: `${environment}.example.invalid` },
+        https: [`t3code.${environment}.lazurio.io`],
+      }));
+      const until = "2099-01-01T00:00:00Z";
+      const probes: string[] = [];
+      const source = {
+        context: async () => ({
+          ...place(),
+          machine: {
+            ...personal,
+            relationships: { zone: "personal" as const, peers },
+            ...(direct ? {} : { accessService: service }),
+          },
+        }),
+        targets: async () => ({
+          kind: "answered" as const,
+          targets: peers.map((p) => ({
+            environment: p.environment,
+            user: "operator",
+            host: p.ssh.host,
+            hostKeys: p.ssh.hostKeys ?? [],
+            validUntil: until,
+          })),
+        }),
+        linked: async (name: string) =>
+          name === env
+            ? {
+                peerEnvironmentId: "selected-work",
+                linkedAt: "2026-01-01T00:00:00Z",
+                expiresAt: until,
+              }
+            : null,
+        active: async () => Date.parse(until),
+        probe: async (url: string) => {
+          probes.push(url);
+          return "selected-work";
+        },
+      };
+      const authority = {
+        kind: "answered" as const,
+        generatedAt: new Date().toISOString(),
+        target: {
+          machine: "studio",
+          organization: "acornco",
+          kind: "work" as const,
+          nodeId: "w",
+          ipv4Cidr: "unused",
+          assignmentGeneration: null,
+        },
+        sources: [
+          {
+            sourceKind: "personal" as const,
+            sourceNodeId: "p",
+            sourceNodeName: "personal",
+            sourceEnvironment: "personal.example",
+            sourceIpv4Cidr: "unused",
+            sourceGithubId: 12345,
+            assignmentGeneration: null,
+            validUntil: until,
+          },
+        ],
+      };
+      const destination = { ...host, sources: async () => authority };
+      const request = (verb: string, id: string) => [
+        "organization",
+        verb,
+        id,
+        "--json",
+      ];
+      expect(
+        (await runOrganizationRoute(request("target", "acornco"), source)).code,
+      ).toBe(1);
+      const selected = {
+        code: 0,
+        stdout: '{"environmentId":"selected-work"}',
+        stderr: "",
+      };
+      const success = {
+        code: 0,
+        stdout: '{"directory":"example_GEN3","rules":"Use the local guide."}',
+        stderr: "",
+      };
+      expect(
+        await runOrganizationRoute(
+          ["organization", "target", "acornco", "--environment", env, "--json"],
+          source,
+        ),
+      ).toEqual(selected);
+      expect(
+        await runOrganizationRoute(
+          request("instructions", "acornco"),
+          destination,
+        ),
+      ).toEqual(success);
+      expect(
+        await runOrganizationRoute(request("target", env), source),
+      ).toEqual(selected);
+      expect(probes).toEqual([origin, origin]);
+      expect(
+        await runOrganizationRoute(request("instructions", env), destination),
+      ).toEqual(success);
+      expect(
+        await runOrganizationRoute(
+          request("instructions", "ACORNCO"),
+          destination,
+        ),
+      ).toEqual(success);
+      expect(
+        (await runOrganizationRoute(request("directory", env), destination))
+          .stdout,
+      ).toBe('{"directory":"example_GEN3"}');
+      for (const bad of [
+        second,
+        "studio.acorn",
+        "Acorn",
+        "Old",
+        "example",
+        "example_GEN3",
+        "studio.acornco.extra",
+        "STUDIO.acornco",
+      ]) {
+        expect(
+          (
+            await runOrganizationRoute(
+              request("instructions", bad),
+              destination,
+            )
+          ).stdout,
+        ).toBe("");
+      }
+      const here = place();
+      const viewer = spyOn(host.github, "viewer");
+      try {
+        // Both candidate pairs would concatenate to acornco-other-studio.
+        // The independently declared machine name must disambiguate them.
+        const collision = {
+          ...here,
+          machineId: "acornco-other-studio",
+          machine: {
+            ...work,
+            name: "other-studio",
+            entry: {
+              ...entry,
+              t3codeOrigin: "https://t3code.other-studio.acornco.lazurio.io",
+            },
+          },
+        };
+        expect(
+          (
+            await runOrganizationRoute(
+              request("instructions", "studio.acornco-other"),
+              { ...destination, context: async () => collision },
+            )
+          ).stdout,
+        ).toBe("");
+        for (const changed of [
+          { ...here, machineId: "acorn-studio" },
+          { ...here, machineId: "acornco-other-studio" },
+          { ...here, machineId: undefined },
+          { ...here, machine: { ...work, name: "other" } },
+          {
+            ...here,
+            machine: {
+              ...work,
+              owner: { ...work.owner, assignment: assignments.team },
+            },
+          },
+          ...[
+            "https://t3code.another.acornco.lazurio.io",
+            "https://t3code.studio.acorn.lazurio.io",
+            `${origin}:444`,
+            `${origin}/path`,
+          ].map((t3codeOrigin) => ({
+            ...here,
+            machine: { ...work, entry: { ...entry, t3codeOrigin } },
+          })),
+        ]) {
+          expect(
+            (
+              await runOrganizationRoute(request("instructions", env), {
+                ...destination,
+                context: async () => changed,
+              })
+            ).stdout,
+          ).toBe("");
+        }
+        if (!direct)
+          for (const target of [
+            { ...authority.target, organization: "acorn" },
+            { ...authority.target, organization: "old" },
+            { ...authority.target, kind: "team" as const },
+            { ...authority.target, machine: "another" },
+          ])
+            expect(
+              (
+                await runOrganizationRoute(request("instructions", env), {
+                  ...destination,
+                  sources: async () => ({ ...authority, target }),
+                })
+              ).stdout,
+            ).toBe("");
+        expect(viewer).not.toHaveBeenCalled();
+      } finally {
+        viewer.mockRestore();
+      }
+    },
+    30000,
+  );
