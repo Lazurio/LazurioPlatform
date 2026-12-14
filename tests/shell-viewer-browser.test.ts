@@ -4,7 +4,9 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
+import { launchpadBoot, withBoot } from "../src/launchpad/boot-document";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { organizationWithEntry } from "./fixtures/machine-bindings";
 
 // The coordinator's decision of 2026-11-25 08:31Z, in a real browser (review
 // of #1255): a page that holds nothing of Lazurio's but the element a
@@ -55,7 +57,13 @@ async function served(element: string) {
       if (path === "/")
         return new Response(
           `<!doctype html><title>app</title><body><main>App</main><script type="module" src="/.lazurio/shell.js"></script>${element}</body>`,
-          { headers: { "content-type": "text/html" } },
+          {
+            headers: {
+              "content-type": "text/html",
+              "content-security-policy":
+                "img-src data: blob:; connect-src 'self'",
+            },
+          },
         );
       return new Response("not found", { status: 404 });
     },
@@ -90,6 +98,26 @@ async function headlessChrome(executable: string) {
     flatten: true,
   })) as { sessionId: string };
   return {
+    async visit(url: string, expression: string) {
+      await cdp.send("Page.enable", {}, sessionId);
+      const loaded = Promise.withResolvers<void>();
+      cdp.onEvent((event) => {
+        if (
+          event.sessionId === sessionId &&
+          event.method === "Page.loadEventFired"
+        )
+          loaded.resolve();
+      });
+      await cdp.send("Page.navigate", { url }, sessionId);
+      await loaded.promise;
+      const { result, exceptionDetails } = await cdp.send(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true },
+        sessionId,
+      );
+      if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+      return (result as { value: unknown }).value;
+    },
     navigate: (url: string) => cdp.send("Page.navigate", { url }, sessionId),
     async close() {
       cdp.close();
@@ -138,6 +166,196 @@ test.skipIf(chrome === null)(
     );
     expect(plain.length).toBeGreaterThan(0);
     expect(new Set(plain)).toEqual(new Set(["/.lazurio/account/environments"]));
+  },
+  120_000,
+);
+
+const apps = (locale: "cs" | "en", host = "work.example.lazurio.io") => {
+  const machine = organizationWithEntry(20000, host);
+  return launchpadBoot({
+    preset: "hosted-organization-personal",
+    machine,
+    locale,
+    entry: machine.entry ?? null,
+    catalog: { kind: "catalog", organizations: [] },
+    tailnet: null,
+  });
+};
+
+// A fork loads the script once and subscribes through the same module URL.
+// The local document is the one Apps renders. The host keeps lang="en".
+test.skipIf(chrome === null)(
+  "a v1 consumer follows the Apps language across reads, loss and departure",
+  async () => {
+    const cs = apps("cs");
+    const en = apps("en");
+    const other = apps("en", "other.example.lazurio.io");
+    expect(cs.shell?.current).not.toBe(other.shell?.current);
+    for (const [boot, label] of [
+      [cs, "Všechny moduly"],
+      [en, "All modules"],
+    ] as const) {
+      const page = withBoot(
+        new Response(
+          '<html><body><span data-message="appsAll"></span></body></html>',
+          {
+            headers: { "content-type": "text/html" },
+          },
+        ),
+        boot,
+      );
+      expect(await page.text()).toContain(`>${label}</span>`);
+    }
+    const { server, asked } = await served(`
+      <lazurio-rail app="chat" lang="en"></lazurio-rail>
+      <lazurio-column-head active="automate" lang="en"></lazurio-column-head>
+      <script>
+        document.documentElement.dataset.lazurioAccount = "host";
+        const requests = [];
+        let answer;
+        window.fetch = path => {
+          if (path.startsWith("https://avatars.githubusercontent.com/"))
+            return Promise.resolve(new Response(null, {status:404}));
+          requests.push(path);
+          return new Promise(resolve => { answer = resolve; });
+        };
+        let clock = Date.now();
+        Date.now = () => clock;
+        const refresh = () => {
+          clock += 1100;
+          dispatchEvent(new Event("focus"));
+        };
+        const finish = async value => {
+          if (!answer) throw new Error("Missing read " + (requests.length + 1));
+          answer(value === null ? new Response(null, {status:404}) : {ok:true, json:async () => value});
+          answer = null;
+          await new Promise(resolve => setTimeout(resolve, 0));
+        };
+      </script>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      const result = await browser.visit(
+        `http://127.0.0.1:${server.port}/`,
+        `(async () => {
+        const api = await import("/.lazurio/shell.js");
+        const cs = ${JSON.stringify(cs.shell)}, en = ${JSON.stringify(en.shell)};
+        const early = [], late = [];
+        api.subscribeAppsLocale?.((...args) => early.push(args));
+        await finish(cs);
+        const stop = api.subscribeAppsLocale?.((...args) => late.push(args));
+        refresh(); await finish(en);
+        refresh(); await finish(null);
+        refresh(); await finish(en);
+        stop?.();
+        refresh(); await finish({...cs, locale:"de"});
+        refresh(); await finish(cs);
+        refresh();
+        api.provideShell(api.parseShell(${JSON.stringify(other.shell)}));
+        await finish(cs);
+        refresh();
+        dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+        clock += 500;
+        dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+        dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await finish(cs); // The old answer arrives after the return.
+        const afterReturn = early.at(-1);
+        await finish(en);
+        clock += 400;
+        dispatchEvent(new Event("focus"));
+        const afterFocus = requests.length;
+        refresh();
+        dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+        await finish(cs);
+        clock += 500;
+        let hidden = true;
+        Object.defineProperty(document, "hidden", {get: () => hidden});
+        dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+        dispatchEvent(new Event("focus"));
+        const whileHidden = requests.length;
+        hidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+        dispatchEvent(new Event("focus"));
+        await finish(en);
+        api.provideShell(api.parseShell({...en, current:null}));
+        api.provideShell(api.parseShell(cs));
+        api.provideShell(api.parseShellSignedOut({
+          schema:"lazurio.shell-signed-out.v1", locale:"en", signIn:"/login"
+        }));
+        return {early, late, requests, afterReturn, afterFocus, whileHidden, rail:document.querySelector("lazurio-rail").lang};
+      })()`,
+      );
+      expect(result).toEqual({
+        early: [
+          [null],
+          ["cs"],
+          ["en"],
+          [null],
+          ["en"],
+          [null],
+          ["cs"],
+          ["en"],
+          [null],
+          ["en"],
+          [null],
+          ["en"],
+          [null],
+          ["cs"],
+          [null],
+        ],
+        afterReturn: [null],
+        afterFocus: 9,
+        whileHidden: 10,
+        late: [["cs"], ["en"], [null], ["en"]],
+        requests: Array(11).fill("/.lazurio/shell.json"),
+        rail: "en",
+      });
+      expect(
+        asked.filter((path) => path === "/.lazurio/shell.js"),
+      ).toHaveLength(1);
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  120_000,
+);
+
+test.skipIf(chrome === null)(
+  "a host restores its own Apps language after a fast return without fetching",
+  async () => {
+    const { shell } = apps("cs");
+    const { server, asked } = await served(`<script>
+      document.documentElement.dataset.lazurioShell = "host";
+      document.documentElement.dataset.lazurioAccount = "host";
+    </script>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      expect(
+        await browser.visit(
+          `http://127.0.0.1:${server.port}/`,
+          `(async () => {
+            const api = await import("/.lazurio/shell.js");
+            const seen = [];
+            api.provideShell(api.parseShell(${JSON.stringify(shell)}));
+            api.subscribeAppsLocale(locale => seen.push(locale));
+            let clock = Date.now();
+            Date.now = () => clock;
+            dispatchEvent(new Event("focus"));
+            dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+            clock += 500;
+            dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+            document.dispatchEvent(new Event("visibilitychange"));
+            dispatchEvent(new Event("focus"));
+            return seen;
+          })()`,
+        ),
+      ).toEqual(["cs", null, "cs"]);
+      expect(asked).not.toContain("/.lazurio/shell.json");
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
   },
   120_000,
 );

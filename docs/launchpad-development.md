@@ -574,6 +574,36 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   of 2026-12-09, [Buddy's
   bubble](#buddys-bubble-decision-f60)); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
+- **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
+  On a page that already loads the shell, use the same module URL to subscribe.
+  The browser reuses the loaded module. Check for the export because older v1
+  scripts do not have it.
+
+  ```js
+  const shell = await import("/.lazurio/shell.js");
+  const stop = shell.subscribeAppsLocale?.(onLocale);
+  // Call this when the consumer unmounts.
+  stop?.();
+  ```
+
+  The listener receives `"cs"` or `"en"` from the active Environment's
+  validated local document, or `null` while unknown. It runs immediately
+  and again whenever the value changes. The shell reports `null` after a failed
+  document read, on departure, when signed out and on pages without a current
+  Environment.
+  A valid refresh restores the value even if the rail still showed the same
+  document. A response overtaken by a host handoff or departure cannot restore
+  the old language. The host's `lang` attributes and the account's language
+  do not supply this value. Subscribing reads no document and stores nothing.
+  On a back/forward cache return, the host can restore its own document
+  immediately. A page that reads the document needs one replacement read
+  when visible, even within a second of the last focus. The pre-departure
+  result is obsolete. Focus, visibility and restore events still share one
+  refresh per second during the same stay on the page.
+  Consumers keep explicit choices and use their normal fallback when the
+  script, the export or the value is unavailable. Run
+  `bun test tests/shell-viewer-browser.test.ts` with `LAZURIO_TEST_CHROME`
+  set to a Chrome executable to exercise both early and late subscriptions.
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail
