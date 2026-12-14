@@ -8,8 +8,8 @@ It supplies no business dictionary, access grant or new connection.
 ## Before the first lookup
 
 1. Use the request, conversation and verified assignments to choose the scope.
-   If a stock report could belong to two Organizations, ask which one before
-   opening either catalog, business data, the Brain or personal files.
+   If several Organizations fit, ask which to include before reading
+   personal or Organization data. Do not reconfirm a verified target.
 2. For personal context in a Personal Environment, start with the Brain.
    Look up personal modules in the personal catalog. Store only a link to
    Organization work in the Brain.
@@ -19,7 +19,10 @@ It supplies no business dictionary, access grant or new connection.
    key. Verify identity, destination and live rights on either path. A managed
    SSH route can exist without a handover peer. Confirmation of a different
    peer cannot create a route.
-   Stop the affected step if access is missing. Never pair automatically.
+   If a route or permission is missing, explain the gap and stop that
+   step. Never request Organization records in personal chat as a
+   workaround. Never pair automatically. The Personal profile links from
+   `manual/working-here.md` to the routes in `manual/this-machine.md`.
 4. Name the verified target Organization in the handoff. Include only the
    task, constraints and required result or evidence. Keep personal files,
    Brain content and credentials private. Follow the destination's instructions
@@ -127,7 +130,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 217 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 219 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
@@ -140,10 +143,10 @@ words on these fixtures and measures UTF-8 bytes separately.
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
 | **Complete words** | **1806** | **1925** | **1765** | **1872** |
-| **Complete bytes** | **14119** | **13572** | **13993** | **13383** |
+| **Complete bytes** | **14115** | **13571** | **13993** | **13383** |
 | Words over 1200 | 606 | 725 | 565 | 672 |
 
-Revision 217 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 219 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
@@ -170,8 +173,8 @@ The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32452 | 39175 | 35205 | 42597 |
-| UTF-8 bytes | 242084 | 245778 | 263536 | 267982 |
+| Words | 32445 | 39175 | 35205 | 42597 |
+| UTF-8 bytes | 242045 | 245755 | 263536 | 267982 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1768, 1886, 1739 and 1846 words respectively.
@@ -193,21 +196,22 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, root counts match revision 216. Including
-the manual, each Czech fixture saves one word and one byte. Each English
-fixture saves two words at the same byte count. Compared with revision 205,
-the root and manual together shrink by 1077–5675 words and 7385–33585 bytes.
-The 420 skill pairs match
-across harnesses. Both separate Buddy outputs match the base in both
-languages with default and synthetic preferences after normalizing the
-revision marker.
+Against 217, all 84 non-personal compositions match after normalizing
+the revision marker. The 28 Personal compositions change only the root
+and the working and machine manuals. Root word counts hold. Including
+manuals, Czech saves seven words and 39 bytes, English saves 23 bytes
+at the same word count. Against 205, the combined savings across all
+112 compositions are 1077–5675 words and 7385–33585 bytes.
+The 420 skill pairs match across harnesses. Both separate Buddy outputs
+match the base in both languages with default and synthetic preferences
+after normalizing the revision marker.
 
-In the revision 217 stress check, among 68 eligible
+In the revision 219 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29025 bytes. The document ceiling
+and 4096 bytes of own instructions is 29021 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18226 and 17687 bytes, or 28249 and
-28041 with both maxima. This sample cannot bound arbitrary route names,
+the Czech and English defaults take 18222 and 17686 bytes, or 28245 and
+28040 with both maxima. This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.

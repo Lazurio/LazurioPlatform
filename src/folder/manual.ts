@@ -55,6 +55,7 @@ import {
   parseInstructionSource,
   peerLine,
   personaIdentity,
+  personalAccessGap,
   publicationRules,
   publicIdentity,
   renderedTools,
@@ -974,8 +975,12 @@ function workingHere(
     ...(preset === "hosted-personal"
       ? [
           t(
-            "Osobní kontext začni v Brainu, moduly přes `lazurio module list personalspace --json`. Pro Organizaci ověř cestu i práva (`manual/this-machine.md`). Bez nich zastav krok a uveď důvod. Nečti osobní data ani sem neklonuj její repozitáře.",
-            "Personal context starts in the Brain, modules via `lazurio module list personalspace --json`. For Organization work verify routes and rights (`manual/this-machine.md`). If missing, stop and report. Never use personal data or clone its repositories here.",
+            "Osobní kontext začni Brainem a `lazurio module list personalspace --json`. Pro Organizaci nečti osobní data ani sem neklonuj repozitáře. " +
+              personalAccessGap.cs +
+              " [Cesty](this-machine.md).",
+            "Personal context starts in Brain. Use `lazurio module list personalspace --json`. For Organizations, never use personal data or clone their repos here. " +
+              personalAccessGap.en +
+              " [Routes](this-machine.md).",
           ),
         ]
       : []),
@@ -3097,8 +3102,8 @@ function boundaries(
         ),
     preset === "hosted-personal"
       ? t(
-          "- Organizace: na osobním Remote Environmentu nejsou namountovaná žádná repa Organizací. Práce v Organizaci probíhá na Environmentech, které Organizace vlastní (viz níže).",
-          "- Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work happens in Environments the Organization owns (see below).",
+          "- Repozitáře Organizací tu nejsou připojené. Pro Organizaci pracuj v jejím Prostředí.",
+          "- No Organization repos are mounted here. Work in each Organization’s own Environment.",
         )
       : t(
           "- Organizace: repozitáře žijí v `organizations/<org>/`; každá Organizace je vlastní access hranice a vlastní git repozitář s vlastním `AGENTS.md`.",

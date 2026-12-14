@@ -16,15 +16,19 @@ test("every generated Folder teaches context discovery before choosing an app or
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
       const agents = outputs["AGENTS.md"];
-      const heading =
-        locale === "cs"
+      const personal = journey.preset === "hosted-personal";
+      const heading = personal
+        ? locale === "cs"
+          ? "## Kontext"
+          : "## Context"
+        : locale === "cs"
           ? "## Nejdřív dohledat kontext"
           : "## Find the context first";
+      expect(agents).toContain(heading);
       const routing = agents.slice(
         agents.indexOf(heading),
         agents.indexOf("\n## ", agents.indexOf(heading)),
       );
-      expect(agents).toContain(heading);
       expect(routing).toContain("manual/working-here.md");
       expect(routing).toContain("lazurio module list");
       expect(routing).toContain("runtime.url");
@@ -62,11 +66,12 @@ test("every generated Folder teaches context discovery before choosing an app or
         locale === "cs"
           ? "modulu jiné Organizace"
           : "another Organization's Modules";
-      const personal = journey.preset === "hosted-personal";
       expect(routing).toContain(
         locale === "cs"
           ? `Před hledáním aplikace${personal ? "" : " či modulu jiné Organizace"} i kontrolou \`runtime.url\` čti [postup](manual/working-here.md#najdi-správné-místo).`
-          : `Before finding apps${personal ? "" : " or another Organization's Modules"} or verifying \`runtime.url\`, read “Find the right place” (\`manual/working-here.md\`).`,
+          : personal
+            ? "Read [steps](manual/working-here.md#find-the-right-place) before finding apps or verifying `runtime.url`."
+            : "Before finding apps or another Organization's Modules or verifying `runtime.url`, read “Find the right place” (`manual/working-here.md`).",
       );
       if (journey.preset === "hosted-personal") {
         expect(routing).not.toContain(guests);
