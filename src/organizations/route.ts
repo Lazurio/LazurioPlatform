@@ -144,15 +144,26 @@ export async function probeEnvironment(
     ) as {
       environmentId?: unknown;
       lazurioEnvironmentTier?: unknown;
-      capabilities?: { linkFence?: unknown; mcpModeLimitHeader?: unknown };
+      capabilities?: {
+        linkFence?: unknown;
+        mcpModeLimitHeader?: unknown;
+        linkClientPairing?: unknown;
+        peerLinkPairingCodes?: unknown;
+      };
     };
-    // T3 permits older peers without a tier during rolling upgrades, but
-    // both guarantees are mandatory even on an already paired connection.
+    // Older T3 versions can omit the tier and pairing flags. Current T3
+    // also omits the tier when it cannot classify the target, but marks
+    // both inbound capabilities false and rejects even existing sessions.
+    const caps = value?.capabilities;
     return typeof value?.environmentId === "string" &&
       (value.lazurioEnvironmentTier === undefined ||
         value.lazurioEnvironmentTier === "work") &&
-      value.capabilities?.linkFence === true &&
-      value.capabilities.mcpModeLimitHeader === true
+      caps?.linkFence === true &&
+      caps.mcpModeLimitHeader === true &&
+      (caps.linkClientPairing === undefined ||
+        caps.linkClientPairing === true) &&
+      (caps.peerLinkPairingCodes === undefined ||
+        caps.peerLinkPairingCodes === true)
       ? value.environmentId
       : null;
   } finally {

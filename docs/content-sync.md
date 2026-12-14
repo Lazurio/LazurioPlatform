@@ -235,7 +235,11 @@ creation must match. The fenced, error-free row must be current. T3 can
 extend the original expiry past its recorded end. A shorter expiry or a
 decrease during the probe fails. The descriptor must confirm the peer,
 `linkFence` and `mcpModeLimitHeader`. T3 permits Work or an omitted tier
-during upgrades. Missing WAL files or an incompatible schema stop lookup.
+during upgrades. When present, both inbound flags (`linkClientPairing` and
+`peerLinkPairingCodes`) must be true. If T3 cannot classify the target,
+it omits the tier and sets both flags to false. The outbound `peerLinks`
+flag does not establish inbound availability. Missing WAL files or an
+incompatible schema stop lookup.
 No session, pairing or setting change is needed.
 
 ### How the location is verified

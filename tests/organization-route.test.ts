@@ -255,6 +255,37 @@ test("reachability uses only the public descriptor and refuses redirects, creden
   ).toBeNull();
 });
 
+test("target refuses a descriptor that disables inbound links, even without a tier", async () => {
+  const descriptor = {
+    environmentId: "peer-1",
+    capabilities: {
+      linkFence: true,
+      mcpModeLimitHeader: true,
+      peerLinks: false,
+      linkClientPairing: false,
+      peerLinkPairingCodes: false,
+    },
+  };
+  const lookup = (capabilities: object) =>
+    probeEnvironment("https://t3code.studio.acorn.lazurio.io", async () =>
+      Response.json({ ...descriptor, capabilities }),
+    );
+  // T3 omits the tier if it cannot classify an Environment. It also
+  // refuses existing inbound sessions in this state.
+  expect(await lookup(descriptor.capabilities)).toBeNull();
+  const available = {
+    ...descriptor.capabilities,
+    linkClientPairing: true,
+    peerLinkPairingCodes: true,
+  };
+  for (const field of ["linkClientPairing", "peerLinkPairingCodes"]) {
+    for (const value of [false, null, "true"])
+      expect(await lookup({ ...available, [field]: value })).toBeNull();
+  }
+  // peerLinks describes the reverse direction, not inbound acceptance.
+  expect(await lookup(available)).toBe("peer-1");
+});
+
 test("target checks only the matching fenced T3 row, including replacement during discovery", async () => {
   const home = await mkdtemp(join(tmpdir(), "link-"));
   const dir = join(home, ".t3", "userdata");
