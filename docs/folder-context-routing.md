@@ -43,9 +43,12 @@ the Organization name or a link to the affected work before reading any
 personal or Organization data. Do not search candidates. Continue
 independent work. Target verification guidance is always available.
 
-Verify identity and current rights.
-Read the selected entry's `directory` from `lazurio organization list --json`
-at the destination. It fills the placeholder in `organizations/<org>/`.
+At the destination, verify identity and current rights before consulting
+the Organization catalog. `lazurio organization list --json` returns the
+full catalog, including modules. It has no single-Organization filter.
+Require one unambiguous match in `organizations` for the verified target.
+Extract only that entry’s `directory` locally for `<org>` in
+`organizations/<org>/`. Never print or forward the full catalog.
 The slug in `organization`, display name and GitHub login can all differ
 from this directory. For an export verify the actual directory tree.
 Immediately open `organizations/<org>/AGENTS.md` and the procedure it
@@ -72,8 +75,12 @@ Read “Worktree discipline” before edits or review. Within the profile and
 live rights, preparation includes creating a dedicated worktree for a
 repository change, committing, pushing to the PR branch and opening a PR
 or issue. Use Draft from the first push or mark the PR in progress if
-Draft is unavailable. Finish approved work in the same PR. Check the
-verified Organization’s rules for new scope and plan requirements.
+Draft is unavailable. Before planning or advising on a Draft PR, verify
+the need for a plan and its scope. Ask for the Organization or a work link
+if the target is unclear. Finish and verify work in the approved scope,
+including minor fixes, in the same PR. Apply local rules to new scope.
+Proceed without a new plan only if a verified local rule permits it.
+Cite that rule.
 Even when a repository permits a small change without a plan code, keep
 the sidecar, verification and review. Use its naming convention without
 inventing a code.
@@ -115,29 +122,29 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 214 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 215 measurements and limits | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 189 | 199 | 139 | 150 |
+| Context discovery | 185 | 199 | 136 | 147 |
 | Buddy | 47 | 46 | 51 | 53 |
 | How work is done here | 883 | 970 | 910 | 994 |
 | Tools | 60 | 63 | 60 | 63 |
 | Integrations | 125 | 131 | 122 | 126 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1810** | **1928** | **1768** | **1876** |
-| **Complete bytes** | **14134** | **13577** | **13994** | **13395** |
-| Words over 1200 | 610 | 728 | 568 | 676 |
+| **Complete words** | **1806** | **1928** | **1765** | **1873** |
+| **Complete bytes** | **14130** | **13574** | **13993** | **13384** |
+| Words over 1200 | 606 | 728 | 565 | 673 |
 
-Revision 214 exceeds the 800–1200 word goal. The built-in voice itself takes
+Revision 215 exceeds the 800–1200 word goal. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 273, 242, 342 and
-318 words for the entire work section. The following lines alone exceed
+With the other sections above, a 1200-word file leaves 277, 242, 345 and
+321 words for the entire work section. The following lines alone exceed
 that space. They keep the consent and revocation rules, the question tool
 and fallback, the update mandate, the distinction between access and
 consent, the offline response and the public issue safeguards visible.
@@ -158,13 +165,13 @@ The target stays unchanged.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32465 | 39201 | 35219 | 42624 |
-| UTF-8 bytes | 242226 | 245876 | 263662 | 268094 |
+| Words | 32458 | 39193 | 35212 | 42611 |
+| UTF-8 bytes | 242174 | 245834 | 263612 | 268036 |
 
-Root sizes are unchanged from revision 213. Including the manual, the
-four defaults save 66, 110, 66 and 110 words respectively.
+Compared with revision 214, the four defaults save 4, 0, 3 and 3 words.
+Including the manual, they save 7, 8, 7 and 13 words respectively.
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1772, 1889, 1742 and 1850 words respectively.
+and Host lines leaves 1768, 1889, 1739 and 1847 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -184,18 +191,21 @@ pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
 Across all 112 compositions, the root and manual together shrink by
-66–200 words and 319–1026 bytes from revision 213, and by 1070–5660 words
-and 7331–33541 bytes from revision 205. The 420 skill pairs match
+1–13 words and 4–58 bytes from revision 214, and by 1074–5665 words
+and 7335–33571 bytes from revision 205. Counting the root alone, two
+Sensitive fixtures gain one word and 56 fixtures gain up to 26 bytes
+over 214. All four default roots stay within their previous limits.
+The 420 skill pairs match
 across harnesses. Both separate Buddy outputs match the base in both
 languages with default and synthetic preferences after normalizing the
 revision marker.
 
-In the revision 214 stress check, among 68 eligible
+In the revision 215 stress check, among 68 eligible
 compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29040 bytes. The document ceiling
+and 4096 bytes of own instructions is 29036 bytes. The document ceiling
 remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18241 and 17692 bytes, or 28264 and
-28046 with both maxima. This sample cannot bound arbitrary route names,
+the Czech and English defaults take 18237 and 17689 bytes, or 28260 and
+28043 with both maxima. This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.

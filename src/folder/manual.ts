@@ -971,8 +971,8 @@ function workingHere(
     t("### Najdi správné místo", "### Find the right place"),
     ...requestScope(preset, machine),
     t(
-      "Postup k ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani obecný manuál nestačí. Neprocházej kandidáty. Přidělení a cesta dokládají zdroj pravidel, nikoli cíl konkrétní práce ani další přístup. Bez práv zastav dotčený krok a řekni proč. Chybějící pravidlo pojmenuj. Pokračuj v nezávislé práci.",
-      "You can always read target verification instructions. Matching titles, unspecified PRs and general manuals never suffice. Never search candidates. Assignment and path locate rules without selecting work or granting access. Without rights, stop the affected step and explain why. Name missing rules. Continue independent work.",
+      "Postup ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci. Katalog včetně modulů nevypisuj ani nesdílej. Vyžaduj jedinou shodu v `organizations`.",
+      "Read target verification guidance anytime. Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work. Never print or forward the full catalog including modules. Require one `organizations` match.",
     ),
     ...(preset === "hosted-personal"
       ? [
@@ -984,16 +984,16 @@ function workingHere(
       : []),
     organizationCheckout,
     t(
-      "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`. Pro práci projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Starší deklarace čte katalog.",
-      "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files. For work consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads older declarations.",
+      "Dodrž kaskádu pro roli, osobní overlay, workspace a modul včetně bližšího `AGENTS.md`. Projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Katalog čte i staré deklarace.",
+      "Follow the role, person overlay, workspace and module cascade including nearer `AGENTS.md` files. Consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads legacy declarations.",
     ),
     // The Organization's skills (Lazurio/LazurioPlatform#867): a chat starts
     // in the Folder's root (root decision 0189), where Codex loads only the
     // Folder's `.agents/skills` and Claude Code announces a nested
     // `.claude/skills` only once it works with a file inside that checkout.
     t(
-      "V checkoutu Organizace používá Codex `.agents/skills/` a Claude Code `.claude/skills/`. Codex načte skilly Organizace jen při spuštění v jejím checkoutu, nikoli v kořeni Folderu. Claude Code je ohlásí až při práci s jejími soubory. Před prací projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Vhodný skill přečti celý a dodržuj jako vlastní. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
-      "In Organization checkouts Codex uses `.agents/skills/` and Claude Code `.claude/skills/`. Codex loads Organization skills only when started in its checkout, never at the Folder root. Claude Code announces them when working with files there. Before work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read matching skills fully and follow them like harness skills. Never copy or link skills into the Folder's root.",
+      "Codex používá `.agents/skills/`, Claude Code `.claude/skills/`. Codex načte skilly Organizace jen při spuštění v jejím checkoutu, nikoli v kořeni Folderu. Claude Code je ohlásí až při práci s jejími soubory. Před prací projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Vhodný skill přečti celý a dodržuj jako vlastní. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
+      "Codex uses `.agents/skills/`, Claude Code uses `.claude/skills/`. Codex loads Organization skills only when started in its checkout, never at the Folder root. Claude Code announces them when working with files there. Before work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read matching skills fully and follow them like harness skills. Never copy or link skills into the Folder's root.",
     ),
     // Guest Modules (root decision 0221, DEV-6694), in general terms only.
     ...(preset === "hosted-personal"
@@ -1016,19 +1016,19 @@ function workingHere(
       "### Look through modules, then connected services",
     ),
     t(
-      "`lazurio module list <Org> --json` vypíše moduly, aplikace a důvody nedostupnosti. Pohledy mohou mít jiné názvy. Čti dokumentaci, případně kód. Hledej podle pokynů Organizace, jinak přes `rg` v checkoutech z manifestu. Kořenový gitignore může moduly skrýt, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
-      "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read documentation, then code as needed. Follow Organization search rules, otherwise run `rg` inside declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
+      "`lazurio module list <Org> --json` ukáže moduly, aplikace i důvody nedostupnosti. Názvy pohledů se mohou lišit. Čti dokumentaci, případně kód. Dodrž pokyny Organizace, jinak použij `rg` v checkoutech z manifestu. Kořenový gitignore může skrýt moduly, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
+      "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read docs, then code as needed. Follow Organization search rules, otherwise use `rg` in declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
     ),
     ...(preset === "hosted-organization-sensitive"
       ? []
       : [
           t(
-            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů mezi Integracemi nevylučuje modul ani naopak. Jednoznačnou externí službu či dodanou URL použij přímo.",
-            "Verify services and accounts via `lazurio integrations list --json`. Zero matches among Integrations cannot rule out a module or vice versa. Use a clearly identified external service or supplied URL directly.",
+            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů v Integracích nevylučuje modul ani naopak. Jasnou externí službu či dodanou URL použij přímo.",
+            "Verify services and accounts via `lazurio integrations list --json`. Zero matches in Integrations cannot exclude a module or vice versa. Use a known external service or supplied URL directly.",
           ),
         ]),
     t(
-      "Nejasný pojem neposílej do veřejného vyhledávání ani nenahrazuj jmenovcem. Význam potvrď v aktuálním zdroji, úryvek nestačí.",
+      "Nejasný pojem nehledej veřejně ani nezaměň za jmenovce. Význam ověř v aktuálním zdroji, úryvek nestačí.",
       "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
     ),
     blank,
@@ -1041,8 +1041,8 @@ function workingHere(
       "Check `lazurio module status <Org>/<module> --json`. For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",
     ),
     t(
-      "Nejasnost shrň a konkrétně se zeptej. Rozliš chybějící checkout, oprávnění a nejasný pojem, obchodní záznam a zřízení služby. Ověř jen potřebná práva. Upřesnění patří po review výhradně do slovníku či pravidel dané Organizace.",
-      "If unclear, summarize findings and ask a focused question. Distinguish missing checkouts, denied access and ambiguous terms. Distinguish a business record from service provisioning. Check only necessary rights. Submit clarifications for review only in the owning Organization’s glossary or rules.",
+      "Shrň problém, zeptej se přesně. Rozliš chybějící checkout, práva, nejasný pojem, obchodní záznam a zřízení služby. Ověř jen nutná práva. Upřesnění po review jen do pravidel či slovníku dané Organizace.",
+      "Summarize and ask specifically. Distinguish missing checkouts, denied access, unclear terms, a business record and service provisioning. Verify only necessary rights. Submit clarifications for review only in the owning Organization’s glossary or rules.",
     ),
     blank,
     // Stable applications and development previews (Matěj's decision of
@@ -1139,8 +1139,8 @@ function workingHere(
           // one, else a normal pull request that says it is in progress.
           t("## Bez ptaní smíš", "## Without asking you may"),
           t(
-            "I u dotazu na Draft PR v Organizaci ověř v místním postupu nutnost a rozsah plánu („Najdi správné místo“). Schválený záměr dokonči ve stejném rozpracovaném PR. Nový rozsah řeš podle místních pravidel. Bez ověřené Organizace neuplatňuj její výjimky.",
-            "Even for a question about a Draft PR in an Organization, check the local procedure for plan requirements and scope (“Find the right place”). Finish approved work in the same ongoing PR. Follow local rules for new scope. Verify the Organization before applying its exceptions.",
+            "Před plánováním i radou k Draft PR ověř nutnost a rozsah plánu („Najdi správné místo“). Chybí-li cíl, žádej Organizaci či odkaz. Schválený záměr včetně drobností dokonči a ověř v témže PR. Nový rozsah řeš podle pravidel Organizace. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
+            "Before planning or advising on a Draft PR, verify plan requirements and scope (“Find the right place”). If unclear, ask for the Organization or a link. Finish and verify approved work, including minor fixes, in the same PR. Follow local rules for new scope. Skip a new plan only where a verified local rule permits. Cite it.",
           ),
           blank,
           t(
@@ -1175,12 +1175,12 @@ function workingHere(
       ? []
       : [
           t(
-            "- Nový PR začni z čerstvé `origin/main` ve worktree pod `.worktrees/` příslušného repozitáře. Pro plán použij `<PLAN>-<slug>` a větev s kódem plánu nebo úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Nikdy v `/tmp`, vedle repozitáře ani uvnitř jiného repozitáře. Přesné cesty určuje `AGENTS.md` repozitáře.",
-            "- Start each new PR from fresh `origin/main` in a worktree under the owning repository's `.worktrees/`. For a plan use `<PLAN>-<slug>` and the plan or task code on the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Never in `/tmp`, next to the repository, or inside another repository. The repository's `AGENTS.md` sets the exact paths.",
+            "- Nový PR začni z čerstvé `origin/main` v `.worktrees/` repozitáře. Pro plán použij `<PLAN>-<slug>` a větev s kódem plánu či úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Cesty určuje `AGENTS.md` repozitáře. Nikdy v `/tmp`, vedle repozitáře ani v jiném repozitáři.",
+            "- Start new PRs from fresh `origin/main` under the repository’s `.worktrees/`. For plans, name the worktree `<PLAN>-<slug>` and include the plan or task code in the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Follow repository `AGENTS.md` paths. Never in `/tmp`, beside this repository or inside another.",
           ),
           t(
-            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1` (skill Organizace `worktree-stewardship`). Uveď repozitář, větev, kód plánu, URL PR po založení a `conversation_origin` s ID relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z harnessu). Dovoluje-li repozitář drobnou změnu bez kódu plánu, pojmenuj větev, worktree i sidecar podle jeho pravidel. Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
-            "- Next to the worktree keep a sidecar `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, Organization skill `worktree-stewardship`). Include repository, branch, plan code, PR URL once available and `conversation_origin` with your session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness equivalent). If the repository allows a small change without a plan code, follow its branch, worktree and sidecar naming rules. Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
+            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1` (skill Organizace `worktree-stewardship`). Uveď repozitář, větev, kód plánu, URL otevřeného PR a `conversation_origin` s ID relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z harnessu). Povoluje-li repozitář drobnost bez kódu plánu, dodrž jeho názvy větve, worktree a sidecaru. Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
+            "- Keep sidecar `<PLAN>-<slug>.worktree.json` beside the worktree (`companiesascode.worktree.v1`, Organization skill `worktree-stewardship`). Record repository, branch, plan code, PR URL once opened and `conversation_origin` with session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness equivalent). For minor changes permitted without a plan code, follow repository naming rules for branch, worktree and sidecar. Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
           ),
           // Reviewing someone else's pull request (root AGENTS.md and its
           // worktree-development-discipline skill, without the Root's
