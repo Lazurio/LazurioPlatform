@@ -1440,6 +1440,12 @@ posixTest(
       '{"directory":"example_GEN3"}',
     );
     expect(await lookup()).toEqual(success);
+    // Admission may check for a rename by ID. Rejecting an unrelated
+    // Organization must leave the assigned Organization available.
+    await expect(
+      fixture.run(work, { organization: "unrelated" }, { github: live }),
+    ).rejects.toThrow("not-for-this-environment");
+    expect(await lookup()).toEqual(success);
     const args = ["organization", "instructions", "Acorn", "--json"];
     // The publication may lose its declaration while the checkout and
     // account still look healthy. No lookup is allowed to rediscover it.

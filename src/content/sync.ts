@@ -251,12 +251,6 @@ export async function syncContent(
   try {
     const now = request.now ?? (() => new Date());
     const at = now().toISOString();
-    const recordDirectory = await beginWorkDirectory(
-      folder,
-      host.lockDirectory,
-      preset,
-      machine,
-    );
     const catalog = await (host.readCatalog ?? readFolderCatalog)(folder);
     // The Organizations this run keeps, each by the login it is kept
     // under now; after a GitHub rename that may differ from what the root
@@ -344,6 +338,16 @@ export async function syncContent(
         }));
       },
     };
+    // A named request may need the read-only rename check above before
+    // we know its scope. Only an admitted run retires directory evidence.
+    const rejected =
+      request.organization !== undefined &&
+      !admits(scope, request.organization) &&
+      held.length === 0 &&
+      renamed.length === 0;
+    const recordDirectory = rejected
+      ? null
+      : await beginWorkDirectory(folder, host.lockDirectory, preset, machine);
     // The copies whose access ended (decision F72); read under the lock, so
     // the first proofs are the last run's.
     const ended = accessEnd({
@@ -357,12 +361,7 @@ export async function syncContent(
       now,
     });
     await ended?.resume().catch(() => {});
-    if (
-      request.organization !== undefined &&
-      !admits(scope, request.organization) &&
-      held.length === 0 &&
-      renamed.length === 0
-    )
+    if (rejected)
       return { kind: "not-allowed", reason: "not-for-this-environment" };
     const entries: SyncEntry[] = [...renamed];
     // A repository filter: that module and the data mounts below it.

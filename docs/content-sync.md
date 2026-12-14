@@ -244,11 +244,13 @@ No session, pairing or setting change is needed.
 
 ### How the location is verified
 
-Content sync retires the previous record under the content lock before
-discovery. Failure to remove it stops sync. Changing the lock timestamp
-invalidates the proof, with atomic retirement by rename if the timestamp
-update also fails. If storage denies all three operations, no persistent
-invalidation is possible. Sync stops before changing content.
+Under the content lock, sync first resolves scope, including a possible
+owner rename. A request rejected as outside this Environment leaves the
+assigned Organization's record intact. An admitted run retires the previous
+record before updating content. Failure to remove the record stops sync.
+Changing the lock timestamp invalidates the proof. If that fails, sync
+tries an atomic rename. If storage denies all three operations, sync cannot
+persist the invalidation and stops before changing content.
 
 A handover pin always wins, including refusal on mismatch. Without a pin,
 the verified canonical declaration at the original commit, the live GitHub
