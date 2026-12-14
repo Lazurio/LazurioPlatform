@@ -178,42 +178,63 @@ credential or treats a present checkout as proof of access. GitHub stays the aut
 
 ## One assigned Organization before a handoff
 
-For a known Organization key, run `lazurio organization target <key> --json`
-in the Personal Environment. It returns only `{"environmentId":"…"}` for one
-current assignment whose managed link is enabled, unexpired and matches the
-reachable Work server's public descriptor. It uses the same live target
-selection as managed links. No cached fallback, pairing or setting change.
-This checks reachability, not acceptance of a particular task by the peer.
+Ask for the Organization or work link if the target is unclear. Use the
+assignment key, compared case-insensitively as an Environment ID component.
+Only a handover without a separate key uses the GitHub login as the key.
+A slug, directory or alias cannot select a checkout.
 
-Use that ID with the existing linked transport. Send only the key, task, limits
-and requested result. In Work, `lazurio organization directory <key> --json`
-returns only `{"directory":"…"}` after checking the assigned operator, current
-source and target, GitHub identity, membership, root read permission and both
-immutable repository and Organization IDs. The handover binds the key to the
-Organization login. Without a separate key the login must match. A path never
-grants access to a module.
+1. In Personal, `lazurio organization target <key> --json` returns only
+   `{"environmentId":"…"}`. It checks one live assignment and the enabled,
+   managed link before and after probing the Work server's public descriptor.
+   It reads one peer row from the running Chat's SQLite store in read-only
+   mode. The origin, peer, creation and expiration must match, with a current
+   fenced link and no recorded error. Missing WAL files or an incompatible
+   schema stop the lookup. Listing peers could probe other destinations and
+   update labels. No session, pairing or setting change is needed.
+2. Use that ID with the existing linked transport. Send the key, task, limits
+   and requested result. Reachability alone cannot prove delivery.
+3. In Work, run `lazurio organization instructions <key> --json`. Use the
+   returned `directory` under `organizations/` and apply the returned `rules`
+   directly. Follow the relevant local procedure before selecting data.
+   Keep the response in Work and return only the necessary result and safe
+   evidence. For just the path, `lazurio organization directory <key> --json`
+   returns only `{"directory":"…"}`. Both check the current assignment,
+   operator, GitHub account, membership, read permission, repository and
+   Organization IDs and the tracked local `AGENTS.md`. A path grants no access.
 
-The Work consumer enters that single directory under `organizations/`, reads
-`AGENTS.md` and follows its applicable local procedure before choosing data.
-An in-process Work consumer can use `workInstructions(key)` from
-`src/organizations/route.ts` to receive the same checked rule bytes directly.
-Keep them in Work. Return the necessary result and safe evidence. The commands
-do not initiate a transfer or enforce what a separate agent reads next.
+### How the location is verified
 
-Normal content sync alone records the unique location beside its sync record,
-under the content lock. It requires a verified pinned root on the published
-commit and a tracked regular `AGENTS.md`. The hint binds the Folder, assignment,
-checkout and file identities to the Git blob. The next eligible sync retires it
-before discovery. Lookup opens an existing lock read-only and refuses changed
-or missing evidence. As elsewhere, local custody assumes stable operator-owned
-paths, without a hostile process acting as the same OS user.
+Only content sync can record a location. Under the content lock it retires
+the old record before discovery. If removal fails, sync invalidates the proof through the held lock’s
+metadata and stops.
+After fast-forwarding, sync checks the final commit, origin, declarations,
+alias conflicts and tracked rules. A later change of another checkout's
+alias cannot redirect a key. The next sync checks conflicts again.
 
-A missing or ambiguous key needs clarification before a lookup. Unsupported
-profiles, older unpinned roots, missing evidence and outages stop the dependent
-step. Neither command accepts a Folder override or treats an export as a live
-assignment. Both exit with 2 for invalid input or 1 for a refused lookup, with
-only a reason code on stderr. No catalog scan or automatic refresh follows.
-The existing list commands and catalog API retain their full inventory behavior.
+A handover pin always wins, including refusal on mismatch. Without a pin,
+the assigned operator needs an Organization ID in the handover and a
+[verified published root](#where-the-root-repository-is). Sync uses the
+installer's GitHub scan for this Organization only, without name candidates.
+It requires exactly one declaring root among readable non-archived repositories.
+This costs one paginated listing and up to 1,000 declaration reads per eligible
+unpinned sync, in batches of eight. A larger list, an incomplete scan or a
+different repository leaves no location. Both IDs must match GitHub, the
+synchronized origin and the canonical binding. Lookup rechecks the selected
+published declaration for an unpinned root. This does not recover an empty
+Folder or replace a missing migration record.
+
+Lookup never scans the catalog, refreshes the checkout or accepts a Folder
+override or export. It reads only the selected root after admission and checks
+the rule bytes against their published Git blob. Local custody assumes stable
+operator-owned paths without a hostile process acting as the same OS user.
+Unsupported profiles, outages and missing evidence stop the dependent step.
+Invalid input exits with 2, refusal with 1 and only a reason code on stderr.
+List and catalog API responses are unchanged.
+
+Run `bun test tests/organization-route.test.ts tests/content-sync-rename.test.ts`
+with the pinned Bun version on Linux. The fixtures use local Git remotes, a
+temporary peer database and simulated service responses. They do not perform
+a live handoff.
 
 ## After content changes
 

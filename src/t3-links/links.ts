@@ -394,7 +394,7 @@ export function retryDelayMs(
   return transientBackoffForCount(attempt.count ?? 1);
 }
 
-type RecordedLink = Readonly<{
+export type RecordedLink = Readonly<{
   peerEnvironmentId: string;
   linkedAt: string;
   expiresAt: string;
@@ -1229,7 +1229,10 @@ export type T3LinksReport =
 
 /** Is this link the one Lazurio recorded: the same peer and the same moment
  * T3 Code linked it? A link the person made over it has another moment. */
-const isRecorded = (link: LinkSummary, recorded: RecordedLink | undefined) =>
+export const isRecorded = (
+  link: LinkSummary,
+  recorded: RecordedLink | undefined,
+) =>
   recorded !== undefined &&
   link.environmentId === recorded.peerEnvironmentId &&
   link.linkedAt === Date.parse(recorded.linkedAt);

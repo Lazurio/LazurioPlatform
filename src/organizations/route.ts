@@ -1,9 +1,13 @@
 import type { ContentGitHub } from "../content/github";
 import { contentLockDirectory, processGitHubHost } from "../content/host";
-import { githubLoginPattern, sameRepository } from "../content/model";
-import { matchesIds } from "../content/organization-root";
+import { sameRepository } from "../content/model";
+import { matchesIds, pinnedDeclaration } from "../content/organization-root";
 import { verifyOrganizationRole } from "../content/role";
-import { readWorkDirectory, workRoot } from "../content/work-directory";
+import {
+  readWorkDirectory,
+  synchronizedPin,
+  workRoot,
+} from "../content/work-directory";
 import type { MachineBinding } from "../folder/machine-binding";
 import { visitorPreset } from "../folder/presets";
 import { machineBinding, ownerOrganizationKey } from "../machine/binding";
@@ -20,8 +24,10 @@ import {
   type TargetsAnswer,
   utcInstant,
 } from "../ssh-access/access-service";
+import { activeT3Link } from "../t3-links/active";
 import {
   liveTargetsForSource,
+  type RecordedLink,
   readT3LinksState,
   t3LinkOrigin,
 } from "../t3-links/links";
@@ -32,8 +38,10 @@ export const routeHelp = `organization target <Organization> [--json]
   by Organization key. Return its linked T3 environmentId only.
 organization directory <Organization> [--json]
   Inside the assigned Work Environment, verify access and local AGENTS.md.
-  Return only the checkout name under organizations/. Neither command
-  selects among alternatives, changes links or grants access.`;
+  Return only the checkout name under organizations/.
+organization instructions <Organization> --json
+  Only in Work, consume the verified directory and local rules together.
+  Keep this response in Work. No command changes links or grants access.`;
 
 type Context = Readonly<{
   machine: MachineBinding;
@@ -44,15 +52,17 @@ type Context = Readonly<{
 }>;
 type WorkHost = Readonly<{
   context(): Promise<Context>;
-  github: Pick<ContentGitHub, "viewer" | "membership" | "repository">;
+  github: Pick<
+    ContentGitHub,
+    "viewer" | "membership" | "repository" | "declaration"
+  >;
   sources(location: AccessServiceLocation): Promise<T3LinkSourcesAnswer>;
 }>;
 type SourceHost = Readonly<{
   context(): Promise<Context>;
   targets(location: AccessServiceLocation): Promise<TargetsAnswer>;
-  linked(
-    environment: string,
-  ): Promise<{ peerEnvironmentId: string; expiresAt: string } | null>;
+  linked(environment: string): Promise<RecordedLink | null>;
+  active(origin: string, recorded: RecordedLink): Promise<boolean>;
   probe(origin: string): Promise<string | null>;
 }>;
 
@@ -91,6 +101,8 @@ async function liveHost() {
         return null;
       return found.state.links[environment] ?? null;
     },
+    active: (origin: string, recorded: RecordedLink) =>
+      activeT3Link(home, origin, recorded),
     probe: probeEnvironment,
   };
 }
@@ -127,6 +139,10 @@ export async function probeEnvironment(
   }
 }
 
+// The key is one component of an Environment ID, not a forge login.
+const validKey = (value: string) =>
+  /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(value) && value.length <= 94;
+
 type Failure =
   | "unverified-assignment"
   | "unavailable"
@@ -141,7 +157,7 @@ function stop(reason: Failure): never {
   throw new Refused(reason);
 }
 
-async function assignedTarget(login: string, host: SourceHost) {
+async function assignedTarget(key: string, host: SourceHost) {
   const { machine, generation } = await host.context();
   const location = accessServiceOf(machine);
   if (machine.kind !== "personal-vm" || visitorPreset(machine) || !location)
@@ -156,7 +172,7 @@ async function assignedTarget(login: string, host: SourceHost) {
         : "unavailable",
     );
   const peers = liveTargetsForSource(machine, current.targets).filter(
-    (peer) => peer.organization === login,
+    (peer) => peer.organization === key,
   );
   const peer = peers[0];
   if (!peer || peers.length !== 1) stop("unverified-assignment");
@@ -175,7 +191,12 @@ async function personalTarget(key: string, host: SourceHost) {
     host,
   );
   const link = await host.linked(target.environment);
-  if (!link || !(Date.parse(link.expiresAt) > Date.now())) stop("unavailable");
+  if (
+    !link ||
+    !(Date.parse(link.expiresAt) > Date.now()) ||
+    !(await host.active(origin, link))
+  )
+    stop("unavailable");
   if ((await host.probe(origin)) !== link.peerEnvironmentId)
     stop("unavailable");
   const after = await assignedTarget(key, host);
@@ -187,22 +208,25 @@ async function personalTarget(key: string, host: SourceHost) {
     after.target.host !== target.host ||
     after.target.user !== target.user ||
     current?.peerEnvironmentId !== link.peerEnvironmentId ||
+    current.linkedAt !== link.linkedAt ||
+    current.expiresAt !== link.expiresAt ||
     !(Date.parse(current.expiresAt) > Date.now()) ||
     (utcInstant(target.validUntil) ?? 0) <= Date.now()
   )
     stop("unverified-assignment");
+  if (!(await host.active(origin, current))) stop("unavailable");
   return { environmentId: link.peerEnvironmentId };
 }
 
 // This operation runs at the destination. Never accept a source-supplied
 // Folder, account, permission, path or receipt as evidence.
-async function assignment(login: string, host: WorkHost) {
+async function assignment(requested: string, host: WorkHost) {
   const place = await host.context();
   const { machine, generation } = place;
   const work = workRoot(machine);
   const location = accessServiceOf(machine);
-  const key = place.organizationKey ?? work?.login;
-  if (!work || !location || key !== login.toLowerCase())
+  const key = (place.organizationKey ?? work?.login)?.toLowerCase();
+  if (!work || !location || key !== requested.toLowerCase())
     stop("unverified-assignment");
   const { githubId } = work;
   const answer = await host.sources(location);
@@ -239,7 +263,7 @@ async function verifyViewer(host: WorkHost, githubId: number) {
 /** The local handoff consumer receives the checked bytes in memory. The
  * directory command below exposes only the relative directory. */
 export async function workInstructions(key: string, provided?: WorkHost) {
-  if (!githubLoginPattern.test(key)) stop("unverified-assignment");
+  if (!validKey(key)) stop("unverified-assignment");
   try {
     return await checkedInstructions(key, provided ?? (await liveHost()));
   } catch (error) {
@@ -250,8 +274,10 @@ export async function workInstructions(key: string, provided?: WorkHost) {
 
 async function checkedInstructions(key: string, host: WorkHost) {
   const { place, work, source, target } = await assignment(key, host);
-  const { pin, githubId } = work;
+  const { githubId } = work;
   await verifyViewer(host, githubId);
+  const pin = work.pin ?? (await synchronizedPin(place).catch(() => null));
+  if (!pin) stop("rules-unavailable");
   const [, name] = pin.repository.split("/");
   if (!name) stop("access-unverified");
   const repo = await host.github.repository(work.login, name);
@@ -259,6 +285,7 @@ async function checkedInstructions(key: string, host: WorkHost) {
     stop(repo.kind === "unavailable" ? "unavailable" : "access-unverified");
   const live = repo.repository;
   if (
+    live.archived ||
     !live.readable ||
     !matchesIds(pin, live) ||
     !sameRepository(live.fullName, pin.repository) ||
@@ -275,6 +302,14 @@ async function checkedInstructions(key: string, host: WorkHost) {
     }).kind !== "verified"
   )
     stop("access-unverified");
+  if (!work.pin) {
+    const published = await host.github.declaration(work.login, name);
+    if (published.kind === "unavailable") stop("unavailable");
+    const declared =
+      published.kind === "file" && pinnedDeclaration(published.value, pin);
+    if (!declared || !sameRepository(declared, pin.repository))
+      stop("access-unverified");
+  }
   // Network checks can outlive an assignment. A recorded or expired
   // source is never enough, even when GitHub still answers for this person.
   await verifyViewer(host, githubId);
@@ -290,7 +325,7 @@ async function checkedInstructions(key: string, host: WorkHost) {
     (utcInstant(source.validUntil) ?? 0) <= Date.now()
   )
     stop("unverified-assignment");
-  const rules = await readWorkDirectory(place).catch(() => null);
+  const rules = await readWorkDirectory(place, pin).catch(() => null);
   if (!rules) stop("rules-unavailable");
   if ((utcInstant(after.source.validUntil) ?? 0) <= Date.now())
     stop("unverified-assignment");
@@ -304,21 +339,24 @@ export async function runOrganizationRoute(
   const [, verb, name, format] = args;
   if (
     args[0] !== "organization" ||
-    (verb !== "directory" && verb !== "target") ||
+    (verb !== "directory" && verb !== "target" && verb !== "instructions") ||
+    (verb === "instructions" && format !== "--json") ||
     !name ||
-    !githubLoginPattern.test(name) ||
+    !validKey(name) ||
     !(args.length === 3 || (args.length === 4 && format === "--json"))
   )
     return { code: 2, stdout: "", stderr: "invalid-target" };
   try {
     const host = provided ?? (await liveHost());
-    const login = name.toLowerCase();
+    const key = name.toLowerCase();
     const result =
       verb === "target" && "targets" in host
-        ? await personalTarget(login, host)
+        ? await personalTarget(key, host)
         : verb === "directory" && "sources" in host
-          ? { directory: (await workInstructions(login, host)).directory }
-          : stop("unverified-assignment");
+          ? { directory: (await workInstructions(key, host)).directory }
+          : verb === "instructions" && "sources" in host
+            ? await workInstructions(key, host)
+            : stop("unverified-assignment");
     return {
       code: 0,
       stdout: format

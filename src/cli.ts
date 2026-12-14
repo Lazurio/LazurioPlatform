@@ -378,10 +378,12 @@ export async function runCli(args: string[]): Promise<number> {
     return emit(await runRecoverCommand(args.slice(1)));
   // Its answer already says whether an update is available.
   if (args[0] === "doctor") return emit(await runDoctorCommand(args.slice(1)));
-  // Only the selected destination or a closed error code, no update diagnostics.
+  // Only the requested payload or a closed error code, no update diagnostics.
   if (
     args[0] === "organization" &&
-    (args[1] === "directory" || args[1] === "target")
+    (args[1] === "directory" ||
+      args[1] === "target" ||
+      args[1] === "instructions")
   ) {
     const result = await runOrganizationRoute(args);
     if (result.code === 0) console.log(result.stdout);

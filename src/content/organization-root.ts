@@ -138,7 +138,7 @@ export type VerifiedRoot = RootPin &
     declared: string;
   }>;
 
-function pinnedDeclaration(document: unknown, pin: RootPin) {
+export function pinnedDeclaration(document: unknown, pin: RootPin) {
   try {
     const declaration = canonicalRoot(parseCanonicalOrganization(document));
     if (
@@ -372,7 +372,6 @@ export async function resolveOrganizationRootRepository(
   }>,
 ): Promise<RootResolution> {
   const { login, github } = input;
-  const lower = login.toLowerCase();
   // An Organization the Folder already holds is its own root.
   const held = await heldRoot(input);
   if (held !== null) return held;
@@ -414,9 +413,33 @@ export async function resolveOrganizationRootRepository(
       });
   }
 
+  return scanPublishedRoots(github, login, candidates);
+}
+
+// An assigned sync without a handover pin needs the complete, unique
+// published answer. In that case skip no names and refuse partial scans.
+// Installation keeps its original candidate order and fallback semantics.
+export async function scanPublishedRoots(
+  github: ContentGitHub,
+  login: string,
+  alreadyChecked?: readonly string[],
+): Promise<RootResolution> {
+  const lower = login.toLowerCase();
+  const candidates = alreadyChecked ?? [];
+  const unavailable = () =>
+    failed(
+      "github-unavailable",
+      "GitHub did not answer while the root repository was looked up",
+    );
   // The scan of what this account can read in the Organization.
   const listed = await github.organizationRepositories(login);
   if (listed === "unavailable") return unavailable();
+  if (
+    !alreadyChecked &&
+    (listed.length > scanLimit ||
+      listed.some((name) => !namesRootOf(name, login)))
+  )
+    return unavailable();
   const repositories = listed
     .filter(
       (repository) =>
@@ -435,6 +458,7 @@ export async function resolveOrganizationRootRepository(
       if (typeof answer === "object") matches.push(answer);
       if (answer === "unavailable") unanswered = true;
     });
+    if (!alreadyChecked && unanswered) return unavailable();
   }
   if (matches.length > 1) {
     const names = matches.map((match) => match.repository);

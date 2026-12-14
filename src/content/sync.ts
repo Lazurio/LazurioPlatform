@@ -36,7 +36,7 @@ import {
   type SyncEntry,
   type SyncResult,
 } from "./sync-record";
-import { beginWorkDirectory } from "./work-directory";
+import { beginWorkDirectory, type WorkCandidate } from "./work-directory";
 
 export {
   contentSyncEveryMs,
@@ -251,7 +251,7 @@ export async function syncContent(
       host.lockDirectory,
       preset,
       machine,
-    ).catch(() => null);
+    );
     const catalog = await (host.readCatalog ?? readFolderCatalog)(folder);
     // The Organizations this run keeps, each by the login it is kept
     // under now; after a GitHub rename that may differ from what the root
@@ -363,6 +363,7 @@ export async function syncContent(
       request.repository === undefined ||
       path === request.repository ||
       path.startsWith(`${request.repository}/`);
+    let candidate: WorkCandidate | undefined;
     for (const {
       entry: organization,
       login,
@@ -469,21 +470,18 @@ export async function syncContent(
       if (resolved?.kind === "root-resolved" && !resolved.executable) continue;
       if (
         recordDirectory &&
-        verifiedOrigin?.root &&
+        held.length === 1 &&
+        verifiedOrigin?.repositoryId &&
         rootEntry.to &&
         resolved?.kind === "root-resolved" &&
         resolved.executable
       ) {
-        const blob = await host.git
-          .rootRulesBlob?.(directory, rootEntry.to)
-          .catch(() => null);
-        if (blob)
-          await recordDirectory(
-            catalog.organizations,
-            organization,
-            verifiedOrigin.root,
-            blob,
-          ).catch(() => {});
+        candidate = {
+          directory: organization.directory,
+          origin: verifiedOrigin.origin,
+          repositoryId: verifiedOrigin.repositoryId,
+          commit: rootEntry.to,
+        };
       }
       const declared = await childrenOf(directory);
       const children = declared.filter((child) => wanted(child.path));
@@ -565,6 +563,15 @@ export async function syncContent(
           : { replace: "answered" },
       at,
     ).catch(() => entries);
+    // A failed refresh leaves the previous answer retired. Do not disturb
+    // normal sync results when optional directory evidence is unavailable.
+    if (recordDirectory && candidate && github)
+      await recordDirectory(
+        catalog.organizations,
+        candidate,
+        host.git,
+        github,
+      ).catch(() => {});
     return Object.freeze({
       kind: "content-sync",
       at,
