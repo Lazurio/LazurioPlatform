@@ -92,6 +92,8 @@ export async function acquireFileLock(
   path: string,
   options: Readonly<{
     timeoutMs: number;
+    /** Lock an existing coordination file without creating or writing it. */
+    existingOnly?: boolean;
     pollMs?: number;
     sleep?: (milliseconds: number) => Promise<unknown>;
     now?: () => number;
@@ -113,7 +115,11 @@ export async function acquireFileLock(
   const pollMs = options.pollMs ?? 25;
   const tryLock = options.tryLock ?? tryLockDescriptor;
   const flags =
-    constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | closeOnExec();
+    (options.existingOnly
+      ? constants.O_RDONLY | constants.O_NONBLOCK
+      : constants.O_RDWR | constants.O_CREAT) |
+    constants.O_NOFOLLOW |
+    closeOnExec();
   const deadline = now() + options.timeoutMs;
   for (;;) {
     const handle = await open(path, flags, 0o600);

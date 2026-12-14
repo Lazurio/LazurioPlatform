@@ -1,20 +1,27 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fsPromises from "node:fs/promises";
 import { mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { processContentGit, rewrittenOrigin } from "../src/content/git";
 import type { ContentGitHub, RepositoryAnswer } from "../src/content/github";
+import { contentLockFile, tryContentLock } from "../src/content/lock";
 import { contentStatus } from "../src/content/status";
 import {
   type SyncEntry,
   type SyncHost,
   syncContent,
 } from "../src/content/sync";
+import { syncRecordFile } from "../src/content/sync-record";
 import {
   type MachineBinding,
   machineIdentity,
   ownerOrganizationCorrection,
 } from "../src/folder/machine-binding";
 import { readFolderCatalog } from "../src/organizations/catalog";
+import {
+  runOrganizationRoute,
+  workInstructions,
+} from "../src/organizations/route";
 import { runTool } from "../src/tools/status";
 import { type Slot, writeModule } from "./fixtures/catalog-folder";
 import {
@@ -113,6 +120,7 @@ const writeRoot =
       root: `${owner}/example_GEN3`,
     });
     if (converted) {
+      await writeFile(join(directory, "AGENTS.md"), "Use the local guide.");
       const path = join(directory, "lazurio.organization.json");
       const document = JSON.parse(await readFile(path, "utf8"));
       delete document.compatibility;
@@ -883,4 +891,391 @@ posixTest(
     }
   },
   60_000,
+);
+
+posixTest(
+  "directory lookup uses the one verified checkout, even with another Organization present",
+  async () => {
+    const fixture = await environment(true);
+    const base = convertedMachine("old");
+    if (base.owner.kind !== "organization") throw new Error("fixture");
+    const machine: MachineBinding = {
+      ...base,
+      owner: {
+        ...base.owner,
+        assignment: {
+          kind: "operator",
+          githubId: 12345,
+          githubLogin: "example",
+        },
+      },
+      accessService: { origin: "http://host.tailnet.example.invalid:8444" },
+    };
+    await fixture.run(machine);
+    const root = fixture.root();
+    const folder = dirname(dirname(root));
+    const other = join(dirname(root), "elsewhere");
+    await git(dirname(root), fixture.world.gitEnv, "init", "elsewhere");
+    await writeOrganizationRoot(other, {
+      slug: "unrelated",
+      forge: "unrelated",
+      slots: [],
+      root: "unrelated/other",
+    });
+    await writeFile(join(other, "AGENTS.md"), "private sentinel");
+    expect(byPath(await fixture.run(machine))["."]).toBe("current");
+
+    const lockDirectory = fixture.world.lockDirectory;
+    const receipt = await readFile(
+      `${syncRecordFile(lockDirectory, folder)}.directory`,
+      "utf8",
+    ).catch(() => null);
+    expect(receipt).not.toBeNull();
+    expect(receipt).not.toContain("unrelated");
+
+    const authority = {
+      kind: "answered" as const,
+      generatedAt: new Date().toISOString(),
+      target: {
+        machine: machine.name,
+        organization: "old",
+        kind: "work" as const,
+        nodeId: "node",
+        ipv4Cidr: "unused",
+        assignmentGeneration: null,
+      },
+      sources: [
+        {
+          sourceKind: "personal" as const,
+          sourceNodeId: "source",
+          sourceNodeName: "personal",
+          sourceEnvironment: "personal.example",
+          sourceIpv4Cidr: "unused",
+          sourceGithubId: 12345,
+          assignmentGeneration: null,
+          validUntil: "2099-01-01T00:00:00Z",
+        },
+      ],
+    };
+    const host = {
+      context: async () => ({
+        machine,
+        folder,
+        lockDirectory,
+        generation: null,
+      }),
+      sources: async () => authority,
+      github: {
+        ...github(fixture.world, () => fixture.state.now),
+        viewer: async () => ({
+          kind: "signed-in" as const,
+          viewer: { login: "example", databaseId: 12345 },
+        }),
+        membership: async () => ({
+          kind: "member" as const,
+          state: "active" as const,
+          role: "member" as const,
+        }),
+      },
+    };
+    const args = ["organization", "directory", "Old", "--json"];
+    const success = {
+      code: 0,
+      stdout: '{"directory":"example_GEN3"}',
+      stderr: "",
+    };
+    // Observe real lookups, including failures. Do not count the authorized
+    // synchronization that first built the location beside its own record.
+    const observe = async (run: () => Promise<void>, readsRules: boolean) => {
+      const opens = spyOn(fsPromises, "open");
+      const stats = spyOn(fsPromises, "lstat");
+      const lists = spyOn(fsPromises, "readdir");
+      const reads = spyOn(fsPromises, "readFile");
+      try {
+        await run();
+        expect(lists).not.toHaveBeenCalled();
+        const opened = opens.mock.calls.map(([path]) => String(path));
+        expect(opened.filter((path) => path.startsWith(`${folder}/`))).toEqual(
+          readsRules ? [join(root, "AGENTS.md")] : [],
+        );
+        for (const [path] of [
+          ...stats.mock.calls,
+          ...reads.mock.calls,
+          ...opens.mock.calls,
+        ]) {
+          expect(String(path)).not.toContain(other);
+          expect(String(path)).not.toContain(join(folder, "personalspace"));
+          expect(String(path)).not.toContain(join(root, "workspace"));
+          expect(path).not.toBe(syncRecordFile(lockDirectory, folder));
+        }
+      } finally {
+        for (const spy of [opens, stats, lists, reads]) spy.mockRestore();
+      }
+    };
+    await observe(async () => {
+      expect(await runOrganizationRoute(args, host)).toEqual(success);
+    }, true);
+    const file = `${syncRecordFile(lockDirectory, folder)}.directory`;
+    if (!receipt) throw new Error("fixture");
+    await writeFile(
+      file,
+      JSON.stringify({ ...JSON.parse(receipt), directory: "elsewhere" }),
+    );
+    await observe(async () => {
+      expect((await runOrganizationRoute(args, host)).code).toBe(1);
+    }, false);
+    await writeFile(file, receipt);
+    const refused = { code: 1, stdout: "", stderr: "access-unverified" };
+    const repo = await host.github.repository("Old", "example_GEN3");
+    if (repo.kind !== "observed") throw new Error("fixture");
+    await observe(async () => {
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          github: {
+            ...host.github,
+            repository: async () => ({
+              ...repo,
+              repository: { ...repo.repository, readable: false },
+            }),
+          },
+        }),
+      ).toEqual(refused);
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          github: {
+            ...host.github,
+            membership: async () => ({ kind: "none" }),
+          },
+        }),
+      ).toEqual(refused);
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          sources: async () => ({ kind: "unreachable" }),
+        }),
+      ).toEqual({ ...refused, stderr: "unavailable" });
+      let identity = 12345;
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          github: {
+            ...host.github,
+            viewer: async () => ({
+              kind: "signed-in",
+              viewer: { login: "example", databaseId: identity++ },
+            }),
+          },
+        }),
+      ).toEqual(refused);
+      let checks = 0;
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          sources: async () =>
+            ++checks === 1 ? authority : { ...authority, sources: [] },
+        }),
+      ).toEqual({ ...refused, stderr: "unverified-assignment" });
+    }, false);
+    await expect(
+      workInstructions("old", {
+        ...host,
+        sources: async () => {
+          throw new Error("unrelated private sentinel");
+        },
+      }),
+    ).rejects.toThrow(/^unavailable$/);
+    const lock = await tryContentLock(lockDirectory, folder);
+    if (!lock) throw new Error("fixture");
+    try {
+      await observe(async () => {
+        expect(await runOrganizationRoute(args, host)).toEqual({
+          code: 1,
+          stdout: "",
+          stderr: "rules-unavailable",
+        });
+      }, false);
+    } finally {
+      await lock.release();
+    }
+    const path = contentLockFile(lockDirectory, folder);
+    await rm(path);
+    expect((await runOrganizationRoute(args, host)).code).toBe(1);
+    expect(await fsPromises.lstat(path).catch(() => null)).toBeNull();
+    await fixture.run(machine);
+    expect(await runOrganizationRoute(args, host)).toEqual(success);
+    // Simulate the transport only. Resolve the destination on Personal,
+    // pass the task without a path and obtain the rule bytes inside Work.
+    const task = { organization: "old", action: "read the guide" };
+    const peer = `${machine.name}.old`;
+    const destination = await runOrganizationRoute(
+      ["organization", "target", task.organization, "--json"],
+      {
+        context: async () => ({
+          machine: {
+            ...bindings.personal,
+            accessService: {
+              origin: "http://host.tailnet.example.invalid:8444",
+            },
+          },
+          generation: null,
+          folder: "unused",
+          lockDirectory: "unused",
+        }),
+        targets: async () => ({
+          kind: "answered",
+          targets: [
+            {
+              environment: peer,
+              host: "work.example.invalid",
+              user: "example",
+              hostKeys: [],
+              validUntil: "2099-01-01T00:00:00Z",
+            },
+          ],
+        }),
+        linked: async (name) =>
+          name === peer
+            ? {
+                peerEnvironmentId: "selected-work",
+                expiresAt: "2099-01-01T00:00:00Z",
+              }
+            : null,
+        probe: async () => "selected-work",
+      },
+    );
+    expect(destination).toEqual({
+      code: 0,
+      stdout: '{"environmentId":"selected-work"}',
+      stderr: "",
+    });
+    const receive = async (input: typeof task) => ({
+      ...input,
+      ...(await workInstructions(input.organization, host)),
+    });
+    expect(await receive(task)).toEqual({
+      ...task,
+      directory: "example_GEN3",
+      rules: "Use the local guide.",
+    });
+    await expect(
+      receive({ ...task, organization: "elsewhere" }),
+    ).rejects.toThrow("unverified-assignment");
+    for (const bad of [
+      args.slice(0, 2),
+      [...args, "unrelated"],
+      [...args.slice(0, 2), "elsewhere"],
+      [...args, "--folder", other],
+    ]) {
+      const answer = await runOrganizationRoute(bad, host);
+      expect(answer.code).not.toBe(0);
+      expect(answer.stdout).toBe("");
+      expect(answer.stderr).not.toMatch(
+        /unrelated|elsewhere|private sentinel|example_GEN3/,
+      );
+    }
+    for (const refused of [
+      bindings.organizationPublic,
+      bindings.assignedTeam,
+      bindings.organization,
+      bindings.automated,
+      bindings.personal,
+      base,
+    ]) {
+      expect(
+        (
+          await runOrganizationRoute(args, {
+            ...host,
+            context: async () => ({
+              ...(await host.context()),
+              machine: refused,
+            }),
+          })
+        ).code,
+      ).not.toBe(0);
+    }
+    for (const target of [
+      { ...authority.target, machine: "different" },
+      { ...authority.target, organization: "elsewhere" },
+      { ...authority.target, kind: "team" as const },
+    ]) {
+      expect(
+        await runOrganizationRoute(args, {
+          ...host,
+          sources: async () => ({ ...authority, target }),
+        }),
+      ).toEqual({ code: 1, stdout: "", stderr: "unverified-assignment" });
+    }
+    const [active] = authority.sources;
+    if (!active) throw new Error("fixture");
+    for (const sources of [
+      [],
+      [...authority.sources, ...authority.sources],
+      [{ ...active, sourceGithubId: 777 }],
+      [{ ...active, validUntil: "2000-01-01T00:00:00Z" }],
+    ]) {
+      expect(
+        (
+          await runOrganizationRoute(args, {
+            ...host,
+            sources: async () => ({ ...authority, sources }),
+          })
+        ).code,
+      ).not.toBe(0);
+    }
+    expect(
+      (
+        await runOrganizationRoute(args, {
+          ...host,
+          context: async () => ({ ...(await host.context()), generation: 9 }),
+        })
+      ).code,
+    ).not.toBe(0);
+    for (const viewer of [
+      { kind: "signed-out" as const },
+      { kind: "unavailable" as const },
+      {
+        kind: "signed-in" as const,
+        viewer: { login: "example", databaseId: 42 },
+      },
+    ]) {
+      expect(
+        (
+          await runOrganizationRoute(args, {
+            ...host,
+            github: { ...host.github, viewer: async () => viewer },
+          })
+        ).code,
+      ).not.toBe(0);
+    }
+    for (const status of ["unavailable", "namesake"] as const) {
+      fixture.state.now = status;
+      expect((await runOrganizationRoute(args, host)).code).not.toBe(0);
+    }
+    fixture.state.now = "before";
+    await rename(other, join(dirname(root), "old"));
+    expect((await runOrganizationRoute(args, host)).code).not.toBe(0);
+    await fixture.run(machine);
+    expect((await runOrganizationRoute(args, host)).code).not.toBe(0);
+    await rename(join(dirname(root), "old"), other);
+    await fixture.run(machine);
+    expect(await runOrganizationRoute(args, host)).toEqual(success);
+    await rename(join(root, "AGENTS.md"), join(root, "saved"));
+    expect((await runOrganizationRoute(args, host)).code).not.toBe(0);
+    await symlink(join(other, "AGENTS.md"), join(root, "AGENTS.md"));
+    await observe(async () => {
+      expect((await runOrganizationRoute(args, host)).code).toBe(1);
+    }, false);
+    await rm(join(root, "AGENTS.md"));
+    await rename(join(root, "saved"), join(root, "AGENTS.md"));
+    await fixture.run(machine);
+    expect(await runOrganizationRoute(args, host)).toEqual(success);
+    await rename(root, `${root}-moved`);
+    await rename(other, root);
+    await observe(async () => {
+      expect((await runOrganizationRoute(args, host)).code).toBe(1);
+    }, false);
+  },
+  30000,
 );

@@ -179,7 +179,7 @@ function expectedTargetKind(
 /** Live outbound targets for a Personal (`Personal -> Work`) or Work
  * (`Work -> Team`, strictly same-Organization and non-self) source from
  * `GET /v1/targets`. Never returns targets for Team or Services Environments. */
-function liveTargetsForSource(
+export function liveTargetsForSource(
   machine: MachineBinding,
   rawTargets: readonly Readonly<{ environment: string }>[],
 ): readonly T3LinkTarget[] {

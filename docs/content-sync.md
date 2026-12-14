@@ -176,6 +176,45 @@ local content, unless the access proved to have ended on an Environment where a 
 goes ([Access ended](#access-ended--decided-2026-11-06)). Synchronization never substitutes another identity, reuses a peer's
 credential or treats a present checkout as proof of access. GitHub stays the authority.
 
+## One assigned Organization before a handoff
+
+For a known Organization key, run `lazurio organization target <key> --json`
+in the Personal Environment. It returns only `{"environmentId":"…"}` for one
+current assignment whose managed link is enabled, unexpired and matches the
+reachable Work server's public descriptor. It uses the same live target
+selection as managed links. No cached fallback, pairing or setting change.
+This checks reachability, not acceptance of a particular task by the peer.
+
+Use that ID with the existing linked transport. Send only the key, task, limits
+and requested result. In Work, `lazurio organization directory <key> --json`
+returns only `{"directory":"…"}` after checking the assigned operator, current
+source and target, GitHub identity, membership, root read permission and both
+immutable repository and Organization IDs. The handover binds the key to the
+Organization login. Without a separate key the login must match. A path never
+grants access to a module.
+
+The Work consumer enters that single directory under `organizations/`, reads
+`AGENTS.md` and follows its applicable local procedure before choosing data.
+An in-process Work consumer can use `workInstructions(key)` from
+`src/organizations/route.ts` to receive the same checked rule bytes directly.
+Keep them in Work. Return the necessary result and safe evidence. The commands
+do not initiate a transfer or enforce what a separate agent reads next.
+
+Normal content sync alone records the unique location beside its sync record,
+under the content lock. It requires a verified pinned root on the published
+commit and a tracked regular `AGENTS.md`. The hint binds the Folder, assignment,
+checkout and file identities to the Git blob. The next eligible sync retires it
+before discovery. Lookup opens an existing lock read-only and refuses changed
+or missing evidence. As elsewhere, local custody assumes stable operator-owned
+paths, without a hostile process acting as the same OS user.
+
+A missing or ambiguous key needs clarification before a lookup. Unsupported
+profiles, older unpinned roots, missing evidence and outages stop the dependent
+step. Neither command accepts a Folder override or treats an export as a live
+assignment. Both exit with 2 for invalid input or 1 for a refused lookup, with
+only a reason code on stderr. No catalog scan or automatic refresh follows.
+The existing list commands and catalog API retain their full inventory behavior.
+
 ## After content changes
 
 Dependency preparation follows a successful content change through the module

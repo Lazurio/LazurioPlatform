@@ -36,6 +36,7 @@ import {
   type SyncEntry,
   type SyncResult,
 } from "./sync-record";
+import { beginWorkDirectory } from "./work-directory";
 
 export {
   contentSyncEveryMs,
@@ -245,6 +246,12 @@ export async function syncContent(
   try {
     const now = request.now ?? (() => new Date());
     const at = now().toISOString();
+    const recordDirectory = await beginWorkDirectory(
+      folder,
+      host.lockDirectory,
+      preset,
+      machine,
+    ).catch(() => null);
     const catalog = await (host.readCatalog ?? readFolderCatalog)(folder);
     // The Organizations this run keeps, each by the login it is kept
     // under now; after a GitHub rename that may differ from what the root
@@ -460,6 +467,24 @@ export async function syncContent(
         () => null,
       );
       if (resolved?.kind === "root-resolved" && !resolved.executable) continue;
+      if (
+        recordDirectory &&
+        verifiedOrigin?.root &&
+        rootEntry.to &&
+        resolved?.kind === "root-resolved" &&
+        resolved.executable
+      ) {
+        const blob = await host.git
+          .rootRulesBlob?.(directory, rootEntry.to)
+          .catch(() => null);
+        if (blob)
+          await recordDirectory(
+            catalog.organizations,
+            organization,
+            verifiedOrigin.root,
+            blob,
+          ).catch(() => {});
+      }
       const declared = await childrenOf(directory);
       const children = declared.filter((child) => wanted(child.path));
       const access = ended?.of(

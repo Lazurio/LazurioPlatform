@@ -115,6 +115,8 @@ export type ContentGit = Readonly<{
     local: string,
     remote: string,
   ): Promise<"equal" | "behind" | "ahead" | "diverged" | null>;
+  /** Only a regular AGENTS.md tracked at this exact commit. */
+  rootRulesBlob?(directory: string, commit: string): Promise<string | null>;
   /** The canonical declaration in a fetched commit, before moving HEAD. */
   rootManifestAt?(directory: string, commit: string): Promise<string | null>;
   /** Fast-forwards the checked-out branch to `commit`; never a merge, a
@@ -683,6 +685,20 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       const ahead = await ancestor(directory, remote, local);
       if (ahead === null) return null;
       return ahead ? "ahead" : "diverged";
+    },
+    async rootRulesBlob(directory, commit) {
+      if (commitOf(commit) === null) return null;
+      const entry = await read(directory, [
+        "ls-tree",
+        commit,
+        "--",
+        "AGENTS.md",
+      ]);
+      return (
+        /^100(?:644|755) blob ([a-f0-9]{40})\tAGENTS\.md$/.exec(
+          entry ?? "",
+        )?.[1] ?? null
+      );
     },
     async rootManifestAt(directory, commit) {
       if (commitOf(commit) === null) return null;
