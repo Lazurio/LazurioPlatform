@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-261; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-262; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -131,7 +131,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-261; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-262; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text

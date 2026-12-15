@@ -477,4 +477,67 @@ for (const locale of ["cs", "en"] as const) {
         ordered(line, "healthy", "runtime.url");
     }
   });
+
+  test(`keep the selected package through cleanup: ${locale}`, () => {
+    const target = cs ? "<Org>/<modul>" : "<Org>/<module>";
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      for (const text of [
+        o[".agents/skills/module-standard/SKILL.md"],
+        o[".claude/skills/module-standard/SKILL.md"],
+      ]) {
+        const line =
+          text
+            .split("\n")
+            .find((s) => s.includes("merge-base --is-ancestor")) ?? "";
+        // Omitting --app selects the default, which may be a different app.
+        const commands = line
+          .split("`")
+          .filter((s) => s.startsWith("lazurio module "));
+        expect(commands).toEqual([
+          `lazurio module status ${target} --app <package> --json`,
+          `lazurio module start ${target} --app <package> --json`,
+          `lazurio module stop ${target} --app <package>`,
+        ]);
+        ordered(
+          line,
+          "launchpad-required",
+          cs ? "stejný balíček" : "same package",
+          "lazurio module status",
+        );
+      }
+    }
+  });
+
+  test(`require evidence of the test run before stopping it: ${locale}`, () => {
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      for (const text of [
+        o[".agents/skills/module-standard/SKILL.md"],
+        o[".claude/skills/module-standard/SKILL.md"],
+      ]) {
+        ordered(
+          text,
+          "merge-base --is-ancestor",
+          "macOS",
+          "launchpad-required",
+          "lazurio module status",
+          "build.current.dirty",
+          "runtime.url",
+          cs ? "zastavenou aplikaci" : "only if stopped",
+          "lazurio module start",
+          "status --porcelain",
+          cs ? "Neověřené přiznej" : "Flag unverified results",
+          cs
+            ? "Cizí ani stabilní běh nezastavuj ani nerestartuj"
+            : "Never stop or restart stable or other people's apps",
+          cs
+            ? "jen prokazatelně vlastní zkušební běh"
+            : "only test runs proven yours",
+          cs ? "na macOS v Launchpadu" : "Launchpad on macOS",
+          "lazurio module stop",
+        );
+      }
+    }
+  });
 }
