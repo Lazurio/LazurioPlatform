@@ -17,17 +17,25 @@ It supplies no business dictionary, access grant or new connection.
    in `lazurio organization target <id> --json`. A name, a directory and an
    SSH alias alone cannot establish the assignment. Resolve ambiguity before
    calling. Use the returned `environmentId` for the existing T3 Code link.
-   Check the destination and current rights. Only for a transport failure or
-   missing link use managed SSH, independently checking the same assignment,
-   target, pinned key and rights. A managed SSH route can exist without a
-   handover peer. Confirmation of a different peer cannot create a route.
+   A successful target check does not verify the recipient's version.
+   Match the existing link before sending. Only a proven transport failure
+   after success allows managed SSH, and only after independently checking
+   the same assignment, target, pinned key and rights. A missing link,
+   `unavailable` or a refusal alone never justifies switching transports.
    Never pair or solicit Organization records in personal chat.
-4. Send only the same network ID, the verified Organization, the
-   task, constraints and required result or evidence. Keep personal files,
-   Brain content and credentials private. Follow the destination's instructions
-   from the first lookup through execution and verification. Return only the
-   needed result, safe verifiable evidence and decisions for the user in the
-   same conversation. Keep records in their owning Organization.
+4. Include the destination condition from the Personal route manual in
+   every brief, including SSH. Before searching in Work, require
+   `lazurio organization instructions <id> --json` to succeed there
+   with the same full network ID. Apply the returned rules there and follow the procedure they
+   specify before selecting material. Unsupported versions, conflicts,
+   refusals and uncertainty stop that step even on older recipients.
+   Explain the gap without browsing neighboring directories or catalogs.
+   The recipient must enforce this condition. Transport cannot enforce it.
+5. Along with that condition send only the ID, verified Organization, task, limits
+   and required result or proof. Keep personal files, Brain content and
+   credentials private. Return only the needed result, safe verifiable
+   evidence and decisions for the user in the same conversation. Keep
+   records in their owning Organization.
 
 ## Inside the target
 
@@ -44,6 +52,15 @@ title establishes the target. Where it is absent or ambiguous, ask for
 the Organization name or a link to the affected work before reading any
 personal or Organization data. Do not search candidates. Continue
 independent work. Target verification guidance is always available.
+
+For direct work without a handed-off ID, filter the successful output of
+`lazurio machine inspect` locally without printing or logging the handover.
+In `context.machine` remove the exact suffix `-<name>` from `id` using the
+entire declared `name`. The remainder must be a nonempty zone. Emit only
+`<name>.<zone>`. Both fields can contain hyphens. Never split on a hyphen
+or substitute the Owner, Organization key, login or node name. Stop on
+missing or conflicting evidence. This supplies a selector only. With or
+without an access service the destination rechecks the managed binding.
 
 For direct work in a Work Environment and for handoffs, verify the
 assignment, identity and live rights. Use the full assigned network ID in
@@ -91,8 +108,15 @@ legacy projection alone cannot support this lookup. Stop that step without
 guessing. Apply the nearest module `AGENTS.md` and linked procedure before
 selecting data, including documentation. Search only inside the verified
 checkout. Even `module list` and `module status` load the shared catalog.
-Routine maintenance such as `lazurio update` may sync multiple repositories.
-It is separate from targeted discovery.
+Before creating a module, check similar accessible entries under the same
+rules. An incomplete view cannot establish absence. Only a complete check
+without a match leads to the existing creation process within current rights.
+Even the Organization creation plan reads the shared catalog. It requires
+authority for that broader read. Post-merge Platform startup and health
+checks belong to separately authorized maintenance. Otherwise report health
+as unverified. Routine maintenance such as `lazurio update` can sync multiple
+repositories. Keep it separate from targeted discovery. See
+[the catalog scope issue](https://github.com/Lazurio/LazurioPlatform/issues/1613).
 
 An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
@@ -161,29 +185,29 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 220 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 221 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
-| Framed voice | 370 | 372 | 370 | 372 |
+| Framed voice | 367 | 368 | 367 | 368 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 167 | 180 | 136 | 146 |
+| Context discovery | 167 | 177 | 136 | 146 |
 | Buddy | 47 | 46 | 51 | 53 |
 | How work is done here | 802 | 879 | 825 | 897 |
 | Tools | 25 | 25 | 25 | 25 |
 | Integrations | 117 | 126 | 114 | 121 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1664** | **1775** | **1637** | **1732** |
-| **Complete bytes** | **13465** | **12952** | **13584** | **13066** |
-| Words over 1200 | 464 | 575 | 437 | 532 |
+| **Complete words** | **1661** | **1768** | **1634** | **1728** |
+| **Complete bytes** | **13437** | **12928** | **13536** | **13020** |
+| Words over 1200 | 461 | 568 | 434 | 528 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-The remaining space for the entire work section at 1200 words is 338,
-304, 388 and 365 words. The following lines alone exceed it. F14 keeps
+The remaining space for the entire work section at 1200 words is 341,
+311, 391 and 369 words. The following lines alone exceed it. F14 keeps
 the six worktree and Publication bullets, the question tool and fallback,
 the update mandate, the distinction between access and consent, the
 offline response and the public issue safeguards visible before action.
@@ -200,17 +224,26 @@ wording, including Publication and the user-facing offline message.
 | Push check and read-only proposal | 40 | 48 | 40 | 48 |
 | **Subtotal** | **395** | **448** | **401** | **452** |
 
-The command lines are capped at 29 and 32 words for Personal, 34 and 38
+The command lines are capped at 29 and 30 words for Personal, 34 and 38
 for Work. The Work checkout line has a separate 27-word cap. Each
 overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32091 | 38805 | 35082 | 42482 |
-| UTF-8 bytes | 239684 | 243410 | 263212 | 267717 |
+| Words | 32071 | 38770 | 35043 | 42424 |
+| UTF-8 bytes | 239642 | 243357 | 263011 | 267469 |
+
+| Skills and totals | Personal cs | Personal en | Work cs | Work en |
+| --- | ---: | ---: | ---: | ---: |
+| One skill tree, words | 6450 | 7968 | 8891 | 10991 |
+| One skill tree, bytes | 47792 | 49165 | 66111 | 68218 |
+| Root, manual and one tree, words | 38521 | 46738 | 43934 | 53415 |
+| Root, manual and one tree, bytes | 287434 | 292522 | 329122 | 335687 |
+| All files including both trees, words | 44971 | 54706 | 52825 | 64406 |
+| All files including both trees, bytes | 335226 | 341687 | 395233 | 403905 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1626, 1736, 1611 and 1706 words respectively.
+and Host lines leaves 1623, 1729, 1608 and 1702 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -229,20 +262,28 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, revision 220 saves 77–150 root words and
-116–667 root bytes against 219. Including every manual page saves 60–370
-words and 19–2375 bytes against 219, or 1143–5822 words and 7404–34265
-bytes against 205. All 420 skill pairs match across harnesses. The skills
-and both separate Buddy outputs retain their content after normalizing
-the revision marker. The Buddy check covers both languages with default
+Across all 112 compositions, revision 221 saves 3–7 root words and
+24–48 root bytes against 220. With the manual it saves 20–103 words and
+42–537 bytes. Against 219 those combined savings are 105–405 words and
+220–2428 bytes. Against 205 even the complete installation with both skill
+trees saves 1020–5919 words and 6267–34754 bytes.
+
+All 420 skill pairs match across harnesses. Only `new-module` and
+`module-standard` change beyond the revision marker, in 32 Work and
+Sensitive compositions. The manifest checks and maintenance boundary
+add 76 Czech or 74 English words per skill tree. For those compositions,
+including one tree costs up to 37 extra words or 446 extra bytes versus
+220, or up to 113 words or 1093 bytes with both. Each default's skill tree
+now has separate regression caps. Buddy and employee outputs match 220
+after normalizing the revision marker, in both languages with default
 and synthetic preferences.
 
-The largest root uses 18350 bytes, or 23930 with an 8192-byte voice.
+The largest root uses 18322 bytes, or 23902 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
-instructions is 22789 bytes. Rendering both individual maxima together
-in isolation reaches 28369 bytes, leaving 4399 of the 32768 bytes.
+instructions is 22761 bytes. Rendering both individual maxima together
+in isolation reaches 28341 bytes, leaving 4427 of the 32768 bytes.
 With 80 synthetic short aliases in one Organization, the Czech and English
-defaults take 17572 and 17067 bytes, or 27595 and 27421 with both maxima.
+defaults take 17544 and 17043 bytes, or 27567 and 27397 with both maxima.
 This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text

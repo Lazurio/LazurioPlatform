@@ -200,3 +200,127 @@ for (const locale of ["cs", "en"] as const) {
     }
   });
 }
+
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  test(`mixed versions carry the destination gate even over SSH: ${locale}`, () => {
+    for (const machine of [bindings.personal, bindings.personalAssigned]) {
+      const preset = "hosted-personal";
+      const out = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const root = out["AGENTS.md"];
+      const routes = out["manual/this-machine.md"];
+      const command = "lazurio organization instructions <id> --json";
+      // This is a mandatory part of the brief, never a Personal lookup.
+      expect(root).not.toContain(command);
+      expect(root).toContain(
+        cs ? "Přilož podmínku z Cest" : "Include the condition from Routes",
+      );
+      const brief = routes.split("\n").find((line) => line.includes(command));
+      if (!brief) throw new Error("Missing recipient condition");
+      expect(brief).toContain(
+        cs ? "Povinná podmínka zadání" : "Mandatory condition for every brief",
+      );
+      expect(brief).toContain(cs ? "musí zde uspět" : "must succeed here");
+      inOrder(brief, [
+        cs ? "i přes SSH" : "including SSH",
+        cs ? "Před hledáním" : "Before searching",
+        command,
+        cs ? "stejným celým síťovým ID" : "same full network ID",
+        cs ? "vrácená pravidla" : "returned rules",
+        cs ? "odkazovaný postup" : "linked procedure",
+        cs ? "pak vyber podklady" : "then select material",
+        cs ? "nepodporované verzi" : "unsupported",
+        cs ? "zastav" : "stop",
+      ]);
+      for (const term of cs
+        ? ["odmítnutí", "rozporu", "nejistotě", "katalog", "okolí", "odhady"]
+        : [
+            "refusal",
+            "conflict",
+            "uncertainty",
+            "catalog",
+            "neighbors",
+            "guesses",
+          ])
+        expect(brief).toContain(term);
+      expect(routes).toContain(
+        cs
+          ? "`target` neověřuje verzi"
+          : "`target` does not verify the recipient’s version",
+      );
+      expect(routes).toContain(
+        cs
+          ? "Samotné `unavailable` nestačí"
+          : "`unavailable` alone is insufficient",
+      );
+      expect(routes).not.toMatch(
+        /Chybí-li propojení nebo|If the link is missing or/u,
+      );
+    }
+  });
+
+  test(`direct ID uses the exact suffix of the inspected handover: ${locale}`, () => {
+    for (const input of compositions().filter(
+      (c) => c.profile.locale === locale,
+    )) {
+      const out = renderOutputs(input);
+      const root = out["AGENTS.md"];
+      const manual = out["manual/working-here.md"];
+      const work =
+        (input.preset === "hosted-organization-personal" ||
+          input.preset === "hosted-organization-sensitive") &&
+        githubIdentity(input.preset, input.machine) !== "none";
+      expect(manual.includes("context.machine")).toBe(work);
+      const skill = out[".agents/skills/new-module/SKILL.md"];
+      expect(skill.includes("lazurio module list")).toBe(!work);
+      expect(skill.includes("manifests.modules")).toBe(work);
+      expect(
+        out[".agents/skills/module-standard/SKILL.md"].includes(
+          cs
+            ? "samostatně povolené údržbě"
+            : "separately authorized maintenance",
+        ),
+      ).toBe(work);
+      if (!work) continue;
+      inOrder(root, [
+        cs ? "[ID a export]" : "[ID and export]",
+        "lazurio organization instructions <id> --json",
+      ]);
+      inOrder(manual, [
+        "lazurio machine inspect",
+        "context.machine",
+        "`id`",
+        "`-<name>`",
+        cs ? "celým jménem" : "entire name",
+        cs ? "neprázd" : "nonempty",
+        "`<name>.<zone>`",
+      ]);
+      expect(manual).toContain(
+        cs ? "Nevypisuj předání" : "Never print the handover",
+      );
+      expect(manual).toContain(
+        cs ? "Při chybě či rozporu zastav" : "Stop on failure or conflict",
+      );
+    }
+  });
+
+  test(`language survives a custom voice: ${locale}`, () => {
+    const voice = "  Custom voice.\n\nKeep this.  ";
+    for (const c of compositions().filter((c) => c.profile.locale === locale)) {
+      const root = renderOutputs({
+        ...c,
+        agentVoice: { overrides: { [locale]: voice } },
+      })["AGENTS.md"];
+      inOrder(root, [
+        cs
+          ? "Jazyk určuje zadání a adresát"
+          : "Request and audience determine language",
+        voice,
+      ]);
+    }
+  });
+}

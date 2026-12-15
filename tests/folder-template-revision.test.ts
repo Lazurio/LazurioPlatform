@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-248",
-  digest: "7efff501abd3a239c17c5ffc552130665904852733c4a8ef584bfa37b7b97965",
+  revision: "base-instructions-249",
+  digest: "93d93a9bd9078d956ef6286b8a2f9e3e2b2f8531187578fa463a6776786faa69",
 } as const;
 
 function renderedDigest(): string {
@@ -320,62 +320,70 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 464,
-    sectionCaps: [6, 370, 46, 55, 167, 47, 802, 25, 117, 29],
+    excessWords: 461,
+    sectionCaps: [6, 367, 46, 55, 167, 47, 802, 25, 117, 29],
     update: 24,
     routeWords: 29,
-    otherWords: 1018,
-    bytes: 13465,
+    otherWords: 1015,
+    bytes: 13437,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 142,
-    combinedWords: 32091,
-    combinedBytes: 239684,
+    combinedWords: 32071,
+    skillWords: 6450,
+    skillBytes: 47792,
+    combinedBytes: 239642,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 575,
-    sectionCaps: [6, 372, 48, 66, 180, 46, 879, 25, 126, 27],
+    excessWords: 568,
+    sectionCaps: [6, 368, 48, 66, 177, 46, 879, 25, 126, 27],
     update: 23,
-    routeWords: 32,
-    otherWords: 1078,
-    bytes: 12952,
+    routeWords: 30,
+    otherWords: 1071,
+    bytes: 12928,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 151,
-    combinedWords: 38805,
-    combinedBytes: 243410,
+    combinedWords: 38770,
+    skillWords: 7968,
+    skillBytes: 49165,
+    combinedBytes: 243357,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 437,
-    sectionCaps: [6, 370, 32, 49, 136, 51, 825, 25, 114, 29],
+    excessWords: 434,
+    sectionCaps: [6, 367, 32, 49, 136, 51, 825, 25, 114, 29],
     update: 30,
     routeWords: 34,
-    otherWords: 994,
-    bytes: 13584,
+    otherWords: 991,
+    bytes: 13536,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 139,
-    combinedWords: 35082,
-    combinedBytes: 263212,
+    combinedWords: 35043,
+    skillWords: 8891,
+    skillBytes: 66111,
+    combinedBytes: 263011,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 532,
-    sectionCaps: [6, 372, 33, 52, 146, 53, 897, 25, 121, 27],
+    excessWords: 528,
+    sectionCaps: [6, 368, 33, 52, 146, 53, 897, 25, 121, 27],
     update: 27,
     routeWords: 38,
-    otherWords: 1040,
-    bytes: 13066,
+    otherWords: 1036,
+    bytes: 13020,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 146,
-    combinedWords: 42482,
-    combinedBytes: 267717,
+    combinedWords: 42424,
+    skillWords: 10991,
+    skillBytes: 68218,
+    combinedBytes: 267469,
   },
 ] as const;
 for (const limit of defaults) {
@@ -469,6 +477,14 @@ for (const limit of defaults) {
         .filter(([path]) => path.startsWith("manual/"))
         .map(([, body]) => body),
     ].join("");
+    // Cap one copy independently. Both harnesses receive identical skills.
+    const skills = Object.entries(outputs)
+      .filter(([path]) => path.startsWith(".agents/skills/"))
+      .map(([, body]) => body)
+      .join("");
+    expect(wordCount(skills)).toBeGreaterThan(0);
+    expect(wordCount(skills)).toBeLessThanOrEqual(limit.skillWords);
+    expect(Buffer.byteLength(skills)).toBeLessThanOrEqual(limit.skillBytes);
     expect(wordCount(combined)).toBeLessThanOrEqual(limit.combinedWords);
     expect(Buffer.byteLength(combined, "utf8")).toBeLessThanOrEqual(
       limit.combinedBytes,

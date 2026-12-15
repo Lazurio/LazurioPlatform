@@ -376,7 +376,7 @@ test("a personal VM names reachable peers neutrally from the record and requires
   // Environment with one is assigned and used without confirmation, also
   // when the handover lists no peer (review of #826).
   expect(section(render(bindings.personal))).toContain(
-    "an Environment with a managed route is assigned to the user and you do not confirm it; use it even when the handover lists no such peer.",
+    "Managed routes reflect assignment and membership. Under these conditions use them without reconfirmation even for peers absent from the handover.",
   );
 
   // A work VM of a foreign zone, peers of an unknown zone and a client device

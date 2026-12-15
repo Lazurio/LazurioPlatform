@@ -1003,8 +1003,8 @@ test("managed SSH rules constrain SSH without excluding a verified T3 link", () 
       expect(agents).toContain(rule);
     expect(manual).toContain(
       cs
-        ? "Chybí-li propojení nebo selže přenos, použij pouze spravované SSH po nezávislém ověření"
-        : "If the link is missing or transport fails, use only managed SSH after independently verifying",
+        ? "Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv"
+        : "Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights",
     );
   }
 });

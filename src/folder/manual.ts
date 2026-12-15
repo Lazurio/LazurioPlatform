@@ -985,12 +985,16 @@ function workingHere(
       : work
         ? [
             t(
-              "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Zdejší postup ověř jen ve vrácených pravidlech přidělené Organizace. Pro `<org>` vezmi jen vrácené `directory`. Neodvozuj cestu z účtu, názvu ani slugu. Cituj zdroj, nehádej.",
-              "For direct work and handoff verify named assignment, exact network ID, identity and live rights. For local procedures use only the assigned Organization’s returned rules. Only its returned `directory` sets `<org>`. Never derive paths from logins, names or slugs. Cite the source, never guess.",
+              "Jen při přímé práci bez předaného ID místně filtruj výstup úspěšného `lazurio machine inspect`. V `context.machine` odeber z `id` přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. ID neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a vysvětli proč.",
+              "Only for direct work without a supplied ID, locally filter successful `lazurio machine inspect` output. From `context.machine` take `id` and strip the exact suffix `-<name>` using the entire name including hyphens. Require a nonempty remaining zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
             ),
             t(
-              "Výslovně předaný ověřený export použij i bez živé identity jen v povolené části kopie. Ověř v ní jedinou skutečnou cestu k cíli, začni jeho `AGENTS.md`. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
-              "For an explicitly supplied verified export, stay within the authorized copy even without live identity. Verify one actual target path there. Start with its `AGENTS.md`. An export grants no live access. Never switch to it automatically.",
+              "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Zdejší postup určí jen vrácená pravidla, `<org>` jen vrácené `directory`. Neodvozuj cestu z účtu, názvu ani slugu. Cituj zdroj, nehádej.",
+              "For direct work and handoff verify named assignment, exact network ID, identity and live rights. Only returned rules establish local procedure. Only returned `directory` sets `<org>`. Never derive paths from logins, names or slugs. Cite the source, never guess.",
+            ),
+            t(
+              "Výslovně předaný ověřený export i bez živé identity omez na povolenou kopii. Ověř jedinou skutečnou cestu, začni cílovým `AGENTS.md`. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
+              "Use an explicitly supplied verified export only within the authorized copy, even without live identity. Verify one actual path. Start with its `AGENTS.md`. An export grants no live access. Never switch to it automatically.",
             ),
             t(
               "Nejdřív čti jen pravidla a odkazovaný postup včetně kaskády (role, osobní overlay, workspace). Závislé podklady nežádej ve stejném volání ani souběžně. Podle odpovědi projdi skilly, dostupné `MAP.md`, `GLOSSARY.md` a README. Nepracuj z kořene Folderu. Běžná údržba včetně `lazurio update` může synchronizovat více checkoutů. Cíl jí nevybírej.",
@@ -1044,8 +1048,8 @@ function workingHere(
     ...(work
       ? [
           t(
-            "V cíli ověř, že `lazurio.organization.json` odkazuje přes `manifests.modules` na sousední `modules.manifest.json`. V `module_slots` vyžaduj jedinou shodu. Ověř relativní `path`, práva k repozitáři a shodu checkoutu uvnitř cíle s deklarací. Odmítni neplatné cesty, `..`, symlinky i rozpory. Bez manifestu, shody či přístupu zastav krok a řekni proč.",
-            "In the verified directory check that `lazurio.organization.json` points via `manifests.modules` to adjacent `modules.manifest.json`. Require one `module_slots` match. Verify relative `path`, repository access and checkout identity inside the target against the declaration. Reject invalid paths, `..`, symlinks and conflicts. Without a manifest, match or access, stop that step and explain.",
+            "Ověř odkaz z `lazurio.organization.json` přes `manifests.modules` na sousední `modules.manifest.json`. V `module_slots` ověř jedinou shodu, relativní `path`, identitu checkoutu uvnitř cíle a práva k repozitáři. Odmítni neplatné cesty, `..`, symlinky i rozpory. Bez manifestu, práv či hledaného modulu zastav a vysvětli proč. Nový řeší `new-module`.",
+            "Verify `lazurio.organization.json` points via `manifests.modules` to adjacent `modules.manifest.json`. Require one `module_slots` match, valid relative `path`, matching checkout inside the target and repository rights. Reject `..`, symlinks and conflicts. Without a manifest, rights or requested module stop and explain. For creation see `new-module`.",
           ),
         ]
       : []),
@@ -1091,8 +1095,8 @@ function workingHere(
       "## Stable applications and development previews",
     ),
     t(
-      `Stabilní aplikace modulu běží z \`main\`, cílově jako sestavené vydání, a lidé se k její adrese vracejí a pracují v ní. Rozpracovanou verzi proto nikdy nespouštěj místo ní: změnu modulu, prototyp, jinou branch i vývoj aplikace v productionspace spusť z worktree jako samostatný proces na vlastním volném portu na loopbacku (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` dnes spouští primární checkout, ne tvůj worktree. Hlavní aplikaci kvůli náhledu nezastavuj, nepřebírej její port ani službu a nezakládej nový hostname. Pamatuj si, který proces jsi spustil, a po skončení ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Jak náhled spustit a ukázat uživateli v prohlížeči Prostředí, popisuje `manual/this-machine.md`."}`,
-      `A module's stable application runs from \`main\`, ultimately as a built release, and people return to its address to keep working. So never start work in progress in its place: run a module change, a prototype, another branch or application development in productionspace from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout, not your worktree. For a preview, never stop the main application, take its port or service, or create another hostname. Keep track of the process you started and, when finished, stop only that one. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "`manual/this-machine.md` describes how to start the preview and show it to the user in the Environment browser."}`,
+      `Stabilní aplikaci z \`main\` (cílově sestavené vydání) nikdy nenahrazuj vývojem. Změny modulů, prototypy, jiné branche i vývoj v productionspace spouštěj z worktree samostatným procesem na vlastním volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Eviduj svůj proces a po náhledu ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a ukázka v prohlížeči Prostředí viz `manual/this-machine.md`."}`,
+      `Never replace the stable app from \`main\` (ultimately a built release) with work in progress. Run module changes, prototypes, branches and productionspace development from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout. Never stop the main app, take its port or service, or create a hostname. Track your process and stop only that one after preview. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "`manual/this-machine.md` covers starting and showing previews in the Environment browser."}`,
     ),
     // A Module's app in DEV carries the shell element with its dashed frame
     // when the agent passes the shell script's loopback address (0249's
@@ -2325,8 +2329,8 @@ function moduleApplications(hosted: boolean): readonly Text[] {
   return [
     t("## Aplikace modulů", "## Module applications"),
     t(
-      "Aplikaci workspace modulu spouštíš příkazem `lazurio module`; stránka modulu v Launchpadu dělá totéž nad stejným jádrem (decision 0167). Nic se nezapisuje do Folderu: co běží, hlásí správce služeb OS.",
-      "A workspace module's application is run with `lazurio module`; the module's page in the Launchpad does the same over the same core (decision 0167). Nothing is recorded in the Folder: what runs is what the OS service manager reports.",
+      "`lazurio module` a Launchpad spouštějí aplikace stejně (decision 0167). Stav hlásí správce služeb OS, Folder ho neukládá. Provozní příkazy čtou celý katalog.",
+      "`lazurio module` and Launchpad run apps identically (decision 0167). The OS service manager reports state. The Folder stores none. Lifecycle commands read the full catalog.",
     ),
     blank,
     t(
@@ -2334,12 +2338,12 @@ function moduleApplications(hosted: boolean): readonly Text[] {
       "- `lazurio module list [<Org>] [--json]` reads the full catalog. It lists modules, eligibility to run or the typed reason for refusal.",
     ),
     t(
-      "- `lazurio module start <Org>/<modul> [--app <package>] [--json]` spustí výchozí aplikaci modulu (nebo deklarovanou aplikaci z `--app`) podle jeho vlastní deklarace; `stop` ji zastaví, `status` hlásí stav, zdraví a v `runtime.url` odkaz, dokud je zdravá. Organizaci jmenuj jejím slugem nebo názvem složky; slug, který deklarují dvě složky, se odmítne (`organization-ambiguous`).",
-      "- `lazurio module start <Org>/<module> [--app <package>] [--json]` starts the module's default app (or the declared app `--app` names) from its own declaration; `stop` stops it, `status` reports its state, health and, while healthy, the link in `runtime.url`. Name the Organization by its slug or its directory name; a slug two directories declare is refused (`organization-ambiguous`).",
+      "- `lazurio module start <Org>/<modul> [--app <package>] [--json]` spustí deklarovanou výchozí či zvolenou aplikaci. `stop` ji zastaví, `status` vrátí stav, zdraví a při zdraví `runtime.url`. Použij složku Organizace či jedinečný slug (duplicitní vrací `organization-ambiguous`).",
+      "- `lazurio module start <Org>/<module> [--app <package>] [--json]` starts the declared default or selected app. `stop` stops it. `status` returns state, health and, when healthy, `runtime.url`. Use the Organization directory name or unique slug (duplicates give `organization-ambiguous`).",
     ),
     t(
-      "- `lazurio module logs <Org>/<modul> [--lines N]` vypíše nejnovější řádky výstupu aplikace z journalu, i po jejím zastavení.",
-      "- `lazurio module logs <Org>/<module> [--lines N]` prints the newest lines of the application's output from the journal, also after it stopped.",
+      "- `lazurio module logs <Org>/<modul> [--lines N]` čte konec journalu aplikace i po zastavení.",
+      "- `lazurio module logs <Org>/<module> [--lines N]` reads the application journal tail even after stopping.",
     ),
     t(
       "- Bun, který aplikace připíná v `package.json` (`packageManager: bun@x.y.z`), je její runtime: `start`, `prepare` i sestavení ji spouštějí přesně touto verzí. Když je to verze Bunu uživatele v `~/.local/bin/bun`, použije se ten; jinak verze z mezipaměti Lazuria `~/.local/share/lazurio/runtimes/bun/<verze>/`, a když tam není, Lazurio ji ověřeně stáhne vlastním instalátorem Bunu z registru npm. Jinou verzí aplikaci nikdy nespustí: co nejde mít, odmítne s důvodem (`runtime-unavailable` bez sítě, `runtime-integrity-failed`, `runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`). Aplikace bez `packageManager` běží Bunem uživatele. Pin aplikace kvůli Bunu uživatele neposouvej a Bun uživatele kvůli aplikaci neměň. Když Bun uživatele v `~/.local/bin/bun` chybí, `start` skončí `toolchain-missing` (viz `lazurio tools status`). Aplikaci, jejíž `package.json` nedeklaruje `lazurio.preparation`, `start` nejdřív připraví: `bun install --frozen-lockfile` z `bun.lock` vedle něj (když `node_modules` už odpovídá, nic se nezmění); ten lockfile musí být v checkoutu (jinak `preparation-lockfile-missing`) a selhání instalace je `preparation-install-failed`. Aplikace, jejíž `package.json` nedeklaruje nic k instalaci (žádné závislosti ani jejich nastavení, žádné `workspaces`, žádné instalační skripty), lockfile nemá a nic se pro ni neinstaluje; lockfile vedle ní je pozůstatek, který je potřeba odstranit (`preparation-lockfile-unused`). Aplikaci s deklarovanou `lazurio.preparation` `start` nainstaluje stejně, pak spustí její `check_script`: když projde, aplikaci spustí; když selže, spustí její `prepare_script` a znovu kontrolu a aplikaci spustí, až když kontrola projde (jinak `preparation-script-failed`, nebo `prerequisites-not-ready`, když kontrola neprojde ani po přípravě). Po aktualizaci, která přidala závislost, tedy stačí aplikaci znovu spustit. `lazurio module prepare <Org>/<modul>` připraví aplikaci bez spuštění, ať kontrola říká cokoli; nikdy pod běžící aplikací (`application-running`, `other-app-managed`). Každý další důvod `preparation-*` jmenuje soubor, který je potřeba opravit.",
@@ -2347,8 +2351,8 @@ function moduleApplications(hosted: boolean): readonly Text[] {
     ),
     hosted
       ? t(
-          "- Na tomhle Remote Environmentu je aplikace přechodná systemd user služba: běží dál i po restartu Launchpadu, restart Environmentu ji ukončí a její výstup jde do journalu. Odkaz na stabilní aplikaci je `runtime.url`; vývojový náhled z worktree běží zvlášť (`manual/this-machine.md`).",
-          "- In this Remote Environment an application is a transient systemd user service: it keeps running when the Launchpad restarts, ends with a reboot, and its output goes to the journal. The stable application's link is `runtime.url`; a development preview from a worktree runs separately (`manual/this-machine.md`).",
+          "- Přechodná systemd user služba přežije restart Launchpadu, restart Prostředí ji ukončí. Výstup jde do journalu. Stabilní `runtime.url` odděl od náhledu z worktree (`manual/this-machine.md`).",
+          "- The transient systemd user service survives Launchpad restarts until reboot. Output goes to the journal. Keep stable `runtime.url` separate from worktree previews (`manual/this-machine.md`).",
         )
       : t(
           "- Na Linuxu s uživatelským správcem služeb je aplikace přechodná systemd user služba (přežije restart Launchpadu, výstup jde do journalu). Na macOS je aplikace potomkem relace Launchpadu: spouštěj, zastavuj a otevírej ji v Launchpadu; CLI odpoví `launchpad-required` a výstup se neuchovává.",
@@ -3371,15 +3375,23 @@ function fromPersonalVm(
       "## From this personal Remote Environment",
     ),
     t(
-      "Nejdřív ověř cílové Prostředí, jeho `AGENTS.md`, identitu a živá práva. V T3 Code ověř přes `t3_environment_links` shodu vráceného `environmentId` s existujícím spojením. Použij ho s cílovým `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výstup není souhlas s další akcí. Propojení spravuje jen Lazurio. Nikdy nežádej párovací kód ani nepoužívej `t3 environment` či `t3 auth`. Chybí-li propojení nebo selže přenos, použij pouze spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Pravidla i podklady ponech v cíli. Odmítnutí neobcházej. Při nejistotě zastav krok. Lazurio kontroluje stav každých pět minut, další pokus po chybě nejdřív za čtvrt hodiny. Po půl hodině bez propojení to řekni uživateli.",
-      "Verify the target Environment, its `AGENTS.md`, identity and live rights first. In T3 Code verify the returned `environmentId` against the existing link via `t3_environment_links`. Use it with the target `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. A result grants no consent for further action. Only Lazurio manages links. Never request pairing codes or use `t3 environment` or `t3 auth`. If the link is missing or transport fails, use only managed SSH after independently verifying the same assignment, destination, pinned key and rights. Keep rules and records there. Never bypass a refusal. Stop that step if uncertain. Lazurio checks every five minutes and retries failures after at least fifteen minutes. Report a still missing link after half an hour.",
+      "Ověř cíl, jeho `AGENTS.md`, identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
+      "Verify destination, its `AGENTS.md`, identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
+    ),
+    t(
+      "Povinná podmínka zadání i přes SSH: „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. Ve vráceném `directory` uplatni vrácená pravidla a podle nich odkazovaný postup, teprve pak vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
+      "Mandatory condition for every brief including SSH: “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. Inside the returned `directory` apply returned rules, follow the linked procedure they specify, then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
+    ),
+    t(
+      "Nikdy nežádej párovací kód ani nepoužívej `t3 environment` či `t3 auth`. Spojení spravuje jen Lazurio. Kontrola každých pět minut, po chybě další pokus nejdřív za čtvrt hodiny. Po půlhodině bez spojení informuj uživatele.",
+      "Never request pairing codes or use `t3 environment` or `t3 auth`. Only Lazurio manages links. Checks run every five minutes, retries after at least fifteen. Report missing links after half an hour.",
     ),
     // Managed routes come from the access service, not from the handover's
     // peers (root decision 0224): they are listed and used as they are, and
     // the rules below concern every other peer (review of #826).
     t(
-      "Do Pracovních Prostředí uživatele vedou spravované cesty z `~/.ssh/config.d/lazurio-environments.conf` (oddíl Cesty do jiných Prostředí). Služba je odvozuje z přidělení a členství, takže Prostředí se spravovanou cestou je uživateli přidělené a nepotvrzuješ ho; použij ji, i když ji handover mezi peery neuvádí. Pravidla níž platí pro ostatní peery z handoveru, například zařízení.",
-      "Managed routes from `~/.ssh/config.d/lazurio-environments.conf` (section Routes into other Environments) lead into the user's Work Environments. The service derives them from assignment and membership, so an Environment with a managed route is assigned to the user and you do not confirm it; use it even when the handover lists no such peer. The rules below concern the handover's other peers, for example devices.",
+      "Spravované cesty (`~/.ssh/config.d/lazurio-environments.conf`) vycházejí z přidělení a členství. Za uvedených podmínek platí i bez peeru v předání. Níže řeš ostatní peery.",
+      "Managed routes reflect assignment and membership. Under these conditions use them without reconfirmation even for peers absent from the handover. Other peers follow.",
     ),
     ...(reachable.length === 0
       ? [

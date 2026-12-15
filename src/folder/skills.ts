@@ -11,6 +11,7 @@ import { type PresetName, workspacePreset } from "./presets";
 import { productionRequirements } from "./production-applications";
 import type { FolderProfile } from "./profile";
 import {
+  assignedWork,
   type InstructionSource,
   instructionTemplateRevision,
   parseInstructionSource,
@@ -85,7 +86,17 @@ const newModuleDescription = t(
   "Use for a new module, app, tool, overview or website, including the “+ Nový modul” brief. Identify the target before checking its catalog. For changes or migration of an existing module use module-standard.",
 );
 
-function newModule(preset: PresetName): readonly Text[] {
+const scopedDescription = t(
+  "Použij pro nový modul, aplikaci, nástroj, přehled nebo web, i ze zadání „+ Nový modul“. Ověř místní manifest. Pro změnu či převod použij module-standard.",
+  "Use for a new module, app, tool, overview or website, including the “+ Nový modul” brief. Check the local manifest. Use module-standard for changes or migration.",
+);
+
+const catalogMaintenance = t(
+  "Po merge spouštěj a ověřuj přes Platformu jen při samostatně povolené údržbě. Příkazy čtou celý katalog. Jinak označ zdraví jako neověřené.",
+  "After merge run and check via Platform only in separately authorized maintenance. Commands read the full catalog. Otherwise report health as unverified.",
+);
+
+function newModule(preset: PresetName, scoped: boolean): readonly Text[] {
   const personal = workspacePreset(preset).personalspace === "present";
   const organizations = preset !== "hosted-personal";
   const catalog = !organizations
@@ -100,10 +111,15 @@ function newModule(preset: PresetName): readonly Text[] {
           ),
         ]
       : []),
-    t(
-      `Nejdřív ověř, kam zadání patří. Projdi katalog cílového prostoru (${catalog}${personal && organizations ? " pro Organizaci, `lazurio module list personalspace --json` pro osobní prostor" : ""}) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho \`AGENTS.md\` a skillu \`module-standard\`. Neúplný přístup k seznamu nedokazuje, že modul chybí.`,
-      `First identify where the work belongs. Check the target catalog (${catalog}${personal && organizations ? " for an Organization, `lazurio module list personalspace --json` for personal space" : ""}) and the documentation of similar modules. If the module exists, work in its repository under its \`AGENTS.md\` and the \`module-standard\` skill. Incomplete access to the list does not prove a module is missing.`,
-    ),
+    scoped
+      ? t(
+          "Po ověření cíle a uplatnění pravidel i postupu Organizace postupuj v témže checkoutu podle „Moduly před službami“ v `manual/working-here.md`. Ověř `lazurio.organization.json` → `manifests.modules` → sousední `modules.manifest.json`. V `module_slots` prověř podobné přístupné moduly. V každém uplatni `AGENTS.md` a odkazovaný postup před výběrem dat včetně dokumentace. Existující modul uprav v jeho repozitáři podle `module-standard`. Bez shody pokračuj níže jen při úplném ověření a v mezích práv. Neprocházej společný katalog. Samotné `module create` včetně plánu ho čte a vyžaduje samostatné oprávnění k tomuto čtení.",
+          "After verifying the target and applying Organization rules and procedure, follow “Modules before services” in `manual/working-here.md` inside that checkout. Verify `lazurio.organization.json` → `manifests.modules` → adjacent `modules.manifest.json`. In `module_slots` check similar accessible modules. Apply each module’s `AGENTS.md` and linked procedure before selecting data including documentation. For an existing module use `module-standard` in its repository. Without a match proceed below only after complete verification and within your rights. Never search the shared catalog. Even the `module create` plan reads it and requires separate authorization for that read.",
+        )
+      : t(
+          `Nejdřív ověř, kam zadání patří. Projdi katalog cílového prostoru (${catalog}${personal && organizations ? " pro Organizaci, `lazurio module list personalspace --json` pro osobní prostor" : ""}) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho \`AGENTS.md\` a skillu \`module-standard\`. Neúplný přístup k seznamu nedokazuje, že modul chybí.`,
+          `First identify where the work belongs. Check the target catalog (${catalog}${personal && organizations ? " for an Organization, `lazurio module list personalspace --json` for personal space" : ""}) and the documentation of similar modules. If the module exists, work in its repository under its \`AGENTS.md\` and the \`module-standard\` skill. Incomplete access to the list does not prove a module is missing.`,
+        ),
     blank,
     t(
       "U nového modulu zjisti, co má člověku usnadnit. Technické volby vyřeš za něj. Nic nezakládej, dokud uživatel nepotvrdí shrnutí (krok 1) i plán (krok 4).",
@@ -302,7 +318,11 @@ function newModule(preset: PresetName): readonly Text[] {
     blank,
     ...(personal
       ? personalModuleRest
-      : [organizationModuleHeading, ...organizationModuleBar]),
+      : [
+          organizationModuleHeading,
+          ...(scoped ? [catalogMaintenance] : []),
+          ...organizationModuleBar,
+        ]),
     blank,
     t("## Odmítnutí, na která narazíš", "## Refusals you are likely to meet"),
     t(
@@ -978,23 +998,25 @@ const moduleStandard: readonly Text[] = [
     "- `bun run check` a `bun test` (u služby v Pythonu `bun run test`) projdou v každé aplikaci.",
     "- `bun run check` and `bun test` (for a Python service `bun run test`) pass in every app.",
   ),
-  t(
-    "- Po merge: checkout modulu musí merge obsahovat (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; čistý checkout napřed `git pull --ff-only`). U sestavené aplikace `lazurio module status <Org>/<modul> --json` musí hlásit zdravou aplikaci, v níž `build.served.key` je `build.current.key`, `build.current.commit` je `HEAD` checkoutu, `build.current.dirty` je `false` a `build.building` i `build.failure` jsou `null`; `runtime.url` pak odpoví 200. Sestavení z checkoutu s neuloženými změnami nese commit `HEAD`, ale ty změny ho mohou vracet, proto bez `dirty: false` kontrola neprošla. STAGING (verzi z `main` v Prostředí, kterou nespravuje sestavení) status k commitu nepřiřadí: ověříš ji jen tehdy, když neběžela a sám ji spustíš `lazurio module start <Org>/<modul> --json` z čistého checkoutu (`git -C <checkout> status --porcelain` nic nevypíše), který zůstane čistý i při ověření. Co z toho status ani checkout neukáže, uveď jako neověřené. Cizí běžící aplikaci kvůli ověření nerestartuj ani nezastavuj; když ověření bez toho nejde, uveď kontrolu přes Platformu jako neověřenou. Zastav jen aplikaci, kterou jsi sám spustil, vždy s celým cílem `lazurio module stop <Org>/<modul>`; na macOS v Launchpadu (CLI odpoví `launchpad-required`).",
-    "- After the merge: the module's checkout must contain the merge (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; a clean checkout gets `git pull --ff-only` first). For a built app, `lazurio module status <Org>/<module> --json` must report a healthy app whose `build.served.key` is `build.current.key`, whose `build.current.commit` is the checkout's `HEAD`, whose `build.current.dirty` is `false`, and whose `build.building` and `build.failure` are `null`; `runtime.url` then answers 200. A build of a checkout with uncommitted changes carries the `HEAD` commit, yet those changes may undo the merge, so without `dirty: false` the check has not passed. The status cannot tie STAGING (the version from `main` in the Environment) that the build does not manage to a commit: verify it only when it was not running and you start it yourself with `lazurio module start <Org>/<module> --json` from a clean checkout (`git -C <checkout> status --porcelain` prints nothing) that stays clean during the verification. Report as unverified whatever neither the status nor the checkout shows. Never restart or stop someone else's running app to verify; when it cannot be verified without that, report the Platform check as unverified. Stop only an app you started yourself, always with the full target `lazurio module stop <Org>/<module>`; on macOS in the Launchpad (the CLI answers `launchpad-required`).",
-  ),
 ];
+
+const postMerge = t(
+  "- Po merge: checkout modulu musí merge obsahovat (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; čistý checkout napřed `git pull --ff-only`). U sestavené aplikace `lazurio module status <Org>/<modul> --json` musí hlásit zdravou aplikaci, v níž `build.served.key` je `build.current.key`, `build.current.commit` je `HEAD` checkoutu, `build.current.dirty` je `false` a `build.building` i `build.failure` jsou `null`; `runtime.url` pak odpoví 200. Sestavení z checkoutu s neuloženými změnami nese commit `HEAD`, ale ty změny ho mohou vracet, proto bez `dirty: false` kontrola neprošla. STAGING (verzi z `main` v Prostředí, kterou nespravuje sestavení) status k commitu nepřiřadí: ověříš ji jen tehdy, když neběžela a sám ji spustíš `lazurio module start <Org>/<modul> --json` z čistého checkoutu (`git -C <checkout> status --porcelain` nic nevypíše), který zůstane čistý i při ověření. Co z toho status ani checkout neukáže, uveď jako neověřené. Cizí běžící aplikaci kvůli ověření nerestartuj ani nezastavuj; když ověření bez toho nejde, uveď kontrolu přes Platformu jako neověřenou. Zastav jen aplikaci, kterou jsi sám spustil, vždy s celým cílem `lazurio module stop <Org>/<modul>`; na macOS v Launchpadu (CLI odpoví `launchpad-required`).",
+  "- After the merge: the module's checkout must contain the merge (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; a clean checkout gets `git pull --ff-only` first). For a built app, `lazurio module status <Org>/<module> --json` must report a healthy app whose `build.served.key` is `build.current.key`, whose `build.current.commit` is the checkout's `HEAD`, whose `build.current.dirty` is `false`, and whose `build.building` and `build.failure` are `null`; `runtime.url` then answers 200. A build of a checkout with uncommitted changes carries the `HEAD` commit, yet those changes may undo the merge, so without `dirty: false` the check has not passed. The status cannot tie STAGING (the version from `main` in the Environment) that the build does not manage to a commit: verify it only when it was not running and you start it yourself with `lazurio module start <Org>/<module> --json` from a clean checkout (`git -C <checkout> status --porcelain` prints nothing) that stays clean during the verification. Report as unverified whatever neither the status nor the checkout shows. Never restart or stop someone else's running app to verify; when it cannot be verified without that, report the Platform check as unverified. Stop only an app you started yourself, always with the full target `lazurio module stop <Org>/<module>`; on macOS in the Launchpad (the CLI answers `launchpad-required`).",
+);
 
 // Each skill's one text for this Folder, in the Folder's locale.
 function skillText(source: InstructionSource, name: SkillName): string {
   const { locale } = source.profile;
+  const scoped = assignedWork(source.preset, source.machine);
   switch (name) {
     case "new-module":
       return skillDocument(
         locale,
         name,
-        newModuleDescription,
+        scoped ? scopedDescription : newModuleDescription,
         { cs: "Nový modul", en: "A new module" },
-        newModule(source.preset),
+        newModule(source.preset, scoped),
       );
     case "ui-craft":
       return skillDocument(
@@ -1024,7 +1046,7 @@ function skillText(source: InstructionSource, name: SkillName): string {
           cs: "Modul podle Lazurio Module Standard",
           en: "A module to the Lazurio Module Standard",
         },
-        moduleStandard,
+        [...moduleStandard, ...(scoped ? [catalogMaintenance] : []), postMerge],
       );
   }
 }
