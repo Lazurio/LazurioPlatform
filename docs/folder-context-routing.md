@@ -11,8 +11,14 @@ It supplies no business dictionary, access grant or new connection.
    If several Organizations fit, ask which to include before reading
    personal or Organization data. Do not reconfirm a verified target.
 2. For personal context in a Personal Environment, start with the Brain.
-   Use the personal catalog only when its isolation is verified. Store only a link to
-   Organization work in the Brain.
+   Store only a link to Organization work there. For personal modules,
+   including on a local computer, verify rights and one private Personalspace
+   checkout against the live GitHub account and any binding. Check
+   `workspace/<id>/lazurio.module.json`, matching ID and containment without
+   symlinks. Use a catalog only with independent proof of isolation. A
+   Personalspace filter can still load the shared catalog. Apply the module
+   rules before comparing accessible candidates. Ask on ambiguity and
+   require a complete check before treating a module as absent.
 3. For Organization work use the full network ID of the verified assignment
    in `lazurio organization target <id> --json`. A name, a directory and an
    SSH alias alone cannot establish the assignment. Resolve ambiguity before
@@ -53,7 +59,8 @@ the Organization name or a link to the affected work before reading any
 personal or Organization data. Do not search candidates. Continue
 independent work. Target verification guidance is always available.
 
-For direct work without a handed-off ID, filter the successful output of
+For direct work on the signed-in Work route without a handed-off ID,
+filter the successful output of
 `lazurio machine inspect` locally without printing or logging the handover.
 In `context.machine` remove the exact suffix `-<name>` from `id` using the
 entire declared `name`. The remainder must be a nonempty zone. Emit only
@@ -62,7 +69,7 @@ or substitute the Owner, Organization key, login or node name. Stop on
 missing or conflicting evidence. This supplies a selector only. With or
 without an access service the destination rechecks the managed binding.
 
-For direct work in a Work Environment and for handoffs, verify the
+For direct work on that route and for handoffs, verify the
 assignment, identity and live rights. Use the full assigned network ID in
 `lazurio organization instructions <id> --json`. Keep the ID unchanged across
 the handoff. The network ID and the T3 link identifier have distinct uses.
@@ -78,16 +85,24 @@ export** allows offline work inside the authorized copy. Verify a single
 actual path in its tree, then read the rules and linked procedure there.
 An export establishes no live identity or permissions.
 
-The Work and Sensitive profiles with the user's own GitHub sign-in give
-the same read-only lookup instructions. A recorded profile can outlive
-its assignment. Without a verified named operator, stop before lookup.
-A Team assignment, a public profile or a legacy binding alone cannot prove
-eligibility. Sensitive outputs still go to the person without GitHub writes
-or Integrations. Other profiles retain their own discovery and access limits.
-See the [content sync contract](content-sync.md) for the installed version.
+Only the non-public Work profile with the user's own GitHub sign-in
+uses the instructions command. Recheck the named operator even when
+the recorded profile still exists. Team, public access and a legacy
+binding alone do not establish eligibility. See the
+[content sync contract](content-sync.md) for the installed version.
+
+In the [Sensitive profile](workspace-presets.md), a named assignment
+provides no GitHub sign-in. Do not accept handoffs there. For direct
+work verify assignment, identity, local rights and a single exact path
+from an approved local source for that Organization. A directory name
+or its existence cannot establish the path. On missing or conflicting
+evidence explain the gap and stop only dependent work. Use local rules
+and their linked procedure before selecting material. Give the result
+to the person without repository changes, GitHub sign-in or Integrations.
 
 Enter the selected directory. The path `organizations/<org>/AGENTS.md`
-is relative to the Folder root. Use the returned content directly and
+is relative to the Folder root. On the signed-in route use the returned
+content directly. On either route
 read the procedure it references first, before advice or substantive research, even in the
 general manual. Keep the work and all later searches inside the selected
 checkout. Never work from the Folder root or use globs across Organizations.
@@ -128,7 +143,11 @@ Leave other windows untouched and use the separate Environment browser
 for web pages.
 
 A question or standalone review requires no PR. Review the exact head.
-Read “Worktree discipline” before edits or review. Within the profile and
+Read “Worktree discipline” before edits or review. Public Work and Team
+profiles keep changes and commits local and return the result to the user.
+They still prohibit nested clones and require safe cleanup checks. Retain
+the worktree and sidecar whenever a check fails, including for local-only
+commits. Never push to satisfy cleanup. For profiles allowing PRs, within
 live rights, preparation includes creating a dedicated worktree for a
 repository change, committing, pushing to the PR branch and opening a PR
 or issue. Use Draft from the first push or mark the PR in progress if
@@ -185,7 +204,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 221 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 222 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -230,17 +249,17 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32071 | 38770 | 35043 | 42424 |
-| UTF-8 bytes | 239642 | 243357 | 263011 | 267469 |
+| Words | 32054 | 38748 | 35043 | 42424 |
+| UTF-8 bytes | 239553 | 243260 | 263011 | 267469 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6450 | 7968 | 8891 | 10991 |
-| One skill tree, bytes | 47792 | 49165 | 66111 | 68218 |
-| Root, manual and one tree, words | 38521 | 46738 | 43934 | 53415 |
-| Root, manual and one tree, bytes | 287434 | 292522 | 329122 | 335687 |
-| All files including both trees, words | 44971 | 54706 | 52825 | 64406 |
-| All files including both trees, bytes | 335226 | 341687 | 395233 | 403905 |
+| One skill tree, words | 6420 | 7868 | 8891 | 10991 |
+| One skill tree, bytes | 47638 | 48896 | 66111 | 68218 |
+| Root, manual and one tree, words | 38474 | 46616 | 43934 | 53415 |
+| Root, manual and one tree, bytes | 287191 | 292156 | 329122 | 335687 |
+| All files including both trees, words | 44894 | 54484 | 52825 | 64406 |
+| All files including both trees, bytes | 334829 | 341052 | 395233 | 403905 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1623, 1729, 1608 and 1702 words respectively.
@@ -262,20 +281,25 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, revision 221 saves 3–7 root words and
-24–48 root bytes against 220. With the manual it saves 20–103 words and
-42–537 bytes. Against 219 those combined savings are 105–405 words and
-220–2428 bytes. Against 205 even the complete installation with both skill
-trees saves 1020–5919 words and 6267–34754 bytes.
+Across all 112 compositions, revision 222 saves 80–157 root words and
+208–695 root bytes against 219. Including manuals saves 119–427 words
+and 435–2525 bytes. With both skill trees the Work and Sensitive checks
+can cost up to 1695 extra bytes against 219. Four Sensitive fixtures
+also grow by up to 123 words. Against 205 even the complete installation
+saves 944–5906 words and 5646–34480 bytes.
+
+After normalizing the revision marker the four default roots match 221.
+The Personal defaults shrink with manuals and skills. Work defaults
+match throughout. All 28 ordinary Work, 16 ordinary Team and eight
+Steward compositions match throughout as well. Personal discovery on
+local computers adds up to 11 root words and 138 bytes. Including both
+skill trees, local, Sensitive and public profiles can grow by up to
+76 words or 793 bytes against 221 to preserve the separate boundaries.
+The default caps only decrease or stay fixed.
 
 All 420 skill pairs match across harnesses. Only `new-module` and
-`module-standard` change beyond the revision marker, in 32 Work and
-Sensitive compositions. The manifest checks and maintenance boundary
-add 76 Czech or 74 English words per skill tree. For those compositions,
-including one tree costs up to 37 extra words or 446 extra bytes versus
-220, or up to 113 words or 1093 bytes with both. Each default's skill tree
-now has separate regression caps. Buddy and employee outputs match 220
-after normalizing the revision marker, in both languages with default
+`module-standard` change beyond the marker. Buddy and employee outputs
+match 221 after marker normalization in both languages with default
 and synthetic preferences.
 
 The largest root uses 18322 bytes, or 23902 with an 8192-byte voice.

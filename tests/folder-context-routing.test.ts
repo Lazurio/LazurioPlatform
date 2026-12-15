@@ -178,6 +178,7 @@ test("the destination resolves the actual checkout and reads local rules before 
       const root = outputs["AGENTS.md"];
       const personal = c.preset === "hosted-personal";
       const work = targetedProfile(c) && !personal;
+      const sensitive = c.preset === "hosted-organization-sensitive";
       const general = targetedProfile(c)
         ? cs
           ? "Obecné dotazy nevyžadují Organizaci."
@@ -198,9 +199,13 @@ test("the destination resolves the actual checkout and reads local rules before 
       expect(doc.includes(local)).toBe(work && doc === root);
       if (work)
         expect(outputs["manual/working-here.md"]).toContain(
-          cs
-            ? "ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva"
-            : "verify named assignment, exact network ID, identity and live rights",
+          sensitive
+            ? cs
+              ? "ověř jmenovité přidělení, identitu a místní práva"
+              : "verify named assignment, identity and local rights"
+            : cs
+              ? "ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva"
+              : "verify named assignment, exact network ID, identity and live rights",
         );
       const steps = [general];
       if (!personal) {
@@ -226,9 +231,13 @@ test("the destination resolves the actual checkout and reads local rules before 
         ask,
         personal
           ? "lazurio organization target"
-          : work
-            ? "lazurio organization instructions"
-            : lookup,
+          : sensitive
+            ? cs
+              ? "místní cestu"
+              : "local path"
+            : work
+              ? "lazurio organization instructions"
+              : lookup,
       );
       const decision = targetedProfile(c) ? root : doc;
       let previous = -1;

@@ -54,8 +54,11 @@ for (const locale of ["cs", "en"] as const) {
             /lazurio (organization list|module (list|status))|organizations\/[?*[]/u,
           );
         }
-        expect(root).toContain(cs ? "síťové ID" : "network ID");
-        expect(root).toContain(cs ? "starší verzi" : "older version");
+        const sensitive = c.preset === "hosted-organization-sensitive";
+        if (!sensitive) {
+          expect(root).toContain(cs ? "síťové ID" : "network ID");
+          expect(root).toContain(cs ? "starší verzi" : "older version");
+        }
         if (personal) {
           inOrder(root, [
             cs ? "Žádej Organizaci či odkaz" : "Request Organization or link",
@@ -78,8 +81,9 @@ for (const locale of ["cs", "en"] as const) {
             cs
               ? "ověř jmenovité přidělení a práva"
               : "verify named assignment and rights",
-            instructions,
-            "`directory`",
+            ...(sensitive
+              ? [cs ? "místní cestu" : "local path"]
+              : [instructions, "`directory`"]),
             "`organizations/<org>/AGENTS.md`",
             cs ? "odkazovaný postup" : "linked procedure",
             cs ? "dalším volání" : "subsequent call",
@@ -145,7 +149,7 @@ for (const locale of ["cs", "en"] as const) {
     const cs = locale === "cs";
     for (const [preset, machine, route] of [
       ["hosted-organization-personal", bindings.assignedOperator, true],
-      ["hosted-organization-sensitive", bindings.sensitive, true],
+      ["hosted-organization-sensitive", bindings.sensitive, false],
       // A recorded Work profile still requires live evidence, even when
       // the binding has no named operator or records a different role.
       ["hosted-organization-personal", bindings.organization, true],
@@ -274,9 +278,13 @@ for (const locale of ["cs", "en"] as const) {
         (input.preset === "hosted-organization-personal" ||
           input.preset === "hosted-organization-sensitive") &&
         githubIdentity(input.preset, input.machine) !== "none";
-      expect(manual.includes("context.machine")).toBe(work);
+      expect(manual.includes("context.machine")).toBe(
+        work && input.preset !== "hosted-organization-sensitive",
+      );
       const skill = out[".agents/skills/new-module/SKILL.md"];
-      expect(skill.includes("lazurio module list")).toBe(!work);
+      expect(skill.includes("lazurio module list")).toBe(
+        !work && input.preset !== "hosted-personal",
+      );
       expect(skill.includes("manifests.modules")).toBe(work);
       expect(
         out[".agents/skills/module-standard/SKILL.md"].includes(
@@ -285,7 +293,7 @@ for (const locale of ["cs", "en"] as const) {
             : "separately authorized maintenance",
         ),
       ).toBe(work);
-      if (!work) continue;
+      if (!work || input.preset === "hosted-organization-sensitive") continue;
       inOrder(root, [
         cs ? "[ID a export]" : "[ID and export]",
         "lazurio organization instructions <id> --json",

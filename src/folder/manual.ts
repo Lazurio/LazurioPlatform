@@ -38,7 +38,6 @@ import {
   accountText,
   agentTools,
   aiSignInRouting,
-  assignedWork,
   assignmentLine,
   buddyChatRouting,
   buddyPublicationRules,
@@ -52,7 +51,6 @@ import {
   operatorConnectsOverSsh,
   organizationCheckout,
   organizationForbidsComposio,
-  ownSignInIdentity,
   parseInstructionSource,
   peerLine,
   personaIdentity,
@@ -64,11 +62,13 @@ import {
   sensitivePublicationRules,
   sharedEnvironment,
   sharedSignInWarning,
+  signInBoundary,
   sourceChatgptApps,
   type Text,
   type ToolEnvironment,
   toolEnvironmentOf,
   toolLines,
+  usesWorkInstructions,
   visitorsHeading,
   visitorsOf,
   visitorsRules,
@@ -949,7 +949,7 @@ const sensitiveBuilding = (): readonly Text[] => [
     "In this Sensitive Environment you build nothing and change nothing in repositories: Work Environments make a new module and the changes to a module, the Organization's manifest and Lazurio. When the work here shows what should change, describe it to the user (what, why and where) without the data that belong only here.",
   ),
   blank,
-  ...moduleApplications(true),
+  ...moduleApplications(true, true),
 ];
 
 function workingHere(
@@ -964,12 +964,20 @@ function workingHere(
   const sensitive = preset === "hosted-organization-sensitive";
   const writes = writesToGithub(preset, machine);
   const personal = preset === "hosted-personal";
-  const work = assignedWork(preset, machine);
+  const work = sensitive || usesWorkInstructions(preset, machine);
   const scoped = personal || work;
   return [
     t("## Kontext", "## Context"),
     blank,
     t("### Najdi správné místo", "### Find the right place"),
+    ...(preset === "local"
+      ? [
+          t(
+            "Osobní modul? Přejdi na „Moduly před službami“.",
+            "Personal module? Go to “Modules before services”.",
+          ),
+        ]
+      : []),
     ...(scoped ? [] : requestScope),
     t(
       "Postup ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.",
@@ -978,20 +986,29 @@ function workingHere(
     ...(personal
       ? [
           t(
-            "Osobní kontext hledej po Brainu jen v oprávněných osobních zdrojích. Osobní katalog použij jen při ověřené izolaci. Pro Organizaci nečti osobní data. Pro předání čti [Cesty](this-machine.md).",
-            "Personal context after Brain stays in authorized personal sources. Use the personal catalog only with verified isolation. Never read personal data for Organization work. For handoff follow [Routes](this-machine.md).",
+            "Osobní kontext po Brainu jen z povolených zdrojů. Pro Organizaci nečti osobní data. Předání viz [Cesty](this-machine.md).",
+            "Personal context after Brain uses authorized sources only. Never read personal data for Organization work. Handoff follows [Routes](this-machine.md).",
           ),
         ]
       : work
         ? [
-            t(
-              "Jen při přímé práci bez předaného ID místně filtruj výstup úspěšného `lazurio machine inspect`. V `context.machine` odeber z `id` přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. ID neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a vysvětli proč.",
-              "Only for direct work without a supplied ID, locally filter successful `lazurio machine inspect` output. From `context.machine` take `id` and strip the exact suffix `-<name>` using the entire name including hyphens. Require a nonempty remaining zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
-            ),
-            t(
-              "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Zdejší postup určí jen vrácená pravidla, `<org>` jen vrácené `directory`. Neodvozuj cestu z účtu, názvu ani slugu. Cituj zdroj, nehádej.",
-              "For direct work and handoff verify named assignment, exact network ID, identity and live rights. Only returned rules establish local procedure. Only returned `directory` sets `<org>`. Never derive paths from logins, names or slugs. Cite the source, never guess.",
-            ),
+            ...(sensitive
+              ? [
+                  t(
+                    "Při přímé práci ověř jmenovité přidělení, identitu a místní práva. Použij jen přesnou cestu doloženou schváleným místním zdrojem pro danou Organizaci. Samotná existence složky nestačí. Neodvozuj cestu z účtu, názvu ani slugu. Předání tím nenahrazuj. Při rozporu nebo chybějícím dokladu zastav jen závislý krok a vysvětli proč. Cituj zdroj, nehádej.",
+                    "For direct work verify named assignment, identity and local rights. Use only the exact path verified by an approved local source for that Organization. Directory existence is insufficient. Never derive paths from logins, names or slugs. Never substitute this for a handoff. On conflict or missing evidence stop only the dependent step and explain. Cite the source, never guess.",
+                  ),
+                ]
+              : [
+                  t(
+                    "Jen při přímé práci bez předaného ID místně filtruj výstup úspěšného `lazurio machine inspect`. V `context.machine` odeber z `id` přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. ID neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a vysvětli proč.",
+                    "Only for direct work without a supplied ID, locally filter successful `lazurio machine inspect` output. From `context.machine` take `id` and strip the exact suffix `-<name>` using the entire name including hyphens. Require a nonempty remaining zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
+                  ),
+                  t(
+                    "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Zdejší postup určí jen vrácená pravidla, `<org>` jen vrácené `directory`. Neodvozuj cestu z účtu, názvu ani slugu. Cituj zdroj, nehádej.",
+                    "For direct work and handoff verify named assignment, exact network ID, identity and live rights. Only returned rules establish local procedure. Only returned `directory` sets `<org>`. Never derive paths from logins, names or slugs. Cite the source, never guess.",
+                  ),
+                ]),
             t(
               "Výslovně předaný ověřený export i bez živé identity omez na povolenou kopii. Ověř jedinou skutečnou cestu, začni cílovým `AGENTS.md`. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
               "Use an explicitly supplied verified export only within the authorized copy, even without live identity. Verify one actual path. Start with its `AGENTS.md`. An export grants no live access. Never switch to it automatically.",
@@ -1030,7 +1047,7 @@ function workingHere(
                 ? ""
                 : " Ve výstupu `lazurio module list <Org> --json` jsou mezi `guests` podle `homeOrganization`.") +
               " Repozitář patří domovské Organizaci, nic se nekopíruje. Bez jejích práv na GitHubu chybí jen tento modul. Přístupné moduly Lazurio naklonuje při hodinové synchronizaci či `lazurio update`. Sloty `restricted` vyžadují instalaci Adminem Organizace, obsah Týmového Prostředí připravuje hosting. Před prací čti `README.md` a `AGENTS.md` ve složce i modulu a dodrž pravidla domovské Organizace. Lazurio modul aktualizuje, nespouští jej ani nepovažuje za hostitelskou Knowledgebase či Mission Control." +
-              (sensitive
+              (!writes
                 ? ""
                 : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
             "Find another Organization's shared Modules in `workspace/<Org>_GEN3/<module>`, by `home_organization` in the manifest." +
@@ -1038,13 +1055,21 @@ function workingHere(
                 ? ""
                 : " The `lazurio module list <Org> --json` output identifies `guests` by `homeOrganization`.") +
               " The repository belongs to the home Organization. Nothing is copied. Without its GitHub permissions only that Module is absent. Lazurio clones accessible Modules during hourly sync or `lazurio update`. Only an Organization Admin can install `restricted` slots. Hosting prepares Team Environment content. Before work, read `README.md` and `AGENTS.md` in both the folder and the Module and follow the home Organization's rules. Lazurio updates the Module but never starts it or treats it as host Knowledgebase or Mission Control." +
-              (sensitive
+              (!writes
                 ? ""
                 : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
           ),
         ]),
     blank,
     t("### Moduly před službami", "### Modules before services"),
+    ...(personal || preset === "local"
+      ? [
+          t(
+            "Personalspace vyžaduje ověřit práva a jediný soukromý checkout podle živého účtu GitHubu a případného předání. Uvnitř ověř `workspace/<id>/lazurio.module.json`, shodu ID a cestu bez symlinků. U katalogu ověř izolaci od Organizací. Filtr nestačí.",
+            "For personal modules verify rights and one private checkout of Personalspace against the live GitHub account and any handover. Check `workspace/<id>/lazurio.module.json` within it, matching ID, no symlinks. Catalogs require verified isolation from Organizations. Filters cannot prove it.",
+          ),
+        ]
+      : []),
     ...(work
       ? [
           t(
@@ -1059,8 +1084,10 @@ function workingHere(
           "Apply module rules from the nearest `AGENTS.md` and linked procedure. Use the results to select data in a later call. Read docs, then code as needed. Follow local rules, otherwise use `rg` only in the verified checkout. Never disable gitignore globally. Skip secrets, runtime and others’ data. Identify the application before choosing tools. Never use module listings or status for discovery, even via skills. Both read the full catalog.",
         )
       : t(
-          "`lazurio module list <Org> --json` ukáže moduly, aplikace i důvody nedostupnosti. Názvy pohledů se mohou lišit. Čti dokumentaci, případně kód. Dodrž pokyny Organizace, jinak použij `rg` v checkoutech z manifestu. Kořenový gitignore může skrýt moduly, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
-          "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read docs, then code as needed. Follow Organization search rules, otherwise use `rg` in declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
+          (preset === "local" ? "Pro Organizaci " : "") +
+            "`lazurio module list <Org> --json` ukáže moduly, aplikace i důvody nedostupnosti. Názvy pohledů se mohou lišit. Čti dokumentaci, případně kód. Dodrž pokyny Organizace, jinak použij `rg` v checkoutech z manifestu. Kořenový gitignore může skrýt moduly, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
+          (preset === "local" ? "For an Organization " : "") +
+            "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read docs, then code as needed. Follow Organization search rules, otherwise use `rg` in declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
         ),
     ...(preset === "hosted-organization-sensitive"
       ? []
@@ -1077,9 +1104,15 @@ function workingHere(
     blank,
     t("### Otevři ověřený cíl", "### Open the verified destination"),
     t(
-      (scoped ? "" : "Ověř `lazurio module status <Org>/<modul> --json`. ") +
+      (scoped
+        ? ""
+        : (preset === "local" ? "Jen pro Organizaci: " : "") +
+          "Ověř `lazurio module status <Org>/<modul> --json`. ") +
         "Spuštění viz `manual/troubleshooting.md`, na macOS přes Launchpad. Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání spuštění či chybějící URL přiznej, adresu nevymýšlej. Cestu ověř v aplikaci nebo dokumentaci a zobrazený cíl v prohlížeči.",
-      (scoped ? "" : "Check `lazurio module status <Org>/<module> --json`. ") +
+      (scoped
+        ? ""
+        : (preset === "local" ? "Only for Organizations: " : "") +
+          "Check `lazurio module status <Org>/<module> --json`. ") +
         "For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",
     ),
     t(
@@ -1221,8 +1254,12 @@ function workingHere(
             "- Start new PRs from fresh `origin/main` under the repository’s `.worktrees/`. For plans, name the worktree `<PLAN>-<slug>` and include the plan or task code in the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Follow repository `AGENTS.md` paths. Never in `/tmp`, beside this repository or inside another.",
           ),
           t(
-            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1` (skill Organizace `worktree-stewardship`). Uveď repozitář, větev, kód plánu, URL otevřeného PR a `conversation_origin` s ID relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z harnessu). Povoluje-li repozitář drobnost bez kódu plánu, dodrž jeho názvy větve, worktree a sidecaru. Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
-            "- Keep sidecar `<PLAN>-<slug>.worktree.json` beside the worktree (`companiesascode.worktree.v1`, Organization skill `worktree-stewardship`). Record repository, branch, plan code, PR URL once opened and `conversation_origin` with session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness equivalent). For minor changes permitted without a plan code, follow repository naming rules for branch, worktree and sidecar. Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
+            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1`" +
+              (personal ? "" : " (skill Organizace `worktree-stewardship`)") +
+              ". Uveď repozitář, větev, kód plánu, URL otevřeného PR a `conversation_origin` s ID relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z harnessu). Povoluje-li repozitář drobnost bez kódu plánu, dodrž jeho názvy větve, worktree a sidecaru. Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
+            "- Keep sidecar `<PLAN>-<slug>.worktree.json` beside the worktree (`companiesascode.worktree.v1`" +
+              (personal ? "" : ", Organization skill `worktree-stewardship`") +
+              "). Record repository, branch, plan code, PR URL once opened and `conversation_origin` with session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness equivalent). For minor changes permitted without a plan code, follow repository naming rules for branch, worktree and sidecar. Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
           ),
           // Reviewing someone else's pull request (root AGENTS.md and its
           // worktree-development-discipline skill, without the Root's
@@ -1231,15 +1268,30 @@ function workingHere(
             "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`). Úpravy patří do worktree jeho větve.",
             "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`). Make edits in a worktree on its branch.",
           ),
-          t(
-            `- Do primárního checkoutu ani do \`organizations/\` a \`personalspace/\` tohoto Folderu nikdy neklonuj ani nezakládej pracovní složky, protože stash nadřazeného checkoutu takový vnořený repozitář přeskočí. Klony ke čtení či pokusům drž mimo tyto složky i všechny checkouty. Nepřipojený repozitář měň ve worktree vlastního klonu. ${preset === "hosted-personal" ? "Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli." : "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."}`,
-            `- Never clone another repository into a primary checkout, or into this Folder's \`organizations/\` and \`personalspace/\`, or create scratch directories there because a stash of the outer checkout skips such a nested repository. Keep read-only and experimental clones outside those directories and all checkouts. Edit unmounted repositories in worktrees of their own clones. ${preset === "hosted-personal" ? "Leave a nested repository you find here alone and tell the user about it." : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes."}`,
-          ),
+        ]),
+    ...(sensitive
+      ? []
+      : personal || isPublic
+        ? [
+            t(
+              "- V primárním checkoutu, `organizations/` ani `personalspace/` nikdy neklonuj ani nezakládej pracovní složky, stash nadřazeného checkoutu takový vnořený repozitář přeskočí. Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli. Klony drž mimo checkouty a uvedené složky. Nepřipojený repozitář měň ve worktree vlastního klonu.",
+              "- Never clone or create scratch directories in primary checkouts, `organizations/` or `personalspace/` because a stash of the outer checkout skips such a nested repository. Leave a nested repository you find here alone and tell the user about it. Keep clones outside these paths and all checkouts. Edit unmounted repositories in their own clone’s worktree.",
+            ),
+          ]
+        : [
+            t(
+              "- Do primárního checkoutu ani do `organizations/` a `personalspace/` tohoto Folderu nikdy neklonuj ani nezakládej pracovní složky, protože stash nadřazeného checkoutu takový vnořený repozitář přeskočí. Klony ke čtení či pokusům drž mimo tyto složky i všechny checkouty. Nepřipojený repozitář měň ve worktree vlastního klonu. Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`.",
+              "- Never clone another repository into a primary checkout, or into this Folder's `organizations/` and `personalspace/`, or create scratch directories there because a stash of the outer checkout skips such a nested repository. Keep read-only and experimental clones outside those directories and all checkouts. Edit unmounted repositories in worktrees of their own clones. The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes.",
+            ),
+          ]),
+    ...(writes
+      ? [
           t(
             "- Před každým pushem preflight (čistý commit, čerstvá `origin/main` jako předek HEAD); podle potřeby rebase; přepsanou branch pushni jen s přesným `--force-with-lease`.",
             "- Before every push: preflight (clean commit, fresh `origin/main` as an ancestor of HEAD); rebase when needed; push a rewritten branch only with an exact `--force-with-lease`.",
           ),
-        ]),
+        ]
+      : []),
     preset === "hosted-personal"
       ? t(
           "- Špinavý nebo rozjetý primární checkout nikdy neopravuj resetem ani přepsáním historie. Zachovej každý commit i stash a situaci předej.",
@@ -1254,12 +1306,26 @@ function workingHere(
             "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo: každý commit i necommitnutou změnu nejdřív zachovej (`manual/troubleshooting.md`).",
             "- Bring a dirty or diverged primary checkout back only so that nothing is lost: first keep every commit and every uncommitted change (`manual/troubleshooting.md`).",
           ),
-    ...(!writes
+    ...(sensitive
       ? []
       : [
+          ...(isPublic
+            ? [
+                t(
+                  "- Pracuj jen ve vlastním worktree pod `.worktrees/` repozitáře. Vedle udržuj sidecar `companiesascode.worktree.v1` s původem relace. Výsledek nech commitnutý a ukaž uživateli. Nic nepublikuj. Bez doloženého splnění všech podmínek úklidu vše zachovej.",
+                  "- Use your own worktree under the repository’s `.worktrees/` with a `companiesascode.worktree.v1` sidecar recording session origin. Keep the result committed and show the user. Publish nothing. Preserve everything unless every cleanup condition is proven.",
+                ),
+              ]
+            : []),
           t(
-            "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá. Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
-            "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
+            "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá." +
+              (writes
+                ? " Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees."
+                : ""),
+            "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it." +
+              (writes
+                ? " Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees."
+                : ""),
           ),
         ]),
     // Independent threads (root decision 0218, addendum
@@ -2083,7 +2149,7 @@ function updateRequest(preset: PresetName): Text {
 // is cloned into its declared place, the one exception to the rule on clones,
 // under checks of access, destination and remote (decision F19 addendum
 // 2026-10-04). Only on presets that carry Organizations.
-const checkouts = (sensitive: boolean): readonly Text[] => [
+const checkouts = (sensitive: boolean, isPublic: boolean): readonly Text[] => [
   t(
     "## Aktuální checkouty Organizací a modulů",
     "## Current checkouts of Organizations and modules",
@@ -2097,9 +2163,8 @@ const checkouts = (sensitive: boolean): readonly Text[] => [
     "- Čistý checkout na výchozí branchi aktualizuj `git pull --ff-only`.",
     "- Update a clean checkout on its default branch with `git pull --ff-only`.",
   ),
-  // A Sensitive Environment has no `gh` to check the user's access with, so
-  // it hands a module still missing to the user (`sensitiveGithub`).
-  sensitive
+  // Neither profile can verify a missing checkout through a personal sign-in.
+  sensitive || isPublic
     ? t(
         "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, sám neklonuj: řekni uživateli, který modul chybí a kde má být; doplnění zařizuje uživatel mimo toto Prostředí, třeba přes Admina Organizace.",
         "- Leave a missing module to the synchronization first (`lazurio organization sync`). Do not clone a module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it: tell the user which module is missing and where it belongs; the user arranges adding it outside this Environment, through the Organization Admin, say.",
@@ -2112,11 +2177,11 @@ const checkouts = (sensitive: boolean): readonly Text[] => [
   // checks for work it cannot keep here and then leaves that checkout
   // untouched, stash included, for the person; only a checkout with nothing
   // but uncommitted changes has them stashed.
-  ...(sensitive
+  ...(sensitive || isPublic
     ? [
         t(
-          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Z tohoto Citlivého Prostředí nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
-          "- Bring a diverged checkout back so that no work is lost. You push nothing from this Sensitive Environment, so first find out whether the checkout carries work you cannot keep here:",
+          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Odsud nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
+          "- Bring a diverged checkout back so that no work is lost. You push nothing from here, so first find out whether the checkout carries work you cannot keep here:",
         ),
         t(
           "  - Má-li commity, které nejsou na remote, vnořený repozitář (podsložku s vlastním `.git`, která není modulem z manifestu Organizace) nebo nedokončený merge či rebase, nesrovnávej ho a nic v něm neměň, ani stashem: nech ho přesně tak, jak je, a řekni uživateli, co a kde zůstalo.",
@@ -2325,7 +2390,10 @@ function productUpdate(preset: PresetName): readonly Text[] {
 // Module applications through `lazurio module` (root decision 0167, command
 // names kept from the resident; launchpad-parity B3). No state: what runs is
 // what the OS service manager or the Launchpad session reports.
-function moduleApplications(hosted: boolean): readonly Text[] {
+function moduleApplications(
+  hosted: boolean,
+  sensitive = false,
+): readonly Text[] {
   return [
     t("## Aplikace modulů", "## Module applications"),
     t(
@@ -2333,10 +2401,15 @@ function moduleApplications(hosted: boolean): readonly Text[] {
       "`lazurio module` and Launchpad run apps identically (decision 0167). The OS service manager reports state. The Folder stores none. Lifecycle commands read the full catalog.",
     ),
     blank,
-    t(
-      "- `lazurio module list [<Org>] [--json]` čte celý katalog. Vypíše moduly, možnost spuštění či typovaný důvod odmítnutí.",
-      "- `lazurio module list [<Org>] [--json]` reads the full catalog. It lists modules, eligibility to run or the typed reason for refusal.",
-    ),
+    sensitive
+      ? t(
+          "- Pro cílenou práci katalog nečti. Bez samostatného oprávnění k celému rozsahu následující příkazy nespouštěj.",
+          "- Never read the catalog for targeted work. The following commands require separate authorization for their full scope.",
+        )
+      : t(
+          "- `lazurio module list [<Org>] [--json]` čte celý katalog. Vypíše moduly, možnost spuštění či typovaný důvod odmítnutí.",
+          "- `lazurio module list [<Org>] [--json]` reads the full catalog. It lists modules, eligibility to run or the typed reason for refusal.",
+        ),
     t(
       "- `lazurio module start <Org>/<modul> [--app <package>] [--json]` spustí deklarovanou výchozí či zvolenou aplikaci. `stop` ji zastaví, `status` vrátí stav, zdraví a při zdraví `runtime.url`. Použij složku Organizace či jedinečný slug (duplicitní vrací `organization-ambiguous`).",
       "- `lazurio module start <Org>/<module> [--app <package>] [--json]` starts the declared default or selected app. `stop` stops it. `status` returns state, health and, when healthy, `runtime.url`. Use the Organization directory name or unique slug (duplicates give `organization-ambiguous`).",
@@ -2764,7 +2837,10 @@ function secrets(preset: PresetName, isPublic: boolean): readonly Text[] {
   ];
 }
 
-function troubleshooting(preset: PresetName): readonly Text[] {
+function troubleshooting(
+  preset: PresetName,
+  isPublic: boolean,
+): readonly Text[] {
   const hosted = preset !== "local";
   return [
     t("## Lazurio na tomhle Environmentu", "## Lazurio in this Environment"),
@@ -2795,7 +2871,10 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     ...(hosted ? [blank, ...codexAppServer] : []),
     ...(preset === "hosted-personal"
       ? []
-      : [blank, ...checkouts(preset === "hosted-organization-sensitive")]),
+      : [
+          blank,
+          ...checkouts(preset === "hosted-organization-sensitive", isPublic),
+        ]),
     blank,
     t("## Identita Environmentu", "## The Environment's identity"),
     t(
@@ -3139,8 +3218,8 @@ function boundaries(
   return [
     personalspace === "present"
       ? t(
-          "- Personalspace: `personalspace/` je intimní prostor jednoho uživatele, Ownera tohohle Environmentu, a jeho Buddyho. Nikdo cizí ho nečte a nikdy se nesdílí.",
-          "- Personalspace: `personalspace/` is the intimate space of one user, the Owner of this Environment, and their Buddy. Nobody else reads it and it is never shared.",
+          "- Soukromý `personalspace/` čte jen Owner Prostředí a jeho Buddy. Nikdy nesdílej.",
+          "- Only the Environment Owner and their Buddy may read private `personalspace/`. Never share it.",
         )
       : t(
           "- Personalspace: na Environmentu vlastněném Organizací nikdy není. Nezakládej ho, nemountuj ho a nikdy sem nekopíruj osobní data ani přihlášení.",
@@ -3158,13 +3237,13 @@ function boundaries(
     ...(personalspace === "present"
       ? [
           t(
-            "- Práce v jiném Environmentu: když pro uživatele pracuješ v Environmentu Organizace, platí tam jeho hranice a jeho `AGENTS.md`, ne tyhle. Jeho prohlížeč a soubory patří Organizaci: osobní věci uživatele ani jejich přihlášení do nich nenos.",
-            "- Work in another Environment: when you work for the user in an Organization's Environment, its boundaries and its `AGENTS.md` apply there, not these. Its browser and files belong to the Organization: do not take the user's personal matters or their sign-ins there.",
+            "- Práce v jiném Environmentu podléhá jeho hranicím a `AGENTS.md`. Osobní data ani přihlášení nepatří do prohlížeče ani souborů Organizace.",
+            "- Work in another Environment follows its boundaries and `AGENTS.md`. Keep personal data and sign-ins out of Organization browsers and files.",
           ),
         ]
       : []),
     providerIdentity === "own-sign-in"
-      ? ownSignInIdentity
+      ? signInBoundary(preset)
       : providerIdentity === "persona-account"
         ? personaIdentity
         : providerIdentity === "none"
@@ -4246,7 +4325,7 @@ export function renderManual(
         "Instalace, aktualizace a řešení problémů",
         "Installation, updates and troubleshooting",
       ),
-      troubleshooting(source.preset),
+      troubleshooting(source.preset, visitorPreset(source.machine) !== null),
     ),
   });
 }

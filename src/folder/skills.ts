@@ -7,15 +7,15 @@ import {
 } from "./manual-mechanisms";
 import type { RequiredSkillPath, SkillName, SkillPath } from "./outputs";
 import { organizationSkillPath, skillNames, skillRoots } from "./outputs";
-import { type PresetName, workspacePreset } from "./presets";
+import { type PresetName, visitorPreset, workspacePreset } from "./presets";
 import { productionRequirements } from "./production-applications";
 import type { FolderProfile } from "./profile";
 import {
-  assignedWork,
   type InstructionSource,
   instructionTemplateRevision,
   parseInstructionSource,
   type Text,
+  usesWorkInstructions,
 } from "./render";
 import { adminRequest, adminRequestDescription } from "./skill-admin-request";
 
@@ -96,30 +96,73 @@ const catalogMaintenance = t(
   "After merge run and check via Platform only in separately authorized maintenance. Commands read the full catalog. Otherwise report health as unverified.",
 );
 
+const personalDiscovery = t(
+  "Osobní modul hledej podle „Moduly před službami“ v `manual/working-here.md`. Jen v ověřeném Personalspace najdi podobné moduly podle `lazurio.module.json`, uplatni `AGENTS.md` a odkazovaný postup, pak čti dokumentaci. Při více shodách se zeptej. Shodu řeš v jejím repozitáři podle `module-standard`. Bez shody pokračuj jen po úplném ověření a v mezích práv.",
+  "For personal modules follow “Modules before services” in `manual/working-here.md`. Search only verified Personalspace declarations (`lazurio.module.json`) for similar modules. Apply `AGENTS.md` and linked procedure, then read documentation. Ask if ambiguous. Use `module-standard` in the matching repository. Without a match proceed only after complete verification and within your rights.",
+);
+
+const personalRuntime = t(
+  "Pro osobní aplikace použij `personalspace` místo Organizace. Spuštění a kontrola přes Platformu vyžadují ověřenou izolaci katalogu od Organizací. Jinak přiznej neověřený stav.",
+  "For personal apps use `personalspace` instead of the Organization. Platform startup and checks require verified catalog isolation from Organizations. Otherwise report unverified health.",
+);
+
+function moduleBoundary(source: InstructionSource): readonly Text[] {
+  if (source.preset === "hosted-organization-sensitive")
+    return [
+      t(
+        "Zde jen posuď schválené místní podklady podle `AGENTS.md`. Nepřihlašuj se ke GitHubu, nic neměň ani nezakládej. Výstup předej člověku bez citlivých dat. Implementační kroky patří do Pracovního Prostředí.",
+        "Here assess only approved local sources under `AGENTS.md`. No GitHub sign-in, changes or creation. Give the result to the person without sensitive data. Implementation belongs in Work.",
+      ),
+    ];
+  if (visitorPreset(source.machine))
+    return [
+      t(
+        "Zde jen místní změny podle `AGENTS.md`. Nic nepublikuj. Výsledek nech commitnutý ve worktree a ukaž uživateli.",
+        "Only local changes under `AGENTS.md` here. Publish nothing. Leave the result committed in the worktree and show the user.",
+      ),
+    ];
+  return [];
+}
+
 function newModule(preset: PresetName, scoped: boolean): readonly Text[] {
   const personal = workspacePreset(preset).personalspace === "present";
   const organizations = preset !== "hosted-personal";
-  const catalog = !organizations
-    ? "`lazurio module list personalspace --json`"
-    : "`lazurio module list <Org> --json`";
   return [
     ...(!organizations
       ? [
           t(
-            "Než otevřeš katalog, rozliš osobní a organizační práci podle `AGENTS.md`. Při nejasnosti se zeptej. Pro Organizaci pokračuj od prvního hledání v přiděleném Pracovním Prostředí. Tady pokračuj jen pro osobní modul.",
-            "Before opening a catalog distinguish personal and Organization work per `AGENTS.md`. Ask if unclear. For an Organization continue in the assigned Work Environment from the first lookup. Continue here only for a personal module.",
+            "Urči cíl podle `AGENTS.md`. Při nejasnosti se zeptej. Pro Organizaci pokračuj od prvního hledání v přiděleném Pracovním Prostředí bez osobních dat. Zde jen osobní modul.",
+            "Identify the target per `AGENTS.md`. Ask if unclear. For Organizations work in the assigned Work Environment from the first lookup without personal data. Only personal modules here.",
           ),
         ]
+      : personal
+        ? [
+            t(
+              "Nejdřív rozliš osobní a organizační práci. Při nejasnosti se zeptej. Použij jen příslušný postup.",
+              "Distinguish personal and Organization work first. Ask if unclear. Use only the applicable procedure.",
+            ),
+          ]
+        : []),
+    ...(organizations
+      ? [
+          scoped
+            ? t(
+                "Po ověření cíle a uplatnění pravidel i postupu Organizace postupuj v témže checkoutu podle „Moduly před službami“ v `manual/working-here.md`. Ověř `lazurio.organization.json` → `manifests.modules` → sousední `modules.manifest.json`. V `module_slots` prověř podobné přístupné moduly. V každém uplatni `AGENTS.md` a odkazovaný postup před výběrem dat včetně dokumentace. Existující modul uprav v jeho repozitáři podle `module-standard`. Bez shody pokračuj níže jen při úplném ověření a v mezích práv. Neprocházej společný katalog. Samotné `module create` včetně plánu ho čte a vyžaduje samostatné oprávnění k tomuto čtení.",
+                "After verifying the target and applying Organization rules and procedure, follow “Modules before services” in `manual/working-here.md` inside that checkout. Verify `lazurio.organization.json` → `manifests.modules` → adjacent `modules.manifest.json`. In `module_slots` check similar accessible modules. Apply each module’s `AGENTS.md` and linked procedure before selecting data including documentation. For an existing module use `module-standard` in its repository. Without a match proceed below only after complete verification and within your rights. Never search the shared catalog. Even the `module create` plan reads it and requires separate authorization for that read.",
+              )
+            : t(
+                (personal
+                  ? "Pro Organizaci ověř cíl."
+                  : "Nejdřív ověř, kam zadání patří.") +
+                  " Projdi katalog cílového prostoru (`lazurio module list <Org> --json`) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho `AGENTS.md` a skillu `module-standard`. Neúplný přístup k seznamu nedokazuje, že modul chybí.",
+                (personal
+                  ? "For Organization work verify the target."
+                  : "First identify where the work belongs.") +
+                  " Check the target catalog (`lazurio module list <Org> --json`) and the documentation of similar modules. If the module exists, work in its repository under its `AGENTS.md` and the `module-standard` skill. Incomplete access to the list does not prove a module is missing.",
+              ),
+        ]
       : []),
-    scoped
-      ? t(
-          "Po ověření cíle a uplatnění pravidel i postupu Organizace postupuj v témže checkoutu podle „Moduly před službami“ v `manual/working-here.md`. Ověř `lazurio.organization.json` → `manifests.modules` → sousední `modules.manifest.json`. V `module_slots` prověř podobné přístupné moduly. V každém uplatni `AGENTS.md` a odkazovaný postup před výběrem dat včetně dokumentace. Existující modul uprav v jeho repozitáři podle `module-standard`. Bez shody pokračuj níže jen při úplném ověření a v mezích práv. Neprocházej společný katalog. Samotné `module create` včetně plánu ho čte a vyžaduje samostatné oprávnění k tomuto čtení.",
-          "After verifying the target and applying Organization rules and procedure, follow “Modules before services” in `manual/working-here.md` inside that checkout. Verify `lazurio.organization.json` → `manifests.modules` → adjacent `modules.manifest.json`. In `module_slots` check similar accessible modules. Apply each module’s `AGENTS.md` and linked procedure before selecting data including documentation. For an existing module use `module-standard` in its repository. Without a match proceed below only after complete verification and within your rights. Never search the shared catalog. Even the `module create` plan reads it and requires separate authorization for that read.",
-        )
-      : t(
-          `Nejdřív ověř, kam zadání patří. Projdi katalog cílového prostoru (${catalog}${personal && organizations ? " pro Organizaci, `lazurio module list personalspace --json` pro osobní prostor" : ""}) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho \`AGENTS.md\` a skillu \`module-standard\`. Neúplný přístup k seznamu nedokazuje, že modul chybí.`,
-          `First identify where the work belongs. Check the target catalog (${catalog}${personal && organizations ? " for an Organization, `lazurio module list personalspace --json` for personal space" : ""}) and the documentation of similar modules. If the module exists, work in its repository under its \`AGENTS.md\` and the \`module-standard\` skill. Incomplete access to the list does not prove a module is missing.`,
-        ),
+    ...(personal ? [personalDiscovery] : []),
     blank,
     t(
       "U nového modulu zjisti, co má člověku usnadnit. Technické volby vyřeš za něj. Nic nezakládej, dokud uživatel nepotvrdí shrnutí (krok 1) i plán (krok 4).",
@@ -442,20 +485,20 @@ function newModulePlace(
 // shown and confirmed (decision F52 points 6 and 7).
 const personalModulePlan: readonly Text[] = [
   t(
-    "**Osobní modul.** Příkazy spouštěj z kořene Lazurio Folderu, kde vlákno začíná. `<login>` je GitHub login uživatele (`gh api user --jq .login`) a `personalspace/<login>_GEN3` jeho Personalspace, jediná složka v `personalspace/`.",
-    "**A personal module.** Run the commands from the root of the Lazurio Folder, where the thread starts. `<login>` is the user's GitHub login (`gh api user --jq .login`) and `personalspace/<login>_GEN3` their Personalspace, the one directory in `personalspace/`.",
+    "**Osobní modul.** Začni v kořeni Folderu. `<login>` je GitHub login uživatele (`gh api user --jq .login`) a `personalspace/<login>_GEN3` jeho Personalspace, jediná složka v `personalspace/`.",
+    "**A personal module.** Start at the Folder root. `<login>` is the user's GitHub login (`gh api user --jq .login`) and `personalspace/<login>_GEN3` their Personalspace, the one directory in `personalspace/`.",
   ),
   t(
     '1. Založ task worktree Personalspace vedle něj, nikdy uvnitř: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`. Do něj příkaz zapíše slot modulu pro pull request.',
     '1. Create a task worktree of the Personalspace beside it, never inside it: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`. That is where the command declares the module\'s slot, for the pull request.',
   ),
   t(
-    "2. V task worktree spusť plán, který nic nezapíše: `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --dry-run --json`, a má-li modul data, s `--data` (krok 3). Stav `actionable` je plán; `blocked` je odmítnutí s kódem v `reason` a dalším krokem v `next_steps` (níže).",
-    "2. In the task worktree run the plan, which writes nothing: `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --dry-run --json`, with `--data` when the module has data (step 3). The status `actionable` is the plan; `blocked` is a refusal with its code in `reason` and the next step in `next_steps` (below).",
+    "2. V task worktree plánuj bez zápisu: `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --dry-run --json`, a má-li modul data, s `--data` (krok 3). `actionable` je plán, `blocked` odmítnutí (níže).",
+    "2. Plan without writing in the task worktree: `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --dry-run --json`, with `--data` when the module has data (step 3). `actionable` means a plan, `blocked` a refusal (below).",
   ),
   t(
-    "3. Plán uživateli ukaž obyčejnými slovy: soukromý repozitář `<login>/<slug>` na jeho vlastním účtu, název, co stack znamená, port, datový repozitář `<login>/<slug>-data`, má-li modul data, a že slot půjde pull requestem do jeho Personalspace. Řekni mu i varování z `warnings`. Počkej, až plán potvrdí; když něco změní, spusť dry run znovu a ukaž mu nový plán.",
-    "3. Show the user the plan in plain words: the private repository `<login>/<slug>` on their own account, the name, what the stack means, the port, the data repository `<login>/<slug>-data` if the module has data, and that the slot goes into their Personalspace by a pull request. Tell them the `warnings` too. Wait until they confirm the plan; when they change something, run the dry run again and show them the new plan.",
+    "3. Do plánu zahrň soukromý repozitář `<login>/<slug>` na účtu uživatele, název, co stack znamená, port, datový repozitář `<login>/<slug>-data`, má-li modul data, a že slot půjde pull requestem do jeho Personalspace. Uveď `warnings`. Po změně opakuj dry run i potvrzení.",
+    "3. Include the private repository `<login>/<slug>` on their own account, the name, what the stack means, the port, the data repository `<login>/<slug>-data` if the module has data, and that the slot goes into their Personalspace by a pull request. Include `warnings`. Repeat the dry run and confirmation after changes.",
   ),
   t(
     "- Varování, že Personalspace ještě nese zástupného vlastníka šablony (Lazurio/LazurioPlatform#377), uživateli jen řekni; bootstrap šablony kvůli němu nespouštěj.",
@@ -577,9 +620,10 @@ const personalModuleRest: readonly Text[] = [
     '- Po merge srovnej oba checkouty (`git -C personalspace/<login>_GEN3 pull --ff-only` a `git -C personalspace/<login>_GEN3/workspace/<slug> pull --ff-only`) a odstraň oba task worktrees (`git -C personalspace/<login>_GEN3 worktree remove "$PWD/personalspace/.worktrees/<task>"` a `git -C personalspace/<login>_GEN3/workspace/<slug> worktree remove .worktrees/<task>`).',
     '- After the merge, bring both checkouts up to date (`git -C personalspace/<login>_GEN3 pull --ff-only` and `git -C personalspace/<login>_GEN3/workspace/<slug> pull --ff-only`) and remove both task worktrees (`git -C personalspace/<login>_GEN3 worktree remove "$PWD/personalspace/.worktrees/<task>"` and `git -C personalspace/<login>_GEN3/workspace/<slug> worktree remove .worktrees/<task>`).',
   ),
+  personalRuntime,
   t(
-    "- Pak modul spusť: `lazurio module start personalspace/<slug> --json` (na macOS v Launchpadu), otevři `result.runtime.url` v prohlížeči, ověř, že se stránka vykreslila, a dej uživateli odkaz. Odteď modul najde ve Workspace svého osobního prostoru v Launchpadu.",
-    "- Then start the module: `lazurio module start personalspace/<slug> --json` (on macOS in the Launchpad), open `result.runtime.url` in the browser, check that the page rendered, and give the user the link. From now on they find the module in their personal space's Workspace in the Launchpad.",
+    "- Jen pak spusť `lazurio module start personalspace/<slug> --json` (na macOS v Launchpadu), otevři `result.runtime.url` v prohlížeči, ověř, že se stránka vykreslila, a dej uživateli odkaz. Modul najde v osobním Workspace v Launchpadu.",
+    "- Only then start `lazurio module start personalspace/<slug> --json` (on macOS in the Launchpad), open `result.runtime.url` in the browser, check that the page rendered, and give the user the link. It appears in the personal Workspace in Launchpad.",
   ),
 ];
 
@@ -899,22 +943,32 @@ const moduleStandardDescription = t(
   "For changes, migration or checks of an existing module. Verify manifests, data, startup, dependencies and the preview against the Lazurio Module Standard. Use new-module to create a module.",
 );
 
-const moduleStandard: readonly Text[] = [
+const moduleStandard = (personal: boolean): readonly Text[] => [
   t(
     "Při převodu pracuj ve worktree původního modulu podle jeho `AGENTS.md`. Nevytvářej druhý repozitář. Před změnou ověř současný stav a způsob návratu včetně dat. Převáděj po jedné části s kontrolou výsledku v každém PR. Jen pro založení nového modulu použij `new-module`.",
     "For a migration, work in a worktree of the original module under its `AGENTS.md`. Do not create a second repository. Check the current state and how to roll back, including data, before changes. Migrate one unit at a time and verify the result in each PR. Use `new-module` only to create a new module.",
   ),
   blank,
-  t(
-    "Lazurio Module Standard (decision 0171) je jeden standard pro všechny moduly: Lazurio pro odchylku modulu nedělá výjimku, odchylka se opravuje v modulu. Konformanci zatím žádný příkaz Platformy neověří; projdeš ji podle tohoto postupu a co ověřit nejde, napíšeš do pull requestu. Jeden modul je jeden worktree a jeden pull request; změna Organizace (slot, pool portů) jde samostatným pull requestem do jejího kořene. Plné znění standardu je `docs/module-standard.md` v `Lazurio/LazurioPlatform` (decision 0225).",
-    "The Lazurio Module Standard (decision 0171) is one standard for every module: Lazurio makes no exception for a module's deviation, and the deviation is fixed in the module. No Platform command checks conformance yet; go through it with these steps and write in the pull request what could not be verified. One module is one worktree and one pull request; a change of the Organization (a slot, the port pool) is a pull request of its own to its root. The full standard is `docs/module-standard.md` in `Lazurio/LazurioPlatform` (decision 0225).",
-  ),
+  personal
+    ? t(
+        "Lazurio Module Standard (0171) platí bez výjimek. Odchylky oprav v modulu. Platforma shodu neověří, projdi tento postup a mezery uveď v PR. Na modul jeden worktree a PR. Slot i pool řeš samostatným PR v kořeni cílového prostoru. Viz `docs/module-standard.md` v `Lazurio/LazurioPlatform` (0225).",
+        "Lazurio Module Standard (0171) applies without exceptions. Fix deviations in the module. Platform cannot check conformance. Follow these steps and report gaps in the PR. One worktree and PR per module. Slot and pool changes need a separate PR at the target space’s root. See `docs/module-standard.md` in `Lazurio/LazurioPlatform` (0225).",
+      )
+    : t(
+        "Lazurio Module Standard (decision 0171) je jeden standard pro všechny moduly: Lazurio pro odchylku modulu nedělá výjimku, odchylka se opravuje v modulu. Konformanci zatím žádný příkaz Platformy neověří; projdeš ji podle tohoto postupu a co ověřit nejde, napíšeš do pull requestu. Jeden modul je jeden worktree a jeden pull request; změna Organizace (slot, pool portů) jde samostatným pull requestem do jejího kořene. Plné znění standardu je `docs/module-standard.md` v `Lazurio/LazurioPlatform` (decision 0225).",
+        "The Lazurio Module Standard (decision 0171) is one standard for every module: Lazurio makes no exception for a module's deviation, and the deviation is fixed in the module. No Platform command checks conformance yet; go through it with these steps and write in the pull request what could not be verified. One module is one worktree and one pull request; a change of the Organization (a slot, the port pool) is a pull request of its own to its root. The full standard is `docs/module-standard.md` in `Lazurio/LazurioPlatform` (decision 0225).",
+      ),
   blank,
   t("## Co modul drží", "## What a module holds"),
-  t(
-    "- **Manifest.** `lazurio.module.json` v kořeni: `id` shodné se slotem v manifestu Organizace, lease portu z poolu Organizace, `apps` a `default_app`.",
-    "- **Manifest.** `lazurio.module.json` at the root: an `id` equal to the slot in the Organization's manifest, a port lease from the Organization's pool, `apps` and `default_app`.",
-  ),
+  personal
+    ? t(
+        "- **Manifest.** V kořenovém `lazurio.module.json` ověř `apps`, `default_app`, shodu `id` se slotem a lease portu z poolu cílového prostoru. U osobních modulů použij Personalspace, nikoli Organizaci.",
+        "- **Manifest.** Check `apps`, `default_app`, matching slot `id` and port lease in the target pool against the root `lazurio.module.json`. Personal modules use Personalspace, never an Organization.",
+      )
+    : t(
+        "- **Manifest.** `lazurio.module.json` v kořeni: `id` shodné se slotem v manifestu Organizace, lease portu z poolu Organizace, `apps` a `default_app`.",
+        "- **Manifest.** `lazurio.module.json` at the root: an `id` equal to the slot in the Organization's manifest, a port lease from the Organization's pool, `apps` and `default_app`.",
+      ),
   t(
     "- **Aplikace** v `app/v<N>/`, nejvýš dvě generace (výchozí a jedna předchozí nebo kandidátní). `N` neříká kvalitu, ale kde leží data (generace V1 až V4, modul bez aplikace je V0): `app/v1` obsah je součástí aplikace, `app/v2` leží vedle ní v `data/v2/`, `app/v3` záznamy jsou v repository-db, `app/v4` v databázi Dolt; přesně to popisuje oddíl App generations v `docs/module-standard.md`. Její `package.json` má přesný `packageManager` (Bun), commitnutý `bun.lock`, skripty `dev`, `check` a `test`, deklaraci běhu `lazurio.runtime` (listenery a health) a případně přípravu `lazurio.preparation` (`owner_package`, `prepare_script`, `check_script`). TypeScript strict a Biome. Služba v Pythonu (stack `python-uv`) má v `lazurio.preparation` navíc `runtime: uv` a `uv_version`, vedle `package.json` ještě `pyproject.toml` se shodnou tabulkou `[tool.lazurio]`, commitnutý `uv.lock` místo `bun.lock` a ruff a strict pyright místo TypeScriptu a Biome; tahle Platforma ji zatím nespouští.",
     "- **The app** in `app/v<N>/`, at most two generations (the default and one earlier or candidate). `N` says not quality but where the data lives (generations V1 to V4, a module without an app is V0): in `app/v1` the content is part of the app, in `app/v2` it lies beside it in `data/v2/`, in `app/v3` the records are in repository-db, in `app/v4` in a Dolt database; the section App generations of `docs/module-standard.md` says it exactly. Its `package.json` has an exact `packageManager` (Bun), a committed `bun.lock`, the scripts `dev`, `check` and `test`, the run declaration `lazurio.runtime` (listeners and health) and, where needed, the preparation `lazurio.preparation` (`owner_package`, `prepare_script`, `check_script`). TypeScript strict and Biome. A Python service (the stack `python-uv`) adds `runtime: uv` and `uv_version` to `lazurio.preparation`, and has beside `package.json` a `pyproject.toml` with the same `[tool.lazurio]` table, a committed `uv.lock` in place of `bun.lock`, and ruff and strict pyright in place of TypeScript and Biome; this Platform does not start it yet.",
@@ -959,18 +1013,28 @@ const moduleStandard: readonly Text[] = [
   ),
   blank,
   t("## Postup převodu", "## Converting a module"),
-  t(
-    "1. Přečti `AGENTS.md` modulu a Organizace a projdi modul proti seznamu výše; zapiš si, co nesedí.",
-    "1. Read the module's and the Organization's `AGENTS.md` and go through the module against the list above; note what does not fit.",
-  ),
+  personal
+    ? t(
+        "1. Použij `AGENTS.md` cílového prostoru a modulu i odkazované postupy. Pak porovnej modul se seznamem a zapiš rozdíly.",
+        "1. Apply the target space’s and module’s `AGENTS.md` and linked procedures. Then check the list and record differences.",
+      )
+    : t(
+        "1. Přečti `AGENTS.md` modulu a Organizace a projdi modul proti seznamu výše; zapiš si, co nesedí.",
+        "1. Read the module's and the Organization's `AGENTS.md` and go through the module against the list above; note what does not fit.",
+      ),
   t(
     "2. Opravuj v tomto pořadí: start (jeden proces, příprava zvlášť), proměnné a tajné údaje, hranice a sousedé, TypeScript strict a kontroly, generace aplikace, health (503, dokud nejsou otevřená data), sestavená verze, pravidlo zapisovatele `LAZURIO_RUNTIME_DATA_WRITER` a `appAccess`. Přesouvá-li se adresář aplikace nebo maže generace, přidej staré cesty výstupů sestavení do kořenového `.gitignore`, jinak existující checkouty uvíznou.",
     "2. Fix in this order: the start (one process, preparation apart), variables and secrets, boundaries and siblings, TypeScript strict and the checks, app generations, health (503 until the data are open), the built version, the writer rule `LAZURIO_RUNTIME_DATA_WRITER` and `appAccess`. When an app directory moves or a generation is deleted, add the old build output paths to the root `.gitignore`, or existing checkouts get stuck.",
   ),
-  t(
-    "3. Lease portu mimo pool Organizace přepiš na volný port poolu a mapování starý → nový uveď v pull requestu.",
-    "3. Rewrite a port lease outside the Organization's pool to a free port of the pool, and give the old → new mapping in the pull request.",
-  ),
+  personal
+    ? t(
+        "3. Lease mimo cílový pool přesuň na jeho volný port. Změnu starý → nový uveď v PR.",
+        "3. Move out-of-pool leases to free ports in the target pool. Report old → new mappings in the PR.",
+      )
+    : t(
+        "3. Lease portu mimo pool Organizace přepiš na volný port poolu a mapování starý → nový uveď v pull requestu.",
+        "3. Rewrite a port lease outside the Organization's pool to a free port of the pool, and give the old → new mapping in the pull request.",
+      ),
   t(
     "4. Ověř ve worktree se změnou: `bun install --frozen-lockfile`, `bun run check` a `bun test` v každé aplikaci (u služby v Pythonu `uv sync --frozen`, `bun run check` a `bun run test` podle jejího `README.md`), u sestavené verze i `bun run build`. Spuštění přes Platformu (`lazurio module start`) bere modul z primárního checkoutu na `main`, ne z tvého worktree, a může jen převzít už běžící aplikaci; před merge proto změnu neověří. V pull requestu ho uveď jako neověřené a ověř ho až po merge.",
     "4. Verify in the worktree with the change: `bun install --frozen-lockfile`, `bun run check` and `bun test` in every app (for a Python service `uv sync --frozen`, `bun run check` and `bun run test` as its `README.md` says), and `bun run build` for the built version. A start through the Platform (`lazurio module start`) takes the module from the primary checkout on `main`, not from your worktree, and may only take over an app that is already running; so it does not verify the change before the merge. Say in the pull request that it is unverified and check it after the merge.",
@@ -979,10 +1043,15 @@ const moduleStandard: readonly Text[] = [
     "5. Spusť `lazurio module readiness <absolutní cesta k modulu> --json` (`docs/module-readiness.md`): `ready-for-live` nebo `ready-for-trial` je modul připravený jako Aplikace, `not-ready` má nálezy k opravě; podmínky hostitele (`static-app`, `data-sibling`, `api-sibling`) nejsou vada modulu, uveď je v pull requestu. Výsledek a co kontrola neověří (chování, které drží smluvní testy), patří do pull requestu. `ready-for-live` ani nasazení s přihlášením není hotovo: než Aplikaci označíš za připravenou pro lidi, projdi ji skillem `ui-craft` jako člověk, který ji vidí poprvé, na skutečných datech; co neprojde, předej se snímky jako nehotové a větší přestavbu rozhraní ukaž nejdřív jako prototyp.",
     "5. Run `lazurio module readiness <absolute module path> --json` (`docs/module-readiness.md`): `ready-for-live` or `ready-for-trial` means the module is ready as an Application, `not-ready` has findings to fix; host conditions (`static-app`, `data-sibling`, `api-sibling`) are no defect of the module, name them in the pull request. The result, and what the check does not verify (behaviour the contract tests hold), go into the pull request. Neither `ready-for-live` nor a deployment people can sign in to is done: before you call an Application ready for people, walk through it with the `ui-craft` skill as a person who sees it for the first time, on its real data; hand over what does not pass with screenshots as not done, and show a larger rebuild of the interface as a prototype first.",
   ),
-  t(
-    "6. Pull request modulu říká, co před převodem nesedělo a co se záměrně nemění (chování aplikace). Změna Organizace jde samostatným pull requestem do jejího kořene a oba se navzájem odkazují.",
-    "6. The module's pull request says what did not fit before the conversion and what deliberately stays (the app's behaviour). A change of the Organization goes as a separate pull request to its root, and the two link each other.",
-  ),
+  personal
+    ? t(
+        "6. V PR popiš původní odchylky a zachované chování. Propoj jej s případným samostatným PR cílového prostoru oběma směry.",
+        "6. Report existing deviations and preserved behavior in the PR. Cross-link any separate PR for the target space.",
+      )
+    : t(
+        "6. Pull request modulu říká, co před převodem nesedělo a co se záměrně nemění (chování aplikace). Změna Organizace jde samostatným pull requestem do jejího kořene a oba se navzájem odkazují.",
+        "6. The module's pull request says what did not fit before the conversion and what deliberately stays (the app's behaviour). A change of the Organization goes as a separate pull request to its root, and the two link each other.",
+      ),
   blank,
   t(
     "Nikdy neupravuj Lazurio, aby modul „prošel“. Skutečnou mezeru standardu nebo Platformy zapiš jako issue do `Lazurio/LazurioPlatform`, bez obsahu Organizace.",
@@ -1008,15 +1077,18 @@ const postMerge = t(
 // Each skill's one text for this Folder, in the Folder's locale.
 function skillText(source: InstructionSource, name: SkillName): string {
   const { locale } = source.profile;
-  const scoped = assignedWork(source.preset, source.machine);
+  const scoped =
+    source.preset === "hosted-organization-sensitive" ||
+    usesWorkInstructions(source.preset, source.machine);
+  const personal = workspacePreset(source.preset).personalspace === "present";
   switch (name) {
     case "new-module":
       return skillDocument(
         locale,
         name,
-        scoped ? scopedDescription : newModuleDescription,
+        scoped || personal ? scopedDescription : newModuleDescription,
         { cs: "Nový modul", en: "A new module" },
-        newModule(source.preset, scoped),
+        [...moduleBoundary(source), ...newModule(source.preset, scoped)],
       );
     case "ui-craft":
       return skillDocument(
@@ -1046,7 +1118,13 @@ function skillText(source: InstructionSource, name: SkillName): string {
           cs: "Modul podle Lazurio Module Standard",
           en: "A module to the Lazurio Module Standard",
         },
-        [...moduleStandard, ...(scoped ? [catalogMaintenance] : []), postMerge],
+        [
+          ...moduleBoundary(source),
+          ...moduleStandard(personal),
+          ...(scoped ? [catalogMaintenance] : []),
+          ...(personal ? [personalRuntime] : []),
+          postMerge,
+        ],
       );
   }
 }

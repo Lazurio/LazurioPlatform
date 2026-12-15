@@ -189,7 +189,11 @@ test("creation checks the scoped source first and routes an existing module to i
           journey.preset === "hosted-organization-sensitive") &&
         githubIdentity(journey.preset, journey.machine) !== "none";
       const catalog = create.indexOf(
-        scoped ? "lazurio.organization.json" : "lazurio module list",
+        scoped
+          ? "lazurio.organization.json"
+          : journey.preset === "hosted-personal"
+            ? "lazurio.module.json"
+            : "lazurio module list <Org> --json",
       );
       if (scoped) {
         expect(create).not.toMatch(/lazurio module (list|status)\b/u);
