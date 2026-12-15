@@ -116,6 +116,7 @@ type FakePairing = {
 async function createFakeWorld(options?: {
   nativeLeaseBinding?: boolean;
   nativeLeaseExtend?: boolean;
+  nativeLeaseAuthorization?: boolean;
   operatorPairing?: boolean;
 }) {
   const home = await mkdtemp(join(tmpdir(), "lazurio-native-chat-"));
@@ -131,6 +132,7 @@ async function createFakeWorld(options?: {
     now: startMs,
     nativeLeaseBinding: options?.nativeLeaseBinding ?? true,
     nativeLeaseExtend: options?.nativeLeaseExtend ?? true,
+    nativeLeaseAuthorization: options?.nativeLeaseAuthorization ?? false,
     operatorPairing: options?.operatorPairing ?? true,
     sessions: [
       {
@@ -207,6 +209,9 @@ async function createFakeWorld(options?: {
           ...(state.operatorPairing ? { operatorPairing: true } : {}),
           ...(state.nativeLeaseBinding ? { nativeLeaseBinding: true } : {}),
           ...(state.nativeLeaseExtend ? { nativeLeaseExtend: true } : {}),
+          ...(state.nativeLeaseAuthorization
+            ? { nativeLeaseAuthorization: true }
+            : {}),
         }),
       );
     }
@@ -4279,4 +4284,656 @@ test("no-shortening wire contract violations revoke live sessions and unspent pa
       (s) => s.subject === `lazurio-native-lease:${leaseD}`,
     ),
   ).toHaveLength(0);
+});
+
+test("nativeLeaseAuthorizationV1 defaults off, keeps legacy leases legacy, and persists v1 bindings across restart and renewal (decision 0252)", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld({
+    nativeLeaseAuthorization: true,
+  });
+
+  const helperLeases = new Map<
+    string,
+    { expiresAt: string; sessionExpiresAt: string }
+  >();
+  const makeSeams = (
+    nativeLeaseAuthorizationV1?: boolean,
+  ): NativeChatPairingSeams => ({
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    assignedSubject: subjectAlice,
+    machineKind: "workspace-vm",
+    onIssued: () => undefined,
+    ...(nativeLeaseAuthorizationV1 !== undefined
+      ? { nativeLeaseAuthorizationV1 }
+      : {}),
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const entry = helperLeases.get(id);
+      if (!entry) return new Response("", { status: 404 });
+      return Response.json({
+        active: true,
+        leaseId: id,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: entry.expiresAt,
+        sessionExpiresAt: entry.sessionExpiresAt,
+      });
+    },
+  });
+
+  // 1. Default seams (activation omitted / false): mints legacy even when T3
+  //    advertises `nativeLeaseAuthorization: true`.
+  const legacyMint = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    makeSeams(),
+  );
+  expect(legacyMint.kind).toBe("issued");
+  const legacyPairingCmd = state.commands.find(
+    (cmd) =>
+      cmd[1] === "lazurio" && cmd[2] === "pairing" && cmd.includes(leaseA),
+  );
+  expect(legacyPairingCmd).toBeDefined();
+  expect(legacyPairingCmd).not.toContain("--native-lease-authorization-v1");
+  const legacyPairing = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseA,
+  );
+  if (!legacyPairing) throw new Error("expected legacy pairing");
+  redeemPairing(legacyPairing.id, ["sess-legacy-1"]);
+
+  const afterLegacy = await readNativeChatLeasesState(state.home, uid);
+  if (afterLegacy.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterLegacy.state.leases[leaseA]?.nativeLeaseAuthorizationV1).toBe(
+    undefined,
+  );
+
+  // 2. Restart Launchpad with activation turned ON for new leases: renewing
+  //    the existing legacy lease MUST NOT upgrade it or pass the v1 flag.
+  state.now += 100 * second;
+  helperLeases.set(leaseA, {
+    expiresAt: iso(state.now + 240 * second),
+    sessionExpiresAt: iso(startMs + 4 * hour),
+  });
+  const enforceLegacy = await enforceNativeChatLeases(makeSeams(true));
+  expect(enforceLegacy.result).toBe("enforced");
+  const legacyExtendCmd = state.commands.find(
+    (cmd) =>
+      cmd[1] === "lazurio" && cmd[2] === "lease-extend" && cmd.includes(leaseA),
+  );
+  expect(legacyExtendCmd).toBeDefined();
+  expect(legacyExtendCmd).not.toContain("--native-lease-authorization-v1");
+  const afterLegacyRenew = await readNativeChatLeasesState(state.home, uid);
+  if (afterLegacyRenew.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(afterLegacyRenew.state.leases[leaseA]?.expiresAt).toBe(
+    iso(state.now + 240 * second),
+  );
+  expect(
+    afterLegacyRenew.state.leases[leaseA]?.nativeLeaseAuthorizationV1,
+  ).toBe(undefined);
+
+  // 3. New v1 lease with activation ON: persists `nativeLeaseAuthorizationV1: true`
+  //    in `leases.json` BEFORE spawning `t3 lazurio pairing` and passes the
+  //    valueless `--native-lease-authorization-v1` flag.
+  let persistedBeforeSpawn: boolean | undefined;
+  state.onBeforeMint = async (cmd) => {
+    if (!cmd.includes(leaseB)) return;
+    const mid = await readNativeChatLeasesState(state.home, uid);
+    if (mid.kind === "recorded") {
+      persistedBeforeSpawn =
+        mid.state.leases[leaseB]?.nativeLeaseAuthorizationV1;
+    }
+  };
+  const v1Mint = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(state.now + 240 * second),
+      sessionExpiresAt: iso(state.now + 4 * hour),
+    },
+    makeSeams(true),
+  );
+  state.onBeforeMint = null;
+  expect(v1Mint.kind).toBe("issued");
+  expect(persistedBeforeSpawn).toBe(true);
+  const v1PairingCmd = state.commands.find(
+    (cmd) =>
+      cmd[1] === "lazurio" && cmd[2] === "pairing" && cmd.includes(leaseB),
+  );
+  expect(v1PairingCmd).toBeDefined();
+  expect(v1PairingCmd).toContain("--native-lease-authorization-v1");
+  const v1Pairing = [...state.pairings.values()].find(
+    (p) => p.leaseId === leaseB,
+  );
+  if (!v1Pairing) throw new Error("expected v1 pairing");
+  redeemPairing(v1Pairing.id, ["sess-v1-1"]);
+
+  // 4. Restart Launchpad with default activation OFF (`false`): persisted v1
+  //    lease STILL passes `--native-lease-authorization-v1` on `lease-extend`
+  //    and retains `nativeLeaseAuthorizationV1: true`.
+  state.now += 100 * second;
+  helperLeases.set(leaseA, {
+    expiresAt: iso(state.now + 240 * second),
+    sessionExpiresAt: iso(startMs + 4 * hour),
+  });
+  helperLeases.set(leaseB, {
+    expiresAt: iso(state.now + 240 * second),
+    sessionExpiresAt: iso(startMs + 100 * second + 4 * hour),
+  });
+  const commandsBeforeRestartExtend = state.commands.length;
+  const enforceAfterRestart = await enforceNativeChatLeases(makeSeams(false));
+  expect(enforceAfterRestart.result).toBe("enforced");
+  const restartExtendCmds = state.commands
+    .slice(commandsBeforeRestartExtend)
+    .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "lease-extend");
+  const restartLegacyExtend = restartExtendCmds.find((cmd) =>
+    cmd.includes(leaseA),
+  );
+  const restartV1Extend = restartExtendCmds.find((cmd) => cmd.includes(leaseB));
+  expect(restartLegacyExtend).toBeDefined();
+  expect(restartLegacyExtend).not.toContain("--native-lease-authorization-v1");
+  expect(restartV1Extend).toBeDefined();
+  expect(restartV1Extend).toContain("--native-lease-authorization-v1");
+
+  const afterV1Renew = await readNativeChatLeasesState(state.home, uid);
+  if (afterV1Renew.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterV1Renew.state.leases[leaseB]?.expiresAt).toBe(
+    iso(state.now + 240 * second),
+  );
+  expect(afterV1Renew.state.leases[leaseB]?.nativeLeaseAuthorizationV1).toBe(
+    true,
+  );
+});
+
+test("nativeLeaseAuthorizationV1 fails closed when T3 lacks capability on both mint and persisted v1 renewal", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld({
+    nativeLeaseAuthorization: true,
+  });
+
+  const helperLeases = new Map<
+    string,
+    { expiresAt: string; sessionExpiresAt: string }
+  >();
+  const makeSeams = (
+    nativeLeaseAuthorizationV1?: boolean,
+  ): NativeChatPairingSeams => ({
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    assignedSubject: subjectAlice,
+    machineKind: "workspace-vm",
+    onIssued: () => undefined,
+    ...(nativeLeaseAuthorizationV1 !== undefined
+      ? { nativeLeaseAuthorizationV1 }
+      : {}),
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const entry = helperLeases.get(id);
+      if (!entry) return new Response("", { status: 404 });
+      return Response.json({
+        active: true,
+        leaseId: id,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: entry.expiresAt,
+        sessionExpiresAt: entry.sessionExpiresAt,
+      });
+    },
+  });
+
+  // Seed one legacy lease (leaseA) and one v1 lease (leaseB) while T3 supports v1.
+  const mintLegacy = await mintNativeChatPairing(
+    {
+      leaseId: leaseA,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    makeSeams(false),
+  );
+  expect(mintLegacy.kind).toBe("issued");
+  const mintV1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    makeSeams(true),
+  );
+  expect(mintV1.kind).toBe("issued");
+  const pairA = [...state.pairings.values()].find((p) => p.leaseId === leaseA);
+  const pairB = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairA || !pairB) throw new Error("expected seeded pairings");
+  redeemPairing(pairA.id, ["sess-downgrade-a"]);
+  redeemPairing(pairB.id, ["sess-downgrade-b"]);
+
+  // Swap T3 to an older build without `nativeLeaseAuthorization: true`.
+  state.nativeLeaseAuthorization = false;
+  const commandsBeforeDowngrade = state.commands.length;
+
+  // (a) New v1 mint fails closed with 501 without falling back to legacy.
+  const refusedNewV1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseShort,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 240 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    makeSeams(true),
+  );
+  expect(refusedNewV1).toEqual({
+    kind: "refused",
+    status: 501,
+    reason: "t3-native-lease-unsupported",
+  });
+  expect(
+    state.commands
+      .slice(commandsBeforeDowngrade)
+      .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "pairing"),
+  ).toHaveLength(0);
+  const stateAfterRefusedMint = await readNativeChatLeasesState(
+    state.home,
+    uid,
+  );
+  if (stateAfterRefusedMint.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(stateAfterRefusedMint.state.leases[leaseShort]).toBeUndefined();
+
+  // (b) Renewal of persisted v1 leaseB fails closed without calling legacy
+  //     `lease-extend` and without advancing `expiresAt`, while legacy leaseA
+  //     still extends normally without the v1 flag.
+  state.now += 100 * second;
+  const renewedTarget = iso(state.now + 240 * second);
+  helperLeases.set(leaseA, {
+    expiresAt: renewedTarget,
+    sessionExpiresAt: iso(startMs + 4 * hour),
+  });
+  helperLeases.set(leaseB, {
+    expiresAt: renewedTarget,
+    sessionExpiresAt: iso(startMs + 4 * hour),
+  });
+  const commandsBeforeEnforce = state.commands.length;
+  const enforceDowngraded = await enforceNativeChatLeases(makeSeams(false));
+  expect(enforceDowngraded.result).toBe("enforced");
+  const extendCmds = state.commands
+    .slice(commandsBeforeEnforce)
+    .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "lease-extend");
+  expect(extendCmds.some((cmd) => cmd.includes(leaseB))).toBe(false);
+  expect(extendCmds.some((cmd) => cmd.includes(leaseA))).toBe(true);
+  expect(extendCmds.find((cmd) => cmd.includes(leaseA))).not.toContain(
+    "--native-lease-authorization-v1",
+  );
+
+  const stateAfterDowngradedEnforce = await readNativeChatLeasesState(
+    state.home,
+    uid,
+  );
+  if (stateAfterDowngradedEnforce.kind !== "recorded")
+    throw new Error("expected recorded");
+  expect(stateAfterDowngradedEnforce.state.leases[leaseB]?.expiresAt).toBe(
+    iso(startMs + 240 * second),
+  );
+  expect(
+    stateAfterDowngradedEnforce.state.leases[leaseB]
+      ?.nativeLeaseAuthorizationV1,
+  ).toBe(true);
+  expect(stateAfterDowngradedEnforce.state.leases[leaseA]?.expiresAt).toBe(
+    renewedTarget,
+  );
+  expect(
+    stateAfterDowngradedEnforce.state.leases[leaseA]
+      ?.nativeLeaseAuthorizationV1,
+  ).toBe(undefined);
+});
+
+test("same-lease remint refuses silent upgrade or downgrade and preserves v1 on postMint lease-extend", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld({
+    nativeLeaseAuthorization: true,
+  });
+  const makeSeams = (
+    nativeLeaseAuthorizationV1: boolean,
+  ): NativeChatPairingSeams => ({
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    assignedSubject: subjectAlice,
+    machineKind: "workspace-vm",
+    onIssued: () => undefined,
+    nativeLeaseAuthorizationV1,
+  });
+
+  expect(
+    (
+      await mintNativeChatPairing(
+        {
+          leaseId: leaseA,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: iso(startMs + 180 * second),
+          sessionExpiresAt: iso(startMs + 4 * hour),
+        },
+        makeSeams(false),
+      )
+    ).kind,
+  ).toBe("issued");
+  expect(
+    (
+      await mintNativeChatPairing(
+        {
+          leaseId: leaseB,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: iso(startMs + 180 * second),
+          sessionExpiresAt: iso(startMs + 4 * hour),
+        },
+        makeSeams(true),
+      )
+    ).kind,
+  ).toBe("issued");
+  const pairB = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB) throw new Error("expected pairB");
+  redeemPairing(pairB.id, ["sess-remint-v1"]);
+
+  // Refuses silent upgrade of legacy leaseA to v1.
+  const beforeUpgradeAttempt = state.commands.length;
+  expect(
+    await mintNativeChatPairing(
+      {
+        leaseId: leaseA,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: iso(startMs + 200 * second),
+        sessionExpiresAt: iso(startMs + 4 * hour),
+      },
+      makeSeams(true),
+    ),
+  ).toEqual({ kind: "refused", status: 400, reason: "invalid-lease" });
+  expect(
+    state.commands
+      .slice(beforeUpgradeAttempt)
+      .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "pairing"),
+  ).toHaveLength(0);
+
+  // Refuses silent downgrade of v1 leaseB to legacy.
+  const beforeDowngradeAttempt = state.commands.length;
+  expect(
+    await mintNativeChatPairing(
+      {
+        leaseId: leaseB,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: iso(startMs + 200 * second),
+        sessionExpiresAt: iso(startMs + 4 * hour),
+      },
+      makeSeams(false),
+    ),
+  ).toEqual({ kind: "refused", status: 400, reason: "invalid-lease" });
+  expect(
+    state.commands
+      .slice(beforeDowngradeAttempt)
+      .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "pairing"),
+  ).toHaveLength(0);
+
+  // Valid v1 same-lease remint with later deadline passes v1 to postMint `lease-extend`.
+  const beforeValidRemint = state.commands.length;
+  const remintV1 = await mintNativeChatPairing(
+    {
+      leaseId: leaseB,
+      subject: subjectAlice,
+      organization: orgExample,
+      grant: "assignee",
+      username: "alice",
+      expiresAt: iso(startMs + 220 * second),
+      sessionExpiresAt: iso(startMs + 4 * hour),
+    },
+    makeSeams(true),
+  );
+  expect(remintV1.kind).toBe("issued");
+  const postMintExtend = state.commands
+    .slice(beforeValidRemint)
+    .find(
+      (cmd) =>
+        cmd[1] === "lazurio" &&
+        cmd[2] === "lease-extend" &&
+        cmd.includes(leaseB),
+    );
+  expect(postMintExtend).toBeDefined();
+  expect(postMintExtend).toContain("--native-lease-authorization-v1");
+});
+
+test("parseNativeChatLeasesState and readNativeChatLeasesState parse legacy/v1 strictly and fail closed on invalid nativeLeaseAuthorizationV1", async () => {
+  const baseLease = {
+    leaseId: leaseA,
+    subject: subjectAlice,
+    organization: orgExample,
+    grant: "assignee",
+    username: "alice",
+    issuedAt: iso(startMs),
+    expiresAt: iso(startMs + 240 * second),
+    sessionExpiresAt: iso(startMs + 4 * hour),
+    pairingIds: ["pair-1"],
+    revoking: false,
+  };
+
+  const legacyParsed = parseNativeChatLeasesState({
+    version: 1,
+    leases: { [leaseA]: baseLease },
+  });
+  expect(legacyParsed?.leases[leaseA]?.nativeLeaseAuthorizationV1).toBe(
+    undefined,
+  );
+
+  const v1Parsed = parseNativeChatLeasesState({
+    version: 1,
+    leases: { [leaseA]: { ...baseLease, nativeLeaseAuthorizationV1: true } },
+  });
+  expect(v1Parsed?.leases[leaseA]?.nativeLeaseAuthorizationV1).toBe(true);
+
+  const { state } = await createFakeWorld();
+  const statePath = nativeChatLeasesStatePath(state.home);
+  await mkdir(join(state.home, ".local", "state", "lazurio"), {
+    recursive: true,
+    mode: 0o700,
+  });
+
+  for (const invalidValue of [false, null, "v1", "true", 1, {}]) {
+    const raw = {
+      version: 1,
+      leases: {
+        [leaseA]: { ...baseLease, nativeLeaseAuthorizationV1: invalidValue },
+      },
+    };
+    expect(parseNativeChatLeasesState(raw)).toBeNull();
+    await writeFile(statePath, JSON.stringify(raw), { mode: 0o600 });
+    expect(await readNativeChatLeasesState(state.home, uid)).toEqual({
+      kind: "damaged",
+    });
+  }
+});
+
+test("startLaunchpad keeps nativeLeaseAuthorizationV1 disabled by default while protecting persisted v1 leases and honoring trusted opt-in", async () => {
+  for (const enabled of [false, true]) {
+    const { state, tools } = await createFakeWorld({
+      nativeLeaseAuthorization: true,
+    });
+    const parent = await realpath(
+      await mkdtemp(join(tmpdir(), "lazurio-native-authz-http-")),
+    );
+    directories.push(parent);
+    const folder = join(parent, "Lazurio");
+    await mkdir(join(folder, "organizations"), {
+      recursive: true,
+      mode: 0o755,
+    });
+    await mkdir(join(folder, "personalspace"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    const port = freePort();
+    const machine = organizationWithEntry(port);
+    const preset = "hosted-organization-personal";
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine,
+      profile: presetProfile(preset, executionOs(process.platform)),
+    });
+    const targetLeaseId = enabled ? leaseB : leaseA;
+    // When default composition (`enabled === false`) starts up with an
+    // already-persisted v1 lease on disk whose deadline advances at the helper,
+    // startup enforcement MUST still use `--native-lease-authorization-v1`!
+    const persistedV1LeaseId = leaseShort;
+    if (!enabled) {
+      await writeNativeChatLeasesState(state.home, {
+        version: 1,
+        leases: {
+          [persistedV1LeaseId]: {
+            leaseId: persistedV1LeaseId,
+            subject: subjectAlice,
+            organization: orgExample,
+            grant: "assignee",
+            username: "alice",
+            issuedAt: iso(startMs - 60 * second),
+            expiresAt: iso(startMs + 120 * second),
+            sessionExpiresAt: iso(startMs + 6 * hour),
+            pairingIds: [],
+            revoking: false,
+            nativeLeaseAuthorizationV1: true,
+          },
+        },
+      });
+    }
+    const handle = await startLaunchpad(
+      folder,
+      undefined,
+      undefined,
+      undefined,
+      {
+        now: () => state.now,
+        fetcher: async () =>
+          new Response("", {
+            status: 202,
+            headers: { "x-auth-request-preferred-username": "alice" },
+          }),
+        nativeChatPairing: {
+          leaseCheckUrl: helperUrl,
+          assignedSubject: subjectAlice,
+          machineKind: "workspace-vm",
+          enforceEveryMs: enabled ? 60_000 : 25,
+          onIssued: () => undefined,
+          ...(enabled ? { nativeLeaseAuthorizationV1: true } : {}),
+          fetcher: async (input) => {
+            const id = input.split("/").at(-1) ?? "";
+            if (id !== targetLeaseId && id !== persistedV1LeaseId)
+              return new Response("", { status: 404 });
+            return Response.json({
+              active: true,
+              subject: subjectAlice,
+              organization: orgExample,
+              grant: "assignee",
+              username: "alice",
+              expiresAt: iso(startMs + 240 * second),
+              sessionExpiresAt: iso(startMs + 6 * hour),
+            });
+          },
+        },
+      },
+      tools,
+    );
+    stops.push(() => handle.close());
+
+    if (!enabled) {
+      let periodicExtend: readonly string[] | undefined;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        periodicExtend = state.commands.find(
+          (cmd) =>
+            cmd[1] === "lazurio" &&
+            cmd[2] === "lease-extend" &&
+            cmd.includes(persistedV1LeaseId),
+        );
+        if (periodicExtend !== undefined) break;
+        await Bun.sleep(25);
+      }
+      expect(periodicExtend).toBeDefined();
+      expect(periodicExtend).toContain("--native-lease-authorization-v1");
+    }
+
+    const response = await fetch(
+      `http://127.0.0.1:${port}${nativeChatPairingPath}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leaseId: targetLeaseId,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: iso(startMs + 240 * second),
+          sessionExpiresAt: iso(startMs + 6 * hour),
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual([
+      "credential",
+      "expiresAt",
+      "kind",
+      "leaseExpiresAt",
+      "sessionExpiresAt",
+    ]);
+    const pairingCmd = state.commands.find(
+      (cmd) =>
+        cmd[1] === "lazurio" &&
+        cmd[2] === "pairing" &&
+        cmd.includes(targetLeaseId),
+    );
+    expect(pairingCmd).toBeDefined();
+    if (enabled) {
+      expect(pairingCmd).toContain("--native-lease-authorization-v1");
+    } else {
+      expect(pairingCmd).not.toContain("--native-lease-authorization-v1");
+    }
+    const recorded = await readNativeChatLeasesState(state.home, uid);
+    if (recorded.kind !== "recorded") throw new Error("expected recorded");
+    expect(
+      recorded.state.leases[targetLeaseId]?.nativeLeaseAuthorizationV1,
+    ).toBe(enabled ? true : undefined);
+  }
 });

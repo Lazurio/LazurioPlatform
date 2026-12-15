@@ -265,6 +265,12 @@ export type NativeChatLeaseRecord = Readonly<{
    * recorded before spawning T3 so concurrent malformed-output cleanup on
    * another lease never revokes this lease's unindexed pairing. */
   inFlightMints?: Readonly<Record<string, string>> | undefined;
+  /** True when this lease was minted with `--native-lease-authorization-v1`
+   * (decision 0252). Omitted on legacy leases; once true, every subsequent
+   * `t3 lazurio lease-extend` for this lease must use
+   * `--native-lease-authorization-v1` and fail closed if T3 lacks
+   * `nativeLeaseAuthorization: true`. */
+  nativeLeaseAuthorizationV1?: true | undefined;
 }>;
 
 export type NativeChatLeasesState = Readonly<{
@@ -369,6 +375,12 @@ export type NativeChatPairingSeams = Readonly<{
     | undefined;
   onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
   lockTimeoutMs?: number | undefined;
+  /** Opt-in activation for `--native-lease-authorization-v1` on newly minted
+   * native chat leases (decision 0252). Trusted composition only (never HTTP
+   * input); defaults to `false` so rollout stays decoupled from code
+   * deployment. Already-persisted `v1` leases remain bound to `v1` even when
+   * this activation switch is false. */
+  nativeLeaseAuthorizationV1?: boolean | undefined;
 }>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -649,6 +661,7 @@ const leaseRecordAllowedKeys = new Set([
   "revoking",
   "pairingSweepPending",
   "inFlightMints",
+  "nativeLeaseAuthorizationV1",
 ]);
 
 function freezeInFlightMints(
@@ -679,6 +692,9 @@ function buildLeaseRecord(
       ? { pairingSweepPending: true }
       : {}),
     ...(inFlightMints !== undefined ? { inFlightMints } : {}),
+    ...(record.nativeLeaseAuthorizationV1 === true
+      ? { nativeLeaseAuthorizationV1: true as const }
+      : {}),
   });
 }
 
@@ -920,6 +936,10 @@ export function parseNativeChatLeasesState(
       !(
         item.pairingSweepPending === undefined ||
         typeof item.pairingSweepPending === "boolean"
+      ) ||
+      !(
+        item.nativeLeaseAuthorizationV1 === undefined ||
+        item.nativeLeaseAuthorizationV1 === true
       )
     )
       return null;
@@ -953,6 +973,9 @@ export function parseNativeChatLeasesState(
         ? { pairingSweepPending: true }
         : {}),
       ...(inFlightMints !== undefined ? { inFlightMints } : {}),
+      ...(item.nativeLeaseAuthorizationV1 === true
+        ? { nativeLeaseAuthorizationV1: true as const }
+        : {}),
     });
   }
   const revokedLeases: Record<string, string> = {};
@@ -1256,12 +1279,26 @@ async function extendLeaseInT3(
   leaseId: string,
   expiresAt: string,
   timeoutMs: number = nativeChatCliRevokeTimeoutMs,
+  options?: Readonly<{
+    authorizationV1?: boolean | undefined;
+    supportsAuthorizationV1?: boolean | undefined;
+  }>,
 ): Promise<boolean> {
   if (
     !nativeChatLeaseIdPattern.test(leaseId) ||
     parseUtcInstant(expiresAt) === null
   )
     return false;
+  const authorizationV1 = options?.authorizationV1 === true;
+  if (authorizationV1) {
+    const supported =
+      options?.supportsAuthorizationV1 !== undefined
+        ? options.supportsAuthorizationV1
+        : await t3OffersAll(launcher, t3Env(tools), tools.run, [
+            "nativeLeaseAuthorization",
+          ]);
+    if (!supported) return false;
+  }
   const stdout = await runT3(
     tools,
     launcher,
@@ -1274,6 +1311,7 @@ async function extendLeaseInT3(
       leaseId,
       "--expires-at",
       expiresAt,
+      ...(authorizationV1 ? ["--native-lease-authorization-v1"] : []),
       "--json",
     ],
     timeoutMs,
@@ -2167,6 +2205,15 @@ async function enforceUnlocked(
     // shorter bound so local state never outpaces T3's target-side deadline.
     if (pendingExtensions.length > 0) {
       launcher ??= await resolveT3(seams.tools);
+      const anyV1Extension = pendingExtensions.some(
+        (item) => item.lease.nativeLeaseAuthorizationV1 === true,
+      );
+      const supportsAuthorizationV1 =
+        launcher !== undefined && anyV1Extension
+          ? await t3OffersAll(launcher, t3Env(seams.tools), seams.tools.run, [
+              "nativeLeaseAuthorization",
+            ])
+          : false;
       const extensionResults =
         launcher === undefined
           ? pendingExtensions.map((item) => [item, false] as const)
@@ -2181,6 +2228,11 @@ async function enforceUnlocked(
                       item.lease.leaseId,
                       iso(item.targetExpiresMs),
                       nativeChatCliRevokeTimeoutMs,
+                      {
+                        authorizationV1:
+                          item.lease.nativeLeaseAuthorizationV1 === true,
+                        supportsAuthorizationV1,
+                      },
                     ),
                   ] as const,
               ),
@@ -2723,11 +2775,14 @@ export async function mintNativeChatPairing(
   }
 
   const env = t3Env(seams.tools);
+  const wantAuthorizationV1 = seams.nativeLeaseAuthorizationV1 === true;
   const supportsNativeLease = await t3OffersAll(
     launcher,
     env,
     seams.tools.run,
-    ["nativeLeaseBinding", "nativeLeaseExtend"],
+    wantAuthorizationV1
+      ? ["nativeLeaseBinding", "nativeLeaseExtend", "nativeLeaseAuthorization"]
+      : ["nativeLeaseBinding", "nativeLeaseExtend"],
   );
   if (!supportsNativeLease) {
     return {
@@ -2807,7 +2862,9 @@ export async function mintNativeChatPairing(
           previous.grant !== lease.grant ||
           (previous.organization !== null &&
             lease.organization !== null &&
-            previous.organization !== lease.organization))
+            previous.organization !== lease.organization) ||
+          (previous.nativeLeaseAuthorizationV1 === true) !==
+            wantAuthorizationV1)
       ) {
         return {
           kind: "refused" as const,
@@ -2944,6 +3001,9 @@ export async function mintNativeChatPairing(
         revoking: false,
         pairingSweepPending: previous?.pairingSweepPending === true,
         inFlightMints: nextInFlightMints,
+        ...(wantAuthorizationV1
+          ? { nativeLeaseAuthorizationV1: true as const }
+          : {}),
       });
       await writeNativeChatLeasesState(
         home,
@@ -2994,6 +3054,7 @@ export async function mintNativeChatPairing(
       lease.leaseId,
       "--session-expires-at",
       targetSessionExpiresAt,
+      ...(wantAuthorizationV1 ? ["--native-lease-authorization-v1"] : []),
       "--label",
       nativeChatPairingLabel(lease.username),
       "--json",
@@ -3232,7 +3293,8 @@ export async function mintNativeChatPairing(
       }
       if (
         effectiveLeaseExpiresMs > currentSessionExpiresMs ||
-        currentExpiresMs < storedLeaseExpiresMs
+        currentExpiresMs < storedLeaseExpiresMs ||
+        (current.nativeLeaseAuthorizationV1 === true) !== wantAuthorizationV1
       ) {
         // A concurrent mint or enforcement pass shortened this lease's wall
         // below the `--session-expires-at` already baked into this pairing:
@@ -3283,6 +3345,9 @@ export async function mintNativeChatPairing(
           lease.leaseId,
           iso(desiredExtendExpiresMs),
           nativeChatCliRevokeTimeoutMs,
+          {
+            authorizationV1: current.nativeLeaseAuthorizationV1 === true,
+          },
         );
         if (extended) {
           nextExpiresAt = iso(desiredExtendExpiresMs);

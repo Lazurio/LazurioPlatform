@@ -91,7 +91,8 @@ export type T3Capability =
   | "providerRefresh"
   | "operatorPairing"
   | "nativeLeaseBinding"
-  | "nativeLeaseExtend";
+  | "nativeLeaseExtend"
+  | "nativeLeaseAuthorization";
 
 /** Whether this Environment's T3 Code says it offers every capability in
  * `capabilities`: `true` for each in the one JSON object `t3 lazurio

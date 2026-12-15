@@ -413,6 +413,7 @@ export type HostedOptions = Readonly<{
     enforceEveryMs?: number | undefined;
     lockTimeoutMs?: number | undefined;
     onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
+    nativeLeaseAuthorizationV1?: boolean | undefined;
   }>;
 }>;
 
@@ -1049,6 +1050,8 @@ export async function startLaunchpad(
     fetcher: hostedOptions.nativeChatPairing?.fetcher,
     onIssued: hostedOptions.nativeChatPairing?.onIssued,
     lockTimeoutMs: hostedOptions.nativeChatPairing?.lockTimeoutMs,
+    nativeLeaseAuthorizationV1:
+      hostedOptions.nativeChatPairing?.nativeLeaseAuthorizationV1 === true,
   });
   if (nativeChatEnabled) {
     await enforceNativeChatStartup(nativeChatSeams());
