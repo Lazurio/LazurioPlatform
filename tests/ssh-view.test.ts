@@ -288,6 +288,11 @@ test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outsid
           : "outside the ChatGPT Desktop sandbox right away, with my approval",
       );
       expect(rule).toBeGreaterThan(-1);
+      // Each command is approved on its own: a lasting approval of the bare
+      // prefix would also let `ssh -o ProxyCommand=…` run a local program
+      // outside the sandbox (review of #1617).
+      expect(prompt).toContain("ssh -o ProxyCommand=…");
+      expect(prompt).not.toMatch(/schválím i další|approve further commands/);
       // The rule comes before the first ssh command, not as a fallback.
       expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
       expect(prompt).toContain(
