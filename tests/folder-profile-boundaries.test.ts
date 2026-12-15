@@ -24,11 +24,28 @@ for (const locale of ["cs", "en"] as const) {
       const o = renderOutputs(c);
       const root = o["AGENTS.md"];
       const manual = o["manual/working-here.md"];
-      for (const body of [root, manual]) {
+      const heading = cs ? "## Aplikace modulů" : "## Module applications";
+      const app = manual.split(heading)[1]?.split("\n## ")[0] ?? "";
+      const status = "lazurio module status";
+      expect(app.split(status)).toHaveLength(2);
+      ordered(
+        app,
+        cs ? "celý katalog" : "full catalog",
+        cs ? "oprávnění" : "authorization",
+        cs ? "zastav" : "stop",
+        status,
+        "state: stopped",
+        "lazurio module start",
+        "`status`",
+        "healthy: true",
+        "runtime.url",
+      );
+      for (const body of [root, manual.replace(app, "")])
+        expect(body).not.toContain(status);
+      for (const body of [root, manual])
         expect(body).not.toMatch(
-          /lazurio organization (instructions|target|list)|context\.machine|gh (api|repo)|lazurio module (list|status)/u,
+          /lazurio organization (instructions|target|list)|context\.machine|gh (api|repo|auth)|lazurio module list/u,
         );
-      }
       ordered(
         root,
         cs ? "jmenovité přidělení" : "named assignment",

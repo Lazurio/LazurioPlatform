@@ -25,6 +25,7 @@ for (const locale of ["cs", "en"] as const) {
     for (const machine of [
       bindings.personalBrowser,
       bindings.personalAssigned,
+      bindings.personalEntry,
       bindings.personal,
     ]) {
       const preset = "hosted-personal";
@@ -67,6 +68,7 @@ for (const locale of ["cs", "en"] as const) {
         expect(guide).toBeUndefined();
         continue;
       }
+      expect(guide?.split("lazurio browser done")).toHaveLength(2);
       ordered(
         guide ?? "",
         "T3",
@@ -78,9 +80,12 @@ for (const locale of ["cs", "en"] as const) {
         "unavailable",
         "lazurio browser window --session",
         "agent-browser --cdp",
-        "lazurio browser done",
-        "0.0.45-lazurio.6",
-        "preview_open",
+        cs ? "předej odkaz" : "share the link",
+        cs ? "Odeslání nestačí" : "does not prove takeover",
+        cs ? "převzetí záložky" : "user takes over the tab",
+        cs ? "prokazatelném konci práce" : "work demonstrably ends",
+        "lazurio browser done --session",
+        "8 s",
         cs ? "nikdy nenačítej" : "Never load",
       );
     }
@@ -95,6 +100,65 @@ for (const locale of ["cs", "en"] as const) {
       cs ? "přímo i po předání" : "directly or after handoff",
     );
   });
+  test(`foreign tab links stay safe even without a sender browser: ${locale}`, () => {
+    const personal = inputs.filter((c) => c.preset === "hosted-personal");
+    expect(personal.some((c) => !c.machine?.entry?.browserOrigin)).toBe(true);
+    for (const machine of [
+      ...personal.map((c) => c.machine),
+      bindings.personalBrowser,
+      bindings.personalAssigned,
+      bindings.personalEntry,
+    ]) {
+      const preset = "hosted-personal";
+      const m = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      })["manual/this-machine.md"];
+      const routes =
+        m.split(
+          cs
+            ? "## Z tohohle osobního Remote Environmentu"
+            : "## From this personal Remote Environment",
+        )[1] ?? "";
+      ordered(
+        routes,
+        "t3 --version",
+        "0.0.45-lazurio.6",
+        cs ? "starší" : "older",
+        "preview_open",
+        cs ? "samostatné záložce" : "separate tab",
+      );
+    }
+  });
+
+  test(`show before releasing the destination preview: ${locale}`, () => {
+    for (const [preset, machine] of [
+      ["hosted-personal", bindings.personalBrowser],
+      ["hosted-organization-personal", bindings.organizationBrowser],
+      ["hosted-organization-team", bindings.teamBrowser],
+    ] as const) {
+      const m = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      })["manual/this-machine.md"];
+      ordered(
+        m,
+        cs ? "**Vývojový náhled.**" : "**Development preview.**",
+        "reuseExistingTab: false",
+        "created: false",
+        "https://browser.…/t/<id>",
+        cs ? "Po předvedení" : "After showing the preview",
+        "lazurio browser done --session",
+        cs ? "**Konec.**" : "**When done.**",
+        cs ? "do převzetí uživatelem" : "until the user takes it over",
+        cs ? "prokazatelného konce práce" : "work demonstrably ends",
+        "lazurio browser done",
+      );
+    }
+  });
+
   test(`follow the actual opening procedure from discovery to health: ${locale}`, () => {
     for (const c of inputs) {
       const o = renderOutputs(c);
@@ -124,20 +188,19 @@ for (const locale of ["cs", "en"] as const) {
       expect(app).toContain(cs ? "hostované adresy" : "hosted URL");
       expect(o["manual/lazurio.md"]).toContain(link);
       if (c.preset === "hosted-organization-sensitive") {
-        expect(app).not.toContain("lazurio module status");
+        expect(app).not.toMatch(/gh (api|auth)|lazurio module list/u);
         ordered(
           app,
           catalog,
           cs ? "oprávnění" : "authorization",
           stop,
+          cs ? "bez přihlášení" : "without signing in",
           "Launchpad",
-          cs ? "Zastavenou" : "stopped",
-          start,
-          "--app",
-          cs ? "zdraví" : "health",
-          "Launchpad",
+          cs ? "uživatel" : "user",
+          cs ? "vlastním prohlížeči" : "own browser",
+          status,
         );
-        continue;
+        expect(app).not.toMatch(/ověř v Launchpadu|check state in Launchpad/u);
       }
       ordered(
         app,
@@ -147,7 +210,7 @@ for (const locale of ["cs", "en"] as const) {
         status,
         "state: stopped",
         start,
-        "status",
+        cs ? "Zopakuj `status`" : "Recheck `status`",
         "healthy",
         "runtime.url",
       );
@@ -184,6 +247,102 @@ for (const locale of ["cs", "en"] as const) {
       }
     }
   });
+  test(`show the preview before cleanup and start only supported apps: ${locale}`, () => {
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      const create = o[".agents/skills/new-module/SKILL.md"];
+      const personal = c.preset === "hosted-personal" || c.preset === "local";
+      const organization = c.preset !== "hosted-personal";
+      const prefix = cs
+        ? "- Před žádostí o Publikaci"
+        : "- Before requesting Publication";
+      const previews = create
+        .split("\n")
+        .filter((line) => line.startsWith(prefix));
+      expect(previews).toHaveLength(Number(personal) + Number(organization));
+      for (const line of previews) {
+        ordered(
+          line,
+          "`none`",
+          "`python-uv`",
+          "README.md",
+          "worktree",
+          "loopback",
+          cs ? "odkaz" : "link",
+          cs ? "po předvedení" : "after showing",
+          cs ? "jen svůj" : "only your",
+        );
+        expect(line).toContain("lazurio module start");
+        expect(line).not.toMatch(/pak náhled zastav|then stop the preview/u);
+      }
+    }
+  });
+
+  test(`post-merge checks respect app support and catalog scope: ${locale}`, () => {
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      const create = o[".agents/skills/new-module/SKILL.md"];
+      const standard = o[".agents/skills/module-standard/SKILL.md"];
+      const personal = c.preset === "hosted-personal" || c.preset === "local";
+      const organization = c.preset !== "hosted-personal";
+      const split = create.split("## 5. ");
+      if (personal) {
+        const personalSteps = split[1] ?? "";
+        ordered(
+          personalSteps,
+          "## 7.",
+          cs ? "izolaci katalogu" : "catalog isolation",
+          cs ? "zastav" : "stop",
+          "`none`",
+          "`python-uv`",
+          "README.md",
+          "macOS",
+          "Launchpad",
+          "lazurio module start personalspace/<slug> --json",
+          "healthy: true",
+          "runtime.url",
+        );
+      }
+      ordered(
+        standard,
+        "merge-base --is-ancestor",
+        "`none`",
+        "`python-uv`",
+        "README.md",
+        "macOS",
+        "launchpad-required",
+        "lazurio module status <Org>/",
+        "build.served.key",
+        "build.current.key",
+        "build.current.commit",
+        "build.current.dirty",
+        "build.building",
+        "build.failure",
+        "runtime.url",
+        "lazurio module start <Org>/",
+        cs ? "Cizí ani stabilní" : "stable or other people's apps",
+        "lazurio module stop <Org>/",
+      );
+      if (organization) {
+        const org = personal ? (split[0] ?? "") : create;
+        const line = org
+          .split("\n")
+          .find((l) => l.includes("lazurio module start <"));
+        ordered(
+          line ?? "",
+          "`none`",
+          "`python-uv`",
+          "README.md",
+          "macOS",
+          "Launchpad",
+          "lazurio module start <",
+          "healthy: true",
+          "runtime.url",
+        );
+      }
+    }
+  });
+
   test(`skills apply the catalog gate and consume the CLI URL: ${locale}`, () => {
     for (const c of inputs) {
       const o = renderOutputs(c);

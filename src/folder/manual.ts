@@ -1128,8 +1128,8 @@ function workingHere(
       "## Stable applications and development previews",
     ),
     t(
-      `Stabilní \`main\` nikdy nenahrazuj vývojem. Náhledy modulů, prototypů, větví i productionspace spouštěj samostatně z worktree na vlastním volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Eviduj svůj proces a po náhledu ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a možnosti zobrazení viz `manual/this-machine.md`."}`,
-      `Never replace stable \`main\` with development. Run module, prototype, branch and productionspace previews from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout. Never stop the main app, take its port or service, or create a hostname. Track your process and stop only that one after preview. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "See `manual/this-machine.md` for startup and viewing options."}`,
+      `Vývoj nesmí nahradit stabilní \`main\`. Náhled modulu, prototypu, větve i productionspace spouštěj z worktree zvlášť na volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Sleduj svůj proces, až po předvedení ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a možnosti zobrazení viz `manual/this-machine.md`."}`,
+      `Never replace stable \`main\`. Run each module, prototype, branch or productionspace preview from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). \`lazurio module start\` runs the primary checkout. Never stop it, take its port or service, or create a hostname. Track your process. After the demo stop only yours. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "See `manual/this-machine.md` for startup and viewing options."}`,
     ),
     // A Module's app in DEV carries the shell element with its dashed frame
     // when the agent passes the shell script's loopback address (0249's
@@ -2404,8 +2404,8 @@ function appOpening(
     t("## Aplikace modulů", "## Module applications"),
     personal
       ? t(
-          "Zde jen osobní modul. Organizaci řeš podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Prohlížeč obslouží příjemce v cíli. Vrať vydaný odkaz na záložku, tady ji nenačítej.",
-          "Only personal modules here. For Organizations hand off per [Routes](this-machine.md#from-this-personal-remote-environment). The recipient operates the destination browser. Return the issued tab link without loading it here.",
+          "Zde jen osobní moduly. Práci Organizace předej podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Prohlížeč ovládá příjemce. Vrať odkaz na záložku bez otevření.",
+          "Personal modules only. For Organizations follow [Routes](this-machine.md#from-this-personal-remote-environment). The recipient runs the browser. Return the tab link unopened.",
         )
       : scope === "work"
         ? t(
@@ -2417,51 +2417,46 @@ function appOpening(
             "Use only the verified destination under its rules. An export is insufficient.",
           ),
     t(
-      "Provozní příkazy čtou celý katalog. Neslouží k hledání. I otevření hostované adresy může spustit aplikaci. " +
+      "Provozní příkazy čtou celý katalog. Nehledej jimi. Otevření hostované adresy může spustit aplikaci. " +
         (personal
           ? ""
           : "Pro Organizaci ověř zvlášť oprávnění k celému čtení. ") +
         (!personal && scope !== "local"
           ? ""
-          : "Pro osobní práci ověř izolaci od Organizací. ") +
-        "Bez důkazu nebo práv k úkonu zastav před příkazem i otevřením a vysvětli proč.",
-      "Lifecycle commands read the full catalog. Never use them for discovery. Opening a hosted URL can start an app. " +
+          : "U osobních modulů ověř izolaci od Organizací. ") +
+        "Bez důkazu či práv zastav před příkazem i otevřením a řekni proč. " +
+        (scope === "local"
+          ? "Pro osobní modul použij `personalspace/<modul>`. Na macOS stav, spuštění i otevření jen v Launchpadu (`launchpad-required`), přeskoč CLI. "
+          : scope === "sensitive"
+            ? "Stav ověř bez přihlášení. Launchpad otevírá jen uživatel ve vlastním prohlížeči. Vyžaduje-li úkon nepovolený přístup nebo přihlášení, zastav. "
+            : "") +
+        "Pro jinou aplikaci přidej k oběma příkazům `--app <package>`. Ověř `lazurio module status " +
+        prefix +
+        "/<modul> --json`. Jen při `state: stopped` spusť `lazurio module start " +
+        prefix +
+        "/<modul> --json`. Zopakuj `status`. Vyžaduj `healthy: true` a `runtime.url`. Nerestartuj.",
+      "Lifecycle commands read the full catalog. Never search with them. Opening a hosted URL can start an app. " +
         (personal
           ? ""
           : "Verify separate authorization for the entire read for Organizations. ") +
         (!personal && scope !== "local"
           ? ""
           : "Verify isolation from Organizations for personal work. ") +
-        "Without proof or permission to act stop before commands or opening and explain.",
+        "Without proof or rights stop before commands or opening and explain. " +
+        (scope === "local"
+          ? "Use `personalspace/<module>` for personal modules. On macOS check, start and open only in Launchpad (`launchpad-required`), skip CLI. "
+          : scope === "sensitive"
+            ? "Check state without signing in. Launchpad is for the user in their own browser. Stop if the operation needs additional access or sign-in. "
+            : "") +
+        "For nondefault apps add `--app <package>` to both commands. Check `lazurio module status " +
+        prefix +
+        "/<module> --json`. Only if `state: stopped` run `lazurio module start " +
+        prefix +
+        "/<module> --json`. Recheck `status`. Require `healthy: true` and `runtime.url`. Never restart.",
     ),
-    ...(scope === "local"
-      ? [
-          t(
-            "Pro osobní modul použij `personalspace/<modul>`. Na macOS stav, spuštění i otevření jen v Launchpadu (`launchpad-required`), přeskoč CLI.",
-            "Use `personalspace/<module>` for personal modules. On macOS check, start and open only in Launchpad (`launchpad-required`), skip CLI.",
-          ),
-        ]
-      : []),
-    scope === "sensitive"
-      ? t(
-          "Jen při samostatném oprávnění k celému katalogu ověř v Launchpadu stav. Zastavenou aplikaci spusť tam nebo přes `lazurio module start <Org>/<modul> --json`. Pro jinou deklarovanou aplikaci přidej `--app <package>`. Ověř zdraví a odkaz v Launchpadu. Nerestartuj.",
-          "Only with separate authorization for the entire catalog check state in Launchpad. Start a stopped app there or via `lazurio module start <Org>/<module> --json`. For another declared app add `--app <package>`. Verify health and link in Launchpad. Never restart.",
-        )
-      : t(
-          "CLI čte celý katalog. Pro jinou než výchozí aplikaci přidej k oběma příkazům `--app <package>`. Ověř `lazurio module status " +
-            prefix +
-            "/<modul> --json`. Jen při `state: stopped` spusť `lazurio module start " +
-            prefix +
-            "/<modul> --json`. Zopakuj `status`. Vyžaduj `healthy: true` a `runtime.url`. Nerestartuj.",
-          "CLI reads the full catalog. For a nondefault app add `--app <package>` to both commands. Check `lazurio module status " +
-            prefix +
-            "/<module> --json`. Only if `state: stopped` run `lazurio module start " +
-            prefix +
-            "/<module> --json`. Recheck `status`. Require `healthy: true` and `runtime.url`. Never restart.",
-        ),
     t(
-      "Použij oprávněný prohlížeč cíle. Chybí-li, předej ověřený odkaz a přiznej neověřené zobrazení.",
-      "Use the destination’s authorized browser. If unavailable give the user the verified link and report the view unverified.",
+      "Použij oprávněný prohlížeč cíle. Jinak dej ověřený odkaz a přiznej neověřené zobrazení.",
+      "Use the target’s authorized browser. Otherwise share the verified link and report the view unverified.",
     ),
   ];
 }
@@ -3545,7 +3540,11 @@ function fromPersonalVm(
       "Mandatory condition for every brief including SSH: “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. Inside the returned `directory` apply returned rules, follow the linked procedure they specify, then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
     ),
     t(
-      "Nikdy nežádej párovací kód ani nepoužívej `t3 environment` či `t3 auth`. Spojení spravuje jen Lazurio. Kontrola každých pět minut, po chybě další pokus nejdřív za čtvrt hodiny. Po půlhodině bez spojení informuj uživatele.",
+      "Web T3 (`t3 --version`) od 0.0.45-lazurio.6 označí záložku jiného Prostředí rámečkem. U starší či neznámé verze vynech `preview_open`. Doporuč otevření v samostatné záložce mimo vlákno.",
+      "Web T3 (`t3 --version`) since 0.0.45-lazurio.6 frames and labels other Environments’ tabs. For older or unknown versions skip `preview_open` and advise opening in a separate tab outside the thread.",
+    ),
+    t(
+      "Nikdy nežádej párovací kód, nepoužívej `t3 environment` ani `t3 auth`. Spojení spravuje jen Lazurio. Kontrola po 5 minutách, po chybě nejdřív za 15. Po 30 minutách výpadek ohlas.",
       "Never request pairing codes or use `t3 environment` or `t3 auth`. Only Lazurio manages links. Checks run every five minutes, retries after at least fifteen. Report missing links after half an hour.",
     ),
     // Managed routes come from the access service, not from the handover's
@@ -3844,15 +3843,15 @@ function operatorClient(
           ]
         : [
             t(
-              "- **Náhled uživateli.** Bez prohlížeče Prostředí neposílej holý `localhost`. Otevřel by se na počítači uživatele.",
-              "- **The preview for the user.** This Environment has no Environment browser. Never write a bare `localhost` link into the chat: it would open on the user's computer, not here.",
+              "- **Náhled uživateli.** Bez prohlížeče Prostředí holý `localhost` míří k uživateli. Neposílej ho.",
+              "- **The preview for the user.** No Environment browser here. Never send bare `localhost`. It opens on the user’s computer.",
             ),
             t(
-              "  - V ChatGPT Desktopu přes SSH otevři náhled v integrovaném prohlížeči. Nové verze samy tunelují přes SSH na náhodný místní port. OpenAI to nedokumentuje, starší verze to neumí. Ověř načtení.",
-              "  - In ChatGPT Desktop over SSH open the preview in its built-in browser. Recent versions tunnel over SSH to a random local port. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
+              "  - V ChatGPT Desktopu přes SSH ověř náhled v jeho prohlížeči. Tunel na náhodný místní port má jen novější verze. OpenAI ho nedokumentuje.",
+              "  - Over SSH open ChatGPT Desktop’s built-in browser. New versions tunnel to a random local port. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
             ),
             t(
-              "  - V T3 Code či Lazurio MausBotu port k uživateli nedosáhne. Vysvětli to, uveď místní adresu, branch a meze ověření. Nepřesměruj stabilní adresu ani nevystavuj port přes bránu.",
+              "  - V T3 Code ani Lazurio MausBotu port nedosáhne k uživateli. Vysvětli meze, uveď místní adresu a branch. Stabilní adresu nepřesměruj, port nevystavuj bránou.",
               "  - When you run in T3 Code or Lazurio MausBot, no port reaches the user. Explain, give local address, branch and verification limits. Never redirect stable traffic or expose the port through the gateway.",
             ),
           ];
@@ -4045,8 +4044,8 @@ function environmentBrowser(
             "- **A personal browser.** This browser belongs to the personal Environment: sign in to the user's personal matters here (personal email, the government data box, the bank, personal domains). Never sign in to personal accounts in Organization browsers.",
           ),
           t(
-            "- **Prohlížeč pracovního Environmentu.** Předej přes T3 podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Příjemce uplatní pravidla i postup a obslouží dostupný prohlížeč v cíli. Vrať uživateli vydaný odkaz na záložku. Jen při prokázané poruše přenosu a po všech kontrolách z Cest smíš použít spravované SSH. Samotné `unavailable` nestačí. I tam dodrž podmínku zadání. Pro nové okno zadej sezení výslovně: `lazurio browser window --session <sezení> --url <adresa>`, pak `agent-browser --cdp 9222 --session <sezení> …` a nakonec `lazurio browser done --session <sezení>`. Webové T3 Code od verze 0.0.45-lazurio.6 (`t3 --version`) otevře takový odkaz z chatu i z `preview_open` v pravém panelu jako záložku s barevným rámečkem a jménem toho Environmentu, ne v prohlížeči tohoto Environmentu. Starší verze by ho načetla v prohlížeči tohoto Environmentu: tam odkaz `preview_open` nepředávej a uživateli napiš, ať ho otevře v samostatném tabu, ne kliknutím ve vlákně. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
-            "- **A work Environment's browser.** Send via T3 following [Routes](this-machine.md#from-this-personal-remote-environment). The recipient applies rules and procedure and operates the available browser at destination. Return the issued tab link to the user. Only on proven transport failure after all route checks may you use managed SSH. `unavailable` alone is insufficient. Apply the same brief there. Specify a fresh session explicitly: `lazurio browser window --session <session> --url <address>`, then `agent-browser --cdp 9222 --session <session> …` and finally `lazurio browser done --session <session>`. Web T3 Code from version 0.0.45-lazurio.6 (`t3 --version`) opens such a link, from the chat or from `preview_open`, in the right panel as a tab with a coloured frame and that Environment's name, not in this Environment's browser. An older version would load it in this Environment's browser: there, do not pass the link to `preview_open`, and tell the user to open it in a tab of its own, not with a click in the thread. Never load the work Environment's view or its pages in this Environment's browser.",
+            "- **Prohlížeč pracovního Environmentu.** Předej přes T3 podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Příjemce uplatní pravidla i postup a obslouží dostupný prohlížeč v cíli. Vrať odkaz na záložku podle verze T3. Jen při prokázané poruše přenosu a po všech kontrolách z Cest smíš použít spravované SSH. Samotné `unavailable` nestačí. Zachovej podmínku zadání. V cíli použij nové sezení `lazurio browser window --session <sezení> --url <adresa>`, pak `agent-browser --cdp 9222 --session <sezení> …` a předej odkaz. Odeslání nestačí. Až po převzetí záložky uživatelem nebo prokazatelném konci práce spusť `lazurio browser done --session <sezení>`. Bez diváka záložka po uvolnění posledního držitele za 8 s zanikne. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
+            "- **A work Environment's browser.** Send via T3 following [Routes](this-machine.md#from-this-personal-remote-environment). The recipient applies rules and procedure and operates the available browser at destination. Return the tab link according to the T3 version. Only on proven transport failure after all route checks may you use managed SSH. `unavailable` alone is insufficient. Apply the same brief there. Use a fresh session there with `lazurio browser window --session <session> --url <address>`, then `agent-browser --cdp 9222 --session <session> …` and share the link. Sending it does not prove takeover. Only once the user takes over the tab or work demonstrably ends may you run `lazurio browser done --session <session>`. With no viewer the tab expires 8 s after the last hold ends. Never load the work Environment's view or its pages in this Environment's browser.",
           ),
         ]
       : [
@@ -4121,8 +4120,8 @@ function environmentBrowser(
     // window a session already has (`ensureThreadWindowLocked`), so the thread
     // would hand over its previous page (review of #549).
     t(
-      "- **Vývojový náhled.** Prohlížeč Prostředí otevře i `localhost` tohoto Prostředí, takže rozpracovanou aplikaci z worktree (bod Spuštění náhledu výš) uživatel uvidí v pohledu. Otevři ji v nové záložce podle bodu Nová záložka, nikdy ve svém okně: `--url` okno, které už máš, nikam nepřevede a uživatel by dostal odkaz na předchozí stránku. V T3 Code použij `preview_open` s `reuseExistingTab: false` a adresou náhledu. Mimo T3 Code otevři náhled v okně sezení, které ještě okno nemá: `lazurio browser window --session <sezení>-preview --url <localhost-adresa> --json`. Odpoví-li `created: false`, sezení okno už mělo a adresa se v něm neotevřela: zvol jiné jméno sezení. Ověř vykreslení i hlavní cestu, pak do chatu dej odkaz na tu záložku (`https://browser.…/t/<id>`), označ ho jako vývojový náhled a uveď místní adresu a branch. Odkaz na záložku není nová adresa aplikace. Po skončení ukonči jen svůj dev server a okno náhledu pusť (`lazurio browser done --session <sezení>-preview`); konec záložky dev server neukončí.",
-      "- **Development preview.** The Environment browser also opens this Environment's `localhost`, so the user sees work in progress from a worktree (the point Starting a preview above) in the view. Open it in a new tab as the point A new tab describes, never in your own window: `--url` never moves the window you already have, and the user would get a link to its previous page. In T3 Code, use `preview_open` with `reuseExistingTab: false` and the preview's address. Outside T3 Code, open the preview in the window of a session that has none yet: `lazurio browser window --session <session>-preview --url <localhost-address> --json`. When it answers `created: false`, the session had its window already and the address did not open in it: choose another session name. Verify rendering and the main journey, then send the link to that tab (`https://browser.…/t/<id>`) into the chat, label it as a development preview and give the local address and branch. A tab link is not a new address of the application. When finished, stop only your own dev server and let go of the preview's window (`lazurio browser done --session <session>-preview`); the end of a tab does not stop the dev server.",
+      "- **Vývojový náhled.** Prohlížeč Prostředí otevře i `localhost` tohoto Prostředí, takže rozpracovanou aplikaci z worktree (bod Spuštění náhledu výš) uživatel uvidí v pohledu. Otevři ji v nové záložce podle bodu Nová záložka, nikdy ve svém okně: `--url` okno, které už máš, nikam nepřevede a uživatel by dostal odkaz na předchozí stránku. V T3 Code použij `preview_open` s `reuseExistingTab: false` a adresou náhledu. Mimo T3 Code otevři náhled v okně sezení, které ještě okno nemá: `lazurio browser window --session <sezení>-preview --url <localhost-adresa> --json`. Odpoví-li `created: false`, sezení okno už mělo a adresa se v něm neotevřela: zvol jiné jméno sezení. Ověř vykreslení i hlavní cestu, pak do chatu dej odkaz na tu záložku (`https://browser.…/t/<id>`), označ ho jako vývojový náhled a uveď místní adresu a branch. Odkaz na záložku není nová adresa aplikace. Po předvedení ukonči jen svůj dev server a okno náhledu pusť (`lazurio browser done --session <sezení>-preview`); konec záložky dev server neukončí.",
+      "- **Development preview.** The Environment browser also opens this Environment's `localhost`, so the user sees work in progress from a worktree (the point Starting a preview above) in the view. Open it in a new tab as the point A new tab describes, never in your own window: `--url` never moves the window you already have, and the user would get a link to its previous page. In T3 Code, use `preview_open` with `reuseExistingTab: false` and the preview's address. Outside T3 Code, open the preview in the window of a session that has none yet: `lazurio browser window --session <session>-preview --url <localhost-address> --json`. When it answers `created: false`, the session had its window already and the address did not open in it: choose another session name. Verify rendering and the main journey, then send the link to that tab (`https://browser.…/t/<id>`) into the chat, label it as a development preview and give the local address and branch. A tab link is not a new address of the application. After showing the preview, stop only your own dev server and let go of the preview's window (`lazurio browser done --session <session>-preview`); the end of a tab does not stop the dev server.",
     ),
     t(
       "- **Po ztrátě záložky nebo restartu.** Prohlížeč má vlastní limit paměti (decision 0195). Když ho překročí, jádro ukončí jednu záložku, nebo se prohlížeč restartuje a staré záložky už sám neotevře. Stránku, která přestala odpovídat, otevři znovu (`open <adresa>`). Když agent-browser odpoví `tab_gone`, tvoje okno zaniklo: spusť znovu `lazurio browser window` (případně `--url <adresa>`), otevře ti nové, a uživateli pošli jeho nový odkaz. Prohlížeč kvůli tomu nerestartuj a okna ostatních vláken nezavírej.",
@@ -4147,8 +4146,8 @@ function environmentBrowser(
       "- **Windows in ChatGPT Desktop.** In ChatGPT Desktop the user sees your window in the right panel through the link `https://browser.…/t/<id>`. Every further window (`--session <session>-2` and so on) is a new tab with a link of its own that you send them separately; it does not appear in the panel by itself, and the old link still shows the first window. So that the user does not lose their way: keep one window in which you show them your work and change pages in it (`agent-browser … open <address>`) unless they need two side by side. When you send them the link to a further window, say what is in it and that the earlier link belongs to another window. Let go of a window they no longer need, and tell them.",
     ),
     t(
-      "- **Konec.** Až v okně skončíš, pusť ho příkazem `lazurio browser done` (další okno s `--session <sezení>-2` a tak dál); všechna okna vlákna najednou pustí `lazurio browser done --all`. Záložka pak skončí, až ji nic nedrží a nikdo se na ni nedívá; uživateli, který ji má otevřenou, zůstane. Než uživateli řekneš, že jsi okna zavřel, ověř to za pár sekund příkazem `lazurio browser tabs`: puštěné okno, na které se uživatel dívá, mu zůstane, a to mu řekni přesně (třeba „okno s náhledem jsem pustil, zmizí, až ho zavřete“). Neslibuj zavření, které jsi neudělal. `agent-browser … tab close` ani `close` nepoužívej: zavřel bys ji všem, kdo ji drží nebo mají otevřenou. Prohlížeč ani jeho služby nevypínej a nerestartuj: zavřel bys okna ostatních vláken. Když `window` nechal vazbu sezení neověřenou, `done` ji po skončení agent-browseru vyřídí.",
-      '- **When done.** When your work in your window is done, let go of it with `lazurio browser done` (another window with `--session <session>-2`, and so on); `lazurio browser done --all` lets go of every window of the thread at once. The tab then ends once nothing holds it and nobody views it; a user who has it open keeps it. Before you tell the user you closed your windows, check it with `lazurio browser tabs` a few seconds later: a window you let go that the user views stays for them, and tell them exactly that ("I let go of the preview window; it goes once you close it", say). Never promise a closing you did not do. Never use `agent-browser … tab close` or `close`: that closes the tab for everyone who holds it or has it open. Never stop or restart the browser or its services: that would close the other threads\' windows. Where an earlier `window` left the binding of the session unverified, `done` settles it once the agent-browser has ended.',
+      "- **Konec.** Předávanou záložku drž do převzetí uživatelem nebo prokazatelného konce práce. Hotové okno pusť příkazem `lazurio browser done` (další okno s `--session <sezení>-2` a tak dál); všechna okna vlákna najednou pustí `lazurio browser done --all`. Záložka pak skončí, až ji nic nedrží a nikdo se na ni nedívá; uživateli, který ji má otevřenou, zůstane. Než uživateli řekneš, že jsi okna zavřel, ověř to za pár sekund příkazem `lazurio browser tabs`: puštěné okno, na které se uživatel dívá, mu zůstane, a to mu řekni přesně (třeba „okno s náhledem jsem pustil, zmizí, až ho zavřete“). Neslibuj zavření, které jsi neudělal. `agent-browser … tab close` ani `close` nepoužívej: zavřel bys ji všem, kdo ji drží nebo mají otevřenou. Prohlížeč ani jeho služby nevypínej a nerestartuj: zavřel bys okna ostatních vláken. Když `window` nechal vazbu sezení neověřenou, `done` ji po skončení agent-browseru vyřídí.",
+      '- **When done.** Keep a shared tab until the user takes it over or work demonstrably ends. Release a finished window with `lazurio browser done` (another window with `--session <session>-2`, and so on); `lazurio browser done --all` lets go of every window of the thread at once. The tab then ends once nothing holds it and nobody views it; a user who has it open keeps it. Before you tell the user you closed your windows, check it with `lazurio browser tabs` a few seconds later: a window you let go that the user views stays for them, and tell them exactly that ("I let go of the preview window; it goes once you close it", say). Never promise a closing you did not do. Never use `agent-browser … tab close` or `close`: that closes the tab for everyone who holds it or has it open. Never stop or restart the browser or its services: that would close the other threads\' windows. Where an earlier `window` left the binding of the session unverified, `done` settles it once the agent-browser has ended.',
     ),
     t(
       "- **Když nefunguje.** `lazurio doctor` (kontrola `environment-browser`) řekne, která služba neběží: `lazurio-display`, `lazurio-browser` nebo `lazurio-browser-view`.",

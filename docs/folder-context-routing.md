@@ -148,21 +148,30 @@ verified T3 route above. The Work recipient applies the rules and runs
 the browser at the destination, just as for direct Work. Return the
 issued tab link without loading Work pages in the Personal browser.
 Before web T3 Code `0.0.45-lazurio.6`, have the user open that link in
-a separate tab and avoid `preview_open` for it. If no authorized browser
-is available, give the verified link and report the view unverified.
+a separate tab and avoid `preview_open` for it. Apply the same precaution
+for unknown versions, even without a browser at the sender. With managed
+SSH, release the destination window only after the user takes over the tab
+or the task demonstrably ends. Sending a link alone proves neither.
+Without a viewer, releasing the last hold can end the tab after eight
+seconds. If no authorized browser is available, give the verified link
+and report the view unverified.
 
 Keep discovery separate from operation. Before lifecycle commands or
 opening a hosted address, verify permission to act and to read the
 whole catalog for Organization work. Require isolation from Organizations
 for personal modules. Stop the dependent step if either proof is missing.
 Even a [gateway request](hosted-entry.md#the-internal-route-the-gateways-ensure)
-can start an app. On macOS use Launchpad. Sensitive checks health and
-the link in Launchpad under separate authorization. Where the CLI route
-applies, check `module status` for the selected module, start only a
+can start an app. On macOS use Launchpad. In Sensitive the same Linux
+CLI status check applies under separate authorization without GitHub
+sign-in. Stop if the operation needs unavailable access. Only the user
+opens Launchpad in their own browser. The Environment browser blocks it.
+On the CLI route, check `module status` for the selected module, start only a
 stopped app, then check again. Keep the same `--app` for a nondefault app.
 [CLI JSON](../src/modules/module-cli.ts) exposes `healthy` and `runtime.url`
 directly. Require true and the exact URL. Never replace the stable service
-with a worktree preview.
+with a worktree preview. Show the preview before stopping its own process.
+For `none` show the repository. Check `python-uv` manually using its README
+before and after merge. Neither stack uses the application start command.
 
 A question or standalone review requires no PR. Review the exact head.
 Read “Worktree discipline” before edits or review. Public Work and Team
@@ -253,7 +262,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 224 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 225 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -298,17 +307,17 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31950 | 38585 | 34889 | 42205 |
-| UTF-8 bytes | 239400 | 243006 | 262265 | 266640 |
+| Words | 31943 | 38572 | 34865 | 42171 |
+| UTF-8 bytes | 239359 | 242975 | 262081 | 266458 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6349 | 7738 | 8863 | 10943 |
-| One skill tree, bytes | 47263 | 48428 | 66017 | 68088 |
-| Root, manual and one tree, words | 38299 | 46323 | 43752 | 53148 |
-| Root, manual and one tree, bytes | 286663 | 291434 | 328282 | 334728 |
-| All files including both trees, words | 44648 | 54061 | 52615 | 64091 |
-| All files including both trees, bytes | 333926 | 339862 | 394299 | 402816 |
+| One skill tree, words | 6330 | 7699 | 8846 | 10904 |
+| One skill tree, bytes | 47183 | 48203 | 65955 | 67887 |
+| Root, manual and one tree, words | 38273 | 46271 | 43711 | 53075 |
+| Root, manual and one tree, bytes | 286542 | 291178 | 328036 | 334345 |
+| All files including both trees, words | 44603 | 53970 | 52557 | 63979 |
+| All files including both trees, bytes | 333725 | 339381 | 393991 | 402232 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1607, 1713, 1598 and 1692 words respectively.
@@ -335,22 +344,22 @@ the order of the browser, catalog and health instructions in both languages.
 It includes profiles with and without a browser. These checks do not
 perform a live handoff or start a deployed app.
 
-Across all 112 compositions, revision 224 saves 79–173 root words and
-208–681 root bytes against 219. Including manuals saves 124–592 words
-and 278–2756 bytes. With both skill trees every composition saves 18–1052
-words, though four Sensitive fixtures grow by up to 1106 bytes. Against
-205 the complete installation saves 1085–5965 words and 6235–34092 bytes.
+Across all 112 compositions, revision 225 saves 79–173 root words and
+208–681 root bytes against 219. Including manuals saves 135–618 words
+and 361–2882 bytes. With both skill trees every composition saves 55–1156
+words, though ten local and Sensitive fixtures grow by up to 996 bytes.
+Against 205 the complete installation saves 1122–6052 words and
+6345–34535 bytes.
 
-Against 223 the four default roots match after marker normalization.
-Their combined manual and root caps and their skill caps decrease.
-The catalog checks and visitor guidance add up to 19 words and 131 bytes
-to 52 other roots across local, Team, Steward and public profiles. Counting
-both skill trees, 52 compositions grow in bytes by up to 584 and four
-grow in words by up to six. No input limit changes.
+All 112 roots match 224 after marker normalization. The four default
+caps decrease for both the combined root and manual and the skill tree.
+Two Sensitive fixtures add 14 bytes with manuals. With both skill trees,
+all compositions save 1–112 words and six local fixtures grow by up to
+131 bytes. No input limit changes.
 
 All 420 skill pairs match across harnesses. Only `new-module` and
 `module-standard` change beyond the marker. Buddy and employee outputs
-match 223 after marker normalization in both languages with default
+match 224 after marker normalization in both languages with default
 and synthetic preferences.
 
 The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.

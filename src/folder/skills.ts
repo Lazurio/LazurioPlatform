@@ -547,6 +547,28 @@ const dataWiring: Text = t(
   "Then wire the app as `app/v3/node_modules/@lazurio/repository-db/docs/app-contract.md` says: one sync host, every read and write through it, and the draft card in which the user publishes data changes. Committing and pushing data to `v3` is Publication.",
 );
 
+// Keep both creation routes in step, including on a computer with both spaces.
+const firstPreview = t(
+  "- Před žádostí o Publikaci ukaž u `none` repozitář. `python-uv` ověř ručně podle `README.md`. Jinou aplikaci předveď podle něj z worktree na vlastním volném loopback portu. `lazurio module start` teď nepoužívej, bere primární checkout a slot vyžaduje merge. V prohlížeči ověř shodu se zadáním (`manual/this-machine.md`, na serveru prohlížeč Prostředí). Předej odkaz na záložku či popiš omezení. Až po předvedení ukonči jen svůj náhled.",
+  "- Before requesting Publication show the repo for `none`. Check `python-uv` manually per `README.md`. Follow it for other apps from the worktree on a separate free loopback port. Do not use `lazurio module start` yet. It uses the primary checkout and the slot requires merge. Verify the agreed result in the browser. Where hosted use the Environment browser (`manual/this-machine.md`). Share the tab link or report limitations. Clean up after showing it. Stop only your preview.",
+);
+
+function startAfterMerge(personal: boolean): Text {
+  const target = personal
+    ? t("personalspace", "personalspace")
+    : t("<Organizace>", "<Organization>");
+  return t(
+    "- `none` nemá aplikaci. `python-uv` ověř ručně podle `README.md`. Spustitelné aplikace na macOS spusť v Launchpadu, jinde přes `lazurio module start " +
+      target.cs +
+      "/<slug> --json`. Ověř zdraví (CLI `healthy: true`), otevři `runtime.url`, zkontroluj stránku a předej odkaz." +
+      (personal ? " Modul najdeš v osobním Workspace." : ""),
+    "- `none` has no app. Check `python-uv` manually per `README.md`. Start runnable apps on macOS in Launchpad, elsewhere via `lazurio module start " +
+      target.en +
+      "/<slug> --json`. Verify health (CLI `healthy: true`), open `runtime.url`, check rendering and share the link." +
+      (personal ? " Find the module in the personal Workspace." : ""),
+  );
+}
+
 // Steps 5 to 7 for the personal Workspace: the confirmed run, the data
 // repository by repository-db's own `init` (a `--data` flag of the
 // generator is later work), the first version in the module's own task
@@ -607,10 +629,7 @@ const personalModuleRest: readonly Text[] = [
     "- Spusť kontroly a testy, které uvádí `README.md` (u aplikace na Bunu v `app/v1`, s daty v `app/v3`: `bun install --frozen-lockfile`, `bun run check` a `bun test`), a opravuj, dokud neprojdou.",
     "- Run the checks and tests the `README.md` names (for a Bun app in `app/v1`, with data in `app/v3`: `bun install --frozen-lockfile`, `bun run check` and `bun test`) and fix until they pass.",
   ),
-  t(
-    "- Před žádostí o Publikaci ukaž první verzi. `lazurio module start` bere primární checkout. Z worktree spusť náhled podle `README.md` na jiném volném portu. Ověř v prohlížeči obsah proti shrnutí, pak náhled zastav. Na serveru použij dostupný prohlížeč Prostředí (`manual/this-machine.md`). Předej odkaz na záložku či popiš omezení. `python-uv` ověř ručně podle `README.md`, u `none` ukaž repozitář.",
-    "- Before requesting Publication show the first version. `lazurio module start` uses the primary checkout. Preview the worktree per `README.md` on a different free port. Verify the page against the summary in the browser, then stop the preview. Use the Environment browser where provided (`manual/this-machine.md`). Share the tab link or report limitations. Check `python-uv` manually per `README.md`. For `none` show the repository.",
-  ),
+  firstPreview,
   blank,
   t("## 7. Publikace osobního modulu", "## 7. Publishing a personal module"),
   t(
@@ -630,10 +649,7 @@ const personalModuleRest: readonly Text[] = [
     '- After the merge, bring both checkouts up to date (`git -C personalspace/<login>_GEN3 pull --ff-only` and `git -C personalspace/<login>_GEN3/workspace/<slug> pull --ff-only`) and remove both task worktrees (`git -C personalspace/<login>_GEN3 worktree remove "$PWD/personalspace/.worktrees/<task>"` and `git -C personalspace/<login>_GEN3/workspace/<slug> worktree remove .worktrees/<task>`).',
   ),
   personalRuntime,
-  t(
-    "- Jen pak `lazurio module start personalspace/<slug> --json` (macOS: Launchpad). Ověř `healthy: true`, otevři `runtime.url` a zkontroluj stránku. Předej odkaz. Modul je v osobním Workspace.",
-    "- Only then `lazurio module start personalspace/<slug> --json` (Launchpad on macOS). Verify `healthy: true`, open `runtime.url` and check rendering. Share the link. Find it in the personal Workspace.",
-  ),
+  startAfterMerge(true),
 ];
 
 // What the Organization's route does after the plan, with the same bar as a
@@ -657,18 +673,12 @@ const organizationModuleBar: readonly Text[] = [
     "- Má-li modul rozhraní (aplikaci, web, přehled), drž ho podle skillu `ui-craft`: pohyb, telefon, nejhorší data a ověření v prohlížeči, vždy v mezích design systému modulu a Organizace.",
     "- When the module has an interface (an app, a website, an overview), hold it to the skill `ui-craft`: motion, the phone, the worst data and the check in a browser, always within the design system of the module and the Organization.",
   ),
-  t(
-    "- Před žádostí o Publikaci ukaž náhled z worktree podle `README.md` na jiném volném portu v prohlížeči. Na serveru použij dostupný prohlížeč Prostředí (`manual/this-machine.md`). Předej odkaz na záložku či popiš omezení. Pro `none` ukaž repozitář. `lazurio module start` teď nepoužívej: bere primární checkout a slot vyžaduje merge.",
-    "- Before requesting Publication show the worktree preview per `README.md` on a different free port in the browser. Use the Environment browser where provided (`manual/this-machine.md`). Share the tab link or report limitations. For `none` show the repository. Do not use `lazurio module start` yet: it uses the primary checkout and the slot requires merge.",
-  ),
+  firstPreview,
   t(
     "- Hotová práce má dva pull requesty: první verzi do `<login Organizace>/<slug>` a slot do rootu Organizace. Merge obou je Publikace: merguj až se souhlasem uživatele, neodvolaný souhlas daný předem na tento úkol nebo celé vlákno platí, jinak se zeptej (`manual/working-here.md`). Po merge srovnej oba checkouty (`git -C organizations/<org> pull --ff-only` a `git -C organizations/<org>/workspace/<slug> pull --ff-only`) a odstraň oba task worktrees.",
     "- The finished work has two pull requests: the first version into `<Organization login>/<slug>` and the slot into the Organization root. Merging both is Publication: merge only with the user's consent; consent given in advance for this task or the whole thread and not taken back counts, otherwise ask (`manual/working-here.md`). After the merge, bring both checkouts up to date (`git -C organizations/<org> pull --ff-only` and `git -C organizations/<org>/workspace/<slug> pull --ff-only`) and remove both task worktrees.",
   ),
-  t(
-    "- Až pak `lazurio module start <Organizace>/<slug> --json` (na macOS Launchpad, vynech `python-uv` a `none`). Ověř `healthy: true`, otevři `runtime.url` v prohlížeči, zkontroluj zobrazení a předej odkaz.",
-    "- Only then `lazurio module start <Organization>/<slug> --json` (Launchpad on macOS, skip `python-uv` and `none`). Verify `healthy: true`, open `runtime.url` in the browser, check rendering and share the link.",
-  ),
+  startAfterMerge(false),
   t(
     `- **Řekni uživateli, kdo modul dostane.** Teamy z \`--teams\` ho mají od založení. Ostatním roli modulu (Čtenář modulu, Přispěvatel modulu, Správce modulu) nastavuje Admin Organizace v Přehledu Organizace → Moduly → Přístup: je to živý grant na GitHubu (decisions 0186, 0232). Kolegům s rolí modulu Lazurio modul doručí samo synchronizací, kterou spouští při startu Launchpadu a pak každou hodinu, takže ho v ${ucs.appsTitle} uvidí obvykle do hodiny po merge slotu; zablokovaný root nebo neúspěšná operace doručení zastaví. Kdo přístup nikdy neměl, modul v ${ucs.appsTitle} nemá a agent ho nepřečte; jméno z manifestu Organizace vidět může. Když přístup skončí, Lazurio kopii z Pracovního Prostředí s přiděleným člověkem smaže i s neuloženou prací, jakmile to GitHub potvrdí dvakrát za sebou (\`manual/mechanisms.md\`, oddíl Moduly). Týmové Prostředí ho takhle nedostane, jeho obsah připravuje hosting.`,
     `- **Tell the user who gets the module.** The Teams of \`--teams\` have it from the start. The Organization Admin sets the Module role (Module Reader, Module Contributor, Module Maintainer) for the rest in the Organization's Dashboard → Modules → Access: that is the live grant on GitHub (decisions 0186, 0232). Lazurio delivers the module to colleagues with a Module role by itself, by the synchronization it runs when the Launchpad starts and then every hour, so they usually see it in ${uen.appsTitle} within an hour of the slot's merge; a blocked root or a failed operation stops the delivery. Whoever never had access does not have the module in ${uen.appsTitle} and the agent cannot read it; its name may still show in the Organization's manifest. When access ends, Lazurio deletes the copy from a Work Environment with an assigned person, unsaved work included, once GitHub has confirmed it twice in a row (\`manual/mechanisms.md\`, section Modules). A Team Environment does not get it this way; the hosting prepares its content.`,
@@ -1079,8 +1089,8 @@ const moduleStandard = (personal: boolean): readonly Text[] => [
 ];
 
 const postMerge = t(
-  "- Po merge: checkout modulu musí merge obsahovat (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; čistý checkout napřed `git pull --ff-only`). U sestavené aplikace `lazurio module status <Org>/<modul> --json` musí hlásit zdravou aplikaci, v níž `build.served.key` je `build.current.key`, `build.current.commit` je `HEAD` checkoutu, `build.current.dirty` je `false` a `build.building` i `build.failure` jsou `null`; `runtime.url` pak odpoví 200. Sestavení z checkoutu s neuloženými změnami nese commit `HEAD`, ale ty změny ho mohou vracet, proto bez `dirty: false` kontrola neprošla. STAGING (verzi z `main` v Prostředí, kterou nespravuje sestavení) status k commitu nepřiřadí: ověříš ji jen tehdy, když neběžela a sám ji spustíš `lazurio module start <Org>/<modul> --json` z čistého checkoutu (`git -C <checkout> status --porcelain` nic nevypíše), který zůstane čistý i při ověření. Co z toho status ani checkout neukáže, uveď jako neověřené. Cizí běžící aplikaci kvůli ověření nerestartuj ani nezastavuj; když ověření bez toho nejde, uveď kontrolu přes Platformu jako neověřenou. Zastav jen aplikaci, kterou jsi sám spustil, vždy s celým cílem `lazurio module stop <Org>/<modul>`; na macOS v Launchpadu (CLI odpoví `launchpad-required`).",
-  "- After the merge: the module's checkout must contain the merge (`git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`; a clean checkout gets `git pull --ff-only` first). For a built app, `lazurio module status <Org>/<module> --json` must report a healthy app whose `build.served.key` is `build.current.key`, whose `build.current.commit` is the checkout's `HEAD`, whose `build.current.dirty` is `false`, and whose `build.building` and `build.failure` are `null`; `runtime.url` then answers 200. A build of a checkout with uncommitted changes carries the `HEAD` commit, yet those changes may undo the merge, so without `dirty: false` the check has not passed. The status cannot tie STAGING (the version from `main` in the Environment) that the build does not manage to a commit: verify it only when it was not running and you start it yourself with `lazurio module start <Org>/<module> --json` from a clean checkout (`git -C <checkout> status --porcelain` prints nothing) that stays clean during the verification. Report as unverified whatever neither the status nor the checkout shows. Never restart or stop someone else's running app to verify; when it cannot be verified without that, report the Platform check as unverified. Stop only an app you started yourself, always with the full target `lazurio module stop <Org>/<module>`; on macOS in the Launchpad (the CLI answers `launchpad-required`).",
+  "- Po merge čistý checkout aktualizuj přes `git pull --ff-only`. Ověř `git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`. `none` nemá aplikaci, `python-uv` ověř ručně podle `README.md`. Na macOS používej jen Launchpad (`launchpad-required`). Jinde ověř `lazurio module status <Org>/<modul> --json`. Sestavená aplikace musí být zdravá, `build.served.key` shodný s `build.current.key`, `build.current.commit` s `HEAD`, `build.current.dirty` musí být `false` (změny mohou merge vrátit), `build.building` a `build.failure` obě `null` a `runtime.url` musí odpovědět 200. STAGING bez sestavení status k commitu nepřiřadí. Ověříš jen zastavenou aplikaci, kterou sám spustíš přes `lazurio module start <Org>/<modul> --json` z čistého checkoutu (`git -C <checkout> status --porcelain` nic nevypíše), čistého po celou kontrolu. Co nedoložíš, označ za neověřené. Cizí ani stabilní běh nezastavuj ani nerestartuj. Ukonči jen vlastní zkušební běh, na macOS v Launchpadu, jinde přes `lazurio module stop <Org>/<modul>`.",
+  "- After merge update a clean checkout via `git pull --ff-only`. Verify `git -C <checkout> merge-base --is-ancestor <merge commit> HEAD`. `none` has no app. Check `python-uv` manually per `README.md`. On macOS use only Launchpad (`launchpad-required`). Elsewhere check `lazurio module status <Org>/<module> --json`. A built app must be healthy with `build.served.key` matching `build.current.key`, `build.current.commit` matching `HEAD`, `build.current.dirty` set to `false` (local edits could undo the merge), both `build.building` and `build.failure` set to `null` and `runtime.url` answering 200. Status cannot tie unbuilt STAGING to a commit. Verify it only if stopped and you start it yourself with `lazurio module start <Org>/<module> --json` from a checkout that stays clean throughout (`git -C <checkout> status --porcelain` prints nothing). Report gaps as unverified. Never stop or restart stable or other people's apps. Stop only your test run, in Launchpad on macOS, otherwise via `lazurio module stop <Org>/<module>`.",
 );
 
 // Each skill's one text for this Folder, in the Folder's locale.
