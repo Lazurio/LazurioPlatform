@@ -276,24 +276,24 @@ words on these fixtures and measures UTF-8 bytes separately.
 
 The default fixtures use concise detail and direct coordination. The
 adjacent technical compositions also change coordination and include
-optional tools and a note. Their roots are 1847, 1985, 1810 and 1931 words
+optional tools and a note. Their roots are 1847, 1985, 1808 and 1929 words
 in the same order. Their difference cannot be attributed to detail alone.
 
-| Revision 227 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 228 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 165 | 175 | 136 | 146 |
+| Context discovery | 165 | 175 | 134 | 144 |
 | Buddy | 42 | 41 | 51 | 53 |
 | How work is done here | 792 | 869 | 815 | 887 |
 | Tools | 25 | 25 | 25 | 25 |
 | Integrations | 117 | 126 | 114 | 121 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1644** | **1751** | **1624** | **1718** |
-| **Complete bytes** | **13395** | **12894** | **13487** | **12969** |
-| Words over 1200 | 444 | 551 | 424 | 518 |
+| **Complete words** | **1644** | **1751** | **1622** | **1716** |
+| **Complete bytes** | **13395** | **12894** | **13486** | **12966** |
+| Words over 1200 | 444 | 551 | 422 | 516 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
@@ -301,7 +301,7 @@ Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
 The remaining space for the entire work section at 1200 words is 348,
-318, 391 and 369 words. The following lines alone exceed it. F14 keeps
+318, 393 and 371 words. The following lines alone exceed it. F14 keeps
 the six worktree and Publication bullets, the question tool and fallback,
 the update mandate, the distinction between access and consent, the
 offline response and the public issue safeguards visible before action.
@@ -318,26 +318,26 @@ wording, including Publication and the user-facing offline message.
 | Push check and read-only proposal | 40 | 48 | 40 | 48 |
 | **Subtotal** | **395** | **448** | **401** | **452** |
 
-The command lines are capped at 23 and 24 words for Personal, 33 and 38
+The command lines are capped at 23 and 24 words for Personal, 31 and 36
 for Work. The Work checkout line has a separate 25-word cap. Each
 overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31934 | 38550 | 34860 | 42150 |
-| UTF-8 bytes | 239308 | 242936 | 262036 | 266421 |
+| Words | 31916 | 38523 | 34845 | 42127 |
+| UTF-8 bytes | 239221 | 242853 | 261987 | 266368 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6330 | 7699 | 8846 | 10904 |
-| One skill tree, bytes | 47183 | 48203 | 65955 | 67887 |
-| Root, manual and one tree, words | 38264 | 46249 | 43706 | 53054 |
-| Root, manual and one tree, bytes | 286491 | 291139 | 327991 | 334308 |
-| All files including both trees, words | 44594 | 53948 | 52552 | 63958 |
-| All files including both trees, bytes | 333674 | 339342 | 393946 | 402195 |
+| One skill tree, words | 6322 | 7689 | 8846 | 10904 |
+| One skill tree, bytes | 47136 | 48143 | 65955 | 67887 |
+| Root, manual and one tree, words | 38238 | 46212 | 43691 | 53031 |
+| Root, manual and one tree, bytes | 286357 | 290996 | 327942 | 334255 |
+| All files including both trees, words | 44560 | 53901 | 52537 | 63935 |
+| All files including both trees, bytes | 333493 | 339139 | 393897 | 402142 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1606, 1712, 1598 and 1692 words respectively.
+and Host lines leaves 1606, 1712, 1596 and 1690 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -361,25 +361,28 @@ the order of the browser, catalog and health instructions in both languages.
 It includes profiles with and without a browser. These checks do not
 perform a live handoff or start a deployed app.
 
-Across all 112 compositions, revision 227 saves 77–174 root words and
-193–722 root bytes against 219. Including manuals saves 138–640 words
-and 385–2977 bytes. With both skill trees every composition saves 29–1178
-words, though eight local and Sensitive fixtures grow by up to 1183 bytes.
-Against 205 the complete installation saves 1096–6064 words and
-6158–34553 bytes.
+Across all 112 compositions, revision 228 saves 77–174 root words and
+193–722 root bytes against 219. Including manuals saves 155–667 words
+and 479–3060 bytes. With both skill trees every composition saves 26–1225
+words, though four Sensitive fixtures grow by up to 1196 bytes.
+Against 205 the complete installation saves 1093–6089 words and
+6145–34646 bytes.
 
-After normalizing the revision marker, only `AGENTS.md`,
-`manual/this-machine.md` and `manual/working-here.md` change from 226,
-in 28 Personal, 28 signed-in Work and four Sensitive compositions.
-The four default totals including manuals fall by 6, 10, 2 and 9 words.
-Naming the assigned ID adds up to five root words in the assigned
-Personal fixtures. The four Sensitive totals grow by 12 words and 97
-bytes in Czech or 8 words and 106 bytes in English. They retain their
-own entry procedure without a signed-in lookup. No input limit changes.
+After normalizing the revision marker, 28 signed-in Work roots change
+from 227. Both languages save two words. The identity manual changes
+in those compositions and 28 Personal ones. Both now resolve `directory`
+under `organizations/` from the Folder root. All 112 work manuals
+separate external URL checks from module operations. The 108 with
+Integrations link directly to the checks. The four default totals
+including manuals fall by 18, 27, 15 and 23 words. The four Sensitive
+manuals grow by three words (13 bytes in Czech, 16 in English).
 
-All 420 skill pairs match across harnesses. Skills, Buddy and employee
-outputs match 226 after marker normalization. The Buddy and employee
-checks cover both languages and default and synthetic preferences.
+All 420 skill pairs match across harnesses. Only `new-module` changes
+in both copies for the 40 Personal and local compositions. It names
+`settings.workspace.tabs` in `lazurio.personalspace.json` directly.
+Buddy and employee outputs match 227 after marker normalization,
+including default and synthetic preferences in both languages.
+No input limit changes.
 
 The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own

@@ -637,8 +637,8 @@ const personalModuleRest: readonly Text[] = [
     "- The finished work is two pull requests: the module's first version into `<login>/<slug>` and the slot from the Personalspace's task worktree into `<login>/<login>_GEN3` (commit `modules.manifest.json`, push the branch and open the pull request). When they are finished and verified, mark them ready for review (`manual/working-here.md`).",
   ),
   t(
-    "- Má-li osobní prostor karty (`lazurio.personalspace.json` v kořeni Personalspace, `manual/working-here.md`, oddíl Moduly a Lazurio Module Standard), nový modul se objeví v první kartě. Chce-li ho uživatel jinde, přidej jeho id do `modules` té karty ve stejném pull requestu jako slot.",
-    "- When the personal space has tabs (`lazurio.personalspace.json` in the Personalspace's root, `manual/working-here.md`, section Modules and the Lazurio Module Standard), the new module shows in the first tab. When the user wants it elsewhere, add its id to that tab's `modules` in the same pull request as the slot.",
+    "- Má-li Personalspace karty (`settings.workspace.tabs` v kořenovém `lazurio.personalspace.json`), nový modul se zobrazí na první. Chce-li ho uživatel jinde, ve stejném pull requestu jako slot přidej jeho id do `modules` pouze vybrané karty.",
+    "- If Personalspace has tabs (`settings.workspace.tabs` in its root `lazurio.personalspace.json`), the new module appears on the first. To place it elsewhere at the user’s request, add its id only to the chosen tab’s `modules` in the slot pull request.",
   ),
   t(
     "- Merge obou je Publikace uživatele: merguj až s jeho souhlasem. Když ti ho dal předem na tento úkol nebo celé vlákno a neodvolal ho, merguj rovnou; jinak se ho zeptej, jestli je máš Publikovat (`manual/working-here.md`).",

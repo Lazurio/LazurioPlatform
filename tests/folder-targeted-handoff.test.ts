@@ -242,9 +242,12 @@ for (const locale of ["cs", "en"] as const) {
         cs ? "Před hledáním" : "Before searching",
         command,
         cs ? "stejným celým síťovým ID" : "same full network ID",
+        cs
+          ? "`organizations/<directory>/` od kořene"
+          : "`organizations/<directory>/` (Folder-relative)",
         cs ? "vrácená pravidla" : "returned rules",
         cs ? "odkazovaný postup" : "linked procedure",
-        cs ? "pak vyber podklady" : "then select material",
+        cs ? "Až poté vyber podklady" : "Only then select material",
         cs ? "nepodporované verzi" : "unsupported",
         cs ? "zastav" : "stop",
       ]);
@@ -304,10 +307,15 @@ for (const locale of ["cs", "en"] as const) {
       ).toBe(work);
       if (!work || input.preset === "hosted-organization-sensitive") continue;
       inOrder(root, [
-        cs ? "[ID a export]" : "[ID and export]",
+        cs
+          ? "[postup](manual/this-machine.md#ověření-cíle)"
+          : "[routing](manual/this-machine.md#verify-the-destination)",
         "lazurio organization instructions <id> --json",
       ]);
       inOrder(manual, [
+        cs ? "## Ověření cíle" : "## Verify the destination",
+        cs ? "ověřený export" : "verified export",
+        "`organizations/<directory>/`",
         "lazurio machine inspect",
         "context.machine",
         "`id`",

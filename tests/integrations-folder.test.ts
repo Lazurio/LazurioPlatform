@@ -96,14 +96,14 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
       ? [
           "## Integrace",
           "Přihlášení je souhlas uživatele.",
-          "MCP server `executor` tvého harnessu",
+          "Nejdřív Nastavení → Nástroje, pak Executor (MCP `executor` s `skills` a `execute` nebo příkaz `executor` podle `manual/this-machine.md`), nakonec Composio",
           "nebo příkaz `executor`",
           "Apps → Integrace → Vlastní",
         ]
       : [
           "## Integrations",
           "The sign-in is the user's consent.",
-          "your harness's MCP server `executor`",
+          "First use Settings → Tools, then Executor (MCP `executor` with `skills` and `execute` or the `executor` command per `manual/this-machine.md`), then Composio",
           "or the `executor` command",
           "Apps → Integrations → Custom",
         ])

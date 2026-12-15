@@ -1080,8 +1080,8 @@ function workingHere(
       ? []
       : [
           t(
-            "Službu a účet ověř přes `lazurio integrations list --json`. Nula nálezů nevylučuje modul ani naopak. Jasnou externí službu použij přímo.",
-            "Check services and accounts via `lazurio integrations list --json`. Zero matches cannot rule out a module or vice versa. Use known external services directly.",
+            "Službu a účet ověř přes `lazurio integrations list --json`. Nula nálezů nevylučuje modul ani naopak. Známou službu použij přímo. URL ověř před otevřením.",
+            "Check services and accounts via `lazurio integrations list --json`. No match does not exclude a module or vice versa. Use known services directly. Verify URLs before opening.",
           ),
         ]),
     t(
@@ -1100,8 +1100,8 @@ function workingHere(
           "Verify external URLs using the Integration, documentation or user-provided link. Never infer domains or paths from names.",
         ),
     t(
-      "Před otevřením čti [Aplikace modulů](working-here.md#aplikace-modulů). Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Chybu spuštění či chybějící URL přiznej, nehádej. Ověř cestu v aplikaci či dokumentaci a zobrazený cíl v prohlížeči.",
-      "Before opening follow [Module applications](working-here.md#module-applications). Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Check paths in the app or docs and confirm the displayed page in the browser.",
+      "Jen pro moduly čti před otevřením [Aplikace modulů](working-here.md#aplikace-modulů). Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání či chybějící URL přiznej, nehádej. Vždy ověř cestu v aplikaci či dokumentaci a zobrazený cíl v prohlížeči.",
+      "For modules only, first follow [Module applications](working-here.md#module-applications). Use the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Always verify paths in the app or docs and confirm the displayed page in the browser.",
     ),
     t(
       "Shrň problém, zeptej se přesně. Rozliš chybějící checkout, práva, nejasný pojem, obchodní záznam a zřízení služby. Ověř jen nutná práva. Upřesnění po review jen do pravidel či slovníku dané Organizace.",
@@ -2690,13 +2690,13 @@ const everyConnectedApplication = (
 ): readonly Text[] => [
   t("## Integrace", "## Integrations"),
   t(
-    "Integrace je aplikace či služba připojená k tomuto Environmentu jedinou cestou (decision 0162). Používá nástroj z Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v osobním Environmentu, `neon` pro Neon), místní Executor nebo vlastní účet uživatele v Composiu. Uživatel připojuje, kontroluje a odpojuje Integrace v Launchpadu v Apps → Integrace. `lazurio integrations list --json` uvádí u každé cestu, stav účtů a odkaz na kartu.",
-    "An Integration is an app or service connected to this Environment through one route (decision 0162). It uses Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a personal Environment, `neon` for Neon), this Environment’s Executor or the user’s own Composio account. Users connect, inspect and disconnect in Launchpad under Apps → Integrations. `lazurio integrations list --json` gives each app’s route, account status and card link.",
+    "Nejdřív [ověř URL](working-here.md#otevři-ověřený-cíl). Integrace připojuje aplikaci či službu k Prostředí jedinou cestou (0162). Používá Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v Osobním Prostředí, `neon` pro Neon), místní Executor nebo uživatelův účet v Composiu. Uživatel je připojuje, kontroluje a odpojuje v Launchpadu přes Apps → Integrace. `lazurio integrations list --json` uvádí cestu, stav účtů a odkaz na kartu.",
+    "[Verify URLs](working-here.md#open-the-verified-destination) before opening them. Each Integration connects an app or service to this Environment via one route (0162). Use Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a Personal Environment, `neon` for Neon), local Executor or the user’s Composio account. Users connect, inspect and disconnect in Launchpad under Apps → Integrations. `lazurio integrations list --json` gives routes, account status and card links.",
   ),
   blank,
   t(
-    "- **Pořadí.** Integraci použij tam, kde je připojená: nejdřív nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu s nástroji `skills` a `execute`, nebo příkaz `executor`; oba popisuje nástroj `executor` v `manual/this-machine.md`), potom Composio (`composio search` a `composio execute`). Composio použij jen pro Integraci, jejíž cestou je Composio: kde ho Organizace nebo uživatel nepovolil, se nepoužívá.",
-    "- **Order.** Use an Integration where it is connected: first the tool from Settings → Tools (`gh`, `wacli`, …), then Executor (your harness's MCP server `executor` with the tools `skills` and `execute`, or the `executor` command; the tool `executor` in `manual/this-machine.md` describes both), then Composio (`composio search` and `composio execute`). Use Composio only for an Integration whose path is Composio: where the Organization or the user has not allowed it, it is not used.",
+    "- **Pořadí.** Pracuj jen v místě připojení. Nejdřív Nastavení → Nástroje, pak Executor (MCP `executor` s `skills` a `execute` nebo příkaz `executor` podle `manual/this-machine.md`), nakonec Composio (`composio search`, `composio execute`). Composio použij pouze tam, kde je připojené a kde ho Organizace i uživatel dovolují.",
+    "- **Order.** Work only where connected. First use Settings → Tools, then Executor (MCP `executor` with `skills` and `execute` or the `executor` command per `manual/this-machine.md`), then Composio (`composio search`, `composio execute`). Use Composio only for its connected Integrations where the Organization and user allow it.",
   ),
   // Unknown is not "not connected" (decision F42, addendum of 2026-10-27).
   t(
@@ -3536,8 +3536,8 @@ function fromPersonalVm(
       "Sender checks identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Send via T3. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
     ),
     t(
-      "Povinná podmínka zadání i přes SSH. „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. Ve vráceném `directory` uplatni vrácená pravidla a podle nich odkazovaný postup, teprve pak vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
-      "Mandatory condition for every brief including SSH. “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. Inside the returned `directory` apply returned rules, follow the linked procedure they specify, then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
+      "Povinná podmínka zadání i přes SSH. „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. V `organizations/<directory>/` od kořene uplatni vrácená pravidla, pak odkazovaný postup. Až poté vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
+      "Mandatory condition for every brief including SSH. “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. In `organizations/<directory>/` (Folder-relative) apply returned rules, then their linked procedure. Only then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
     ),
     t(
       "Web T3 (`t3 --version`) od 0.0.45-lazurio.6 označí záložku jiného Prostředí rámečkem. U starší či neznámé verze vynech `preview_open`. Doporuč otevření v samostatné záložce mimo vlákno.",
@@ -4198,8 +4198,8 @@ function workEntry(preset: PresetName, machine: MachineBinding | null): Text[] {
         ]
       : [
           t(
-            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Použij jen vrácená pravidla a `directory`. Neodvozuj cestu z účtu, názvu ani slugu.",
-            "For live work verify named assignment, exact network ID, identity and live rights. Use only returned rules and `directory`. Never derive paths from logins, names or slugs.",
+            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Přejdi jen do `organizations/<directory>/` od kořene Folderu. Uplatni vrácená pravidla. Neodvozuj cestu z účtu, názvu ani slugu.",
+            "For live work verify named assignment, exact network ID, identity and live rights. Enter only `organizations/<directory>/` from the Folder root. Apply returned rules. Never derive paths from logins, names or slugs.",
           ),
           t(
             "Bez předaného ID při přímé práci místně filtruj úspěšný `lazurio machine inspect`. V `context.machine` z `id` odeber přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. Neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a řekni proč.",

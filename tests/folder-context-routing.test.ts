@@ -75,7 +75,9 @@ test("every generated Folder teaches context discovery before choosing an app or
       expect(manual).toContain("lazurio integrations list --json");
       expect(manual).toContain("gitignore");
       expect(manual).toContain(
-        locale === "cs" ? "Nula nálezů" : "Zero matches",
+        locale === "cs"
+          ? "Nula nálezů nevylučuje modul ani naopak."
+          : "No match does not exclude a module or vice versa.",
       );
       expect(manual).toContain(
         locale === "cs" ? "obchodní záznam" : "business record",
@@ -504,7 +506,7 @@ test("local rules precede even a substantive manual search, while routing guidan
     expect(manual).toContain(
       cs
         ? "Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu."
-        : "Take the exact healthy `runtime.url` or Launchpad link.",
+        : "Use the exact healthy `runtime.url` or Launchpad link.",
     );
     expect(manual).toContain(
       cs
@@ -540,7 +542,11 @@ test("neither a matching title nor an unspecified PR identifies the Organization
               ? "[ověřením](this-machine.md#ověření-cíle)"
               : "[Verify the destination](this-machine.md#verify-the-destination)",
           );
-          expect(outputs["manual/this-machine.md"]).toContain("`directory`");
+          expect(outputs["manual/this-machine.md"]).toContain(
+            cs
+              ? "Přejdi jen do `organizations/<directory>/` od kořene Folderu."
+              : "Enter only `organizations/<directory>/` from the Folder root.",
+          );
           continue;
         }
         expect(doc).toContain(

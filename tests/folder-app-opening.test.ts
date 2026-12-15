@@ -159,6 +159,88 @@ for (const locale of ["cs", "en"] as const) {
     }
   });
 
+  test(`route a directory name relative to the Folder on both sides: ${locale}`, () => {
+    const source = renderOutputs({
+      preset: "hosted-personal",
+      machine: bindings.personalAssigned,
+      profile: presetProfile("hosted-personal", "linux", { locale }),
+    });
+    const destination = renderOutputs({
+      preset: "hosted-organization-personal",
+      machine: bindings.assignedOperator,
+      profile: presetProfile("hosted-organization-personal", "linux", {
+        locale,
+      }),
+    });
+    const command = "lazurio organization instructions <id> --json";
+    const path = "`organizations/<directory>/`";
+    const brief = source["manual/this-machine.md"]
+      .split("\n")
+      .find((line) => line.includes(command) && line.includes("SSH"));
+    ordered(
+      brief ?? "",
+      command,
+      path,
+      cs ? "vrácená pravidla" : "returned rules",
+      cs ? "odkazovaný postup" : "linked procedure",
+    );
+    ordered(
+      destination["AGENTS.md"],
+      command,
+      "`directory`",
+      "`<org>`",
+      "`organizations/<org>/AGENTS.md`",
+      cs ? "dalším volání" : "subsequent call",
+    );
+    ordered(
+      destination["manual/this-machine.md"],
+      cs ? "## Ověření cíle" : "## Verify the destination",
+      path,
+      cs ? "Neodvozuj cestu" : "Never derive paths",
+    );
+  });
+
+  test(`opening an Integration links to URL checks before module-only instructions: ${locale}`, () => {
+    const heading = cs ? "## Integrace" : "## Integrations";
+    const destination = cs
+      ? "otevři-ověřený-cíl"
+      : "open-the-verified-destination";
+    let checked = 0;
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      const anchor = cs ? "integrace" : "integrations";
+      if (!o["AGENTS.md"].includes(`(manual/working-here.md#${anchor})`))
+        continue;
+      const manual = o["manual/working-here.md"];
+      const section = manual.split("\n" + heading + "\n")[1]?.split("\n## ")[0];
+      expect(section).toContain(`(working-here.md#${destination})`);
+      ordered(
+        manual,
+        cs ? "### Otevři ověřený cíl" : "### Open the verified destination",
+        cs ? "Externí URL ověř" : "Verify external URLs",
+        cs ? "Jen pro moduly" : "For modules only",
+        link,
+        "`runtime.url`",
+      );
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  test(`the Personal tab instruction names its own declaration: ${locale}`, () => {
+    const o = renderOutputs({
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      profile: presetProfile("hosted-personal", "linux", { locale }),
+    });
+    const step = o[".agents/skills/new-module/SKILL.md"]
+      ?.split("\n")
+      .find((line) => line.includes("lazurio.personalspace.json"));
+    expect(step).toContain("`settings.workspace.tabs`");
+    expect(step).toContain("`modules`");
+    expect(step).not.toContain("manual/working-here.md");
+  });
+
   test(`external links have a source before the browser opens: ${locale}`, () => {
     for (const c of inputs) {
       const open =
