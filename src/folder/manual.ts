@@ -884,8 +884,8 @@ function goodReport(ownInstructions: boolean): readonly Text[] {
       "- **The tone** of a note to a colleague: factual and short, without apologies, urgency or superlatives. In the public repository write in English.",
     ),
     t(
-      "Takhle to vypadá v praxi: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) ukazuje vadu v rozhraní s přesnými texty, měřením a poctivým „zdroj jsem nečetl“; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) vadu příkazu se čtyřmi řádky pozorování, místem v kódu, dvěma variantami opravy a oddílem „Not verified“; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) krátké hlášení s pointou v první větě. Všechna tři šla opravit bez jediné otázky.",
-      "This is how it looks in practice: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) shows a bug in the interface with the exact texts, a measurement and an honest “I did not read the source”; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) a command's bug with four lines of observation, the place in the code, two ways to fix it and a “Not verified” section; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) a short report with the point in its first sentence. All three were fixed without a single question.",
+      "[Chyba UI](https://github.com/Lazurio/LazurioPlatform/issues/1223), [chyba příkazu](https://github.com/Lazurio/LazurioPlatform/issues/1030) a [stručný nález](https://github.com/Lazurio/LazurioPlatform/issues/1065).",
+      "See reports of an [interface bug](https://github.com/Lazurio/LazurioPlatform/issues/1223), a [command bug](https://github.com/Lazurio/LazurioPlatform/issues/1030) and a [concise finding](https://github.com/Lazurio/LazurioPlatform/issues/1065).",
     ),
     blank,
     t(
@@ -4207,12 +4207,16 @@ function workEntry(preset: PresetName, machine: MachineBinding | null): Text[] {
         ]
       : [
           t(
-            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Přejdi jen do `organizations/<directory>/` od kořene Folderu. Uplatni vrácená pravidla. Neodvozuj cestu z účtu, názvu ani slugu.",
-            "For live work verify named assignment, exact network ID, identity and live rights. Enter only `organizations/<directory>/` from the Folder root. Apply returned rules. Never derive paths from logins, names or slugs.",
+            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Přejdi jen do `organizations/<directory>/` od kořene Folderu. Neodvozuj cestu z účtu, názvu ani slugu. Při předání jen vrácený adresář a pravidla.",
+            "For live work verify named assignment, exact network ID, identity and live rights. Enter only `organizations/<directory>/` from the Folder root. Never derive paths from logins, names or slugs. Handoffs require the returned directory and rules.",
           ),
           t(
-            "Bez předaného ID při přímé práci místně filtruj úspěšný `lazurio machine inspect`. V `context.machine` z `id` odeber přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. Neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a řekni proč.",
-            "Direct work without a supplied ID? Locally filter successful `lazurio machine inspect` output. From `context.machine` field `id` strip exactly `-<name>` (entire name including hyphens). Require a nonempty zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
+            "Při přímém zadání místně filtruj úspěšný `lazurio machine inspect`. V `context.machine` z `id` odeber přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu. Vypiš jen `<name>.<zone>`. Neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání.",
+            "Direct work? Locally filter successful `lazurio machine inspect`. From `context.machine` field `id` strip exactly `-<name>` (entire name including hyphens). Require a nonempty zone. Emit only `<name>.<zone>`. Never infer from Owner, key, account or node. Never print the handover.",
+          ),
+          t(
+            "Přímo lze bez Osobního Prostředí jen s přesnou cestou schválenou Organizací předem. Ověř reálnou cestu, GitHub ID uživatele, členství, právo číst, ID Organizace i kořenového repozitáře, `origin` a verzovaný `AGENTS.md`. Bez takové cesty použij `instructions`. Odmítnutí neobcházej. Při chybě či rozporu zastav a vysvětli.",
+            "Direct requests need no Personal Environment if the Organization already approved an exact path. Verify the real path, assigned GitHub ID, membership, read access, Organization and root repository IDs, `origin` and tracked `AGENTS.md`. Without that path use `instructions`. Never bypass refusal. Stop on failure or conflict and explain.",
           ),
         ]),
   ];

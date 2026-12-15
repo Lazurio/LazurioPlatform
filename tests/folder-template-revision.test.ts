@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-259",
-  digest: "7b3de5425343432b957e8249648ae8d20ed0a81ef4d967c3ac73487ddaa0b1b9",
+  revision: "base-instructions-260",
+  digest: "28a11056851c41329983f27245f6bf3c7f447254cbb5736593c8653e3cf8a093",
 } as const;
 
 function renderedDigest(): string {
@@ -325,14 +325,14 @@ const defaults = [
     update: 24,
     routeWords: 23,
     otherWords: 997,
-    bytes: 13379,
+    bytes: 13377,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 141,
-    combinedWords: 31795,
+    combinedWords: 31751,
     skillWords: 6322,
     skillBytes: 47136,
-    combinedBytes: 238197,
+    combinedBytes: 237885,
   },
   {
     preset: "hosted-personal",
@@ -342,14 +342,14 @@ const defaults = [
     update: 23,
     routeWords: 24,
     otherWords: 1052,
-    bytes: 12864,
+    bytes: 12862,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 149,
-    combinedWords: 38380,
+    combinedWords: 38321,
     skillWords: 7689,
     skillBytes: 48143,
-    combinedBytes: 241867,
+    combinedBytes: 241546,
   },
   {
     preset: "hosted-organization-personal",
@@ -359,14 +359,14 @@ const defaults = [
     update: 30,
     routeWords: 31,
     otherWords: 979,
-    bytes: 13475,
+    bytes: 13474,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 138,
-    combinedWords: 34725,
+    combinedWords: 34715,
     skillWords: 8846,
     skillBytes: 65955,
-    combinedBytes: 260968,
+    combinedBytes: 260957,
   },
   {
     preset: "hosted-organization-personal",
@@ -380,10 +380,10 @@ const defaults = [
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 144,
-    combinedWords: 41986,
+    combinedWords: 41966,
     skillWords: 10904,
     skillBytes: 67887,
-    combinedBytes: 265392,
+    combinedBytes: 265366,
   },
 ] as const;
 for (const limit of defaults) {

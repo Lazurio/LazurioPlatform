@@ -349,3 +349,109 @@ for (const locale of ["cs", "en"] as const) {
     }
   });
 }
+
+// A direct request in an assigned Work Environment does not originate
+// from a Personal peer. It must not turn into a bypass after a refusal.
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  test(`verify direct work locally without bypassing a handoff: ${locale}`, () => {
+    let count = 0;
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      const out = renderOutputs(c);
+      const root = out["AGENTS.md"];
+      const manual = out["manual/this-machine.md"];
+      const start = cs
+        ? "Přímo lze bez Osobního Prostředí"
+        : "Direct requests need no Personal Environment";
+      const route =
+        c.preset === "hosted-organization-personal" &&
+        githubIdentity(c.preset, c.machine) === "own-sign-in";
+      expect(manual.includes(start)).toBe(route);
+      if (!route) continue;
+      count++;
+      const anchor = cs ? "#ověření-cíle" : "#verify-the-destination";
+      inOrder(root, [
+        anchor,
+        cs
+          ? "ověř jmenovité přidělení a práva"
+          : "verify named assignment and rights",
+        cs ? "Při převzetí" : "Handoffs require",
+        "lazurio organization instructions <id> --json",
+        cs ? "(celé síťové ID)" : "(full network ID)",
+        cs ? "Předané neměň" : "Keep the handed-off ID",
+        cs
+          ? "starší verzi vysvětli a zastav"
+          : "older versions stop and explain",
+        cs ? "Přímý úkol? Ověř cestu." : "Verify direct requests locally.",
+        "`directory`",
+        "`organizations/<org>/AGENTS.md`",
+        cs ? "odkazovaný postup před radou" : "linked procedure before advice",
+        cs ? "dalším volání" : "subsequent call",
+      ]);
+      const gate = manual
+        .split(cs ? "## Ověření cíle\n" : "## Verify the destination\n")[1]
+        ?.split("\n## ")[0];
+      if (!gate) throw new Error("Missing destination procedure");
+      inOrder(gate, [
+        cs
+          ? "přesné síťové ID, identitu a živá práva"
+          : "exact network ID, identity and live rights",
+        "`organizations/<directory>/`",
+        cs
+          ? "Při předání jen vrácený adresář a pravidla."
+          : "Handoffs require the returned directory and rules.",
+        "lazurio machine inspect",
+        start,
+        cs
+          ? "přesnou cestou schválenou Organizací předem"
+          : "Organization already approved an exact path",
+        cs ? "reálnou cestu" : "real path",
+        "GitHub ID",
+        cs ? "členství, právo číst" : "membership, read access",
+        cs
+          ? "ID Organizace i kořenového repozitáře"
+          : "Organization and root repository IDs",
+        "`origin`",
+        cs ? "verzovaný `AGENTS.md`" : "tracked `AGENTS.md`",
+        cs
+          ? "Bez takové cesty použij `instructions`."
+          : "Without that path use `instructions`.",
+        cs ? "Odmítnutí neobcházej" : "Never bypass refusal",
+        cs ? "Při chybě či rozporu zastav" : "Stop on failure or conflict",
+      ]);
+      expect(gate).not.toMatch(/lazurio (organization|module) list/);
+    }
+    expect(count).toBeGreaterThan(0);
+  });
+
+  test(`read both device procedures before either action: ${locale}`, () => {
+    let count = 0;
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      const out = renderOutputs(c);
+      const root = out["AGENTS.md"];
+      const first = cs
+        ? "#přidání-počítače-do-tailnetu"
+        : "#adding-a-computer-to-a-tailnet";
+      const second = cs
+        ? "#připojení-počítače-a-projektu-v-chatgpt-desktopu"
+        : "#connecting-a-computer-and-a-chatgpt-desktop-project";
+      if (!c.machine) {
+        expect(root).not.toContain(second);
+        continue;
+      }
+      count++;
+      const line = root.split("\n").find((text) => text.includes(first));
+      if (!line) throw new Error("Missing device prerequisites");
+      expect(line).toContain(
+        cs
+          ? "Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) i [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu)."
+          : "First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) and [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).",
+      );
+      expect(line).toContain(second);
+      expect(line).not.toMatch(/\) (či|nebo|or) \[/u);
+    }
+    expect(count).toBeGreaterThan(0);
+  });
+}

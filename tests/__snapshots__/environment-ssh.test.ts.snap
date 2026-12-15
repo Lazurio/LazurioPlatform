@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-260; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -102,7 +102,7 @@ Celé síťové ID za \`ssh\` zkopíruj do \`target\` i \`instructions\`. Přid�
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
 - Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
-- Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
+- Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) i [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
 - Profil neuděluje přístup, mandát k Publikaci ani práci na pozadí. Nečti cizí Personalspace, nekopíruj přihlášení. Zachovej cesty i obsah Organizations a Personalspace bez překladu.
 - Přiznej chybějící nástroje, neověřená práva i neznámý stav. Nehádej, mechanismus Lazuria čti v \`manual/\`.
 - Zachovej stabilní \`main\`. Před náhledem čti [postup](manual/working-here.md#stabilní-aplikace-a-vývojový-náhled).
@@ -131,7 +131,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-260; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -231,7 +231,7 @@ Copy the full network ID after \`ssh\` into \`target\` and \`instructions\`. The
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
 - Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
-- Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
+- Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices need tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) and [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
 - A profile grants no access, Publication mandate or background authority. Never read others’ Personalspace or copy credentials. Preserve Organizations and Personalspace paths and contents untranslated.
 - Report missing tools, unverified rights and unknowns. Never guess. Check \`manual/\` for Lazurio mechanisms.
 - Preserve stable \`main\`. Before previews read [instructions](manual/working-here.md#stable-applications-and-development-previews).
