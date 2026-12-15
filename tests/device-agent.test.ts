@@ -535,8 +535,8 @@ test("the kit runs ssh and scp outside ChatGPT Desktop's sandbox before the firs
     );
     expect(kit).toContain(
       locale === "cs"
-        ? "O Plný přístup nežádej."
-        : "Do not ask for Full access.",
+        ? "Funguje to ale i takhle, jen budete schvalovat příkazy ssh a scp."
+        : "It also works as it is; you will just approve the ssh and scp commands.",
     );
   }
 });

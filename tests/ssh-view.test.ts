@@ -263,12 +263,12 @@ test("only an answer of the routes' shape is drawn", () => {
   ).toMatchObject({ keys: null, problem: "authorized-keys-symlink" });
 });
 
-test("the laptop handoff runs ssh outside ChatGPT Desktop's sandbox with approval and never asks for Full access", () => {
+test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outside it with approval, Full access is only recommended", () => {
   // On Windows the sandbox runs commands as CodexSandboxOffline, which may not
   // read ~/.ssh and has no network: ssh then reports the alias itself as an
   // unknown host even though Tailscale works (found on a Windows laptop,
-  // 2026-12-15). Asking to run ssh outside the sandbox up front keeps Full
-  // access off the person's computer.
+  // 2026-12-15). Asking to run ssh outside the sandbox up front makes the
+  // setup work in the sandbox; Full access is recommended, never required.
   for (const locale of ["en", "cs"] as const) {
     for (const localProject of [true, false]) {
       const alias = "lazurio.org.north.alex-work";
@@ -292,8 +292,8 @@ test("the laptop handoff runs ssh outside ChatGPT Desktop's sandbox with approva
       expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
       expect(prompt).toContain(
         locale === "cs"
-          ? "O Plný přístup nežádej."
-          : "Do not ask for Full access.",
+          ? "připojení na něm nesmí záviset: bez něj pokračuj se schvalováním"
+          : "the setup must not depend on it: without it, continue with approvals",
       );
     }
   }
