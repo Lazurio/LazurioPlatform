@@ -137,8 +137,8 @@ const responsibilityUnsure: Text = t(
   "Locate the affected code to distinguish a Lazurio defect from a module defect. If the source remains unclear, file the finding where it surfaced. Explain the uncertainty in the issue and to the user.",
 );
 const alreadyHasIntro: Text = t(
-  "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: zapiš issue do `Lazurio/LazurioPlatform` a řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
-  "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: file an issue in `Lazurio/LazurioPlatform` and tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
+  "Před vývojem projdi tyto možnosti a respektuj omezení na Organizaci či hostované Prostředí. Použij stávající mechanismus, neduplikuj ho. Nestačí-li, založ issue v `Lazurio/LazurioPlatform` a informuj uživatele.",
+  "Before building, check these options and any Organization or hosting requirements. Reuse existing mechanisms without duplicating them. Report gaps in `Lazurio/LazurioPlatform` issues and tell the user.",
 );
 const knowledgePlace: Text = t(
   "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, jde do GitHub Issue (oddíl Poznatky patří tam, kde je najdou ostatní v `manual/working-here.md`).",
@@ -163,7 +163,11 @@ const readOnlyAlreadyHasIntro: Text = t(
 
 // The map names the same owners on every profile. Only profiles that can
 // write to GitHub get filing instructions and links to the proposal procedure.
-const lazurio = (writes: boolean, cards: boolean): readonly Text[] => [
+const lazurio = (
+  writes: boolean,
+  cards: boolean,
+  personal: boolean,
+): readonly Text[] => [
   t("## Co je Lazurio", "## What Lazurio is"),
   t(
     "Lazurio je sdílený rámec, ve kterém uživatelé a stroje společně pracují na práci firem (Organizace, Teamy a moduly) i na osobních záležitostech uživatele (Personalspace a Buddy, kterého má každý uživatel ve svém Osobním Prostředí). Lazurio je jediný aktuální název produktu; dřívější názvy zůstávají jen v historických záznamech (decision 0128).",
@@ -360,8 +364,8 @@ const lazurio = (writes: boolean, cards: boolean): readonly Text[] => [
   alreadyHasIntro,
   blank,
   t(
-    "- **Aplikace, nástroj, přehled nebo web:** modul. Je to samostatný repozitář ve `workspace/<module>/` (v Osobním Prostředí v Personalspace). Zakládá ho jen `lazurio module create` přes skill `new-module`, spouští ho `lazurio module` a uživatel ho otevírá z Apps v Lazuriu. Než ho postavíš od nuly, podívej se na šablony v Marketplace (tamtéž, krok 3). Existující modul proti Lazurio Module Standard kontroluje skill `module-standard` (decision 0171).",
-    "- **An app, tool, overview or website:** a module. It is a repository of its own under `workspace/<module>/` (on a Personal Environment in the Personalspace). Only `lazurio module create` founds it, through the skill `new-module`; `lazurio module` runs it, and the user opens it from Apps in Lazurio. Before you build one from nothing, look at the Marketplace's templates (same skill, step 3). The skill `module-standard` checks an existing module against the Lazurio Module Standard (decision 0171).",
+    "- **Aplikace, nástroj, přehled nebo web:** modul. Vlastní repozitář ve `workspace/<module>/`, osobní v Personalspace. Zakládej jen přes `new-module` a `lazurio module create`, nejdřív zvaž šablony Marketplace (krok 3). Existující modul prověř přes `module-standard` (0171). Spouští ho `lazurio module`, uživatel ho otevírá v Apps.",
+    "- **An app, tool, overview or website:** a module. Separate repository in `workspace/<module>/`, personal ones in Personalspace. Create only via `new-module` and `lazurio module create` after checking Marketplace templates (step 3). Check existing modules via `module-standard` (0171). `lazurio module` runs them. Users open them in Apps.",
   ),
   t(
     "- **Data modulu:** repository-db. Datový repozitář je v modulu připojený jako `db/` a uživatel změny dat publikuje v kartě konceptu v aplikaci. Tady začíná nový modul se záznamy (`app/v3`); databáze Dolt ve Službách serveru Organizace (`app/v4`, decision 0209, zatím nenasazené) přijde až s opravdovým používáním (skill `new-module`, krok 3).",
@@ -376,12 +380,16 @@ const lazurio = (writes: boolean, cards: boolean): readonly Text[] => [
     "- **A key or password for a module:** runtime secrets. The app declares the name in `lazurio.runtime.secrets`; Lazurio reads it from the Environment's vault before every start and passes it as `LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46). Never use a `.env` file or a secret in Git. Your own secrets are in the vault (`lazurio vault status`, Secrets in `manual/working-here.md`).",
   ),
   t(
-    "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu. Pouští lidi do Lazuria i do každé aplikace modulu na jejím vlastním hostname (`runtime.url`, decision 0146), takže vlastní přihlášení před aplikaci nestav. Na vlastním počítači uživatele je `runtime.url` adresa na loopbacku a žádná brána před ní nestojí.",
-    "- **Who may open an app:** on a Remote Environment, the Environment's gateway. It admits people to Lazurio and to each module's app at the app's own hostname (`runtime.url`, decision 0146), so do not put a sign-in of your own in front of an app. On the user's own computer `runtime.url` is a loopback address with no gateway in front of it.",
+    "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu. Chrání Lazurio i hostname aplikace (`runtime.url`, 0146). Nepřidávej přihlášení. Na vlastním počítači jde o loopback bez brány.",
+    "- **Who may open an app:** on a Remote Environment, the Environment's gateway. It protects Lazurio and app hostnames (`runtime.url`, 0146). Never add sign-in. Local URLs use loopback without a gateway.",
   ),
   t(
-    "- **Statický web nebo sestavená aplikace:** `build_output` v `lazurio.runtime`. Lazurio sestaví každý klíč sestavení jednou a servíruje ho. Klíčem je commit modulu, a když aplikace čte data nebo deklarované sousedy, i jejich commity, takže nové sestavení spustí i změna dat (decision F58). Běžící sestavení ukáže `lazurio module status <Org>/<modul> --json` přes celý katalog.",
-    "- **A static website or a built app:** `build_output` in `lazurio.runtime`. Lazurio builds each build key once and serves that build. The key is the module's commit and, when the app reads data or declared siblings, their commits too, so a change of data also triggers a new build (decision F58). `lazurio module status <Org>/<module> --json` reports the running build via the full catalog.",
+    "- **Sestavená aplikace či web:** `build_output` v `lazurio.runtime` (F58). Jedno sestavení na klíč z commitu modulu a používaných dat či deklarovaných sousedů. Změna dat tedy vyvolá sestavení. Ověř [podmínky](working-here.md#aplikace-modulů), jinak zastav. Sestavení ukáže `lazurio module status " +
+      (personal ? "personalspace" : "<Org>") +
+      "/<modul> --json`, čte celý katalog.",
+    "- **Built app or site:** `build_output` in `lazurio.runtime` (F58). One build per key covering the module commit and any data or declared sibling commits it reads. Data changes trigger builds. Verify [conditions](working-here.md#module-applications) or stop. Build check `lazurio module status " +
+      (personal ? "personalspace" : "<Org>") +
+      "/<module> --json` reads the full catalog.",
   ),
   t(
     "- **Práce podle plánu nebo na zavolání jiné aplikace:** automatizace Lazurio MausBotu na Remote Environmentu, v Lazuriu pro uživatele Automate. Rutina spouští práci bota podle plánu, webhook ji spustí, když jiná aplikace zavolá jeho adresu. Zakládáš je na pokyn uživatele příkazem `node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102` a `… webhook … --port 4102` (`docs/headless-cli.md` ve veřejném `Lazurio/OpenMausBot`). Stálá automatizovaná práce Organizace patří do jejího Prostředí Henry (decision 0169). Vlastní plánovač, cron ani dotazovací smyčku pro to nestav.",
@@ -949,7 +957,7 @@ const sensitiveBuilding = (): readonly Text[] => [
     "In this Sensitive Environment you build nothing and change nothing in repositories: Work Environments make a new module and the changes to a module, the Organization's manifest and Lazurio. When the work here shows what should change, describe it to the user (what, why and where) without the data that belong only here.",
   ),
   blank,
-  ...moduleApplications(true, true),
+  ...moduleApplications("sensitive"),
 ];
 
 function workingHere(
@@ -1093,8 +1101,8 @@ function workingHere(
       ? []
       : [
           t(
-            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů v Integracích nevylučuje modul ani naopak. Jasnou externí službu či dodanou URL použij přímo.",
-            "Verify services and accounts via `lazurio integrations list --json`. Zero matches in Integrations cannot exclude a module or vice versa. Use a known external service or supplied URL directly.",
+            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů v Integracích nevylučuje modul ani naopak. Přímo použij jasnou externí službu či její dodanou URL.",
+            "Verify services and accounts via `lazurio integrations list --json`. Zero matches in Integrations cannot exclude a module or vice versa. Use a known external service or its supplied URL directly.",
           ),
         ]),
     t(
@@ -1104,16 +1112,8 @@ function workingHere(
     blank,
     t("### Otevři ověřený cíl", "### Open the verified destination"),
     t(
-      (scoped
-        ? ""
-        : (preset === "local" ? "Jen pro Organizaci: " : "") +
-          "Ověř `lazurio module status <Org>/<modul> --json`. ") +
-        "Spuštění viz `manual/troubleshooting.md`, na macOS přes Launchpad. Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání spuštění či chybějící URL přiznej, adresu nevymýšlej. Cestu ověř v aplikaci nebo dokumentaci a zobrazený cíl v prohlížeči.",
-      (scoped
-        ? ""
-        : (preset === "local" ? "Only for Organizations: " : "") +
-          "Check `lazurio module status <Org>/<module> --json`. ") +
-        "For startup follow `manual/troubleshooting.md`, using Launchpad on macOS. Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Verify the view’s path in the app or documentation and confirm the displayed page in the browser.",
+      "Před otevřením čti [Aplikace modulů](working-here.md#aplikace-modulů). Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Chybu spuštění či chybějící URL přiznej, nehádej. Ověř cestu v aplikaci či dokumentaci a zobrazený cíl v prohlížeči.",
+      "Before opening follow [Module applications](working-here.md#module-applications). Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Check paths in the app or docs and confirm the displayed page in the browser.",
     ),
     t(
       "Shrň problém, zeptej se přesně. Rozliš chybějící checkout, práva, nejasný pojem, obchodní záznam a zřízení služby. Ověř jen nutná práva. Upřesnění po review jen do pravidel či slovníku dané Organizace.",
@@ -1128,8 +1128,8 @@ function workingHere(
       "## Stable applications and development previews",
     ),
     t(
-      `Stabilní aplikaci z \`main\` (cílově sestavené vydání) nikdy nenahrazuj vývojem. Změny modulů, prototypy, jiné branche i vývoj v productionspace spouštěj z worktree samostatným procesem na vlastním volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Eviduj svůj proces a po náhledu ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a ukázka v prohlížeči Prostředí viz `manual/this-machine.md`."}`,
-      `Never replace the stable app from \`main\` (ultimately a built release) with work in progress. Run module changes, prototypes, branches and productionspace development from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout. Never stop the main app, take its port or service, or create a hostname. Track your process and stop only that one after preview. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "`manual/this-machine.md` covers starting and showing previews in the Environment browser."}`,
+      `Stabilní \`main\` nikdy nenahrazuj vývojem. Náhledy modulů, prototypů, větví i productionspace spouštěj samostatně z worktree na vlastním volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Eviduj svůj proces a po náhledu ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a možnosti zobrazení viz `manual/this-machine.md`."}`,
+      `Never replace stable \`main\` with development. Run module, prototype, branch and productionspace previews from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout. Never stop the main app, take its port or service, or create a hostname. Track your process and stop only that one after preview. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "See `manual/this-machine.md` for startup and viewing options."}`,
     ),
     // A Module's app in DEV carries the shell element with its dashed frame
     // when the agent passes the shell script's loopback address (0249's
@@ -1597,12 +1597,12 @@ function workingHere(
     ),
     blank,
     ...(preset === "hosted-personal"
-      ? intent(preset)
+      ? [...appOpening("personal"), blank, ...intent(preset)]
       : isPublic
         ? [
             ...moduleRuntimeRules,
             blank,
-            ...moduleApplications(true),
+            ...moduleApplications("organization"),
             blank,
             ...intent(preset),
           ]
@@ -2393,21 +2393,92 @@ function productUpdate(preset: PresetName): readonly Text[] {
   ];
 }
 
-// Module applications through `lazurio module` (root decision 0167, command
-// names kept from the resident; launchpad-parity B3). No state: what runs is
-// what the OS service manager or the Launchpad session reports.
-function moduleApplications(
-  hosted: boolean,
-  sensitive = false,
+// Opening a hosted link can itself trigger gateway ensure. Keep the
+// lifecycle separate from discovery, including on Personal without building().
+function appOpening(
+  scope: "personal" | "organization" | "local" | "sensitive" | "work",
 ): readonly Text[] {
+  const personal = scope === "personal";
+  const prefix = personal ? "personalspace" : "<Org>";
   return [
     t("## Aplikace modulů", "## Module applications"),
+    personal
+      ? t(
+          "Zde jen osobní modul. Organizaci řeš podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Prohlížeč obslouží příjemce v cíli. Vrať vydaný odkaz na záložku, tady ji nenačítej.",
+          "Only personal modules here. For Organizations hand off per [Routes](this-machine.md#from-this-personal-remote-environment). The recipient operates the destination browser. Return the issued tab link without loading it here.",
+        )
+      : scope === "work"
+        ? t(
+            "Pracuj přímo i po předání jen v ověřeném cíli podle jeho pravidel. Export nestačí.",
+            "Work directly or after handoff only at the verified destination under its rules. An export is insufficient.",
+          )
+        : t(
+            "Jen v ověřeném cíli podle jeho pravidel. Export nestačí.",
+            "Use only the verified destination under its rules. An export is insufficient.",
+          ),
     t(
-      "`lazurio module` a Launchpad spouštějí aplikace stejně (decision 0167). Stav hlásí správce služeb OS, Folder ho neukládá. Provozní příkazy čtou celý katalog.",
-      "`lazurio module` and Launchpad run apps identically (decision 0167). The OS service manager reports state. The Folder stores none. Lifecycle commands read the full catalog.",
+      "Provozní příkazy čtou celý katalog. Neslouží k hledání. I otevření hostované adresy může spustit aplikaci. " +
+        (personal
+          ? ""
+          : "Pro Organizaci ověř zvlášť oprávnění k celému čtení. ") +
+        (!personal && scope !== "local"
+          ? ""
+          : "Pro osobní práci ověř izolaci od Organizací. ") +
+        "Bez důkazu nebo práv k úkonu zastav před příkazem i otevřením a vysvětli proč.",
+      "Lifecycle commands read the full catalog. Never use them for discovery. Opening a hosted URL can start an app. " +
+        (personal
+          ? ""
+          : "Verify separate authorization for the entire read for Organizations. ") +
+        (!personal && scope !== "local"
+          ? ""
+          : "Verify isolation from Organizations for personal work. ") +
+        "Without proof or permission to act stop before commands or opening and explain.",
+    ),
+    ...(scope === "local"
+      ? [
+          t(
+            "Pro osobní modul použij `personalspace/<modul>`. Na macOS stav, spuštění i otevření jen v Launchpadu (`launchpad-required`), přeskoč CLI.",
+            "Use `personalspace/<module>` for personal modules. On macOS check, start and open only in Launchpad (`launchpad-required`), skip CLI.",
+          ),
+        ]
+      : []),
+    scope === "sensitive"
+      ? t(
+          "Jen při samostatném oprávnění k celému katalogu ověř v Launchpadu stav. Zastavenou aplikaci spusť tam nebo přes `lazurio module start <Org>/<modul> --json`. Pro jinou deklarovanou aplikaci přidej `--app <package>`. Ověř zdraví a odkaz v Launchpadu. Nerestartuj.",
+          "Only with separate authorization for the entire catalog check state in Launchpad. Start a stopped app there or via `lazurio module start <Org>/<module> --json`. For another declared app add `--app <package>`. Verify health and link in Launchpad. Never restart.",
+        )
+      : t(
+          "CLI čte celý katalog. Pro jinou než výchozí aplikaci přidej k oběma příkazům `--app <package>`. Ověř `lazurio module status " +
+            prefix +
+            "/<modul> --json`. Jen při `state: stopped` spusť `lazurio module start " +
+            prefix +
+            "/<modul> --json`. Zopakuj `status`. Vyžaduj `healthy: true` a `runtime.url`. Nerestartuj.",
+          "CLI reads the full catalog. For a nondefault app add `--app <package>` to both commands. Check `lazurio module status " +
+            prefix +
+            "/<module> --json`. Only if `state: stopped` run `lazurio module start " +
+            prefix +
+            "/<module> --json`. Recheck `status`. Require `healthy: true` and `runtime.url`. Never restart.",
+        ),
+    t(
+      "Použij oprávněný prohlížeč cíle. Chybí-li, předej ověřený odkaz a přiznej neověřené zobrazení.",
+      "Use the destination’s authorized browser. If unavailable give the user the verified link and report the view unverified.",
+    ),
+  ];
+}
+
+// Module applications through the service manager or Launchpad (0167).
+function moduleApplications(
+  scope: "organization" | "local" | "sensitive" | "work",
+): readonly Text[] {
+  const hosted = scope !== "local";
+  return [
+    ...appOpening(scope),
+    t(
+      "CLI a Launchpad sdílejí běh (0167). Stav hlásí správce služeb, Folder ho neukládá.",
+      "CLI and Launchpad share a runtime (0167). The service manager reports state. The Folder stores none.",
     ),
     blank,
-    sensitive
+    scope === "sensitive"
       ? t(
           "- Pro cílenou práci katalog nečti. Bez samostatného oprávnění k celému rozsahu následující příkazy nespouštěj.",
           "- Never read the catalog for targeted work. The following commands require separate authorization for their full scope.",
@@ -2417,8 +2488,8 @@ function moduleApplications(
           "- `lazurio module list [<Org>] [--json]` reads the full catalog. It lists modules, eligibility to run or the typed reason for refusal.",
         ),
     t(
-      "- `lazurio module start <Org>/<modul> [--app <package>] [--json]` spustí deklarovanou výchozí či zvolenou aplikaci. `stop` ji zastaví, `status` vrátí stav, zdraví a při zdraví `runtime.url`. Použij složku Organizace či jedinečný slug (duplicitní vrací `organization-ambiguous`).",
-      "- `lazurio module start <Org>/<module> [--app <package>] [--json]` starts the declared default or selected app. `stop` stops it. `status` returns state, health and, when healthy, `runtime.url`. Use the Organization directory name or unique slug (duplicates give `organization-ambiguous`).",
+      "- `<Org>` je složka Organizace či jedinečný slug (`organization-ambiguous` při duplicitě). Výchozí aplikaci určuje deklarace. `stop` ji zastaví.",
+      "- `<Org>` is the Organization directory or unique slug (duplicates give `organization-ambiguous`). The declaration sets the default app. `stop` stops it.",
     ),
     t(
       "- `lazurio module logs <Org>/<modul> [--lines N]` čte konec journalu aplikace i po zastavení.",
@@ -2559,7 +2630,13 @@ function building(preset: PresetName): readonly Text[] {
       "- Fix a module's deviation in the module, never by working around the Launchpad or the Platform; file a real product gap as an issue. No Platform command checks conformance yet: go through the rules yourself and name in the handoff what could not be verified. The skill `module-standard` leads converting and checking an existing module, including secrets, sibling modules and the built version.",
     ),
     blank,
-    ...moduleApplications(preset !== "local"),
+    ...moduleApplications(
+      preset === "local"
+        ? "local"
+        : preset === "hosted-organization-personal"
+          ? "work"
+          : "organization",
+    ),
     blank,
     ...intent(preset),
     blank,
@@ -3033,12 +3110,12 @@ export function visitorsChapter(
       "- **Lazurio:** the shared framework in which users and agents work together on an Organization's work (`manual/lazurio.md`); say it in plain words.",
     ),
     t(
-      "- **Apps:** aplikace modulů této Organizace, které se otevírají v Lazuriu. Odkaz na aplikaci modulu ber z jeho `runtime.url` (`manual/troubleshooting.md`).",
-      "- **Apps:** the applications of this Organization's modules, opened in Lazurio. Take a module's link from its `runtime.url` (`manual/troubleshooting.md`).",
+      "- **Apps:** před otevřením aplikace Organizace čti [Aplikace modulů](working-here.md#aplikace-modulů).",
+      "- **Apps:** before opening an Organization app follow [Module applications](working-here.md#module-applications).",
     ),
     t(
-      "- **Moduly a data Organizace:** její veřejné repozitáře jsou tu naklonované anonymně, bez identity GitHubu (`lazurio module list <Org> --json`). Návštěvník si jejich moduly a data může prohlédnout a vyzkoušet; změny v nich zůstávají tady.",
-      "- **The Organization's modules and data:** its public repositories are cloned here anonymously, with no GitHub identity (`lazurio module list <Org> --json`). A visitor can look at and try their modules and data; changes to them stay here.",
+      "- **Moduly a data Organizace:** její veřejné repozitáře jsou tu naklonované anonymně, bez identity GitHubu. Výpis jen s oprávněním číst celý katalog (`lazurio module list <Org> --json`). Návštěvník si jejich moduly a data může prohlédnout a vyzkoušet; změny v nich zůstávají tady.",
+      "- **The Organization's modules and data:** its public repositories are cloned here anonymously, with no GitHub identity. Listing requires full catalog authorization (`lazurio module list <Org> --json`). A visitor can look at and try their modules and data; changes to them stay here.",
     ),
     t(
       "- **Chat:** práce s agenty, jako jsi ty, ve vláknech.",
@@ -3460,8 +3537,8 @@ function fromPersonalVm(
       "## From this personal Remote Environment",
     ),
     t(
-      "Ověř cíl, jeho `AGENTS.md`, identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
-      "Verify destination, its `AGENTS.md`, identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
+      "Odesílatel ověří cíl, identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Předej přes T3. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
+      "Sender: verify destination, identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Send via T3. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
     ),
     t(
       "Povinná podmínka zadání i přes SSH: „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. Ve vráceném `directory` uplatni vrácená pravidla a podle nich odkazovaný postup, teprve pak vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
@@ -3513,8 +3590,8 @@ function fromPersonalVm(
           "- Even the first Organization lookup belongs in the assigned Work Environment. For assignments in `AGENTS.md` or a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
         ),
     t(
-      "- Co potřebuje vlastní zařízení uživatele, například přihlášený prohlížeč, se dnes dělá přes SSH na zařízení, které uvádí handover a které ti uživatel potvrdí jako své. Cílově se do osobního zařízení nic nepřipojuje: Prostředí ho použije jen kanálem, který zařízení samo otevřelo a který jeho vlastník zapnul (decisions 0240 a 0246, zatím nenasazené).",
-      "- What needs the user's own device, for example the signed-in browser, is done today over SSH on a device the handover records and the user confirms is theirs. As the target nothing connects into a personal device: the Environment uses it only over a channel the device itself opened and its owner switched on (decisions 0240 and 0246, not yet deployed).",
+      "- Potřebuješ-li třeba přihlášený prohlížeč na zařízení uživatele, použij SSH jen podle předání po potvrzení vlastnictví uživatelem. Cílově bez příchozích spojení, jen kanálem otevřeným zařízením a povoleným vlastníkem (0240, 0246, zatím nenasazeno).",
+      "- For tasks needing the user’s device, such as a signed-in browser, use SSH only to a recorded device the user confirms owning. Future devices accept no inbound connections, only channels they open and owners enable (0240, 0246, not deployed).",
     ),
     t(
       "- Žádný pracovní Environment na tenhle osobní Remote Environment nikdy nesmí (decision 0246); cestu zpět neotevírej.",
@@ -3747,8 +3824,8 @@ function operatorClient(
   // itself (undocumented by OpenAI, see openai/codex#44385); T3 Code and
   // Lazurio MausBot forward nothing.
   const start = t(
-    "- **Spuštění náhledu.** Rozpracovanou verzi spusť z worktree vedle stabilní aplikace (`manual/working-here.md`, Stabilní aplikace a vývojový náhled). V owning repozitáři ověř cestu worktree, příkaz a jak dostává host a port. Použij vlastní volný port a bind na loopback; Modulu předej deklarované `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Neznámý proces na obsazeném portu nech být a zvol jiný port. Data a přihlášení náhledu řeš podle pravidel owning repozitáře; chybějící závislost nepřipojuj odhadem.",
-    "- **Starting a preview.** Run work in progress from the worktree beside the stable application (`manual/working-here.md`, Stable applications and development previews). In the owning repository, verify the worktree path, the command and how it takes its host and port. Use a free port of its own bound to loopback; pass a Module its declared `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Leave an unknown process on an occupied port alone and choose another port. Handle the preview's data and sign-ins under the owning repository's rules; do not guess a missing dependency.",
+    "- **Spuštění náhledu.** Dodrž [oddělení od stabilní aplikace](working-here.md#stabilní-aplikace-a-vývojový-náhled). V repozitáři ověř worktree, příkaz, předání hostu a portu, pravidla dat a přihlášení. Modulu předej deklarované `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Obsazený port obejdi jiným, proces neruš. Závislosti nehádej.",
+    "- **Starting a preview.** Run work in progress from the worktree beside the stable application per [rules](working-here.md#stable-applications-and-development-previews). Verify path, command, host and port arguments, data and sign-in rules in the repository. Pass declared `LAZURIO_RUNTIME_LISTENER_<ID>_*` to modules. Choose another port without disturbing occupants. Never guess dependencies.",
   );
   const show: readonly Text[] =
     machine.entry?.browserOrigin !== undefined
@@ -3767,23 +3844,23 @@ function operatorClient(
           ]
         : [
             t(
-              "- **Náhled uživateli.** Toto Prostředí nemá prohlížeč Prostředí. Holý odkaz na `localhost` do chatu nepiš: otevřel by se na počítači uživatele, ne tady.",
+              "- **Náhled uživateli.** Bez prohlížeče Prostředí neposílej holý `localhost`. Otevřel by se na počítači uživatele.",
               "- **The preview for the user.** This Environment has no Environment browser. Never write a bare `localhost` link into the chat: it would open on the user's computer, not here.",
             ),
             t(
-              "  - Běžíš-li v ChatGPT Desktopu přes SSH, otevři náhled v jeho integrovaném prohlížeči. Aktuální verze si k portu samy otevřou SSH tunel na náhodný port počítače uživatele. OpenAI to nedokumentuje a starší verze to neumí, proto ověř, že se stránka opravdu načetla.",
-              "  - When you run in ChatGPT Desktop over SSH, open the preview in its built-in browser. Current versions open an SSH tunnel to the port themselves, on a random port of the user's computer. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
+              "  - V ChatGPT Desktopu přes SSH otevři náhled v integrovaném prohlížeči. Nové verze samy tunelují přes SSH na náhodný místní port. OpenAI to nedokumentuje, starší verze to neumí. Ověř načtení.",
+              "  - In ChatGPT Desktop over SSH open the preview in its built-in browser. Recent versions tunnel over SSH to a random local port. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
             ),
             t(
-              "  - Běžíš-li v T3 Code nebo Lazurio MausBotu, port se k uživateli nepřesměruje. Řekni mu to, uveď místní adresu a branch a co zůstalo neověřené. Stabilní adresu kvůli náhledu nepřesměruj a port nevystavuj přes bránu.",
-              "  - When you run in T3 Code or Lazurio MausBot, no port reaches the user. Tell them so, give the local address and branch and what remains unverified. Never redirect the stable address for the preview or expose the port through the gateway.",
+              "  - V T3 Code či Lazurio MausBotu port k uživateli nedosáhne. Vysvětli to, uveď místní adresu, branch a meze ověření. Nepřesměruj stabilní adresu ani nevystavuj port přes bránu.",
+              "  - When you run in T3 Code or Lazurio MausBot, no port reaches the user. Explain, give local address, branch and verification limits. Never redirect stable traffic or expose the port through the gateway.",
             ),
           ];
   const previews: readonly Text[] = [start, ...show];
   const links = organization
     ? t(
-        "- **Odkazy na aplikace.** Stabilní aplikace modulu z `main` má hostované jméno přes bránu tohohle Environmentu (decision 0146), které funguje v běžném prohlížeči uživatele v síti Organizace. Použij jen přesné `runtime.url` či odkaz z Launchpadu. Při `runtime` rovném `null` nemá aplikace hostované jméno. Řekni to místo odhadu. `lazurio chat link` vypíše odkaz do T3 Code tohohle Environmentu.",
-        "- **Application links.** A module's stable application from `main` has a hosted name through this Environment's gateway (decision 0146) that works in the user's normal browser on the Organization's network. Use only the exact `runtime.url` or Launchpad link. When `runtime` is `null`, report the absence of a hosted name. Never guess. `lazurio chat link` prints the link into this Environment's T3 Code.",
+        "- **Odkazy na aplikace.** Stabilní `main` otevírej přes bránu (0146) podle [Aplikací modulů](working-here.md#aplikace-modulů). `runtime: null` nedokládá příčinu, ověř zdraví a `runtimeReason`. Odkaz na T3 Code získáš přes `lazurio chat link`.",
+        "- **Application links.** Open stable `main` through the gateway (0146) per [Module applications](working-here.md#module-applications). For `runtime: null` check health and `runtimeReason` before diagnosing. Get the T3 Code link via `lazurio chat link`.",
       )
     : t(
         "- **Odkazy.** `lazurio chat link` vypíše odkaz do T3 Code tohohle Environmentu.",
@@ -3964,12 +4041,12 @@ function environmentBrowser(
     ...(personal
       ? [
           t(
-            "- **Osobní prohlížeč.** Tenhle prohlížeč patří osobnímu Environmentu: k osobním věcem uživatele (osobní e-mail, datová schránka, banka, osobní domény) se přihlašuj tady. Práci pro Organizaci dělej v prohlížeči jejího Environmentu (další bod) a osobní účty do něj nepřihlašuj.",
-            "- **A personal browser.** This browser belongs to the personal Environment: sign in to the user's personal matters here (personal email, the government data box, the bank, personal domains). Do work for an Organization in the browser of its Environment (next point), and never sign in to personal accounts there.",
+            "- **Osobní prohlížeč.** Tenhle prohlížeč patří osobnímu Environmentu: k osobním věcem uživatele (osobní e-mail, datová schránka, banka, osobní domény) se přihlašuj tady. Osobní účty nikdy nepřihlašuj v Organizaci.",
+            "- **A personal browser.** This browser belongs to the personal Environment: sign in to the user's personal matters here (personal email, the government data box, the bank, personal domains). Never sign in to personal accounts in Organization browsers.",
           ),
           t(
-            "- **Prohlížeč pracovního Environmentu.** Na pracovní věc otevři okno v prohlížeči pracovního Environmentu: připoj se k němu přes SSH (oddíl SSH na další Environmenty a zařízení) a spusť tam `lazurio browser window --session <sezení> --url <adresa>` (přes SSH se jméno sezení z vlákna neodvodí, zadej ho). Vypíše odkaz na tvou záložku v pohledu toho Environmentu, `https://browser.<environment>.<organizace>.lazurio.io/t/<id>`; v okně pak pracuj přes SSH (`agent-browser --cdp 9222 --session <sezení> …` tam) a na konci ho tam pusť příkazem `lazurio browser done --session <sezení>`. Webové T3 Code od verze 0.0.45-lazurio.6 (`t3 --version`) otevře takový odkaz z chatu i z `preview_open` v pravém panelu jako záložku s barevným rámečkem a jménem toho Environmentu, ne v prohlížeči tohoto Environmentu. Starší verze by ho načetla v prohlížeči tohoto Environmentu: tam odkaz `preview_open` nepředávej a uživateli napiš, ať ho otevře v samostatném tabu, ne kliknutím ve vlákně. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
-            "- **A work Environment's browser.** For a work matter, open a window in the work Environment's browser: connect to it over SSH (section SSH to other Environments and devices) and run `lazurio browser window --session <session> --url <address>` there (over SSH the session name does not follow from the thread, so give it). It prints the link to your tab in that Environment's view, `https://browser.<environment>.<organization>.lazurio.io/t/<id>`; then work in the window over SSH (`agent-browser --cdp 9222 --session <session> …` there), and let go of it there with `lazurio browser done --session <session>` when done. Web T3 Code from version 0.0.45-lazurio.6 (`t3 --version`) opens such a link, from the chat or from `preview_open`, in the right panel as a tab with a coloured frame and that Environment's name, not in this Environment's browser. An older version would load it in this Environment's browser: there, do not pass the link to `preview_open`, and tell the user to open it in a tab of its own, not with a click in the thread. Never load the work Environment's view or its pages in this Environment's browser.",
+            "- **Prohlížeč pracovního Environmentu.** Předej přes T3 podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Příjemce uplatní pravidla i postup a obslouží dostupný prohlížeč v cíli. Vrať uživateli vydaný odkaz na záložku. Jen při prokázané poruše přenosu a po všech kontrolách z Cest smíš použít spravované SSH. Samotné `unavailable` nestačí. I tam dodrž podmínku zadání. Pro nové okno zadej sezení výslovně: `lazurio browser window --session <sezení> --url <adresa>`, pak `agent-browser --cdp 9222 --session <sezení> …` a nakonec `lazurio browser done --session <sezení>`. Webové T3 Code od verze 0.0.45-lazurio.6 (`t3 --version`) otevře takový odkaz z chatu i z `preview_open` v pravém panelu jako záložku s barevným rámečkem a jménem toho Environmentu, ne v prohlížeči tohoto Environmentu. Starší verze by ho načetla v prohlížeči tohoto Environmentu: tam odkaz `preview_open` nepředávej a uživateli napiš, ať ho otevře v samostatném tabu, ne kliknutím ve vlákně. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
+            "- **A work Environment's browser.** Send via T3 following [Routes](this-machine.md#from-this-personal-remote-environment). The recipient applies rules and procedure and operates the available browser at destination. Return the issued tab link to the user. Only on proven transport failure after all route checks may you use managed SSH. `unavailable` alone is insufficient. Apply the same brief there. Specify a fresh session explicitly: `lazurio browser window --session <session> --url <address>`, then `agent-browser --cdp 9222 --session <session> …` and finally `lazurio browser done --session <session>`. Web T3 Code from version 0.0.45-lazurio.6 (`t3 --version`) opens such a link, from the chat or from `preview_open`, in the right panel as a tab with a coloured frame and that Environment's name, not in this Environment's browser. An older version would load it in this Environment's browser: there, do not pass the link to `preview_open`, and tell the user to open it in a tab of its own, not with a click in the thread. Never load the work Environment's view or its pages in this Environment's browser.",
           ),
         ]
       : [
@@ -4282,6 +4359,7 @@ export function renderManual(
     writesToGithub(source.preset, source.machine),
     source.preset !== "hosted-organization-sensitive" &&
       !visitorPreset(source.machine)?.withheld.includes("integrations"),
+    source.preset === "hosted-personal",
   );
   const organization = source.preset !== "hosted-personal";
   const titled = (title: Text, body: readonly Text[]) =>

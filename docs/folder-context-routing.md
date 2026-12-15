@@ -142,6 +142,28 @@ the Environment has a shared screen, only one agent operates it at a time.
 Leave other windows untouched and use the separate Environment browser
 for web pages.
 
+For a module app, follow “Module applications” in the same profile's
+`manual/working-here.md`. On a handoff, the Personal sender uses the
+verified T3 route above. The Work recipient applies the rules and runs
+the browser at the destination, just as for direct Work. Return the
+issued tab link without loading Work pages in the Personal browser.
+Before web T3 Code `0.0.45-lazurio.6`, have the user open that link in
+a separate tab and avoid `preview_open` for it. If no authorized browser
+is available, give the verified link and report the view unverified.
+
+Keep discovery separate from operation. Before lifecycle commands or
+opening a hosted address, verify permission to act and to read the
+whole catalog for Organization work. Require isolation from Organizations
+for personal modules. Stop the dependent step if either proof is missing.
+Even a [gateway request](hosted-entry.md#the-internal-route-the-gateways-ensure)
+can start an app. On macOS use Launchpad. Sensitive checks health and
+the link in Launchpad under separate authorization. Where the CLI route
+applies, check `module status` for the selected module, start only a
+stopped app, then check again. Keep the same `--app` for a nondefault app.
+[CLI JSON](../src/modules/module-cli.ts) exposes `healthy` and `runtime.url`
+directly. Require true and the exact URL. Never replace the stable service
+with a worktree preview.
+
 A question or standalone review requires no PR. Review the exact head.
 Read “Worktree discipline” before edits or review. Public Work and Team
 profiles keep changes and commits local and return the result to the user.
@@ -231,7 +253,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 223 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 224 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -276,17 +298,17 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32013 | 38674 | 34994 | 42339 |
-| UTF-8 bytes | 239438 | 243029 | 262732 | 267066 |
+| Words | 31950 | 38585 | 34889 | 42205 |
+| UTF-8 bytes | 239400 | 243006 | 262265 | 266640 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6388 | 7794 | 8891 | 10991 |
-| One skill tree, bytes | 47407 | 48558 | 66111 | 68218 |
-| Root, manual and one tree, words | 38401 | 46468 | 43885 | 53330 |
-| Root, manual and one tree, bytes | 286845 | 291587 | 328843 | 335284 |
-| All files including both trees, words | 44789 | 54262 | 52776 | 64321 |
-| All files including both trees, bytes | 334252 | 340145 | 394954 | 403502 |
+| One skill tree, words | 6349 | 7738 | 8863 | 10943 |
+| One skill tree, bytes | 47263 | 48428 | 66017 | 68088 |
+| Root, manual and one tree, words | 38299 | 46323 | 43752 | 53148 |
+| Root, manual and one tree, bytes | 286663 | 291434 | 328282 | 334728 |
+| All files including both trees, words | 44648 | 54061 | 52615 | 64091 |
+| All files including both trees, bytes | 333926 | 339862 | 394299 | 402816 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1607, 1713, 1598 and 1692 words respectively.
@@ -308,26 +330,30 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, revision 223 saves 80–173 root words and
-208–695 root bytes against 219. Including manuals saves 141–501 words
-and 503–2756 bytes. With both skill trees the Work and Sensitive checks
-can cost up to 1695 extra bytes against 219. Four Sensitive fixtures
-also grow by up to 123 words. Against 205 even the complete installation
-saves 944–5906 words and 5646–34480 bytes.
+`tests/folder-app-opening.test.ts` follows the generated links and checks
+the order of the browser, catalog and health instructions in both languages.
+It includes profiles with and without a browser. These checks do not
+perform a live handoff or start a deployed app.
 
-Against 222 no composition grows in words or bytes at any measured
-level. Excluding the revision marker, 92 roots change, including shorter
-escalation links in profiles with GitHub writes. The manual changes in
-68 profiles with own instructions. Personal module guidance changes in
-40 local and Personal compositions. All 16 public and four Sensitive
-compositions match throughout. The default caps only decrease or stay fixed.
+Across all 112 compositions, revision 224 saves 79–173 root words and
+208–681 root bytes against 219. Including manuals saves 124–592 words
+and 278–2756 bytes. With both skill trees every composition saves 18–1052
+words, though four Sensitive fixtures grow by up to 1106 bytes. Against
+205 the complete installation saves 1085–5965 words and 6235–34092 bytes.
+
+Against 223 the four default roots match after marker normalization.
+Their combined manual and root caps and their skill caps decrease.
+The catalog checks and visitor guidance add up to 19 words and 131 bytes
+to 52 other roots across local, Team, Steward and public profiles. Counting
+both skill trees, 52 compositions grow in bytes by up to 584 and four
+grow in words by up to six. No input limit changes.
 
 All 420 skill pairs match across harnesses. Only `new-module` and
 `module-standard` change beyond the marker. Buddy and employee outputs
-match 222 after marker normalization in both languages with default
+match 223 after marker normalization in both languages with default
 and synthetic preferences.
 
-The largest root uses 18322 bytes, or 23902 with an 8192-byte voice.
+The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
 instructions is 22760 bytes. Rendering both individual maxima together
 in isolation reaches 28340 bytes, leaving 4428 of the 32768 bytes.

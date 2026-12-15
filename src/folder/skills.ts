@@ -92,8 +92,13 @@ const scopedDescription = t(
 );
 
 const catalogMaintenance = t(
-  "Po merge spouštěj a ověřuj přes Platformu jen při samostatně povolené údržbě. Příkazy čtou celý katalog. Jinak označ zdraví jako neověřené.",
-  "After merge run and check via Platform only in separately authorized maintenance. Commands read the full catalog. Otherwise report health as unverified.",
+  "Po merge jen při samostatně povolené údržbě podle [postupu](../../../manual/working-here.md#aplikace-modulů). Příkazy čtou celý katalog. Jinak zastav a přiznej neověřené zdraví.",
+  "After merge use [steps](../../../manual/working-here.md#module-applications) only in separately authorized maintenance. Commands read the full catalog. Otherwise stop and report health unverified.",
+);
+
+const organizationRuntime = t(
+  "Pro Organizaci před spuštěním či kontrolou ověř práva na celý katalog podle [postupu](../../../manual/working-here.md#aplikace-modulů). Jinak zastav.",
+  "For Organizations verify full catalog access per [procedure](../../../manual/working-here.md#module-applications) before startup or checks. Otherwise stop.",
 );
 
 const personalDiscovery = t(
@@ -102,8 +107,8 @@ const personalDiscovery = t(
 );
 
 const personalRuntime = t(
-  "Pro osobní aplikace použij `personalspace` místo Organizace. Před spuštěním i kontrolou přes Platformu ověř izolaci katalogu od Organizací. Jinak zastav a přiznej neověřený stav.",
-  "For personal apps use `personalspace` instead of the Organization. Before Platform startup or checks verify catalog isolation from Organizations. Otherwise stop and report unverified health.",
+  "Pro osobní aplikace nahraď Organizaci `personalspace`. Před spuštěním i kontrolou ověř izolaci katalogu od Organizací podle [postupu](../../../manual/working-here.md#aplikace-modulů). Jinak zastav a přiznej neověřený stav.",
+  "For personal apps substitute `personalspace` for the Organization. Before startup or checks verify catalog isolation from Organizations per [procedure](../../../manual/working-here.md#module-applications). Otherwise stop and report health unverified.",
 );
 
 function moduleBoundary(source: InstructionSource): readonly Text[] {
@@ -154,11 +159,11 @@ function newModule(preset: PresetName, scoped: boolean): readonly Text[] {
                 (personal
                   ? "Pro Organizaci ověř cíl."
                   : "Nejdřív ověř, kam zadání patří.") +
-                  " Projdi katalog cílového prostoru (`lazurio module list <Org> --json`) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho `AGENTS.md` a skillu `module-standard`. Neúplný přístup k seznamu nedokazuje, že modul chybí.",
+                  " Výpis i plán čtou celý katalog. Bez doložených práv zastav před příkazem. Projdi cílový výběr (`lazurio module list <Org> --json`) a dokumentaci podobných modulů. Pokud už modul existuje, pokračuj v jeho repozitáři podle jeho `AGENTS.md` a skillu `module-standard`. Neúplný přístup k seznamu nedokazuje, že modul chybí.",
                 (personal
                   ? "For Organization work verify the target."
                   : "First identify where the work belongs.") +
-                  " Check the target catalog (`lazurio module list <Org> --json`) and the documentation of similar modules. If the module exists, work in its repository under its `AGENTS.md` and the `module-standard` skill. Incomplete access to the list does not prove a module is missing.",
+                  " Listing and planning read the full catalog. Without proven authorization stop before running commands. Check the target selection (`lazurio module list <Org> --json`) and the documentation of similar modules. If the module exists, work in its repository under its `AGENTS.md` and the `module-standard` skill. Incomplete access to the list does not prove a module is missing.",
               ),
         ]
       : []),
@@ -356,14 +361,14 @@ function newModule(preset: PresetName, scoped: boolean): readonly Text[] {
     // Where both places exist, the Organization's route ends here, with its
     // bar, and steps 5 to 7 say they are the personal module's only.
     ...(personal && organizations
-      ? [organizationRouteEnds, ...organizationModuleBar]
+      ? [organizationRouteEnds, organizationRuntime, ...organizationModuleBar]
       : []),
     blank,
     ...(personal
       ? personalModuleRest
       : [
           organizationModuleHeading,
-          ...(scoped ? [catalogMaintenance] : []),
+          scoped ? catalogMaintenance : organizationRuntime,
           ...organizationModuleBar,
         ]),
     blank,
@@ -603,8 +608,8 @@ const personalModuleRest: readonly Text[] = [
     "- Run the checks and tests the `README.md` names (for a Bun app in `app/v1`, with data in `app/v3`: `bun install --frozen-lockfile`, `bun run check` and `bun test`) and fix until they pass.",
   ),
   t(
-    "- Než se zeptáš na Publikaci, ukaž uživateli první verzi běžící. `lazurio module start` spouští modul jen z jeho vlastního checkoutu, ne z worktree, takže ji z worktree spusť ručním startem z `README.md` na volném portu (ne na portu modulu) a otevři ji v prohlížeči; na Remote Environmentu v prohlížeči Environmentu, jehož záložku uživatel otevře odkazem (`manual/this-machine.md`). Ověř, že stránka ukazuje, co říká shrnutí, a po ukázce ruční start zastav. Modul `python-uv` ověř ručně podle jeho `README.md`; `none` nemá co spustit, ukaž uživateli obsah repozitáře.",
-    "- Before you ask about Publication, show the user the first version running. `lazurio module start` runs a module only from its own checkout, not from a worktree, so start the worktree's app by the `README.md`'s manual start on a free port (not the module's port) and open it in the browser; in a Remote Environment in the Environment browser, whose tab the user opens by its link (`manual/this-machine.md`). Check that the page shows what the summary says, and stop the manual start after showing it. Check a `python-uv` module by hand as its `README.md` says; `none` has nothing to start, so show the user the repository's content.",
+    "- Před žádostí o Publikaci ukaž první verzi. `lazurio module start` bere primární checkout. Z worktree spusť náhled podle `README.md` na jiném volném portu. Ověř v prohlížeči obsah proti shrnutí, pak náhled zastav. Na serveru použij dostupný prohlížeč Prostředí (`manual/this-machine.md`). Předej odkaz na záložku či popiš omezení. `python-uv` ověř ručně podle `README.md`, u `none` ukaž repozitář.",
+    "- Before requesting Publication show the first version. `lazurio module start` uses the primary checkout. Preview the worktree per `README.md` on a different free port. Verify the page against the summary in the browser, then stop the preview. Use the Environment browser where provided (`manual/this-machine.md`). Share the tab link or report limitations. Check `python-uv` manually per `README.md`. For `none` show the repository.",
   ),
   blank,
   t("## 7. Publikace osobního modulu", "## 7. Publishing a personal module"),
@@ -626,8 +631,8 @@ const personalModuleRest: readonly Text[] = [
   ),
   personalRuntime,
   t(
-    "- Jen pak spusť `lazurio module start personalspace/<slug> --json` (na macOS v Launchpadu), otevři `result.runtime.url` v prohlížeči, ověř, že se stránka vykreslila, a dej uživateli odkaz. Modul najde v osobním Workspace v Launchpadu.",
-    "- Only then start `lazurio module start personalspace/<slug> --json` (on macOS in the Launchpad), open `result.runtime.url` in the browser, check that the page rendered, and give the user the link. It appears in the personal Workspace in Launchpad.",
+    "- Jen pak `lazurio module start personalspace/<slug> --json` (macOS: Launchpad). Ověř `healthy: true`, otevři `runtime.url` a zkontroluj stránku. Předej odkaz. Modul je v osobním Workspace.",
+    "- Only then `lazurio module start personalspace/<slug> --json` (Launchpad on macOS). Verify `healthy: true`, open `runtime.url` and check rendering. Share the link. Find it in the personal Workspace.",
   ),
 ];
 
@@ -653,16 +658,16 @@ const organizationModuleBar: readonly Text[] = [
     "- When the module has an interface (an app, a website, an overview), hold it to the skill `ui-craft`: motion, the phone, the worst data and the check in a browser, always within the design system of the module and the Organization.",
   ),
   t(
-    "- Než se zeptáš na Publikaci, ukaž uživateli první verzi běžící: z worktree ručním startem z `README.md` na volném portu (ne na portu modulu) a v prohlížeči; na Remote Environmentu v prohlížeči Environmentu, jehož záložku uživatel otevře odkazem (`manual/this-machine.md`). `none` nemá co spustit, ukaž obsah repozitáře. `lazurio module start` teď nepoužívej: spouští jen primární checkout modulu a katalog Organizace modul uvidí až po merge slotu.",
-    "- Before you ask about Publication, show the user the first version running: from the worktree by the manual start in `README.md` on a free port (not the module's port) and in the browser; in a Remote Environment in the Environment browser, whose tab the user opens by its link (`manual/this-machine.md`). `none` has nothing to run, show the repository's contents. Do not use `lazurio module start` yet: it runs only the module's primary checkout, and the Organization's catalog sees the module only after the slot is merged.",
+    "- Před žádostí o Publikaci ukaž náhled z worktree podle `README.md` na jiném volném portu v prohlížeči. Na serveru použij dostupný prohlížeč Prostředí (`manual/this-machine.md`). Předej odkaz na záložku či popiš omezení. Pro `none` ukaž repozitář. `lazurio module start` teď nepoužívej: bere primární checkout a slot vyžaduje merge.",
+    "- Before requesting Publication show the worktree preview per `README.md` on a different free port in the browser. Use the Environment browser where provided (`manual/this-machine.md`). Share the tab link or report limitations. For `none` show the repository. Do not use `lazurio module start` yet: it uses the primary checkout and the slot requires merge.",
   ),
   t(
     "- Hotová práce má dva pull requesty: první verzi do `<login Organizace>/<slug>` a slot do rootu Organizace. Merge obou je Publikace: merguj až se souhlasem uživatele, neodvolaný souhlas daný předem na tento úkol nebo celé vlákno platí, jinak se zeptej (`manual/working-here.md`). Po merge srovnej oba checkouty (`git -C organizations/<org> pull --ff-only` a `git -C organizations/<org>/workspace/<slug> pull --ff-only`) a odstraň oba task worktrees.",
     "- The finished work has two pull requests: the first version into `<Organization login>/<slug>` and the slot into the Organization root. Merging both is Publication: merge only with the user's consent; consent given in advance for this task or the whole thread and not taken back counts, otherwise ask (`manual/working-here.md`). After the merge, bring both checkouts up to date (`git -C organizations/<org> pull --ff-only` and `git -C organizations/<org>/workspace/<slug> pull --ff-only`) and remove both task worktrees.",
   ),
   t(
-    "- Teprve pak modul spusť: `lazurio module start <Organizace>/<slug> --json` (na macOS v Launchpadu; `python-uv` a `none` se takhle nespouštějí), otevři `result.runtime.url` v prohlížeči, ověř, že se stránka vykreslila, a dej uživateli odkaz.",
-    "- Only then start the module: `lazurio module start <Organization>/<slug> --json` (on macOS in the Launchpad; `python-uv` and `none` are not started this way), open `result.runtime.url` in the browser, check that the page rendered and give the user the link.",
+    "- Až pak `lazurio module start <Organizace>/<slug> --json` (na macOS Launchpad, vynech `python-uv` a `none`). Ověř `healthy: true`, otevři `runtime.url` v prohlížeči, zkontroluj zobrazení a předej odkaz.",
+    "- Only then `lazurio module start <Organization>/<slug> --json` (Launchpad on macOS, skip `python-uv` and `none`). Verify `healthy: true`, open `runtime.url` in the browser, check rendering and share the link.",
   ),
   t(
     `- **Řekni uživateli, kdo modul dostane.** Teamy z \`--teams\` ho mají od založení. Ostatním roli modulu (Čtenář modulu, Přispěvatel modulu, Správce modulu) nastavuje Admin Organizace v Přehledu Organizace → Moduly → Přístup: je to živý grant na GitHubu (decisions 0186, 0232). Kolegům s rolí modulu Lazurio modul doručí samo synchronizací, kterou spouští při startu Launchpadu a pak každou hodinu, takže ho v ${ucs.appsTitle} uvidí obvykle do hodiny po merge slotu; zablokovaný root nebo neúspěšná operace doručení zastaví. Kdo přístup nikdy neměl, modul v ${ucs.appsTitle} nemá a agent ho nepřečte; jméno z manifestu Organizace vidět může. Když přístup skončí, Lazurio kopii z Pracovního Prostředí s přiděleným člověkem smaže i s neuloženou prací, jakmile to GitHub potvrdí dvakrát za sebou (\`manual/mechanisms.md\`, oddíl Moduly). Týmové Prostředí ho takhle nedostane, jeho obsah připravuje hosting.`,
@@ -1125,7 +1130,9 @@ function skillText(source: InstructionSource, name: SkillName): string {
         [
           ...moduleBoundary(source),
           ...moduleStandard(personal),
-          ...(scoped ? [catalogMaintenance] : []),
+          ...(source.preset === "hosted-personal"
+            ? []
+            : [scoped ? catalogMaintenance : organizationRuntime]),
           ...(personal ? [personalRuntime] : []),
           postMerge,
         ],

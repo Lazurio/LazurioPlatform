@@ -2726,7 +2726,11 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
       for (const item of items[locale])
-        expect(outputs["manual/lazurio.md"]).toContain(item);
+        expect(outputs["manual/lazurio.md"]).toContain(
+          journey.preset === "hosted-personal"
+            ? item.replace("<Org>/", "personalspace/")
+            : item,
+        );
       expect(outputs["manual/working-here.md"].includes(pointer[locale])).toBe(
         journey.preset !== "hosted-personal",
       );
