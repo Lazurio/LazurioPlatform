@@ -6,8 +6,8 @@ import { journeys } from "./fixtures/journeys";
 // A chat starts in the Folder's root (root decision 0189), where Codex loads
 // only the Folder's `.agents/skills` and Claude Code announces a nested
 // `.claude/skills` only once it works with a file in that checkout
-// (Lazurio/LazurioPlatform#867). Every Environment tells its agents so, in
-// the destination's AGENTS.md and in the manual, in both languages.
+// (Lazurio/LazurioPlatform#867). The destination carries the rule in its
+// AGENTS.md and manual. A Personal source sends the task there.
 
 const agentsLine = {
   cs: "Projdi `organizations/<org>/.agents/skills/`, kořen je nenačte.",
@@ -45,6 +45,8 @@ test("every Environment tells its agents to go through the Organization's skills
             ? "v přiděleném Pracovním Prostředí podle jeho pravidel"
             : "in the assigned Work Environment under its rules",
         );
+        expect(manual).not.toContain("organizations/<org>/.agents/skills/");
+        continue;
       } else expect(agents).toContain(agentsLine[locale]);
       for (const part of manualParts[locale])
         expect([...where, part, manual.includes(part)]).toEqual([

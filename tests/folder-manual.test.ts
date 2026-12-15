@@ -153,11 +153,20 @@ test("device admission and desktop handoff distinguish personal and Organization
             : "simply be named after the Organization",
         );
         expect(manual).toContain("ChatGPT Desktop");
-        expect(outputs["AGENTS.md"]).toContain(
-          locale === "cs"
-            ? "Připojení počítače a projektu v ChatGPT Desktopu"
-            : "Connecting a computer and a ChatGPT Desktop project",
-        );
+        for (const heading of locale === "cs"
+          ? [
+              "Přidání počítače do tailnetu",
+              "Připojení počítače a projektu v ChatGPT Desktopu",
+            ]
+          : [
+              "Adding a computer to a tailnet",
+              "Connecting a computer and a ChatGPT Desktop project",
+            ]) {
+          expect(manual).toContain(`## ${heading}\n`);
+          expect(outputs["AGENTS.md"]).toContain(
+            `(manual/this-machine.md#${heading.toLowerCase().replaceAll(" ", "-")})`,
+          );
+        }
       }
     }
 });
@@ -711,7 +720,7 @@ test("previews run beside the stable application: in the Environment browser whe
 
   const overSsh = render(bindings.related);
   expect(overSsh["AGENTS.md"]).toContain(
-    "- Preserve stable `main`. Before previews read “Stable applications” in `manual/working-here.md`.",
+    "- Preserve stable `main`. Before previews read [instructions](manual/working-here.md#stable-applications-and-development-previews).",
   );
   expect(overSsh["manual/working-here.md"]).toContain(
     "from the worktree as a separate process on a free loopback port of its own",
@@ -1200,6 +1209,40 @@ test("an update the Operator asks for updates the tools and pulls every module; 
       const cs = locale === "cs";
       const agents = outputs["AGENTS.md"];
       const troubleshooting = outputs["manual/troubleshooting.md"];
+      // Verify the scope in both places (F14). Check
+      // the request itself, not unrelated instructions elsewhere in the manual.
+      const request = troubleshooting
+        .split("\n")
+        .find((line) =>
+          line.startsWith(
+            cs
+              ? "- Když tě uživatel požádá o aktualizaci"
+              : "- When the user asks for an update",
+          ),
+        );
+      if (!request) throw new Error("Missing update procedure");
+      expect(request).toContain("`lazurio update`");
+      expect(request).toContain(
+        cs
+          ? "`lazurio tools update <nástroj>`"
+          : "`lazurio tools update <tool>`",
+      );
+      for (const step of cs
+        ? [
+            "všech Organizací a modulů",
+            "`git pull --ff-only`",
+            "bez ztráty práce",
+            "chybějící moduly",
+          ]
+        : [
+            "every Organization and module",
+            "`git pull --ff-only`",
+            "without losing work",
+            "manifest's missing modules",
+          ])
+        expect(request.includes(step)).toBe(
+          journey.preset !== "hosted-personal",
+        );
       expect(
         agents.includes(
           cs
@@ -1207,21 +1250,25 @@ test("an update the Operator asks for updates the tools and pulls every module; 
             : "Lazurio, tools and all checkouts",
         ),
       ).toBe(journey.preset !== "hosted-personal");
-      // AGENTS.md keeps the rule: the request is the consent, and the steps
-      // are in the manual (#758).
       expect(agents).toContain(
         cs
           ? "„Aktualizuj“ je souhlas pro Lazurio"
           : "“Update” authorizes Lazurio",
       );
+      if (journey.preset === "hosted-personal")
+        expect(agents).toContain(
+          cs
+            ? "„Aktualizuj“ je souhlas pro Lazurio i nástroje."
+            : "“Update” authorizes Lazurio and tool updates.",
+        );
       expect(agents).toContain(
         cs
           ? journey.preset === "local"
-            ? "Čti Aktualizace produktu v `manual/troubleshooting.md`"
-            : "Čti „Aktualizace na tomhle Environmentu“ v `manual/troubleshooting.md`"
+            ? "[postupu](manual/troubleshooting.md#aktualizace-produktu)"
+            : "[postupu](manual/troubleshooting.md#aktualizace-na-tomhle-environmentu)"
           : journey.preset === "local"
-            ? "Follow Product update in `manual/troubleshooting.md`"
-            : "Follow Updates in this Environment in `manual/troubleshooting.md`",
+            ? "[Product update](manual/troubleshooting.md#product-update)"
+            : "[Updates](manual/troubleshooting.md#updates-in-this-environment)",
       );
       expect(troubleshooting).toContain(
         cs
@@ -1381,8 +1428,8 @@ test("missing rights are escalated on every preset; only the Team hands every pu
       const workingHere = outputs["manual/working-here.md"];
       expect(outputs["AGENTS.md"]).toContain(
         locale === "cs"
-          ? "- U repozitáře jen pro čtení nežádej o zápis. Při chybějícím právu či odmítnutém pushi zachovej práci a eskaluj podle „Když na něco nemáš práva“ v `manual/working-here.md`."
-          : "- Do not request write access for a read-only repository. Missing right or refused push: preserve work and escalate per “When you lack the rights for something” in `manual/working-here.md`.",
+          ? "- U repozitáře jen pro čtení nežádej o zápis. Chybí právo nebo GitHub odmítl push? Zachovej práci a [eskaluj podle „Když na něco nemáš práva“](manual/working-here.md#když-na-něco-nemáš-práva)."
+          : "- Never request write access for read-only repositories. Missing rights or refused push? Preserve work and [escalate per “When you lack the rights for something”](manual/working-here.md#when-you-lack-the-rights-for-something).",
       );
       for (const sentence of locale === "cs"
         ? [
@@ -1506,20 +1553,20 @@ test("agents ask people through the harness's question tool, and the handoff's c
       for (const part of cs
         ? [
             "- Nejdřív dokonči nezávislou práci",
-            "Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (`AskUserQuestion`, `request_user_input`), nikdy jen zprávou",
+            "Jen nezbytné odpovědi, rozhodnutí a úkony žádej nástrojem (`AskUserQuestion`, `request_user_input`, `clarify`), nikdy jen zprávou",
             "Nad otázkou dej kontext, nabídni 2–4 volby, doporučenou první „(Doporučeno)“",
             "Publikaci nedoporučuj, volba znamená „Publikuj“ v tomto vlákně",
             "Bez nástroje očísluj možnosti a popiš, co čeká",
-            "Subagent, bot Lazurio MausBotu a automatický reviewer místo nástroje předají otázku zadavateli (Otázky, `manual/working-here.md`).",
+            "Subagent, bot Lazurio MausBotu a automatický reviewer předají otázku zadavateli bez nástroje.",
           ]
         : [
             "- Finish independent work first",
-            "Request necessary answers, decisions and actions via the question tool (`AskUserQuestion`, `request_user_input`), never by message alone",
+            "Request necessary answers, decisions and actions via `AskUserQuestion`, `request_user_input` or `clarify`, never by message alone",
             "Put context above 2–4 options, recommended first “(Recommended)”",
             "Never recommend Publication",
             "Selecting it means “Publish” in this thread",
             "Without the tool number options and state what waits",
-            "Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead (Questions, `manual/working-here.md`).",
+            "Subagents, Lazurio MausBot bots and automated reviewers return questions to callers instead.",
           ])
         expect(rule).toContain(part);
       for (const part of cs
@@ -1624,8 +1671,8 @@ test("a chat without network asks for full access instead of reporting the appli
       const lines = outputs["AGENTS.md"].split("\n");
       const fullAccess = lines.indexOf(
         cs
-          ? "- Pracuješ s plným přístupem, bez sandboxu a bez schvalování jednotlivých příkazů; hranicí je tenhle Environment (decision 0172). Je to schopnost, ne souhlas: Publikace a zápisy do napojených aplikací dál čekají na pokyn uživatele."
-          : "- You work with full access, without a sandbox and without per-command approvals; this Environment is the boundary (decision 0172). It is a capability, not consent: Publication and writes to connected applications still wait for the user's instruction.",
+          ? "- Zde máš plný přístup bez sandboxu a schvalování příkazů (decision 0172). Publikace a zápisy do aplikací vyžadují pokyn uživatele."
+          : "- Full access here means no sandbox or per-command approval (decision 0172). Publication and application writes require user instructions.",
       );
       const rule = cs
         ? "- Před přístupem k internetu ověř `CODEX_SANDBOX_NETWORK_DISABLED`. Při `1` nic nezkoušej, nehlas odpojení, nedostupnost ani timeout. V jazyce uživatele řekni „Abych se dostal k <čemu>, potřebuji plný přístup. Dole u pole pro zprávu přepněte prosím oprávnění na Plný přístup a napište mi znovu.“ Při plném přístupu řeš běžnou chybu podle `manual/troubleshooting.md`."
@@ -2113,8 +2160,8 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
         ...where,
         agents.includes(
           cs
-            ? "- V `manual/working-here.md` čti před Gitem „Git a GitHub“, před zápisem „Podpis agenta na GitHubu“."
-            : "- Read “Git and GitHub” before Git operations and “The agent's signature” before posting to GitHub (`manual/working-here.md`).",
+            ? "- Před Gitem čti [Git a GitHub](manual/working-here.md#git-a-github), před zápisem „Podpis agenta na GitHubu“."
+            : "- Before Git read [Git and GitHub](manual/working-here.md#git-and-github). Before posting there read “The agent's signature”.",
         ),
       ]).toEqual([...where, !isPublic]);
       // The safe habits: in AGENTS.md in one line, in the manual in full.
@@ -2122,18 +2169,20 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
         ? ([
             [
               agents,
-              "- Před úklidem čti „Bezpečné návyky“ v `manual/working-here.md`. Maž jen prokazatelně nepoužívané.",
+              "- Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).",
             ],
-            [agents, `Před zápisem času spusť ${clock}`],
+            [workingHere, clock],
+            [workingHere, "Smaž jen to, o čem víš jistě, že se nepoužívá"],
             [workingHere, "- **Místo na disku jen s jistotou.**"],
             [workingHere, "- **Čas podle hodin.**"],
           ] as const)
         : ([
             [
               agents,
-              "- Before cleanup read “Safe habits” in `manual/working-here.md`. Delete only proven unused items.",
+              "- Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).",
             ],
-            [agents, `Before recording time run ${clock}`],
+            [workingHere, clock],
+            [workingHere, "Delete only what you know for certain is unused"],
             [workingHere, "- **Disk space only with certainty.**"],
             [workingHere, "- **Time from the clock.**"],
           ] as const))

@@ -34,9 +34,9 @@ for (const locale of ["cs", "en"] as const) {
         );
       }
       for (const doc of [o["AGENTS.md"], o["manual/working-here.md"]]) {
-        expect(doc.includes(scope)).toBe(personal);
-        expect(doc.includes(noCopy)).toBe(personal);
-        if (!personal) continue;
+        expect(doc.includes(scope)).toBe(personal && doc === o["AGENTS.md"]);
+        expect(doc.includes(noCopy)).toBe(personal && doc === o["AGENTS.md"]);
+        if (!personal || doc !== o["AGENTS.md"]) continue;
         count++;
         let previous = -1;
         for (const step of [
@@ -50,7 +50,9 @@ for (const locale of ["cs", "en"] as const) {
             ? "Bez ověřené cesty či práv zastav krok, uveď proč."
             : "Without a verified route or rights stop and explain.",
           noCopy,
-          "lazurio organization list --json",
+          cs
+            ? "Osobní kontext začni Brainem"
+            : "Start personal context in Brain",
         ]) {
           const index = doc.indexOf(step);
           expect(index, step).toBeGreaterThan(-1);

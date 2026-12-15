@@ -11,19 +11,18 @@ It supplies no business dictionary, access grant or new connection.
    If several Organizations fit, ask which to include before reading
    personal or Organization data. Do not reconfirm a verified target.
 2. For personal context in a Personal Environment, start with the Brain.
-   Look up personal modules in the personal catalog. Store only a link to
+   Use the personal catalog only when its isolation is verified. Store only a link to
    Organization work in the Brain.
-3. For Organization work from a Personal Environment, use an existing verified
-   T3 Code link to the assigned Work Environment. If the link is missing or
-   fails, use only managed SSH with the configured target ID and pinned host
-   key. Verify identity, destination and live rights on either path. A managed
-   SSH route can exist without a handover peer. Confirmation of a different
-   peer cannot create a route.
-   If a route or permission is missing, explain the gap and stop that
-   step. Never request Organization records in personal chat as a
-   workaround. Never pair automatically. The Personal profile links from
-   `manual/working-here.md` to the routes in `manual/this-machine.md`.
-4. Name the verified target Organization in the handoff. Include only the
+3. For Organization work use the full network ID of the verified assignment
+   in `lazurio organization target <id> --json`. A name, a directory and an
+   SSH alias alone cannot establish the assignment. Resolve ambiguity before
+   calling. Use the returned `environmentId` for the existing T3 Code link.
+   Check the destination and current rights. Only for a transport failure or
+   missing link use managed SSH, independently checking the same assignment,
+   target, pinned key and rights. A managed SSH route can exist without a
+   handover peer. Confirmation of a different peer cannot create a route.
+   Never pair or solicit Organization records in personal chat.
+4. Send only the same network ID, the verified Organization, the
    task, constraints and required result or evidence. Keep personal files,
    Brain content and credentials private. Follow the destination's instructions
    from the first lookup through execution and verification. Return only the
@@ -46,17 +45,33 @@ the Organization name or a link to the affected work before reading any
 personal or Organization data. Do not search candidates. Continue
 independent work. Target verification guidance is always available.
 
-At the destination, verify identity and current rights before consulting
-the Organization catalog. `lazurio organization list --json` returns the
-full catalog, including modules. It has no single-Organization filter.
-Require one unambiguous match in `organizations` for the verified target.
-Extract only that entry’s `directory` locally for `<org>` in
-`organizations/<org>/`. Never print or forward the full catalog.
-The slug in `organization`, display name and GitHub login can all differ
-from this directory. For an export verify the actual directory tree.
+For direct work in a Work Environment and for handoffs, verify the
+assignment, identity and live rights. Use the full assigned network ID in
+`lazurio organization instructions <id> --json`. Keep the ID unchanged across
+the handoff. The network ID and the T3 link identifier have distinct uses.
+Use only the returned `directory` for `<org>` and apply the returned rules
+locally. Do not send them back to the Personal Environment. Neither command
+chooses the user's intent, grants access or performs the handoff.
+
+These routes require a version that supports the corresponding command.
+On refusal, missing support or insufficient evidence, explain what is
+missing and stop the dependent step. Do not substitute catalog scans, an
+export or an alternative identity. Only an **explicitly supplied verified
+export** allows offline work inside the authorized copy. Verify a single
+actual path in its tree, then read the rules and linked procedure there.
+An export establishes no live identity or permissions.
+
+The Work and Sensitive profiles with the user's own GitHub sign-in give
+the same read-only lookup instructions. A recorded profile can outlive
+its assignment. Without a verified named operator, stop before lookup.
+A Team assignment, a public profile or a legacy binding alone cannot prove
+eligibility. Sensitive outputs still go to the person without GitHub writes
+or Integrations. Other profiles retain their own discovery and access limits.
+See the [content sync contract](content-sync.md) for the installed version.
+
 Enter the selected directory. The path `organizations/<org>/AGENTS.md`
-is relative to the Folder root. Read that file and the procedure it
-references first, before advice or substantive research, even in the
+is relative to the Folder root. Use the returned content directly and
+read the procedure it references first, before advice or substantive research, even in the
 general manual. Keep the work and all later searches inside the selected
 checkout. Never work from the Folder root or use globs across Organizations.
 This includes read-only questions about plan scope, handover and review
@@ -65,11 +80,21 @@ are unavailable, name the gap and do not infer a procedure. The PR,
 handover and Git sections point back to this lookup. Read the local
 procedure before applying general Git guidance.
 
-Choose sources only after reading those rules and the linked procedure.
-Within a module, apply its nearest `AGENTS.md` before selecting data.
-Consult the map, glossary and applicable skills. Check the module catalog
-and search relevant checkouts directly, since root search can miss
-ignored repositories. An empty Integrations list cannot rule out a module.
+Wait for the rules and linked procedure to return before choosing dependent
+material in a later call. Independent work may proceed. For module lookup
+inside the verified Work directory, check `lazurio.organization.json` and
+its `manifests.modules` pointer to the adjacent `modules.manifest.json`.
+Require a unique matching `module_slots` entry. Check its relative `path`,
+containment, repository identity and access, including the home Organization
+for a guest. Reject symlinks, traversal and conflicts. A missing manifest or
+legacy projection alone cannot support this lookup. Stop that step without
+guessing. Apply the nearest module `AGENTS.md` and linked procedure before
+selecting data, including documentation. Search only inside the verified
+checkout. Even `module list` and `module status` load the shared catalog.
+Routine maintenance such as `lazurio update` may sync multiple repositories.
+It is separate from targeted discovery.
+
+An empty Integrations list cannot rule out a module.
 Choose a tool after identifying the application. Use the verified lifecycle
 URL or another authoritative link. Never guess a domain or open a public
 namesake. Distinguish an unavailable checkout, denied access, failed startup
@@ -120,6 +145,12 @@ Mentioning an owner does not assign the issue. Escalate a missing right
 only when the authorized operation needs it. A read-only proposal needs
 no request for write access.
 
+The root points to the applicable update procedure before the command.
+“Safe habits” owns the deletion checks and clock commands. “Enabled tools”
+explains what a listing means. Integration routing stays in the root.
+Check these links against the manual generated for the same profile.
+Read-only profiles must never point to a missing Git or escalation chapter.
+
 ## Default instruction budget
 
 Render the Linux Personal and Work fixtures in both locales with
@@ -130,54 +161,56 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 219 measurements and limits | Personal cs | Personal en | Work cs | Work en |
+| Revision 220 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 370 | 372 | 370 | 372 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 185 | 196 | 136 | 146 |
+| Context discovery | 167 | 180 | 136 | 146 |
 | Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 883 | 970 | 910 | 994 |
-| Tools | 60 | 63 | 60 | 63 |
-| Integrations | 125 | 131 | 122 | 126 |
+| How work is done here | 802 | 879 | 825 | 897 |
+| Tools | 25 | 25 | 25 | 25 |
+| Integrations | 117 | 126 | 114 | 121 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1806** | **1925** | **1765** | **1872** |
-| **Complete bytes** | **14115** | **13571** | **13993** | **13383** |
-| Words over 1200 | 606 | 725 | 565 | 672 |
+| **Complete words** | **1664** | **1775** | **1637** | **1732** |
+| **Complete bytes** | **13465** | **12952** | **13584** | **13066** |
+| Words over 1200 | 464 | 575 | 437 | 532 |
 
-Revision 219 exceeds the 800–1200 word goal. The built-in voice itself takes
+The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-With the other sections above, a 1200-word file leaves 277, 245, 345 and
-322 words for the entire work section. The following lines alone exceed
-that space. They keep the consent and revocation rules, the question tool
-and fallback, the update mandate, the distinction between access and
-consent, the offline response and the public issue safeguards visible.
+The remaining space for the entire work section at 1200 words is 338,
+304, 388 and 365 words. The following lines alone exceed it. F14 keeps
+the six worktree and Publication bullets, the question tool and fallback,
+the update mandate, the distinction between access and consent, the
+offline response and the public issue safeguards visible before action.
+The counts describe the current wording. Only some passages have fixed
+wording, including Publication and the user-facing offline message.
 
 | Within the work section | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Worktree, Ready and Publication | 159 | 200 | 159 | 200 |
-| Questions | 58 | 62 | 58 | 62 |
-| Updates | 35 | 36 | 45 | 45 |
-| Full access and sandbox | 85 | 92 | 85 | 92 |
-| Technical findings | 45 | 45 | 45 | 45 |
-| **Subtotal** | **382** | **435** | **392** | **444** |
+| Questions | 57 | 59 | 57 | 59 |
+| Updates | 24 | 23 | 30 | 27 |
+| Full access and sandbox | 71 | 73 | 71 | 73 |
+| Technical findings | 44 | 45 | 44 | 45 |
+| Push check and read-only proposal | 40 | 48 | 40 | 48 |
+| **Subtotal** | **395** | **448** | **401** | **452** |
 
-The checkout rule is capped at 38 words in Czech and 40 in English.
-The push check and read-only proposal have independent limits of 40 and
-48 respectively. Each overrun above 1,200 is limited to the exact fixture.
-The target stays unchanged.
+The command lines are capped at 29 and 32 words for Personal, 34 and 38
+for Work. The Work checkout line has a separate 27-word cap. Each
+overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32445 | 39175 | 35205 | 42597 |
-| UTF-8 bytes | 242045 | 245755 | 263536 | 267982 |
+| Words | 32091 | 38805 | 35082 | 42482 |
+| UTF-8 bytes | 239684 | 243410 | 263212 | 267717 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1768, 1886, 1739 and 1846 words respectively.
+and Host lines leaves 1626, 1736, 1611 and 1706 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -196,22 +229,21 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Against 217, all 84 non-personal compositions match after normalizing
-the revision marker. The 28 Personal compositions change only the root
-and the working and machine manuals. Root word counts hold. Including
-manuals, Czech saves seven words and 39 bytes, English saves 23 bytes
-at the same word count. Against 205, the combined savings across all
-112 compositions are 1077–5675 words and 7385–33585 bytes.
-The 420 skill pairs match across harnesses. Both separate Buddy outputs
-match the base in both languages with default and synthetic preferences
-after normalizing the revision marker.
+Across all 112 compositions, revision 220 saves 77–150 root words and
+116–667 root bytes against 219. Including every manual page saves 60–370
+words and 19–2375 bytes against 219, or 1143–5822 words and 7404–34265
+bytes against 205. All 420 skill pairs match across harnesses. The skills
+and both separate Buddy outputs retain their content after normalizing
+the revision marker. The Buddy check covers both languages with default
+and synthetic preferences.
 
-In the revision 219 stress check, among 68 eligible
-compositions, the largest isolated render with both an 8192-byte voice
-and 4096 bytes of own instructions is 29021 bytes. The document ceiling
-remains 32768 bytes. With 80 synthetic short aliases in one Organization,
-the Czech and English defaults take 18222 and 17686 bytes, or 28245 and
-28040 with both maxima. This sample cannot bound arbitrary route names,
+The largest root uses 18350 bytes, or 23930 with an 8192-byte voice.
+Among 68 eligible compositions the maximum with 4096 bytes of own
+instructions is 22789 bytes. Rendering both individual maxima together
+in isolation reaches 28369 bytes, leaving 4399 of the 32768 bytes.
+With 80 synthetic short aliases in one Organization, the Czech and English
+defaults take 17572 and 17067 bytes, or 27595 and 27421 with both maxima.
+This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text
 survives intact.

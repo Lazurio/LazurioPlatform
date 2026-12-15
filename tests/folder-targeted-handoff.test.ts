@@ -1,0 +1,202 @@
+import { expect, test } from "bun:test";
+import { githubIdentity, presetProfile } from "../src/folder/presets";
+import { renderOutputs } from "../src/folder/preview";
+import { compositions } from "./fixtures/folder-compositions";
+import { bindings } from "./fixtures/machine-bindings";
+
+function inOrder(text: string, steps: string[]) {
+  let previous = -1;
+  for (const step of steps) {
+    const index = text.indexOf(step);
+    expect(index, step).toBeGreaterThan(-1);
+    expect(index, step).toBeGreaterThan(previous);
+    previous = index;
+  }
+}
+
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  for (const personal of [true, false]) {
+    test(`one verified network ID, scoped ${personal ? "handoff" : "selection"}: ${locale}`, () => {
+      let checked = 0;
+      for (const c of compositions()) {
+        if (c.profile.locale !== locale) continue;
+        const o = renderOutputs(c);
+        const root = o["AGENTS.md"];
+        const manual = o["manual/working-here.md"];
+        const end = manual.indexOf(
+          cs ? "## Stabilní aplikace" : "## Stable applications",
+        );
+        const context = manual.slice(0, end);
+        const source = c.preset === "hosted-personal";
+        const destination =
+          (c.preset === "hosted-organization-personal" ||
+            c.preset === "hosted-organization-sensitive") &&
+          githubIdentity(c.preset, c.machine) !== "none";
+        const target = "lazurio organization target <id> --json";
+        const instructions = "lazurio organization instructions <id> --json";
+        if (!(personal ? source : destination)) {
+          expect(root).not.toContain(personal ? target : instructions);
+          continue;
+        }
+        checked++;
+        expect(end).toBeGreaterThan(0);
+        for (const [file, contents] of Object.entries(o)) {
+          if (!file.startsWith("manual/")) continue;
+          for (const line of contents.split("\n")) {
+            if (/lazurio module (list|status)\b/u.test(line)) {
+              expect(line).toContain(cs ? "celý katalog" : "full catalog");
+            }
+          }
+        }
+        for (const text of [root, context]) {
+          expect(text).not.toMatch(
+            /lazurio (organization list|module (list|status))|organizations\/[?*[]/u,
+          );
+        }
+        expect(root).toContain(cs ? "síťové ID" : "network ID");
+        expect(root).toContain(cs ? "starší verzi" : "older version");
+        if (personal) {
+          inOrder(root, [
+            cs ? "Žádej Organizaci či odkaz" : "Request Organization or link",
+            cs ? "Vyžádej rozsah" : "Ask for scope",
+            target,
+            "`environmentId`",
+            cs ? "stejné síťové ID" : "same network ID",
+            cs
+              ? "Nežádej podklady Organizace"
+              : "Never request Organization data",
+          ]);
+          expect(root).not.toContain("`directory`");
+          expect(root).not.toContain("modules.manifest.json");
+          expect(o["manual/this-machine.md"]).toContain(
+            cs ? "Odmítnutí neobcházej" : "Never bypass a refusal",
+          );
+        } else {
+          inOrder(root, [
+            cs ? "Žádej Organizaci či odkaz" : "Request Organization or link",
+            cs
+              ? "ověř jmenovité přidělení a práva"
+              : "verify named assignment and rights",
+            instructions,
+            "`directory`",
+            "`organizations/<org>/AGENTS.md`",
+            cs ? "odkazovaný postup" : "linked procedure",
+            cs ? "dalším volání" : "subsequent call",
+            "lazurio.organization.json",
+            "modules.manifest.json",
+          ]);
+          // Check the module step itself, not the Organization's earlier AGENTS.md.
+          const moduleStep = root
+            .split("\n")
+            .find((line) => line.includes("`lazurio.organization.json`"));
+          if (!moduleStep) throw new Error("Missing module lookup in root");
+          inOrder(moduleStep, [
+            "`lazurio.organization.json`",
+            "`modules.manifest.json`",
+            cs ? "Uplatni jeho `AGENTS.md`" : "Apply its `AGENTS.md`",
+            cs ? "odkazovaný postup" : "linked procedure",
+            cs ? "pak vyber data" : "before selecting data",
+          ]);
+          const heading = cs
+            ? "Moduly před službami"
+            : "Modules before services";
+          const link = `(manual/working-here.md#${heading.toLowerCase().replaceAll(" ", "-")})`;
+          inOrder(moduleStep, [link, "`lazurio.organization.json`"]);
+          const modules = context.indexOf(`### ${heading}`);
+          expect(modules).toBeGreaterThan(0);
+          inOrder(context.slice(modules), [
+            "lazurio.organization.json",
+            "manifests.modules",
+            "modules.manifest.json",
+            "module_slots",
+            "`path`",
+            cs ? "pravidla modulu" : "module rules",
+            "`AGENTS.md`",
+            cs ? "vyber data" : "select data",
+          ]);
+          for (const marker of cs
+            ? [
+                "Neodvozuj cestu z účtu, názvu ani slugu",
+                "symlinky",
+                "Bez manifestu",
+                "ověřený export",
+                "bez živé identity",
+                "údržba",
+              ]
+            : [
+                "Never derive paths from logins, names or slugs",
+                "symlinks",
+                "Without a manifest",
+                "verified export",
+                "without live identity",
+                "maintenance",
+              ])
+            expect(context).toContain(marker);
+        }
+      }
+      expect(checked).toBeGreaterThan(0);
+    });
+  }
+}
+
+for (const locale of ["cs", "en"] as const) {
+  test(`direct work and handoff stop at missing support or access: ${locale}`, () => {
+    const cs = locale === "cs";
+    for (const [preset, machine, route] of [
+      ["hosted-organization-personal", bindings.assignedOperator, true],
+      ["hosted-organization-sensitive", bindings.sensitive, true],
+      // A recorded Work profile still requires live evidence, even when
+      // the binding has no named operator or records a different role.
+      ["hosted-organization-personal", bindings.organization, true],
+      ["hosted-organization-personal", bindings.assignedTeam, true],
+      ["hosted-organization-team", bindings.assignedTeam, false],
+      ["hosted-organization-team", bindings.assignedServices, false],
+      ["hosted-organization-steward", bindings.automated, false],
+      ["hosted-organization-personal", bindings.organizationPublic, false],
+    ] as const) {
+      const o = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const root = o["AGENTS.md"];
+      const command = "lazurio organization instructions <id> --json";
+      expect(root.includes(command)).toBe(route);
+      if (!route) continue;
+      inOrder(root, [
+        cs
+          ? "ověř jmenovité přidělení a práva"
+          : "verify named assignment and rights",
+        cs ? "Chybí-li, zastav." : "Stop if missing.",
+        command,
+        cs ? "Předané neměň" : "Keep the handed-off ID",
+        cs
+          ? "Odmítnutí či nepodporovanou starší verzi vysvětli a zastav"
+          : "On refusal or unsupported older versions stop and explain",
+        "`directory`",
+        cs
+          ? "Čti a cituj jen místní pravidla"
+          : "Read and cite local rules only",
+      ]);
+      const context = o["manual/working-here.md"];
+      for (const rule of cs
+        ? [
+            "Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.",
+            "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva.",
+            "Export nedává živá práva. Nikdy na něj sám nepřecházej.",
+            "Závislé podklady nežádej ve stejném volání ani souběžně.",
+          ]
+        : [
+            "If unauthorized, stop that step, explain and continue independent work.",
+            "For direct work and handoff verify named assignment, exact network ID, identity and live rights.",
+            "An export grants no live access. Never switch to it automatically.",
+            "Never request dependent material together or in parallel.",
+          ])
+        expect(context).toContain(rule);
+      expect(root).not.toMatch(
+        /lazurio (organization list|module (list|status))/u,
+      );
+    }
+  });
+}

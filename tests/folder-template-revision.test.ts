@@ -9,7 +9,7 @@ import {
   personTextBudget,
   sectionBytes,
 } from "../src/folder/own-instructions";
-import { presetProfile } from "../src/folder/presets";
+import { presetProfile, writesToGithub } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import {
   instructionTemplateRevision,
@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-247",
-  digest: "9dec6d9731dfa9ff0064d2353f8d5b4498bee672b919739e00d805632f735016",
+  revision: "base-instructions-248",
+  digest: "7efff501abd3a239c17c5ffc552130665904852733c4a8ef584bfa37b7b97965",
 } as const;
 
 function renderedDigest(): string {
@@ -250,7 +250,7 @@ test("every agent is pointed to the manual for a Lazurio mechanism, in AGENTS.md
     expect(outputs["AGENTS.md"]).toContain(
       cs
         ? "mechanismus Lazuria čti v `manual/`"
-        : "read a Lazurio mechanism in `manual/`",
+        : "Never guess. Check `manual/` for Lazurio mechanisms.",
     );
     expect(outputs["manual/working-here.md"]).toContain(
       cs
@@ -320,58 +320,62 @@ const defaults = [
   {
     preset: "hosted-personal",
     locale: "cs",
-    excessWords: 606,
-    sectionCaps: [6, 370, 46, 55, 185, 47, 883, 60, 125, 29],
-    update: 35,
-    otherWords: 1117,
-    bytes: 14115,
+    excessWords: 464,
+    sectionCaps: [6, 370, 46, 55, 167, 47, 802, 25, 117, 29],
+    update: 24,
+    routeWords: 29,
+    otherWords: 1018,
+    bytes: 13465,
     voice: 345,
     publication: 159,
-    toolsAndIntegrations: 185,
-    combinedWords: 32445,
-    combinedBytes: 242045,
+    toolsAndIntegrations: 142,
+    combinedWords: 32091,
+    combinedBytes: 239684,
   },
   {
     preset: "hosted-personal",
     locale: "en",
-    excessWords: 725,
-    sectionCaps: [6, 372, 48, 66, 196, 46, 970, 63, 131, 27],
-    update: 36,
-    otherWords: 1185,
-    bytes: 13571,
+    excessWords: 575,
+    sectionCaps: [6, 372, 48, 66, 180, 46, 879, 25, 126, 27],
+    update: 23,
+    routeWords: 32,
+    otherWords: 1078,
+    bytes: 12952,
     voice: 346,
     publication: 200,
-    toolsAndIntegrations: 194,
-    combinedWords: 39175,
-    combinedBytes: 245755,
+    toolsAndIntegrations: 151,
+    combinedWords: 38805,
+    combinedBytes: 243410,
   },
   {
     preset: "hosted-organization-personal",
     locale: "cs",
-    excessWords: 565,
-    sectionCaps: [6, 370, 32, 49, 136, 51, 910, 60, 122, 29],
-    update: 45,
-    otherWords: 1079,
-    bytes: 13993,
+    excessWords: 437,
+    sectionCaps: [6, 370, 32, 49, 136, 51, 825, 25, 114, 29],
+    update: 30,
+    routeWords: 34,
+    otherWords: 994,
+    bytes: 13584,
     voice: 345,
     publication: 159,
-    toolsAndIntegrations: 182,
-    combinedWords: 35205,
-    combinedBytes: 263536,
+    toolsAndIntegrations: 139,
+    combinedWords: 35082,
+    combinedBytes: 263212,
   },
   {
     preset: "hosted-organization-personal",
     locale: "en",
-    excessWords: 672,
-    sectionCaps: [6, 372, 33, 52, 146, 53, 994, 63, 126, 27],
-    update: 45,
-    otherWords: 1137,
-    bytes: 13383,
+    excessWords: 532,
+    sectionCaps: [6, 372, 33, 52, 146, 53, 897, 25, 121, 27],
+    update: 27,
+    routeWords: 38,
+    otherWords: 1040,
+    bytes: 13066,
     voice: 346,
     publication: 200,
-    toolsAndIntegrations: 189,
-    combinedWords: 42597,
-    combinedBytes: 267982,
+    toolsAndIntegrations: 146,
+    combinedWords: 42482,
+    combinedBytes: 267717,
   },
 ] as const;
 for (const limit of defaults) {
@@ -413,11 +417,11 @@ for (const limit of defaults) {
     const cs = locale === "cs";
     for (const [marker, cap] of [
       ["CODEOWNERS", cs ? 40 : 48],
-      ["AskUserQuestion", cs ? 58 : 62],
+      ["AskUserQuestion", cs ? 57 : 59],
       ["`lazurio update`", limit.update],
-      ["decision 0172", cs ? 34 : 38],
+      ["decision 0172", cs ? 20 : 19],
       ["CODEX_SANDBOX_NETWORK_DISABLED", cs ? 51 : 54],
-      ["`Lazurio/*`", 45],
+      ["`Lazurio/*`", cs ? 44 : 45],
     ] as const) {
       const lines = work.filter((line) => line.includes(marker));
       expect(lines, marker).toHaveLength(1);
@@ -426,8 +430,17 @@ for (const limit of defaults) {
     const checkout = text
       .split("\n")
       .filter((line) => line.includes("`directory`"));
-    expect(checkout).toHaveLength(1);
-    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(cs ? 38 : 40);
+    const personal = preset === "hosted-personal";
+    expect(checkout).toHaveLength(personal ? 0 : 1);
+    const command = personal ? "target" : "instructions";
+    const route = text
+      .split("\n")
+      .filter((line) =>
+        line.includes(`lazurio organization ${command} <id> --json`),
+      );
+    expect(route).toHaveLength(1);
+    expect(wordCount(route.join(""))).toBeLessThanOrEqual(limit.routeWords);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(27);
     const voice = defaultVoices[locale];
     const publication = publicationRules.map((rule) => rule[locale]).join("\n");
     expect(text).toContain(voice);
@@ -462,3 +475,94 @@ for (const limit of defaults) {
     );
   });
 }
+
+test("first-use procedures resolve in each profile before action", () => {
+  for (const composition of compositions()) {
+    const { preset, machine, profile } = composition;
+    const cs = profile.locale === "cs";
+    const outputs = renderOutputs(composition);
+    const root = outputs["AGENTS.md"];
+    const before = (first: string, second: string) => {
+      const start = root.indexOf(first);
+      expect(start, first).toBeGreaterThanOrEqual(0);
+      expect(root.indexOf(second), second).toBeGreaterThan(start);
+    };
+    // These new links point to chapters with plain headings. Check the
+    // actual page in this profile, not a heading in another composition.
+    const procedure = (
+      file: "working-here" | "this-machine" | "troubleshooting",
+      heading: string,
+    ) => {
+      const path = `manual/${file}.md` as const;
+      const link = `(${path}#${heading.toLowerCase().replaceAll(" ", "-")})`;
+      expect(root).toContain(link);
+      const chapter = outputs[path]
+        .split(/^## /mu)
+        .find((part) => part.startsWith(`${heading}\n`));
+      expect(chapter?.slice(heading.length).trim(), path).toBeTruthy();
+      return link;
+    };
+    const update = procedure(
+      "troubleshooting",
+      preset === "local"
+        ? cs
+          ? "Aktualizace produktu"
+          : "Product update"
+        : cs
+          ? "Aktualizace na tomhle Environmentu"
+          : "Updates in this Environment",
+    );
+    before(cs ? "živou identitu" : "live identity", update);
+    before(update, "`lazurio update`");
+    procedure("working-here", cs ? "Bezpečné návyky" : "Safe habits");
+    if (machine && !machine.entry?.browserOrigin)
+      procedure(
+        "working-here",
+        cs
+          ? "Stabilní aplikace a vývojový náhled"
+          : "Stable applications and development previews",
+      );
+    before(
+      procedure("this-machine", cs ? "Zapnuté nástroje" : "Enabled tools"),
+      cs ? "## Integrace" : "## Integrations",
+    );
+    if (preset !== "hosted-organization-sensitive") {
+      before(
+        procedure("working-here", cs ? "Integrace" : "Integrations"),
+        "`lazurio integrations list --json`",
+      );
+    }
+    expect(root).toContain(
+      cs
+        ? "jen v mezích zadání, mandátu a dostupných nástrojů"
+        : "only within the brief, mandate and available tools",
+    );
+    expect(root).toContain(
+      cs ? "jen na výslovné přání uživatele" : "only on explicit user request",
+    );
+    if (!writesToGithub(preset, machine)) {
+      expect(root).not.toMatch(
+        /#(?:git-a-github|git-and-github|když-na-něco-nemáš-práva|when-you-lack-the-rights-for-something)\)/u,
+      );
+      continue;
+    }
+    before(
+      procedure("working-here", cs ? "Git a GitHub" : "Git and GitHub"),
+      update,
+    );
+    before(
+      procedure(
+        "working-here",
+        cs
+          ? "Když na něco nemáš práva"
+          : "When you lack the rights for something",
+      ),
+      "Draft PR",
+    );
+    expect(outputs["manual/working-here.md"]).toContain(
+      cs
+        ? "Deleguj jen v mezích zadání, mandátu a dostupných nástrojů"
+        : "Delegate only within the task, mandate and available tools",
+    );
+  }
+});

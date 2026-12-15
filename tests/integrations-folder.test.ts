@@ -72,8 +72,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     expect(agents).toContain("`lazurio integrations list --json`");
     expect(agents).toContain(
       cs
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor, potom Composio."
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
+        ? "Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor, potom Composio."
+        : "Use the connected route only. First the tool from Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
     );
     expect(agents).toContain(
       cs
@@ -82,15 +82,15 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     );
     expect(agents).toContain(
       cs
-        ? "- Vlastní MCP jen na výslovný pokyn do zdejšího Executoru. Pouze aplikace s `harness` patří do harnessu. Klíč zadá uživatel v Lazuriu."
+        ? "- Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s `harness` do harnessu. Klíč zadá uživatel v Lazuriu."
         : "- Custom MCP requires explicit instruction and this Environment’s Executor unless marked `harness`. Users enter keys in Lazurio.",
     );
     // Check both the trigger and the procedure that owns the command details.
     const manual = outputs["manual/working-here.md"];
     expect(agents).toContain(
       cs
-        ? "Nejdřív čti Integrace v `manual/working-here.md`"
-        : "First read Integrations in `manual/working-here.md`",
+        ? "Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes `lazurio integrations list --json`."
+        : "Follow [Integrations](manual/working-here.md#integrations). Verify account and route via `lazurio integrations list --json`.",
     );
     for (const rule of cs
       ? [
