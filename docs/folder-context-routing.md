@@ -285,7 +285,7 @@ adjacent technical compositions also change coordination and include
 optional tools and a note. Their roots are 1845, 1981, 1807 and 1927 words
 in the same order. Their difference cannot be attributed to detail alone.
 
-| Revision 258 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 259 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -298,7 +298,7 @@ in the same order. Their difference cannot be attributed to detail alone.
 | Integrations | 116 | 124 | 113 | 119 |
 | Manual links | 29 | 27 | 29 | 27 |
 | **Complete words** | **1642** | **1747** | **1621** | **1714** |
-| **Complete bytes** | **13380** | **12873** | **13476** | **12955** |
+| **Complete bytes** | 13379 | 12864 | 13475 | 12946 |
 | Words over 1200 | 442 | 547 | 421 | 514 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
@@ -331,16 +331,16 @@ overrun above 1200 is limited to the exact fixture.
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Words | 31795 | 38380 | 34725 | 41986 |
-| UTF-8 bytes | 238198 | 241876 | 260969 | 265401 |
+| UTF-8 bytes | 238197 | 241867 | 260968 | 265392 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | One skill tree, words | 6322 | 7689 | 8846 | 10904 |
 | One skill tree, bytes | 47136 | 48143 | 65955 | 67887 |
 | Root, manual and one tree, words | 38117 | 46069 | 43571 | 52890 |
-| Root, manual and one tree, bytes | 285334 | 290019 | 326924 | 333288 |
+| Root, manual and one tree, bytes | 285333 | 290010 | 326923 | 333279 |
 | All files including both trees, words | 44439 | 53758 | 52417 | 63794 |
-| All files including both trees, bytes | 332470 | 338162 | 392879 | 401175 |
+| All files including both trees, bytes | 332469 | 338153 | 392878 | 401166 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1604, 1708, 1595 and 1688 words respectively.
@@ -369,32 +369,46 @@ perform a live handoff or start a deployed app.
 
 The comparison uses main at `ae568cdb1aa0` (revision 206, including
 #1617 and the test change in #1620). Revision 205 at `7d0550712f74`
-is the historical baseline. Across all 112 compositions, revision 258
-saves 777–1844 root words and 5006–9685 root bytes against either.
+is the historical baseline. Across all 112 compositions, revision 259
+saves 777–1844 root words and 5006–9694 root bytes against either.
 With both skill trees the savings are 1426–6505 words and 8762–37201
 bytes against 206, or 1426–6393 words and 8762–36543 bytes against 205.
 One skill tree can grow by up to 92 words or 965 bytes against 206.
-Against 219 the root saves 77–178 words and 193–737 bytes. Including
-manuals saves 418–878 words and 2225–4370 bytes. With both skill trees
-the savings are 354–1368 words and 1243–6081 bytes.
+Against 219 the root saves 77–178 words and 193–738 bytes. Including
+manuals saves 418–878 words and 2226–4370 bytes. With both skill trees
+the savings are 354–1368 words and 1244–6090 bytes.
 
-Compared with 230 at `fc0f7a8e8f18`, only two manual pages change after
+From 230 at `fc0f7a8e8f18` to 258, only two manual pages change after
 normalizing the revision marker. All 112 Admin chapters link to the
 full live role check in the mechanisms chapter before administrative
 actions. The 64 applicable Environment manuals retain the connected
-computer procedure from 206. The four default totals including manuals
-fall by 97, 111, 97 and 111 words and by 992, 932, 992 and 932 bytes.
-All roots and skills match 230 after marker normalization. The 420 skill
+computer procedure from 206. From 230 to 259 the four default totals
+including manuals fall by 97, 111, 97 and 111 words and by 993, 941, 993 and 941 bytes.
+All skills match 230 after marker normalization. The 420 skill
 pairs agree across harnesses. The Buddy and employee comparisons cover
 both locales with default and synthetic preferences and normalize only
 the template marker. No input limit changes.
 
+After normalizing the revision marker, only two lines in each of 92
+roots change from 258 to 259. The shorter diagnostics line offsets the
+merge clarification. Word counts stay fixed. Each affected Czech root
+saves one byte and each English root saves nine. The 20 roots without
+GitHub write access and all manuals and skills match 258.
+
+Review and branch rules still apply. Verify the exact head and green CI
+before merging. When approval is required, verify that it is fresh for
+that head. Decisions 0250 and 0255 distinguish access changes in an
+Organization where Lazurio only operates the servers. A sole live Owner
+without an Organization Henry may open and merge their own access change
+without a separate approval. If the server operator opens the change at
+the Owner's request, the Owner must approve the exact head and merge it.
+
 The largest root uses 18442 bytes, or 24022 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
-instructions is 22704 bytes. Rendering both individual maxima together
-in isolation reaches 28284 bytes, leaving 4484 of the 32768 bytes.
+instructions is 22703 bytes. Rendering both individual maxima together
+in isolation reaches 28283 bytes, leaving 4485 of the 32768 bytes.
 With 80 synthetic short aliases in one Organization, the Czech and English
-roots take 17512 and 17012 bytes, or 27535 and 27366 with both maxima.
+roots take 17511 and 17003 bytes, or 27534 and 27357 with both maxima.
 This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text

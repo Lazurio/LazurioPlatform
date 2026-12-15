@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -97,10 +97,10 @@ Celé síťové ID za \`ssh\` zkopíruj do \`target\` i \`instructions\`. Přid�
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před \`lazurio folder instructions add\`. Pravidla Organizace řeš jejím PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
 - Profil neuděluje přístup, mandát k Publikaci ani práci na pozadí. Nečti cizí Personalspace, nekopíruj přihlášení. Zachovej cesty i obsah Organizations a Personalspace bez překladu.
@@ -131,7 +131,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -226,10 +226,10 @@ Copy the full network ID after \`ssh\` into \`target\` and \`instructions\`. The
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
 - A profile grants no access, Publication mandate or background authority. Never read others’ Personalspace or copy credentials. Preserve Organizations and Personalspace paths and contents untranslated.

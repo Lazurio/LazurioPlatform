@@ -2,7 +2,7 @@
 
 exports[`rendered AGENTS.md snapshot: local / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -93,10 +93,10 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před \`lazurio folder instructions add\`. Pravidla Organizace řeš jejím PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Před správou, publikováním či nasazením Aplikace ověř [roli Admina Organizace](manual/admin.md). Jinak v kořeni Organizace připrav jediný \`admin-request\` (\`manual/mechanisms.md\`).
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Než přidáš počítač do Headscale, přečti Přidání počítače do tailnetu v \`manual/this-machine.md\`.
@@ -127,7 +127,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: local / en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -218,10 +218,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. Before adding a computer to Headscale, read Adding a computer to a tailnet in \`manual/this-machine.md\`.
@@ -252,7 +252,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -341,10 +341,10 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před \`lazurio folder instructions add\`. Pravidla Organizace řeš jejím PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem, bez vlastních aliasů, \`-J\` či \`-A\`. Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
 - Profil neuděluje přístup, mandát k Publikaci ani práci na pozadí. Nečti cizí Personalspace, nekopíruj přihlášení. Zachovej cesty i obsah Organizations a Personalspace bez překladu.
@@ -375,7 +375,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -464,10 +464,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
 - A profile grants no access, Publication mandate or background authority. Never read others’ Personalspace or copy credentials. Preserve Organizations and Personalspace paths and contents untranslated.
@@ -498,7 +498,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -588,10 +588,10 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před \`lazurio folder instructions add\`. Pravidla Organizace řeš jejím PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Před správou, publikováním či nasazením Aplikace ověř [roli Admina Organizace](manual/admin.md). Jinak v kořeni Organizace připrav jediný \`admin-request\` (\`manual/mechanisms.md\`).
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
@@ -623,7 +623,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -713,10 +713,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
@@ -748,7 +748,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -842,10 +842,10 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (\`AGENTS.md\`, \`manual/\`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Osobní pravidlo patří do osobních pokynů tvého harnessu (Codex \`$CODEX_HOME/AGENTS.md\`, Claude Code \`~/.claude/CLAUDE.md\`), pravidlo Organizace jako PR nebo issue do ní.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Před správou, publikováním či nasazením Aplikace ověř [roli Admina Organizace](manual/admin.md). Jinak v kořeni Organizace připrav jediný \`admin-request\` (\`manual/mechanisms.md\`).
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
@@ -878,7 +878,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -972,10 +972,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never write a “remember this” into the Folder's generated files (\`AGENTS.md\`, \`manual/\`, the skills): an edited file stops all further updates of these instructions. A personal rule goes into your harness's personal instructions (Codex \`$CODEX_HOME/AGENTS.md\`, Claude Code \`~/.claude/CLAUDE.md\`), an Organization's as a PR or issue to it.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
@@ -1008,7 +1008,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -1106,10 +1106,10 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před odesláním ověř aktuálnost schválené zprávy. Nevratný krok musí souhlas jmenovat. Uživateli jen nezbytný úkon s odkazem, nikdy test.
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
-- Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
+- Ukaž jen blokující kontroly. Známé nálezy doplň k issue.
 - „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (\`AGENTS.md\`, \`manual/\`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Osobní pravidlo patří do osobních pokynů tvého harnessu (Codex \`$CODEX_HOME/AGENTS.md\`, Claude Code \`~/.claude/CLAUDE.md\`), pravidlo Organizace jako PR nebo issue do ní.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
-- Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
+- Vady oprav hned („Nálezy z review“). Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu.
 - Před správou, publikováním či nasazením Aplikace ověř [roli Admina Organizace](manual/admin.md). Jinak v kořeni Organizace připrav jediný \`admin-request\` (\`manual/mechanisms.md\`).
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
 - Síť nepřepínej, neodhlašuj ani nevypínej. Do jiného tailnetu jen nabízenou cestou. Pro SSH mezi Prostředími použij jen \`ssh <id>\` nastavené Lazuriem. Na zařízení jen tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou \`100.64.0.x\`. Předem čti [přidání počítače](manual/this-machine.md#přidání-počítače-do-tailnetu) či [připojení projektu](manual/this-machine.md#připojení-počítače-a-projektu-v-chatgpt-desktopu).
@@ -1141,7 +1141,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / en 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1239,10 +1239,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never write a “remember this” into the Folder's generated files (\`AGENTS.md\`, \`manual/\`, the skills): an edited file stops all further updates of these instructions. A personal rule goes into your harness's personal instructions (Codex \`$CODEX_HOME/AGENTS.md\`, Claude Code \`~/.claude/CLAUDE.md\`), an Organization's as a PR or issue to it.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
@@ -1274,7 +1274,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`relationships: AGENTS.md points to the manual, which lists one line per peer 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1364,10 +1364,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. No custom aliases, \`-J\` or \`-A\`. Reach Team in two steps via your Work Environment. Report missing routes. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
 - A profile grants no access, Publication mandate or background authority. Never read others’ Personalspace or copy credentials. Preserve Organizations and Personalspace paths and contents untranslated.
@@ -1398,7 +1398,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1489,10 +1489,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
@@ -1524,7 +1524,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 2`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1619,10 +1619,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never write a “remember this” into the Folder's generated files (\`AGENTS.md\`, \`manual/\`, the skills): an edited file stops all further updates of these instructions. A personal rule goes into your harness's personal instructions (Codex \`$CODEX_HOME/AGENTS.md\`, Claude Code \`~/.claude/CLAUDE.md\`), an Organization's as a PR or issue to it.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).
@@ -1655,7 +1655,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Owner line names the Team only under hosted-organization-team 1`] = `
 "# Lazurio
-<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-259; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1745,10 +1745,10 @@ code identifiers and exact quotations.
 - Recheck approved messages before sending. Consent must name irreversible steps. Link necessary user actions only. Never assign tests.
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
-- Report only blocking diagnostics. Update existing issues for known findings.
+- Report only blocking diagnostics. Update known issues.
 - Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
-- Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
+- Fix defects now (“Take review findings”). Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.
 - Administration, Application publication and deployment require verified [Organization Admin rights](manual/admin.md). Otherwise prepare one \`admin-request\` at Organization root (\`manual/mechanisms.md\`).
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.
 - Never switch, sign out or stop networking. Use only provided routes between tailnets. For SSH between Environments, use only Lazurio-managed \`ssh <id>\`. Devices require tailnet hostname, pinned key, active tailnet checked, never \`100.64.0.x\`. First read [computer admission](manual/this-machine.md#adding-a-computer-to-a-tailnet) or [Desktop setup](manual/this-machine.md#connecting-a-computer-and-a-chatgpt-desktop-project).

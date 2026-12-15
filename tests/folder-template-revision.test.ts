@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-258",
-  digest: "48a0f9c5010a31659e903faaa3c8231775e936c76aeb521e3a1a7f1a05aec4d2",
+  revision: "base-instructions-259",
+  digest: "7b3de5425343432b957e8249648ae8d20ed0a81ef4d967c3ac73487ddaa0b1b9",
 } as const;
 
 function renderedDigest(): string {
@@ -325,14 +325,14 @@ const defaults = [
     update: 24,
     routeWords: 23,
     otherWords: 997,
-    bytes: 13380,
+    bytes: 13379,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 141,
     combinedWords: 31795,
     skillWords: 6322,
     skillBytes: 47136,
-    combinedBytes: 238198,
+    combinedBytes: 238197,
   },
   {
     preset: "hosted-personal",
@@ -342,14 +342,14 @@ const defaults = [
     update: 23,
     routeWords: 24,
     otherWords: 1052,
-    bytes: 12873,
+    bytes: 12864,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 149,
     combinedWords: 38380,
     skillWords: 7689,
     skillBytes: 48143,
-    combinedBytes: 241876,
+    combinedBytes: 241867,
   },
   {
     preset: "hosted-organization-personal",
@@ -359,14 +359,14 @@ const defaults = [
     update: 30,
     routeWords: 31,
     otherWords: 979,
-    bytes: 13476,
+    bytes: 13475,
     voice: 345,
     publication: 159,
     toolsAndIntegrations: 138,
     combinedWords: 34725,
     skillWords: 8846,
     skillBytes: 65955,
-    combinedBytes: 260969,
+    combinedBytes: 260968,
   },
   {
     preset: "hosted-organization-personal",
@@ -376,14 +376,14 @@ const defaults = [
     update: 27,
     routeWords: 36,
     otherWords: 1024,
-    bytes: 12955,
+    bytes: 12946,
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 144,
     combinedWords: 41986,
     skillWords: 10904,
     skillBytes: 67887,
-    combinedBytes: 265401,
+    combinedBytes: 265392,
   },
 ] as const;
 for (const limit of defaults) {

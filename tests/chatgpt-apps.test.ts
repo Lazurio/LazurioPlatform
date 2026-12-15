@@ -214,8 +214,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue."
-        : "Report only blocking diagnostics. Update existing issues for known findings.",
+        ? "Ukaž jen blokující kontroly. Známé nálezy doplň k issue."
+        : "Report only blocking diagnostics. Update known issues.",
     );
     expect(agents).toContain(
       locale === "cs"

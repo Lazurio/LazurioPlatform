@@ -1292,3 +1292,67 @@ test("questions, repository changes and other threads have distinct scopes", () 
     );
   }
 });
+
+// Approval freshness applies only when approval is required. Decisions 0250
+// and 0255 distinguish the sole Owner's own change from an operator's PR.
+for (const locale of ["cs", "en"] as const) {
+  test(`keep approval conditional without weakening merge checks (${locale})`, () => {
+    const cs = locale === "cs";
+    let checked = 0;
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      const outputs = renderOutputs(c);
+      const mechanisms = outputs["manual/mechanisms.md"];
+      expect(mechanisms).toContain(
+        cs
+          ? "je-li Vlastník jediný a vlastního Henryho Organizace nemá, smí ji sám otevřít i sloučit bez schválení."
+          : "where the Owner is the only Owner and the Organization has no Henry of its own, the Owner may open and merge it without an approval.",
+      );
+      expect(mechanisms).toContain(
+        cs
+          ? "U změny, kterou otevřel provozovatel, schválení Henryho Organizace schválení a sloučení Vlastníkem nenahrazuje."
+          : "For a change the server operator opened, an approval by the Organization's Henry never replaces the Owner's approval and merge.",
+      );
+      const writes =
+        githubIdentity(c.preset, c.machine) !== "none" &&
+        c.preset !== "hosted-organization-sensitive";
+      const root = outputs["AGENTS.md"];
+      expect(root).not.toContain(
+        cs
+          ? "Merge vyžaduje zelené CI a čerstvé schválení"
+          : "Merge requires green CI and fresh approval",
+      );
+      const diagnostics = cs
+        ? "Ukaž jen blokující kontroly. Známé nálezy doplň k issue."
+        : "Report only blocking diagnostics. Update known issues.";
+      expect(root.includes(diagnostics)).toBe(writes);
+      if (!writes) {
+        expect(root).not.toContain(
+          cs
+            ? "Dodrž review i pravidla větve."
+            : "Follow review and branch rules.",
+        );
+        expect(root).not.toContain(
+          cs ? "Známé nálezy doplň" : "Update known issues.",
+        );
+        continue;
+      }
+      const manual = outputs["manual/working-here.md"];
+      expect(manual).toContain(
+        cs
+          ? "Stojí-li merge na schválení"
+          : "When the merge rests on an approval",
+      );
+      expect(manual).toContain("commit.oid");
+      expect(manual).toContain("submittedAt");
+      expect(manual).toContain("committedDate");
+      expect(root).toContain(
+        cs
+          ? "Dodrž review i pravidla větve. Ověř slučovaný head, zelené CI a (je-li povinné) čerstvé schválení přesného headu."
+          : "Follow review and branch rules. Pre-merge, verify SHA, green CI and, if required, fresh approval of the exact head.",
+      );
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+}
