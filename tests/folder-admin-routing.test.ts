@@ -49,7 +49,7 @@ for (const locale of ["cs", "en"] as const) {
           ? "`manual/admin.md`, bez žádosti"
           : "`manual/admin.md`, without a request",
       );
-      for (const path of [".agents", ".claude"]) {
+      for (const path of [".agents", ".claude"] as const) {
         const skill = o[`${path}/skills/admin-request/SKILL.md`];
         if (skill !== undefined) expect(skill).toContain(indented);
       }

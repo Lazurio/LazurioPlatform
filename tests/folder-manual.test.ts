@@ -2694,7 +2694,7 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
       "- **Plány, úkoly a priority:** Mission Control Organizace",
       "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace.",
       "- **Vzhled rozhraní:** Design System Organizace, pokud ho má",
-      "- **Pošta, kalendář, chat, CRM:** Integrace.",
+      "- **Pošta, kalendář, chat, CRM:** [Integrace](working-here.md#integrace). Před výpisem ověř povolený rozsah.",
       "rejstřík rozhodnutí (`docs/decision-register.md`",
     ],
     en: [
@@ -2710,7 +2710,7 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
       "- **Plans, tasks and priorities:** the Organization's Mission Control",
       "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase.",
       "- **The look of an interface:** the Organization's Design System, where it has one",
-      "- **Mail, calendar, chat, CRM:** Integrations.",
+      "- **Mail, calendar, chat, CRM:** [Integrations](working-here.md#integrations). Check permitted scope before listing.",
       "the decision register (`docs/decision-register.md`",
     ],
   } as const;

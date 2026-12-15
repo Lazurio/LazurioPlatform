@@ -72,8 +72,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     expect(agents).toContain("`lazurio integrations list --json`");
     expect(agents).toContain(
       cs
-        ? "Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor, potom Composio."
-        : "Use the connected route only. First the tool from Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
+        ? "Jen připojenou cestou. Nejdřív Nastavení → Nástroje (`gh`, `wacli`, …), pak Executor, pak Composio."
+        : "Use the connected route only. First Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
     );
     expect(agents).toContain(
       cs
@@ -89,8 +89,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     const manual = outputs["manual/working-here.md"];
     expect(agents).toContain(
       cs
-        ? "Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes `lazurio integrations list --json`."
-        : "Follow [Integrations](manual/working-here.md#integrations). Verify account and route via `lazurio integrations list --json`.",
+        ? "[Ověř povolený rozsah](manual/working-here.md#integrace) před `lazurio integrations list --json`, pak účet a cestu."
+        : "[Check permitted scope](manual/working-here.md#integrations) before `lazurio integrations list --json`, then account and route.",
     );
     for (const rule of cs
       ? [

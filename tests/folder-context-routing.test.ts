@@ -1059,13 +1059,13 @@ test("managed SSH rules constrain SSH without excluding a verified T3 link", () 
     if (source.preset !== "hosted-personal") continue;
     for (const rule of cs
       ? [
-          "Před předáním včetně záložního SSH",
+          "Před předáním (včetně SSH) porovnej `environmentId` s T3.",
           "Nepáruj. Bez ověřené cesty či práv zastav krok",
           "bez vlastních aliasů, `-J` či `-A`",
           "Do Týmového dvěma kroky přes své Pracovní. Chybějící cestu nahlas.",
         ]
       : [
-          "Before handoff including fallback SSH",
+          "Before handoff (including SSH), match T3’s `environmentId`.",
           "Never pair. Without a verified route or rights stop",
           "No custom aliases, `-J` or `-A`",
           "Reach Team in two steps via your Work Environment. Report missing routes.",

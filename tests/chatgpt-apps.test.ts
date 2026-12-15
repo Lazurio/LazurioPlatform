@@ -206,8 +206,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     const { agents } = personal(locale, false);
     expect(agents).toContain(
       locale === "cs"
-        ? "Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor, potom Composio."
-        : "Use the connected route only. First the tool from Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
+        ? "Jen připojenou cestou. Nejdřív Nastavení → Nástroje (`gh`, `wacli`, …), pak Executor, pak Composio."
+        : "Use the connected route only. First Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
     );
     expect(agents).not.toContain(
       locale === "cs" ? "nástroj aplikace" : "the app's tool",

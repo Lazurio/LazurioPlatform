@@ -2,7 +2,7 @@
 
 exports[`rendered AGENTS.md snapshot: local / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -107,9 +107,9 @@ produktový slovník, názvy v kódu ani přesné citace.
 Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nástroje).
 - \`gh\` (povinný): GitHub CLI pro repozitáře.
 ## Integrace
-- Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes \`lazurio integrations list --json\`.
+- [Ověř povolený rozsah](manual/working-here.md#integrace) před \`lazurio integrations list --json\`, pak účet a cestu.
 - \`"connected": null\` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při \`composio-unverified\`, \`composio-elsewhere\` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.
-- Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (\`gh\`, \`wacli\`, …), potom Executor, potom Composio.
+- Jen připojenou cestou. Nejdřív Nastavení → Nástroje (\`gh\`, \`wacli\`, …), pak Executor, pak Composio.
 - Aplikace, konektory a pluginy ChatGPT (\`codex_apps\`) jsou vypnuté. Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Zapnout je smí jen uživatel v Apps → Integrace.
 - Integraci nikdy nepřipojuj sám. Chybí-li, odkaž uživatele do Apps → Integrace.
 - Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s \`harness\` do harnessu. Klíč zadá uživatel v Lazuriu.
@@ -127,7 +127,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: local / en 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -232,9 +232,9 @@ code identifiers and exact quotations.
 Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - ChatGPT apps are off here, including connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only the user can enable them in Apps → Integrations.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -252,7 +252,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -308,8 +308,8 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Vlastní přihlášení uživatele. GitHub řídí kód, review a Publikaci, Headscale síť. Vstup do Prostředí má řídit Lazurio účet (0247), zatím rozhoduje dosavadní cesta.
 ## Kontext
 - Obecné dotazy nevyžadují Organizaci. Před hledáním rozliš práci a soukromí jen ze zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta. Více možností? Vyžádej rozsah před ověřením přístupu.
-- Z [Cest](manual/this-machine.md#z-tohohle-osobního-remote-environmentu) zkopíruj celé síťové ID do \`lazurio organization target <id> --json\`. Před předáním včetně záložního SSH ověř shodu \`environmentId\` v T3.
-- Předej jen stejné síťové ID, ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad. Přilož podmínku z Cest, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Hledej, pracuj i ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel.
+- Pro Organizaci vlož celé síťové ID z [Cest](manual/this-machine.md#z-tohohle-osobního-remote-environmentu) do \`lazurio organization target <id> --json\`. Před předáním (včetně SSH) porovnej \`environmentId\` s T3.
+- Předej jen stejné síťové ID, ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad. Přilož podmínku z Cest, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Hledej, pracuj, ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel.
 - Odmítnutí či nepodporovanou starší verzi vysvětli a zastav. Nepáruj. Bez ověřené cesty či práv zastav krok, uveď proč. Nežádej podklady Organizace do osobního chatu. Za výsledek ručíš. Vrať sem jen nutný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
 - Před čtením i zápisem Brainu (Executor) čti [postup](manual/working-here.md#brain). Osobní kontext začni Brainem. K Organizaci jen odkaz.
 - Aplikace, modul, \`runtime.url\`: nejdřív [postup](manual/working-here.md#najdi-správné-místo).
@@ -355,9 +355,9 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 - \`gh\` (povinný): GitHub CLI pro repozitáře.
 - \`executor\` (povinný): MCP brána pro přímé Integrace a vlastní servery.
 ## Integrace
-- Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes \`lazurio integrations list --json\`.
+- [Ověř povolený rozsah](manual/working-here.md#integrace) před \`lazurio integrations list --json\`, pak účet a cestu.
 - \`"connected": null\` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při \`composio-unverified\`, \`composio-elsewhere\` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.
-- Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (\`gh\`, \`wacli\`, …), potom Executor, potom Composio.
+- Jen připojenou cestou. Nejdřív Nastavení → Nástroje (\`gh\`, \`wacli\`, …), pak Executor, pak Composio.
 - Aplikace, konektory a pluginy ChatGPT (\`codex_apps\`) jsou vypnuté. Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Zapnout je smí jen uživatel v Apps → Integrace.
 - Integraci nikdy nepřipojuj sám. Chybí-li, odkaž uživatele do Apps → Integrace.
 - Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s \`harness\` do harnessu. Klíč zadá uživatel v Lazuriu.
@@ -375,7 +375,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -430,8 +430,8 @@ code identifiers and exact quotations.
 - Organizations: never mount or clone their repositories here. For a managed route you do not confirm assignment. The user must confirm any other.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Context
-- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
-- Copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff including fallback SSH match returned \`environmentId\` in T3.
+- General questions need no Organization. Before searching, identify personal work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
+- For Organization work, copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff (including SSH), match T3’s \`environmentId\`.
 - Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work, verify only in the assigned Work Environment under its rules.
 - Refused? Unsupported older version? Stop and explain. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only key results with safe, verifiable evidence or decisions here.
 - Before reading or writing Brain (Executor) follow [rules](manual/working-here.md#the-brain). Start personal context in Brain. Only link Organization work.
@@ -478,9 +478,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - ChatGPT apps are off here, including connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only the user can enable them in Apps → Integrations.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -498,7 +498,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -603,9 +603,9 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 - \`gh\` (povinný): GitHub CLI pro repozitáře.
 - \`executor\` (povinný): MCP brána pro přímé Integrace a vlastní servery.
 ## Integrace
-- Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes \`lazurio integrations list --json\`.
+- [Ověř povolený rozsah](manual/working-here.md#integrace) před \`lazurio integrations list --json\`, pak účet a cestu.
 - \`"connected": null\` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při \`composio-unverified\`, \`composio-elsewhere\` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.
-- Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (\`gh\`, \`wacli\`, …), potom Executor, potom Composio.
+- Jen připojenou cestou. Nejdřív Nastavení → Nástroje (\`gh\`, \`wacli\`, …), pak Executor, pak Composio.
 - Organizace zakazuje aplikace, konektory a pluginy ChatGPT (\`codex_apps\`). Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Povolit je smí jen Admin Organizace.
 - Integraci nikdy nepřipojuj sám. Chybí-li, odkaž uživatele do Apps → Integrace.
 - Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s \`harness\` do harnessu. Klíč zadá uživatel v Lazuriu.
@@ -623,7 +623,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -728,9 +728,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -748,7 +748,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -858,9 +858,9 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 - \`executor\` (povinný): MCP brána pro přímé Integrace a vlastní servery.
 **Sdílený Environment:** účty přihlášené v nástrojích a Integracích platí pro celý tenhle Environment a sdílí je všichni jeho uživatelé i jejich agenti. Přihlašuj tu jen účty, které mají být dostupné celému Teamu, i do samotného Composia týmový účet; osobní účet sem nepatří. Když tě uživatel požádá o napojení aplikace (třeba Outlooku), řekni mu nejdřív jednou větou, že napojení bude sdílené celým Teamem a že v Integracích má připojit týmový účet, například: „Toto napojení bude sdílené celým Teamem, připojte proto v Integracích týmový účet. Svůj osobní Outlook si napojte ve svém Osobním Prostředí.“
 ## Integrace
-- Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes \`lazurio integrations list --json\`.
+- [Ověř povolený rozsah](manual/working-here.md#integrace) před \`lazurio integrations list --json\`, pak účet a cestu.
 - \`"connected": null\` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při \`composio-unverified\`, \`composio-elsewhere\` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.
-- Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (\`gh\`, \`wacli\`, …), potom Executor, potom Composio.
+- Jen připojenou cestou. Nejdřív Nastavení → Nástroje (\`gh\`, \`wacli\`, …), pak Executor, pak Composio.
 - Organizace zakazuje aplikace, konektory a pluginy ChatGPT (\`codex_apps\`). Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Povolit je smí jen Admin Organizace.
 - Integraci nikdy nepřipojuj sám. Chybí-li, odkaž uživatele do Apps → Integrace.
 - Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s \`harness\` do harnessu. Klíč zadá uživatel v Lazuriu.
@@ -878,7 +878,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / en 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -988,9 +988,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 **Shared Environment:** accounts signed in to the tools and Integrations apply to this whole Environment and are shared by all its users and their agents. Sign in only accounts meant for the whole Team, including a team account for Composio itself; a personal account does not belong here. When the user asks you to connect an application (Outlook, for example), first say in one sentence that the connection will be shared by the whole Team and that they connect a team account in Integrations, for example: “This connection will be shared by the whole Team, so connect a team account in Integrations. Connect your personal Outlook in your own Environment.”
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -1008,7 +1008,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -1121,9 +1121,9 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 - \`gh\` (povinný): GitHub CLI pro repozitáře.
 - \`executor\` (povinný): MCP brána pro přímé Integrace a vlastní servery.
 ## Integrace
-- Podle [Integrací](manual/working-here.md#integrace) ověř účet a cestu přes \`lazurio integrations list --json\`.
+- [Ověř povolený rozsah](manual/working-here.md#integrace) před \`lazurio integrations list --json\`, pak účet a cestu.
 - \`"connected": null\` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při \`composio-unverified\`, \`composio-elsewhere\` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.
-- Jen připojenou cestou. Nejdřív nástroj z Nastavení → Nástroje (\`gh\`, \`wacli\`, …), potom Executor, potom Composio.
+- Jen připojenou cestou. Nejdřív Nastavení → Nástroje (\`gh\`, \`wacli\`, …), pak Executor, pak Composio.
 - Organizace zakazuje aplikace, konektory a pluginy ChatGPT (\`codex_apps\`). Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Povolit je smí jen Admin Organizace.
 - Integraci nikdy nepřipojuj sám. Chybí-li, odkaž uživatele do Apps → Integrace.
 - Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s \`harness\` do harnessu. Klíč zadá uživatel v Lazuriu.
@@ -1141,7 +1141,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / en 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1254,9 +1254,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -1274,7 +1274,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`relationships: AGENTS.md points to the manual, which lists one line per peer 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1330,8 +1330,8 @@ code identifiers and exact quotations.
 - Organizations: never mount or clone their repositories here. For a managed route you do not confirm assignment. The user must confirm any other.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Context
-- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
-- Copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff including fallback SSH match returned \`environmentId\` in T3.
+- General questions need no Organization. Before searching, identify personal work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
+- For Organization work, copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff (including SSH), match T3’s \`environmentId\`.
 - Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work, verify only in the assigned Work Environment under its rules.
 - Refused? Unsupported older version? Stop and explain. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only key results with safe, verifiable evidence or decisions here.
 - Before reading or writing Brain (Executor) follow [rules](manual/working-here.md#the-brain). Start personal context in Brain. Only link Organization work.
@@ -1378,9 +1378,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - ChatGPT apps are off here, including connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only the user can enable them in Apps → Integrations.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -1398,7 +1398,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1504,9 +1504,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -1524,7 +1524,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 2`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1635,9 +1635,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 **Shared Environment:** accounts signed in to the tools and Integrations apply to this whole Environment and are shared by all its users and their agents. Sign in only accounts meant for the whole Team, including a team account for Composio itself; a personal account does not belong here. When the user asks you to connect an application (Outlook, for example), first say in one sentence that the connection will be shared by the whole Team and that they connect a team account in Integrations, for example: “This connection will be shared by the whole Team, so connect a team account in Integrations. Connect your personal Outlook in your own Environment.”
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.
@@ -1655,7 +1655,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Owner line names the Team only under hosted-organization-team 1`] = `
 "# Lazurio
-<!-- base-instructions-257; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-258; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1760,9 +1760,9 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 - \`gh\` (required): GitHub CLI for repositories.
 - \`executor\` (required): MCP gateway for direct Integrations and custom servers.
 ## Integrations
-- Follow [Integrations](manual/working-here.md#integrations). Verify account and route via \`lazurio integrations list --json\`.
+- [Check permitted scope](manual/working-here.md#integrations) before \`lazurio integrations list --json\`, then account and route.
 - \`"connected": null\` means unverified. Never report disconnection or reroute. Retry listing or use that route. For \`composio-unverified\`, \`composio-elsewhere\` block Composio until organization verification. Report only actual failure, tool and account.
-- Use the connected route only. First the tool from Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
+- Use the connected route only. First Settings → Tools (\`gh\`, \`wacli\`, …), then Executor, then Composio.
 - Organization forbids ChatGPT apps, connectors and plugins (\`codex_apps\`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.
 - Never connect an Integration yourself. Direct users to Apps → Integrations for missing connections.
 - Custom MCP requires explicit instruction and this Environment’s Executor unless marked \`harness\`. Users enter keys in Lazurio.

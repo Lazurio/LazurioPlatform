@@ -109,8 +109,8 @@ const generated = t(
 );
 
 const mailCalendarChat: Text = t(
-  "- **Pošta, kalendář, chat, CRM:** Integrace. Co je připojené, vypíše `lazurio integrations list --json`; každá aplikace má jednu cestu a připojuje ji uživatel sám na její kartě (oddíl Integrace v `manual/working-here.md`, decision 0162).",
-  "- **Mail, calendar, chat, CRM:** Integrations. `lazurio integrations list --json` lists what is connected; each app has one path, and the user connects it on its card (Integrations in `manual/working-here.md`, decision 0162).",
+  "- **Pošta, kalendář, chat, CRM:** [Integrace](working-here.md#integrace). Před výpisem ověř povolený rozsah. Uživatel připojí aplikaci na kartě jedinou cestou (0162).",
+  "- **Mail, calendar, chat, CRM:** [Integrations](working-here.md#integrations). Check permitted scope before listing. Users connect each app on its card via one route (0162).",
 );
 const launchpadPlace: Text = t(
   "- **Místo, kde lidé aplikace otevírají:** Launchpad, pro uživatele Lazurio, s Apps, Soubory, Integracemi a Nastavením. Modul se v něm objeví podle manifestu Organizace nebo Personalspace, ne přes vlastní spouštěč.",
@@ -1080,8 +1080,8 @@ function workingHere(
       ? []
       : [
           t(
-            "Službu a účet ověř přes `lazurio integrations list --json`. Nula nálezů nevylučuje modul ani naopak. Známou službu použij přímo. URL ověř před otevřením.",
-            "Check services and accounts via `lazurio integrations list --json`. No match does not exclude a module or vice versa. Use known services directly. Verify URLs before opening.",
+            "[Před výpisem](working-here.md#integrace) ověř rozsah čtení, pak službu a účet. Nula nálezů nevylučuje modul ani naopak. Známou službu použij přímo. URL ověř před otevřením.",
+            "[Before listing](working-here.md#integrations) check read scope, then service and account. No match does not exclude a module or vice versa. Use known services directly. Verify URLs before opening.",
           ),
         ]),
     t(
@@ -2690,8 +2690,8 @@ const everyConnectedApplication = (
 ): readonly Text[] => [
   t("## Integrace", "## Integrations"),
   t(
-    "Nejdřív [ověř URL](working-here.md#otevři-ověřený-cíl). Integrace připojuje aplikaci či službu k Prostředí jedinou cestou (0162). Používá Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v Osobním Prostředí, `neon` pro Neon), místní Executor nebo uživatelův účet v Composiu. Uživatel je připojuje, kontroluje a odpojuje v Launchpadu přes Apps → Integrace. `lazurio integrations list --json` uvádí cestu, stav účtů a odkaz na kartu.",
-    "[Verify URLs](working-here.md#open-the-verified-destination) before opening them. Each Integration connects an app or service to this Environment via one route (0162). Use Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a Personal Environment, `neon` for Neon), local Executor or the user’s Composio account. Users connect, inspect and disconnect in Launchpad under Apps → Integrations. `lazurio integrations list --json` gives routes, account status and card links.",
+    "Nejdřív [ověř URL](working-here.md#otevři-ověřený-cíl). V Apps → Integrace na Launchpadu uživatel připojuje, kontroluje a odpojuje služby. Každá má jedinou cestu (0162) přes Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v Osobním Prostředí, `neon` pro Neon), místní Executor nebo uživatelův účet v Composiu. V Prostředí Organizace může výpis kvůli ověření Composia číst celý katalog. Nelze-li to vyloučit, před každým výpisem dolož izolaci nebo oprávnění k celému čtení. Bez dokladu zastav závislý krok. `lazurio integrations list --json` uvádí cestu, stav účtů a odkaz na kartu.",
+    "[Verify URLs](working-here.md#open-the-verified-destination) before opening them. Users connect, inspect and disconnect services in Launchpad under Apps → Integrations. Each uses one route (0162) via Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a Personal Environment, `neon` for Neon), local Executor or the user’s Composio account. In an Organization-owned Environment, Composio verification can read the entire Folder catalog. Unless you can rule this out, verify isolation or authorization for the entire read before each listing. Without proof stop that step. `lazurio integrations list --json` gives routes, account status and card links.",
   ),
   blank,
   t(
@@ -3611,12 +3611,21 @@ function enabledToolsSection(
   return [
     t("## Zapnuté nástroje", "## Enabled tools"),
     t(
-      "CLI z katalogu Lazuria, která mají agenti na tomhle Environmentu používat: povinná a ta, která uživatel v tomhle Folderu zapnul (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Zapnutí je kontext, ne autorita ani instalace: neuděluje přístup, nic neinstaluje a nepinuje verzi. Chybějící nebo nepřihlášený nástroj nahlas uživateli a instaluj nebo přihlašuj ho jen s jeho souhlasem; novější verzi mu nabídni (`manual/troubleshooting.md`).",
-      "The CLIs of the Lazurio catalog that agents in this Environment are to use: the required ones and those the user enabled in this Folder (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Enabling is context, not authority or installation: it grants no access, installs nothing and pins no version. Report a missing or signed-out tool to the user and install or sign it in only with their consent; offer them a newer version (`manual/troubleshooting.md`).",
+      "Používej povinné CLI Lazuria i ty zapnuté uživatelem ve Folderu (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Zapnutí neuděluje přístup, nic neinstaluje a nepinuje verzi. Chybějící nástroj či přihlášení ohlas uživateli. Instaluj či přihlašuj jen se souhlasem uživatele. Novější verzi nabídni (`manual/troubleshooting.md`).",
+      "Use required Lazurio CLIs and those the user enabled in this Folder (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Enabling a tool gives context only. By itself it grants no access, installs nothing and pins no version. Report missing or signed-out tools. Install or sign in only with user consent. Offer upgrades (`manual/troubleshooting.md`).",
     ),
     blank,
     ...(shared ? [sharedSignInWarning, blank] : []),
     ...(noted ? [notesMeaning, blank] : []),
+    ...(sensitive
+      ? []
+      : [
+          t(
+            "Před výpisem Integrací [ověř rozsah čtení](working-here.md#integrace).",
+            "[Check read scope](working-here.md#integrations) before listing Integrations.",
+          ),
+          blank,
+        ]),
     ...toolLines(tools, environment, locale, "usage", notes).map(same),
     ...(forbidden.includes("composio")
       ? [blank, organizationForbidsComposio]
