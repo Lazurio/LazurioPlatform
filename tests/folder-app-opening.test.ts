@@ -212,7 +212,7 @@ for (const locale of ["cs", "en"] as const) {
       if (!o["AGENTS.md"].includes(`(manual/working-here.md#${anchor})`))
         continue;
       const manual = o["manual/working-here.md"];
-      const section = manual.split("\n" + heading + "\n")[1]?.split("\n## ")[0];
+      const section = manual.split(`\n${heading}\n`)[1]?.split("\n## ")[0];
       expect(section).toContain(`(working-here.md#${destination})`);
       ordered(
         manual,

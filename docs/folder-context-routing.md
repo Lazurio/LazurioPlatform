@@ -279,7 +279,7 @@ adjacent technical compositions also change coordination and include
 optional tools and a note. Their roots are 1847, 1985, 1808 and 1929 words
 in the same order. Their difference cannot be attributed to detail alone.
 
-| Revision 228 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 229 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -324,17 +324,17 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31916 | 38523 | 34845 | 42127 |
-| UTF-8 bytes | 239221 | 242853 | 261987 | 266368 |
+| Words | 31916 | 38521 | 34845 | 42125 |
+| UTF-8 bytes | 239217 | 242837 | 261983 | 266352 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | One skill tree, words | 6322 | 7689 | 8846 | 10904 |
 | One skill tree, bytes | 47136 | 48143 | 65955 | 67887 |
-| Root, manual and one tree, words | 38238 | 46212 | 43691 | 53031 |
-| Root, manual and one tree, bytes | 286357 | 290996 | 327942 | 334255 |
-| All files including both trees, words | 44560 | 53901 | 52537 | 63935 |
-| All files including both trees, bytes | 333493 | 339139 | 393897 | 402142 |
+| Root, manual and one tree, words | 38238 | 46210 | 43691 | 53029 |
+| Root, manual and one tree, bytes | 286353 | 290980 | 327938 | 334239 |
+| All files including both trees, words | 44560 | 53899 | 52537 | 63933 |
+| All files including both trees, bytes | 333489 | 339123 | 393893 | 402126 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1606, 1712, 1596 and 1690 words respectively.
@@ -361,28 +361,22 @@ the order of the browser, catalog and health instructions in both languages.
 It includes profiles with and without a browser. These checks do not
 perform a live handoff or start a deployed app.
 
-Across all 112 compositions, revision 228 saves 77–174 root words and
-193–722 root bytes against 219. Including manuals saves 155–667 words
-and 479–3060 bytes. With both skill trees every composition saves 26–1225
+Across all 112 compositions, revision 229 saves 77–174 root words and
+193–722 root bytes against 219. Including manuals saves 155–669 words
+and 483–3076 bytes. With both skill trees every composition saves 26–1227
 words, though four Sensitive fixtures grow by up to 1196 bytes.
 Against 205 the complete installation saves 1093–6089 words and
 6145–34646 bytes.
 
-After normalizing the revision marker, 28 signed-in Work roots change
-from 227. Both languages save two words. The identity manual changes
-in those compositions and 28 Personal ones. Both now resolve `directory`
-under `organizations/` from the Folder root. All 112 work manuals
-separate external URL checks from module operations. The 108 with
-Integrations link directly to the checks. The four default totals
-including manuals fall by 18, 27, 15 and 23 words. The four Sensitive
-manuals grow by three words (13 bytes in Czech, 16 in English).
-
-All 420 skill pairs match across harnesses. Only `new-module` changes
-in both copies for the 40 Personal and local compositions. It names
-`settings.workspace.tabs` in `lazurio.personalspace.json` directly.
-Buddy and employee outputs match 227 after marker normalization,
-including default and synthetic preferences in both languages.
-No input limit changes.
+After normalizing the revision marker, all 112 roots and both skill
+trees match 228. Only the work manual changes in 92 compositions.
+The Git procedure now explicitly limits the Organization prerequisite
+to Organization work. Both languages refer scope changes to local rules.
+The four default totals including manuals fall by 4, 16, 4 and 16 bytes.
+The English totals also drop by two words. Public and Sensitive manuals
+are unchanged. All 420 skill pairs match across harnesses. Buddy and
+employee outputs match 228 after marker normalization, including default
+and synthetic preferences in both languages. No input limit changes.
 
 The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own

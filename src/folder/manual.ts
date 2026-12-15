@@ -557,8 +557,8 @@ const beforeRewrite = t(
 const gitAndGitHub: readonly Text[] = [
   t("## Git a GitHub", "## Git and GitHub"),
   t(
-    "Před obecným postupem Git otevři místní postup Organizace („Najdi správné místo“).",
-    "Before the general Git procedure, open the local procedure for Organization work (“Find the right place”).",
+    "Při práci pro Organizaci otevři místní postup před Gitem („Najdi správné místo“).",
+    "For Organization work, open the local procedure before using Git (“Find the right place”).",
   ),
   blank,
   publicRepositories,
@@ -1202,7 +1202,7 @@ function workingHere(
           // one, else a normal pull request that says it is in progress.
           t("## Bez ptaní smíš", "## Without asking you may"),
           t(
-            "Před plánováním i radou k Draft PR ověř nutnost a rozsah plánu („Najdi správné místo“). Chybí-li cíl, žádej Organizaci či odkaz. Schválený záměr včetně drobností dokonči a ověř v témže PR. Nový rozsah řeš podle pravidel Organizace. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
+            "Před plánováním i radou k Draft PR ověř nutnost a rozsah plánu („Najdi správné místo“). Chybí-li cíl, žádej Organizaci či odkaz. Schválený záměr včetně drobností dokonči a ověř v témže PR. Změny rozsahu řídí místní pravidla. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
             "Before planning or advising on a Draft PR, verify plan requirements and scope (“Find the right place”). If unclear, ask for the Organization or a link. Finish and verify approved work, including minor fixes, in the same PR. Follow local rules for new scope. Skip a new plan only where a verified local rule permits. Cite it.",
           ),
           blank,

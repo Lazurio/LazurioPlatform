@@ -562,6 +562,39 @@ test("neither a matching title nor an unspecified PR identifies the Organization
   }
 });
 
+for (const locale of ["cs", "en"] as const) {
+  test(`personal Git has no Organization prerequisite (${locale})`, () => {
+    const cs = locale === "cs";
+    const seen = new Set<string>();
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      if (c.preset !== "hosted-personal" && c.preset !== "local") continue;
+      const manual = renderOutputs(c)["manual/working-here.md"];
+      const git = manual.split(
+        cs ? "\n## Git a GitHub\n" : "\n## Git and GitHub\n",
+      )[1];
+      if (!git) continue;
+      seen.add(c.preset);
+      expect(
+        git
+          .split("\n")[0]
+          ?.startsWith(
+            cs ? "Při práci pro Organizaci " : "For Organization work, ",
+          ),
+      ).toBe(true);
+      expect(manual).toContain(
+        cs
+          ? "Změny rozsahu řídí místní pravidla."
+          : "Follow local rules for new scope.",
+      );
+      expect(manual).not.toContain(
+        "Nový rozsah řeš podle pravidel Organizace.",
+      );
+    }
+    expect([...seen].sort()).toEqual(["hosted-personal", "local"]);
+  });
+}
+
 test("PR and handover guidance points to the local procedure before giving defaults", () => {
   for (const c of compositions()) {
     const cs = c.profile.locale === "cs";
@@ -645,7 +678,7 @@ test("PR and handover guidance points to the local procedure before giving defau
       ? [
           "Chybí-li cíl, žádej Organizaci či odkaz.",
           "Schválený záměr včetně drobností dokonči a ověř v témže PR.",
-          "Nový rozsah řeš podle pravidel Organizace. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
+          "Změny rozsahu řídí místní pravidla. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
         ]
       : [
           "If unclear, ask for the Organization or a link.",
@@ -735,7 +768,9 @@ test("PR and handover guidance points to the local procedure before giving defau
     if (!git) throw new Error("Missing Git procedure");
     const first = git.split("\n")[1] ?? "";
     expect(first).toContain(
-      cs ? "Před obecným postupem Git" : "Before the general Git procedure",
+      cs
+        ? "Při práci pro Organizaci otevři místní postup před Gitem"
+        : "For Organization work, open the local procedure before using Git",
     );
     expect(first).toContain(
       cs ? "otevři místní postup" : "open the local procedure",

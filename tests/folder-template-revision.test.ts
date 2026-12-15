@@ -36,8 +36,8 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-256",
-  digest: "b62e1501fbeeb17abfeb01f75d045e8a7a23e80e4111dac6d41457226e516654",
+  revision: "base-instructions-257",
+  digest: "ec8389f1121664ab8ece8371ee5add367fe908e7889c6fd9f04ef65d77eab755",
 } as const;
 
 function renderedDigest(): string {
@@ -332,7 +332,7 @@ const defaults = [
     combinedWords: 31916,
     skillWords: 6322,
     skillBytes: 47136,
-    combinedBytes: 239221,
+    combinedBytes: 239217,
   },
   {
     preset: "hosted-personal",
@@ -346,10 +346,10 @@ const defaults = [
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 151,
-    combinedWords: 38523,
+    combinedWords: 38521,
     skillWords: 7689,
     skillBytes: 48143,
-    combinedBytes: 242853,
+    combinedBytes: 242837,
   },
   {
     preset: "hosted-organization-personal",
@@ -366,7 +366,7 @@ const defaults = [
     combinedWords: 34845,
     skillWords: 8846,
     skillBytes: 65955,
-    combinedBytes: 261987,
+    combinedBytes: 261983,
   },
   {
     preset: "hosted-organization-personal",
@@ -380,10 +380,10 @@ const defaults = [
     voice: 346,
     publication: 200,
     toolsAndIntegrations: 146,
-    combinedWords: 42127,
+    combinedWords: 42125,
     skillWords: 10904,
     skillBytes: 67887,
-    combinedBytes: 266368,
+    combinedBytes: 266352,
   },
 ] as const;
 for (const limit of defaults) {
