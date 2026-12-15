@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -287,7 +287,10 @@ test("target refuses a descriptor that disables inbound links, even without a ti
 });
 
 test("target checks only the matching fenced T3 row, including replacement during discovery", async () => {
-  const home = await mkdtemp(join(tmpdir(), "link-"));
+  // activeT3Link reads only a canonical home (inspectOwnedDirectory); macOS's
+  // tmpdir() is under the /var -> /private/var symlink, so canonicalize it as
+  // the other temporary homes do (macOS CI on 7d055071 and b6f23222).
+  const home = await realpath(await mkdtemp(join(tmpdir(), "link-")));
   const dir = join(home, ".t3", "userdata");
   await mkdir(dir, { recursive: true });
   const db = new Database(join(dir, "statev2.sqlite"));
