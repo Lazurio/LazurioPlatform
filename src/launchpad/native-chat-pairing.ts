@@ -1284,10 +1284,8 @@ async function extendLeaseInT3(
     supportsAuthorizationV1?: boolean | undefined;
   }>,
 ): Promise<boolean> {
-  if (
-    !nativeChatLeaseIdPattern.test(leaseId) ||
-    parseUtcInstant(expiresAt) === null
-  )
+  const requestedExpiresAtMs = parseUtcInstant(expiresAt);
+  if (!nativeChatLeaseIdPattern.test(leaseId) || requestedExpiresAtMs === null)
     return false;
   const authorizationV1 = options?.authorizationV1 === true;
   if (authorizationV1) {
@@ -1318,11 +1316,23 @@ async function extendLeaseInT3(
   );
   if (stdout === undefined) return false;
   const parsed = jsonFrom(stdout, "{");
+  if (!isRecord(parsed)) return false;
+  const parsedExpiresAtMs =
+    typeof parsed.expiresAt === "string"
+      ? parseUtcInstant(parsed.expiresAt)
+      : null;
+  if (authorizationV1) {
+    return (
+      parsed.leaseId === leaseId &&
+      parsedExpiresAtMs !== null &&
+      parsedExpiresAtMs === requestedExpiresAtMs &&
+      parsed.matched === 1 &&
+      (parsed.extended === 0 || parsed.extended === 1)
+    );
+  }
   return (
-    isRecord(parsed) &&
     parsed.leaseId === leaseId &&
-    typeof parsed.expiresAt === "string" &&
-    parseUtcInstant(parsed.expiresAt) !== null &&
+    parsedExpiresAtMs !== null &&
     typeof parsed.extended === "number" &&
     Number.isSafeInteger(parsed.extended) &&
     parsed.extended >= 0

@@ -624,4 +624,34 @@ test("t3OffersAll checks additive nativeLeaseAuthorization on capabilities versi
       await t3OffersAll("t3", {}, bad.run, ["nativeLeaseAuthorization"]),
     ).toBe(false);
   }
+
+  for (const badVersion of [undefined, 2, "1", null]) {
+    const badVer = runner(() =>
+      ok(
+        JSON.stringify({
+          ...(badVersion !== undefined ? { version: badVersion } : {}),
+          nativeLeaseBinding: true,
+          nativeLeaseExtend: true,
+          nativeLeaseAuthorization: true,
+        }),
+      ),
+    );
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+        "nativeLeaseAuthorization",
+      ]),
+    ).toBe(false);
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, ["nativeLeaseAuthorization"]),
+    ).toBe(false);
+    // Legacy capability checks remain unchanged.
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+      ]),
+    ).toBe(true);
+  }
 });

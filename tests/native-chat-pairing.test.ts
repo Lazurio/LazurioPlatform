@@ -133,6 +133,7 @@ async function createFakeWorld(options?: {
     nativeLeaseBinding: options?.nativeLeaseBinding ?? true,
     nativeLeaseExtend: options?.nativeLeaseExtend ?? true,
     nativeLeaseAuthorization: options?.nativeLeaseAuthorization ?? false,
+    capabilitiesVersion: 1 as unknown,
     operatorPairing: options?.operatorPairing ?? true,
     sessions: [
       {
@@ -169,6 +170,9 @@ async function createFakeWorld(options?: {
     sessionRevokeFails: false,
     sessionListFails: false,
     leaseExtendFails: false,
+    overrideLeaseExtendStdout: null as
+      | null
+      | ((info: { leaseId: string; expiresAt: string }) => string),
     overrideMintStdout: null as
       | null
       | ((info: {
@@ -204,7 +208,9 @@ async function createFakeWorld(options?: {
     if (command[1] === "lazurio" && command[2] === "capabilities") {
       return ok(
         json({
-          version: 1,
+          ...(state.capabilitiesVersion !== undefined
+            ? { version: state.capabilitiesVersion }
+            : {}),
           managedFolder: true,
           ...(state.operatorPairing ? { operatorPairing: true } : {}),
           ...(state.nativeLeaseBinding ? { nativeLeaseBinding: true } : {}),
@@ -221,6 +227,9 @@ async function createFakeWorld(options?: {
       const leaseId = leaseIdx >= 0 ? (command[leaseIdx + 1] ?? "") : "";
       const expIdx = command.indexOf("--expires-at");
       const expiresAt = expIdx >= 0 ? (command[expIdx + 1] ?? "") : "";
+      if (state.overrideLeaseExtendStdout !== null) {
+        return ok(state.overrideLeaseExtendStdout({ leaseId, expiresAt }));
+      }
       const expiresAtMs = Date.parse(expiresAt);
       if (
         !leaseId ||
@@ -4819,6 +4828,13 @@ test("startLaunchpad keeps nativeLeaseAuthorizationV1 disabled by default while 
     // startup enforcement MUST still use `--native-lease-authorization-v1`!
     const persistedV1LeaseId = leaseShort;
     if (!enabled) {
+      state.sessions.push({
+        sessionId: "sess-persisted-v1-http",
+        subject: nativeLeaseSessionSubject(persistedV1LeaseId),
+        client: { label: "Lazurio · alice" },
+        issuedAt: iso(startMs - 60 * second),
+        expiresAt: iso(startMs + 120 * second),
+      });
       await writeNativeChatLeasesState(state.home, {
         version: 1,
         leases: {
@@ -4936,4 +4952,237 @@ test("startLaunchpad keeps nativeLeaseAuthorizationV1 disabled by default while 
       recorded.state.leases[targetLeaseId]?.nativeLeaseAuthorizationV1,
     ).toBe(enabled ? true : undefined);
   }
+});
+
+test("v1 lease-extend requires exact ms expiresAt, leaseId, matched===1, extended in {0,1} and capabilities version===1 without altering legacy", async () => {
+  const { state, tools, redeemPairing } = await createFakeWorld({
+    nativeLeaseAuthorization: true,
+  });
+
+  const helperLeases = new Map<
+    string,
+    { expiresAt: string; sessionExpiresAt: string }
+  >();
+  const makeSeams = (
+    nativeLeaseAuthorizationV1: boolean,
+  ): NativeChatPairingSeams => ({
+    tools,
+    now: () => state.now,
+    uid,
+    leaseCheckUrl: helperUrl,
+    assignedSubject: subjectAlice,
+    machineKind: "workspace-vm",
+    onIssued: () => undefined,
+    nativeLeaseAuthorizationV1,
+    fetcher: async (input) => {
+      const id = input.split("/").at(-1) ?? "";
+      const entry = helperLeases.get(id);
+      if (!entry) return new Response("", { status: 404 });
+      return Response.json({
+        active: true,
+        leaseId: id,
+        subject: subjectAlice,
+        organization: orgExample,
+        grant: "assignee",
+        username: "alice",
+        expiresAt: entry.expiresAt,
+        sessionExpiresAt: entry.sessionExpiresAt,
+      });
+    },
+  });
+
+  const initialExpiry = iso(startMs + 180 * second);
+  const sessionWall = iso(startMs + 4 * hour);
+  expect(
+    (
+      await mintNativeChatPairing(
+        {
+          leaseId: leaseB,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: initialExpiry,
+          sessionExpiresAt: sessionWall,
+        },
+        makeSeams(true),
+      )
+    ).kind,
+  ).toBe("issued");
+  expect(
+    (
+      await mintNativeChatPairing(
+        {
+          leaseId: leaseA,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: initialExpiry,
+          sessionExpiresAt: sessionWall,
+        },
+        makeSeams(false),
+      )
+    ).kind,
+  ).toBe("issued");
+  const pairB = [...state.pairings.values()].find((p) => p.leaseId === leaseB);
+  if (!pairB) throw new Error("expected pairB");
+  redeemPairing(pairB.id, ["sess-v1-strict"]);
+
+  // 1. All 9 mismatched v1 `lease-extend` confirmations fail closed and leave
+  //    local `expiresAt` untouched at `initialExpiry`.
+  const targetMs = startMs + 220 * second + 121;
+  const targetIso = iso(targetMs);
+  helperLeases.set(leaseA, {
+    expiresAt: initialExpiry,
+    sessionExpiresAt: sessionWall,
+  });
+  helperLeases.set(leaseB, {
+    expiresAt: targetIso,
+    sessionExpiresAt: sessionWall,
+  });
+  const badReplies: Record<string, Record<string, unknown>> = {
+    earlierBy1Ms: {
+      leaseId: leaseB,
+      expiresAt: iso(targetMs - 1),
+      matched: 1,
+      extended: 1,
+    },
+    laterBy1Ms: {
+      leaseId: leaseB,
+      expiresAt: iso(targetMs + 1),
+      matched: 1,
+      extended: 1,
+    },
+    wrongLeaseId: {
+      leaseId: `${leaseB}-2`,
+      expiresAt: targetIso,
+      matched: 1,
+      extended: 1,
+    },
+    zeroMatched: {
+      leaseId: leaseB,
+      expiresAt: targetIso,
+      matched: 0,
+      extended: 0,
+    },
+    missingMatched: {
+      leaseId: leaseB,
+      expiresAt: targetIso,
+      extended: 1,
+    },
+    extendedTwo: {
+      leaseId: leaseB,
+      expiresAt: targetIso,
+      matched: 1,
+      extended: 2,
+    },
+    matchedTwo: {
+      leaseId: leaseB,
+      expiresAt: targetIso,
+      matched: 2,
+      extended: 1,
+    },
+    fractionalExtended: {
+      leaseId: leaseB,
+      expiresAt: targetIso,
+      matched: 1,
+      extended: 0.1,
+    },
+    brokenDate: {
+      leaseId: leaseB,
+      expiresAt: "broken",
+      matched: 1,
+      extended: 1,
+    },
+  };
+  for (const [, reply] of Object.entries(badReplies)) {
+    state.overrideLeaseExtendStdout = () => JSON.stringify(reply);
+    const res = await enforceNativeChatLeases(makeSeams(false));
+    expect(res.result).toBe("enforced");
+    const rec = await readNativeChatLeasesState(state.home, uid);
+    if (rec.kind !== "recorded") throw new Error("expected recorded");
+    expect(rec.state.leases[leaseB]?.expiresAt).toBe(initialExpiry);
+  }
+
+  // 2. Capabilities version !== 1 refuses both new v1 mint (501) and persisted
+  //    v1 renewal (0 `lease-extend` calls, local `expiresAt` untouched).
+  state.overrideLeaseExtendStdout = null;
+  for (const badVersion of [undefined, 2, "1"]) {
+    state.capabilitiesVersion = badVersion;
+    const beforeBadVer = state.commands.length;
+    expect(
+      await mintNativeChatPairing(
+        {
+          leaseId: leaseShort,
+          subject: subjectAlice,
+          organization: orgExample,
+          grant: "assignee",
+          username: "alice",
+          expiresAt: targetIso,
+          sessionExpiresAt: sessionWall,
+        },
+        makeSeams(true),
+      ),
+    ).toEqual({
+      kind: "refused",
+      status: 501,
+      reason: "t3-native-lease-unsupported",
+    });
+    await enforceNativeChatLeases(makeSeams(false));
+    expect(
+      state.commands
+        .slice(beforeBadVer)
+        .filter((cmd) => cmd[1] === "lazurio" && cmd[2] === "lease-extend"),
+    ).toHaveLength(0);
+    const rec = await readNativeChatLeasesState(state.home, uid);
+    if (rec.kind !== "recorded") throw new Error("expected recorded");
+    expect(rec.state.leases[leaseB]?.expiresAt).toBe(initialExpiry);
+  }
+
+  // 3. Valid v1 confirmation with `matched: 1, extended: 0` (zero shift on the
+  //    right session) succeeds and advances stored `expiresAt`.
+  state.capabilitiesVersion = 1;
+  state.overrideLeaseExtendStdout = ({ leaseId, expiresAt }) =>
+    JSON.stringify({ leaseId, expiresAt, matched: 1, extended: 0 });
+  expect((await enforceNativeChatLeases(makeSeams(false))).result).toBe(
+    "enforced",
+  );
+  const afterZeroShift = await readNativeChatLeasesState(state.home, uid);
+  if (afterZeroShift.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterZeroShift.state.leases[leaseB]?.expiresAt).toBe(targetIso);
+
+  // 4. Valid v1 confirmation with `matched: 1, extended: 1` also succeeds.
+  const target2Iso = iso(targetMs + 5 * second);
+  helperLeases.set(leaseB, {
+    expiresAt: target2Iso,
+    sessionExpiresAt: sessionWall,
+  });
+  state.overrideLeaseExtendStdout = ({ leaseId, expiresAt }) =>
+    JSON.stringify({ leaseId, expiresAt, matched: 1, extended: 1 });
+  expect((await enforceNativeChatLeases(makeSeams(false))).result).toBe(
+    "enforced",
+  );
+  const afterShift1 = await readNativeChatLeasesState(state.home, uid);
+  if (afterShift1.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterShift1.state.leases[leaseB]?.expiresAt).toBe(target2Iso);
+
+  // 5. Legacy (non-v1) lease behavior remains unchanged (even with `matched: 0`
+  //    and non-v1 capabilities version).
+  state.capabilitiesVersion = 2;
+  helperLeases.set(leaseA, {
+    expiresAt: targetIso,
+    sessionExpiresAt: sessionWall,
+  });
+  state.overrideLeaseExtendStdout = ({ leaseId, expiresAt }) =>
+    JSON.stringify({ leaseId, expiresAt, matched: 0, extended: 0 });
+  expect((await enforceNativeChatLeases(makeSeams(false))).result).toBe(
+    "enforced",
+  );
+  const afterLegacy = await readNativeChatLeasesState(state.home, uid);
+  if (afterLegacy.kind !== "recorded") throw new Error("expected recorded");
+  expect(afterLegacy.state.leases[leaseA]?.expiresAt).toBe(targetIso);
+  expect(afterLegacy.state.leases[leaseA]?.nativeLeaseAuthorizationV1).toBe(
+    undefined,
+  );
 });

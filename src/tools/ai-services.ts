@@ -116,6 +116,12 @@ export async function t3OffersAll(
   ).catch(() => "timeout" as const);
   if (answer === "timeout" || answer.exitCode !== 0) return false;
   const parsed = objectIn(answer.stdout);
+  if (
+    capabilities.includes("nativeLeaseAuthorization") &&
+    parsed?.version !== 1
+  ) {
+    return false;
+  }
   return capabilities.every((capability) => parsed?.[capability] === true);
 }
 
