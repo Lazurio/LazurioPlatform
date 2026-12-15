@@ -540,4 +540,69 @@ for (const locale of ["cs", "en"] as const) {
       }
     }
   });
+
+  test(`unbuilt STAGING requires proof this start created the run: ${locale}`, () => {
+    // A concurrent start can win after status. Both outcomes exit successfully.
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      for (const tree of [".agents", ".claude"] as const) {
+        const skill = o[`${tree}/skills/module-standard/SKILL.md`];
+        const line =
+          skill
+            .split("\n")
+            .find((s) => s.includes("merge-base --is-ancestor")) ?? "";
+        ordered(
+          line,
+          cs ? "Po merge" : "After merge",
+          "git pull --ff-only",
+          "merge-base --is-ancestor",
+          "launchpad-required",
+          "lazurio module status",
+          "runtime.url",
+          cs
+            ? "Bez sestavení status neprokáže commit STAGING"
+            : "Status can't tie unbuilt STAGING to a commit",
+          cs
+            ? "zastavenou aplikaci, kterou sám spustíš"
+            : "only if stopped and you start it yourself",
+          "lazurio module start",
+          cs
+            ? "v CLI `outcome: started`, nikoli `already-managed`"
+            : "CLI `outcome: started`, never `already-managed`",
+          "status --porcelain",
+          cs ? "Neověřené přiznej" : "Flag unverified results",
+          "lazurio module stop",
+        );
+      }
+    }
+  });
+
+  test(`keep build evidence, checkout cleanliness and gaps in the PR: ${locale}`, () => {
+    for (const c of inputs) {
+      const o = renderOutputs(c);
+      for (const tree of [".agents", ".claude"] as const) {
+        const skill = o[`${tree}/skills/module-standard/SKILL.md`];
+        ordered(
+          skill,
+          cs
+            ? "Ověř seznam. V PR zdůvodni nesplněné i neověřené body."
+            : "Verify each item. Explain failures and unverified items in the PR.",
+          "merge-base --is-ancestor",
+          "build.served.key == build.current.key",
+          "build.current.commit == HEAD",
+          "build.current.dirty == false",
+          "build.building",
+          "build.failure",
+          "`null`",
+          "HTTP 200",
+          "`runtime.url`",
+          "lazurio module start",
+          cs
+            ? "trvale prázdným výstupem `git -C <checkout> status --porcelain`"
+            : "`git -C <checkout> status --porcelain` empty throughout",
+          "lazurio module stop",
+        );
+      }
+    }
+  });
 }

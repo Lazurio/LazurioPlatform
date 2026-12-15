@@ -219,6 +219,13 @@ For post-merge verification, pass the same declared package path with
 selects the default app. If you cannot prove the run is your own test,
 leave it running and report the gap. Stable apps and other people's runs
 must stay up. On macOS use Launchpad for the same selected app.
+For unbuilt STAGING, the checkout must stay clean and you must prove you
+started the stopped app yourself. The JSON from `module start` must show
+`outcome: started`. Another caller could have started the app since the
+status check. A successful exit with `outcome: already-managed` does not
+prove your start. It cannot establish the running commit or permit cleanup.
+If the run has since changed or you cannot verify it is still yours, leave
+it running and report the gap.
 [CLI JSON](../src/modules/module-cli.ts) exposes `healthy` and `runtime.url`
 directly. Require true and the exact URL. Never replace the stable service
 with a worktree preview. Show the preview before stopping its own process.
@@ -319,7 +326,7 @@ adjacent technical compositions also change coordination and include
 optional tools and a note. Their roots are 1845, 1981, 1805 and 1926 words
 in the same order. Their difference cannot be attributed to detail alone.
 
-| Revision 262 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 263 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -369,12 +376,12 @@ overrun above 1200 is limited to the exact fixture.
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6320 | 7686 | 8844 | 10901 |
-| One skill tree, bytes | 47127 | 48138 | 65946 | 67882 |
-| Root, manual and one tree, words | 38055 | 45989 | 43551 | 52860 |
-| Root, manual and one tree, bytes | 284944 | 289605 | 326898 | 333243 |
-| All files including both trees, words | 44375 | 53675 | 52395 | 63761 |
-| All files including both trees, bytes | 332071 | 337743 | 392844 | 401125 |
+| One skill tree, words | 6319 | 7680 | 8843 | 10895 |
+| One skill tree, bytes | 47120 | 48132 | 65939 | 67876 |
+| Root, manual and one tree, words | 38054 | 45983 | 43550 | 52854 |
+| Root, manual and one tree, bytes | 284937 | 289599 | 326891 | 333237 |
+| All files including both trees, words | 44373 | 53663 | 52393 | 63749 |
+| All files including both trees, bytes | 332057 | 337731 | 392830 | 401113 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1604, 1708, 1593 and 1687 words respectively.
@@ -403,20 +410,20 @@ perform a live handoff or start a deployed app.
 
 The comparison uses main at `ae568cdb1aa0` (revision 206, including
 #1617 and the test change in #1620). Revision 205 at `7d0550712f74`
-is the historical baseline. Across all 112 compositions, revision 262
+is the historical baseline. Across all 112 compositions, revision 263
 saves 777–1844 root words and 5008–9696 root bytes against either.
-With both skill trees the savings are 1430–6511 words and 8782–37213
-bytes against 206, or 1430–6399 words and 8782–36555 bytes against 205.
-One skill tree can grow by up to 90 words or 956 bytes against 206.
+With both skill trees the savings are 1432–6523 words and 8796–37225
+bytes against 206, or 1432–6411 words and 8796–36567 bytes against 205.
+One skill tree can grow by up to 89 words or 949 bytes against 206.
 Against 219 the root saves 77–178 words and 195–740 bytes. Including
 manuals saves 418–928 words and 2242–4666 bytes. With both skill trees
-the savings are 358–1451 words and 1278–6500 bytes.
+the savings are 360–1463 words and 1292–6512 bytes.
 
 From 230 at `fc0f7a8e8f18` to 258, only two manual pages change after
 normalizing the revision marker. All 112 Admin chapters link to the
 full live role check in the mechanisms chapter before administrative
 actions. The 64 applicable Environment manuals retain the connected
-computer procedure from 206. From 230 to 262 the four default totals
+computer procedure from 206. From 230 to 263 the four default totals
 including manuals fall by 157, 188, 115 and 138 words and by 1373, 1341, 1009 and 972 bytes.
 All skills except `module-standard` match 230 after marker normalization.
 The 420 skill pairs agree across harnesses. The Buddy and employee
@@ -460,6 +467,12 @@ From 261 to 262, only the post-merge step in both copies of
 112 compositions, status, start and stop name the same package on the
 CLI route. Each Czech copy saves 2 words and 9 bytes. Each English copy
 saves 3 words and 5 bytes.
+
+From 262 to 263, only two verification steps in `module-standard` change
+after normalizing the revision marker. The shorter checklist reminder
+offsets the requirement to prove a new start for unbuilt STAGING. Across
+112 compositions, each Czech copy saves 1 word and 7 bytes. Each English
+copy saves 6 words and 6 bytes.
 
 The largest root uses 18440 bytes, or 24020 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
