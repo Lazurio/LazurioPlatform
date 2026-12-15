@@ -8,8 +8,8 @@ It supplies no business dictionary, access grant or new connection.
 ## Before the first lookup
 
 1. Use the request, conversation and verified assignments to choose the scope.
-   If several Organizations fit, ask which to include before reading
-   personal or Organization data. Do not reconfirm a verified target.
+   If more than one scope or destination fits, clarify it before checking
+   access or reading personal or Organization data. Do not reconfirm a verified target.
 2. For personal context in a Personal Environment, start with the Brain.
    Store only a link to Organization work there. For personal modules,
    including on a local computer, verify rights and one private Personalspace
@@ -19,10 +19,17 @@ It supplies no business dictionary, access grant or new connection.
    Personalspace filter can still load the shared catalog. Apply the module
    rules before comparing accessible candidates. Ask on ambiguity and
    require a complete check before treating a module as absent.
-3. For Organization work use the full network ID of the verified assignment
-   in `lazurio organization target <id> --json`. A name, a directory and an
-   SSH alias alone cannot establish the assignment. Resolve ambiguity before
-   calling. Use the returned `environmentId` for the existing T3 Code link.
+3. Resolve ambiguity before calling `lazurio organization target <id> --json`.
+   For a recorded assignment, copy the full network ID after `ssh` in
+   `AGENTS.md`. The Personal route chapter gives the exact command for
+   each distinct ID from `assignedEnvironments`. Other peers stay in the
+   network inventory without target commands. For a managed assignment
+   without a recorded peer, take the exact ID from the matching managed
+   `Host` entry. Never substitute a node, host, login, Organization name
+   or T3 `environmentId`.
+   Neither a recorded assignment nor an SSH alias proves current access.
+   Require a fresh successful lookup for the selected ID. Use the returned
+   `environmentId` for the existing T3 Code link.
    A successful target check does not verify the recipient's version.
    Match the existing link before sending. Only a proven transport failure
    after success allows managed SSH, and only after independently checking
@@ -55,9 +62,13 @@ specific task or granting access to other data.
 
 Neither a single folder, Owner, Team, slug, general manual nor a matching
 title establishes the target. Where it is absent or ambiguous, ask for
-the Organization name or a link to the affected work before reading any
-personal or Organization data. Do not search candidates. Continue
-independent work. Target verification guidance is always available.
+the Organization name or a link to the affected work before checking
+access or reading any personal or Organization data. Do not search candidates. Continue
+independent work. In signed-in Work and Sensitive profiles, the root
+links directly to “Verify the destination” in `manual/this-machine.md`.
+Read only that section for entry. Even advice on an existing change
+requires the local rules and their linked procedure before consulting
+the general work manual. Cite the local basis or explain the gap.
 
 For direct work on the signed-in Work route without a handed-off ID,
 filter the successful output of
@@ -263,29 +274,34 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 226 measurements | Personal cs | Personal en | Work cs | Work en |
+The default fixtures use concise detail and direct coordination. The
+adjacent technical compositions also change coordination and include
+optional tools and a note. Their roots are 1847, 1985, 1810 and 1931 words
+in the same order. Their difference cannot be attributed to detail alone.
+
+| Revision 227 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 166 | 176 | 136 | 146 |
+| Context discovery | 165 | 175 | 136 | 146 |
 | Buddy | 42 | 41 | 51 | 53 |
 | How work is done here | 792 | 869 | 815 | 887 |
 | Tools | 25 | 25 | 25 | 25 |
 | Integrations | 117 | 126 | 114 | 121 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1645** | **1752** | **1624** | **1718** |
-| **Complete bytes** | **13436** | **12921** | **13509** | **12980** |
-| Words over 1200 | 445 | 552 | 424 | 518 |
+| **Complete words** | **1644** | **1751** | **1624** | **1718** |
+| **Complete bytes** | **13395** | **12894** | **13487** | **12969** |
+| Words over 1200 | 444 | 551 | 424 | 518 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-The remaining space for the entire work section at 1200 words is 347,
-317, 391 and 369 words. The following lines alone exceed it. F14 keeps
+The remaining space for the entire work section at 1200 words is 348,
+318, 391 and 369 words. The following lines alone exceed it. F14 keeps
 the six worktree and Publication bullets, the question tool and fallback,
 the update mandate, the distinction between access and consent, the
 offline response and the public issue safeguards visible before action.
@@ -302,26 +318,26 @@ wording, including Publication and the user-facing offline message.
 | Push check and read-only proposal | 40 | 48 | 40 | 48 |
 | **Subtotal** | **395** | **448** | **401** | **452** |
 
-The command lines are capped at 27 and 28 words for Personal, 34 and 38
-for Work. The Work checkout line has a separate 27-word cap. Each
+The command lines are capped at 23 and 24 words for Personal, 33 and 38
+for Work. The Work checkout line has a separate 25-word cap. Each
 overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31940 | 38560 | 34862 | 42159 |
-| UTF-8 bytes | 239335 | 242957 | 262057 | 266440 |
+| Words | 31934 | 38550 | 34860 | 42150 |
+| UTF-8 bytes | 239308 | 242936 | 262036 | 266421 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | One skill tree, words | 6330 | 7699 | 8846 | 10904 |
 | One skill tree, bytes | 47183 | 48203 | 65955 | 67887 |
-| Root, manual and one tree, words | 38270 | 46259 | 43708 | 53063 |
-| Root, manual and one tree, bytes | 286518 | 291160 | 328012 | 334327 |
-| All files including both trees, words | 44600 | 53958 | 52554 | 63967 |
-| All files including both trees, bytes | 333701 | 339363 | 393967 | 402214 |
+| Root, manual and one tree, words | 38264 | 46249 | 43706 | 53054 |
+| Root, manual and one tree, bytes | 286491 | 291139 | 327991 | 334308 |
+| All files including both trees, words | 44594 | 53948 | 52552 | 63958 |
+| All files including both trees, bytes | 333674 | 339342 | 393946 | 402195 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1607, 1713, 1598 and 1692 words respectively.
+and Host lines leaves 1606, 1712, 1598 and 1692 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -345,30 +361,32 @@ the order of the browser, catalog and health instructions in both languages.
 It includes profiles with and without a browser. These checks do not
 perform a live handoff or start a deployed app.
 
-Across all 112 compositions, revision 226 saves 79–173 root words and
-208–681 root bytes against 219. Including manuals saves 138–630 words
-and 385–2900 bytes. With both skill trees every composition saves 41–1168
-words, though eight local and Sensitive fixtures grow by up to 1086 bytes.
-Against 205 the complete installation saves 1108–6064 words and
-6255–34553 bytes.
+Across all 112 compositions, revision 227 saves 77–174 root words and
+193–722 root bytes against 219. Including manuals saves 138–640 words
+and 385–2977 bytes. With both skill trees every composition saves 29–1178
+words, though eight local and Sensitive fixtures grow by up to 1183 bytes.
+Against 205 the complete installation saves 1096–6064 words and
+6158–34553 bytes.
 
-Only `manual/working-here.md` changes from 225 after marker normalization.
-The four default root and manual totals fall by 3 words and 24 bytes in
-Czech and 12 words and 18 bytes in English. Sensitive has no Integration
-introduction to shorten. Its four fixtures gain 14 words and 90 bytes
-in Czech or 16 words and 107 bytes in English for the URL rule.
-No input limit changes.
+After normalizing the revision marker, only `AGENTS.md`,
+`manual/this-machine.md` and `manual/working-here.md` change from 226,
+in 28 Personal, 28 signed-in Work and four Sensitive compositions.
+The four default totals including manuals fall by 6, 10, 2 and 9 words.
+Naming the assigned ID adds up to five root words in the assigned
+Personal fixtures. The four Sensitive totals grow by 12 words and 97
+bytes in Czech or 8 words and 106 bytes in English. They retain their
+own entry procedure without a signed-in lookup. No input limit changes.
 
-All 420 skill pairs match across harnesses. The roots, skills, Buddy and
-employee outputs match 225 after marker normalization. The Buddy and
-employee checks cover both languages and default and synthetic preferences.
+All 420 skill pairs match across harnesses. Skills, Buddy and employee
+outputs match 226 after marker normalization. The Buddy and employee
+checks cover both languages and default and synthetic preferences.
 
 The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
-instructions is 22760 bytes. Rendering both individual maxima together
-in isolation reaches 28340 bytes, leaving 4428 of the 32768 bytes.
+instructions is 22719 bytes. Rendering both individual maxima together
+in isolation reaches 28299 bytes, leaving 4469 of the 32768 bytes.
 With 80 synthetic short aliases in one Organization, the Czech and English
-defaults take 17543 and 17036 bytes, or 27566 and 27390 with both maxima.
+roots take 17527 and 17033 bytes, or 27550 and 27387 with both maxima.
 This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text

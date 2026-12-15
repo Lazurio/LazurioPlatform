@@ -988,42 +988,21 @@ function workingHere(
       : []),
     ...(scoped ? [] : requestScope),
     t(
-      "Postup ověření cíle čti kdykoli. Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.",
-      "Read target verification guidance anytime. Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work.",
+      `${work ? "Začni [ověřením](this-machine.md#ověření-cíle)." : "Postup ověření cíle čti kdykoli."} Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.`,
+      `${work ? "[Verify the destination](this-machine.md#verify-the-destination) first." : "Read target verification guidance anytime."} Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work.`,
     ),
     ...(personal
       ? [
           t(
-            "Osobní kontext po Brainu jen z povolených zdrojů. Pro Organizaci nečti osobní data. Předání viz [Cesty](this-machine.md).",
-            "Personal context after Brain uses authorized sources only. Never read personal data for Organization work. Handoff follows [Routes](this-machine.md).",
+            "Osobní kontext po Brainu jen z povolených zdrojů. Pro Organizaci nečti osobní data. Viz [Cesty](this-machine.md#z-tohohle-osobního-remote-environmentu).",
+            "Personal context after Brain uses authorized sources only. Never read personal data for Organization work. See [Routes](this-machine.md#from-this-personal-remote-environment).",
           ),
         ]
       : work
         ? [
-            ...(sensitive
-              ? [
-                  t(
-                    "Při přímé práci ověř jmenovité přidělení, identitu a místní práva. Použij jen přesnou cestu doloženou schváleným místním zdrojem pro danou Organizaci. Samotná existence složky nestačí. Neodvozuj cestu z účtu, názvu ani slugu. Předání tím nenahrazuj. Při rozporu nebo chybějícím dokladu zastav jen závislý krok a vysvětli proč. Cituj zdroj, nehádej.",
-                    "For direct work verify named assignment, identity and local rights. Use only the exact path verified by an approved local source for that Organization. Directory existence is insufficient. Never derive paths from logins, names or slugs. Never substitute this for a handoff. On conflict or missing evidence stop only the dependent step and explain. Cite the source, never guess.",
-                  ),
-                ]
-              : [
-                  t(
-                    "Jen při přímé práci bez předaného ID místně filtruj výstup úspěšného `lazurio machine inspect`. V `context.machine` odeber z `id` přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. ID neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a vysvětli proč.",
-                    "Only for direct work without a supplied ID, locally filter successful `lazurio machine inspect` output. From `context.machine` take `id` and strip the exact suffix `-<name>` using the entire name including hyphens. Require a nonempty remaining zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
-                  ),
-                  t(
-                    "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Zdejší postup určí jen vrácená pravidla, `<org>` jen vrácené `directory`. Neodvozuj cestu z účtu, názvu ani slugu. Cituj zdroj, nehádej.",
-                    "For direct work and handoff verify named assignment, exact network ID, identity and live rights. Only returned rules establish local procedure. Only returned `directory` sets `<org>`. Never derive paths from logins, names or slugs. Cite the source, never guess.",
-                  ),
-                ]),
             t(
-              "Výslovně předaný ověřený export i bez živé identity omez na povolenou kopii. Ověř jedinou skutečnou cestu, začni cílovým `AGENTS.md`. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
-              "Use an explicitly supplied verified export only within the authorized copy, even without live identity. Verify one actual path. Start with its `AGENTS.md`. An export grants no live access. Never switch to it automatically.",
-            ),
-            t(
-              "Nejdřív čti jen pravidla a odkazovaný postup včetně kaskády (role, osobní overlay, workspace). Závislé podklady nežádej ve stejném volání ani souběžně. Podle odpovědi projdi skilly, dostupné `MAP.md`, `GLOSSARY.md` a README. Nepracuj z kořene Folderu. Běžná údržba včetně `lazurio update` může synchronizovat více checkoutů. Cíl jí nevybírej.",
-              "Read only rules and the linked procedure first, including the cascade (role, person overlay, workspace). Never request dependent material together or in parallel. Then use the response to select skills, available `MAP.md`, `GLOSSARY.md` and README. Never work from the Folder root. Routine maintenance including `lazurio update` may sync multiple checkouts. Never use it to choose a target.",
+              "Nejdřív čti jen pravidla a odkazovaný postup včetně kaskády (role, osobní overlay, workspace). Závislé podklady nežádej ve stejném volání ani souběžně. Podle výsledku projdi skilly, dostupné `MAP.md`, `GLOSSARY.md` a README. Nepracuj z kořene Folderu. Běžná údržba včetně `lazurio update` může synchronizovat více checkoutů. Cíl jí nevybírej.",
+              "Read only rules and the linked procedure first, including the cascade (role, person overlay, workspace). Never request dependent material together or in parallel. Then select skills, available `MAP.md`, `GLOSSARY.md` and README accordingly. Never work from the Folder root. Routine maintenance including `lazurio update` may sync multiple checkouts. Never select targets this way.",
             ),
           ]
         : [
@@ -3532,8 +3511,11 @@ function fromPersonalVm(
   machine: MachineBinding | null,
   locale: Locale,
 ): readonly Text[] {
+  // parseInstructionSource validates each assigned ID with isEnvironmentId.
+  // Never interpolate a peer label, host or login into the command.
+  const assigned = assignedEnvironments(machine);
   const reachable = (machine?.relationships?.peers ?? []).filter(
-    reachesOverSsh,
+    (peer) => reachesOverSsh(peer) && peer.access !== "assigned",
   );
   return [
     t(
@@ -3541,12 +3523,21 @@ function fromPersonalVm(
       "## From this personal Remote Environment",
     ),
     t(
-      "Odesílatel ověří cíl, identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Předej přes T3. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
-      "Sender: verify destination, identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Send via T3. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
+      "Přidělení bez peeru? Použij spravované `Host <id>` z `~/.ssh/config.d/lazurio-environments.conf`. ID neodvozuj z uzlu, hostitele, loginu, názvu Organizace ani `environmentId`. Nezkoušej alternativy.",
+      "Assigned without a peer? Use the managed `Host <id>` in `~/.ssh/config.d/lazurio-environments.conf`. Never infer IDs from a node, host, login, Organization name or `environmentId`. Never try alternatives.",
+    ),
+    ...assigned.map(({ organization, environment }) =>
+      same(
+        `- \`${organization}\` · \`lazurio organization target ${environment} --json\``,
+      ),
     ),
     t(
-      "Povinná podmínka zadání i přes SSH: „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. Ve vráceném `directory` uplatni vrácená pravidla a podle nich odkazovaný postup, teprve pak vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
-      "Mandatory condition for every brief including SSH: “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. Inside the returned `directory` apply returned rules, follow the linked procedure they specify, then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
+      "Odesílatel ověří identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Předej přes T3. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
+      "Sender checks identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Send via T3. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
+    ),
+    t(
+      "Povinná podmínka zadání i přes SSH. „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. Ve vráceném `directory` uplatni vrácená pravidla a podle nich odkazovaný postup, teprve pak vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
+      "Mandatory condition for every brief including SSH. “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. Inside the returned `directory` apply returned rules, follow the linked procedure they specify, then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
     ),
     t(
       "Web T3 (`t3 --version`) od 0.0.45-lazurio.6 označí záložku jiného Prostředí rámečkem. U starší či neznámé verze vynech `preview_open`. Doporuč otevření v samostatné záložce mimo vlákno.",
@@ -3560,8 +3551,8 @@ function fromPersonalVm(
     // peers (root decision 0224): they are listed and used as they are, and
     // the rules below concern every other peer (review of #826).
     t(
-      "Spravované cesty (`~/.ssh/config.d/lazurio-environments.conf`) vycházejí z přidělení a členství. Za uvedených podmínek platí i bez peeru v předání. Níže řeš ostatní peery.",
-      "Managed routes reflect assignment and membership. Under these conditions use them without reconfirmation even for peers absent from the handover. Other peers follow.",
+      "Přidělení se spravovanou cestou nepotvrzuješ. Rozhoduje přidělení a členství.",
+      "Managed routes reflect assignment and membership. For a managed route you do not confirm assignment.",
     ),
     ...(reachable.length === 0
       ? [
@@ -3577,7 +3568,7 @@ function fromPersonalVm(
           ),
           ...reachable.map((peer) => same(peerLine(peer, locale))),
         ]),
-    assignedEnvironments(machine).length === 0
+    assigned.length === 0
       ? t(
           "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát: handover nezaznamenává, čí peer je. Než na peeru začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že je jeho nebo že je přiřazený jemu.",
           "- Reachability is decided by Headscale and is neither identity nor mandate: the handover does not record whose a peer is. Before you work on a peer or operate a device, confirm with the user that it is theirs or assigned to them.",
@@ -3586,24 +3577,17 @@ function fromPersonalVm(
           "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát. Pracovní Prostředí přidělená uživateli uvádí `AGENTS.md` (Z tohoto Osobního Prostředí) a jejich přidělení zaznamenal handover. U ostatních peerů handover nezaznamenává, čí jsou: než na nich začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že jsou jeho nebo že jsou přiřazené jemu.",
           "- Reachability is decided by Headscale and is neither identity nor mandate. `AGENTS.md` lists the Work Environments assigned to the user (From this Personal Environment), and the handover records their assignment. For any other peer the handover does not record whose it is: before you work on one or operate a device, confirm with the user that it is theirs or assigned to them.",
         ),
-    assignedEnvironments(machine).length === 0
-      ? t(
-          "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
-          "- Even the first Organization lookup belongs in the assigned Work Environment. For a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
-        )
-      : // An assigned Work Environment needs no confirmation (root decision
-        // 0192, addendum of 2026-10-26); any other still does.
-        t(
-          "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení z `AGENTS.md` nebo se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
-          "- Even the first Organization lookup belongs in the assigned Work Environment. For assignments in `AGENTS.md` or a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
-        ),
+    t(
+      "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
+      "- Start Organization research in the assigned Work Environment. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
+    ),
     t(
       "- Potřebuješ-li třeba přihlášený prohlížeč na zařízení uživatele, použij SSH jen podle předání po potvrzení vlastnictví uživatelem. Cílově bez příchozích spojení, jen kanálem otevřeným zařízením a povoleným vlastníkem (0240, 0246, zatím nenasazeno).",
       "- For tasks needing the user’s device, such as a signed-in browser, use SSH only to a recorded device the user confirms owning. Future devices accept no inbound connections, only channels they open and owners enable (0240, 0246, not deployed).",
     ),
     t(
-      "- Žádný pracovní Environment na tenhle osobní Remote Environment nikdy nesmí (decision 0246); cestu zpět neotevírej.",
-      "- No work Environment ever reaches this personal Remote Environment (decision 0246); do not open a way back.",
+      "- Z Pracovního do Osobního Prostředí je vstup zakázán. Zpětnou cestu neotevírej (0246).",
+      "- Work cannot enter Personal. Never open a route back (0246).",
     ),
   ];
 }
@@ -4189,6 +4173,42 @@ function environmentBrowser(
   ];
 }
 
+// Only the identity prerequisites belong here. The first lookup must not
+// depend on opening Git, module or other substantive procedures.
+function workEntry(preset: PresetName, machine: MachineBinding | null): Text[] {
+  const sensitive = preset === "hosted-organization-sensitive";
+  if (!sensitive && !usesWorkInstructions(preset, machine)) return [];
+  return [
+    blank,
+    t("## Ověření cíle", "## Verify the destination"),
+    t(
+      "I radu ke změně opři o místní postup. Cituj zdroj, nehádej.",
+      "Ground advice on a change in local procedure. Cite the source, never guess.",
+    ),
+    t(
+      "Výslovně předaný ověřený export i bez živé identity omez na povolenou kopii. Ověř jedinou skutečnou cestu. Začni `AGENTS.md` a postupem. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
+      "Only an explicitly supplied verified export works without live identity. Verify one path in the authorized copy. Start with its `AGENTS.md` and procedure. An export grants no live access. Never switch to it automatically.",
+    ),
+    ...(sensitive
+      ? [
+          t(
+            "Při přímé práci ověř jmenovité přidělení, identitu a místní práva. Použij jen přesnou cestu doloženou schváleným místním zdrojem pro danou Organizaci. Samotná existence složky nestačí. Neodvozuj cestu z účtu, názvu ani slugu. Předání tím nenahrazuj. Při rozporu nebo chybějícím dokladu zastav jen závislý krok a vysvětli proč.",
+            "For direct work verify named assignment, identity and local rights. Use only the exact path verified by an approved local source for that Organization. Directory existence is insufficient. Never derive paths from logins, names or slugs. Never substitute this for a handoff. On conflict or missing evidence stop only the dependent step and explain.",
+          ),
+        ]
+      : [
+          t(
+            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Použij jen vrácená pravidla a `directory`. Neodvozuj cestu z účtu, názvu ani slugu.",
+            "For live work verify named assignment, exact network ID, identity and live rights. Use only returned rules and `directory`. Never derive paths from logins, names or slugs.",
+          ),
+          t(
+            "Bez předaného ID při přímé práci místně filtruj úspěšný `lazurio machine inspect`. V `context.machine` z `id` odeber přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu ve zbytku. Vypiš jen `<name>.<zone>`. Neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání. Při chybě či rozporu zastav krok a řekni proč.",
+            "Direct work without a supplied ID? Locally filter successful `lazurio machine inspect` output. From `context.machine` field `id` strip exactly `-<name>` (entire name including hyphens). Require a nonempty zone. Emit only `<name>.<zone>`. Never infer it from Owner, key, account or node. Never print the handover. Stop on failure or conflict and explain.",
+          ),
+        ]),
+  ];
+}
+
 function thisMachine(source: InstructionSource): string {
   const { preset, machine } = source;
   const { locale } = source.profile;
@@ -4216,6 +4236,7 @@ function thisMachine(source: InstructionSource): string {
             ),
           ]
         : []),
+      ...workEntry(preset, machine),
       blank,
       t(
         `## Preset \`${preset}\` (verze ${presetVersion})`,

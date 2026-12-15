@@ -2,7 +2,7 @@
 
 exports[`rendered AGENTS.md snapshot: local / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -127,7 +127,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: local / en 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -252,7 +252,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -307,8 +307,8 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Organizace: její repozitáře sem nemountuj ani neklonuj. Přidělení se spravovanou cestou nepotvrzuješ, každé jiné musí uživatel potvrdit.
 - Vlastní přihlášení uživatele. GitHub řídí kód, review a Publikaci, Headscale síť. Vstup do Prostředí má řídit Lazurio účet (0247), zatím rozhoduje dosavadní cesta.
 ## Kontext
-- Obecné dotazy nevyžadují Organizaci. Před hledáním rozliš práci a soukromí jen ze zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta. Více možností? Vyžádej rozsah.
-- Pro Organizaci použij \`lazurio organization target <id> --json\` (celé ověřené síťové ID přiděleného Pracovního Prostředí). T3 předej vrácené \`environmentId\`. Před předáním včetně záložního SSH čti [Cesty](manual/this-machine.md#z-tohohle-osobního-remote-environmentu).
+- Obecné dotazy nevyžadují Organizaci. Před hledáním rozliš práci a soukromí jen ze zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta. Více možností? Vyžádej rozsah před ověřením přístupu.
+- Z [Cest](manual/this-machine.md#z-tohohle-osobního-remote-environmentu) zkopíruj celé síťové ID do \`lazurio organization target <id> --json\`. Před předáním včetně záložního SSH ověř shodu \`environmentId\` v T3.
 - Předej jen stejné síťové ID, ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad. Přilož podmínku z Cest, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Hledej, pracuj i ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel.
 - Odmítnutí či nepodporovanou starší verzi vysvětli a zastav. Nepáruj. Bez ověřené cesty či práv zastav krok, uveď proč. Nežádej podklady Organizace do osobního chatu. Za výsledek ručíš. Vrať sem jen nutný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
 - Před čtením i zápisem Brainu (Executor) čti [postup](manual/working-here.md#brain). Osobní kontext začni Brainem. K Organizaci jen odkaz.
@@ -375,7 +375,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -430,8 +430,8 @@ code identifiers and exact quotations.
 - Organizations: never mount or clone their repositories here. For a managed route you do not confirm assignment. The user must confirm any other.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Context
-- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope.
-- For Organizations: \`lazurio organization target <id> --json\` with the assigned Work Environment’s full verified network ID. Give T3 returned \`environmentId\`. Before handoff including fallback SSH read [Routes](manual/this-machine.md#from-this-personal-remote-environment).
+- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
+- Copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff including fallback SSH match returned \`environmentId\` in T3.
 - Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work, verify only in the assigned Work Environment under its rules.
 - Refused? Unsupported older version? Stop and explain. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only key results with safe, verifiable evidence or decisions here.
 - Before reading or writing Brain (Executor) follow [rules](manual/working-here.md#the-brain). Start personal context in Brain. Only link Organization work.
@@ -498,7 +498,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -553,9 +553,9 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Každá Organizace v \`organizations/<org>/\` má vlastní repozitář a hranici přístupu.
 - Vlastní přihlášení uživatele. GitHub řídí kód, review a Publikaci, Headscale síť. Vstup do Prostředí má řídit Lazurio účet (0247), zatím rozhoduje dosavadní cesta.
 ## Nejdřív dohledat kontext
-- Obecné dotazy nevyžadují Organizaci. Úkol, předání i radu ve vlákně ověř proti přidělení. Ověřený cíl nepotvrzuj. Owner, Team, složka ani podobnost nestačí. Váháš-li, nečti data. Žádej Organizaci či odkaz.
-- Čti [ID a export](manual/working-here.md#najdi-správné-místo). Mimo export ověř jmenovité přidělení a práva. Chybí-li, zastav. Do \`lazurio organization instructions <id> --json\` vlož celé síťové ID. Předané neměň. Odmítnutí či nepodporovanou starší verzi vysvětli a zastav.
-- Vstup do \`organizations/<org>/\` podle \`directory\`. Uplatni vrácené \`organizations/<org>/AGENTS.md\` (od kořene) a odkazovaný postup před radou i hledáním včetně manuálu. Podklady vybírej podle výsledku v dalším volání.
+- Obecné dotazy nevyžadují Organizaci. Úkol, vlákno, předání i radu porovnej s přidělením. Ověřený cíl nepotvrzuj. Owner, Team, složka ani podobnost nestačí. Nejasný rozsah? Žádej Organizaci či odkaz před kontrolou práv i čtením.
+- Čti [ID a export](manual/this-machine.md#ověření-cíle). Naživo ověř jmenovité přidělení a práva. Chybí-li, zastav. Do \`lazurio organization instructions <id> --json\` vlož celé síťové ID. Předané neměň. Odmítnutí či nepodporovanou starší verzi vysvětli a zastav.
+- Naživo v \`directory\` uplatni vrácené \`organizations/<org>/AGENTS.md\` (od kořene) a odkazovaný postup před radou i hledáním včetně manuálu. Podle výsledku vyber podklady v dalším volání.
 - Zdejší postup? Čti a cituj jen místní pravidla. Pracuj uvnitř bez společného katalogu a globů přes Organizace.
 - Projdi \`organizations/<org>/.agents/skills/\`, kořen je nenačte. [Modul](manual/working-here.md#moduly-před-službami) najdi přes \`lazurio.organization.json\` a \`modules.manifest.json\`. Uplatni jeho \`AGENTS.md\` a odkazovaný postup, pak vyber data. Ověř [\`runtime.url\`](manual/working-here.md#otevři-ověřený-cíl).
 ## Buddy
@@ -623,7 +623,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-personal / en 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -678,9 +678,9 @@ code identifiers and exact quotations.
 - Each Organization under \`organizations/<org>/\` has separate access and repository.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Find the context first
-- General questions need no Organization. Match tasks, handoffs and advice in context to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unsure? Request Organization or link before access.
-- Read [ID and export](manual/working-here.md#find-the-right-place). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
-- Enter \`organizations/<org>/\` using \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose material from those results in a subsequent call.
+- General questions need no Organization. Match thread, task, handoff and advice to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unclear scope? Request Organization or link before checks or reading.
+- Read [ID and export](manual/this-machine.md#verify-the-destination). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
+- When live, enter \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose sources accordingly in a subsequent call.
 - Rules here? Read and cite local rules only. Stay inside. No shared catalogs or cross-Organization globs.
 - Check \`organizations/<org>/.agents/skills/\` (not loaded at root). Locate the [module](manual/working-here.md#modules-before-services) via \`lazurio.organization.json\` and \`modules.manifest.json\`. Apply its \`AGENTS.md\` and linked procedure before selecting data. Verify [\`runtime.url\`](manual/working-here.md#open-the-verified-destination).
 ## Buddy
@@ -748,7 +748,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -878,7 +878,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-team / en 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1008,7 +1008,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -1141,7 +1141,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`rendered AGENTS.md snapshot: hosted-organization-steward / en 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-steward","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1274,7 +1274,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`relationships: AGENTS.md points to the manual, which lists one line per peer 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1330,8 +1330,8 @@ code identifiers and exact quotations.
 - Organizations: never mount or clone their repositories here. For a managed route you do not confirm assignment. The user must confirm any other.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Context
-- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope.
-- For Organizations: \`lazurio organization target <id> --json\` with the assigned Work Environment’s full verified network ID. Give T3 returned \`environmentId\`. Before handoff including fallback SSH read [Routes](manual/this-machine.md#from-this-personal-remote-environment).
+- General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope before checking access.
+- Copy the full network ID from [Routes](manual/this-machine.md#from-this-personal-remote-environment) into \`lazurio organization target <id> --json\`. Before handoff including fallback SSH match returned \`environmentId\` in T3.
 - Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work, verify only in the assigned Work Environment under its rules.
 - Refused? Unsupported older version? Stop and explain. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only key results with safe, verifiable evidence or decisions here.
 - Before reading or writing Brain (Executor) follow [rules](manual/working-here.md#the-brain). Start personal context in Brain. Only link Organization work.
@@ -1398,7 +1398,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1454,9 +1454,9 @@ code identifiers and exact quotations.
 - Each Organization under \`organizations/<org>/\` has separate access and repository.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Find the context first
-- General questions need no Organization. Match tasks, handoffs and advice in context to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unsure? Request Organization or link before access.
-- Read [ID and export](manual/working-here.md#find-the-right-place). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
-- Enter \`organizations/<org>/\` using \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose material from those results in a subsequent call.
+- General questions need no Organization. Match thread, task, handoff and advice to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unclear scope? Request Organization or link before checks or reading.
+- Read [ID and export](manual/this-machine.md#verify-the-destination). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
+- When live, enter \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose sources accordingly in a subsequent call.
 - Rules here? Read and cite local rules only. Stay inside. No shared catalogs or cross-Organization globs.
 - Check \`organizations/<org>/.agents/skills/\` (not loaded at root). Locate the [module](manual/working-here.md#modules-before-services) via \`lazurio.organization.json\` and \`modules.manifest.json\`. Apply its \`AGENTS.md\` and linked procedure before selecting data. Verify [\`runtime.url\`](manual/working-here.md#open-the-verified-destination).
 ## Buddy
@@ -1524,7 +1524,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Assignment line renders the handover's owner.assignment and nothing else 2`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-team","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1655,7 +1655,7 @@ Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).
 
 exports[`the Owner line names the Team only under hosted-organization-team 1`] = `
 "# Lazurio
-<!-- base-instructions-254; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-255; {"preset":"hosted-organization-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -1710,9 +1710,9 @@ code identifiers and exact quotations.
 - Each Organization under \`organizations/<org>/\` has separate access and repository.
 - Use the user's own sign-ins. GitHub governs code, review and Publication, Headscale networking. Until the Lazurio account governs entry to Environments (0247), the existing path decides.
 ## Find the context first
-- General questions need no Organization. Match tasks, handoffs and advice in context to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unsure? Request Organization or link before access.
-- Read [ID and export](manual/working-here.md#find-the-right-place). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
-- Enter \`organizations/<org>/\` using \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose material from those results in a subsequent call.
+- General questions need no Organization. Match thread, task, handoff and advice to verified assignments. Never reconfirm verified targets. Owner, Team, folder or similarity never suffice. Unclear scope? Request Organization or link before checks or reading.
+- Read [ID and export](manual/this-machine.md#verify-the-destination). Outside exports verify named assignment and rights. Stop if missing. Use full network ID in \`lazurio organization instructions <id> --json\`. Keep the handed-off ID. On refusal or unsupported older versions stop and explain.
+- When live, enter \`directory\`. Apply returned \`organizations/<org>/AGENTS.md\` (Folder-relative) and linked procedure before advice or research, manuals included. Choose sources accordingly in a subsequent call.
 - Rules here? Read and cite local rules only. Stay inside. No shared catalogs or cross-Organization globs.
 - Check \`organizations/<org>/.agents/skills/\` (not loaded at root). Locate the [module](manual/working-here.md#modules-before-services) via \`lazurio.organization.json\` and \`modules.manifest.json\`. Apply its \`AGENTS.md\` and linked procedure before selecting data. Verify [\`runtime.url\`](manual/working-here.md#open-the-verified-destination).
 ## Buddy

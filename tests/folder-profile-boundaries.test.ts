@@ -58,7 +58,7 @@ for (const locale of ["cs", "en"] as const) {
         "`AGENTS.md`",
         cs ? "pak vyber data" : "before selecting data",
       );
-      expect(manual).toContain(
+      expect(o["manual/this-machine.md"]).toContain(
         cs ? "Předání tím nenahrazuj" : "Never substitute this for a handoff",
       );
       expect(manual).toContain(

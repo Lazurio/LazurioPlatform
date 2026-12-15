@@ -119,23 +119,24 @@ for (const locale of ["cs", "en"] as const) {
             "`AGENTS.md`",
             cs ? "vyber data" : "select data",
           ]);
+          const identity = o["manual/this-machine.md"];
           for (const marker of cs
             ? [
                 "Neodvozuj cestu z účtu, názvu ani slugu",
-                "symlinky",
-                "Bez manifestu",
                 "ověřený export",
                 "bez živé identity",
-                "údržba",
               ]
             : [
                 "Never derive paths from logins, names or slugs",
-                "symlinks",
-                "Without a manifest",
                 "verified export",
                 "without live identity",
-                "maintenance",
-              ])
+              ]) {
+            expect(identity).toContain(marker);
+            expect(context).not.toContain(marker);
+          }
+          for (const marker of cs
+            ? ["symlinky", "Bez manifestu", "údržba"]
+            : ["symlinks", "Without a manifest", "maintenance"])
             expect(context).toContain(marker);
         }
       }
@@ -184,17 +185,24 @@ for (const locale of ["cs", "en"] as const) {
           : "Read and cite local rules only",
       ]);
       const context = o["manual/working-here.md"];
+      const identity = o["manual/this-machine.md"];
+      for (const rule of cs
+        ? [
+            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva.",
+            "Export nedává živá práva. Nikdy na něj sám nepřecházej.",
+          ]
+        : [
+            "For live work verify named assignment, exact network ID, identity and live rights.",
+            "An export grants no live access. Never switch to it automatically.",
+          ])
+        expect(identity).toContain(rule);
       for (const rule of cs
         ? [
             "Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.",
-            "Při přímé práci i převzetí ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva.",
-            "Export nedává živá práva. Nikdy na něj sám nepřecházej.",
             "Závislé podklady nežádej ve stejném volání ani souběžně.",
           ]
         : [
             "If unauthorized, stop that step, explain and continue independent work.",
-            "For direct work and handoff verify named assignment, exact network ID, identity and live rights.",
-            "An export grants no live access. Never switch to it automatically.",
             "Never request dependent material together or in parallel.",
           ])
         expect(context).toContain(rule);
@@ -273,7 +281,8 @@ for (const locale of ["cs", "en"] as const) {
     )) {
       const out = renderOutputs(input);
       const root = out["AGENTS.md"];
-      const manual = out["manual/working-here.md"];
+      const manual = out["manual/this-machine.md"];
+      expect(out["manual/working-here.md"]).not.toContain("context.machine");
       const work =
         (input.preset === "hosted-organization-personal" ||
           input.preset === "hosted-organization-sensitive") &&

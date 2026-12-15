@@ -426,14 +426,8 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     },
   };
   const work = {
-    plain: {
-      cs: "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
-      en: "- Even the first Organization lookup belongs in the assigned Work Environment. For a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
-    },
-    assigned: {
-      cs: "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Přidělení z `AGENTS.md` nebo se spravovanou cestou nepotvrzuješ, jiné musí potvrdit uživatel. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
-      en: "- Even the first Organization lookup belongs in the assigned Work Environment. For assignments in `AGENTS.md` or a managed route you do not confirm assignment. The user must confirm any other. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
-    },
+    cs: "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
+    en: "- Start Organization research in the assigned Work Environment. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
   };
   for (const locale of ["cs", "en"] as const) {
     for (const journey of journeys) {
@@ -475,7 +469,7 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     );
     expect(section).toContain("`ssh-keyscan`");
     // The section after Boundaries, the Boundaries' and the manual's lines on
-    // Organization work, the manual's line with its exception, and nothing
+    // Organization work, the assignment exception and target row, and nothing
     // else differs from the same handover below Machines' gate.
     expect(agents.lastIndexOf("\n## ", start - 1)).toBe(
       agents.indexOf(locale === "cs" ? "\n## Hranice\n" : "\n## Boundaries\n"),
@@ -494,12 +488,25 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     ).toBe(plain["AGENTS.md"]);
     const manual = outputs["manual/this-machine.md"];
     expect(manual).toContain(`\n${exception[locale]}\n`);
-    expect(manual).toContain(`\n${work.assigned[locale]}\n`);
+    expect(manual).toContain(`\n${work[locale]}\n`);
+    const command = `- \`lazurioexampleorganization\` · \`lazurio organization target ${environment} --json\`\n`;
+    const neutral = plain["manual/this-machine.md"];
+    const peer = neutral
+      .split("\n")
+      .find((line) =>
+        line.startsWith("- `lazurioexampleorganization-lazurio-bob-vm`"),
+      );
+    if (!peer) throw new Error("Missing peer in Relationships");
+    expect(neutral.split(peer)).toHaveLength(3);
+    expect(manual.split(peer)).toHaveLength(2);
+    expect(manual.split(command)).toHaveLength(2);
     expect(
-      manual
-        .replace(exception[locale], general[locale])
-        .replace(work.assigned[locale], work.plain[locale]),
-    ).toBe(plain["manual/this-machine.md"]);
+      manual.replace(command, "").replace(exception[locale], general[locale]),
+    ).toBe(
+      neutral.slice(0, neutral.lastIndexOf(peer)) +
+        neutral.slice(neutral.lastIndexOf(peer) + peer.length + 1),
+    );
+
     // Review of #691: no line of the whole AGENTS.md or manual still asks
     // the user to confirm every work Environment, which would contradict the
     // section. Review of #826: below the gate neither does either, because a

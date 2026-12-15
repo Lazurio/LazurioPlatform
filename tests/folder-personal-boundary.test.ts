@@ -6,8 +6,8 @@ for (const locale of ["cs", "en"] as const) {
   test(`ask about scope, never solicit Organization data as an access fallback: ${locale}`, () => {
     const cs = locale === "cs";
     const scope = cs
-      ? "Více možností? Vyžádej rozsah."
-      : "Several match? Ask for scope.";
+      ? "Více možností? Vyžádej rozsah před ověřením přístupu."
+      : "Several match? Ask for scope before checking access.";
     const noCopy = cs
       ? "Nežádej podklady Organizace do osobního chatu."
       : "Never request Organization data in personal chat.";
@@ -25,7 +25,9 @@ for (const locale of ["cs", "en"] as const) {
           cs ? "### Najdi správné místo" : "### Find the right place",
         );
         expect(manual).toContain(
-          cs ? "[Cesty](this-machine.md)" : "[Routes](this-machine.md)",
+          cs
+            ? "[Cesty](this-machine.md#z-tohohle-osobního-remote-environmentu)"
+            : "[Routes](this-machine.md#from-this-personal-remote-environment)",
         );
         expect(o["manual/this-machine.md"]).toContain(
           cs
@@ -43,6 +45,8 @@ for (const locale of ["cs", "en"] as const) {
           cs ? "Ověřený cíl nepotvrzuj." : "Never reconfirm verified targets.",
           cs ? "Žádej Organizaci či odkaz" : "Request Organization or link",
           scope,
+          "lazurio organization target <id> --json",
+          "`environmentId`",
           cs
             ? "jen v přiděleném Pracovním Prostředí"
             : "only in the assigned Work Environment",
