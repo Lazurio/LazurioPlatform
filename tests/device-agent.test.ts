@@ -517,3 +517,26 @@ test("the local project is the default only in an Environment whose manual serve
     );
   }
 });
+
+test("the kit runs ssh and scp outside ChatGPT Desktop's sandbox before the first command and reads a sandbox failure as such", () => {
+  // The local AGENTS.md is all the agent has before its first ssh, so the
+  // rule must be in the kit itself; the live rules from the Environment come
+  // only over a working ssh (found on a Windows laptop, 2026-12-15).
+  expect(deviceAgentKitRevision).toBeGreaterThanOrEqual(5);
+  for (const locale of ["cs", "en"] as const) {
+    const kit = deviceAgentKit(locale)["AGENTS.md"];
+    const rule = kit.indexOf('`sandbox_permissions: "require_escalated"`');
+    expect(rule).toBeGreaterThan(-1);
+    expect(rule).toBeLessThan(kit.indexOf("ssh -n ALIAS"));
+    expect(kit).toContain(
+      locale === "cs"
+        ? "„Could not resolve hostname ALIAS“ se samotným aliasem"
+        : "“Could not resolve hostname ALIAS” with the alias itself",
+    );
+    expect(kit).toContain(
+      locale === "cs"
+        ? "O Plný přístup nežádej."
+        : "Do not ask for Full access.",
+    );
+  }
+});

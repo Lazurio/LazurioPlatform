@@ -81,6 +81,8 @@ You run on the user's computer, but you work for them in their Lazurio Environme
 
 ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.
 
+**Run every \`ssh\` and \`scp\` command outside the ChatGPT Desktop sandbox right away, with the user's approval, not only after it fails.** Inside the sandbox you cannot reach the Environment: on Windows it cannot read \`~/.ssh\` (settings or key) and has no network, on a Mac it has no network. So for each such command ask to run it outside the sandbox (in Codex \`sandbox_permissions: "require_escalated"\` with a short justification, such as “Connect to the Lazurio Environment over SSH”) and propose the prefix \`ssh\`, or \`scp\` for file transfers, for lasting approval. At the first request tell the user to approve further such commands too, so they are not asked again. When the chat runs with Full access, no request appears. Do not ask for Full access.
+
 ### 1. The start of every new chat
 
 The first working command is always reading the live rules from the Environment:
@@ -106,9 +108,9 @@ In your summary for continuing, keep the SHA-256 of \`AGENTS.md\`, the digest of
 
 Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.
 
+- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of \`~/.ssh\` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for Full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 - Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.
 - “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in \`known_hosts\`.
-- When the chat is not allowed to run \`ssh\`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 
 ### 3. Working in Linux
 
@@ -306,6 +308,8 @@ Běžíš na počítači uživatele, ale pracuješ pro něj v jeho Prostředí L
 
 ALIAS a KOREN jsou SSH alias a kořen Lazuria v Prostředí z oddílu Toto spojení v místním AGENTS.md.
 
+**Každý příkaz \`ssh\` a \`scp\` spusť rovnou mimo sandbox ChatGPT Desktopu, se schválením uživatele, ne až po chybě.** V sandboxu se do Prostředí nedostaneš: ve Windows nečte \`~/.ssh\` (nastavení ani klíč) a nemá síť, na Macu nemá síť. U každého takového příkazu proto požádej o běh mimo sandbox (v Codexu \`sandbox_permissions: "require_escalated"\` s krátkým odůvodněním, třeba „Spojení s Prostředím Lazuria přes SSH“) a navrhni k trvalému schválení předponu \`ssh\`, u přenosu souborů \`scp\`. U prvního dotazu uživateli řekni, ať zvolí schválení i pro další takové příkazy, aby se ho už neptal. Když chat běží s Plným přístupem, dotaz se neobjeví. O Plný přístup nežádej.
+
 ### 1. Začátek každého nového chatu
 
 První pracovní příkaz je vždy čtení živých pravidel z Prostředí:
@@ -331,9 +335,9 @@ Do souhrnu pro pokračování si ulož otisk SHA-256 souboru \`AGENTS.md\`, otis
 
 Bez živého spojení nepracuj. Neodpovídej z paměti, z historie chatu, ze souborů na tomto počítači ani z osobních konektorů, a to ani částečně. Řekni uživateli přesně, co selhalo, třeba „Host key verification failed“, „Permission denied“ nebo „Connection timed out“, a zastav se.
 
+- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem místo adresy Prostředí, odepřené čtení \`~/.ssh\` nebo selhání sítě u příkazu, který běžel v sandboxu, způsobil sandbox ChatGPT Desktopu, ne Tailscale, DNS ani Prostředí. Zopakuj stejný příkaz s žádostí o běh mimo sandbox (úvod oddílu 1) a uživatele kvůli tomu neposílej do Nastavení ani do Tailscale. Za chybu spojení ji považuj, až když selže i mimo sandbox. Stačí schválit příkazy \`ssh\` a \`scp\`. O Plný přístup k počítači nežádej a nastavení oprávnění aplikace neměň: schvalování příkazů je hranice, která chrání počítač uživatele.
 - Nastavení SSH, klíče ani Tailscale neměň a k jiné síti se nepřepínej. Opravu dělá uživatel podle stránky Nastavení → SSH ze zařízení ve svém Prostředí.
 - „Host key verification failed“ znamená, že se ozval jiný počítač, než který je připnutý. Nepokračuj a nic v \`known_hosts\` nepřepisuj.
-- Když chat nemá dovolené spouštět \`ssh\`, požádej uživatele o schválení běžnou cestou ChatGPT Desktopu a zopakuj stejný příkaz. Stačí schválit příkazy \`ssh\` a \`scp\`. O plný přístup k počítači nežádej a nastavení oprávnění aplikace neměň: schvalování příkazů je hranice, která chrání počítač uživatele.
 
 ### 3. Práce v Linuxu
 
@@ -573,6 +577,8 @@ You run on the user's computer, but you work for them in their Lazurio Environme
 
 ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.
 
+**Run every \`ssh\` and \`scp\` command outside the ChatGPT Desktop sandbox right away, with the user's approval, not only after it fails.** Inside the sandbox you cannot reach the Environment: on Windows it cannot read \`~/.ssh\` (settings or key) and has no network, on a Mac it has no network. So for each such command ask to run it outside the sandbox (in Codex \`sandbox_permissions: "require_escalated"\` with a short justification, such as “Connect to the Lazurio Environment over SSH”) and propose the prefix \`ssh\`, or \`scp\` for file transfers, for lasting approval. At the first request tell the user to approve further such commands too, so they are not asked again. When the chat runs with Full access, no request appears. Do not ask for Full access.
+
 ### 1. The start of every new chat
 
 The first working command is always reading the live rules from the Environment:
@@ -598,9 +604,9 @@ In your summary for continuing, keep the SHA-256 of \`AGENTS.md\`, the digest of
 
 Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.
 
+- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of \`~/.ssh\` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for Full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 - Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.
 - “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in \`known_hosts\`.
-- When the chat is not allowed to run \`ssh\`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 
 ### 3. Working in Linux
 
@@ -791,6 +797,8 @@ You run on the user's computer, but you work for them in their Lazurio Environme
 
 ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.
 
+**Run every \`ssh\` and \`scp\` command outside the ChatGPT Desktop sandbox right away, with the user's approval, not only after it fails.** Inside the sandbox you cannot reach the Environment: on Windows it cannot read \`~/.ssh\` (settings or key) and has no network, on a Mac it has no network. So for each such command ask to run it outside the sandbox (in Codex \`sandbox_permissions: "require_escalated"\` with a short justification, such as “Connect to the Lazurio Environment over SSH”) and propose the prefix \`ssh\`, or \`scp\` for file transfers, for lasting approval. At the first request tell the user to approve further such commands too, so they are not asked again. When the chat runs with Full access, no request appears. Do not ask for Full access.
+
 ### 1. The start of every new chat
 
 The first working command is always reading the live rules from the Environment:
@@ -816,9 +824,9 @@ In your summary for continuing, keep the SHA-256 of \`AGENTS.md\`, the digest of
 
 Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.
 
+- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of \`~/.ssh\` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for Full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 - Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.
 - “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in \`known_hosts\`.
-- When the chat is not allowed to run \`ssh\`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 
 ### 3. Working in Linux
 
@@ -3575,6 +3583,8 @@ You run on the user's computer, but you work for them in their Lazurio Environme
 
 ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.
 
+**Run every \`ssh\` and \`scp\` command outside the ChatGPT Desktop sandbox right away, with the user's approval, not only after it fails.** Inside the sandbox you cannot reach the Environment: on Windows it cannot read \`~/.ssh\` (settings or key) and has no network, on a Mac it has no network. So for each such command ask to run it outside the sandbox (in Codex \`sandbox_permissions: "require_escalated"\` with a short justification, such as “Connect to the Lazurio Environment over SSH”) and propose the prefix \`ssh\`, or \`scp\` for file transfers, for lasting approval. At the first request tell the user to approve further such commands too, so they are not asked again. When the chat runs with Full access, no request appears. Do not ask for Full access.
+
 ### 1. The start of every new chat
 
 The first working command is always reading the live rules from the Environment:
@@ -3600,9 +3610,9 @@ In your summary for continuing, keep the SHA-256 of \`AGENTS.md\`, the digest of
 
 Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.
 
+- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of \`~/.ssh\` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for Full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 - Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.
 - “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in \`known_hosts\`.
-- When the chat is not allowed to run \`ssh\`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 
 ### 3. Working in Linux
 
@@ -3786,6 +3796,8 @@ You run on the user's computer, but you work for them in their Lazurio Environme
 
 ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.
 
+**Run every \`ssh\` and \`scp\` command outside the ChatGPT Desktop sandbox right away, with the user's approval, not only after it fails.** Inside the sandbox you cannot reach the Environment: on Windows it cannot read \`~/.ssh\` (settings or key) and has no network, on a Mac it has no network. So for each such command ask to run it outside the sandbox (in Codex \`sandbox_permissions: "require_escalated"\` with a short justification, such as “Connect to the Lazurio Environment over SSH”) and propose the prefix \`ssh\`, or \`scp\` for file transfers, for lasting approval. At the first request tell the user to approve further such commands too, so they are not asked again. When the chat runs with Full access, no request appears. Do not ask for Full access.
+
 ### 1. The start of every new chat
 
 The first working command is always reading the live rules from the Environment:
@@ -3811,9 +3823,9 @@ In your summary for continuing, keep the SHA-256 of \`AGENTS.md\`, the digest of
 
 Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.
 
+- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of \`~/.ssh\` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for Full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 - Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.
 - “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in \`known_hosts\`.
-- When the chat is not allowed to run \`ssh\`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the \`ssh\` and \`scp\` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.
 
 ### 3. Working in Linux
 
