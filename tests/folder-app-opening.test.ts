@@ -159,6 +159,31 @@ for (const locale of ["cs", "en"] as const) {
     }
   });
 
+  test(`external links have a source before the browser opens: ${locale}`, () => {
+    for (const c of inputs) {
+      const open =
+        renderOutputs(c)
+          ["manual/working-here.md"].split(
+            cs ? "### Otevři ověřený cíl" : "### Open the verified destination",
+          )[1]
+          ?.split("\n#")[0] ?? "";
+      const sensitive = c.preset === "hosted-organization-sensitive";
+      ordered(
+        open,
+        cs ? "Externí URL ověř" : "Verify external URLs",
+        ...(sensitive ? [] : [cs ? "Integraci" : "Integration"]),
+        cs ? "dokumentaci" : "documentation",
+        cs ? "u uživatele" : "user-provided link",
+        cs
+          ? "Doménu ani cestu neodvozuj z názvu."
+          : "Never infer domains or paths from names.",
+        cs ? "zobrazený cíl v prohlížeči" : "displayed page in the browser",
+      );
+      if (sensitive)
+        expect(open).not.toContain(cs ? "Integraci" : "Integration");
+    }
+  });
+
   test(`follow the actual opening procedure from discovery to health: ${locale}`, () => {
     for (const c of inputs) {
       const o = renderOutputs(c);

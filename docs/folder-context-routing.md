@@ -134,9 +134,10 @@ repositories. Keep it separate from targeted discovery. See
 [the catalog scope issue](https://github.com/Lazurio/LazurioPlatform/issues/1613).
 
 An empty Integrations list cannot rule out a module.
-Choose a tool after identifying the application. Use the verified lifecycle
-URL or another authoritative link. Never guess a domain or open a public
-namesake. Distinguish an unavailable checkout, denied access, failed startup
+Choose a tool after identifying the application. Verify an external URL
+through the Integration, documentation or a link the user supplied.
+Sensitive has only the last two sources. Never infer a domain or path from
+a name or open a public namesake. Distinguish an unavailable checkout, denied access, failed startup
 and a missing URL. Confirm that a requested page actually opened. Where
 the Environment has a shared screen, only one agent operates it at a time.
 Leave other windows untouched and use the separate Environment browser
@@ -262,7 +263,7 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 225 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 226 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -307,17 +308,17 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31943 | 38572 | 34865 | 42171 |
-| UTF-8 bytes | 239359 | 242975 | 262081 | 266458 |
+| Words | 31940 | 38560 | 34862 | 42159 |
+| UTF-8 bytes | 239335 | 242957 | 262057 | 266440 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | One skill tree, words | 6330 | 7699 | 8846 | 10904 |
 | One skill tree, bytes | 47183 | 48203 | 65955 | 67887 |
-| Root, manual and one tree, words | 38273 | 46271 | 43711 | 53075 |
-| Root, manual and one tree, bytes | 286542 | 291178 | 328036 | 334345 |
-| All files including both trees, words | 44603 | 53970 | 52557 | 63979 |
-| All files including both trees, bytes | 333725 | 339381 | 393991 | 402232 |
+| Root, manual and one tree, words | 38270 | 46259 | 43708 | 53063 |
+| Root, manual and one tree, bytes | 286518 | 291160 | 328012 | 334327 |
+| All files including both trees, words | 44600 | 53958 | 52554 | 63967 |
+| All files including both trees, bytes | 333701 | 339363 | 393967 | 402214 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
 and Host lines leaves 1607, 1713, 1598 and 1692 words respectively.
@@ -344,23 +345,23 @@ the order of the browser, catalog and health instructions in both languages.
 It includes profiles with and without a browser. These checks do not
 perform a live handoff or start a deployed app.
 
-Across all 112 compositions, revision 225 saves 79–173 root words and
-208–681 root bytes against 219. Including manuals saves 135–618 words
-and 361–2882 bytes. With both skill trees every composition saves 55–1156
-words, though ten local and Sensitive fixtures grow by up to 996 bytes.
-Against 205 the complete installation saves 1122–6052 words and
-6345–34535 bytes.
+Across all 112 compositions, revision 226 saves 79–173 root words and
+208–681 root bytes against 219. Including manuals saves 138–630 words
+and 385–2900 bytes. With both skill trees every composition saves 41–1168
+words, though eight local and Sensitive fixtures grow by up to 1086 bytes.
+Against 205 the complete installation saves 1108–6064 words and
+6255–34553 bytes.
 
-All 112 roots match 224 after marker normalization. The four default
-caps decrease for both the combined root and manual and the skill tree.
-Two Sensitive fixtures add 14 bytes with manuals. With both skill trees,
-all compositions save 1–112 words and six local fixtures grow by up to
-131 bytes. No input limit changes.
+Only `manual/working-here.md` changes from 225 after marker normalization.
+The four default root and manual totals fall by 3 words and 24 bytes in
+Czech and 12 words and 18 bytes in English. Sensitive has no Integration
+introduction to shorten. Its four fixtures gain 14 words and 90 bytes
+in Czech or 16 words and 107 bytes in English for the URL rule.
+No input limit changes.
 
-All 420 skill pairs match across harnesses. Only `new-module` and
-`module-standard` change beyond the marker. Buddy and employee outputs
-match 224 after marker normalization in both languages with default
-and synthetic preferences.
+All 420 skill pairs match across harnesses. The roots, skills, Buddy and
+employee outputs match 225 after marker normalization. The Buddy and
+employee checks cover both languages and default and synthetic preferences.
 
 The largest root uses 18452 bytes, or 24032 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own

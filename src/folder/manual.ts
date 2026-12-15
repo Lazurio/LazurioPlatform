@@ -1101,8 +1101,8 @@ function workingHere(
       ? []
       : [
           t(
-            "Služby a účty ověř přes `lazurio integrations list --json`. Nula nálezů v Integracích nevylučuje modul ani naopak. Přímo použij jasnou externí službu či její dodanou URL.",
-            "Verify services and accounts via `lazurio integrations list --json`. Zero matches in Integrations cannot exclude a module or vice versa. Use a known external service or its supplied URL directly.",
+            "Službu a účet ověř přes `lazurio integrations list --json`. Nula nálezů nevylučuje modul ani naopak. Jasnou externí službu použij přímo.",
+            "Check services and accounts via `lazurio integrations list --json`. Zero matches cannot rule out a module or vice versa. Use known external services directly.",
           ),
         ]),
     t(
@@ -1111,6 +1111,15 @@ function workingHere(
     ),
     blank,
     t("### Otevři ověřený cíl", "### Open the verified destination"),
+    preset === "hosted-organization-sensitive"
+      ? t(
+          "Externí URL ověř v dokumentaci či u uživatele. Doménu ani cestu neodvozuj z názvu.",
+          "Verify external URLs using documentation or a user-provided link. Never infer domains or paths from names.",
+        )
+      : t(
+          "Externí URL ověř v Integraci, dokumentaci či u uživatele. Doménu ani cestu neodvozuj z názvu.",
+          "Verify external URLs using the Integration, documentation or user-provided link. Never infer domains or paths from names.",
+        ),
     t(
       "Před otevřením čti [Aplikace modulů](working-here.md#aplikace-modulů). Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Chybu spuštění či chybějící URL přiznej, nehádej. Ověř cestu v aplikaci či dokumentaci a zobrazený cíl v prohlížeči.",
       "Before opening follow [Module applications](working-here.md#module-applications). Take the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Check paths in the app or docs and confirm the displayed page in the browser.",
@@ -2702,8 +2711,8 @@ const everyConnectedApplication = (
 ): readonly Text[] => [
   t("## Integrace", "## Integrations"),
   t(
-    "Integrace je aplikace nebo služba připojená k tomuhle Environmentu. Každá má právě jednu cestu: nástrojem z Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google na osobním Environmentu, `neon` pro Neon), přímo přes Executor tohohle Environmentu, nebo přes Composio s vlastním Composio účtem uživatele (decision 0162). Uživatelé je připojují, vidí a odpojují v Launchpadu v Apps → Integrace; ty zjistíš totéž příkazem `lazurio integrations list --json`: u každé aplikace cestu, stav účtů a odkaz na její kartu.",
-    "An Integration is an app or service connected to this Environment. Each has exactly one path: by its tool from Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google on a personal Environment, `neon` for Neon), directly through this Environment's Executor, or through Composio with the user's own Composio account (decision 0162). Users connect, see and disconnect them in the Launchpad under Apps → Integrations; you learn the same with `lazurio integrations list --json`: for each app its path, the state of its accounts and the link to its card.",
+    "Integrace je aplikace či služba připojená k tomuto Environmentu jedinou cestou (decision 0162). Používá nástroj z Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v osobním Environmentu, `neon` pro Neon), místní Executor nebo vlastní účet uživatele v Composiu. Uživatel připojuje, kontroluje a odpojuje Integrace v Launchpadu v Apps → Integrace. `lazurio integrations list --json` uvádí u každé cestu, stav účtů a odkaz na kartu.",
+    "An Integration is an app or service connected to this Environment through one route (decision 0162). It uses Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a personal Environment, `neon` for Neon), this Environment’s Executor or the user’s own Composio account. Users connect, inspect and disconnect in Launchpad under Apps → Integrations. `lazurio integrations list --json` gives each app’s route, account status and card link.",
   ),
   blank,
   t(
