@@ -194,6 +194,33 @@ explains what a listing means. Integration routing stays in the root.
 Check these links against the manual generated for the same profile.
 Read-only profiles must never point to a missing Git or escalation chapter.
 
+## Before a personal read or write
+
+In Personal, follow the Brain procedure before reading or writing through
+Executor. Check current facts at their source. Keep Organization content
+out of the Brain. The user's own instructions have a separate procedure
+in Personal, local and eligible Work profiles (0233). Read it before
+`lazurio folder instructions add`. Classify the request first. For a
+requested habit agree on the exact text. Before the first Work entry,
+explain Organization ownership and Admin visibility, then obtain explicit
+consent to the wording. A notice in command output comes too late.
+The limited exception for independently evidenced habits cannot authorize
+that first Work entry or restore a line the user changed or removed.
+
+A verified personal declaration permits targeted discovery. Creating
+a personal module needs a separate isolation check. Even a dry run calls
+`folderLeasePorts` in `src/modules/module-create.ts` and reads Organization
+module declarations for port conflicts. Stop before planning if isolation
+cannot be established, including on a computer with both kinds of content.
+After user confirmation, recheck before creating the linked Personalspace
+worktree on its own branch at `personalspace/.worktrees/<task>` for the
+slot change. Recheck in that worktree before `--confirm`. In
+`src/modules/module-create-run.ts`, `checkPersonal` can read the entire
+catalog after repository creation, push and slot registration. A refusal
+at that point cannot prevent the writes. Check isolation again before
+recovery, Platform startup or health checks. No new permission follows
+from the profile, plan or choice of worktree.
+
 ## Default instruction budget
 
 Render the Linux Personal and Work fixtures in both locales with
@@ -204,29 +231,29 @@ voice and required tools. These four fixtures have no optional tools, tool
 notes, custom voice or own instructions. The test counts whitespace-delimited
 words on these fixtures and measures UTF-8 bytes separately.
 
-| Revision 222 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 223 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
 | Environment | 46 | 48 | 32 | 33 |
 | Boundaries | 55 | 66 | 49 | 52 |
-| Context discovery | 167 | 177 | 136 | 146 |
-| Buddy | 47 | 46 | 51 | 53 |
-| How work is done here | 802 | 879 | 825 | 897 |
+| Context discovery | 166 | 176 | 136 | 146 |
+| Buddy | 42 | 41 | 51 | 53 |
+| How work is done here | 792 | 869 | 815 | 887 |
 | Tools | 25 | 25 | 25 | 25 |
 | Integrations | 117 | 126 | 114 | 121 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1661** | **1768** | **1634** | **1728** |
-| **Complete bytes** | **13437** | **12928** | **13536** | **13020** |
-| Words over 1200 | 461 | 568 | 434 | 528 |
+| **Complete words** | **1645** | **1752** | **1624** | **1718** |
+| **Complete bytes** | **13436** | **12921** | **13509** | **12980** |
+| Words over 1200 | 445 | 552 | 424 | 518 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
 Agents need the enabled tool purposes (F18), account and route checks,
 unverified states and connection limits (F42) before using a service.
 
-The remaining space for the entire work section at 1200 words is 341,
-311, 391 and 369 words. The following lines alone exceed it. F14 keeps
+The remaining space for the entire work section at 1200 words is 347,
+317, 391 and 369 words. The following lines alone exceed it. F14 keeps
 the six worktree and Publication bullets, the question tool and fallback,
 the update mandate, the distinction between access and consent, the
 offline response and the public issue safeguards visible before action.
@@ -243,26 +270,26 @@ wording, including Publication and the user-facing offline message.
 | Push check and read-only proposal | 40 | 48 | 40 | 48 |
 | **Subtotal** | **395** | **448** | **401** | **452** |
 
-The command lines are capped at 29 and 30 words for Personal, 34 and 38
+The command lines are capped at 27 and 28 words for Personal, 34 and 38
 for Work. The Work checkout line has a separate 27-word cap. Each
 overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 32054 | 38748 | 35043 | 42424 |
-| UTF-8 bytes | 239553 | 243260 | 263011 | 267469 |
+| Words | 32013 | 38674 | 34994 | 42339 |
+| UTF-8 bytes | 239438 | 243029 | 262732 | 267066 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| One skill tree, words | 6420 | 7868 | 8891 | 10991 |
-| One skill tree, bytes | 47638 | 48896 | 66111 | 68218 |
-| Root, manual and one tree, words | 38474 | 46616 | 43934 | 53415 |
-| Root, manual and one tree, bytes | 287191 | 292156 | 329122 | 335687 |
-| All files including both trees, words | 44894 | 54484 | 52825 | 64406 |
-| All files including both trees, bytes | 334829 | 341052 | 395233 | 403905 |
+| One skill tree, words | 6388 | 7794 | 8891 | 10991 |
+| One skill tree, bytes | 47407 | 48558 | 66111 | 68218 |
+| Root, manual and one tree, words | 38401 | 46468 | 43885 | 53330 |
+| Root, manual and one tree, bytes | 286845 | 291587 | 328843 | 335284 |
+| All files including both trees, words | 44789 | 54262 | 52776 | 64321 |
+| All files including both trees, bytes | 334252 | 340145 | 394954 | 403502 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1623, 1729, 1608 and 1702 words respectively.
+and Host lines leaves 1607, 1713, 1598 and 1692 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -281,33 +308,31 @@ The size tests check a full plain voice, permitted splits and an isolated
 pair of individual maxima. The last case must still fail the preferences
 planner's shared 8192-byte budget including framing.
 
-Across all 112 compositions, revision 222 saves 80–157 root words and
-208–695 root bytes against 219. Including manuals saves 119–427 words
-and 435–2525 bytes. With both skill trees the Work and Sensitive checks
+Across all 112 compositions, revision 223 saves 80–173 root words and
+208–695 root bytes against 219. Including manuals saves 141–501 words
+and 503–2756 bytes. With both skill trees the Work and Sensitive checks
 can cost up to 1695 extra bytes against 219. Four Sensitive fixtures
 also grow by up to 123 words. Against 205 even the complete installation
 saves 944–5906 words and 5646–34480 bytes.
 
-After normalizing the revision marker the four default roots match 221.
-The Personal defaults shrink with manuals and skills. Work defaults
-match throughout. All 28 ordinary Work, 16 ordinary Team and eight
-Steward compositions match throughout as well. Personal discovery on
-local computers adds up to 11 root words and 138 bytes. Including both
-skill trees, local, Sensitive and public profiles can grow by up to
-76 words or 793 bytes against 221 to preserve the separate boundaries.
-The default caps only decrease or stay fixed.
+Against 222 no composition grows in words or bytes at any measured
+level. Excluding the revision marker, 92 roots change, including shorter
+escalation links in profiles with GitHub writes. The manual changes in
+68 profiles with own instructions. Personal module guidance changes in
+40 local and Personal compositions. All 16 public and four Sensitive
+compositions match throughout. The default caps only decrease or stay fixed.
 
 All 420 skill pairs match across harnesses. Only `new-module` and
 `module-standard` change beyond the marker. Buddy and employee outputs
-match 221 after marker normalization in both languages with default
+match 222 after marker normalization in both languages with default
 and synthetic preferences.
 
 The largest root uses 18322 bytes, or 23902 with an 8192-byte voice.
 Among 68 eligible compositions the maximum with 4096 bytes of own
-instructions is 22761 bytes. Rendering both individual maxima together
-in isolation reaches 28341 bytes, leaving 4427 of the 32768 bytes.
+instructions is 22760 bytes. Rendering both individual maxima together
+in isolation reaches 28340 bytes, leaving 4428 of the 32768 bytes.
 With 80 synthetic short aliases in one Organization, the Czech and English
-defaults take 17544 and 17043 bytes, or 27567 and 27397 with both maxima.
+defaults take 17543 and 17036 bytes, or 27566 and 27390 with both maxima.
 This sample cannot bound arbitrary route names,
 tool notes or Markdown fences. The overflow check verifies that both
 blocks are withheld together, the notice is visible and the saved text

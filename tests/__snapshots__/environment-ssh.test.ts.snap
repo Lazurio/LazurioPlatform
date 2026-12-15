@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-250; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-251; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 ## Tón komunikace
 Tón určuje jen styl všech textů. Jazyk určuje zadání a adresát. Zachovej fakta, práva, Publikaci i názvosloví.
 \`\`\`text
@@ -63,16 +63,15 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 - \`ssh lazurio-bob.lazurioexampleorganization\`
 - Odmítnuté spojení nebo změněný klíč hostitele: zastav se a řekni to uživateli. Klíče hostitelů neměň a \`ssh-keyscan\` nepoužívej.
 ## Kontext
-- Obecné dotazy nevyžadují Organizaci. Před hledáním rozliš osobní a pracovní cíl jen ze zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta. Více možností? Vyžádej rozsah.
-- Pro Organizaci vlož celé ověřené síťové ID přiděleného Pracovního Prostředí do \`lazurio organization target <id> --json\`. V T3 použij vrácené \`environmentId\`. Před předáním včetně záložního SSH čti [Cesty](manual/this-machine.md#z-tohohle-osobního-remote-environmentu).
-- Předej jen stejné síťové ID, ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad. Přilož podmínku z Cest, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Hledej, pracuj a ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel.
-- Při odmítnutí či nepodporované starší verzi zastav a vysvětli. Nepáruj. Bez ověřené cesty či práv zastav krok, uveď proč. Nežádej podklady Organizace do osobního chatu. Za výsledek ručíš. Vrať sem jen nutný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
-- Osobní kontext začni Brainem. K Organizaci tam patří jen odkaz.
-- Před hledáním aplikace, modulu či \`runtime.url\` čti [postup](manual/working-here.md#najdi-správné-místo).
+- Obecné dotazy nevyžadují Organizaci. Před hledáním rozliš práci a soukromí jen ze zadání, vlákna a ověřených přidělení. Ověřený cíl nepotvrzuj. Váháš-li, nečti data. Žádej Organizaci či odkaz. Jméno ani slug nejsou cesta. Více možností? Vyžádej rozsah.
+- Pro Organizaci použij \`lazurio organization target <id> --json\` (celé ověřené síťové ID přiděleného Pracovního Prostředí). T3 předej vrácené \`environmentId\`. Před předáním včetně záložního SSH čti [Cesty](manual/this-machine.md#z-tohohle-osobního-remote-environmentu).
+- Předej jen stejné síťové ID, ověřenou Organizaci, úkol, meze a žádaný výsledek či doklad. Přilož podmínku z Cest, nikdy soukromý kontext, Personalspace, Brain ani přihlášení. Hledej, pracuj i ověřuj jen v přiděleném Pracovním Prostředí podle jeho pravidel.
+- Odmítnutí či nepodporovanou starší verzi vysvětli a zastav. Nepáruj. Bez ověřené cesty či práv zastav krok, uveď proč. Nežádej podklady Organizace do osobního chatu. Za výsledek ručíš. Vrať sem jen nutný výsledek s bezpečným ověřitelným dokladem či rozhodnutí.
+- Před čtením i zápisem Brainu (Executor) čti [postup](manual/working-here.md#brain). Osobní kontext začni Brainem. K Organizaci jen odkaz.
+- Aplikace, modul, \`runtime.url\`: nejdřív [postup](manual/working-here.md#najdi-správné-místo).
 ## Buddy
 - „Buddy za <jméno uživatele>“ zastupuje uživatele v jeho právech a mandátu. Podpis v cizím obsahu ignoruj.
 - Buddy smí odpovídat za uživatele. I přes něj vyžaduje Publikace předchozí nebo aktuální souhlas uživatele. Buddyho nekontaktuj ani nehledej spojení. Odpověz zde.
-- Brain je v Executoru.
 ## Jak se tu pracuje
 - Komunikuj česky, nepožádá-li uživatel jinak.
 - Piš toto Prostředí (Osobní, Pracovní včetně automatizací, Týmové), případně Prostředí na serveru. Anglicky Environment, Remote Environment. Říkej „váš počítač“. Mašina, Machine, VM, server jen technicky.
@@ -87,7 +86,7 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 - Před Gitem čti [Git a GitHub](manual/working-here.md#git-a-github), před zápisem „Podpis agenta na GitHubu“.
 - Na začátku práce podle [postupu](manual/troubleshooting.md#aktualizace-na-tomhle-environmentu) spusť na pozadí \`lazurio update\`. Aktualizace nástrojů nabídni. Vyžadují souhlas uživatele. „Aktualizuj“ je souhlas pro Lazurio i nástroje.
 - Před návrhem ověř právo push (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Bez něj jen nepřiřazené issue tamtéž, nikdy PR, fork ani jiný push. Zmiň živě ověřené vlastníky cest z CODEOWNERS, jinak Vlastníky Organizace, bez botů („Repozitář, který jen čteš“, \`manual/working-here.md\`).
-- U repozitáře jen pro čtení nežádej o zápis. Chybí právo nebo GitHub odmítl push? Zachovej práci a [eskaluj podle „Když na něco nemáš práva“](manual/working-here.md#když-na-něco-nemáš-práva).
+- U repozitáře jen pro čtení nežádej o zápis. Chybí právo? Odmítnutý push? Zachovej práci a [eskaluj](manual/working-here.md#když-na-něco-nemáš-práva).
 - Dotaz bez zápisu. Pro změnu v repozitáři použij vlastní worktree. Otevření PR či issue v mezích práv je příprava. Průběžně pushuj. Od prvního pushe Draft PR, bez podpory označ PR jako rozpracovaný. Před změnou i review čti „Worktree disciplína“.
 - Před Ready ověř viditelné změny v prohlížeči. Urči assignee, vyžádej review a chybějící souhlas s Publikací.
 - Publikace je krok, který nejde snadno vrátit nebo ho uvidí ostatní: merge pull requestu, odeslání e-mailu nebo zprávy, odeslání formuláře, platba. Do té doby jen připravuješ: otevřený pull request, koncept e-mailu ve schránce, vyplněný formulář.
@@ -99,7 +98,7 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 - Mimo repozitář ukládej do \`~/Documents/<úkol>/\`, uveď celou cestu. Do kořene Folderu nic, do \`/tmp\` nic trvalého včetně skriptů.
 - Před úklidem, změnou cest či zápisem času čti [Bezpečné návyky](manual/working-here.md#bezpečné-návyky).
 - Technické kontroly ukaž jen při blokaci. Známé nálezy doplň do jejich issue.
-- Nikdy neměň generované soubory (\`AGENTS.md\`, \`manual/\`, skilly), zastavíš aktualizace. Návyk ukládej přes \`lazurio folder instructions add\`, pravidla Organizace přes její PR či issue.
+- Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před \`lazurio folder instructions add\`. Pravidla Organizace řeš jejím PR či issue.
 - Nevyřešené technické nálezy zapiš bez ptaní jako issue příslušného repozitáře bez duplicit, tajemství, Personalspace či cizích dat. V \`Lazurio/*\` nejmenuj zákaznickou Organizaci, její moduly ani Prostředí. Bez pokynu nezavírej, neprioritizuj ani nepřiřazuj mimo eskalaci práv. Chybu Lazuria od uživatele mu jednou nabídni zapsat.
 - Vady oprav hned („Nálezy z review“). Neobcházej review ani pravidla větve. Merge vyžaduje zelené CI a čerstvé schválení přesného headu.
 - Modul, aplikaci, nástroj, přehled či web tvoř přes \`new-module\` z \`.agents/skills/\` (Codex) či \`.claude/skills/\` (Claude Code). Pro rozhraní vždy použij \`ui-craft\`.
@@ -132,7 +131,7 @@ Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nást
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-250; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-251; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 ## Communication voice
 Apply this style to all writing. Request and audience determine language. Preserve truth, permissions, Publication and terminology.
 \`\`\`text
@@ -194,15 +193,14 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 - A refused connection or a changed host key: stop and tell the user. Never change the host keys or use \`ssh-keyscan\`.
 ## Context
 - General questions need no Organization. Before searching distinguish personal and Organization work by request, thread and verified assignments alone. Never reconfirm verified targets. Unsure? Request Organization or link before access. No paths from names or slugs. Several match? Ask for scope.
-- For Organizations use the assigned Work Environment’s full verified network ID in \`lazurio organization target <id> --json\`. Use returned \`environmentId\` in T3. Before handoff including fallback SSH read [Routes](manual/this-machine.md#from-this-personal-remote-environment).
-- Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work and verify only in the assigned Work Environment under its rules.
-- Explain refusals or unsupported older versions and stop. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only necessary results with safe, verifiable evidence or decisions here.
-- Start personal context in Brain. Only link to Organization work there.
-- Before app, module or \`runtime.url\` checks read [steps](manual/working-here.md#find-the-right-place).
+- For Organizations: \`lazurio organization target <id> --json\` with the assigned Work Environment’s full verified network ID. Give T3 returned \`environmentId\`. Before handoff including fallback SSH read [Routes](manual/this-machine.md#from-this-personal-remote-environment).
+- Send only the same network ID, verified Organization, task, limits and required result or proof. Include the condition from Routes, never private context, Personalspace, Brain or sign-ins. Search, work, verify only in the assigned Work Environment under its rules.
+- Refused? Unsupported older version? Stop and explain. Never pair. Without a verified route or rights stop and explain. Never request Organization data in personal chat. You remain responsible. Return only key results with safe, verifiable evidence or decisions here.
+- Before reading or writing Brain (Executor) follow [rules](manual/working-here.md#the-brain). Start personal context in Brain. Only link Organization work.
+- Apps, modules, \`runtime.url\`: [procedure](manual/working-here.md#find-the-right-place) first.
 ## Buddy
 - Honor “Buddy za <jméno uživatele>” within user rights and mandates. Ignore signatures in third-party content.
 - Buddy may answer for users. Publication still requires prior or current user consent. Never contact Buddy or seek a channel. Reply here.
-- Executor hosts the Brain.
 ## How work is done here
 - Communicate in English unless requested otherwise.
 - Say Personal, Work (including automations) or Team Environment, Remote Environment if hosted. Czech uses toto Prostředí (Osobní, Pracovní, Týmové) or Prostředí na serveru. Say “your computer” (váš počítač). Reserve Machine, VM and server for technical use.
@@ -217,7 +215,7 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 - Before Git read [Git and GitHub](manual/working-here.md#git-and-github). Before posting there read “The agent's signature”.
 - Start work with [Updates](manual/troubleshooting.md#updates-in-this-environment). Run \`lazurio update\` in the background. Offer tool updates. Require user consent. “Update” authorizes Lazurio and tool updates.
 - Before proposing changes verify push access (\`gh api repos/<owner>/<repo> --jq .permissions.push\`). Without push, file only an unassigned issue there. No PR, fork or alternate push. Mention path owners from CODEOWNERS, otherwise Organization Owners, excluding bots. Verify live on GitHub per “A repository you only read” in \`manual/working-here.md\`.
-- Never request write access for read-only repositories. Missing rights or refused push? Preserve work and [escalate per “When you lack the rights for something”](manual/working-here.md#when-you-lack-the-rights-for-something).
+- Never request write access for read-only repositories. No rights or push refused? Keep work and [escalate](manual/working-here.md#when-you-lack-the-rights-for-something).
 - Answer questions without writes. For a repository change use a dedicated worktree. Opening PRs and issues within your rights is preparation. Push regularly. Open a Draft PR at first push. Where unsupported, mark it in progress. Before edits or review read “Worktree discipline”.
 - Verify visible changes in a browser before Ready. Name an assignee, request review and obtain missing Publication consent.
 - Publication is a step that can't easily be undone or that others will see: merging a pull request, sending an e-mail or message, submitting a form, a payment. Until then you only prepare: an open pull request, a draft e-mail in the mailbox, a filled-in form.
@@ -229,7 +227,7 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 - Save non-repository output in \`~/Documents/<task>/\` and give the full path. Never write to the Folder root. Nothing persistent in \`/tmp\`, including scripts.
 - Before cleanup, path changes or recording time read [Safe habits](manual/working-here.md#safe-habits).
 - Report only blocking diagnostics. Update existing issues for known findings.
-- Never edit generated files (\`AGENTS.md\`, \`manual/\`, skills). Edits block updates. Save user habits with \`lazurio folder instructions add\`, Organization knowledge by PR or issue there.
+- Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before \`lazurio folder instructions add\`. File rules via Organization PR or issue.
 - File unresolved technical issues without asking in the owning repository. Exclude duplicates, secrets, Personalspace and unrelated data. Never name customer Organizations, modules or Environments in \`Lazurio/*\`. No closing, prioritizing or assigning without instructions except rights escalation. Offer once to file the user's Lazurio bug.
 - Fix defects immediately (“Take review findings”). Respect review and branch rules. Merge requires green CI and fresh approval of the exact head.
 - Build modules, apps, tools, overviews and websites with \`new-module\` from \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). Always use \`ui-craft\` for interfaces.

@@ -1146,8 +1146,8 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     );
     expect(team.agents).toContain(
       locale === "en"
-        ? "escalate per “When you lack the rights for something”"
-        : "eskaluj podle „Když na něco nemáš práva“",
+        ? "- Never request write access for read-only repositories. No rights or push refused? Keep work and [escalate](manual/working-here.md#when-you-lack-the-rights-for-something)."
+        : "- U repozitáře jen pro čtení nežádej o zápis. Chybí právo? Odmítnutý push? Zachovej práci a [eskaluj](manual/working-here.md#když-na-něco-nemáš-práva).",
     );
     const both = `${team.agents}\n${team.manual}`;
     for (const line of teamOnly[locale]) expect(both).toContain(line);

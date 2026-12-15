@@ -219,8 +219,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "Nikdy neměň generované soubory (`AGENTS.md`, `manual/`, skilly), zastavíš aktualizace. Návyk ukládej přes `lazurio folder instructions add`, pravidla Organizace přes její PR či issue."
-        : "Never edit generated files (`AGENTS.md`, `manual/`, skills). Edits block updates. Save user habits with `lazurio folder instructions add`, Organization knowledge by PR or issue there.",
+        ? "Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před `lazurio folder instructions add`. Pravidla Organizace řeš jejím PR či issue."
+        : "Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before `lazurio folder instructions add`. File rules via Organization PR or issue.",
     );
     // A Personal Environment has the person's own instructions (root
     // decision 0233), so its rule sends a habit of the person to the command

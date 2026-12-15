@@ -102,8 +102,8 @@ const personalDiscovery = t(
 );
 
 const personalRuntime = t(
-  "Pro osobní aplikace použij `personalspace` místo Organizace. Spuštění a kontrola přes Platformu vyžadují ověřenou izolaci katalogu od Organizací. Jinak přiznej neověřený stav.",
-  "For personal apps use `personalspace` instead of the Organization. Platform startup and checks require verified catalog isolation from Organizations. Otherwise report unverified health.",
+  "Pro osobní aplikace použij `personalspace` místo Organizace. Před spuštěním i kontrolou přes Platformu ověř izolaci katalogu od Organizací. Jinak zastav a přiznej neověřený stav.",
+  "For personal apps use `personalspace` instead of the Organization. Before Platform startup or checks verify catalog isolation from Organizations. Otherwise stop and report unverified health.",
 );
 
 function moduleBoundary(source: InstructionSource): readonly Text[] {
@@ -481,28 +481,28 @@ function newModulePlace(
   ];
 }
 
-// Step 4 for the personal Workspace: the task worktree, the dry run, the plan
-// shown and confirmed (decision F52 points 6 and 7).
+// F52 points 6 and 7. Even planning calls folderLeasePorts. The plan
+// digest is independent of the worktree, which only the real run needs.
 const personalModulePlan: readonly Text[] = [
   t(
-    "**Osobní modul.** Začni v kořeni Folderu. `<login>` je GitHub login uživatele (`gh api user --jq .login`) a `personalspace/<login>_GEN3` jeho Personalspace, jediná složka v `personalspace/`.",
-    "**A personal module.** Start at the Folder root. `<login>` is the user's GitHub login (`gh api user --jq .login`) and `personalspace/<login>_GEN3` their Personalspace, the one directory in `personalspace/`.",
+    "**Osobní modul.** V kořeni Folderu ověř jediný Personalspace `personalspace/<login>_GEN3` (`gh api user --jq .login`).",
+    "**A personal module.** At the Folder root verify the sole Personalspace `personalspace/<login>_GEN3` (`gh api user --jq .login`).",
   ),
   t(
-    '1. Založ task worktree Personalspace vedle něj, nikdy uvnitř: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`. Do něj příkaz zapíše slot modulu pro pull request.',
-    '1. Create a task worktree of the Personalspace beside it, never inside it: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`. That is where the command declares the module\'s slot, for the pull request.',
+    "1. Ověř izolaci od Organizací před plánem i každým zápisem. I plán čte pro porty deklarace modulů všech Organizací ve Folderu. Bez důkazu tuto cestu zastav a vysvětli proč.",
+    "1. Verify isolation from Organizations before planning and each write. Even planning reads module declarations across all Organizations in the Folder for ports. Without proof stop this path and explain.",
   ),
   t(
-    "2. V task worktree plánuj bez zápisu: `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --dry-run --json`, a má-li modul data, s `--data` (krok 3). `actionable` je plán, `blocked` odmítnutí (níže).",
-    "2. Plan without writing in the task worktree: `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --dry-run --json`, with `--data` when the module has data (step 3). `actionable` means a plan, `blocked` a refusal (below).",
+    "2. Bez zápisu spusť `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --dry-run --json`, s daty přidej `--data`. `actionable` značí plán, `blocked` odmítnutí.",
+    "2. Run `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --dry-run --json` without writes. Add `--data` for data. `actionable` means a plan, `blocked` refusal.",
   ),
   t(
-    "3. Do plánu zahrň soukromý repozitář `<login>/<slug>` na účtu uživatele, název, co stack znamená, port, datový repozitář `<login>/<slug>-data`, má-li modul data, a že slot půjde pull requestem do jeho Personalspace. Uveď `warnings`. Po změně opakuj dry run i potvrzení.",
-    "3. Include the private repository `<login>/<slug>` on their own account, the name, what the stack means, the port, the data repository `<login>/<slug>-data` if the module has data, and that the slot goes into their Personalspace by a pull request. Include `warnings`. Repeat the dry run and confirmation after changes.",
+    "3. V plánu uveď soukromý repozitář uživatele `<login>/<slug>`, název, význam stacku, port, případná data v `<login>/<slug>-data`, PR slotu do Personalspace a `warnings`. Po změně opakuj plán i potvrzení.",
+    "3. Show the user’s private `<login>/<slug>`, name, stack meaning, port, optional `<login>/<slug>-data`, Personalspace slot PR and `warnings`. Repeat planning and confirmation after changes.",
   ),
   t(
-    "- Varování, že Personalspace ještě nese zástupného vlastníka šablony (Lazurio/LazurioPlatform#377), uživateli jen řekni; bootstrap šablony kvůli němu nespouštěj.",
-    "- A warning that the Personalspace still names the template's placeholder owner (Lazurio/LazurioPlatform#377) is only told to the user; never run the template's bootstrap for it.",
+    "- Zástupného vlastníka šablony (#377) jen oznam. Bootstrap nespouštěj.",
+    "- Report a placeholder template owner (#377). Never run bootstrap.",
   ),
 ];
 
@@ -552,20 +552,24 @@ const dataWiring: Text = t(
 const personalModuleRest: readonly Text[] = [
   t("## 5. Založení osobního modulu", "## 5. Founding a personal module"),
   t(
-    "- Teprve po potvrzení plánu spusť z task worktree tentýž příkaz s `--confirm <plan>` místo `--dry-run`, kde `<plan>` je `plan` z dry runu (přesný příkaz uvádí jeho `next_steps`): `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --confirm <plan> --json`.",
-    "- Only after the plan is confirmed, run the same command from the task worktree with `--confirm <plan>` instead of `--dry-run`, where `<plan>` is the dry run's `plan` (its `next_steps` give the exact command): `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --confirm <plan> --json`.",
+    "- Po potvrzení plánu uživatelem znovu ověř izolaci. Kontrola po založení repozitáře, pushi a zápisu slotu čte celý katalog. Bez izolace zastav před zápisem.",
+    "- After user confirmation recheck isolation. After repository creation, push and slot registration the check reads the full catalog. Without isolation stop before writing.",
   ),
   t(
-    "- Běh zapíše soubory modulu, připraví lockfile, udělá první commit, založí na účtu uživatele prázdný soukromý repozitář, umístí modul do `personalspace/<login>_GEN3/workspace/<slug>`, pushne `main`, zapíše slot do `modules.manifest.json` v task worktree a ověří, že modul vidí katalog. Výsledek je `completed`, `action_required` (modul vznikl a krok zbývá; který, říká `next_steps`) nebo `blocked` (nic se nezapsalo).",
-    "- The run writes the module's files, prepares its lockfile, makes the first commit, creates an empty private repository on the user's account, places the module in `personalspace/<login>_GEN3/workspace/<slug>`, pushes `main`, declares the slot in the task worktree's `modules.manifest.json` and checks that the catalog sees the module. The result is `completed`, `action_required` (the module exists and a step is left; `next_steps` says which) or `blocked` (nothing was written).",
+    '- Jen pro slot vytvoř vedle checkoutu propojený worktree Personalspace: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`.',
+    '- Only for the slot create a linked Personalspace worktree beside its checkout: `git -C personalspace/<login>_GEN3 worktree add -b <branch> "$PWD/personalspace/.worktrees/<task>" main`.',
   ),
   t(
-    '- Ověř, že repozitář je soukromý a patří uživateli: `gh repo view <login>/<slug> --json isPrivate,owner` vrátí `"isPrivate":true` a jeho login. Jinak se zastav a řekni mu to.',
-    '- Check that the repository is private and the user\'s: `gh repo view <login>/<slug> --json isPrivate,owner` answers `"isPrivate":true` and their login. Otherwise stop and tell them.',
+    "- Ve worktree znovu ověř izolaci, jinak zastav. Podle `next_steps` zopakuj příkaz s potvrzeným `plan` místo dry runu: `lazurio module create personalspace/<slug> --stack <stack> --name '<název>' --confirm <plan> --json`.",
+    "- In that worktree recheck isolation or stop. Repeat the command with the confirmed dry run’s `plan` per `next_steps`: `lazurio module create personalspace/<slug> --stack <stack> --name '<name>' --confirm <plan> --json`.",
   ),
   t(
-    "- Pak udělej další kroky, které běh vypsal v `next_steps`.",
-    "- Then take the next steps the run reports in `next_steps`.",
+    "- Běh připraví soubory, lockfile a commit, založí soukromý repozitář, umístí modul do `personalspace/<login>_GEN3/workspace/<slug>`, pushne `main`, zapíše slot do `modules.manifest.json` ve worktree a ověří viditelnost. `completed` znamená hotovo, `action_required` zbývající krok, `blocked` žádný zápis.",
+    "- The run prepares files, lockfile and initial commit, creates the private repository, places the module in `personalspace/<login>_GEN3/workspace/<slug>`, pushes `main`, registers the slot in the worktree’s `modules.manifest.json` and checks visibility. `completed` means done, `action_required` a remaining step, `blocked` no writes.",
+  ),
+  t(
+    '- Ověř `gh repo view <login>/<slug> --json isPrivate,owner`. Bez `"isPrivate":true` a loginu uživatele zastav a upozorni ho. Jinak proveď `next_steps` ve stejných mezích.',
+    '- Verify `gh repo view <login>/<slug> --json isPrivate,owner`. Without `"isPrivate":true` and the user’s login stop and notify them. Otherwise follow `next_steps` within the same limits.',
   ),
   blank,
   t(
@@ -701,8 +705,8 @@ const personalModuleRefusals: readonly Text[] = [
     "- `plan-changed`: the plan changed since it was confirmed; show the user the new one (the dry run) and run it only with its new `plan` after a new confirmation.",
   ),
   t(
-    "- `personalspace_root_not_task_worktree`, `personalspace_worktree_misplaced`, `personalspace_root_on_main`: spusť příkaz z task worktree v `personalspace/.worktrees/<task>` na vlastní branchi (krok 4).",
-    "- `personalspace_root_not_task_worktree`, `personalspace_worktree_misplaced`, `personalspace_root_on_main`: run the command from a task worktree in `personalspace/.worktrees/<task>` on a branch of its own (step 4).",
+    "- `personalspace_root_not_task_worktree`, `personalspace_worktree_misplaced`, `personalspace_root_on_main`: spusť příkaz z task worktree v `personalspace/.worktrees/<task>` na vlastní branchi (krok 5).",
+    "- `personalspace_root_not_task_worktree`, `personalspace_worktree_misplaced`, `personalspace_root_on_main`: run the command from a task worktree in `personalspace/.worktrees/<task>` on a branch of its own (step 5).",
   ),
   t(
     "- `content-busy`: běží jiná instalace nebo zakládání modulu; počkej a spusť příkaz znovu.",
@@ -717,8 +721,8 @@ const personalModuleRefusals: readonly Text[] = [
     "- `create-failed`, `not-private`, `create-uncertain`: GitHub did not create the repository, created it public, or it is unclear who created it. Stop and go through it with the user; never take over or delete the repository yourself.",
   ),
   t(
-    "- `push-failed`, `manifest_changed`, `declare-failed`, `check-failed` (stav `action_required`): modul vznikl a jeden krok zbývá; udělej ho přesně podle `next_steps`.",
-    "- `push-failed`, `manifest_changed`, `declare-failed`, `check-failed` (status `action_required`): the module exists and one step is left; take it exactly as `next_steps` says.",
+    "- `push-failed`, `manifest_changed`, `declare-failed`, `check-failed` (stav `action_required`): modul vznikl. Zbývá krok z `next_steps`. Bez nové kontroly izolace zastav.",
+    "- `push-failed`, `manifest_changed`, `declare-failed`, `check-failed` (status `action_required`): the module exists. Recheck isolation before the remaining step in `next_steps` or stop.",
   ),
 ];
 

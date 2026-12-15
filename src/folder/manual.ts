@@ -736,9 +736,21 @@ function ownInstructionsPassage(
   return [
     heading,
     t(
-      `Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku \`AGENTS.md\` hned za tónem komunikace, takže je dostane agent, jehož harness čte \`AGENTS.md\`.${buddy.cs} Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.`,
-      `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
+      `Vlastní pokyny určují práci s uživatelem (0233). Jsou nastavením Prostředí. V \`AGENTS.md\` následují za tónem pro každý harness, který soubor čte. Nikdy neupravuj generované \`AGENTS.md\`, \`manual/\` ani skilly.${buddy.cs} Aktualizace neblokují a nic neudělují. Při střetu mají přednost pravidla Lazuria a příslušné Organizace. Vysvětli uživateli proč.`,
+      `Own instructions guide work with the user (0233). This Environment setting follows the voice in \`AGENTS.md\` for every harness reading it. Never edit generated \`AGENTS.md\`, \`manual/\` or skills.${buddy.en} Own instructions never block updates or grant rights. Lazurio and applicable Organization rules take precedence. Explain conflicts to the user.`,
     ),
+    t(
+      "- **Nejdřív rozliš obsah.** Do vlastních pokynů patří návyky uživatele. Postupy, pojmy a znalosti Organizace patří do jejího PR či issue pro další kolegy (0163).",
+      "- **Classify first.** Save user habits in own instructions. Organization procedures, terms and knowledge belong in its PRs or issues for other colleagues (0163).",
+    ),
+    ...(organization
+      ? [
+          t(
+            "- **Na Pracovním Prostředí to uživateli řekni předem.** Než uložíš první řádek, řekni mu, že vlastní pokyny patří Organizaci spolu s Prostředím, že je její Admini smí číst a že soukromé věci patří do Osobního Prostředí. Až potom si vyžádej výslovný souhlas s přesným zněním. Bez něj nepiš.",
+            "- **In a Work Environment, tell the user first.** Before you save the first line, tell them that own instructions belong to the Organization with the Environment, that its Admins may read them and that private matters belong in a Personal Environment. Only then obtain explicit consent to the exact wording. Without it, do not write.",
+          ),
+        ]
+      : []),
     // Matěj 2026-12-06: agents may write on their own, with a notice and an
     // undo (root decision 0233's addendum of that day). Hermes Agent's memory
     // tool inspired the exact-line match; it has no undo or tombstone.
@@ -758,18 +770,6 @@ function ownInstructionsPassage(
       "- **Vrácení.** Na „vrať to“ odeber přesně ten řádek a nic jiného: vezmi text ze `show --json`, odstraň řádek, který se s ním shoduje celý a jednou, a ulož `set --file <soubor> --exact --expected-revision <revize>`; byl-li to jediný řádek, ověř, že text je přesně on, a použij `clear --expected-revision <revize>`. Když řádek chybí, je víckrát nebo se revize změnila, nic neměň a řekni to. Ruční úprava uživatele má vždy přednost: co změnil nebo smazal, sám nevracej. Vrácený řádek ani jeho obměnu už sám nezapisuj, jen na jeho slovo.",
       "- **Undo.** On “undo it”, remove exactly that line and nothing else: take the text from `show --json`, remove the line that matches it whole and once, and save with `set --file <file> --exact --expected-revision <revision>`; when it was the only line, check that the text is exactly that line and use `clear --expected-revision <revision>`. When the line is missing, appears more than once or the revision changed, change nothing and say so. The user's own edit always wins: never restore what they changed or deleted. Never write an undone line or a variant of it again on your own, only on their word.",
     ),
-    t(
-      "- **Nejdřív rozhodni, čí ta paměť je.** Návyk uživatele patří do vlastních pokynů, třeba „odpovídej mi stručně a začni výsledkem“. Postup, pojem nebo znalost Organizace patří do ní jako pull request nebo issue, třeba „faktury se schvalují do pátku“; pak je zná i agent dalšího kolegy (decision 0163).",
-      "- **First decide whose memory it is.** A habit of the user goes into their own instructions, for example “answer me briefly and lead with the outcome”. A process, meaning or knowledge of the Organization goes to the Organization as a pull request or an issue, for example “invoices are approved by Friday”; then the next colleague's agent knows it too (decision 0163).",
-    ),
-    ...(organization
-      ? [
-          t(
-            "- **Na Pracovním Prostředí to uživateli řekni předem.** Než uložíš první řádek, řekni mu, že vlastní pokyny patří Organizaci spolu s Prostředím, že je její Admini smí číst a že soukromé věci patří do Osobního Prostředí. Příkaz to ve své odpovědi zopakuje.",
-            "- **In a Work Environment, tell the user first.** Before you save the first line, tell them that own instructions belong to the Organization with the Environment, that its Admins may read them and that private matters belong in a Personal Environment. The command repeats it in its answer.",
-          ),
-        ]
-      : []),
     organization
       ? t(
           "- **Jméno asistenta.** Uživatel si tu smí svého asistenta pojmenovat; je to řádek vlastních pokynů jako každý jiný. Jsi asistent uživatele; Henry Organizace je agent Organizace s vlastním Prostředím.",
@@ -1250,8 +1250,14 @@ function workingHere(
       ? []
       : [
           t(
-            "- Nový PR začni z čerstvé `origin/main` v `.worktrees/` repozitáře. Pro plán použij `<PLAN>-<slug>` a větev s kódem plánu či úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Cesty určuje `AGENTS.md` repozitáře. Nikdy v `/tmp`, vedle repozitáře ani v jiném repozitáři.",
-            "- Start new PRs from fresh `origin/main` under the repository’s `.worktrees/`. For plans, name the worktree `<PLAN>-<slug>` and include the plan or task code in the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Follow repository `AGENTS.md` paths. Never in `/tmp`, beside this repository or inside another.",
+            "- Nový PR začni z čerstvé `origin/main` v `.worktrees/` repozitáře. Pro plán použij `<PLAN>-<slug>` a větev s kódem plánu či úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Cesty určuje `AGENTS.md` repozitáře. Nikdy v `/tmp`, vedle repozitáře ani v jiném repozitáři." +
+              (personal || preset === "local"
+                ? " Výjimka jen pro slot osobního modulu podle `new-module`: propojený worktree Personalspace na vlastní větvi patří vedle jeho checkoutu do `personalspace/.worktrees/<task>`."
+                : ""),
+            "- Start new PRs from fresh `origin/main` under the repository’s `.worktrees/`. For plans, name the worktree `<PLAN>-<slug>` and include the plan or task code in the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Follow repository `AGENTS.md` paths. Never in `/tmp`, beside this repository or inside another." +
+              (personal || preset === "local"
+                ? " Sole location exception for a personal module slot under `new-module`: use a linked Personalspace worktree on its own branch beside the checkout in `personalspace/.worktrees/<task>`."
+                : ""),
           ),
           t(
             "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1`" +
