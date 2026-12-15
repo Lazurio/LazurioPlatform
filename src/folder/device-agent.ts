@@ -37,7 +37,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 4;
+export const deviceAgentKitRevision = 5;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -76,6 +76,17 @@ export const deviceAgentRules: readonly Text[] = [
   t(
     "ALIAS a KOREN jsou SSH alias a kořen Lazuria v Prostředí z oddílu Toto spojení v místním AGENTS.md.",
     "ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.",
+  ),
+  blank,
+  // ChatGPT Desktop's sandbox never reaches the Environment: on Windows it
+  // runs commands as CodexSandboxOffline, which may not read ~/.ssh and has
+  // no network, so ssh reports the alias itself as an unknown host; on a Mac
+  // it has no network. Escalating up front makes the kit work in the sandbox;
+  // Full access is recommended, never required (found on a customer Windows
+  // laptop, 2026-12-15).
+  t(
+    '**Plný přístup doporučujeme, ale všechno musí fungovat i v sandboxu ChatGPT Desktopu.** S Plným přístupem uživatel méně schvaluje a pracuješ i se soubory mimo složku projektu. V sandboxu se ale do Prostředí sám nedostaneš: ve Windows nečte `~/.ssh` (nastavení ani klíč) a nemá síť, na Macu nemá síť. Proto každý příkaz `ssh` a `scp` spusť rovnou mimo sandbox, se schválením uživatele, ne až po chybě: v Codexu `sandbox_permissions: "require_escalated"` s krátkým odůvodněním, třeba „Spojení s Prostředím Lazuria přes SSH“, Každý takový příkaz nech schválit zvlášť. Trvalé schválení předpony `ssh` ani `scp` nenavrhuj a uživateli ho nedoporučuj: pustilo by mimo sandbox bez dalšího dotazu i `ssh -o ProxyCommand=…`, které spustí program na počítači. U prvního dotazu uživateli jednou nabídni Plný přístup: „Pro pohodlnější práci doporučuji přepnout tento chat dole u pole pro zprávu na Plný přístup. Funguje to ale i takhle, jen budete schvalovat každý příkaz ssh a scp.“ Když ho uživatel nechce, pracuj dál v sandboxu a znovu ho nenabízej. Když chat Plný přístup má, dotaz se neobjeví.',
+    '**Full access is recommended, but everything must work inside the ChatGPT Desktop sandbox too.** With Full access the user approves less and you can work with files outside the project folder. Inside the sandbox, however, you cannot reach the Environment on your own: on Windows it cannot read `~/.ssh` (settings or key) and has no network, on a Mac it has no network. So run every `ssh` and `scp` command outside the sandbox right away, with the user\'s approval, not only after it fails: in Codex `sandbox_permissions: "require_escalated"` with a short justification, such as “Connect to the Lazurio Environment over SSH”, Have each such command approved on its own. Do not propose or recommend a lasting approval of the `ssh` or `scp` prefix: it would also let `ssh -o ProxyCommand=…`, which runs a program on the computer, out of the sandbox without another request. At the first request offer the user Full access once: “For smoother work I recommend switching this chat to Full access below the message box. It also works as it is; you will just approve each ssh and scp command.” When the user does not want it, keep working in the sandbox and do not offer it again. When the chat has Full access, no request appears.',
   ),
   blank,
   t(
@@ -126,16 +137,16 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   t(
+    "- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem místo adresy Prostředí, odepřené čtení `~/.ssh` nebo selhání sítě u příkazu, který běžel v sandboxu, způsobil sandbox ChatGPT Desktopu, ne Tailscale, DNS ani Prostředí. Zopakuj stejný příkaz s žádostí o běh mimo sandbox (úvod oddílu 1) a uživatele kvůli tomu neposílej do Nastavení ani do Tailscale. Za chybu spojení ji považuj, až když selže i mimo sandbox. Stačí schválit příkazy `ssh` a `scp`. Plný přístup můžeš doporučit (úvod oddílu 1), ale práce na něm nesmí záviset; nastavení oprávnění aplikace sám neměň.",
+    "- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of `~/.ssh` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the `ssh` and `scp` commands is enough. You may recommend Full access (start of part 1), but the work must not depend on it; do not change the application's permission settings yourself.",
+  ),
+  t(
     "- Nastavení SSH, klíče ani Tailscale neměň a k jiné síti se nepřepínej. Opravu dělá uživatel podle stránky Nastavení → SSH ze zařízení ve svém Prostředí.",
     "- Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.",
   ),
   t(
     "- „Host key verification failed“ znamená, že se ozval jiný počítač, než který je připnutý. Nepokračuj a nic v `known_hosts` nepřepisuj.",
     "- “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in `known_hosts`.",
-  ),
-  t(
-    "- Když chat nemá dovolené spouštět `ssh`, požádej uživatele o schválení běžnou cestou ChatGPT Desktopu a zopakuj stejný příkaz. Stačí schválit příkazy `ssh` a `scp`. O plný přístup k počítači nežádej a nastavení oprávnění aplikace neměň: schvalování příkazů je hranice, která chrání počítač uživatele.",
-    "- When the chat is not allowed to run `ssh`, ask the user for approval the usual ChatGPT Desktop way and repeat the same command. Approving the `ssh` and `scp` commands is enough. Do not ask for full access to the computer and do not change the application's permission settings: command approval is the boundary that protects the user's computer.",
   ),
   blank,
   t("### 3. Práce v Linuxu", "### 3. Working in Linux"),

@@ -517,3 +517,33 @@ test("the local project is the default only in an Environment whose manual serve
     );
   }
 });
+
+test("the kit runs ssh and scp outside ChatGPT Desktop's sandbox before the first command and reads a sandbox failure as such", () => {
+  // The local AGENTS.md is all the agent has before its first ssh, so the
+  // rule must be in the kit itself; the live rules from the Environment come
+  // only over a working ssh (found on a Windows laptop, 2026-12-15).
+  expect(deviceAgentKitRevision).toBeGreaterThanOrEqual(5);
+  for (const locale of ["cs", "en"] as const) {
+    const kit = deviceAgentKit(locale)["AGENTS.md"];
+    const rule = kit.indexOf('`sandbox_permissions: "require_escalated"`');
+    expect(rule).toBeGreaterThan(-1);
+    expect(rule).toBeLessThan(kit.indexOf("ssh -n ALIAS"));
+    // A lasting approval of the bare prefix would also let
+    // `ssh -o ProxyCommand=…` run a local program outside the sandbox
+    // (review of #1617), so every command is approved on its own.
+    expect(kit).toContain("ssh -o ProxyCommand=…");
+    expect(kit).not.toMatch(
+      /navrhni předponu|schválení i pro další|propose the prefix|approve further/,
+    );
+    expect(kit).toContain(
+      locale === "cs"
+        ? "„Could not resolve hostname ALIAS“ se samotným aliasem"
+        : "“Could not resolve hostname ALIAS” with the alias itself",
+    );
+    expect(kit).toContain(
+      locale === "cs"
+        ? "Funguje to ale i takhle, jen budete schvalovat každý příkaz ssh a scp."
+        : "It also works as it is; you will just approve each ssh and scp command.",
+    );
+  }
+});

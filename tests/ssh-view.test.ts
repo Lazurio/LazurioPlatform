@@ -262,3 +262,44 @@ test("only an answer of the routes' shape is drawn", () => {
     }),
   ).toMatchObject({ keys: null, problem: "authorized-keys-symlink" });
 });
+
+test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outside it with approval, Full access is only recommended", () => {
+  // On Windows the sandbox runs commands as CodexSandboxOffline, which may not
+  // read ~/.ssh and has no network: ssh then reports the alias itself as an
+  // unknown host even though Tailscale works (found on a Windows laptop,
+  // 2026-12-15). Asking to run ssh outside the sandbox up front makes the
+  // setup work in the sandbox; Full access is recommended, never required.
+  for (const locale of ["en", "cs"] as const) {
+    for (const localProject of [true, false]) {
+      const alias = "lazurio.org.north.alex-work";
+      const prompt = sshPrompt(
+        {
+          url: "https://launchpad.alex-work.north.example/settings/ssh",
+          alias,
+          keyPath: `~/.ssh/${alias}-ed25519`,
+          desktopLink: "codex://settings/connections/ssh/add",
+          localProject,
+        },
+        messages(locale),
+      );
+      const rule = prompt.indexOf(
+        locale === "cs"
+          ? "spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením"
+          : "outside the ChatGPT Desktop sandbox right away, with my approval",
+      );
+      expect(rule).toBeGreaterThan(-1);
+      // Each command is approved on its own: a lasting approval of the bare
+      // prefix would also let `ssh -o ProxyCommand=…` run a local program
+      // outside the sandbox (review of #1617).
+      expect(prompt).toContain("ssh -o ProxyCommand=…");
+      expect(prompt).not.toMatch(/schválím i další|approve further commands/);
+      // The rule comes before the first ssh command, not as a fallback.
+      expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "připojení na něm nesmí záviset: bez něj pokračuj se schvalováním"
+          : "the setup must not depend on it: without it, continue with approvals",
+      );
+    }
+  }
+});
