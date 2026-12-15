@@ -2163,9 +2163,14 @@ test("repository changes follow the permitted GitHub workflow, with local safegu
       expect([
         ...where,
         agents.includes(
-          cs
-            ? "- Před Gitem čti [Git a GitHub](manual/working-here.md#git-a-github), před zápisem „Podpis agenta na GitHubu“."
-            : "- Before Git read [Git and GitHub](manual/working-here.md#git-and-github). Before posting there read “The agent's signature”.",
+          environment.preset === "hosted-organization-personal" &&
+            identity === "own-sign-in"
+            ? cs
+              ? "- Mimo ověření cíle čti [Git](manual/working-here.md#git-a-github) předem. Před zápisem „Podpis agenta“."
+              : "- Beyond target checks, read [Git](manual/working-here.md#git-and-github) first. Before posting read “The agent's signature”."
+            : cs
+              ? "- Před Gitem čti [Git a GitHub](manual/working-here.md#git-a-github), před zápisem „Podpis agenta na GitHubu“."
+              : "- Before Git read [Git and GitHub](manual/working-here.md#git-and-github). Before posting there read “The agent's signature”.",
         ),
       ]).toEqual([...where, !isPublic]);
       // The safe habits: in AGENTS.md in one line, in the manual in full.

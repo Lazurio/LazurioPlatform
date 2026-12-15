@@ -413,7 +413,7 @@ for (const locale of ["cs", "en"] as const) {
           ? "ID Organizace i kořenového repozitáře"
           : "Organization and root repository IDs",
         "`origin`",
-        cs ? "verzovaný `AGENTS.md`" : "tracked `AGENTS.md`",
+        cs ? "verzování `AGENTS.md`" : "tracking of `AGENTS.md`",
         cs
           ? "Bez takové cesty použij `instructions`."
           : "Without that path use `instructions`.",
@@ -453,5 +453,138 @@ for (const locale of ["cs", "en"] as const) {
       expect(line).not.toMatch(/\) (či|nebo|or) \[/u);
     }
     expect(count).toBeGreaterThan(0);
+  });
+}
+
+// The live, pre-approved direct route must be verifiable without reading
+// untrusted rules or doing any substantive work before those checks.
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  test(`limit early Git to direct target metadata: ${locale}`, () => {
+    let checked = 0;
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      const out = renderOutputs(c);
+      const root = out["AGENTS.md"];
+      const work = out["manual/working-here.md"];
+      const entry = out["manual/this-machine.md"];
+      const direct =
+        c.preset === "hosted-organization-personal" &&
+        githubIdentity(c.preset, c.machine) === "own-sign-in";
+      const metadata = cs
+        ? "Před čtením pravidel ověř v Gitu bez zápisu jen `origin` a verzování `AGENTS.md`."
+        : "Before reading rules, limit Git to read-only checks of `origin` and tracking of `AGENTS.md`.";
+      const exception = cs
+        ? "Mimo ověření cíle čti [Git]"
+        : "Beyond target checks, read [Git]";
+      const local = cs
+        ? "Pro Organizaci před Gitem mimo ověření cíle otevři místní postup"
+        : "For Organization work, open the local procedure before Git beyond target checks";
+      expect(entry.includes(metadata)).toBe(direct);
+      expect(root.includes(exception)).toBe(direct);
+      expect(work.includes(local)).toBe(direct);
+      if (!direct) continue;
+      checked++;
+      const route = entry
+        .split(cs ? "## Ověření cíle\n" : "## Verify the destination\n")[1]
+        ?.split("\n## ")[0];
+      if (!route) throw new Error("Missing destination procedure");
+      inOrder(route, [
+        cs
+          ? "Při předání jen vrácený adresář"
+          : "Handoffs require the returned directory",
+        cs
+          ? "přesnou cestou schválenou Organizací předem"
+          : "Organization already approved an exact path",
+        cs ? "právo číst" : "read access",
+        cs
+          ? "ID Organizace i kořenového repozitáře"
+          : "Organization and root repository IDs",
+        metadata,
+        cs
+          ? "Bez takové cesty použij `instructions`."
+          : "Without that path use `instructions`.",
+        cs ? "Odmítnutí neobcházej" : "Never bypass refusal",
+      ]);
+      inOrder(root, [
+        cs ? "#ověření-cíle" : "#verify-the-destination",
+        "lazurio organization instructions <id> --json",
+        "`organizations/<org>/AGENTS.md`",
+        exception,
+        cs ? "#git-a-github" : "#git-and-github",
+        cs
+          ? "Před zápisem „Podpis agenta“"
+          : "Before posting read “The agent's signature”",
+      ]);
+      expect(root).not.toContain(
+        cs
+          ? "Před Gitem čti [Git a GitHub]"
+          : "Before Git read [Git and GitHub]",
+      );
+      expect(work).not.toContain(
+        cs
+          ? "Při práci pro Organizaci otevři místní postup před Gitem"
+          : "open the local procedure before using Git",
+      );
+    }
+    expect(checked).toBe(14);
+  });
+
+  test(`verify Publication without disrupting a running service: ${locale}`, () => {
+    let checked = 0;
+    for (const c of compositions()) {
+      if (c.profile.locale !== locale) continue;
+      const out = renderOutputs(c);
+      const manual = out["manual/working-here.md"];
+      const mayPublish =
+        c.preset !== "hosted-organization-team" &&
+        c.preset !== "hosted-organization-sensitive" &&
+        githubIdentity(c.preset, c.machine) !== "none";
+      const line = manual
+        .split("\n")
+        .find((s) =>
+          s.startsWith(
+            cs
+              ? "- Když uživatel Publikaci dovolí"
+              : "- When the user allows Publication",
+          ),
+        );
+      expect(Boolean(line)).toBe(mayPublish);
+      expect(manual).not.toContain(
+        cs ? "aplikaci restartuj" : "restart the application",
+      );
+      if (!line) continue;
+      checked++;
+      inOrder(line, [
+        cs
+          ? "mergni přesný head povolenou metodou"
+          : "merge the exact head as allowed by the repo",
+        cs ? "Git a GitHub" : "Git and GitHub",
+        cs ? "Ukliď worktree" : "Clean up the worktree",
+        cs ? "Čistý provozní checkout" : "clean runtime checkout",
+        "`git pull --ff-only`",
+        cs
+          ? "(working-here.md#aplikace-modulů)"
+          : "(working-here.md#module-applications)",
+        "`runtime.url`",
+        cs
+          ? "Stabilní ani cizí běh nezastavuj ani nerestartuj."
+          : "Never stop or restart stable or other people’s apps.",
+        cs ? "Neověřené přiznej." : "Report gaps as unverified.",
+      ]);
+      expect(line).toContain(
+        cs ? "i po Publikaci dat" : "after publishing code or data",
+      );
+      expect(line).not.toContain("lazurio module stop");
+      const apps = manual
+        .split(cs ? "## Aplikace modulů\n" : "## Module applications\n")[1]
+        ?.split("\n## ")[0];
+      if (!apps) throw new Error("Missing module operation prerequisites");
+      expect(apps).toContain(cs ? "celý katalog" : "full catalog");
+      expect(apps).toContain(
+        cs ? "před příkazem i otevřením" : "before commands or opening",
+      );
+    }
+    expect(checked).toBe(38);
   });
 }

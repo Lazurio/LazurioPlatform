@@ -100,8 +100,12 @@ a verified named assignment, the operator's identity and current rights.
   permission, and the live Organization and root repository IDs to
   the approved identities. A matching name, a directory, the user's
   current working directory or a bare URL cannot establish these facts.
-  Apply the verified local rules and linked procedure first. A Personal
-  peer is not a prerequisite for this route.
+  Once the live checks pass, the only Git operations allowed before
+  reading those rules are read-only checks of the approved checkout's
+  `origin` and whether Git tracks `AGENTS.md`. This exception allows no
+  lookup of subject matter or other checkout. Apply the local rules and
+  linked procedure, then read the general Git instructions before further
+  Git work. A Personal peer is not a prerequisite for this route.
 - Direct work without such an approved path requires the same successful
   instructions command as above, with the verified full local network ID.
   The command checks a Personal binding as well, so it can refuse even
@@ -161,8 +165,12 @@ rules. An incomplete view cannot establish absence. Only a complete check
 without a match leads to the existing creation process within current rights.
 Even the Organization creation plan reads the shared catalog. It requires
 authority for that broader read. Post-merge Platform startup and health
-checks belong to separately authorized maintenance. Otherwise report health
-as unverified. Routine maintenance such as `lazurio update` can sync multiple
+checks belong to separately authorized maintenance. To verify a publication
+of code or data, apply the module operation prerequisites before opening
+the exact runtime URL. Never stop or restart a stable app or someone
+else's running app for this check. If the change cannot be verified,
+report the gap. This does not prevent cleaning up your own temporary
+preview after demonstrating it. Routine maintenance such as `lazurio update` can sync multiple
 repositories. Keep it separate from targeted discovery. See
 [the catalog scope issue](https://github.com/Lazurio/LazurioPlatform/issues/1613).
 
@@ -303,10 +311,10 @@ words on these fixtures and measures UTF-8 bytes separately.
 
 The default fixtures use concise detail and direct coordination. The
 adjacent technical compositions also change coordination and include
-optional tools and a note. Their roots are 1845, 1981, 1807 and 1927 words
+optional tools and a note. Their roots are 1845, 1981, 1805 and 1926 words
 in the same order. Their difference cannot be attributed to detail alone.
 
-| Revision 260 measurements | Personal cs | Personal en | Work cs | Work en |
+| Revision 261 measurements | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | Title and metadata | 6 | 6 | 6 | 6 |
 | Framed voice | 367 | 368 | 367 | 368 |
@@ -314,13 +322,13 @@ in the same order. Their difference cannot be attributed to detail alone.
 | Boundaries | 55 | 66 | 49 | 52 |
 | Context discovery | 164 | 173 | 134 | 144 |
 | Buddy | 42 | 41 | 51 | 53 |
-| How work is done here | 792 | 869 | 815 | 887 |
+| How work is done here | 792 | 869 | 813 | 886 |
 | Tools | 25 | 25 | 25 | 25 |
 | Integrations | 116 | 124 | 113 | 119 |
 | Manual links | 29 | 27 | 29 | 27 |
-| **Complete words** | **1642** | **1747** | **1621** | **1714** |
-| **Complete bytes** | 13377 | 12862 | 13474 | 12946 |
-| Words over 1200 | 442 | 547 | 421 | 514 |
+| **Complete words** | **1642** | **1747** | **1619** | **1713** |
+| **Complete bytes** | 13377 | 12862 | 13472 | 12946 |
+| Words over 1200 | 442 | 547 | 419 | 513 |
 
 The 800–1200 word goal remains unmet. The built-in voice itself takes
 345 or 346 words. Discovery must precede the first lookup (F14, F44).
@@ -351,20 +359,20 @@ overrun above 1200 is limited to the exact fixture.
 
 | Complete instructions and all manual pages | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
-| Words | 31751 | 38321 | 34715 | 41966 |
-| UTF-8 bytes | 237885 | 241546 | 260957 | 265366 |
+| Words | 31735 | 38303 | 34707 | 41959 |
+| UTF-8 bytes | 237817 | 241467 | 260952 | 265361 |
 
 | Skills and totals | Personal cs | Personal en | Work cs | Work en |
 | --- | ---: | ---: | ---: | ---: |
 | One skill tree, words | 6322 | 7689 | 8846 | 10904 |
 | One skill tree, bytes | 47136 | 48143 | 65955 | 67887 |
-| Root, manual and one tree, words | 38073 | 46010 | 43561 | 52870 |
-| Root, manual and one tree, bytes | 285021 | 289689 | 326912 | 333253 |
-| All files including both trees, words | 44395 | 53699 | 52407 | 63774 |
-| All files including both trees, bytes | 332157 | 337832 | 392867 | 401140 |
+| Root, manual and one tree, words | 38057 | 45992 | 43553 | 52863 |
+| Root, manual and one tree, bytes | 284953 | 289610 | 326907 | 333248 |
+| All files including both trees, words | 44379 | 53681 | 52399 | 63767 |
+| All files including both trees, bytes | 332089 | 337753 | 392862 | 401135 |
 
 Excluding just the profile comment and the Preset, Name, Owner, Tailnet
-and Host lines leaves 1604, 1708, 1595 and 1688 words respectively.
+and Host lines leaves 1604, 1708, 1593 and 1687 words respectively.
 These counts retain the built-in voice.
 
 The remainder includes language and profile rules, delegation, live rights,
@@ -390,21 +398,21 @@ perform a live handoff or start a deployed app.
 
 The comparison uses main at `ae568cdb1aa0` (revision 206, including
 #1617 and the test change in #1620). Revision 205 at `7d0550712f74`
-is the historical baseline. Across all 112 compositions, revision 260
+is the historical baseline. Across all 112 compositions, revision 261
 saves 777–1844 root words and 5008–9696 root bytes against either.
 With both skill trees the savings are 1426–6505 words and 8764–37203
 bytes against 206, or 1426–6393 words and 8764–36545 bytes against 205.
 One skill tree can grow by up to 92 words or 965 bytes against 206.
 Against 219 the root saves 77–178 words and 195–740 bytes. Including
-manuals saves 418–910 words and 2237–4598 bytes. With both skill trees
-the savings are 354–1427 words and 1255–6411 bytes.
+manuals saves 418–928 words and 2242–4666 bytes. With both skill trees
+the savings are 354–1445 words and 1260–6490 bytes.
 
 From 230 at `fc0f7a8e8f18` to 258, only two manual pages change after
 normalizing the revision marker. All 112 Admin chapters link to the
 full live role check in the mechanisms chapter before administrative
 actions. The 64 applicable Environment manuals retain the connected
-computer procedure from 206. From 230 to 260 the four default totals
-including manuals fall by 141, 170, 107 and 131 words and by 1305, 1262, 1004 and 967 bytes.
+computer procedure from 206. From 230 to 261 the four default totals
+including manuals fall by 157, 188, 115 and 138 words and by 1373, 1341, 1009 and 972 bytes.
 All skills match 230 after marker normalization. The 420 skill
 pairs agree across harnesses. The Buddy and employee comparisons cover
 both locales with default and synthetic preferences and normalize only
@@ -431,6 +439,15 @@ manual. Shorter captions for the same three issue links in 92 work
 manuals offset the added instructions. All root word counts stay fixed.
 The four default totals with manuals fall by 44, 59, 10 and 20 words
 and by 312, 321, 11 and 26 bytes. All other files match 259 after
+normalizing the revision marker.
+
+From 260 to 261, 28 Work roots and their Environment manuals distinguish
+the two read-only target checks from later Git operations. In 76 work
+manuals the Publication step now points to the application prerequisites,
+protects stable and other people's apps and requires reporting gaps.
+Of those manuals, 28 also clarify the order of local and general Git
+procedures. The four default totals with manuals fall by 16, 18, 8 and
+7 words and by 68, 79, 5 and 5 bytes. All other files match 260 after
 normalizing the revision marker.
 
 The largest root uses 18440 bytes, or 24020 with an 8192-byte voice.

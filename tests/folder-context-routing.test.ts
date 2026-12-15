@@ -768,9 +768,14 @@ test("PR and handover guidance points to the local procedure before giving defau
     if (!git) throw new Error("Missing Git procedure");
     const first = git.split("\n")[1] ?? "";
     expect(first).toContain(
-      cs
-        ? "Při práci pro Organizaci otevři místní postup před Gitem"
-        : "For Organization work, open the local procedure before using Git",
+      c.preset === "hosted-organization-personal" &&
+        githubIdentity(c.preset, c.machine) === "own-sign-in"
+        ? cs
+          ? "Pro Organizaci před Gitem mimo ověření cíle otevři místní postup („Najdi správné místo“)."
+          : "For Organization work, open the local procedure before Git beyond target checks (“Find the right place”)."
+        : cs
+          ? "Při práci pro Organizaci otevři místní postup před Gitem („Najdi správné místo“)."
+          : "For Organization work, open the local procedure before using Git (“Find the right place”).",
     );
     expect(first).toContain(
       cs ? "otevři místní postup" : "open the local procedure",

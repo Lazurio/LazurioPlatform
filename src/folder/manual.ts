@@ -554,12 +554,17 @@ const beforeRewrite = t(
   "- **Before you rewrite a branch** (a rebase, a reset or a force push), check every commit the rewrite drops: `git log --oneline <new>..<old>` lists them, and each of them is in the new state another way (as a carried commit or already in `main`) or the user deliberately abandons it. The history decides, not just the resulting tree.",
 );
 
-const gitAndGitHub: readonly Text[] = [
+const gitAndGitHub = (directWork: boolean): readonly Text[] => [
   t("## Git a GitHub", "## Git and GitHub"),
-  t(
-    "Při práci pro Organizaci otevři místní postup před Gitem („Najdi správné místo“).",
-    "For Organization work, open the local procedure before using Git (“Find the right place”).",
-  ),
+  directWork
+    ? t(
+        "Pro Organizaci před Gitem mimo ověření cíle otevři místní postup („Najdi správné místo“).",
+        "For Organization work, open the local procedure before Git beyond target checks (“Find the right place”).",
+      )
+    : t(
+        "Při práci pro Organizaci otevři místní postup před Gitem („Najdi správné místo“).",
+        "For Organization work, open the local procedure before using Git (“Find the right place”).",
+      ),
   blank,
   publicRepositories,
   // Only a fresh approval counts, one submitted after the head's last commit:
@@ -1360,7 +1365,7 @@ function workingHere(
         ]),
     blank,
     ...(writes
-      ? [...gitAndGitHub, blank]
+      ? [...gitAndGitHub(usesWorkInstructions(preset, machine)), blank]
       : isPublic
         ? [publicRepositories, resolveConflicts, beforeRewrite, blank]
         : []),
@@ -1498,8 +1503,8 @@ function workingHere(
             ? []
             : [
                 t(
-                  "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head podle oddílu Git a GitHub výše, metodou, kterou repozitář povoluje, a ukliď worktree. Pak aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`); totéž platí po publikaci dat. Přes `runtime.url` aplikace ověř, že je změna vidět, a když není, aplikaci restartuj (`lazurio module stop`, pak `start`).",
-                  "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as the section Git and GitHub above says, with a method the repository allows, and clean up the worktree. Then update the clean checkout the application in this Environment runs from (`git pull --ff-only`); the same holds after a data publication. Check through the application's `runtime.url` that the change is visible, and when it is not, restart the application (`lazurio module stop`, then `start`).",
+                  "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head povolenou metodou podle „Git a GitHub“. Ukliď worktree. Čistý provozní checkout aktualizuj i po Publikaci dat (`git pull --ff-only`). U aplikace [ověř](working-here.md#aplikace-modulů) změnu na `runtime.url`. Stabilní ani cizí běh nezastavuj ani nerestartuj. Neověřené přiznej.",
+                  "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as allowed by the repo and “Git and GitHub”. Clean up the worktree. Update the clean runtime checkout (`git pull --ff-only`) after publishing code or data. For apps [verify](working-here.md#module-applications) the change at `runtime.url`. Never stop or restart stable or other people’s apps. Report gaps as unverified.",
                 ),
               ]),
           t(
@@ -4215,8 +4220,8 @@ function workEntry(preset: PresetName, machine: MachineBinding | null): Text[] {
             "Direct work? Locally filter successful `lazurio machine inspect`. From `context.machine` field `id` strip exactly `-<name>` (entire name including hyphens). Require a nonempty zone. Emit only `<name>.<zone>`. Never infer from Owner, key, account or node. Never print the handover.",
           ),
           t(
-            "Přímo lze bez Osobního Prostředí jen s přesnou cestou schválenou Organizací předem. Ověř reálnou cestu, GitHub ID uživatele, členství, právo číst, ID Organizace i kořenového repozitáře, `origin` a verzovaný `AGENTS.md`. Bez takové cesty použij `instructions`. Odmítnutí neobcházej. Při chybě či rozporu zastav a vysvětli.",
-            "Direct requests need no Personal Environment if the Organization already approved an exact path. Verify the real path, assigned GitHub ID, membership, read access, Organization and root repository IDs, `origin` and tracked `AGENTS.md`. Without that path use `instructions`. Never bypass refusal. Stop on failure or conflict and explain.",
+            "Přímo lze bez Osobního Prostředí jen s přesnou cestou schválenou Organizací předem. Ověř reálnou cestu, GitHub ID uživatele, členství, právo číst, ID Organizace i kořenového repozitáře. Před čtením pravidel ověř v Gitu bez zápisu jen `origin` a verzování `AGENTS.md`. Bez takové cesty použij `instructions`. Odmítnutí neobcházej. Při chybě či rozporu zastav a vysvětli.",
+            "Direct requests need no Personal Environment if the Organization already approved an exact path. Verify the real path, assigned GitHub ID, membership, read access, Organization and root repository IDs. Before reading rules, limit Git to read-only checks of `origin` and tracking of `AGENTS.md`. Without that path use `instructions`. Never bypass refusal. Stop on failure or conflict and explain.",
           ),
         ]),
   ];
