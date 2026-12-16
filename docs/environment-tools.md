@@ -429,8 +429,12 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   --hostname github.com`, `composio logout`, `wacli auth logout`, `codex logout`,
   `claude auth logout`) and checks it with the probe. gh, composio, codex and claude
   forget the sign-in on this Machine only: revoke it at the provider as well if it must
-  end there. wacli unlinks the device from the account. For `codex` and `claude`, the
-  probe must confirm `signed-out` after the CLI exits 0; if the provider still reads
+  end there. wacli unlinks the device from the account. For `codex` and `claude`, sign-out
+  acquires the same per-provider cross-process lock
+  (`~/.local/state/lazurio/ai-login-<tool>.lock`) as `tools login <tool>` so sign-out and
+  sign-in for the same provider never race across processes (`logout-failed` with
+  `sign-in-in-progress` if another sign-in or sign-out for `<tool>` is already running).
+  The probe must confirm `signed-out` after the CLI exits 0; if the provider still reads
   `signed-in` the command fails with `still-signed-in`, and if the post-logout probe
   returns `unknown` (or fails) it fails closed with `unconfirmed` rather than reporting
   `logged-out`.
@@ -499,10 +503,10 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
       inherits it as fd 3 (`"$@" 3<&-; s=$?; exit "$s"`) so mutual exclusion is held
       atomically from spawn until the login CLI actually exits — even if the parent
       process is killed with `SIGKILL` — without leaking fd 3 to the login CLI or any
-      browser it launches. While a sign-in for `<tool>` is already running in this or
-      another process, a second `tools login <tool>` stops with `blocked`,
-      `sign-in-in-progress`, exit 2 (while another provider's sign-in may run
-      independently).
+      browser it launches. While a sign-in or sign-out for `<tool>` is already running in
+      this or another process, a second `tools login <tool>` stops with `blocked`,
+      `sign-in-in-progress`, exit 2 (and `tools logout <tool>` stops with `logout-failed`,
+      `sign-in-in-progress`, exit 1), while another provider may run independently.
     - All three providers (`codex`, `claude`, `antigravity`) are always probed even when
       a provider is disallowed by `t3code/policy.json` (`restricted: true`), so `GET
       /api/ai` and `Začínáme` never hide an existing signed-in disallowed provider.

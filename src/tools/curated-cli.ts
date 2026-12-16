@@ -885,7 +885,9 @@ export async function runLogout(
         ].join("\n")
       : result.reason === "unconfirmed"
         ? `${name}: sign-out could not be confirmed (the provider status could not be read afterwards).`
-        : `${name}: sign-out failed (${result.reason}).`;
+        : result.reason === "sign-in-in-progress"
+          ? `${name}: sign-out cannot run while a ${name} sign-in or sign-out is already in progress in this Environment.`
+          : `${name}: sign-out failed (${result.reason}).`;
   return {
     code: result.kind === "logged-out" ? 0 : 1,
     result,

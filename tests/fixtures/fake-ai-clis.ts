@@ -146,6 +146,10 @@ if (args[0] === "app-server") {
   }, 50);
 } else if (args.join(" ") === "logout") {
   if (flag("codex.logout-fail")) { console.error("Error: logout failed"); process.exit(1); }
+  if (flag("codex.logout-wait")) {
+    writeFileSync(home + "/codex.logout-started", String(process.pid));
+    while (flag("codex.logout-wait")) await new Promise((r) => setTimeout(r, 25));
+  }
   if (!flag("codex.logout-stuck")) {
     rmSync(authFile, { force: true });
     rmSync(home + "/codex.revoked", { force: true });

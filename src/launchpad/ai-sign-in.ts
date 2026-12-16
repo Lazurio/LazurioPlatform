@@ -588,7 +588,11 @@ export function createAiSignIn(
                 value.kind === "logout-failed" &&
                 value.reason === "unconfirmed"
               ? "logout-unconfirmed"
-              : "logout-failed",
+              : isRecord(value) &&
+                  value.kind === "logout-failed" &&
+                  value.reason === "sign-in-in-progress"
+                ? "sign-in-in-progress"
+                : "logout-failed",
       });
       options.readAi();
     },

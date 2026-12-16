@@ -205,7 +205,12 @@ export type LogoutResult =
   | Readonly<{
       kind: "logout-failed";
       tool: string;
-      reason: "not-installed" | "tool-exit" | "still-signed-in" | "unconfirmed";
+      reason:
+        | "not-installed"
+        | "tool-exit"
+        | "still-signed-in"
+        | "unconfirmed"
+        | "sign-in-in-progress";
     }>;
 
 export type ComposioOrganization = Readonly<{
@@ -1815,66 +1820,87 @@ export function createLoginSessions(environment: LoginEnvironment) {
       const entry = loginTool(name);
       if (entry === undefined) throw new Error("Not a curated catalog tool");
       cancelRunning(name);
-      if (isAiProvider(name)) await waitAiStopping(name);
-      if (name === "gh") environment.sshProofs?.forget();
-      const path = await locate(entry);
-      if (path === undefined)
-        return { kind: "logout-failed", tool: name, reason: "not-installed" };
-      // gh: before the sign-in is forgotten, the key Lazurio registered for
-      // this Machine is removed from the account while the token still can.
-      const sshKey =
-        name === "gh" && environment.home !== undefined
-          ? await removeSshKey({
-              home: environment.home,
-              gh: path,
-              run: (command, timeoutMs) =>
-                environment.run(command, timeoutMs, probeEnv()),
-            }).catch(
-              (): SshKeyRemoval => ({
-                state: "not-removed",
-                reason: "tool-exit",
-              }),
-            )
-          : undefined;
-      const argv =
-        name === "gh"
-          ? ["auth", "logout", "--hostname", "github.com"]
-          : name === "composio" || name === "codex"
-            ? ["logout"]
-            : ["auth", "logout"];
-      try {
-        const result = await environment.run(
-          [path, ...argv],
-          60_000,
-          processEnv(name),
-        );
-        if (result === "timeout" || result.exitCode !== 0)
-          return { kind: "logout-failed", tool: name, reason: "tool-exit" };
-      } catch {
-        return { kind: "logout-failed", tool: name, reason: "tool-exit" };
-      }
+      let aiLock: AiLoginLock | undefined;
       if (isAiProvider(name)) {
-        const after = await (name === "codex"
-          ? readCodex(environment, converse, providerReadMs)
-          : readClaude(environment, providerReadMs)
-        ).catch(() => ({ state: "unknown" }) as const);
-        if (after.state === "signed-in")
+        await waitAiStopping(name);
+        const acquired = acquireAiLoginLock(environment, name);
+        if (acquired === "busy")
+          return {
+            kind: "logout-failed",
+            tool: name,
+            reason: "sign-in-in-progress",
+          };
+        if (acquired === "unusable")
+          return { kind: "logout-failed", tool: name, reason: "unconfirmed" };
+        aiLock = acquired;
+      }
+      try {
+        if (name === "gh") environment.sshProofs?.forget();
+        const path = await locate(entry);
+        if (path === undefined)
+          return { kind: "logout-failed", tool: name, reason: "not-installed" };
+        // gh: before the sign-in is forgotten, the key Lazurio registered for
+        // this Machine is removed from the account while the token still can.
+        const sshKey =
+          name === "gh" && environment.home !== undefined
+            ? await removeSshKey({
+                home: environment.home,
+                gh: path,
+                run: (command, timeoutMs) =>
+                  environment.run(command, timeoutMs, probeEnv()),
+              }).catch(
+                (): SshKeyRemoval => ({
+                  state: "not-removed",
+                  reason: "tool-exit",
+                }),
+              )
+            : undefined;
+        const argv =
+          name === "gh"
+            ? ["auth", "logout", "--hostname", "github.com"]
+            : name === "composio" || name === "codex"
+              ? ["logout"]
+              : ["auth", "logout"];
+        try {
+          const result = await environment.run(
+            [path, ...argv],
+            60_000,
+            processEnv(name),
+          );
+          if (result === "timeout" || result.exitCode !== 0)
+            return { kind: "logout-failed", tool: name, reason: "tool-exit" };
+        } catch {
+          return { kind: "logout-failed", tool: name, reason: "tool-exit" };
+        }
+        if (isAiProvider(name)) {
+          const after = await (name === "codex"
+            ? readCodex(environment, converse, providerReadMs)
+            : readClaude(environment, providerReadMs)
+          ).catch(() => ({ state: "unknown" }) as const);
+          if (after.state === "signed-in")
+            return {
+              kind: "logout-failed",
+              tool: name,
+              reason: "still-signed-in",
+            };
+          if (after.state !== "signed-out")
+            return { kind: "logout-failed", tool: name, reason: "unconfirmed" };
+        } else if ((await probe(entry, path)).state === "signed-in") {
           return {
             kind: "logout-failed",
             tool: name,
             reason: "still-signed-in",
           };
-        if (after.state !== "signed-out")
-          return { kind: "logout-failed", tool: name, reason: "unconfirmed" };
-      } else if ((await probe(entry, path)).state === "signed-in") {
-        return { kind: "logout-failed", tool: name, reason: "still-signed-in" };
+        }
+        return {
+          kind: "logged-out",
+          tool: name,
+          revocation: name === "wacli" ? "remote" : "local-only",
+          ...(sshKey === undefined ? {} : { sshKey }),
+        };
+      } finally {
+        aiLock?.release();
       }
-      return {
-        kind: "logged-out",
-        tool: name,
-        revocation: name === "wacli" ? "remote" : "local-only",
-        ...(sshKey === undefined ? {} : { sshKey }),
-      };
     },
 
     /** gh's sign-in as its probe reports it now, with the kind of its

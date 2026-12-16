@@ -1267,6 +1267,14 @@ await sessions.close();
             tool: "codex",
             reason: "sign-in-in-progress",
           });
+          // Direction 1 (login running in Process A -> logout in Process B):
+          // logout for Codex must NOT return logged-out while Process A's
+          // Codex sign-in is still active.
+          expect(await sessions.logout("codex")).toEqual({
+            kind: "logout-failed",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
           // Claude has its own provider lock and is not blocked by Codex.
           const claudeDuringHolder = await sessions.start("claude");
           expect(claudeDuringHolder.kind).toBe("pending");
@@ -1274,13 +1282,18 @@ await sessions.close();
             sessions.cancel("claude", claudeDuringHolder.session);
 
           // Force-kill the parent process (SIGKILL): its detached login CLI
-          // keeps running and must keep blocking Codex even when the lock
-          // directory is 0500 (not writable).
+          // keeps running and must keep blocking BOTH Codex login and Codex
+          // logout even when the lock directory is 0500 (not writable).
           first.holder.kill("SIGKILL");
           await first.holder.exited;
           expect(alive(first.codexPid)).toBe(true);
           expect(await sessions.start("codex")).toEqual({
             kind: "blocked",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
+          expect(await sessions.logout("codex")).toEqual({
+            kind: "logout-failed",
             tool: "codex",
             reason: "sign-in-in-progress",
           });
@@ -1303,15 +1316,86 @@ await sessions.close();
           killOrphan(first.codexPid);
         }
 
-        // Sign out Codex, then verify parent SIGKILL immediately after CLI
-        // spawn (before sessions.start() returns a challenge): there is no
-        // post-spawn recording window, and once the orphaned CLI dies without
-        // signing in, Codex's lock releases immediately.
-        expect(await sessions.logout("codex")).toEqual({
-          kind: "logged-out",
-          tool: "codex",
-          revocation: "local-only",
-        });
+        // Direction 2 (logout running in Process A -> login/logout in Process B):
+        // start a cross-process Codex logout held open via codex.logout-wait;
+        // while it runs, Codex login and Codex logout in this process are both
+        // blocked with sign-in-in-progress, while Claude remains unblocked.
+        await writeFile(join(opened.home, "codex.logout-wait"), "");
+        const logoutHolder = Bun.spawn(
+          [
+            process.execPath,
+            "-e",
+            `
+import { createLoginSessions } from "./src/tools/login.ts";
+import { runTool } from "./src/tools/status.ts";
+const sessions = createLoginSessions({
+  path: process.env.TEST_PATH,
+  home: process.env.HOME,
+  xdg: { XDG_STATE_HOME: process.env.XDG_STATE_HOME },
+  systemConfigDir: process.env.HOME,
+  platform: process.platform,
+  run: runTool,
+  signInPage: { kind: "own" },
+  firstChallengeMs: 5_000,
+});
+const res = await sessions.logout("codex");
+console.log(JSON.stringify(res));
+await sessions.close();
+            `,
+          ],
+          {
+            cwd: process.cwd(),
+            env: {
+              ...process.env,
+              HOME: opened.home,
+              XDG_STATE_HOME: join(opened.home, "xdg-logout"),
+              TEST_PATH: opened.path,
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        try {
+          await waitFor(() =>
+            stat(join(opened.home, "codex.logout-started"))
+              .then(() => true)
+              .catch(() => false),
+          );
+          expect(await sessions.start("codex")).toEqual({
+            kind: "blocked",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
+          expect(await sessions.logout("codex")).toEqual({
+            kind: "logout-failed",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
+          const claudeDuringLogout = await sessions.start("claude");
+          expect(claudeDuringLogout.kind).toBe("pending");
+          if (claudeDuringLogout.kind === "pending")
+            sessions.cancel("claude", claudeDuringLogout.session);
+          await rm(join(opened.home, "codex.logout-wait"), { force: true });
+          const logoutOut = (
+            await new Response(logoutHolder.stdout).text()
+          ).trim();
+          expect(await logoutHolder.exited).toBe(0);
+          expect(JSON.parse(logoutOut)).toEqual({
+            kind: "logged-out",
+            tool: "codex",
+            revocation: "local-only",
+          });
+        } finally {
+          await rm(join(opened.home, "codex.logout-wait"), { force: true });
+          await rm(join(opened.home, "codex.logout-started"), { force: true });
+          logoutHolder.kill("SIGKILL");
+          await logoutHolder.exited;
+        }
+
+        // Now that Process A's logout finished, verify parent SIGKILL
+        // immediately after CLI spawn (before sessions.start() returns a
+        // challenge): there is no post-spawn recording window, and once the
+        // orphaned CLI dies without signing in, Codex's lock releases.
         const loginsBefore = (await calls(opened.home, "codex")).filter(
           (c) => c.args[0] === "login",
         ).length;

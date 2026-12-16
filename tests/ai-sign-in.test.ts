@@ -458,6 +458,26 @@ test("the code of Claude's code page, Zrušit, already-signed-in, manual sign-ou
     reason: "logout-unconfirmed",
   });
 
+  // Logout blocked by an in-progress sign-in reports sign-in-in-progress.
+  const busyLogout = createAiSignIn({
+    post: server({
+      "/api/tools/logout": () => ({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "sign-in-in-progress",
+      }),
+    }).post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => undefined,
+  });
+  await busyLogout.signOut("codex");
+  expect(busyLogout.state()).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "sign-in-in-progress",
+  });
+
   // Concurrent sign-in blocked by lock maps to sign-in-in-progress.
   expect(
     aiSignInAnswer(
