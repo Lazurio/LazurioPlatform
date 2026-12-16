@@ -1,17 +1,12 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   closeSync,
   constants,
   fstatSync,
-  lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
 } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -396,22 +391,43 @@ type Streamed = Readonly<{
   kill: () => void;
 }>;
 
+// POSIX wrapper that holds the inherited flock descriptor (fd 3) for the
+// entire lifetime of the spawned login CLI while closing fd 3 before exec'ing
+// the CLI itself (`3<&-`), so neither the CLI nor any browser it opens
+// inherits the lock descriptor. The trailing `s=$?; exit "$s"` prevents
+// dash/bash implicit-exec optimization from dropping the wrapper early.
+const aiLockHoldShell = '"$@" 3<&-; s=$?; exit "$s"';
+
 // One tool process in its own process group, so a cancel, an expiry or a
 // shutdown kills its helpers too. Its input is a pipe only where the sign-in
-// hands it something (claude's code); otherwise it reads nothing.
+// hands it something (claude's code); otherwise it reads nothing. When
+// `lockFd` is provided on Linux/macOS, the POSIX wrapper inherits that flock
+// descriptor atomically across fork/exec so mutual exclusion survives even if
+// the parent process is killed with SIGKILL while the detached CLI runs.
 function spawnGroup(
   command: readonly string[],
   env: Readonly<Record<string, string>>,
   input = false,
+  lockFd?: number,
 ): Streamed {
   const [executable, ...args] = command;
   if (!executable) throw new Error("A command is required");
-  const child = spawn(executable, args, {
-    env: { ...env },
-    stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32",
-    windowsHide: true,
-  });
+  const holdLock =
+    lockFd !== undefined &&
+    (process.platform === "linux" || process.platform === "darwin");
+  const child = holdLock
+    ? spawn("/bin/sh", ["-c", aiLockHoldShell, "_", executable, ...args], {
+        env: { ...env },
+        stdio: [input ? "pipe" : "ignore", "pipe", "pipe", lockFd],
+        detached: true,
+        windowsHide: true,
+      })
+    : spawn(executable, args, {
+        env: { ...env },
+        stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
+        detached: process.platform !== "win32",
+        windowsHide: true,
+      });
   const kill = () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
     if (process.platform !== "win32" && child.pid) {
@@ -437,8 +453,9 @@ function spawnLines(
   env: Readonly<Record<string, string>>,
   onLine: (line: string) => void,
   input = false,
+  lockFd?: number,
 ): Streamed {
-  const streamed = spawnGroup(command, env, input);
+  const streamed = spawnGroup(command, env, input, lockFd);
   for (const stream of [streamed.child.stdout, streamed.child.stderr]) {
     let buffer = "";
     stream?.setEncoding("utf8");
@@ -500,14 +517,8 @@ type Terminal = Extract<
 >;
 
 type AiLoginLock = Readonly<{
-  recordChild: (pid: number) => void;
-  clearChild: () => void;
+  fd: number | undefined;
   release: () => void;
-}>;
-
-type AiLoginLockOwner = Readonly<{
-  pid: number;
-  startTime?: string;
 }>;
 
 // In-process mutual exclusion complementing the per-Environment kernel flock
@@ -526,112 +537,12 @@ function aiLoginLockPath(environment: LoginEnvironment): string | undefined {
   return join(canonicalHome, ".local", "state", "lazurio", "ai-login.lock");
 }
 
-function readProcessStartTime(pid: number): string | undefined {
-  if (!Number.isInteger(pid) || pid <= 0) return undefined;
-  if (process.platform === "linux") {
-    try {
-      const raw = readFileSync(`/proc/${pid}/stat`, "utf8");
-      const close = raw.lastIndexOf(")");
-      if (close === -1) return undefined;
-      const fields = raw
-        .slice(close + 2)
-        .trim()
-        .split(/\s+/);
-      const state = fields[0];
-      const starttime = fields[19];
-      if (!state || state === "Z" || state === "X" || !starttime)
-        return undefined;
-      return starttime;
-    } catch {
-      return undefined;
-    }
-  }
-  if (process.platform === "darwin") {
-    const res = spawnSync(
-      "/bin/ps",
-      ["-o", "stat=,lstart=", "-p", String(pid)],
-      { encoding: "utf8", timeout: 2_000 },
-    );
-    if (res.status !== 0 || typeof res.stdout !== "string") return undefined;
-    const match = /^(\S+)\s+(.+)$/.exec(res.stdout.trim());
-    if (!match) return undefined;
-    const [, state, startTime] = match;
-    if (!state || state.startsWith("Z") || !startTime) return undefined;
-    return startTime.trim();
-  }
-  return undefined;
-}
-
-function isRecordedProcessAlive(owner: AiLoginLockOwner): boolean {
-  if (!Number.isInteger(owner.pid) || owner.pid <= 0) return false;
-  if (process.platform === "linux" || process.platform === "darwin") {
-    const current = readProcessStartTime(owner.pid);
-    if (current === undefined) return false;
-    return owner.startTime === undefined || current === owner.startTime;
-  }
-  try {
-    process.kill(owner.pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-function readAiLockOwner(
-  ownerPath: string,
-):
-  | Readonly<{ kind: "none" }>
-  | Readonly<{ kind: "owner"; owner: AiLoginLockOwner }>
-  | Readonly<{ kind: "invalid" }>
-  | Readonly<{ kind: "unusable" }> {
-  let stat: ReturnType<typeof lstatSync>;
-  try {
-    stat = lstatSync(ownerPath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return { kind: "none" };
-    return { kind: "unusable" };
-  }
-  if (
-    stat.isSymbolicLink() ||
-    !stat.isFile() ||
-    (process.getuid !== undefined && stat.uid !== process.getuid())
-  )
-    return { kind: "unusable" };
-  try {
-    const parsed = JSON.parse(readFileSync(ownerPath, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    if (
-      parsed === null ||
-      typeof parsed !== "object" ||
-      typeof parsed.pid !== "number" ||
-      !Number.isInteger(parsed.pid) ||
-      parsed.pid <= 0
-    )
-      return { kind: "invalid" };
-    const startTime =
-      typeof parsed.startTime === "string" && parsed.startTime.length > 0
-        ? parsed.startTime
-        : undefined;
-    return {
-      kind: "owner",
-      owner:
-        startTime === undefined
-          ? { pid: parsed.pid }
-          : { pid: parsed.pid, startTime },
-    };
-  } catch {
-    return { kind: "invalid" };
-  }
-}
-
 /** Acquires the cross-process, cross-provider AI login lock for this
  * Environment (non-blocking kernel flock on Linux/macOS plus in-process
- * mutual exclusion, plus an atomic owner record of the spawned login CLI PID
- * and kernel start time so mutual exclusion still holds if the parent process
- * is forcibly terminated while its detached login CLI continues running). */
+ * mutual exclusion). The parent descriptor carries O_CLOEXEC so probes and
+ * helpers never inherit it; only the detached AI login wrapper explicitly
+ * duplicates `fd` as fd 3, keeping the kernel flock held with zero window and
+ * zero directory-write dependency even if the parent is killed with SIGKILL. */
 function acquireAiLoginLock(
   environment: LoginEnvironment,
 ): AiLoginLock | "busy" | "unusable" {
@@ -639,42 +550,11 @@ function acquireAiLoginLock(
   if (lockPath === undefined) return "unusable";
   if (inProcessAiLocks.has(lockPath)) return "busy";
   inProcessAiLocks.add(lockPath);
-  const ownerPath = join(lockPath, "owner.json");
   let fd: number | undefined;
-  let ownsLock = false;
   let released = false;
-  const clearChild = () => {
-    if (!ownsLock || released) return;
-    try {
-      rmSync(ownerPath, { force: true });
-    } catch {}
-  };
-  const recordChild = (pid: number) => {
-    if (!ownsLock || released || !Number.isInteger(pid) || pid <= 0) return;
-    const startTime = readProcessStartTime(pid);
-    const payload: AiLoginLockOwner =
-      startTime === undefined ? { pid } : { pid, startTime };
-    const tmpPath = join(
-      lockPath,
-      `owner.${process.pid}.${randomBytes(4).toString("hex")}.tmp`,
-    );
-    try {
-      writeFileSync(tmpPath, JSON.stringify(payload), { mode: 0o600 });
-      renameSync(tmpPath, ownerPath);
-    } catch {
-      try {
-        rmSync(tmpPath, { force: true });
-      } catch {}
-    }
-  };
   const release = () => {
     if (released) return;
     released = true;
-    if (ownsLock) {
-      try {
-        rmSync(ownerPath, { force: true });
-      } catch {}
-    }
     try {
       if (fd !== undefined) closeSync(fd);
     } catch {}
@@ -705,26 +585,13 @@ function acquireAiLoginLock(
         return "unusable";
       }
       lockDirectoryDescriptor(fd);
-      // Even after a parent process died (e.g. SIGKILL), a detached login CLI
-      // it spawned may still be running and able to complete sign-in. Keep
-      // mutual exclusion until that recorded process actually exits.
-      const existing = readAiLockOwner(ownerPath);
-      if (existing.kind === "unusable") {
-        release();
-        return "unusable";
-      }
-      if (existing.kind === "owner" && isRecordedProcessAlive(existing.owner)) {
-        release();
-        return "busy";
-      }
-      if (existing.kind === "owner" || existing.kind === "invalid") {
-        try {
-          rmSync(ownerPath, { force: true });
-        } catch {}
-      }
     }
-    ownsLock = true;
-    return { recordChild, clearChild, release };
+    return {
+      get fd() {
+        return fd;
+      },
+      release,
+    };
   } catch (error) {
     release();
     return error instanceof FolderOperationBusyError ? "busy" : "unusable";
@@ -1523,6 +1390,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
         deciding = false;
       }
     };
+    if (!current(session)) return;
     const child = spawnLines(
       [path, ...(tool === "codex" ? ["login"] : ["auth", "login"])],
       env,
@@ -1549,10 +1417,9 @@ export function createLoginSessions(environment: LoginEnvironment) {
           });
       }),
       tool === "claude",
+      session.aiLock?.fd,
     );
     track(session, child);
-    if (child.child.pid !== undefined)
-      session.aiLock?.recordChild(child.child.pid);
     if (child.child.stdin) session.input = child.child.stdin;
     if (page.kind === "environment") {
       const tick = () => {
@@ -1583,6 +1450,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     let url: string | undefined;
     let code: string | undefined;
     let named = false;
+    if (!current(session)) return;
     const child = spawnLines(
       [path, "login", "--device-auth"],
       processEnv("codex"),
@@ -1598,10 +1466,10 @@ export function createLoginSessions(environment: LoginEnvironment) {
         if (url !== undefined && code !== undefined)
           setChallenge(session, { kind: "device-code", url, code });
       }),
+      false,
+      session.aiLock?.fd,
     );
     track(session, child);
-    if (child.child.pid !== undefined)
-      session.aiLock?.recordChild(child.child.pid);
     await aiSignInEnd(session, entry, path, "codex", child);
   }
 
@@ -1615,7 +1483,6 @@ export function createLoginSessions(environment: LoginEnvironment) {
     child: Streamed,
   ) {
     const exitCode = await child.exited;
-    session.aiLock?.clearChild();
     if (!current(session)) return;
     session.processes.delete(child);
     if (exitCode !== 0) return fail(session, "tool-exit");

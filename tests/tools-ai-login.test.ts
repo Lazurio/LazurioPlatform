@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -7,6 +8,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1279,83 +1281,178 @@ await sessions.close();
       sessions.cancel("codex", again.session);
 
       // Cross-process mutual exclusion across DIFFERENT XDG_STATE_HOME values
-      // on the same HOME, AND surviving parent SIGKILL while the detached
-      // login CLI continues running and can still complete sign-in.
-      const first = await spawnHolder(join(opened.home, "xdg-holder-1"));
+      // on the same HOME, with a READ-ONLY (0500) lock directory, AND surviving
+      // parent SIGKILL while the detached login CLI continues running and can
+      // still complete sign-in.
+      const lockDir = join(
+        await realpath(opened.home),
+        ".local",
+        "state",
+        "lazurio",
+        "ai-login.lock",
+      );
+      await chmod(lockDir, 0o500);
       try {
-        expect(await sessions.start("claude")).toEqual({
-          kind: "blocked",
-          tool: "claude",
-          reason: "sign-in-in-progress",
-        });
-        expect(await sessions.start("codex")).toEqual({
-          kind: "blocked",
-          tool: "codex",
-          reason: "sign-in-in-progress",
-        });
+        const first = await spawnHolder(join(opened.home, "xdg-holder-1"));
+        try {
+          expect(await sessions.start("claude")).toEqual({
+            kind: "blocked",
+            tool: "claude",
+            reason: "sign-in-in-progress",
+          });
+          expect(await sessions.start("codex")).toEqual({
+            kind: "blocked",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
 
-        // Force-kill the parent process (SIGKILL): its detached login CLI
-        // keeps running and must keep blocking any other AI sign-in.
-        first.holder.kill("SIGKILL");
-        await first.holder.exited;
-        expect(alive(first.codexPid)).toBe(true);
-        expect(await sessions.start("claude")).toEqual({
-          kind: "blocked",
-          tool: "claude",
-          reason: "sign-in-in-progress",
-        });
-        expect(await sessions.start("codex")).toEqual({
-          kind: "blocked",
-          tool: "codex",
-          reason: "sign-in-in-progress",
-        });
+          // Force-kill the parent process (SIGKILL): its detached login CLI
+          // keeps running and must keep blocking any other AI sign-in even
+          // when the lock directory is 0500 (not writable).
+          first.holder.kill("SIGKILL");
+          await first.holder.exited;
+          expect(alive(first.codexPid)).toBe(true);
+          expect(await sessions.start("claude")).toEqual({
+            kind: "blocked",
+            tool: "claude",
+            reason: "sign-in-in-progress",
+          });
+          expect(await sessions.start("codex")).toEqual({
+            kind: "blocked",
+            tool: "codex",
+            reason: "sign-in-in-progress",
+          });
 
-        // The orphaned login CLI completes its OAuth callback and exits:
-        // once it exits, the lock clears and the next login sees Codex signed in
-        // (never two concurrent accounts).
-        expect(await returnFromPage(first.url)).toBe(200);
-        await waitFor(() => !alive(first.codexPid));
-        expect(await sessions.start("claude")).toEqual({
-          kind: "blocked",
-          tool: "claude",
-          reason: "already-signed-in",
-          active: ["codex"],
+          // The orphaned login CLI completes its OAuth callback and exits:
+          // once it exits, the wrapper closes fd 3, the kernel releases flock,
+          // and the next login sees Codex signed in (never two accounts).
+          expect(await returnFromPage(first.url)).toBe(200);
+          await waitFor(() => !alive(first.codexPid));
+          await Bun.sleep(50);
+          expect(await sessions.start("claude")).toEqual({
+            kind: "blocked",
+            tool: "claude",
+            reason: "already-signed-in",
+            active: ["codex"],
+          });
+        } finally {
+          first.holder.kill("SIGKILL");
+          await first.holder.exited;
+          killOrphan(first.codexPid);
+        }
+
+        // Sign out Codex, then verify parent SIGKILL immediately after CLI
+        // spawn (before sessions.start() even finishes returning a challenge):
+        // there is no post-spawn recording window, and once the orphaned CLI
+        // dies without signing in, mutual exclusion releases immediately even
+        // if a detached grandchild process outlives it.
+        expect(await sessions.logout("codex")).toEqual({
+          kind: "logged-out",
+          tool: "codex",
+          revocation: "local-only",
         });
+        const loginsBefore = (await calls(opened.home, "codex")).filter(
+          (c) => c.args[0] === "login",
+        ).length;
+        await rm(join(opened.home, "codex.pid"), { force: true });
+        const earlyHolder = Bun.spawn(
+          [
+            process.execPath,
+            "-e",
+            `
+import { createLoginSessions } from "./src/tools/login.ts";
+import { runTool } from "./src/tools/status.ts";
+const sessions = createLoginSessions({
+  path: process.env.TEST_PATH,
+  home: process.env.HOME,
+  xdg: { XDG_STATE_HOME: process.env.XDG_STATE_HOME },
+  systemConfigDir: process.env.HOME,
+  platform: process.platform,
+  run: runTool,
+  signInPage: { kind: "own" },
+  firstChallengeMs: 5_000,
+});
+await sessions.start("codex");
+await new Promise((resolve) => setTimeout(resolve, 20_000));
+            `,
+          ],
+          {
+            cwd: process.cwd(),
+            env: {
+              ...process.env,
+              HOME: opened.home,
+              XDG_STATE_HOME: join(opened.home, "xdg-holder-2"),
+              TEST_PATH: opened.path,
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        let earlyCodexPid = 0;
+        try {
+          // Wait only until `codex login` itself starts (not `app-server`),
+          // then immediately SIGKILL the parent during startup before
+          // sessions.start() finishes returning.
+          await waitFor(async () => {
+            const loginCount = (await calls(opened.home, "codex")).filter(
+              (c) => c.args[0] === "login",
+            ).length;
+            if (loginCount <= loginsBefore) return false;
+            try {
+              const raw = (
+                await readFile(join(opened.home, "codex.pid"), "utf8")
+              ).trim();
+              earlyCodexPid = Number(raw);
+              return Number.isInteger(earlyCodexPid) && earlyCodexPid > 0;
+            } catch {
+              return false;
+            }
+          });
+          earlyHolder.kill("SIGKILL");
+          await earlyHolder.exited;
+          expect(alive(earlyCodexPid)).toBe(true);
+          expect(await sessions.start("claude")).toEqual({
+            kind: "blocked",
+            tool: "claude",
+            reason: "sign-in-in-progress",
+          });
+          killOrphan(earlyCodexPid);
+          await waitFor(() => !alive(earlyCodexPid));
+          await Bun.sleep(50);
+        } finally {
+          earlyHolder.kill("SIGKILL");
+          await earlyHolder.exited;
+          if (earlyCodexPid > 0) killOrphan(earlyCodexPid);
+        }
+
+        const afterExit = await sessions.start("claude");
+        expect(afterExit.kind).toBe("pending");
+        if (afterExit.kind === "pending")
+          sessions.cancel("claude", afterExit.session);
       } finally {
-        first.holder.kill("SIGKILL");
-        await first.holder.exited;
-        killOrphan(first.codexPid);
+        await chmod(lockDir, 0o700).catch(() => undefined);
       }
 
-      // Sign out Codex, then verify that when an orphaned CLI dies without
-      // completing sign-in, mutual exclusion releases immediately after exit.
-      expect(await sessions.logout("codex")).toEqual({
-        kind: "logged-out",
-        tool: "codex",
-        revocation: "local-only",
+      // A symlinked lock directory is refused fail-closed without spawning.
+      await sessions.close();
+      await rm(lockDir, { recursive: true, force: true });
+      const outside = join(opened.home, "outside-lock");
+      await mkdir(outside, { recursive: true });
+      await symlink(outside, lockDir);
+      const symlinked = sessionsFor(opened, {
+        systemConfigDir: opened.home,
+        platform: "linux",
+        signInPage: environmentBrowser().page,
       });
-      const second = await spawnHolder(join(opened.home, "xdg-holder-2"));
       try {
-        second.holder.kill("SIGKILL");
-        await second.holder.exited;
-        expect(alive(second.codexPid)).toBe(true);
-        expect(await sessions.start("claude")).toEqual({
-          kind: "blocked",
+        expect(await symlinked.sessions.start("claude")).toEqual({
+          kind: "failed",
           tool: "claude",
-          reason: "sign-in-in-progress",
+          reason: "provider-unknown",
         });
-        killOrphan(second.codexPid);
-        await waitFor(() => !alive(second.codexPid));
       } finally {
-        second.holder.kill("SIGKILL");
-        await second.holder.exited;
-        killOrphan(second.codexPid);
+        await symlinked.sessions.close();
       }
-
-      const afterExit = await sessions.start("claude");
-      expect(afterExit.kind).toBe("pending");
-      if (afterExit.kind === "pending")
-        sessions.cancel("claude", afterExit.session);
     } finally {
       await sessions.close();
       await opened.close();

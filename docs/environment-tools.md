@@ -490,14 +490,16 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     account across the entire Environment** across `codex`, `claude`, and `antigravity`,
     with no automatic sign-out of existing credentials:
     - Before reading provider state, `tools login` acquires an exclusive cross-process
-      lock (`~/.local/state/lazurio/ai-login.lock`, derived from canonical `HOME`
-      independent of per-process `XDG_STATE_HOME`) held for the full lifetime of the
-      running AI sign-in (and recording the spawned login CLI's PID and kernel start
-      time in `owner.json` inside the lock directory so mutual exclusion persists even
-      if the parent process is forcibly killed while the detached login CLI is still
-      running). While any AI sign-in is running for any provider in this or another
-      process, a second `tools login codex|claude` stops with `blocked`,
-      `sign-in-in-progress`, exit 2.
+      kernel `flock` on `~/.local/state/lazurio/ai-login.lock` (derived from canonical
+      `HOME`, independent of per-process `XDG_STATE_HOME` and requiring no write
+      permission inside the lock directory). The parent descriptor carries `O_CLOEXEC`
+      so probes and helpers never inherit it, while the detached AI login wrapper
+      explicitly inherits it as fd 3 (`"$@" 3<&-; s=$?; exit "$s"`) so mutual
+      exclusion is held atomically from spawn until the login CLI actually exits —
+      even if the parent process is killed with `SIGKILL` — without leaking fd 3 to
+      the login CLI or any browser it launches. While any AI sign-in is running for
+      any provider in this or another process, a second `tools login codex|claude`
+      stops with `blocked`, `sign-in-in-progress`, exit 2.
     - All three providers (`codex`, `claude`, `antigravity`) are always probed even when
       a provider is disallowed by `t3code/policy.json` (`restricted: true`). If any
       provider already reads `signed-in` (including a policy-restricted provider),
