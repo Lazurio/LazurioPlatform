@@ -1,5 +1,13 @@
 # Decision proposals and convergence
 
+**Subscription routing, 2026-12-16.** Decisions [0181](decision-register.md#0181--direct-ai-access-and-retirement-of-subscription-pools),
+[0209](decision-register.md#0209--server-services-and-the-separate-application-host) and
+[0229](decision-register.md#0229--direct-provider-sign-in-and-organization-ai-sources)
+supersede the subscription pool behavior in earlier implementation records.
+The dated descriptions of previous releases, quotations and rejected alternatives
+below are historical evidence. Migration is pending. No legacy service entry,
+provider flag or sign-in status authorizes a new subscription route.
+
 Since 2026-11-01 Lazurio's numbered decisions, one series for GEN3 and GEN4,
 live in this repository's [decision register](decision-register.md), which
 allocates their numbers; the "maintained Lazurio decision register" and
@@ -2676,7 +2684,7 @@ What changes:
 
 - **`manual/mechanisms.md` (How Lazurio works)**, the same on every Machine of one locale:
   who is who and how to check the user's role live, Environments, Organizations and access,
-  Integrations, Publication, the AI source (pool or own account), phone and computer, devices
+  Integrations, Publication, direct AI sign-in, phone and computer, devices
   and the network, updates, changes to servers, a table of who does what and how to ask the
   Admin. A decision that is proposed or not yet deployed is described as a target.
 - **`manual/admin.md` (The Organization Admin)**: the administrative station and service
@@ -2701,8 +2709,7 @@ What changes:
   secret; without access to the root repository, a ready text the person sends themselves;
   nothing on a public Environment. The issue is ordinary working evidence like an open
   question (root decision 0163). As the target, requests are made in Lazurio itself and
-  reach the Organization's Admins (root decision 0230); its first case is the AI source in
-  Getting started (root decision 0229).
+  reach the Organization's Admins (root decision 0230).
 - **The role, until Lazurio Auth reports it (root decision 0228):** an active Owner of the
   GitHub Organization counts as the Admin, as `src/content/role.ts` already reads it.
   *Superseded on 2026-11-14 (register decision 0245): the Owner role never stands in for
@@ -6397,9 +6404,9 @@ Toto Prostředí → Obsah Prostředí or with `lazurio organization install` (F
    none of its uses meant the person's own sign-in. Where that is the meaning, the preset's
    provider identity says it (`githubIdentity(…) === "own-sign-in"`, as the doctor's
    `ssh-not-linked` warning reads it), unchanged.
-2. **AI.** Done without any action where the Organization's AI pool serves the Environment
-   (`GET /api/ai` answers `organization`, as everywhere); otherwise the responsible user
-   connects ChatGPT or Claude in Začínáme as on a work Environment.
+2. **AI (amended 2026-12-16).** The responsible user connects the automation's
+   approved provider account directly in Getting started (0169, 0181).
+   Confirm it with a successful run before enabling scheduled work.
 3. **GitHub is the persona's own account** (0169 point 2, F27), never the responsible
    user's own account and never Lazurio for GitHub. Začínáme's step says so while it is not
    connected ("Nepřipojeno. Sem patří účet persony, ne váš." / "Not connected. The persona's
@@ -7301,7 +7308,7 @@ address of its own. Machines lists the services in that Environment's handover
    repository, whatever the letter case, carries its services; a repository only
    services name follows the declared ones, in the handover's order, with no path and
    not checked out. A service without a repository (the public entry, DNS-01) is not
-   listed. A repository of another owner, such as the public `Lazurio/CLIProxyAPI`, is
+   listed. A repository of another owner is
    read-only like every production repository. The catalog of every other Environment
    is unchanged.
 2. **Also where the Organization is not installed.** The handover is the authority for
@@ -7331,16 +7338,9 @@ address of its own. Machines lists the services in that Environment's handover
    `lazurio organization list --json` and `POST /api/catalog` read them and so answer
    the same (the human table lists only installed Organizations), and every other
    reader of the catalog lists none. A page is `http://127.0.0.1:<page_port><path>`.
-4. **The page's path.** The handover carries only the port. Machines renders a page
-   for one kind, `ai-pool`: CLIProxyAPI's Management Center at `/management.html`
-   (`workloads/workspace-vm/service-unit.ts`). The Platform keeps that path per kind
-   (`servicePagePaths`, held by a test to that render), and a kind without a path has
-   no link, whatever port it names: a link to the wrong page is worse than none. This
-   is chosen over waiting for Machines to hand the path over, because the deployed
-   handover drives the link now and the schema is Machines', which the Platform vendors
-   unchanged. The follow-up is a `page_path` the Platform reads first and Machines
-   writes after, as with every new member (HumanAndMachine-ai/Machines#902); the
-   table then goes.
+4. **The page's path (amended 2026-12-16).** A service without a supported
+   page path has no link, whatever port it names. Omit retired subscription
+   services and their management pages even when reading an old handover.
 5. **The link.** A tile whose repository has one service page says "Otevřít stránku
    služby" in the link's blue and opens that page; with several, it leads to the
    repository's page; with none, it says that the repository has no app. The page
@@ -7369,7 +7369,7 @@ address of its own. Machines lists the services in that Environment's handover
    repository that is also a service's stays a read-only row without the link.
 9. **Words.** The wireframe's, in both languages ("Otevřít stránku služby", "Jen ke
    čtení", "Služba", "Běží v", "Stránka služby"); what a service is in a person's
-   words ("AI pool Organizace", "Brána AI"); no tooltip with mechanics. The folder
+   words (for example, "Databáze"); no tooltip with mechanics. The folder
    icon of a repository's tile is as large as a module's stone (#72).
 
 **Not in this addendum, each its own step:** the link from the other Environments of
@@ -7395,31 +7395,10 @@ is a separate finding, and point 2 changes no install behaviour.
 | The owner by its login, slug or `organization_key`, as the shell document finds it for the rail | A third rule for the same fact; replaced by `selectOwnerOrganization`, the one rule Organization settings and Composio already read |
 | The services in the owning Organization's Productionspace, or in a group of their own where it is not installed, their page opened through Nová karta's open (selected) | One core for the CLI and the page; no new interface; one tab per service by the hub's own rule; nothing that acts on an installed Organization sees the group |
 
-**Addendum 2026-11-05, plan LZD-0001 (root decision 0181, its amendment of
-2026-11-05, Lazurio/LazurioPlatform#859; Machines #1099): a Personal Environment's
-own AI pool is shown like Služby serveru's.** The amendment lets a person switch on
-an AI pool of their own in their Personal Environment, on its loopback only, and
-the Launchpad shows it "like a services Environment's pool, as the fork's read-only
-repository that opens its page on localhost in the Environment's browser". Machines
-names it in the personal branch's optional `services`: at most one `ai-pool` from
-`Lazurio/CLIProxyAPI` with its `page_port`, written only for a Platform release
-that reads it.
-
-1. **Where.** `serverServicesOf` gives a personal handover's `services` with no
-   owner; the catalog merges them into the Personalspace group's repositories by the
-   same rule (`withServiceRepositories`), also where the group carries a reason,
-   since the pool runs here whatever the Personalspace's state. No Organization and
-   no `serverServices` group ever gets it. A Folder without a Personalspace group
-   lists it nowhere: the pool is the person's, and placing it elsewhere would invent
-   a group for one tile.
-2. **What Apps shows.** The personal Workspace section has the pool's repository
-   tile after the modules (favourites first, as before), with the same tile, menu,
-   read-only page, "Otevřít stránku služby" and `/service/ai-pool` as point 5 to 7.
-   The section shows for the tile even without a module. Its kind reads "Váš AI
-   pool" / "Your AI pool" wherever the service is listed in the Personalspace group;
-   an Organization's stays "AI pool Organizace".
-3. **Unchanged.** A personal handover without `services`, every other Environment
-   and Služby serveru answer as before; the member is recorded nowhere in the Folder.
+**2026-12-16 amendment to the personal service entry of 2026-11-05.**
+Decision 0181 retires the personal subscription service. Its former repository
+tile, menu and management page are removed from the target catalog. Existing
+installations still require a separately verified migration.
 
 ## F33 — The workspace of an Environment is composed by the Dashboard from live GitHub rights (proposal, partly decided)
 
@@ -9163,15 +9142,15 @@ the member, who could not fix the Organization's root, was still sent to Chat.
 1. **The basics, read live.** An Environment that signs in as its person is fully set up when it
    has an AI an agent can work with, GitHub signed in as the person, and its content. They
    are checked from the Environment's own state, never stored, so every browser reads the
-   same. A basic provided ahead is done without the person: an Organization's AI pool, which
-   configures Codex with a provider that needs no OpenAI sign-in. A Team Environment's
+   same. For AI, verify each permitted provider independently (0201).
+   A Team Environment's
    brokered GitHub is the Organization's, and that Environment has no Začínáme at all (0188
    point 3, kept by the wireframe). *Since [F27's addendum of 2026-10-30](#addendum-2026-10-30-matěj-the-automated-environment-has-the-onboarding-of-a-work-environment) the
    Automated Environment has the same basics, its GitHub the persona's own account.*
 2. **Whether AI works, the CLIs say** (0201 point 6). `GET /api/ai` answers
    `{ kind: "ai", state, providers }` from Codex's own app-server (`codex app-server` over
    stdio, `initialize` then `account/read` without refreshing a token: an account works,
-   `requiresOpenaiAuth: false` is the Organization's) and `claude auth status --json`
+   `requiresOpenaiAuth: false` alone does not identify a working source) and `claude auth status --json`
    (`loggedIn`), run as the operator with PATH, home and the account's name, kept a minute,
    `?fresh=1` asks now. `organization`, `connected`, `missing` only when every CLI answered,
    `unknown` otherwise; unknown is never claimed missing. No flag or Organization setting
@@ -9229,9 +9208,7 @@ the member, who could not fix the Organization's root, was still sent to Chat.
 | Hold the content back also while the AI could not be checked | Stricter, but a slow or failing Codex probe would lock a person out of their content with no way forward. Rejected: only a provably missing AI blocks |
 | Gate only the page, not the install route | Fewer moving parts, but a stale page, an older link or a script could start the content before AI. Rejected: the route refuses too |
 
-**Honest limits.** The AI step's sign-in is task 742 (F19's addendum of 2026-10-15): without
-the Organization's AI pool, a person reaches a connected AI only through it, so this change
-ships together with it. A Codex that answers `account/read` slowly (above ten seconds) reads
+**Honest limits.** The AI step's sign-in ships with task 742 (F19's addendum of 2026-10-15). A Codex that answers `account/read` slowly (above ten seconds) reads
 as unknown and holds nothing back. Who may fix the root is read on the conventional name
 only; a root under another name that the person can write still shows the Admin sentence.
 
@@ -9283,10 +9260,7 @@ app-server's `account_processor/workspace_routing.rs` and the model provider's
   authentication", `-32600`.
 
 Each arises only where the configured provider requires an OpenAI sign-in: Codex checks a
-ChatGPT account only for such a provider, and a provider of the Organization's AI pool
-(`requiresOpenaiAuth: false`) has none. So the rule of 0201 points 4 and 6 holds: the
-Organization's AI is never offered a ChatGPT sign-in, and an answer that cannot be read
-still starts nothing. Začínáme then says "Přihlášení k ChatGPT tu už neplatí. Přihlaste
+ChatGPT account only for such a provider. An unreadable answer starts nothing. Začínáme then says "Přihlášení k ChatGPT tu už neplatí. Přihlaste
 se prosím znovu." ("The ChatGPT sign-in here no longer works. Please sign in again.") with
 both sign-ins and the sign-in by code; where Claude Code works, the step stays done and
 says the same beside the account, with "Přihlásit jiný účet" for ChatGPT. The sign-in
@@ -20457,7 +20431,7 @@ the AI is not connected even where the Organization provides it.
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Keep "every night" until Machines resets nightly | A promise nothing keeps; the claim ships with the reset (Machines). Rejected |
-| Name the model in the demo | It changes with the Organization's pool and says nothing a visitor needs. Rejected |
+| Name the model in the demo | It can change and says nothing a visitor needs. Rejected |
 | Say "the Organization's AI" for `connected` too | A signed-in CLI is someone's own account, not the Organization's. Rejected for its own words |
 | The terms' address in the shell document | A second owner of a fixed address of lazurio.ai; the words of the column head already come from the page's language. Rejected |
 
@@ -20632,7 +20606,7 @@ them to send people to Integrace and to sign tools in for the Team. The Try over
    - **Language and voice:** the visitor's language, vykání in Czech; people hear
      Prostředí (Environment), Organizace and Lazurio, never Mašina, VM or server.
 4. **What it does not say.** No model: the chat's model comes from Codex's
-   configuration and changes with the Organization's pool. No nightly reset: Machines
+   configuration and can change. No nightly reset: Machines
    has none, and the published terms say "at any time". No address copied out of the
    record.
 5. **Template revision `base-instructions-59`.** The section changes bytes on a public
@@ -26723,10 +26697,8 @@ The methods and types are in `openai/codex` at tag `rust-v0.166.0`:
      person never chooses a technology.
      - **Telefon.** With the person's own ChatGPT sign-in in Codex, this is
        *Spárovat telefon*: the pairing of this decision, with the prerequisites
-       line and the paired phones with *Odebrat přístup*. On the Organization's AI
-       (AI pool), pairing by code does not work. There the route is the ChatGPT
-       app over SSH with a password, and until it exists without a terminal the
-       card says only that it is coming (*připravujeme*).
+       line and the paired phones with *Odebrat přístup*. Offer pairing only when
+       the signed-in client reports the capability (0229, amended 2026-12-16).
      - **Počítač.** ChatGPT Desktop over SSH with a key: F49's page, unchanged in
        behaviour, at `/settings/ssh`. Its title is Počítač, it links back to
        Připojení, and the SSH config and `known_hosts` blocks are folded under

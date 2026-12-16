@@ -271,7 +271,7 @@ The product owner accepted all nine as recommended (2026-12-09, recorded in this
 
 [0177]: decision-register.md#0177--secrets-an-app-needs-at-start-come-from-the-environment-vault-never-from-env-files
 [0196]: decision-register.md#0196--module-data-the-environments-ceiling-narrowing-in-the-app-and-a-verified-identity-that-is-not-a-key
-[0209]: decision-register.md#0209--server-services-one-services-machine-on-each-organization-server-entered-only-by-its-admins-with-one-container-per-service-including-the-ai-pool-where-the-organization-adds-it
+[0209]: decision-register.md#0209--server-services-and-the-separate-application-host
 [0239]: decision-register.md#0239--an-organization-publishes-production-applications-on-its-own-server
 [0249]: decision-register.md#0249--module-and-application-two-terms-for-people-every-module-with-an-app-becomes-an-application-and-its-development-version-stays-in-the-environment
 [f46]: decisions.md#f46--runtime-secrets-declared-names-read-from-the-environment-vault-before-every-start-fail-closed

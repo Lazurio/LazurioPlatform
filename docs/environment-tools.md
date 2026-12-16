@@ -481,7 +481,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     `no-environment-browser`, exit 2; the browser sign-in only, whose line points to
     `--device-code` for codex), nor codex where Codex's own `account/read`, asked
     afresh right before `codex login` and never from a reading kept for the page, says
-    its provider needs no OpenAI sign-in, the Organization's AI pool (`blocked`,
+    its provider needs no OpenAI sign-in (`blocked`,
     `organization-provided`, exit 2). An `account/read` that cannot be read starts
     nothing (`failed`, `provider-unknown`, exit 1); one whose error says the OpenAI
     sign-in no longer works (revoked, expired or stored without its account) reads
