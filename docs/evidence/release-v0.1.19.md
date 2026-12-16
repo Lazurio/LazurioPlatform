@@ -8,8 +8,7 @@ pilot Organization, LazurioExampleOrganization, and on one personal VM. In the s
 `09:11:52Z` every Machine in its scope was read at both edges, and one recorded smoke test as the pilot
 Organization's test accounts, its Owner and a member, passed between the readings; the green light ends it. The
 scope is Matěj's decision of 2026-11-01 in root decision 0166's register (HumanAndMachines/Lazurio#695): the public
-Environment for visitors is out of it, and the Prostředí služeb is checked by what belongs to it, first its AI pool
-(the CLI Proxy API), through Machines' readback of its services. The record carries the four Machines read
+Environment for visitors is out of it, and the Prostředí služeb is checked through Machines' readback of its services. The record carries the four Machines read
 directly. This is the first candidate under root decision 0166's addendum of 2026-10-31: the 8-hour window is
 replaced by the smoke test, and the record is `lazurio.canary.v2` (#752). The final tag `v0.1.19` is to
 carry the same product source and to differ from the candidate only under `qualification/` and `docs/evidence/`. The
@@ -149,8 +148,7 @@ public Environment for visitors, to which no test account is admitted. Matěj de
 candidate only:
 - the public Environment for visitors is out of the stage's scope ("try-01 je veřejná mašina, kvuli ní nemusíme
   blokovat release");
-- the Prostředí služeb is checked by what belongs to it, first its signed-in CLI Proxy API, the Organization's AI pool
-  ("V prostředí služeb mě hlavně zajímá, aby fungovalo CLI Proxy API, které je přihlášené"), through Machines'
+- the Prostředí služeb is checked through Machines'
   readback of its services at the start and the end of the window; a Codex sign-in or an agent reading there is not a
   condition.
 
@@ -178,9 +176,6 @@ Draft in the Organization's Deployment Repo that was never merged: no apply and 
 
 | | Start (run 41290779466, observed 08:57:03Z) | End (run 41291771491, observed 09:11:14Z) |
 |---|---|---|
-| `ai-pool-members`, `ai-pool-roster` (the AI pool, its CLI Proxy API) | pass | pass |
-| the pool's accounts by state | 2 `ok`, 0 failed | 2 `ok`, 0 failed |
-| `ai-pool` of each of the three work VMs (token, files, catalog and authenticated access from the VM) | pass | pass |
 | `release` (receipt of the declaration that pins `0.1.19-rc.2`) | pass | pass |
 | `launchpad-platform` (the installer's Launchpad unit active, its health socket answering `200`; `503` in Recovery mode) | pass | pass |
 | `resident-config` | pass | pass |

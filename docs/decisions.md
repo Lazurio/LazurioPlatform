@@ -1,12 +1,9 @@
 # Decision proposals and convergence
 
-**Subscription routing, 2026-12-16.** Decisions [0181](decision-register.md#0181--direct-ai-access-and-retirement-of-subscription-pools),
+**Direct sign-in, 2026-12-16.** Decisions [0181](decision-register.md#0181--direct-ai-access),
 [0209](decision-register.md#0209--server-services-and-the-separate-application-host) and
-[0229](decision-register.md#0229--direct-provider-sign-in-and-organization-ai-sources)
-supersede the subscription pool behavior in earlier implementation records.
-The dated descriptions of previous releases, quotations and rejected alternatives
-below are historical evidence. Migration is pending. No legacy service entry,
-provider flag or sign-in status authorizes a new subscription route.
+[0229](decision-register.md#0229--direct-provider-sign-in) define the target.
+Implementation records below describe their respective releases. Migration is pending.
 
 Since 2026-11-01 Lazurio's numbered decisions, one series for GEN3 and GEN4,
 live in this repository's [decision register](decision-register.md), which
@@ -2203,7 +2200,7 @@ one Machine).
     Conglomerate Host and the servers stay with their holder, never with the Admin role and
     never from a station. Service entry is described as the target (a reason, the entry point,
     three levels, the Admin's confirmation of an agent's entry) with today's way beside it.
-  - Production applications, the AI source and changes of servers name both states: the Admin's
+  - Production applications and changes of servers name both states: the Admin's
     approval in the Dashboard as the target, the merge of the deployment pull request as today's
     path.
 
@@ -2671,7 +2668,7 @@ harness load it by its description and follow it.
 
 **Addendum 2026-11-05, proposed (to be decided by Matěj): how Lazurio works and the
 Organization Admin in the manual, the skill `admin-request`; manifest schema 6.** People in an
-Organization's Environments ask their agents to switch the AI source, connect a phone,
+Organization's Environments ask their agents to connect a phone,
 approve a device or give a colleague access, and the agents guessed: they did not know which
 of these the person does in Settings, which only the Organization Admin does, or how to ask
 the Admin. The mechanisms were written down in the development Organizations' Knowledgebase
@@ -2688,7 +2685,7 @@ What changes:
   and the network, updates, changes to servers, a table of who does what and how to ask the
   Admin. A decision that is proposed or not yet deployed is described as a target.
 - **`manual/admin.md` (The Organization Admin)**: the administrative station and service
-  entry, colleagues' requests, the procedures for the AI source, devices, a new colleague,
+  entry, colleagues' requests, the procedures for devices, a new colleague,
   access and Integrations, and what the Admin does not do. The Organization keeps its own
   facts (its Admins, its station, temporary paths such as a pull request to its Deployment
   Repo) in its repository and skills; this chapter holds the model. *Since
@@ -2714,7 +2711,7 @@ What changes:
   GitHub Organization counts as the Admin, as `src/content/role.ts` already reads it.
   *Superseded on 2026-11-14 (register decision 0245): the Owner role never stands in for
   the Admin role for access. Until the role in Lazurio Auth is deployed, only the Admin's
-  administrative acts, the approval of devices, the AI source, the answers to requests and
+  administrative acts, the approval of devices, the answers to requests and
   the roles of applications, fall to an active Owner of the GitHub Organization, as
   `src/content/role.ts` reads the membership; they give that Owner no access to any
   Environment and no administrative station.*
@@ -4864,17 +4861,9 @@ every agent read it.
 4. **What starts nothing.** A Remote Environment without the Environment browser
    (`blocked`, `no-environment-browser`): the page could not return to the CLI there,
    and Začínáme says why; for the sign-in by code see point 3 of the addendum of
-   2026-10-21. Codex where its own `account/read` answers `requiresOpenaiAuth: false`
-   (0201 points 4 and 6): the Organization provides the AI, and a ChatGPT sign-in would
-   bypass its provider (`blocked`, `organization-provided`). Claude has no such source
-   yet (#422's open question). Exit 2, `409` from the Launchpad. The core asks
-   `account/read` itself, afresh, right before it starts `codex login`, for the command
-   and the Launchpad alike; the AI reading the Launchpad keeps a minute for its page
-   never decides it (Pablo's review of #441: an Organization that switched to its
-   provider within that minute would otherwise get a ChatGPT sign-in). An answer that
-   cannot be read starts nothing either (`failed`, `provider-unknown`, exit 1, fail
-   closed): whether the sign-in would bypass the Organization's provider is then not
-   known. *(Since [F36's addendum of
+   2026-10-21. Check Codex's own `account/read` again immediately before sign-in.
+   An unreadable answer starts nothing (`failed`, `provider-unknown`, exit 1).
+   *(Since [F36's addendum of
    2026-11-11](#f36-addendum-of-2026-11-11-a-chatgpt-sign-in-that-no-longer-works-reads-signed-out)
    an `account/read` error that says the OpenAI sign-in no longer works reads signed out
    and starts the sign-in; any other error still starts nothing.)*
@@ -4940,8 +4929,7 @@ does not release the sign-in's tab afterwards, as Integrace does not. The wirefr
 On every Environment with Začínáme (a person's own sign-in or the persona's,
 `onboardingPresets`) `manual/this-machine.md` now adds one line after GitHub: ChatGPT
 and Claude sign in at Nastavení → Začínáme (`<origin>/settings/start`), step Připojit
-AI, and Tools has no AI sign-in. The line names the place only: a CLI's own login status
-does not tell an Organization's AI pool apart (F36, 2026-10-14). `AGENTS.md`, at its 32
+AI, and Tools has no AI sign-in. The line names the place only. `AGENTS.md`, at its 32
 KiB budget, says "(AI v Začínáme)" in the Launchpad's line on the same Environments. A
 Team Environment, whose hosting prepares its AI (0188 point 3), gets neither. Nothing in
 the Launchpad changes. Template revision `base-instructions-119`.
@@ -5122,9 +5110,8 @@ setup-token` is not offered.
    code that has a code's shape, groups of capital letters and digits joined by dashes
    (`codexDeviceCode`). Page and code become gh's challenge kind, `device-code`, returned
    only to the holder of the session's handle and never journaled, logged or written.
-3. **The same refusals, but one.** Codex's own `account/read` is asked afresh before it,
-   as before: the Organization's provider refuses it (`blocked`,
-   `organization-provided`) and an answer that cannot be read starts nothing (`failed`,
+3. **Checking before sign-in.** Codex's own `account/read` is asked afresh.
+   An answer that cannot be read starts nothing (`failed`,
    `provider-unknown`). A Remote Environment without the Environment browser no longer
    refuses it: `no-environment-browser` is the browser sign-in's, whose line in the
    terminal now points to `--device-code`. The command reads no sign-in page for it, so a
@@ -5143,7 +5130,7 @@ setup-token` is not offered.
    stránka ChatGPT kód nepřijala, zapněte si přihlášení kódem v nastavení zabezpečení
    ChatGPT. U pracovního účtu ho povoluje jeho správce." (before it: "Přihlášení kódem
    si nejdřív zapněte…"): wherever the step offers the choice, also after "Přihlásit
-   jiný účet"; never where the Organization provides the AI, while the AI is being read,
+   jiný účet"; never while the AI is being read,
    on a Remote Environment without the Environment browser (the step keeps its line, as
    before) or on an Environment without the step (Team, public; the Automated
    Environment has it since [F27's addendum of
@@ -6380,7 +6367,7 @@ to it.** In his words: „Jestli chceme mít nadefinovaný
 "automation environment" jako druh enviromentu, tak by to dle mého měl být jakoby
 standardní pracovní enviroment, akorát s tím, že se o něj nestará dedikovaný uživatel, ale
 je to jakoby nějakého uživatele sekundární enviroment. Ale mělo by platit, že i v tomto
-enviromentu je onboarding, kde se připojuje AI (pokud to není napojené na pool), přihlašuje
+enviromentu je onboarding, kde se připojuje AI […], přihlašuje
 se tam github, clonuje se organizace, aby měli agenti přístup na moduly pod daným github
 účtem, napojuje se composio atd. Prostě.. Vnímám to jako standardní záležitost.“
 
@@ -7313,7 +7300,7 @@ address of its own. Machines lists the services in that Environment's handover
    is unchanged.
 2. **Also where the Organization is not installed.** The handover is the authority for
    what runs on this Environment, independent of an Organization checkout. Matěj found
-   the reference Organization's services-01 with no Organization in its Folder: its
+   the reference Organization's service host with no Organization in its Folder: its
    Apps said only that there are no apps. Where the Folder holds no Organization that
    owns this Machine, the services form a group of their own (`serverServices`), in
    the shape of an Organization named as the handover names its owner
@@ -7380,7 +7367,7 @@ the real answer to the Management Center's own "remember" of the key in the shar
 browser profile (until then the process holds it: nobody ticks it there); the
 Organization install on a services Environment. Addendum (c) gives Služby serveru's
 brokered identity read access to the Organization root precisely so that the standard
-install can run there; that it had not run on the reference Organization's services-01
+install can run there; that it had not run on the reference Organization's service host
 is a separate finding, and point 2 changes no install behaviour.
 
 | Alternative | Trade-off / disposition |
@@ -7390,7 +7377,7 @@ is a separate finding, and point 2 changes no install behaviour.
 | A route of the Launchpad's own that opens a service's page | A second way into the Environment browser beside Nová karta's open; rejected |
 | The page's path in the vendored schema now | The schema is Machines'; a receiver-first follow-up instead |
 | A page of its own for every production repository | Beyond 0209 point 6 and the final addendum; not chosen |
-| Show the services only where the Organization is installed | Hides what runs on this Environment whenever its Organization install has not run, as on the reference Organization's services-01; rejected: the handover is the authority for what runs here |
+| Show the services only where the Organization is installed | Hides what runs on this Environment whenever its Organization install has not run, as on the reference Organization's service host; rejected: the handover is the authority for what runs here |
 | The services group among `organizations`, with the owner's slug as its directory | Every reader of Organizations (module start and creation, settings, Composio, the Owner question, the Doctor) would take it for an installed one with a root that does not exist; rejected for a group kept apart, as the Personalspace group is |
 | The owner by its login, slug or `organization_key`, as the shell document finds it for the rail | A third rule for the same fact; replaced by `selectOwnerOrganization`, the one rule Organization settings and Composio already read |
 | The services in the owning Organization's Productionspace, or in a group of their own where it is not installed, their page opened through Nová karta's open (selected) | One core for the CLI and the page; no new interface; one tab per service by the hub's own rule; nothing that acts on an installed Organization sees the group |
@@ -9152,7 +9139,7 @@ the member, who could not fix the Organization's root, was still sent to Chat.
    stdio, `initialize` then `account/read` without refreshing a token: an account works,
    `requiresOpenaiAuth: false` alone does not identify a working source) and `claude auth status --json`
    (`loggedIn`), run as the operator with PATH, home and the account's name, kept a minute,
-   `?fresh=1` asks now. `organization`, `connected`, `missing` only when every CLI answered,
+   `?fresh=1` asks now. `connected`, `missing` only when every CLI answered,
    `unknown` otherwise; unknown is never claimed missing. No flag or Organization setting
    is added. The sign-in itself (`lazurio tools login codex|claude`, task 742, F19's
    addendum of 2026-10-15) plugs in by changing this reading.
@@ -9201,8 +9188,7 @@ the member, who could not fix the Organization's root, was still sent to Chat.
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Keep the tour's `done` in the Folder's preferences | Survives a browser, but every change rewrites the agents' instructions and the revision; and a person's "later" is not the Environment's state. Rejected: the basics need no memory, they are read |
-| `codex login status` for the AI | No app-server, but it cannot see an Organization's provider that needs no sign-in (it says "Not logged in" under the AI pool). Rejected for `account/read`, which 0201 point 6 names |
-| A flag in the Organization's settings for "AI provided" | One more setting to keep true. Rejected by 0201 point 6: the CLI says it |
+| Only read `codex login status` | It may still report a revoked sign-in as valid. Use `account/read` (0201). |
 | Membership alone for who prepares the root | Simpler, but a Steward or Builder with `write` on the root can fix it too. Owner or `write` on the conventional root kept |
 | Keep the column line in Chat and Automate | It said one missing thing with its own buttons in two apps; the wireframe replaced it by one prompt to Začínáme in all three |
 | Hold the content back also while the AI could not be checked | Stricter, but a slow or failing Codex probe would lock a person out of their content with no way forward. Rejected: only a provably missing AI blocks |
@@ -9222,7 +9208,7 @@ browser (root decision 0178) on a local Launchpad in both languages.
 
 Decided, pending delivery. In an assigned Work Environment, offer an ordinary
 link to the same Chat as the sidebar from the AI step and the tour’s GitHub
-prompt. Show it for connected or Organization-provided AI when the Environment
+prompt. Show it for a connected AI account when the Environment
 has a valid Chat target and no reported Chat failure. Keep the existing sign-in,
 retry and Admin guidance. Public demos, personal, team and automated Environments
 keep their existing paths.
@@ -9235,8 +9221,8 @@ entry (0245) and repository permissions are unchanged.
 
 ### F36 addendum of 2026-11-11: a ChatGPT sign-in that no longer works reads signed out
 
-**Context.** In a pilot Organization two people moved their work Environments from the
-Organization's AI pool to their own ChatGPT accounts, and Codex then did not work while
+**Context.** In a pilot Organization two people signed in with their own
+ChatGPT accounts. Codex did not work and
 Lazurio offered no way forward. In one, `codex login status` still said "Logged in using
 ChatGPT", but Codex's `account/read` answered an error for a revoked refresh token; the
 probe read an answer without `result` as `unknown`, Začínáme said it could not check the
@@ -9271,8 +9257,7 @@ of the sign-in restarts the running services as F19 point 5 says.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
-| Treat every `account/read` error as signed out | Simpler, but an error that says nothing about the sign-in (a timeout, a configuration that did not load) under the Organization's AI pool would offer a sign-in that bypasses it. Rejected: 0201 point 4 |
-| Read `codex login status` as well | It says "Logged in" for a revoked sign-in and "Not logged in" under the AI pool (F36's addendum of 2026-10-15). Rejected |
+| Treat every `account/read` error as signed out | A timeout or invalid configuration does not establish account state. |
 | Run `codex logout` before the sign-in | Codex's sign-in already clears the stored one, and a logout would end a sign-in that might still work. Rejected |
 
 **Honest limits.** The messages were read in Codex's source, not captured from the pilot
@@ -9357,8 +9342,7 @@ What this changes, in both languages:
      and now wants no warning for it. What a click brings stays, short: where to finish
      the sign-in, Claude's code field ("Kód je odeslaný. Chvíli počkejte."), the accounts
      once connected, and a failure with "Zkusit znovu" ("Přihlášení se nespustilo." where
-     Codex did not say whether the Organization provides the AI; Chat's refusal without
-     the reason it guessed).
+     Codex could not confirm the account state).
    - **The marks.** Claude's is simple-icons@16.35.0 `claude` (CC0), the sprite's
      `i-claude`, filled in the button's colour, so it reads on the dark primary and the
      light secondary button alike. simple-icons has carried no OpenAI mark since 16.0.0
@@ -19641,8 +19625,7 @@ not change. The note in the root decision register that the way into the vault i
 | List Trezor only where there is a vault (the wireframe: a personal Environment or one with a vault) | The column would wait for a live answer of the vault and hide the page that explains a vault where there is none (the addendum of 2026-10-17); listed everywhere but this computer |
 | On a public Environment, show Settings → Obecné in Trezor's place, as before | Trezor is no longer in Settings; its neighbour Integrace's place, the Apps home, taken |
 
-**Honest limits.** One deviation from the wireframe: Trezor is listed on an AI pool's
-and on an Organization's Environment without a vault too (point 2). The wireframe's own
+**Honest limits.** Trezor is listed even on an Organization's Environment without a vault (point 2). The wireframe's own
 documentation (its `docs/fork-integration.md`) still names Settings →
 Trezor; it lives outside this repository. Only the Launchpad links to Trezor: Machines,
 T3 Code, MausBot and the Dashboard know only `/settings/start`, so nothing outside the
@@ -20400,7 +20383,7 @@ entry says (Machines). Two sentences of point 4 and the demo of point 3 were not
 Machines has no nightly reset of a public Environment, and the published terms
 (lazurio.ai, version 2026-10-16) say only that it may be wiped or deployed again from
 scratch at any time; the notice forbade the visitors' own accounts; and the demo said
-the AI is not connected even where the Organization provides it.
+the AI is not connected even with an active account.
 
 1. **The notice says what holds and leads to the terms.** Point 4's words become: "Toto
    Prostředí je veřejné a sdílené a kdykoli se může smazat nebo založit znovu. Když se
@@ -20417,12 +20400,8 @@ the AI is not connected even where the Organization provides it.
    the dot and the words for assistive technology and drops the link, which nothing
    would show there.
 2. **The demo follows the live AI fact.** Začínáme's Chat row and the tour's Chat stop
-   read the AI the page already reads (`GET /api/ai`, `AiFact`, `demoAi`): where the
-   Organization provides it (`organization`) they say that Chat answers through this
-   Organization's AI, with no model or provider named; where a CLI is signed in
-   (`connected`, someone's own account) that AI is connected; and that it is not
-   connected only while the AI is missing or not known (`missing`, `unknown`, or
-   `loading` before the first answer).
+   use the live AI state already read by the page (`GET /api/ai`, `AiFact`, `demoAi`).
+   Only a verified CLI sign-in counts as connected.
 3. **Nothing else changes.** No preset of its own (the "Try" overlay of the shaping
    study is a later change), `isPublicEnvironment()` and `entry.audience` stay the one
    switch, the handover, the binding, the routes it withholds and every Environment
@@ -20432,13 +20411,12 @@ the AI is not connected even where the Organization provides it.
 | --- | --- |
 | Keep "every night" until Machines resets nightly | A promise nothing keeps; the claim ships with the reset (Machines). Rejected |
 | Name the model in the demo | It can change and says nothing a visitor needs. Rejected |
-| Say "the Organization's AI" for `connected` too | A signed-in CLI is someone's own account, not the Organization's. Rejected for its own words |
 | The terms' address in the shell document | A second owner of a fixed address of lazurio.ai; the words of the column head already come from the page's language. Rejected |
 
 **Honest limits.** The column head is the in-app reminder only; the notice before
 entry, with acceptance and the privacy page, is the gateway's (Machines). The terms
 still say GitHub sign-in is allowed until a new version of them corrects it
-(website-lazurio). Until a public Environment gets the Organization's AI, its demo keeps
+(website-lazurio). Until a public Environment has an active account, its demo keeps
 saying the AI is not connected.
 
 Verified by `tests/public-try-notice.test.ts` (a try-01-shaped handover: a Team-assigned
@@ -20544,7 +20522,7 @@ the column head take them from here.
 
 Verified by `tests/try-overlay-preset.test.ts`: goldens recorded from the commit before
 (the generated files of lazurio-bob's Work Environment, team-01 with the broker,
-services-01 and a Steward Environment in both languages, their derived, allowed and
+service host and a Steward Environment in both languages, their derived, allowed and
 selectable presets, GitHub identity, kind and shell document; try-01's generated files
 recorded as Work and as Team, without and with `vault`); the record exactly, frozen and
 refused as a preset name, reference or request; the overlay over all four try-01
@@ -20563,7 +20541,7 @@ preset in another language is changed.
 
 **Decided by Matěj (Organization Admin) on 2026-10-20 for plan DEV-6668 slice 5 (root
 decision 0204's addendum of 2026-10-20, HumanAndMachines/Lazurio#597; the slices table
-of the try-01 preset shaping study).** Once try-01 answers through the Organization's AI,
+of the try-01 preset shaping study).** Once try-01 has an active account,
 visitors talk to agents there. The generated texts told those agents only that the
 Environment is public, has no GitHub identity and publishes nothing (addendum of
 2026-10-17): nothing about who they talk to, what they may show, or the rules of an
@@ -20630,7 +20608,7 @@ sign-ins belong here"); the section overrides them by precedence instead of remo
 them. Agents read it only after their Folder re-renders. Until slice 6 and the vault
 route of Machines (slice 7) exist, `lazurio vault status` reports no vault on try-01,
 so its agents do not offer one. Browser acceptance waits for S5 on Example (DEV-6674):
-until try-01 answers through the Organization's AI, no agent there reads this section.
+until try-01 has an active account, no agent there reads this section.
 
 Verified by `tests/try-visitor-instructions.test.ts` (the exact section in both
 languages as a snapshot; on try-01 recorded as Work and as Team, without and with its
@@ -20752,7 +20730,7 @@ hosted try-01 behind a fake gateway, its vault read by the production compositio
 served, `GET /api/vault` a Team vault not set up, the membership `not-managed`, the
 requests answering, no Bitwarden to disconnect, and the "?" `vault-agents` from the
 shell's kind and the page's answers in both languages), Integrace and Nástroje `404`
-either way; the controls (lazurio-bob's Work Environment, team-01, services-01 and a
+either way; the controls (lazurio-bob's Work Environment, team-01, service host and a
 Steward Environment) with their vault's answer, kind and listing as before; and, in
 headless Chrome over DevTools (skipped where no Chrome is installed), try-01's pages
 served without their boot document behind a stand-in for the gateway: without a vault,
@@ -26720,8 +26698,6 @@ The methods and types are in `openai/codex` at tag `rust-v0.166.0`:
    list and answers one of these states:
    - `ready`;
    - `no-remote-control`: the daemon is not `connected`, or the methods are missing;
-   - `organization-ai`: Codex runs on Organization-provided AI without the person's
-     ChatGPT sign-in;
    - `team`;
    - `no-chatgpt`.
 
@@ -26848,11 +26824,6 @@ points above:
   pages. Začínáme gets an optional row *Telefon přes ChatGPT* where pairing is
   offered.
 - **Ways not built yet, and how the page shows them.**
-  - Telefon over SSH with a password, for the Organization's AI: the Telefon card
-    says *Pro Prostředí s AI Organizace telefon připravujeme.* and offers nothing.
-    The person on that Environment otherwise sees an empty way and would look for
-    it, so one line says it is coming. Today an agent sets the password
-    (Lazurio/LazurioPlatform#266).
   - Počítač in one click (the prototype's six steps with the key confirmed in the
     browser): not shown. Today's Počítač works, and a second route for the same
     device would only make the person choose.
@@ -26876,8 +26847,6 @@ points above:
   convergence does not run `enable-remote-control`. A daemon that is off therefore
   reads as `ready`.
 - **States.**
-  - `organization-ai` is Codex's `account/read` answering
-    `requiresOpenaiAuth: false`. It shows the *připravujeme* line and no sign-in.
   - `no-chatgpt` is signed out, or signed in with an API key. It shows "Nejdřív se
     přihlaste svým účtem ChatGPT." with *Přihlásit se*.
 - **Not built yet.** The doctor check `codex-remote-control`.

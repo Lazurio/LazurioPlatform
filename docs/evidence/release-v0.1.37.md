@@ -4,7 +4,7 @@
 
 **This record is not a release.** `main` moved past the candidate before this record, so the final `v0.1.37` is not tagged at this record's merge. It is tagged on a release commit whose parent is that merge and whose tree is `e8385e70`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. The tag starts `release.yml`, and its publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
-**Why 0.1.37 now.** It carries the fix of a personal Bitwarden connection (#1432, #959) that a person was waiting for. The release owner asked for it the same day. The person gets the fix with the final: the user owns the version on a hosted Machine (`docs/update.md`, "The user owns the version"), so the final reaches them through the Launchpad's update or `lazurio update`, without a pool pin.
+**Why 0.1.37 now.** It carries the fix of a personal Bitwarden connection (#1432, #959) that a person was waiting for. The release owner asked for it the same day. The person gets the fix with the final: the user owns the version on a hosted Machine (`docs/update.md`, "The user owns the version"), so the final reaches them through the Launchpad's update or `lazurio update`.
 
 ## The candidate
 
@@ -24,7 +24,7 @@
 ## The rollout
 
 - **The four tailnet guests** (LazurioExampleOrganization/infra#556): the login server's step of the day held the lane until 18:08:38Z. #555 on the same lane was merged before it, so its Plan was computed again after a merge of `main` and once more against the live state at 18:11:51Z. Merged 18:16:58Z; push run 47552767810 applied 18:17:27–18:44:22Z, `success`, `complete`, `healthy`, `conformant`, 135 checks `pass` and 0 `fail`. The side projection `broker_key_projection` reported `projection-lanes-unreadable`, as for every candidate of 0.1.36; it does not touch the apply or its conformity.
-- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#557): merged 18:51:26Z, a minute after #558 on the lane of its home Conglomerate Host (18:50:18Z). This lane reads that host's overlay; #558 changed only its private DNS request there, nothing rendered for this Machine's nodes. The operator lane's apply ran from the station under its lock 19:18:31–19:28:47Z and the engine took the committed Plan: `outcome success`, `conformant`, `finished_at` 19:28:42Z. Its exit 2 is success with user acceptance pending: the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps, as on every earlier round of this lane.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#557): merged 18:51:26Z, a minute after #558 on the lane of its home Conglomerate Host (18:50:18Z). This lane reads that host's overlay; #558 changed only its private DNS request there, nothing rendered for this Machine's nodes. The operator lane's apply ran from the station under its lock 19:18:31–19:28:47Z and the engine took the committed Plan: `outcome success`, `conformant`, `finished_at` 19:28:42Z. Its exit 2 is success with user acceptance pending: two manual checks remain, including `personal-owner-acceptance`, as on every earlier round of this lane.
 
 ## The stage
 

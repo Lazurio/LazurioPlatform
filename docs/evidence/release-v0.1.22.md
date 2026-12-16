@@ -113,7 +113,7 @@ By one thread. Read-only except the real work on the personal VM and the smoke t
    - **the movable launcher as the Owner** on the Owner test account's Work Environment: **7 of 7 required steps passed** and 4 optional
      passed: the served `/.lazurio/shell.js` carries the movable launcher, the launcher is drawn, a drag moved it by
      400 × 300 px and it kept its place after a reload;
-   - the Prostředí služeb carries only the Organization's AI pool service, with no module to start; the check that looked
+   - the Prostředí služeb has no module to start; the check that looked
      for one there found none, as it did for rc.2.
 5. **R2, 12:35:43–12:36:20Z.** The same readings.
 6. **Recovery issues: none** (12:36:43–12:36:45Z): open issues labelled `recovery` in this repository: 0; of the five

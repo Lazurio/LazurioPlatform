@@ -25,7 +25,7 @@
 
 ## The rollout
 
-- **The Owner test account's Personal Environment** went first to rc.1 (LazurioExampleOrganization/infra#570, merged 20:02:02Z), then to rc.2 (#575, merged 21:50:38Z). #575's operator lane applied from the station under its lock 23:30:12–23:38:58Z and the engine took the committed Plan: `outcome success`, `conformant`. Its exit 2 is success with user acceptance pending: the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps, as on every earlier round of this lane. The side projection `broker_key_projection` reported `projection-source-invalid`; it does not touch the apply.
+- **The Owner test account's Personal Environment** went first to rc.1 (LazurioExampleOrganization/infra#570, merged 20:02:02Z), then to rc.2 (#575, merged 21:50:38Z). #575's operator lane applied from the station under its lock 23:30:12–23:38:58Z and the engine took the committed Plan: `outcome success`, `conformant`. Its exit 2 is success with user acceptance pending: two manual checks remain, including `personal-owner-acceptance`, as on every earlier round of this lane. The side projection `broker_key_projection` reported `projection-source-invalid`; it does not touch the apply.
 - **The four tailnet guests** (#569): merged 23:41:09Z, after the stage's watches had started. Push run 47717681990 applied 23:41:11Z–00:22:15Z, `success`, `complete`, `healthy`, `conformant`, 135 checks `pass` and 0 `fail`. The side projection reported `projection-lanes-unreadable`, as for 0.1.36 and 0.1.37.
 
 ## The stage

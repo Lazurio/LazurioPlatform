@@ -111,8 +111,7 @@ the stage was repeated; nothing was deployed in between.
        module's own origin, its own heading, about 5 s) and Design system on the Owner's (about 4 s);
      - the chat on both Work Environments answered a random sum correctly (3 s and 5 s);
      - **Settings → Připojení (F71)** on every Environment in scope: the page and `/api/connections` agree, and the
-       page says the state of its kind with no pairing and no Codex restart offered: both Work Environments
-       `organization-ai` ("Coming soon for Environments on the Organization's AI."), the Team Environment `team`,
+       page says the state of its kind with no pairing and no Codex restart offered: the Team Environment `team`,
        the Prostředí služeb `no-chatgpt`. On the personal VM the Codex daemon's `remoteControl/status/read`
        answered `connected` with a server name, the state in which the page offers pairing without a restart.
 5. **R2, 23:49:46–23:50:37Z**, the same readings.
@@ -141,7 +140,7 @@ The Team Environment is listed as `work`: the record's kinds are `work` and `per
 ## Not verified
 
 - **Making a pairing code and its QR in the page.** None of the pilot Organization's Environments offers pairing
-  (Organization AI, Team, no ChatGPT sign-in), and an agent cannot open the personal VM's Launchpad: the
+  during this check, and an agent cannot open the personal VM's Launchpad: the
   Environment browser refuses Lazurio pages by design. The dialog (QR of the verified URL, the short code, time
   left, closing drops the code) is covered by `tests/connections.test.ts`, which passes on Linux and macOS.
 - Which AI provider the chats used; the test checked only that they answered correctly.

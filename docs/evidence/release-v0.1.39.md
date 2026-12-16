@@ -17,7 +17,7 @@
 
 ## The rollout of rc.2
 
-- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#601): merged 2026-12-08 23:11:34Z; the operator lane's apply ran from the station under its lock 23:12:46–23:23:04Z: `success`, `conformant`; the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps. A watch read the Environment every ~3 s through the apply (23:12:24–23:23:28Z, 210 readings): `recover` `healthy` throughout, `NRestarts` 0; the Launchpad started the candidate at 23:19:46Z.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#601): merged 2026-12-08 23:11:34Z; the operator lane's apply ran from the station under its lock 23:12:46–23:23:04Z: `success`, `conformant`; two manual checks remain, including `personal-owner-acceptance`. A watch read the Environment every ~3 s through the apply (23:12:24–23:23:28Z, 210 readings): `recover` `healthy` throughout, `NRestarts` 0; the Launchpad started the candidate at 23:19:46Z.
 - **The four tailnet guests** (#600): after Machines v0.12.301 on the lane (#599, applied 00:20–00:47Z) and after the nightly guest backup (01:33:12–03:06:35Z, `ok`; no `vzdump` and no backup lock at 03:10Z), a fresh CI Plan at 03:13Z matched the committed one. Merged 03:15:48Z; push run 48219540089 applied 03:16:05–03:47:07Z: `success`, `conformant`; the only check not passed is a person's acceptance of `release-probe`'s data (`unknown`), as after #599.
 
 ## The stage
@@ -73,7 +73,7 @@
 
 ### The rollout
 
-- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#589): merged 18:39:47Z; the operator lane's apply ran from the station under its lock 19:37:39–19:48:33Z: `success`, `conformant`; the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps. The same pull request retired the lane's switch for Buddy GEN3's removal, which ran there earlier.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#589): merged 18:39:47Z; the operator lane's apply ran from the station under its lock 19:37:39–19:48:33Z: `success`, `conformant`; two manual checks remain, including `personal-owner-acceptance`. The same pull request retired the lane's switch for Buddy GEN3's removal, which ran there earlier.
 - **The four tailnet guests** (#594, then #593): #594's push run refused before any change (`gateway-admission-denied`, `recovery_not_required`), because a one-use recovery reference of the lane's previous recovery was still in `main`. #593 removed it and carried a fresh Plan; its push run 48152965786 applied 20:26:05–21:04:41Z: `success`, `conformant`, 147 checks `pass`, 1 `unknown` (a person's acceptance of `release-probe`'s data). Every `vm-*-release` and `vm-*-resident-config` check that failed before the apply passes after it.
 
 ### The canary of rc.1

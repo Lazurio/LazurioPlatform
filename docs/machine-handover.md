@@ -519,17 +519,6 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   use the work wording, which does not say the Environment is shared. Telling two
   servers' Služby serveru apart waits for the wireframe.
 
-## Legacy personal service declarations
-
-Machines #1099 added an optional personal `services` entry for the subscription
-proxy. Older releases can still show its repository and management page.
-The [2026-12-16 amendment](decision-register.md#0181--direct-ai-access-and-retirement-of-subscription-pools)
-retires this option for every provider. Do not generate a new binding from a
-previous handover, including during recovery. Stop before changing an active
-deployment that still depends on it. Verify direct sign-in and continuity of
-history, then verify the service separately. Removing the declaration alone
-does not establish that the service stopped.
-
 ## Assigned peers (root decision 0192, addendum of 2026-10-26)
 
 The addendum makes SSH from an Osobní Prostředí into every Pracovní Prostředí
