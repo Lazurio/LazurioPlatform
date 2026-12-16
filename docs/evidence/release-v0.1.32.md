@@ -94,7 +94,7 @@ T3 Code is not part of this candidate. Its version is recorded only so that a ch
 | Machine | Kind | R1 | R2 / R2b | `recover` | `active` | `/health` | `NRestarts` | Modules started and opened | T3 Code |
 |---|---|---|---|---|---|---|---|---|---|
 | `4cb47f16810a7edb` | work (Owner) | 02:35:02Z | 02:41:30Z / 02:46:33Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | Knowledgebase and Design system, each started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.10-preview.20261121.1 |
-| `7d3f2189170e39ea` | work (services) | 02:35:07Z | 02:41:34Z / 02:46:37Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | none to start: its one tile is the Organization's AI pool service, a service page and not a module | 0.1.2-lazurio.6 |
+| `7d3f2189170e39ea` | work (services) | 02:35:07Z | 02:41:34Z / 02:46:37Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | no module to start, a service page and not a module | 0.1.2-lazurio.6 |
 | `9289bc065828421b` | work (team) | 02:35:34Z | 02:41:59Z / 02:47:02Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | none to start: Apps shows 0 module tiles | 0.1.2-lazurio.6 |
 | `c04fe553256c9e52` | work (member) | 02:35:39Z | 02:42:04Z / 02:47:07Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | Knowledgebase, started from its tile and opened on its own origin with HTTP 200; the chat answered | 0.1.9-lazurio.2 |
 | `bce5a5489ecd7010` | personal (Owner) | 02:34:59Z | 02:41:26Z / 02:46:29Z | healthy at every edge | 0.1.32-rc.1 | 0.1.32-rc.1 | 0 | none to start: Apps shows 0 module tiles; the archive answer above | 0.1.10-preview.20261129.6 |

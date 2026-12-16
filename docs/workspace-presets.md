@@ -188,9 +188,9 @@ OpenMausBot. `hosted-organization-steward` is that Environment's preset:
   Nastavení → Začínáme with its count, the line in Apps, the shell column's
   prompt, the tour, the content's start by itself and the content-before-AI rule,
   as `hosted-organization-personal` has them (`hasOnboarding` in
-  `src/launchpad/first-run.ts`): the AI, done without any action where the
-  Organization's AI pool serves it; GitHub, signed in as Henry's account;
-  the handover's Organization; then the optional steps.
+  `src/launchpad/first-run.ts`). Under the 2026-12-16 amendment, verify Henry's
+  direct AI account (0169, 0181), then GitHub signed in as Henry and the
+  handover's Organization. The optional steps follow.
 - **Provider identity `persona-account`.** The own GitHub user account of the Organization's Henry
   (a bot account), one per Organization (not a GitHub App: a code owner, a requested reviewer
   and an assignee must be users). It is neither the user's account nor Lazurio for

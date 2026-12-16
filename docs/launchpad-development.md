@@ -687,7 +687,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   (`setup-state.ts`: this Environment's `gh`, kept a minute and replaced by Nástroje's
   readings and every sign-in or sign-out through the Launchpad); `ai` only where Codex
   and Claude Code answered (`src/tools/ai-probe.ts`, kept a minute; `ready` is the
-  user's sign-in or the Organization's AI); `content` only where the content routes
+  user's sign-in); `content` only where the content routes
   answer, `item` the first content not here or the one that stopped. The document never
   waits for it (F36's addendum of 2026-10-08): it is the last reading, first read when
   someone opens the page, read again in the background after 30 seconds, and dropped
@@ -3058,7 +3058,7 @@ Organization's app, its basics are the Organization's, and it gets none of it.
 
 - **A first task in Chat** (0201, F36, #421). An admitted member of an assigned Work
   Environment can open the same Chat as the sidebar from the AI step and either GitHub
-  prompt. The link needs connected or Organization-provided AI and matching Chat
+  prompt. The link needs a connected AI account and matching Chat
   destinations in the entry and the current shell. A reported Chat failure hides it.
   It passes no prompt and leaves the remaining basics visible. The current assignment
   and entry rule (0245) still applies. Signing in to the local GitHub CLI is separate.
@@ -3067,12 +3067,18 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   Personalspace). They are read live, never stored, in the order AI → GitHub → content
   (`nextBasic` in `first-run.ts`):
   - the AI from `GET /api/ai` (`src/tools/ai.ts`, `src/tools/ai-probe.ts`): Codex's own
-    app-server answers `account/read` (a ChatGPT sign-in or an API key works;
-    `requiresOpenaiAuth: false` is the Organization's AI pool, whose provider needs no
-    OpenAI sign-in, so the step is done without the user; an error that says the OpenAI
+    app-server answers `account/read`. In [ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts),
+    `organization` and `connected` both complete the step and enable the demo.
+    Either Codex or Claude can set the aggregate state to `organization`.
+    The [login check](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts#L1422-L1431)
+    reads the requested provider separately. Only Codex's own `provided`
+    reading triggers that refusal for Codex. If only Claude reports `provided`,
+    a signed-out Codex can still start sign-in.
+    Direct sign-in alone is the pending target under 0181.
+    An error that says the OpenAI
     sign-in no longer works reads signed out with `lapsed`, and the step offers the
-    sign-in again), Claude Code answers
-    `claude auth status --json`. `organization` or `connected` is done; `missing` only
+    sign-in again. Claude Code answers
+    `claude auth status --json`. `missing` only
     when every CLI answered (signed out or not installed); `unknown` (no answer) is
     never claimed missing and holds nothing back. The server keeps an answer a minute;
     `?fresh=1` (Začínáme's "Zkontrolovat znovu") asks now. The sign-in itself

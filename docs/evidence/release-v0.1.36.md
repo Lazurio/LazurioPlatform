@@ -27,7 +27,7 @@
 ## The rollout
 
 - **The four tailnet guests** (LazurioExampleOrganization/infra#547): merged 07:32:17Z, push run 47290010084 applied 07:32:53–08:07:10Z, `success`, `complete`, `healthy`, `conformant`, 135 checks `pass` and 0 `fail`. The side projection `broker_key_projection` reported `projection-lanes-unreadable`, as it did for rc.1; it does not touch the apply or its conformity.
-- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#548): merged 07:55:28Z. The operator lane's apply ran from the station under its lock 10:01:44–10:13:34Z: `outcome success`, `conformant`, `finished_at` 10:13:28Z. Its exit 2 is success with user acceptance pending: the only checks not passed are `personal-ai-pool-accounts` and `personal-owner-acceptance`, a person's steps, as on every earlier round of this lane. A Plan-only cannot run on a merged pull request; the apply itself refuses a Plan that is not current.
+- **The Owner test account's Personal Environment** (LazurioExampleOrganization/infra#548): merged 07:55:28Z. The operator lane's apply ran from the station under its lock 10:01:44–10:13:34Z: `outcome success`, `conformant`, `finished_at` 10:13:28Z. Its exit 2 is success with user acceptance pending: two manual checks remain, including `personal-owner-acceptance`, as on every earlier round of this lane. A Plan-only cannot run on a merged pull request; the apply itself refuses a Plan that is not current.
 
 ## The stage
 

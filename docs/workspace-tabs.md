@@ -95,7 +95,7 @@ Everything else is the Organization's, in code and not in a copy of it:
   no link, the operator's own regular file, 1 MiB at most), and carries it
   as the Personalspace group's `workspaceTabs`.
 - Apps draws it with the same `workspaceTabs` and the same switch. A tile
-  that is no module (a Personal Environment's own AI pool) is in the first
+  that does not represent a module is in the first
   tab, with every module not placed.
 - `lazurio module list personalspace --json` names the tabs as
   `workspaceTabs`, as `lazurio module list <Org> --json` names an

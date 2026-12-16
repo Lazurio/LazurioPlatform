@@ -14,10 +14,7 @@ JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin
 Machines **#2015**, merge commit `c71c477e5465a66555ba2c4ab7480c8962db4371`
 (SHA-256 `835de363662471082ed0a5bc9c0bc1c3c3c555c682db2e0da391e164b2811551`).
 It adds the optional Organization root binding to the schema of #1897.
-The older history below starts with Machines pull request **#1099** (root decision 0181, addendum of 2026-11-05), which
-adds only the personal branch's optional member `services`, a Personal Environment's
-own AI pool ([below](#a-personal-environments-own-ai-pool-root-decision-0181-addendum-of-2026-11-05)),
-to the schema of Machines #1072 and changes nothing else, taken byte for byte from
+The earlier pin for Machines **#1099** was taken byte for byte from
 its merge commit `440047ff4d3bc09794718a9631dbdc9a35d46339` (SHA-256
 `057195b531c5ea012f7af8387d02da245fcb03bb4b94fc49ffa113affd251434`). Before it, the
 pin was Machines pull request **#1072** (HumanAndMachine-ai/Machines#955, root
@@ -506,8 +503,8 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   They are listed whether or not the Folder holds the owning Organization: where it
   holds none, under the owner as this handover names it (`organization_key`, else
   `owner.organization`), never as an installed Organization.
-  The handover has no page path: the Platform knows the AI pool's
-  (`/management.html`) and no other. The link from the server's other Environments
+  The handover has no page path. A legacy management link is not evidence
+  of an active service. The link from the server's other Environments
   waits for every guest's handover to name its server's services Environment
   (DEV-6674 phase 2).
 - **Vault and recovery.** The vault follows the preset's kind: as in a Team
@@ -518,31 +515,6 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   GitHubu přes Lazurio for GitHub …"), and pages whose words follow the shell's kind
   use the work wording, which does not say the Environment is shared. Telling two
   servers' Služby serveru apart waits for the wireframe.
-
-## A Personal Environment's own AI pool (root decision 0181, addendum of 2026-11-05)
-
-A person may switch on an AI pool of their own in their Personal Environment, on
-its loopback only. Machines #1099 carries it in the personal branch's optional
-member `services`: at most one closed `{id: "ai-pool", kind: "ai-pool",
-repository: "Lazurio/CLIProxyAPI", page_port}`, `page_port` 18400 to 18499, never a
-hostname; an auth-sourced handover may not carry it. Machines writes it only for a
-pinned Platform at least its gate, which stays unset until a Platform release with
-this reader exists; a Platform that vendors an earlier schema refuses a handover
-carrying it, as for `entry` and `vault`.
-
-The Platform reads it as it reads Služby serveru's `services`, and records it
-nowhere in the Folder: `serverServicesOf` gives it with no owner, and the catalog
-merges it into the Personalspace group's repositories, one read-only entry for
-`Lazurio/CLIProxyAPI` carrying the service (also where the group is listed with a
-reason, since the pool runs on this Environment whatever the Personalspace's
-state). Apps shows it in the personal Workspace after the modules, "Váš AI pool" /
-"Your AI pool", with "Otevřít stránku služby": its Management Center at
-`http://127.0.0.1:<page_port>/management.html` in the Environment browser, also
-from `/service/ai-pool`; its menu leads to its read-only page
-([F32's addendum of 2026-11-05](decisions.md#f32--teams-are-not-a-presentation-axis-of-the-launchpad-an-environment-is-one-workspace)).
-A Folder without a Personalspace group lists it nowhere: the pool is the person's,
-never an Organization's. Without `services`, and on every other Environment, the
-catalog is unchanged.
 
 ## Assigned peers (root decision 0192, addendum of 2026-10-26)
 

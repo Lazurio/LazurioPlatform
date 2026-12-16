@@ -191,7 +191,7 @@ v0.1.20's candidate, this one was cut while `main`'s macOS check was red.
        0.1.0, Website 0.1.0). Mission Control's detail shows its 5 screens from its release commit `42141bbd` (4.1.2)
        and offers "Add";
      - **Settings → Připojení** on every Environment in reach: the page and `/api/connections` agree and offer no
-       pairing and no Codex restart. Both Work Environments are `organization-ai`, the Team Environment `team` and the
+       pairing and no Codex restart. The Team Environment reports `team` and the
        Prostředí služeb `no-chatgpt`.
    - **#743, Chat and Automate from the Launchpad**, as the Owner and the member, each in a fresh profile,
      09:28:10–09:30:03Z: **16 of 16 required steps passed**, and 6 optional passed.
