@@ -1164,14 +1164,12 @@ Folder keeps preserving the Operator's own top-level files.
 decision 0169 is proposed in [F27](#f27--the-steward-preset-for-the-automated-environment).
 
 **Amendment 2026-10-19 (root decision 0209, plan DEV-6674 S1.1 and the labels of
-S2.4; pending the Machines re-pin).** Every Proxmox server of an Organization has one
-services Environment `services-NN`, to people **Služby serveru** ("Server services"):
-a work Environment of the Organization that only its Owners and Admins enter.
-Machines gives it the closed handover assignment `{kind: "services"}` (Machines
-`docs/server-services.md` §2), which names nobody, and lists its services in the
-Organization-branch member `services`. The vendored schema takes both byte for byte
-from the Machines branch that adds them, with `pending` in `schema-provenance.json`
-until its pull request merges and the pin moves there. The Platform:
+S2.4), updated 2026-12-16.** An Organization can assign a work Environment to
+host services. Only its Organization Admins enter (decision 0245). The assignment
+appears as **Služby serveru** ("Server services"). Machines gives it the closed
+handover assignment `{kind: "services"}` and lists services on the Organization
+branch. The assignment names nobody and implies no particular host name.
+The Platform follows the schema in `src/machine/schema-provenance.json`.
 
 1. **Accepts and projects** the assignment one to one (`{kind: "services"}` in the
    binding); any other kind still fails closed. Every match on the kind ends in the

@@ -55,16 +55,14 @@ import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
 import services from "./fixtures/machine-context-services.json";
 
-// Root decision 0209 (plan DEV-6674): every Proxmox server of an Organization
-// has one services Environment `services-NN`, to people "Služby serveru"
-// ("Server services"): a work Environment of the Organization that only its
-// Organization Admins enter. Machines gives it the closed handover assignment
+// Root decision 0209 (plan DEV-6674): an Organization can assign a work
+// Environment to host services, shown as "Služby serveru" ("Server services").
+// Only Organization Admins enter. Machines gives it the closed handover assignment
 // {"kind": "services"} and lists its services (Machines
 // docs/server-services.md §2 and §2.1). The fixture is shaped like that
 // handover with example names only: its Team is the broker's GitHub Team
 // (`server-services`), whose grants scope the brokered GitHub identity, and
-// its admission (the Owner role of the Organization) is the gateway's, which
-// the handover does not carry and the Platform derives nothing from.
+// the gateway handles admission independently of the handover.
 
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const servicesBinding = bindings.services;
@@ -86,6 +84,8 @@ test("the vendored schema has Machines' closed `services` assignment and the Org
       $defs: Record<string, Record<string, unknown>>;
     }
   ).$defs;
+  expect(defs.personal_vm?.additionalProperties).toBe(false);
+  expect(defs.personal_vm?.properties).not.toHaveProperty("services");
   const branches = (defs.organization_assignment as { oneOf: unknown[] }).oneOf;
   expect(branches).toContainEqual({
     description: expect.any(String),
