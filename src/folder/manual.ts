@@ -3462,8 +3462,8 @@ function deviceSsh(
 }
 
 // People's computers for agents (decision F75, root decisions 0240 and
-// 0241): a person lets the agents of their Personal Environment or of their
-// own Work Environment work on their computer through Lazurio Agent Desktop.
+// 0241): Agent Desktop in Lazurio App currently supports the person's own
+// Work Environment. The server also allows the Personal preset.
 // The computer connects itself, only while its owner's switch is on, and is
 // one MCP server in Executor. Never on a Team Environment.
 function peopleComputers(): readonly Text[] {
@@ -3471,8 +3471,8 @@ function peopleComputers(): readonly Text[] {
     blank,
     t("## Počítače lidí", "## People's computers"),
     t(
-      "Člověk může agentům tohoto Prostředí povolit svůj počítač (macOS nebo Windows) v aplikaci Lazurio Agent Desktop. Počítač se připojuje sám a jen tehdy, když na něm majitel zapnul ovládání; z Prostředí do počítače nikdy nic nevede (rozhodnutí 0240 a 0241). Připojený počítač je v Executoru jako MCP server „Počítač: <jméno>“, takže ho mají všichni agenti a boty tohoto Prostředí. Které počítače jsou spárované a připojené, ukáže `lazurio computer list`.",
-      "A person may let the agents of this Environment use their computer (macOS or Windows) in the Lazurio Agent Desktop application. The computer connects by itself, and only while its owner has switched control on; nothing ever leads from the Environment into the computer (decisions 0240 and 0241). A connected computer is the MCP server “Počítač: <name>” (“Computer: <name>”) in Executor, so every agent and bot of this Environment has it. `lazurio computer list` shows which computers are paired and connected.",
+      "V Lazurio App může uživatel v části Agent Desktop zapnout ovládání schváleného počítače (macOS nebo Windows) pro své Pracovní Prostředí. Pro Osobní Prostředí to zatím nejde. Spojení navazuje počítač, jen když je ovládání zapnuté (rozhodnutí 0240 a 0241). Připojený počítač mají v Executoru všichni agenti a boty tohoto Prostředí jako MCP server „Počítač: <jméno>“. Příkaz `lazurio computer list` ukáže počítače a stav připojení.",
+      "In Agent Desktop in Lazurio App, the user can turn on control of an approved Mac or Windows PC for their own Work Environment. Personal Environments do not support computer control yet. The computer initiates the connection only while control is on (decisions 0240 and 0241). Every agent and bot of this Environment can use the connected computer in Executor as the MCP server “Počítač: <name>” (“Computer: <name>”). Run `lazurio computer list` to see the computers and their connection status.",
     ),
     t(
       "- **Kdy počítač a kdy Integrace:** když úkol pokryje Integrace (nástroj z Nastavení → Nástroje, Executor nebo Composio), použij ji. Počítač použij jen na to, co jde jen v aplikaci na počítači člověka, třeba desktopový Outlook s jeho podpisem, desktopový Office nebo místní soubory a aplikace bez Integrace.",
@@ -3495,16 +3495,16 @@ function peopleComputers(): readonly Text[] {
       "- **Privacy:** screenshots go to the AI of this Environment. Work only in the applications the task needs and use nothing from the screen outside the task. The computer's history records only the tool's name, its outcome and its duration.",
     ),
     t(
-      "- **Když počítač není připojený:** server odpoví „Počítač <jméno> není připojený“. Řekni uživateli: „Počítač <jméno> teď není připojený. Zapněte prosím v Lazurio Agent Desktop ovládání pro toto Prostředí a ověřte, že počítač nespí a je online. Pak mi napište.“ Na počítač nechoď jinou cestou a vypínač neobcházej.",
-      "- **When the computer is not connected:** the server answers “Computer <name> is not connected”. Tell the user: “Your computer <name> is not connected right now. Please switch control on for this Environment in Lazurio Agent Desktop and check that the computer is awake and online. Then let me know.” Do not reach the computer any other way and never work around the switch.",
+      "- **Když počítač není připojený:** v Osobním Prostředí vysvětli, že pro něj zatím ovládání není dostupné. V Pracovním Prostředí řekni uživateli: „Počítač <jméno> teď není připojený. Ověřte prosím, že je vzhůru a online. V Lazurio App otevřete Agent Desktop a zapněte ovládání pro toto Pracovní Prostředí.“ Nepřipojuj se jinou cestou a vypínač neobcházej.",
+      "- **When the computer is not connected:** in a Personal Environment, explain that computer control is not available there yet. In a Work Environment, tell the user: “Computer <name> is not connected. Please check that it is awake and online. Open Agent Desktop in Lazurio App and turn on control for this Work Environment.” Do not reach the computer any other way or work around the switch.",
     ),
     t(
-      "- **Aplikace a její aktualizace:** `lazurio_app_status` ukáže verzi aplikace, systém, kanál a dostupnou aktualizaci. `lazurio_app_update` aplikaci aktualizuje a restartuje: spusť ho jen na pokyn nebo se souhlasem člověka. Počítač je pak asi minutu odpojený a server odpovídá, že se aplikace aktualizuje. To je očekávané, ne chyba: chvíli počkej a zkus to znovu.",
-      "- **The application and its update:** `lazurio_app_status` shows the application's version, system, channel and available update. `lazurio_app_update` updates and restarts the application: run it only on the person's instruction or with their consent. The computer is then away for about a minute and the server answers that the application is updating. That is expected, not a failure: wait a moment and try again.",
+      "- **Aktualizace aplikace:** při aktualizaci Lazurio App se počítač dočasně odpojí. Počkej, až aktualizace skončí, a zkontroluj stav příkazem `lazurio computer list`.",
+      "- **App updates:** the computer disconnects temporarily while Lazurio App updates. Wait for the update to finish and check the connection with `lazurio computer list`.",
     ),
     t(
-      "- **Nový počítač:** spáruje ho jen člověk sám v Lazurio Agent Desktop přihlášením účtem Lazurio. Spárované počítače a jejich odebrání jsou v Nastavení → Připojení. Síťovou cestu počítače (tailnet a schválené zařízení) cílově schvaluje Admin Organizace (rozhodnutí 0245); jak zařízení získá přístup dnes, říká `AGENTS.md` Organizace, jinak Admin Organizace. V osobním tailnetu Lazuria ho schvaluje jeho vlastník (rozhodnutí 0243).",
-      "- **A new computer:** only the person pairs it, in Lazurio Agent Desktop, by signing in with their Lazurio account. Paired computers and their removal are in Settings → Connections. The computer's network path (the tailnet and the approved device) is, as the target, approved by the Organization Admin (decision 0245); how a device gets access today is in the Organization's `AGENTS.md`, otherwise ask the Organization Admin. In Lazurio's personal tailnet its owner approves it (decision 0243).",
+      "- **Nový počítač:** po prvním připojení se objeví v Nastavení → Připojení. Odtud ho lze odebrat. Dokud je ovládání v Lazurio App zapnuté a zařízení má schválený přístup, může se znovu připojit. Jak Organizace schvaluje zařízení, zjisti v jejím `AGENTS.md` nebo u Admina Organizace (rozhodnutí 0245).",
+      "- **A new computer:** after its first connection it appears in Settings → Connections, where it can be removed. It can reconnect while control is on in Lazurio App and the device is still approved. Check the Organization’s `AGENTS.md` or ask its Admin how devices are approved (decision 0245).",
     ),
   ];
 }

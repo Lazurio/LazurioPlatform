@@ -4,12 +4,11 @@ type Copy = Readonly<Record<MessageKey, string>>;
 type Answer = Promise<{ value: unknown; ok: boolean }>;
 
 // Settings → Connections → Počítače pro agenty (decision F75): the people's
-// computers that attached through Lazurio Agent Desktop, each with its
+// computers that attached through Agent Desktop in Lazurio App, each with its
 // system, whether it is attached now and its last activity, and its removal
 // after a confirmation. A computer is added by its first attach, never
-// here. The
-// group shows only where this Environment uses people's computers (the
-// server says so); every server value is drawn as text.
+// here. The server determines whether the group is shown. Every value
+// from the server is drawn as text.
 
 export type ComputerItem = Readonly<{
   deviceId: string;

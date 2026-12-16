@@ -28,7 +28,7 @@ import {
 
 // The broker of one computer's session (decision F75): the session is the
 // WebSocket the computer opened (`./attach-ws`, contract v3), and on the
-// computer's end runs the MCP server of Lazurio Agent Desktop: the computer
+// computer's end runs the MCP server of Agent Desktop in Lazurio App: the computer
 // is the server, this Environment never connects to it (root decisions 0240
 // and 0241).
 //
@@ -110,7 +110,7 @@ const shellCommandTools: ReadonlySet<string> = new Set([
 const maxShellResultText = 4 * 1024 * 1024;
 
 /** A shell tool's exit code for the history: `exitCode` of the result's
- * `structuredContent` or, as Lazurio Agent Desktop answers, of the JSON object
+ * `structuredContent` or, in the text response, of the JSON object
  * in the result's one text part. Nothing else of the result is read or kept. */
 export function shellExitCode(result: unknown): number | undefined {
   if (typeof result !== "object" || result === null) return undefined;
@@ -152,14 +152,13 @@ export const brokerExit = Object.freeze({
 });
 
 /** The version of the device lock a computer must announce in its answer to
- * `initialize` (ADR 0006 point 4 of Lazurio App, LZD-0018): one exclusive
- * lock of the person's session that Lazurio App and the pilot application
- * both take before any tool call, so two agents never work on one computer at
- * once. */
+ * `initialize` (ADR 0006 point 4 of Lazurio App): one exclusive
+ * lock of the person's session that Lazurio App takes before a tool call,
+ * so two agents never work on one computer at once. */
 export const deviceLockVersion = 1;
 
-/** The first version of the pilot application Lazurio Agent Desktop that
- * takes the device lock. An older one that claims the lock is not believed. */
+/** Minimum version for legacy lock metadata. Older clients cannot
+ * be trusted to enforce the lock even if they claim it. */
 export const firstUtilityWithDeviceLock = "0.1.0-pilot.8";
 
 /** Orders two exact semver versions (`MAJOR.MINOR.PATCH[-PRERELEASE]`, no
@@ -201,10 +200,10 @@ export function compareVersions(a: string, b: string): number | undefined {
 
 /** Whether the computer's answer to `initialize` announces the device lock.
  * The application announces itself under its own key of `_meta`: Lazurio App
- * under `io.lazurio/app`, the pilot application Lazurio Agent Desktop under
+ * under `io.lazurio/app`, legacy clients under
  * `io.lazurio/agent-desktop`. At least one of them must be present, and every
- * one present must carry `deviceLock` exactly `deviceLockVersion`; the pilot
- * application must also carry an `appVersion` no older than
+ * one present must carry `deviceLock` exactly `deviceLockVersion`; a legacy
+ * client must also carry an `appVersion` no older than
  * `firstUtilityWithDeviceLock`. Missing or broken metadata is no
  * announcement. */
 export function announcesDeviceLock(result: unknown): boolean {
@@ -433,8 +432,7 @@ export async function runBroker(options: BrokerOptions): Promise<number> {
     return brokerExit.silent;
   }
   // A computer whose application does not take the device lock could let a
-  // second agent work at the same time (an old pilot application next to
-  // Lazurio App), so it is served nothing.
+  // second agent work at the same time, so it is served nothing.
   if (!announcesDeviceLock(initResult)) {
     options.stderr(
       "The computer's application does not take the device lock; update it.\n",

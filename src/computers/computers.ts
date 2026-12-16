@@ -22,7 +22,7 @@ import {
   updateRecord,
 } from "./state";
 
-// People's computers for agents (Lazurio Agent Desktop, root decisions 0240
+// People's computers for agents (Agent Desktop in Lazurio App, root decisions 0240
 // and 0241, decision F75): one use case for the Launchpad's `/api/computers`
 // (Settings → Connections) and for `lazurio computer list` and `remove`. A
 // computer is known here by its record (`./state`), which its first attach
