@@ -344,12 +344,17 @@ export async function readAi(
   const providers = Object.freeze(
     await Promise.all(
       aiReadingProviders.map(async (provider): Promise<AiProviderReading> => {
-        if (!aiProviderAllowed(allowed, provider))
-          return { provider, state: "restricted" };
-        return probes[provider]().catch(() => ({
+        const permitted = aiProviderAllowed(allowed, provider);
+        const reading = await probes[provider]().catch(() => ({
           provider,
           state: "unknown" as const,
         }));
+        if (permitted) return reading;
+        // Policy restricts usage, never hides an existing sign-in or masks an
+        // unreadable probe from the single-account gate and manual sign-out.
+        if (reading.state === "signed-in" || reading.state === "unknown")
+          return Object.freeze({ ...reading, restricted: true as const });
+        return Object.freeze({ provider, state: "restricted" as const });
       }),
     ),
   );

@@ -607,6 +607,10 @@ function loginLines(
         ];
       if (state.reason === "policy-restricted")
         return [`${state.tool} is not allowed in this Environment by policy.`];
+      if (state.reason === "sign-in-in-progress")
+        return [
+          "Another AI sign-in is already running in this Environment. Finish or cancel it before starting a new one.",
+        ];
       return [teamGithubText.en];
     case "expired":
       return [
@@ -879,7 +883,9 @@ export async function runLogout(
             ? []
             : [sshRemovalText(result.sshKey)]),
         ].join("\n")
-      : `${name}: sign-out failed (${result.reason}).`;
+      : result.reason === "unconfirmed"
+        ? `${name}: sign-out could not be confirmed (the provider status could not be read afterwards).`
+        : `${name}: sign-out failed (${result.reason}).`;
   return {
     code: result.kind === "logged-out" ? 0 : 1,
     result,

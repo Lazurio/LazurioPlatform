@@ -219,19 +219,27 @@ function aiRow(
   const base = { provider, name: providerNames[provider], label: null };
   if (state === "restricted")
     return { ...base, status: copy.startAiRestricted };
+  const restricted = reading.restricted === true;
   const account =
     reading.account ??
     (reading.method === "api-key" ? copy.startAiApiKey : undefined);
   const connected = state === "signed-in";
   const hasActive = activeProviders.length > 0;
-  const status = connected
-    ? account === undefined
+  const connectedStatus =
+    account === undefined
       ? copy.startConnected
-      : fill(copy.startAiConnected, { accounts: account })
+      : fill(copy.startAiConnected, { accounts: account });
+  const status = connected
+    ? restricted
+      ? `${connectedStatus} · ${copy.startAiRestricted}`
+      : connectedStatus
     : state === "unknown"
-      ? copy.startAiUnknown
+      ? restricted
+        ? `${copy.startAiUnknown} · ${copy.startAiRestricted}`
+        : copy.startAiUnknown
       : null;
   if (!isAiProvider(provider)) {
+    if (!connected && restricted) return { ...base, status };
     if (!connected && hasActive)
       return { ...base, status: copy.startAiSignOutFirst };
     return {
@@ -255,6 +263,7 @@ function aiRow(
       label: copy.startAiSignOut,
       action: "sign-out",
     };
+  if (restricted) return { ...base, status };
   if (state === "not-installed" || failed?.reason === "not-installed")
     return {
       ...base,
@@ -310,8 +319,14 @@ function aiFailure(
       return copy.startAiAlreadySignedIn;
     case "policy-restricted":
       return copy.startAiPolicyRestricted;
+    case "sign-in-in-progress":
+      return copy.startAiInProgress;
     case "logout-failed":
       return fill(copy.startAiLogoutFailed, {
+        name: aiProviderName[signIn.tool],
+      });
+    case "logout-unconfirmed":
+      return fill(copy.startAiLogoutUnconfirmed, {
         name: aiProviderName[signIn.tool],
       });
     case "not-installed":
@@ -479,6 +494,10 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
       action,
     ];
   }
+  const warning =
+    failure === undefined && activeProviders.length > 1
+      ? copy.startAiMultipleAccounts
+      : undefined;
   return [
     {
       ...base,
@@ -490,6 +509,7 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
           : rows.length === 0
             ? copy.startAiUnknown
             : null),
+      ...(warning === undefined ? {} : { warning }),
     },
     action,
   ];

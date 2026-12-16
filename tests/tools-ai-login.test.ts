@@ -1118,3 +1118,224 @@ posixTest(
   },
   20_000,
 );
+
+posixTest(
+  "a policy-restricted provider that is signed in or unreadable still blocks an allowed provider from signing in",
+  async () => {
+    const opened = await scratch();
+    const { sessions } = sessionsFor(opened, {
+      systemConfigDir: opened.home,
+      platform: "linux",
+      signInPage: environmentBrowser().page,
+    });
+    try {
+      await mkdir(join(opened.home, "t3code"), { recursive: true });
+      await writeFile(
+        join(opened.home, "t3code", "policy.json"),
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["codex"] } },
+        }),
+      );
+      // Policy forbids Claude, but Claude is already signed in: Codex must still
+      // be blocked until Claude is signed out manually.
+      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
+      expect(await sessions.start("codex")).toEqual({
+        kind: "blocked",
+        tool: "codex",
+        reason: "already-signed-in",
+        active: ["claude"],
+      });
+      expect(await sessions.logout("claude")).toEqual({
+        kind: "logged-out",
+        tool: "claude",
+        revocation: "local-only",
+      });
+      // Policy forbids Claude and Claude's live probe is unreadable: fail closed.
+      await writeFile(join(opened.home, "claude.no-answer"), "");
+      expect(await sessions.start("codex")).toEqual({
+        kind: "failed",
+        tool: "codex",
+        reason: "provider-unknown",
+      });
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+  20_000,
+);
+
+posixTest(
+  "AI sign-in holds an exclusive lock across providers and processes and releases on cancel, error, or process exit",
+  async () => {
+    const opened = await scratch();
+    const { sessions } = sessionsFor(opened, {
+      systemConfigDir: opened.home,
+      platform: "linux",
+      signInPage: environmentBrowser().page,
+    });
+    try {
+      // Same-process mutual exclusion across codex and claude.
+      const codex = await sessions.start("codex");
+      if (codex.kind !== "pending") throw new Error("Expected pending codex");
+      expect(await sessions.start("claude")).toEqual({
+        kind: "blocked",
+        tool: "claude",
+        reason: "sign-in-in-progress",
+      });
+      expect(await sessions.start("codex")).toEqual({
+        kind: "blocked",
+        tool: "codex",
+        reason: "sign-in-in-progress",
+      });
+      // Cancel releases the lock so Claude can start.
+      expect(sessions.cancel("codex", codex.session)).toEqual({
+        kind: "cancelled",
+        tool: "codex",
+      });
+      // Failing CLI releases the lock so Codex can start again.
+      await writeFile(join(opened.home, "claude.fail"), "");
+      expect(await sessions.start("claude")).toEqual({
+        kind: "failed",
+        tool: "claude",
+        reason: "tool-exit",
+      });
+      await rm(join(opened.home, "claude.fail"));
+      const again = await sessions.start("codex");
+      if (again.kind !== "pending") throw new Error("Expected pending codex");
+      sessions.cancel("codex", again.session);
+
+      // Cross-process mutual exclusion: a second Bun process holds an active
+      // AI sign-in on the same HOME/XDG_STATE_HOME; this process is blocked
+      // until the child cancels/exits.
+      const holder = Bun.spawn(
+        [
+          process.execPath,
+          "-e",
+          `
+import { createLoginSessions } from "./src/tools/login.ts";
+import { runTool } from "./src/tools/status.ts";
+const sessions = createLoginSessions({
+  path: process.env.TEST_PATH,
+  home: process.env.HOME,
+  xdg: {},
+  systemConfigDir: process.env.HOME,
+  platform: process.platform,
+  run: runTool,
+  signInPage: { kind: "own" },
+  firstChallengeMs: 5_000,
+});
+const started = await sessions.start("codex");
+if (started.kind !== "pending") {
+  console.error(JSON.stringify(started));
+  process.exit(2);
+}
+console.log("LOCKED");
+await new Promise((resolve) => setTimeout(resolve, 15_000));
+await sessions.close();
+          `,
+        ],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            HOME: opened.home,
+            XDG_STATE_HOME: "",
+            TEST_PATH: opened.path,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      try {
+        const reader = holder.stdout.getReader();
+        let out = "";
+        const deadline = Date.now() + 10_000;
+        while (!out.includes("LOCKED")) {
+          if (Date.now() > deadline)
+            throw new Error(`Holder did not lock: ${out}`);
+          const chunk = await reader.read();
+          if (chunk.done)
+            throw new Error(
+              `Holder exited early: ${await new Response(holder.stderr).text()}`,
+            );
+          out += new TextDecoder().decode(chunk.value);
+        }
+        reader.releaseLock();
+
+        expect(await sessions.start("claude")).toEqual({
+          kind: "blocked",
+          tool: "claude",
+          reason: "sign-in-in-progress",
+        });
+        expect(await sessions.start("codex")).toEqual({
+          kind: "blocked",
+          tool: "codex",
+          reason: "sign-in-in-progress",
+        });
+      } finally {
+        holder.kill();
+        await holder.exited;
+      }
+
+      // After the other process exits, the kernel releases the flock immediately.
+      const afterExit = await sessions.start("claude");
+      expect(afterExit.kind).toBe("pending");
+      if (afterExit.kind === "pending")
+        sessions.cancel("claude", afterExit.session);
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+  30_000,
+);
+
+posixTest(
+  "AI manual logout fails closed when credentials remain or the post-logout probe cannot verify signed-out",
+  async () => {
+    const opened = await scratch();
+    const { sessions } = sessionsFor(opened, {
+      systemConfigDir: opened.home,
+      platform: "linux",
+      signInPage: environmentBrowser().page,
+    });
+    try {
+      // Codex logout exits 0 but credentials remain -> still-signed-in.
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
+      await writeFile(join(opened.home, "codex.logout-stuck"), "");
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "still-signed-in",
+      });
+      await rm(join(opened.home, "codex.logout-stuck"));
+
+      // Codex logout exits 0 but post-logout probe returns unknown -> unconfirmed.
+      await writeFile(join(opened.home, "codex.no-answer"), "");
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "unconfirmed",
+      });
+      await rm(join(opened.home, "codex.no-answer"));
+
+      // Claude logout exits 0 but post-logout probe returns unknown -> unconfirmed.
+      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
+      await writeFile(join(opened.home, "claude.no-answer"), "");
+      expect(await sessions.logout("claude")).toEqual({
+        kind: "logout-failed",
+        tool: "claude",
+        reason: "unconfirmed",
+      });
+      await rm(join(opened.home, "claude.no-answer"));
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+  20_000,
+);

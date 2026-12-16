@@ -1748,3 +1748,76 @@ test("the first task needs an assigned Work Environment, working AI and the same
   expect(after({ t3: { state: "failed", reason: "not-running" } })).toBeNull();
   expect(after({ t3: { state: "not-installed" } })).toBeNull();
 });
+
+test("a policy-restricted provider that is signed in keeps manual sign-out and blocks allowed providers; lock and unconfirmed logout messages render clearly", () => {
+  const restrictedActive = startView(
+    facts({
+      ai: "missing",
+      aiReading: {
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out" },
+          {
+            provider: "claude",
+            state: "signed-in",
+            account: "user@example.com",
+            restricted: true,
+          },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      },
+    }),
+    cs,
+  );
+  expect(restrictedActive?.steps[0]?.mark).toBe("now");
+  expect(restrictedActive?.ai).toEqual({
+    kind: "choose",
+    rows: [
+      {
+        provider: "codex",
+        name: "Codex (ChatGPT)",
+        label: null,
+        status: cs.startAiSignOutFirst,
+      },
+      {
+        provider: "claude",
+        name: "Claude",
+        label: cs.startAiSignOut,
+        action: "sign-out",
+        status: `Připojeno: user@example.com · ${cs.startAiRestricted}`,
+      },
+      {
+        provider: "antigravity",
+        name: "Antigravity",
+        label: null,
+        status: cs.startAiRestricted,
+      },
+    ],
+  });
+
+  const inProgress = startView(
+    facts({
+      aiSignIn: {
+        kind: "failed",
+        tool: "claude",
+        reason: "sign-in-in-progress",
+      },
+    }),
+    cs,
+  );
+  expect(inProgress?.steps[0]?.status).toBe(cs.startAiInProgress);
+
+  const unconfirmed = startView(
+    facts({
+      aiSignIn: {
+        kind: "failed",
+        tool: "codex",
+        reason: "logout-unconfirmed",
+      },
+    }),
+    en,
+  );
+  expect(unconfirmed?.steps[0]?.status).toBe(
+    en.startAiLogoutUnconfirmed.replace("{name}", "ChatGPT"),
+  );
+});

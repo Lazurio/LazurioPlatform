@@ -623,3 +623,32 @@ test("the command says whose model new threads start on, and one not set leaves 
     false,
   );
 });
+
+posixTest(
+  "tools logout codex fails closed with exit 1 when the post-logout probe cannot confirm signed-out",
+  async () => {
+    const opened = await scratch();
+    try {
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
+      await writeFile(join(opened.home, "codex.no-answer"), "");
+      const out = await runToolsCommand(["logout", "codex"], {
+        env: opened.env,
+        platform: process.platform,
+        write: (line) => opened.lines.push(line),
+      });
+      expect(out.code).toBe(1);
+      expect(out.result).toEqual({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "unconfirmed",
+      });
+      expect(out.text).toBe(
+        "codex: sign-out could not be confirmed (the provider status could not be read afterwards).",
+      );
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);

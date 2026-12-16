@@ -163,6 +163,7 @@ ${common}
 const credentials = home + "/.claude/.credentials.json";
 if (args[0] === "--version") { console.log("2.1.301 (Claude Code)"); process.exit(0); }
 if (args.join(" ") === "auth status --json") {
+  if (flag("claude.no-answer")) process.exit(1);
   if (existsSync(credentials)) {
     console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: ${JSON.stringify(fakeAi.email)}, orgId: "00000000-0000-0000-0000-000000000000", orgName: ${JSON.stringify(fakeAi.organization)}, subscriptionType: "max" }, null, 2));
     process.exit(0);

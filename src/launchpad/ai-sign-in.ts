@@ -43,7 +43,9 @@ export type AiSignInFailure =
   | "provider-unknown"
   | "already-signed-in"
   | "policy-restricted"
+  | "sign-in-in-progress"
   | "logout-failed"
+  | "logout-unconfirmed"
   /** The CLI is not on this Environment's PATH: signing in again cannot
    * help, so the step says it and offers the other AI. */
   | "not-installed";
@@ -258,6 +260,8 @@ export function aiSignInAnswer(
         return { kind: "failed", tool, reason: "already-signed-in", ...mode };
       if (value.reason === "policy-restricted")
         return { kind: "failed", tool, reason: "policy-restricted" };
+      if (value.reason === "sign-in-in-progress")
+        return { kind: "failed", tool, reason: "sign-in-in-progress", ...mode };
       return null;
     case "cancelled":
     case "none":
@@ -580,7 +584,11 @@ export function createAiSignIn(
         reason:
           value === "late" || value === undefined
             ? "no-answer"
-            : "logout-failed",
+            : isRecord(value) &&
+                value.kind === "logout-failed" &&
+                value.reason === "unconfirmed"
+              ? "logout-unconfirmed"
+              : "logout-failed",
       });
       options.readAi();
     },

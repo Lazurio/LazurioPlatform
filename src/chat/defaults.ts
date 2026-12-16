@@ -36,15 +36,16 @@ export const recommendedClaudeModel = Object.freeze({
  * that it cannot work (signed out, restricted or not installed) and Claude Code
  * is signed in. Codex signed in or not known keeps Codex, as before. */
 export function claudeOnly(ai: AiReading): boolean {
-  const state = (provider: string) =>
-    ai.providers.find((reading) => reading.provider === provider)?.state;
-  const codex = state("codex");
-  return (
-    (codex === "signed-out" ||
-      codex === "not-installed" ||
-      codex === "restricted") &&
-    state("claude") === "signed-in"
-  );
+  const codex = ai.providers.find((reading) => reading.provider === "codex");
+  const claude = ai.providers.find((reading) => reading.provider === "claude");
+  const codexUnusable =
+    codex?.restricted === true ||
+    codex?.state === "signed-out" ||
+    codex?.state === "not-installed" ||
+    codex?.state === "restricted";
+  const claudeUsable =
+    claude?.state === "signed-in" && claude.restricted !== true;
+  return codexUnusable && claudeUsable;
 }
 
 type Selection = Readonly<{
@@ -158,7 +159,9 @@ export async function recommendedChatSelection(
   if (claudeOnly(ai)) return recommendedClaudeModel;
   if (
     ai.providers.some(
-      (entry) => entry.provider === "codex" && entry.state === "restricted",
+      (entry) =>
+        entry.provider === "codex" &&
+        (entry.state === "restricted" || entry.restricted === true),
     )
   )
     return undefined;

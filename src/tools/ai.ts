@@ -158,6 +158,9 @@ export type AiProviderState =
 export type AiProviderReading = Readonly<{
   provider: AiReadingProvider;
   state: AiProviderState;
+  /** Prohibited by Chat ManagedPolicy (`/etc/t3code/policy.json`), even while
+   * an existing sign-in is still present on the Environment. */
+  restricted?: true;
   /** Codex signed out because the OpenAI sign-in it holds no longer works:
    * revoked, expired or stored without its account (`codexReading`). Only
    * with `signed-out`. */
@@ -355,15 +358,20 @@ export function signedInAiProviders(
   );
 }
 
-/** The Environment's AI from its providers: connected when any provider is
- * signed in; missing only when every provider answered that it cannot work
- * (signed out, restricted or not installed); otherwise not known. */
+/** The Environment's AI from its providers: connected when any permitted
+ * provider is signed in; missing only when every provider is unusable
+ * (restricted by policy, signed out or not installed); otherwise not known. */
 export function aiState(providers: readonly AiProviderReading[]): AiState {
-  if (providers.some((reading) => reading.state === "signed-in"))
+  if (
+    providers.some(
+      (reading) => reading.state === "signed-in" && reading.restricted !== true,
+    )
+  )
     return "connected";
   return providers.length > 0 &&
     providers.every(
       (reading) =>
+        reading.restricted === true ||
         reading.state === "signed-out" ||
         reading.state === "not-installed" ||
         reading.state === "restricted",
@@ -405,11 +413,13 @@ export function parseAiAnswer(value: unknown): AiReading | null {
         ? entry.method
         : undefined;
     const account = email(entry.account);
+    const restricted = entry.restricted === true;
     const lapsed = entry.state === "signed-out" && entry.lapsed === true;
     providers.push(
       Object.freeze({
         provider: entry.provider,
         state: entry.state as AiProviderState,
+        ...(restricted ? { restricted: true as const } : {}),
         ...(lapsed ? { lapsed: true as const } : {}),
         ...(method === undefined ? {} : { method }),
         ...(account === undefined ? {} : { account }),

@@ -1,7 +1,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { closeSync, constants, fstatSync, mkdirSync, openSync } from "node:fs";
 import { userInfo } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import type { Writable } from "node:stream";
+import {
+  closeOnExecFlag,
+  FolderOperationBusyError,
+  lockDirectoryDescriptor,
+} from "../folder/native-lock";
 import {
   type AiProvider,
   type AiReading,
@@ -118,12 +125,16 @@ export type LoginState =
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
   /** codex and claude, refused before anything ran: a Remote Environment
    * without its Environment browser, where the page could not return to the
-   * CLI; a Chat policy restriction; or an active AI account already signed in
-   * in this Environment (manual sign-out is required first). */
+   * CLI; a Chat policy restriction; another AI sign-in already running in this
+   * Environment; or an active AI account already signed in (manual sign-out is
+   * required first). */
   | Readonly<{
       kind: "blocked";
       tool: string;
-      reason: "no-environment-browser" | "policy-restricted";
+      reason:
+        | "no-environment-browser"
+        | "policy-restricted"
+        | "sign-in-in-progress";
     }>
   | Readonly<{
       kind: "blocked";
@@ -194,7 +205,7 @@ export type LogoutResult =
   | Readonly<{
       kind: "logout-failed";
       tool: string;
-      reason: "not-installed" | "tool-exit" | "still-signed-in";
+      reason: "not-installed" | "tool-exit" | "still-signed-in" | "unconfirmed";
     }>;
 
 export type ComposioOrganization = Readonly<{
@@ -476,6 +487,77 @@ type Terminal = Extract<
   { kind: "signed-in" | "failed" | "blocked" | "expired" | "cancelled" }
 >;
 
+type AiLoginLock = Readonly<{ release: () => void }>;
+
+// In-process mutual exclusion complementing the per-Environment kernel flock
+// so concurrent calls inside one process never race before or during openSync.
+const inProcessAiLocks = new Set<string>();
+
+function aiLoginLockPath(environment: LoginEnvironment): string | undefined {
+  const stateHome = environment.xdg?.XDG_STATE_HOME;
+  if (stateHome) return resolve(join(stateHome, "lazurio", "ai-login.lock"));
+  if (environment.home)
+    return resolve(
+      join(environment.home, ".local", "state", "lazurio", "ai-login.lock"),
+    );
+  return undefined;
+}
+
+/** Acquires the cross-process, cross-provider AI login lock for this
+ * Environment (non-blocking kernel flock on Linux/macOS plus in-process
+ * mutual exclusion). Synchronous acquire and release ensure cancel/error/close
+ * free the lock immediately without leaving a window or leaking across
+ * exec (`O_CLOEXEC`). */
+function acquireAiLoginLock(
+  environment: LoginEnvironment,
+): AiLoginLock | "busy" | "unusable" {
+  const lockPath = aiLoginLockPath(environment);
+  if (lockPath === undefined) return "unusable";
+  if (inProcessAiLocks.has(lockPath)) return "busy";
+  inProcessAiLocks.add(lockPath);
+  let fd: number | undefined;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    try {
+      if (fd !== undefined) closeSync(fd);
+    } catch {}
+    fd = undefined;
+    inProcessAiLocks.delete(lockPath);
+  };
+  try {
+    if (process.platform === "linux" || process.platform === "darwin") {
+      mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
+      try {
+        mkdirSync(lockPath, { mode: 0o700 });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      fd = openSync(
+        lockPath,
+        constants.O_RDONLY |
+          constants.O_DIRECTORY |
+          constants.O_NOFOLLOW |
+          closeOnExecFlag(),
+      );
+      const stat = fstatSync(fd);
+      if (
+        !stat.isDirectory() ||
+        (process.getuid !== undefined && stat.uid !== process.getuid())
+      ) {
+        release();
+        return "unusable";
+      }
+      lockDirectoryDescriptor(fd);
+    }
+    return { release };
+  } catch (error) {
+    release();
+    return error instanceof FolderOperationBusyError ? "busy" : "unusable";
+  }
+}
+
 type Session = {
   id: string;
   tool: string;
@@ -493,6 +575,9 @@ type Session = {
   /** codex and claude on a Remote Environment: the stand-in for a browser
    * that hands the CLI's page to this session. */
   capture?: PageCapture;
+  /** codex and claude: cross-process AI sign-in exclusion lock held for the
+   * full lifetime of the sign-in session. */
+  aiLock?: AiLoginLock;
   processes: Set<Streamed>;
   timers: Set<ReturnType<typeof setTimeout>>;
   finished?: Terminal;
@@ -621,6 +706,10 @@ export function createLoginSessions(environment: LoginEnvironment) {
       cleanups.add(removed);
       void removed.then(() => cleanups.delete(removed));
       delete session.capture;
+    }
+    if (session.aiLock !== undefined) {
+      session.aiLock.release();
+      delete session.aiLock;
     }
     if (sessions.get(session.tool) === session) sessions.delete(session.tool);
     if (outcome.kind !== "cancelled") finished.set(session.tool, session);
@@ -1416,128 +1505,152 @@ export function createLoginSessions(environment: LoginEnvironment) {
         options.phone === undefined ? undefined : normalizePhone(options.phone);
       if (options.phone !== undefined && phone === undefined)
         return refused("invalid-phone");
-      // codex and claude: refused before anything runs where the page could
-      // not return to the CLI, where Chat policy forbids the provider, or
-      // where an AI account is already active in this Environment.
-      if (isAiProvider(name)) {
-        const blocked = (
-          outcome: Extract<LoginState, { kind: "blocked" }>,
-        ): LoginState => {
-          ended(name, outcome);
-          return outcome;
-        };
-        // By code the person opens OpenAI's page on any device: it needs no
-        // Environment browser.
-        if (!byCode && environment.signInPage?.kind === "none")
-          return blocked({
-            kind: "blocked",
-            tool: name,
-            reason: "no-environment-browser",
-          });
-        // Read all providers afresh (including ManagedPolicy and Antigravity):
-        // at most one active AI account is permitted per Environment, and
-        // switching requires explicit manual sign-out first.
-        const reading = await readAi(environment, {
-          converse,
-          timeoutMs: providerReadMs,
-        }).catch((): AiReading => ({ state: "unknown", providers: [] }));
-        const own = reading.providers.find((entry) => entry.provider === name);
-        if (own?.state === "restricted")
-          return blocked({
-            kind: "blocked",
-            tool: name,
-            reason: "policy-restricted",
-          });
-        if (own?.state === "not-installed") return refused("not-installed");
-        const active = signedInAiProviders(reading.providers);
-        if (active.length > 0)
-          return blocked({
-            kind: "blocked",
-            tool: name,
-            reason: "already-signed-in",
-            active,
-          });
-        if (
-          own === undefined ||
-          reading.providers.some((entry) => entry.state === "unknown")
-        )
-          return refused("provider-unknown");
-      }
-      cancelRunning(name);
-      // A gh sign-in or link may change the account or the key: what the
-      // status kept no longer holds.
-      if (name === "gh") environment.sshProofs?.forget();
-      const path = await locate(entry);
-      if (path === undefined) return refused("not-installed");
-      const lifetime = byCode
-        ? lifetimes["codex-device"]
-        : lifetimes[name as keyof typeof lifetimes];
-      const session: Session = {
-        id: randomBytes(16).toString("hex"),
-        tool: name,
-        action: options.sshKey === true ? "ssh-key" : "login",
-        expiresAt: now() + lifetime,
-        challenged: false,
-        processes: new Set(),
-        timers: new Set(),
-        waiters: new Set(),
-        sequence: 0,
-        probing: false,
-        pendingBytes: 0,
-      };
-      sessions.set(name, session);
-      const expire = () => {
-        if (!current(session)) return;
-        const left = session.expiresAt - now();
-        if (left > 0) later(session, left, expire);
-        else finish(session, { kind: "expired", tool: name });
-      };
-      later(session, lifetime, expire);
-      // A sign-in that shows nothing to act on within the bound ends with a
-      // reason instead of waiting out its lifetime. The linking of gh's SSH
-      // key has bounded steps of its own and shows no challenge.
-      if (session.action === "login")
-        later(session, environment.challengeMs ?? defaultChallengeMs, () => {
+      // codex and claude: hold the Environment-wide cross-process sign-in lock
+      // before probing or spawning so neither concurrent providers nor CLI +
+      // Launchpad processes can race into two simultaneous sign-ins.
+      let aiLock: AiLoginLock | undefined;
+      try {
+        if (isAiProvider(name)) {
+          const blocked = (
+            outcome: Extract<LoginState, { kind: "blocked" }>,
+          ): LoginState => {
+            ended(name, outcome);
+            return outcome;
+          };
+          // By code the person opens OpenAI's page on any device: it needs no
+          // Environment browser.
+          if (!byCode && environment.signInPage?.kind === "none")
+            return blocked({
+              kind: "blocked",
+              tool: name,
+              reason: "no-environment-browser",
+            });
+          const acquired = acquireAiLoginLock(environment);
+          if (acquired === "busy")
+            return blocked({
+              kind: "blocked",
+              tool: name,
+              reason: "sign-in-in-progress",
+            });
+          if (acquired === "unusable") return refused("provider-unknown");
+          aiLock = acquired;
+          // Read all providers afresh (probing even policy-restricted ones so
+          // an existing restricted account or unreadable probe is never
+          // hidden): at most one active AI account is permitted per
+          // Environment, and switching requires explicit manual sign-out first.
+          const reading = await readAi(environment, {
+            converse,
+            timeoutMs: providerReadMs,
+          }).catch((): AiReading => ({ state: "unknown", providers: [] }));
+          const own = reading.providers.find(
+            (entry) => entry.provider === name,
+          );
+          if (own?.state === "restricted" || own?.restricted === true)
+            return blocked({
+              kind: "blocked",
+              tool: name,
+              reason: "policy-restricted",
+            });
+          if (own?.state === "not-installed") return refused("not-installed");
+          const active = signedInAiProviders(reading.providers);
+          if (active.length > 0)
+            return blocked({
+              kind: "blocked",
+              tool: name,
+              reason: "already-signed-in",
+              active,
+            });
           if (
-            current(session) &&
-            !session.challenged &&
-            session.step === undefined
+            own === undefined ||
+            reading.providers.some((entry) => entry.state === "unknown")
           )
-            fail(
-              session,
-              session.connected === true ? "not-confirmed" : "no-challenge",
-            );
-        });
-      const flow = isAiProvider(name)
-        ? byCode
-          ? startCodexByCode(session, entry, path)
-          : startAi(session, entry, path, name)
-        : name === "gh"
-          ? options.sshKey === true
-            ? startGhLink(session, path)
-            : startGh(session, entry, path)
-          : name === "composio"
-            ? startComposio(session, entry, path)
-            : startWacli(session, entry, path, phone);
-      void flow.catch(() => {
-        if (current(session)) fail(session, "spawn-failed");
-      });
-      // The first challenge, a result or the wait's end, whichever is first.
-      await new Promise<void>((resolve) => {
-        if (session.challenge !== undefined || session.finished !== undefined)
-          return resolve();
-        const timer = setTimeout(done, environment.firstChallengeMs ?? 20_000);
-        function done() {
-          clearTimeout(timer);
-          session.waiters.delete(done);
-          resolve();
+            return refused("provider-unknown");
+        } else {
+          cancelRunning(name);
         }
-        session.waiters.add(done);
-      });
-      const result = state(session);
-      if (session.finished !== undefined && finished.get(name) === session)
-        finished.delete(name);
-      return result;
+        // A gh sign-in or link may change the account or the key: what the
+        // status kept no longer holds.
+        if (name === "gh") environment.sshProofs?.forget();
+        const path = await locate(entry);
+        if (path === undefined) return refused("not-installed");
+        const lifetime = byCode
+          ? lifetimes["codex-device"]
+          : lifetimes[name as keyof typeof lifetimes];
+        const session: Session = {
+          id: randomBytes(16).toString("hex"),
+          tool: name,
+          action: options.sshKey === true ? "ssh-key" : "login",
+          expiresAt: now() + lifetime,
+          challenged: false,
+          ...(aiLock === undefined ? {} : { aiLock }),
+          processes: new Set(),
+          timers: new Set(),
+          waiters: new Set(),
+          sequence: 0,
+          probing: false,
+          pendingBytes: 0,
+        };
+        // Ownership of aiLock moved to `session`, released by `finish()`.
+        aiLock = undefined;
+        sessions.set(name, session);
+        const expire = () => {
+          if (!current(session)) return;
+          const left = session.expiresAt - now();
+          if (left > 0) later(session, left, expire);
+          else finish(session, { kind: "expired", tool: name });
+        };
+        later(session, lifetime, expire);
+        // A sign-in that shows nothing to act on within the bound ends with a
+        // reason instead of waiting out its lifetime. The linking of gh's SSH
+        // key has bounded steps of its own and shows no challenge.
+        if (session.action === "login")
+          later(session, environment.challengeMs ?? defaultChallengeMs, () => {
+            if (
+              current(session) &&
+              !session.challenged &&
+              session.step === undefined
+            )
+              fail(
+                session,
+                session.connected === true ? "not-confirmed" : "no-challenge",
+              );
+          });
+        const flow = isAiProvider(name)
+          ? byCode
+            ? startCodexByCode(session, entry, path)
+            : startAi(session, entry, path, name)
+          : name === "gh"
+            ? options.sshKey === true
+              ? startGhLink(session, path)
+              : startGh(session, entry, path)
+            : name === "composio"
+              ? startComposio(session, entry, path)
+              : startWacli(session, entry, path, phone);
+        void flow.catch(() => {
+          if (current(session)) fail(session, "spawn-failed");
+        });
+        // The first challenge, a result or the wait's end, whichever is first.
+        await new Promise<void>((resolve) => {
+          if (session.challenge !== undefined || session.finished !== undefined)
+            return resolve();
+          const timer = setTimeout(
+            done,
+            environment.firstChallengeMs ?? 20_000,
+          );
+          function done() {
+            clearTimeout(timer);
+            session.waiters.delete(done);
+            resolve();
+          }
+          session.waiters.add(done);
+        });
+        const result = state(session);
+        if (session.finished !== undefined && finished.get(name) === session)
+          finished.delete(name);
+        return result;
+      } finally {
+        aiLock?.release();
+      }
     },
 
     /** The session's state for the holder of its handle; an outcome is
@@ -1653,14 +1766,22 @@ export function createLoginSessions(environment: LoginEnvironment) {
       } catch {
         return { kind: "logout-failed", tool: name, reason: "tool-exit" };
       }
-      const after = isAiProvider(name)
-        ? await (name === "codex"
-            ? readCodex(environment, converse, providerReadMs)
-            : readClaude(environment, providerReadMs)
-          ).catch(() => ({ state: "unknown" }) as const)
-        : await probe(entry, path);
-      if (after.state === "signed-in")
+      if (isAiProvider(name)) {
+        const after = await (name === "codex"
+          ? readCodex(environment, converse, providerReadMs)
+          : readClaude(environment, providerReadMs)
+        ).catch(() => ({ state: "unknown" }) as const);
+        if (after.state === "signed-in")
+          return {
+            kind: "logout-failed",
+            tool: name,
+            reason: "still-signed-in",
+          };
+        if (after.state !== "signed-out")
+          return { kind: "logout-failed", tool: name, reason: "unconfirmed" };
+      } else if ((await probe(entry, path)).state === "signed-in") {
         return { kind: "logout-failed", tool: name, reason: "still-signed-in" };
+      }
       return {
         kind: "logged-out",
         tool: name,

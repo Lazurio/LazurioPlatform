@@ -438,6 +438,51 @@ test("the code of Claude's code page, Zrušit, already-signed-in, manual sign-ou
   });
   expect(failLogoutReads).toBe(1);
 
+  // Unconfirmed post-logout probe reports logout-unconfirmed.
+  const unconfirmedLogout = createAiSignIn({
+    post: server({
+      "/api/tools/logout": () => ({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "unconfirmed",
+      }),
+    }).post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => undefined,
+  });
+  await unconfirmedLogout.signOut("codex");
+  expect(unconfirmedLogout.state()).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "logout-unconfirmed",
+  });
+
+  // Concurrent sign-in blocked by lock maps to sign-in-in-progress.
+  expect(
+    aiSignInAnswer(
+      "claude",
+      { kind: "blocked", tool: "claude", reason: "sign-in-in-progress" },
+      false,
+    ),
+  ).toEqual({
+    kind: "failed",
+    tool: "claude",
+    reason: "sign-in-in-progress",
+  });
+  expect(
+    aiSignInAnswer(
+      "codex",
+      { kind: "blocked", tool: "codex", reason: "sign-in-in-progress" },
+      true,
+    ),
+  ).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "sign-in-in-progress",
+    byCode: true,
+  });
+
   // No answer within the bound: failed, and the session is not left running.
   const silent = server({
     "/api/tools/login/start": () => ({

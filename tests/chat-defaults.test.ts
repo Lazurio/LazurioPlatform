@@ -621,3 +621,36 @@ test("without a reading, policy restricting Codex recommends Claude when signed 
     }
   }
 });
+
+test("claudeOnly ignores restricted signed-in providers", () => {
+  expect(
+    claudeOnly({
+      state: "connected",
+      providers: [
+        {
+          provider: "codex",
+          state: "signed-in",
+          account: "a@example.com",
+          restricted: true,
+        },
+        { provider: "claude", state: "signed-in", account: "b@example.com" },
+        { provider: "antigravity", state: "restricted" },
+      ],
+    }),
+  ).toBe(true);
+  expect(
+    claudeOnly({
+      state: "missing",
+      providers: [
+        { provider: "codex", state: "signed-out" },
+        {
+          provider: "claude",
+          state: "signed-in",
+          account: "b@example.com",
+          restricted: true,
+        },
+        { provider: "antigravity", state: "restricted" },
+      ],
+    }),
+  ).toBe(false);
+});

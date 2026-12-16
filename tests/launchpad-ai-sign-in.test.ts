@@ -607,7 +607,13 @@ test.skipIf(process.platform !== "linux")(
         kind: "ai",
         state: "connected",
         providers: [
-          { provider: "codex", state: "restricted" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: fakeAi.email,
+            restricted: true,
+          },
           { provider: "claude", state: "signed-in", account: fakeAi.email },
           { provider: "antigravity", state: "restricted" },
         ],
@@ -622,6 +628,65 @@ test.skipIf(process.platform !== "linux")(
           reason: "policy-restricted",
         },
       });
+      // Even after Claude signs out, the policy-restricted Codex sign-in still
+      // blocks starting Claude until Codex is manually signed out.
+      expect(
+        await opened.post("/api/tools/logout", { tool: "claude" }),
+      ).toEqual({
+        status: 200,
+        body: {
+          kind: "logged-out",
+          tool: "claude",
+          revocation: "local-only",
+        },
+      });
+      expect((await opened.get("/api/ai?fresh=1")).body).toEqual({
+        kind: "ai",
+        state: "missing",
+        providers: [
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: fakeAi.email,
+            restricted: true,
+          },
+          { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      expect(
+        await opened.post("/api/tools/login/start", { tool: "claude" }),
+      ).toEqual({
+        status: 409,
+        body: {
+          kind: "blocked",
+          tool: "claude",
+          reason: "already-signed-in",
+          active: ["codex"],
+        },
+      });
+      // Manual sign-out of the restricted Codex unblocks Claude.
+      expect(await opened.post("/api/tools/logout", { tool: "codex" })).toEqual(
+        {
+          status: 200,
+          body: {
+            kind: "logged-out",
+            tool: "codex",
+            revocation: "local-only",
+          },
+        },
+      );
+      const unblocked = await opened.post("/api/tools/login/start", {
+        tool: "claude",
+      });
+      expect(unblocked.status).toBe(200);
+      expect(unblocked.body.kind).toBe("pending");
+      if (typeof unblocked.body.session === "string")
+        await opened.post("/api/tools/login/cancel", {
+          tool: "claude",
+          session: unblocked.body.session,
+        });
     } finally {
       await opened.close();
     }

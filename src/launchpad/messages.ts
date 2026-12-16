@@ -1397,6 +1397,10 @@ const en = {
   startAiSignOut: "Sign out",
   startAiSigningOut: "Signing out of {name}…",
   startAiLogoutFailed: "Could not sign out of {name}. Please try again.",
+  startAiLogoutUnconfirmed:
+    "Sign-out of {name} finished, but Lazurio could not verify the account state. Please check again before signing in.",
+  startAiInProgress:
+    "Another AI sign-in is already running {in this}. Finish or cancel it first.",
   startAiSignOutFirst: "Sign out of the active account first.",
   startAiAlreadySignedIn:
     "An AI account is already signed in {in this}. Please sign out manually before signing in again.",
@@ -3830,6 +3834,10 @@ const cs: Record<MessageKey, string> = {
   startAiSigningOut: "Odhlašuji {name}…",
   startAiLogoutFailed:
     "Odhlášení z {name} se nepovedlo. Zkuste to prosím znovu.",
+  startAiLogoutUnconfirmed:
+    "Odhlášení z {name} doběhlo, ale Lazurio nedokázalo ověřit stav účtu. Před dalším přihlášením stav prosím zkontrolujte znovu.",
+  startAiInProgress:
+    "Jiné přihlášení AI už běží {v tomto}. Nejdřív ho dokončete nebo zrušte.",
   startAiSignOutFirst: "Nejdřív odhlaste aktivní účet.",
   startAiAlreadySignedIn:
     "Účet AI je už přihlášený {v tomto}. Před novým přihlášením ho prosím nejdřív ručně odhlaste.",

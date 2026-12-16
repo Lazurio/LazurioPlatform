@@ -1100,7 +1100,13 @@ posixTest(
       expect(await readAi(environment)).toEqual({
         state: "connected",
         providers: [
-          { provider: "codex", state: "restricted" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: "a@example.com",
+            restricted: true,
+          },
           { provider: "claude", state: "signed-in" },
           { provider: "antigravity", state: "restricted" },
         ],
@@ -1112,6 +1118,54 @@ posixTest(
         await writeFile(policy, data);
         expect((await readAi(environment)).state).toBe("missing");
       }
+      // Restricted provider that is signed in keeps state: "signed-in" with
+      // restricted: true while aggregate state stays "missing" if allowed
+      // providers are signed out, and parseAiAnswer preserves restricted: true.
+      await writeFile(
+        policy,
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["codex"] } },
+        }),
+      );
+      await fakeClis(
+        bin,
+        { account: null, requiresOpenaiAuth: true },
+        { loggedIn: true, authMethod: "claude.ai", email: "c@example.com" },
+      );
+      const restrictedSignedIn = await readAi(environment);
+      expect(restrictedSignedIn).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out" },
+          {
+            provider: "claude",
+            state: "signed-in",
+            account: "c@example.com",
+            restricted: true,
+          },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      expect(parseAiAnswer({ kind: "ai", ...restrictedSignedIn })).toEqual(
+        restrictedSignedIn,
+      );
+      // Restricted provider whose live probe fails still reports unknown with
+      // restricted: true so sign-in fails closed.
+      await writeFile(join(bin, "claude"), "#!/bin/sh\nexit 1\n", {
+        mode: 0o755,
+      });
+      const restrictedUnknown = await readAi(environment);
+      expect(restrictedUnknown).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out" },
+          { provider: "claude", state: "unknown", restricted: true },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      expect(parseAiAnswer({ kind: "ai", ...restrictedUnknown })).toEqual(
+        restrictedUnknown,
+      );
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
