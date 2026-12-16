@@ -8,6 +8,7 @@ import {
   aiServicesReady,
   chatModelReady,
   isAiProvider,
+  signedInAiProviders,
 } from "../tools/ai";
 import { type AiSignIn, type AiSignInPlace, idleAiSignIn } from "./ai-sign-in";
 import { moduleName } from "./apps-view";
@@ -87,7 +88,7 @@ export function firstChatHref({
     sidebarChat === null ||
     sidebarChat.replace(/\/$/, "") !== chatHref(entry) ||
     entry?.audience === "public" ||
-    (ai !== "connected" && ai !== "organization")
+    ai !== "connected"
   )
     return null;
   if (
@@ -130,6 +131,7 @@ export type AiRow = Readonly<{
   name: string;
   status: string | null;
   label: string | null;
+  action?: "sign-out";
   chat?: string;
   codeHint?: string;
   retryByCode?: true;
@@ -139,6 +141,8 @@ export type AiRow = Readonly<{
 export type AiAction =
   | Readonly<{ kind: "none" }>
   | Readonly<{ kind: "choose"; rows: readonly AiRow[] }>
+  /** Manual sign-out of an AI CLI under way. */
+  | Readonly<{ kind: "signing-out" }>
   /** Signing in: "Otevřít přihlášení" (the right panel again, or the page
    * itself in the computer's own browser; none before the page is open),
    * "Zrušit", and the field for the code of Claude's code page. */
@@ -209,17 +213,17 @@ function aiRow(
   reading: AiProviderReading,
   facts: StartFacts,
   copy: Copy,
+  activeProviders: readonly AiReadingProvider[],
 ): AiRow {
   const { provider, state } = reading;
   const base = { provider, name: providerNames[provider], label: null };
   if (state === "restricted")
     return { ...base, status: copy.startAiRestricted };
-  if (state === "provided")
-    return { ...base, status: copy.startAiOrganization };
   const account =
     reading.account ??
     (reading.method === "api-key" ? copy.startAiApiKey : undefined);
   const connected = state === "signed-in";
+  const hasActive = activeProviders.length > 0;
   const status = connected
     ? account === undefined
       ? copy.startConnected
@@ -228,6 +232,8 @@ function aiRow(
       ? copy.startAiUnknown
       : null;
   if (!isAiProvider(provider)) {
+    if (!connected && hasActive)
+      return { ...base, status: copy.startAiSignOutFirst };
     return {
       ...base,
       status:
@@ -242,6 +248,13 @@ function aiRow(
     facts.aiSignIn?.kind === "failed" && facts.aiSignIn.tool === provider
       ? facts.aiSignIn
       : undefined;
+  if (connected)
+    return {
+      ...base,
+      status,
+      label: copy.startAiSignOut,
+      action: "sign-out",
+    };
   if (state === "not-installed" || failed?.reason === "not-installed")
     return {
       ...base,
@@ -249,6 +262,7 @@ function aiRow(
         ? null
         : fill(copy.startAiNotInstalled, { name: aiProviderName[provider] }),
     };
+  if (hasActive) return { ...base, status: copy.startAiSignOutFirst };
   if (facts.aiPlace === "none" || failed?.reason === "no-environment-browser")
     return {
       ...base,
@@ -256,11 +270,9 @@ function aiRow(
     };
   const label = failed
     ? copy.startAiRetry
-    : connected
-      ? copy.startAiOtherAccount
-      : provider === "codex"
-        ? copy.startAiSignInChatgpt
-        : copy.startAiSignInClaude;
+    : provider === "codex"
+      ? copy.startAiSignInChatgpt
+      : copy.startAiSignInClaude;
   const codeHint =
     provider !== "codex" ||
     failed?.byCode ||
@@ -278,7 +290,7 @@ function aiRow(
   };
 }
 
-/** Why the last sign-in did not finish, in one sentence. */
+/** Why the last sign-in or sign-out did not finish, in one sentence. */
 function aiFailure(
   signIn: Extract<AiSignIn, { kind: "failed" }>,
   copy: Copy,
@@ -294,6 +306,14 @@ function aiFailure(
       return copy.startAiNoBrowser;
     case "provider-unknown":
       return copy.startAiProviderUnknown;
+    case "already-signed-in":
+      return copy.startAiAlreadySignedIn;
+    case "policy-restricted":
+      return copy.startAiPolicyRestricted;
+    case "logout-failed":
+      return fill(copy.startAiLogoutFailed, {
+        name: aiProviderName[signIn.tool],
+      });
     case "not-installed":
       return fill(copy.startAiNotInstalled, {
         name: aiProviderName[signIn.tool],
@@ -339,13 +359,13 @@ function aiServicesWarning(signIn: AiSignIn, copy: Copy): string | undefined {
 function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
   const base = { basic: "ai" as const, title: copy.startAiTitle };
   // Held until Buddy's step is done only where the gate says so (Q4).
-  if (aiHeldByBuddy(facts) && facts.ai !== "organization")
+  if (aiHeldByBuddy(facts))
     return [
       { ...base, mark: "later", status: copy.startAiAfterBuddy },
       { kind: "none" },
     ];
   const signIn = facts.aiSignIn ?? idleAiSignIn;
-  const ready = facts.ai === "organization" || facts.ai === "connected";
+  const ready = facts.ai === "connected";
   // Codex holds an OpenAI sign-in that no longer works (revoked, expired or
   // stored half): the step says so, and its sign-in is offered again.
   const lapsed = (facts.aiReading?.providers ?? []).some(
@@ -357,6 +377,17 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     return [
       { ...base, mark, status: copy.startAiStarting },
       { kind: "signing-in", reopen: null, code: null },
+    ];
+  if (signIn.kind === "signing-out")
+    return [
+      {
+        ...base,
+        mark,
+        status: fill(copy.startAiSigningOut, {
+          name: aiProviderName[signIn.tool],
+        }),
+      },
+      { kind: "signing-out" },
     ];
   // By code: the code and its page, on any device.
   if (signIn.kind === "by-code")
@@ -413,13 +444,15 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     ];
   if (facts.ai === "loading")
     return [{ ...base, mark, status: copy.startChecking }, { kind: "none" }];
+  const activeProviders = signedInAiProviders(facts.aiReading?.providers ?? []);
   const rows = (facts.aiReading?.providers ?? []).map((reading) =>
-    aiRow(reading, facts, copy),
+    aiRow(reading, facts, copy, activeProviders),
   );
   const primary = rows.findIndex(
     (row) =>
       row.label !== null &&
       !row.chat &&
+      row.action !== "sign-out" &&
       (!ready || (signIn.kind === "failed" && signIn.tool === row.provider)),
   );
   const action: AiAction = {
@@ -434,6 +467,7 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     const warning =
       failure ??
       aiServicesWarning(signIn, copy) ??
+      (activeProviders.length > 1 ? copy.startAiMultipleAccounts : undefined) ??
       (lapsed ? copy.startAiLapsed : undefined);
     return [
       {
@@ -872,9 +906,8 @@ export function demoModule(
  * decision F55): what a visitor can do here, never a sign-in. Apps, a module
  * to try (`module`, or any in Apps) and Chat (`chat`: its address on this
  * Environment, null where it does not run), which says what the live AI fact
- * says (`ai`, F55's addendum of 2026-10-20): that Chat answers through the
- * Organization's AI where it provides one, that AI is connected where a CLI
- * is signed in, and that it is not connected only while it is missing or
+ * says (`ai`, F55's addendum of 2026-10-20): that AI is connected where a
+ * provider is signed in, and that it is not connected while it is missing or
  * not known. */
 export function demoStartView(
   input: Readonly<{
@@ -913,7 +946,6 @@ export function demoStartView(
         title: "Chat",
         text: copy.startDemoChatText,
         status: {
-          organization: copy.startDemoOrganizationAi,
           connected: copy.startDemoConnectedAi,
           none: copy.startDemoNoAi,
         }[demoAi(input.ai)],

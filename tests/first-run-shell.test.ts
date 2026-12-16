@@ -88,7 +88,7 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "hosted-organization-team",
-      ai: "organization",
+      ai: "connected",
       github: "missing",
       list: workList,
       job: null,
@@ -127,7 +127,7 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "hosted-organization-personal",
-      ai: "organization",
+      ai: "connected",
       github: "connected",
       list: workList,
       job: null,

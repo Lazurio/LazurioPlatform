@@ -69,11 +69,6 @@ test("each state's words, sign-in and restart", () => {
     "Nejdřív se přihlaste svým účtem ChatGPT.",
   );
   expect(offersSignIn(of("no-chatgpt"))).toBe(true);
-  // The Organization's AI: the phone's route there is coming, no sign-in.
-  expect(offersSignIn(of("organization-ai"))).toBe(false);
-  expect(cs[stateMessage(of("organization-ai")) ?? "phoneTitle"]).toBe(
-    "Pro Prostředí s AI Organizace telefon připravujeme.",
-  );
   expect(stateMessage(of("team"))).toBe("phoneStateTeam");
   expect(offersRestart(of("team"))).toBe(false);
   expect(offersRestart(of("no-remote-control", { reason: "errored" }))).toBe(

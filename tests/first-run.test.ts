@@ -140,9 +140,9 @@ test("the basics in the order AI → GitHub → content (0201 point 3)", () => {
   // GitHub comes only after AI, even when the content is already missing.
   expect(nextBasic({ ...facts, ai: "connected" })).toBe("github");
   expect(basicsDone({ ...facts, ai: "connected" })).toBe(1);
-  // The Organization's AI pool counts as done without the person.
-  expect(nextBasic({ ...facts, ai: "organization" })).toBe("github");
-  expect(nextBasic({ ...facts, ai: "organization", github: "connected" })).toBe(
+  // Connected AI counts as done.
+  expect(nextBasic({ ...facts, ai: "connected" })).toBe("github");
+  expect(nextBasic({ ...facts, ai: "connected", github: "connected" })).toBe(
     "content",
   );
   expect(
@@ -203,7 +203,7 @@ test("the tour leads gear → Začínáme → the next missing basic there", () 
 
 test("once the basics are there, the introduction runs: Apps, Chat, Automate, the gear", () => {
   const facts = fresh("hosted-organization-personal", {
-    ai: "organization",
+    ai: "connected",
     github: "connected",
     content: ready,
   });
@@ -375,7 +375,7 @@ test("the stops speak the wireframe's words", () => {
     next: null,
     later: true,
   });
-  expect(stop("gear", { ...org, ai: "organization" })).toMatchObject({
+  expect(stop("gear", { ...org, ai: "connected" })).toMatchObject({
     title: "Připojte GitHub",
     text: "Zpřístupní vaše repozitáře.",
   });
@@ -435,7 +435,7 @@ test("the stops speak the wireframe's words", () => {
 });
 
 test("where a stopped preparation leads: Chat with AI, the AI step without, the Admin for an unprepared Organization", () => {
-  for (const ai of ["connected", "organization", "unknown", "loading"] as const)
+  for (const ai of ["connected", "unknown", "loading"] as const)
     expect(resolveOf({ ai, code: "clone-failed", rootAccess: null })).toBe(
       "chat",
     );
@@ -467,7 +467,7 @@ test("the line in Apps: AI first, then GitHub, then the content, a run, a stop",
     actions: [{ action: "open-start", label: "Připojit AI" }],
   });
   expect(
-    line(fresh("hosted-organization-personal", { ai: "organization" })),
+    line(fresh("hosted-organization-personal", { ai: "connected" })),
   ).toEqual({
     tone: "info",
     icon: "key",
@@ -761,7 +761,7 @@ test("gh signed in as the responsible user's own account is the GitHub fact `own
 test("the responsible user's own account is the missing GitHub basic: the count, the next basic, the line that leads to the step, the tour, the shell's prompt; a link never switches it", () => {
   const automated = (overrides: Partial<TourFacts>) =>
     fresh("hosted-organization-steward", {
-      ai: "organization",
+      ai: "connected",
       github: "own-account",
       ...overrides,
     });
@@ -794,7 +794,7 @@ test("the responsible user's own account is the missing GitHub basic: the count,
   expect(
     shellSetup({
       preset: "hosted-organization-steward",
-      ai: "organization",
+      ai: "connected",
       github: "own-account",
       list: null,
       job: null,
@@ -803,7 +803,7 @@ test("the responsible user's own account is the missing GitHub basic: the count,
   expect(
     shellSetup({
       preset: "hosted-organization-steward",
-      ai: "organization",
+      ai: "connected",
       github: "connected",
       list: null,
       job: null,
@@ -817,7 +817,7 @@ test("the responsible user's own account is the missing GitHub basic: the count,
 test("the tour's GitHub stops name the persona's account on the Automated Environment, and only there", () => {
   const apps = { chat: true, automate: true };
   const at = (preset: string, step: "gear" | "github") =>
-    tourStop(step, fresh(preset, { ai: "organization" }), apps, cs);
+    tourStop(step, fresh(preset, { ai: "connected" }), apps, cs);
   expect(at("hosted-organization-steward", "gear")).toMatchObject({
     target: "gear",
     title: "Připojte GitHub Henryho",
@@ -839,7 +839,7 @@ test("the tour's GitHub stops name the persona's account on the Automated Enviro
   expect(
     tourStop(
       "github",
-      fresh("hosted-organization-steward", { ai: "organization" }),
+      fresh("hosted-organization-steward", { ai: "connected" }),
       apps,
       en,
     ),
@@ -884,10 +884,9 @@ test("the content's turn: after AI and GitHub, waiting while they are not read, 
   expect(person("missing", "connected")).toBe("ai");
   expect(person("missing", "missing")).toBe("ai");
   expect(person("connected", "missing")).toBe("github");
-  expect(person("organization", "missing")).toBe("github");
   expect(person("loading", "connected")).toBe("unknown");
   expect(person("connected", "unknown")).toBe("unknown");
-  for (const ai of ["connected", "organization", "unknown"] as const)
+  for (const ai of ["connected", "unknown"] as const)
     expect(person(ai, "connected")).toBeNull();
   // The Automated Environment keeps the same order (F27's addendum of
   // 2026-10-30): the content never before AI, then never before GitHub.
@@ -898,9 +897,9 @@ test("the content's turn: after AI and GitHub, waiting while they are not read, 
     contentBlockedBy({ preset: "hosted-organization-steward", ai, github });
   expect(automated("missing", "connected")).toBe("ai");
   expect(automated("connected", "missing")).toBe("github");
-  expect(automated("organization", "own-account")).toBe("github");
+  expect(automated("connected", "own-account")).toBe("github");
   expect(automated("loading", "connected")).toBe("unknown");
-  expect(automated("organization", "connected")).toBeNull();
+  expect(automated("connected", "connected")).toBeNull();
   // A Team Environment: only a known missing GitHub.
   const team = "hosted-organization-team";
   expect(
@@ -925,7 +924,7 @@ test("a start request of the address keeps the order: an older #lazurio-start=in
       ),
     ).toBe("open-ai");
   // Its turn: it starts.
-  for (const ai of ["connected", "organization", "unknown"] as const)
+  for (const ai of ["connected", "unknown"] as const)
     expect(
       startDecision("install-content", work({ ai, github: "connected" })),
     ).toBe("install");
@@ -1030,11 +1029,11 @@ test("the content starts by itself once GitHub and AI are both there, whichever 
       work({ ai: "connected", github: "connected" }),
     ]),
   ).toEqual([3]);
-  // The Organization's AI pool arriving counts as AI.
+  // Connected AI arriving counts as AI.
   expect(
     run([
       work({ ai: "missing", github: "connected" }),
-      work({ ai: "organization", github: "connected" }),
+      work({ ai: "connected", github: "connected" }),
     ]),
   ).toEqual([1]);
 });
@@ -1142,12 +1141,12 @@ test("the start by itself never comes after a stop, never during a run, never be
     fresh("hosted-organization-steward", overrides);
   expect(
     run([
-      automated({ ai: "organization", github: "missing" }),
-      automated({ ai: "organization", github: "own-account" }),
-      automated({ ai: "organization", github: "own-account" }),
-      automated({ ai: "organization", github: "missing" }),
-      automated({ ai: "organization", github: "connected" }),
-      automated({ ai: "organization", github: "connected" }),
+      automated({ ai: "connected", github: "missing" }),
+      automated({ ai: "connected", github: "own-account" }),
+      automated({ ai: "connected", github: "own-account" }),
+      automated({ ai: "connected", github: "missing" }),
+      automated({ ai: "connected", github: "connected" }),
+      automated({ ai: "connected", github: "connected" }),
     ]),
   ).toEqual([4]);
   // One rule: it starts only where every other start may.
@@ -1339,7 +1338,7 @@ test("an Organization here whose root resolves conflict keeps the basics done an
     },
   } as const;
   const facts = fresh("hosted-organization-personal", {
-    ai: "organization",
+    ai: "connected",
     github: "connected",
     content: conflicted,
   });
@@ -1356,7 +1355,7 @@ test("an Organization here whose root resolves conflict keeps the basics done an
   expect(
     appsSetupLine(
       fresh("hosted-organization-team", {
-        ai: "organization",
+        ai: "connected",
         github: "connected",
         content: conflicted,
       }),
@@ -1372,7 +1371,7 @@ test("both GitHub prompts keep Finish later and offer the Environment's Chat", (
     "https://other.example.org",
   ]) {
     const work = fresh("hosted-organization-personal", {
-      ai: "organization",
+      ai: "connected",
       firstChat,
     });
     for (const step of ["gear", "github"] as const) {

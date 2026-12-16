@@ -33,7 +33,7 @@ export function aiSignInPlace(entry: PublicEntry | null): AiSignInPlace {
   return entry.browserOrigin === undefined ? "none" : "panel";
 }
 
-/** Why a sign-in ended without signing in, as the step tells it. */
+/** Why a sign-in or sign-out ended without completing, as the step tells it. */
 export type AiSignInFailure =
   | "failed"
   | "expired"
@@ -41,6 +41,9 @@ export type AiSignInFailure =
   | "browser-unavailable"
   | "no-environment-browser"
   | "provider-unknown"
+  | "already-signed-in"
+  | "policy-restricted"
+  | "logout-failed"
   /** The CLI is not on this Environment's PATH: signing in again cannot
    * help, so the step says it and offers the other AI. */
   | "not-installed";
@@ -56,6 +59,8 @@ export type AiSignIn =
       session?: string;
       byCode?: true;
     }>
+  /** Manual sign-out of `tool` under way through `/api/tools/logout`. */
+  | Readonly<{ kind: "signing-out"; tool: AiProvider }>
   /** The page is open where `view` (the panel) or `url` (the computer's own
    * browser) shows it; `code`: it ends on a code the CLI waits for. */
   | Readonly<{
@@ -175,15 +180,13 @@ function servicesOf(value: unknown): AiServices | undefined {
 }
 
 /** What one answer of the login routes means for the step: the next state,
- * or null for an answer of no known shape. `organization-provided` asks the
- * page to read the AI again: the Organization provides it after all.
- * `byCode`: the sign-in was started by code, which `starting` and `failed`
- * keep. */
+ * or null for an answer of no known shape. `byCode`: the sign-in was started
+ * by code, which `starting` and `failed` keep. */
 export function aiSignInAnswer(
   tool: AiProvider,
   value: unknown,
   byCode = false,
-): AiSignIn | "organization-provided" | null {
+): AiSignIn | null {
   if (!isRecord(value) || value.tool !== tool) return null;
   const mode = byCode ? { byCode: true as const } : {};
   switch (value.kind) {
@@ -249,10 +252,12 @@ export function aiSignInAnswer(
     case "expired":
       return { kind: "failed", tool, reason: "expired", ...mode };
     case "blocked":
-      if (value.reason === "organization-provided")
-        return "organization-provided";
       if (value.reason === "no-environment-browser")
         return { kind: "failed", tool, reason: "no-environment-browser" };
+      if (value.reason === "already-signed-in")
+        return { kind: "failed", tool, reason: "already-signed-in", ...mode };
+      if (value.reason === "policy-restricted")
+        return { kind: "failed", tool, reason: "policy-restricted" };
       return null;
     case "cancelled":
     case "none":
@@ -362,7 +367,7 @@ export function createAiSignIn(
     showView: (view: string) => void;
     /** The state changed: the step is drawn again. */
     changed: () => void;
-    /** Signed in, or the Organization provides the AI: read it again. */
+    /** Signed in, signed out, or blocked by an active account/policy: read AI again. */
     readAi: () => void;
     /** Test seams: how long an answer may take, how often it is asked. */
     answerMs?: number;
@@ -422,11 +427,6 @@ export function createAiSignIn(
   function follow(tool: AiProvider, value: unknown, mine: number) {
     if (mine !== turn) return;
     const next = aiSignInAnswer(tool, value, byCode);
-    if (next === "organization-provided") {
-      set(idleAiSignIn);
-      options.readAi();
-      return;
-    }
     if (next === null) {
       set({ kind: "failed", tool, reason: "failed", ...mode() });
       return;
@@ -488,7 +488,13 @@ export function createAiSignIn(
       shown = next.view;
       options.showView(next.view);
     }
-    if (next.kind === "signed-in") options.readAi();
+    if (
+      next.kind === "signed-in" ||
+      (next.kind === "failed" &&
+        (next.reason === "already-signed-in" ||
+          next.reason === "policy-restricted"))
+    )
+      options.readAi();
     if (session !== undefined)
       timer = setTimeout(() => void poll(tool, session, mine), pollMs);
   }
@@ -533,7 +539,7 @@ export function createAiSignIn(
         void request.then(
           ({ value }) => {
             const stale = aiSignInAnswer(tool, value);
-            if (!stale || stale === "organization-provided") return;
+            if (!stale) return;
             const session = sessionOf(stale);
             if (session !== undefined && session !== sessionOf(current))
               void cancelSession(tool, session);
@@ -547,6 +553,36 @@ export function createAiSignIn(
         return;
       }
       follow(tool, value, mine);
+    },
+
+    /** Explicit manual sign-out of `codex` or `claude` via `/api/tools/logout`. */
+    async signOut(tool: string) {
+      if (!isAiProvider(tool)) return;
+      clearTimeout(timer);
+      const mine = ++turn;
+      shown = undefined;
+      byCode = false;
+      set({ kind: "signing-out", tool });
+      const value = await ask(options.post("/api/tools/logout", { tool }));
+      if (mine !== turn) return;
+      if (
+        isRecord(value) &&
+        value.kind === "logged-out" &&
+        value.tool === tool
+      ) {
+        set(idleAiSignIn);
+        options.readAi();
+        return;
+      }
+      set({
+        kind: "failed",
+        tool,
+        reason:
+          value === "late" || value === undefined
+            ? "no-answer"
+            : "logout-failed",
+      });
+      options.readAi();
     },
 
     /** "Zrušit": the CLI is stopped on the server. */

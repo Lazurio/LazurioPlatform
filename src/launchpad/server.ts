@@ -1321,13 +1321,13 @@ export async function startLaunchpad(
   // (Matěj 2026-09-28).
   // The start and the end of each sign-in go to this process's journal (the
   // unit's journal on a Machine): the tool and the outcome, nothing else.
-  // codex and claude sign in through the same sessions (F19's addendum of
-  // 2026-10-15): their page opens in the Environment browser of a Remote
-  // Environment, shown in the right panel (codex by code opens nothing: its
-  // page and code go to the page, F19's addendum of 2026-10-21); the
-  // sessions ask the requested CLI afresh whether the Organization provides
-  // it; afterwards the running services read the sign-in, and the AI is read
-  // again.
+  // codex and claude sign in and sign out through the same sessions (F19's
+  // addendum of 2026-10-15): their page opens in the Environment browser of a
+  // Remote Environment, shown in the right panel (codex by code opens nothing:
+  // its page and code go to the page, F19's addendum of 2026-10-21); before
+  // sign-in the sessions verify policy and that no AI account is already active
+  // in this Environment; afterwards the running services read the sign-in, and
+  // the AI is read again.
   const logins = createLoginSessions({
     ...toolsWithProofs,
     journal: (journaled) => {
@@ -3632,13 +3632,14 @@ export async function startLaunchpad(
           const tool = value.tool;
           if (typeof tool !== "string")
             return response({ error: "invalid-tool" }, 400);
-          // codex and claude only sign in here, from Začínáme's AI step (F19's
-          // addendum of 2026-10-15): no installation, update or sign-out, and
-          // they are no catalog tools of agents.
+          // codex and claude sign in and sign out here, from Začínáme's AI
+          // step: no installation or update, and they are no catalog tools of
+          // agents.
           const aiTool = isAiProvider(tool);
           if (
             aiTool
-              ? !url.pathname.startsWith("/api/tools/login/")
+              ? !url.pathname.startsWith("/api/tools/login/") &&
+                url.pathname !== "/api/tools/logout"
               : !activatableTools().some((entry) => entry.name === tool)
           )
             return response(
@@ -3752,7 +3753,12 @@ export async function startLaunchpad(
             server.timeout(request, 180);
             const refusal = await teamRefusal("logout");
             if (refusal !== undefined) return response(refusal, 409);
-            return response(await logins.logout(tool));
+            const result = await logins.logout(tool);
+            if (aiTool) {
+              ai.forget();
+              setup.forget();
+            }
+            return response(result);
           }
           if (url.pathname === "/api/tools/login/start") {
             if (

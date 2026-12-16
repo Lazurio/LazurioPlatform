@@ -160,20 +160,25 @@ test("the AI step keeps accounts and actions with their providers", () => {
     }),
     cs,
   );
-  expect(view?.steps[0]).toMatchObject({ mark: "done", status: null });
+  expect(view?.steps[0]).toMatchObject({
+    mark: "done",
+    status: null,
+    warning: cs.startAiMultipleAccounts,
+  });
   expect(view?.ai).toMatchObject({
     kind: "choose",
     rows: [
       {
         provider: "codex",
         status: "Připojeno: a@example.com",
-        label: cs.startAiOtherAccount,
-        codeHint: byCodeHint,
+        label: cs.startAiSignOut,
+        action: "sign-out",
       },
       {
         provider: "claude",
         status: "Připojeno: b@example.com",
-        label: cs.startAiOtherAccount,
+        label: cs.startAiSignOut,
+        action: "sign-out",
       },
       {
         provider: "antigravity",
@@ -374,29 +379,45 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
   });
   expect(view(connected)?.ai).toMatchObject({
     rows: [
-      { status: "Připojeno: a@example.com", label: cs.startAiOtherAccount },
-      { label: cs.startAiSignInClaude },
+      {
+        status: "Připojeno: a@example.com",
+        label: cs.startAiSignOut,
+        action: "sign-out",
+      },
+      { status: cs.startAiSignOutFirst, label: null },
     ],
   });
-  // Signing the second one in keeps the step done.
+  // Signing out manually shows the signing-out status without hiding completion yet.
   expect(
-    view({ ...connected, aiSignIn: { kind: "starting", tool: "claude" } })
-      ?.steps[0]?.mark,
-  ).toBe("done");
-  // A second sign-in that did not finish: the accounts stay, with why.
-  const retried = view({
-    ...connected,
-    aiSignIn: { kind: "failed", tool: "claude", reason: "expired" },
+    view({ ...connected, aiSignIn: { kind: "signing-out", tool: "codex" } })
+      ?.steps[0],
+  ).toEqual({
+    basic: "ai",
+    mark: "done",
+    title: "Připojit AI",
+    status: "Odhlašuji ChatGPT…",
   });
-  expect(retried?.steps[0]).toEqual({
+  expect(
+    view({ ...connected, aiSignIn: { kind: "signing-out", tool: "codex" } })
+      ?.ai,
+  ).toEqual({ kind: "signing-out" });
+  // A failed sign-out keeps the account visible with why.
+  const failedLogout = view({
+    ...connected,
+    aiSignIn: { kind: "failed", tool: "codex", reason: "logout-failed" },
+  });
+  expect(failedLogout?.steps[0]).toEqual({
     basic: "ai",
     mark: "done",
     title: "Připojit AI",
     status: null,
-    warning: "Přihlášení vypršelo. Zkuste to prosím znovu.",
+    warning: "Odhlášení z ChatGPT se nepovedlo. Zkuste to prosím znovu.",
   });
-  expect(retried?.ai).toMatchObject({
-    rows: [{ status: "Připojeno: a@example.com" }, { label: cs.startAiRetry }],
+  expect(failedLogout?.ai).toMatchObject({
+    rows: [
+      { status: "Připojeno: a@example.com", label: cs.startAiSignOut },
+      { status: cs.startAiSignOutFirst, label: null },
+    ],
   });
   // Chat could not turn the provider on: a clear sentence beside the account.
   expect(
@@ -572,8 +593,8 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
     "Přihlášení k ChatGPT tu už neplatí. Přihlaste se prosím znovu.",
   );
   expect(unknown?.ai).toMatchObject(choose);
-  // Claude works: the step stays done, with the line beside the account and
-  // "Přihlásit jiný účet" for ChatGPT.
+  // Claude works: the step stays done, with the lapsed warning beside the
+  // active account, and Codex requires signing Claude out first.
   const connected = startView(
     facts({
       ai: "connected",
@@ -596,8 +617,12 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
   });
   expect(connected?.ai).toMatchObject({
     rows: [
-      { label: cs.startAiSignInChatgpt, codeHint: byCodeHint },
-      { status: "Připojeno: a@example.com" },
+      { label: null, status: cs.startAiSignOutFirst },
+      {
+        status: "Připojeno: a@example.com",
+        label: cs.startAiSignOut,
+        action: "sign-out",
+      },
     ],
   });
   // An ordinary sign-out says nothing more than before.
@@ -615,7 +640,7 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
   ).toBeNull();
 });
 
-test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-in by code beneath the two, the code and OpenAI's page while it waits, never for Claude, the Organization's AI or a Team Environment", () => {
+test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-in by code beneath the two, the code and OpenAI's page while it waits, never for Claude, an active account or a Team Environment", () => {
   const view = (overrides: Partial<StartFacts>, copy = cs) =>
     startView(facts(overrides), copy);
   const session = "0123456789abcdef0123456789abcdef";
@@ -681,7 +706,7 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
       { provider: "antigravity" },
     ],
   });
-  // Never for Claude's sign-in, the Organization's AI, a reading under way,
+  // Never for Claude's sign-in, an active account, a reading under way,
   // an Environment without its browser, or a Team Environment.
   expect(
     view({
@@ -710,10 +735,14 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
   });
   expect(
     view({
-      ai: "organization",
+      ai: "connected",
       aiReading: {
-        state: "organization",
-        providers: [{ provider: "codex", state: "provided" }],
+        state: "connected",
+        providers: [
+          { provider: "codex", state: "signed-in", account: "a@example.com" },
+          { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "signed-out" },
+        ],
       },
     })?.ai,
   ).toEqual({
@@ -722,8 +751,21 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
       {
         provider: "codex",
         name: "Codex (ChatGPT)",
+        label: cs.startAiSignOut,
+        action: "sign-out",
+        status: "Připojeno: a@example.com",
+      },
+      {
+        provider: "claude",
+        name: "Claude",
         label: null,
-        status: cs.startAiOrganization,
+        status: cs.startAiSignOutFirst,
+      },
+      {
+        provider: "antigravity",
+        name: "Antigravity",
+        label: null,
+        status: cs.startAiSignOutFirst,
       },
     ],
   });
@@ -771,7 +813,7 @@ test("GitHub once AI is there, then the content, then all done", () => {
   expect(stopped?.steps[2]?.mark).toBe("failed");
   const ready = startView(
     facts({
-      ai: "organization",
+      ai: "connected",
       github: "connected",
       content: { state: "ready" },
     }),
@@ -1274,32 +1316,39 @@ test("the Automated Environment has the Začínáme of a work Environment: AI, t
     "Not connected. The account of the Organization's Henry belongs here, not yours.",
   );
   expect(startCount(automated())).toBe("0/3");
-  // The Organization's AI pool: done without any action.
-  const pooled = automated({
-    ai: "organization",
+  // Direct official sign-in on an Automated Environment: done with manual sign-out.
+  const signedIn = automated({
+    ai: "connected",
     aiReading: {
-      state: "organization",
-      providers: [{ provider: "codex", state: "provided" }],
+      state: "connected",
+      providers: [
+        { provider: "codex", state: "signed-in", account: "henry@example.com" },
+      ],
     },
   });
-  expect(startView(pooled, cs)?.steps[0]).toMatchObject({
+  expect(startView(signedIn, cs)?.steps[0]).toMatchObject({
     basic: "ai",
     mark: "done",
     status: null,
   });
-  expect(startView(pooled, cs)?.ai).toMatchObject({
+  expect(startView(signedIn, cs)?.ai).toMatchObject({
     rows: [
-      { provider: "codex", label: null, status: "Zajišťuje vaše Organizace." },
+      {
+        provider: "codex",
+        label: cs.startAiSignOut,
+        action: "sign-out",
+        status: "Připojeno: henry@example.com",
+      },
     ],
   });
-  expect(startView(pooled, cs)?.github).toEqual({ enabled: true });
-  expect(startCount(pooled)).toBe("1/3");
-  // Without the pool, the person connects an AI as on a work Environment.
+  expect(startView(signedIn, cs)?.github).toEqual({ enabled: true });
+  expect(startCount(signedIn)).toBe("1/3");
+  // Without an active AI account, the person connects an AI as on a work Environment.
   expect(startView(automated(), cs)?.ai).toMatchObject({ kind: "choose" });
   // The persona's account connected: the content's turn.
   const connected = startView(
     {
-      ...pooled,
+      ...signedIn,
       github: "connected",
       githubLogin: "example-persona",
     },
@@ -1310,13 +1359,17 @@ test("the Automated Environment has the Začínáme of a work Environment: AI, t
     status: "Připojeno jako @example-persona",
   });
   expect(connected?.steps[2]?.mark).toBe("now");
-  expect(startCount({ ...pooled, github: "connected" })).toBe("2/3");
+  expect(startCount({ ...signedIn, github: "connected" })).toBe("2/3");
   expect(
-    startCount({ ...pooled, github: "connected", content: { state: "ready" } }),
+    startCount({
+      ...signedIn,
+      github: "connected",
+      content: { state: "ready" },
+    }),
   ).toBeNull();
   expect(
     startView(
-      { ...pooled, github: "connected", content: { state: "ready" } },
+      { ...signedIn, github: "connected", content: { state: "ready" } },
       cs,
     )?.intro,
   ).toBe("Prostředí je připravené.");
@@ -1326,8 +1379,11 @@ test("the responsible user's own account on the Automated Environment: not done,
   const own = (overrides: Partial<StartFacts> = {}) =>
     facts({
       preset: "hosted-organization-steward",
-      ai: "organization",
-      aiReading: { state: "organization", providers: [] },
+      ai: "connected",
+      aiReading: {
+        state: "connected",
+        providers: [{ provider: "codex", state: "signed-in" }],
+      },
       github: "own-account",
       githubLogin: "example",
       ...overrides,
@@ -1474,7 +1530,7 @@ test("a CLI that is not installed: its sign-in is not offered, and a click that 
     "Claude zatím není nainstalovaný v tomto Prostředí, proto se tu přihlásit nedá.",
   );
   expect(connected?.ai).toMatchObject({
-    rows: [{ label: cs.startAiOtherAccount }, { label: null }],
+    rows: [{ label: cs.startAiSignOut, action: "sign-out" }, { label: null }],
   });
   // Installed afterwards and "Zkontrolovat znovu": the fresh reading settles
   // the failure (aiSignInAfterReading), and the step offers both again,
@@ -1603,35 +1659,29 @@ test("one usable provider offers a first task without replacing any provider act
     };
     check(available, false);
     check([], false);
-    for (const active of available)
-      check(
+    for (const active of available) {
+      const shown = check(
         available.map((row) =>
           row === active ? { ...row, state: "signed-in" } : row,
         ),
         true,
       );
-    for (const pooledClaude of [false, true]) {
-      expect(
-        check(
-          [
-            { provider: "codex", state: "provided" },
-            {
-              provider: "claude",
-              state: pooledClaude ? "provided" : "signed-out",
-            },
-            { provider: "antigravity", state: "signed-out" },
-          ],
-          true,
+      expect(shown).toMatchObject({
+        rows: available.map((row) =>
+          row === active
+            ? row.provider === "antigravity"
+              ? { provider: "antigravity", label: copy.startAiOpenChat, chat }
+              : {
+                  provider: row.provider,
+                  label: copy.startAiSignOut,
+                  action: "sign-out",
+                }
+            : {
+                provider: row.provider,
+                label: null,
+                status: copy.startAiSignOutFirst,
+              },
         ),
-      ).toMatchObject({
-        rows: [
-          { provider: "codex", status: copy.startAiOrganization, label: null },
-          {
-            provider: "claude",
-            label: pooledClaude ? null : copy.startAiSignInClaude,
-          },
-          { provider: "antigravity", label: copy.startAiOpenChat, chat },
-        ],
       });
     }
     const restricted = available.map((row) => ({
@@ -1658,7 +1708,6 @@ test("the first task needs an assigned Work Environment, working AI and the same
   expect(
     firstChatHref({ ...input, sidebarChat: `${sidebarChat}/?prompt=example` }),
   ).toBeNull();
-  expect(firstChatHref({ ...input, ai: "organization" })).toBe(sidebarChat);
   for (const ai of ["loading", "missing", "unknown"] as const)
     expect(firstChatHref({ ...input, ai })).toBeNull();
   for (const preset of [

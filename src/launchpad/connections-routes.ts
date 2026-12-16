@@ -37,7 +37,6 @@ export const connectionsRoutePaths = Object.freeze({
 
 const refusalStatus: Readonly<Record<string, number>> = {
   team: 403,
-  "organization-ai": 409,
   "no-chatgpt": 409,
   "no-remote-control": 409,
   "too-many-starts": 429,

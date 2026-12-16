@@ -601,12 +601,12 @@ function loginLines(
               ]
             : []),
         ];
-      if (state.reason === "organization-provided")
+      if (state.reason === "already-signed-in")
         return [
-          state.tool === "claude"
-            ? "Your Organization provides Claude in this Environment. No sign-in is needed."
-            : "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
+          `An AI account is already signed in in this Environment (${state.active.join(", ")}). Sign out manually first (for example: lazurio tools logout <codex|claude>, or Lazurio Chat → Settings → Providers for Antigravity) before signing in again.`,
         ];
+      if (state.reason === "policy-restricted")
+        return [`${state.tool} is not allowed in this Environment by policy.`];
       return [teamGithubText.en];
     case "expired":
       return [
@@ -830,7 +830,8 @@ export async function runLogout(
   json: boolean,
   context: CuratedContext,
 ): Promise<CuratedOutput> {
-  const refused = refuseTool(name, json);
+  const ai = isAiProvider(name);
+  const refused = ai ? undefined : refuseTool(name, json);
   if (refused) return refused;
   if (name === "gh") {
     const pilot = await githubPilotRefusal(context.env, json, "logout");

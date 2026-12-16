@@ -49,10 +49,6 @@ export function createStartPanel(
     copy: () => Copy;
     /** What Začínáme reads, or null while the profile is not loaded. */
     facts: () => StartFacts | null;
-    /** Whether this is the services Environment of a server, Služby
-     * serveru (root decision 0209): its Organization provides its AI, not
-     * a sign-in here (#771). */
-    servicesEnvironment: () => boolean;
     /** A public Environment's Začínáme (`demoStartView`); null elsewhere. */
     demo: () => DemoStartView | null;
     composio: () => ComposioFact;
@@ -86,6 +82,8 @@ export function createStartPanel(
     signInComposio: () => void;
     /** The AI step's sign-in (ai-sign-in.ts); `byCode`: ChatGPT's by code. */
     signInAi: (tool: AiProvider, byCode?: boolean) => void;
+    /** Explicit manual sign-out of an AI CLI (`codex` or `claude`). */
+    signOutAi?: (tool: AiProvider) => void;
     cancelAi: () => void;
     reopenAi: () => void;
     sendAiCode: (code: string) => void;
@@ -278,7 +276,13 @@ export function createStartPanel(
     head.append(text);
     if (row.label !== null) {
       if (row.chat) head.append(appLink(row.label, row.chat, "chat"));
-      else if (isAiProvider(row.provider))
+      else if (isAiProvider(row.provider) && row.action === "sign-out") {
+        const out = button(row.label, () => {
+          options.signOutAi?.(row.provider as AiProvider);
+        });
+        out.dataset.signOut = row.provider;
+        head.append(out);
+      } else if (isAiProvider(row.provider))
         head.append(
           signInButton(row.provider, row.label, row.primary, row.retryByCode),
         );
@@ -296,6 +300,7 @@ export function createStartPanel(
   ): Readonly<{ actions: HTMLElement[]; body: HTMLElement[] }> {
     switch (action.kind) {
       case "none":
+      case "signing-out":
         return { actions: [], body: [] };
       case "choose":
         return {
@@ -525,15 +530,10 @@ export function createStartPanel(
     }
     demoGroup.hidden = true;
     const view = facts === null ? null : startView(facts, copy);
-    // A Team Environment: its Organization prepares it. The services
-    // Environment says where its AI comes from instead, since T3 Code and
-    // the bots send a signed-out AI here (#771).
+    // A Team Environment: its Organization prepares it.
     notHere.hidden = facts === null || view !== null;
-    const notHereKey = options.servicesEnvironment()
-      ? "startServicesAi"
-      : "startNotHere";
-    notHere.dataset.message = notHereKey;
-    notHere.textContent = copy[notHereKey];
+    notHere.dataset.message = "startNotHere";
+    notHere.textContent = copy.startNotHere;
     for (const group of groups) group.hidden = view === null;
     intro.hidden = view === null;
     if (facts === null || view === null) {
@@ -613,7 +613,9 @@ export function createStartPanel(
         copy,
         actions,
         (step.basic === "ai" &&
-          (view.ai.kind === "signing-in" || view.ai.kind === "by-code") &&
+          (view.ai.kind === "signing-in" ||
+            view.ai.kind === "by-code" ||
+            view.ai.kind === "signing-out") &&
           step.mark !== "failed") ||
           (step.basic === "github" && view.github?.kind === "open"),
       );

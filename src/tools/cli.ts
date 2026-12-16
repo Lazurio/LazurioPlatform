@@ -137,13 +137,14 @@ tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
   code, turn sign-in with a code on in your ChatGPT security settings (for a
   work account, the admin of its ChatGPT workspace allows it) and enter the
   same code again; the
-  command waits until it expires. Claude has no sign-in with a code. If the Organization provides
-  Codex or Claude, only that provider's sign-in is blocked
-  (organization-provided). A code of Claude's code page
-  is pasted here. Signed in is what codex login status and claude auth status
-  confirm; then the Codex app-server unit Lazurio manages is restarted (codex)
-  and T3 Code turns the signed-in providers on and reads them again. Exit 0
-  only when those services read the sign-in or will by themselves.
+  command waits until it expires. Claude has no sign-in with a code. At most
+  one active AI account is permitted per Environment across Codex, Claude and
+  Antigravity: signing in while an AI account is already active is blocked
+  (already-signed-in, exit 2) until you sign out manually first. A code of
+  Claude's code page is pasted here. Signed in is what codex login status and
+  claude auth status confirm; then the Codex app-server unit Lazurio manages is
+  restarted (codex) and T3 Code turns the signed-in providers on and reads them
+  again. Exit 0 only when those services read the sign-in or will by themselves.
   gh then links this Environment's SSH key to the account: the existing default
   key (~/.ssh/id_ed25519, id_ecdsa, id_rsa) or a new ed25519 key without a
   passphrase, registered on the account, GitHub's published host keys in
@@ -157,8 +158,10 @@ tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
   Organization (blocked, reason team-environment, exit 2). composio and wacli
   sign in for the whole shared Environment.
 tools logout <tool> [--json]
-  Runs the tool's own sign-out. gh and composio forget the sign-in in this
-  Environment only (revoke it at the provider); wacli unlinks the device. gh
+  Runs the tool's own sign-out (including codex logout and claude auth logout
+  for manual AI sign-out before switching accounts or providers). gh, composio,
+  codex and claude forget the sign-in in this Environment only (revoke it at the
+  provider); wacli unlinks the device. gh
   first removes this Environment's SSH key from the account when Lazurio
   registered it (title "Lazurio: <host name>"); the key files stay. In a Team
   Environment gh signs out only a user's account left signed in there, never

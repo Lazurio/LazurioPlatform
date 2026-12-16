@@ -20,7 +20,6 @@ const isRecord = (value: unknown): value is Data =>
 const states: readonly ConnectionsState[] = [
   "ready",
   "no-remote-control",
-  "organization-ai",
   "no-chatgpt",
   "team",
 ];
@@ -160,8 +159,6 @@ export function stateMessage(overview: ConnectionsOverview): MessageKey | null {
       return null;
     case "no-chatgpt":
       return "phoneStateNoChatgpt";
-    case "organization-ai":
-      return "phoneStateOrganizationAi";
     case "team":
       return "phoneStateTeam";
     case "no-remote-control":
@@ -178,8 +175,7 @@ export const offersRestart = (overview: ConnectionsOverview): boolean =>
   overview.restart;
 
 /** Whether the card sends the person to sign in to ChatGPT: only where
- * Codex has no sign-in. On the Organization's AI the phone's route is SSH
- * with a password, not ready yet: the card says so and offers nothing. */
+ * Codex has no sign-in. */
 export const offersSignIn = (overview: ConnectionsOverview): boolean =>
   overview.state === "no-chatgpt";
 

@@ -255,10 +255,6 @@ const apps = { chat: true, automate: false };
 
 // What the Chat row and the tour's Chat stop say, by the AI fact.
 const said = {
-  organization: {
-    cs: "Chat odpovídá přes AI této Organizace.",
-    en: "Chat answers through this Organization's AI.",
-  },
   connected: {
     cs: "AI je v této ukázce připojené.",
     en: "AI is connected in this demo.",
@@ -269,14 +265,13 @@ const said = {
   },
 } as const;
 const byFact: Readonly<Record<AiFact, keyof typeof said>> = {
-  organization: "organization",
   connected: "connected",
   missing: "none",
   unknown: "none",
   loading: "none",
 };
 
-test("try-01's Začínáme and tour say Chat answers through the Organization's AI when it provides one, and 'not connected' only while the AI is missing or not known", () => {
+test("try-01's Začínáme and tour say AI is connected when signed in, and 'not connected' while the AI is missing or not known", () => {
   for (const [preset] of recorded)
     for (const [ai, words] of Object.entries(byFact) as [
       AiFact,
@@ -440,16 +435,7 @@ for (const [preset, kindCs, kindEn, recordedAs] of recorded)
             tour: tourStop("chat", facts(preset, reading.state), apps, en).text,
           };
         };
-        // The Organization's AI pool: a Codex provider that needs no OpenAI
-        // sign-in.
-        await writeFile(join(app.home, "codex.provided"), "");
-        expect(await drawn()).toEqual({
-          ai: "organization",
-          row: said.organization.cs,
-          tour: `Work with agents. ${said.organization.en}`,
-        });
-        // Without it, Codex signed out and no Claude Code: missing.
-        await rm(join(app.home, "codex.provided"));
+        // Codex signed out and no Claude Code: missing.
         expect(await drawn()).toEqual({
           ai: "missing",
           row: said.none.cs,

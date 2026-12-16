@@ -422,6 +422,12 @@ posixTest(
       expect((await settle(sessions, "codex", codex.session)).kind).toBe(
         "signed-in",
       );
+      // Switching to Claude requires explicit manual sign-out of Codex first.
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logged-out",
+        tool: "codex",
+        revocation: "local-only",
+      });
       // Claude prints its code page: offered with the code's field.
       const claude = await sessions.start("claude");
       if (claude.kind !== "pending" || claude.challenge?.kind !== "page")
@@ -446,8 +452,6 @@ posixTest(
   "the T3 refresh names every AI CLI signed in now",
   async () => {
     const opened = await scratch();
-    await mkdir(join(opened.home, ".claude"), { recursive: true });
-    await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
     const browser = environmentBrowser();
     const { sessions, reloads } = sessionsFor(opened, {
       signInPage: browser.page,
@@ -455,6 +459,10 @@ posixTest(
     try {
       const started = await sessions.start("codex");
       if (started.kind !== "pending") throw new Error("Expected pending");
+      // If Claude signed in out-of-band before the callback finishes, T3 refresh
+      // still reports both without modifying existing credentials.
+      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
       await returnFromPage(browser.opened[0] as string);
       expect((await settle(sessions, "codex", started.session)).kind).toBe(
         "signed-in",
@@ -510,7 +518,7 @@ posixTest(
 );
 
 posixTest(
-  "Codex is asked afresh right before its CLI: the Organization's provider refuses it, and an answer that cannot be read starts nothing",
+  "Codex is asked afresh right before its CLI: an active account blocks another login until manual logout, and an answer that cannot be read starts nothing",
   async () => {
     const opened = await scratch(["codex"]);
     const { sessions, journal } = sessionsFor(opened, {
@@ -526,16 +534,23 @@ posixTest(
       expect(first.kind).toBe("pending");
       if (first.kind === "pending") sessions.cancel("codex", first.session);
       expect(await logins()).toBe(1);
-      // The Organization switches Codex to its provider: the next start
-      // asks again and refuses, with no `codex login`.
-      await writeFile(join(opened.home, "codex.provided"), "");
+      // Once Codex is signed in, starting another login is blocked until manual
+      // sign-out; `codex login` does not run and credentials are untouched.
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
       expect(await sessions.start("codex")).toEqual({
         kind: "blocked",
         tool: "codex",
-        reason: "organization-provided",
+        reason: "already-signed-in",
+        active: ["codex"],
+      });
+      // Explicit manual sign-out removes credentials and verifies with app-server.
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logged-out",
+        tool: "codex",
+        revocation: "local-only",
       });
       // An app-server that does not answer: not known, so nothing starts.
-      await rm(join(opened.home, "codex.provided"));
       await writeFile(join(opened.home, "codex.no-answer"), "");
       expect(await sessions.start("codex")).toEqual({
         kind: "failed",
@@ -545,14 +560,21 @@ posixTest(
       expect(await logins()).toBe(1);
       expect(
         (await calls(opened.home, "codex")).map((call) => call.args[0]),
-      ).toEqual(["app-server", "login", "app-server", "app-server"]);
+      ).toEqual([
+        "app-server",
+        "login",
+        "app-server",
+        "logout",
+        "app-server",
+        "app-server",
+      ]);
       expect(journal.filter((entry) => entry.event === "end")).toEqual([
         { tool: "codex", event: "end", outcome: "cancelled" },
         {
           tool: "codex",
           event: "end",
           outcome: "blocked",
-          reason: "organization-provided",
+          reason: "already-signed-in",
         },
         {
           tool: "codex",
@@ -840,8 +862,12 @@ posixTest(
         await expect(
           sessions.start(tool, { deviceCode: true }),
         ).rejects.toThrow();
-      // Claude's CLI never ran.
-      expect(await calls(opened.home, "claude")).toEqual([]);
+      // Claude's login CLI never ran (only status probe during codex's pre-check).
+      expect(
+        (await calls(opened.home, "claude")).filter(
+          (entry) => entry.args[1] === "login",
+        ),
+      ).toEqual([]);
     } finally {
       await sessions.close();
       await opened.close();
@@ -851,18 +877,20 @@ posixTest(
 );
 
 posixTest(
-  "by code too, the Organization's provider refuses it and an answer that cannot be read starts nothing",
+  "by code too, an already active AI account refuses it and an answer that cannot be read starts nothing",
   async () => {
     const opened = await scratch(["codex"]);
     const { sessions } = sessionsFor(opened);
     try {
-      await writeFile(join(opened.home, "codex.provided"), "");
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
       expect(await sessions.start("codex", { deviceCode: true })).toEqual({
         kind: "blocked",
         tool: "codex",
-        reason: "organization-provided",
+        reason: "already-signed-in",
+        active: ["codex"],
       });
-      await rm(join(opened.home, "codex.provided"));
+      await rm(join(opened.home, ".codex", "auth.json"));
       await writeFile(join(opened.home, "codex.no-answer"), "");
       expect(await sessions.start("codex", { deviceCode: true })).toEqual({
         kind: "failed",
@@ -987,7 +1015,7 @@ posixTest(
 );
 
 posixTest(
-  "a pooled Codex does not block Claude, but a managed Claude helper does",
+  "any active AI account (Codex, Claude or Antigravity) blocks another login until explicit manual sign-out, without auto-logout, and policy blocks restricted CLIs",
   async () => {
     const opened = await scratch();
     const { sessions } = sessionsFor(opened, {
@@ -996,23 +1024,87 @@ posixTest(
       signInPage: environmentBrowser().page,
     });
     try {
-      await writeFile(join(opened.home, "codex.provided"), "");
-      const first = await sessions.start("claude");
-      expect(first.kind).toBe("pending");
-      if (first.kind === "pending") sessions.cancel("claude", first.session);
-      await mkdir(join(opened.home, "lazurio/ai-pool"), { recursive: true });
-      await writeFile(
-        join(opened.home, "lazurio/ai-pool/client.json"),
-        JSON.stringify({
-          schema_version: "machines.ai-pool-client.v1",
-          clients: ["claude"],
-        }),
-      );
-      await writeFile(join(opened.home, "claude.provided"), "");
+      // Signed-in Codex blocks Claude and keeps Codex credentials untouched.
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
       expect(await sessions.start("claude")).toEqual({
         kind: "blocked",
         tool: "claude",
-        reason: "organization-provided",
+        reason: "already-signed-in",
+        active: ["codex"],
+      });
+      expect(
+        await readFile(join(opened.home, ".codex", "auth.json"), "utf8"),
+      ).toBe("{}");
+      // Explicit manual sign-out of Codex unblocks Claude.
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logged-out",
+        tool: "codex",
+        revocation: "local-only",
+      });
+      const first = await sessions.start("claude");
+      expect(first.kind).toBe("pending");
+      if (first.kind === "pending") sessions.cancel("claude", first.session);
+      // Signed-in Claude blocks Codex; manual Claude logout unblocks it.
+      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
+      expect(await sessions.start("codex")).toEqual({
+        kind: "blocked",
+        tool: "codex",
+        reason: "already-signed-in",
+        active: ["claude"],
+      });
+      expect(await sessions.logout("claude")).toEqual({
+        kind: "logged-out",
+        tool: "claude",
+        revocation: "local-only",
+      });
+      // Signed-in Antigravity blocks both Codex and Claude.
+      await mkdir(join(opened.home, ".t3", "userdata"), { recursive: true });
+      await mkdir(join(opened.home, ".t3", "caches"), { recursive: true });
+      await writeFile(
+        join(opened.home, ".t3", "userdata", "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            "ag-1": { driver: "antigravity", enabled: true },
+          },
+        }),
+      );
+      await writeFile(
+        join(opened.home, ".t3", "caches", "ag-1.json"),
+        JSON.stringify({
+          driver: "antigravity",
+          instanceId: "ag-1",
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: { status: "authenticated", email: "ag@example.com" },
+        }),
+      );
+      expect(await sessions.start("codex")).toEqual({
+        kind: "blocked",
+        tool: "codex",
+        reason: "already-signed-in",
+        active: ["antigravity"],
+      });
+      expect(await sessions.start("claude")).toEqual({
+        kind: "blocked",
+        tool: "claude",
+        reason: "already-signed-in",
+        active: ["antigravity"],
+      });
+      // ManagedPolicy blocks restricted providers even before checking active accounts.
+      await mkdir(join(opened.home, "t3code"), { recursive: true });
+      await writeFile(
+        join(opened.home, "t3code", "policy.json"),
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["codex"] } },
+        }),
+      );
+      expect(await sessions.start("claude")).toEqual({
+        kind: "blocked",
+        tool: "claude",
+        reason: "policy-restricted",
       });
       expect(
         (await calls(opened.home, "claude")).filter(

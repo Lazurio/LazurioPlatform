@@ -4,14 +4,17 @@ import { userInfo } from "node:os";
 import type { Writable } from "node:stream";
 import {
   type AiProvider,
+  type AiReading,
+  type AiReadingProvider,
   type AiServices,
   aiProviders,
   aiSignInMs,
   codexDeviceCode,
   codexDevicePage,
   isAiProvider,
+  signedInAiProviders,
 } from "./ai";
-import { converse, readClaude, readCodex } from "./ai-probe";
+import { converse, readAi, readClaude, readCodex } from "./ai-probe";
 import { activatableTools, findTool, type ToolEntry } from "./catalog";
 import { challengeUrl } from "./challenge-url";
 import { ghStatus } from "./gh-status";
@@ -115,12 +118,18 @@ export type LoginState =
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
   /** codex and claude, refused before anything ran: a Remote Environment
    * without its Environment browser, where the page could not return to the
-   * CLI; or an Organization that provides this particular CLI
-   * (root decisions 0201 and 0229). */
+   * CLI; a Chat policy restriction; or an active AI account already signed in
+   * in this Environment (manual sign-out is required first). */
   | Readonly<{
       kind: "blocked";
       tool: string;
-      reason: "no-environment-browser" | "organization-provided";
+      reason: "no-environment-browser" | "policy-restricted";
+    }>
+  | Readonly<{
+      kind: "blocked";
+      tool: string;
+      reason: "already-signed-in";
+      active: readonly AiReadingProvider[];
     }>
   /** gh on a Team Environment (Matěj 2026-09-28): the Environment became
    * a Team one while the session ran, so it stopped before the next step
@@ -157,8 +166,8 @@ export type LoginFailure =
   /** codex and claude: the Environment browser did not open the sign-in
    * page, so the CLI was stopped. */
   | "browser-unavailable"
-  /** codex: Codex did not answer whether the Organization provides the AI
-   * here, so the sign-in did not start (fail closed). */
+  /** codex and claude: one or more AI providers could not be probed before
+   * sign-in, so the sign-in did not start (fail closed). */
   | "provider-unknown";
 
 /** One line of the owner's journal about a curated sign-in: the tool and the
@@ -1408,28 +1417,51 @@ export function createLoginSessions(environment: LoginEnvironment) {
       if (options.phone !== undefined && phone === undefined)
         return refused("invalid-phone");
       // codex and claude: refused before anything runs where the page could
-      // not return to the CLI, or where the Organization provides the AI.
+      // not return to the CLI, where Chat policy forbids the provider, or
+      // where an AI account is already active in this Environment.
       if (isAiProvider(name)) {
         const blocked = (
-          reason: "no-environment-browser" | "organization-provided",
+          outcome: Extract<LoginState, { kind: "blocked" }>,
         ): LoginState => {
-          const outcome = { kind: "blocked", tool: name, reason } as const;
           ended(name, outcome);
           return outcome;
         };
         // By code the person opens OpenAI's page on any device: it needs no
         // Environment browser.
         if (!byCode && environment.signInPage?.kind === "none")
-          return blocked("no-environment-browser");
-        // Ask only the requested CLI, afresh. A cached page or the other
-        // provider's pool binding cannot decide this sign-in (0201, 0229).
-        const reading = await (name === "codex"
-          ? readCodex(environment, converse, providerReadMs)
-          : readClaude(environment, providerReadMs)
-        ).catch(() => ({ state: "unknown" }) as const);
-        if (reading.state === "provided")
-          return blocked("organization-provided");
-        if (reading.state === "unknown") return refused("provider-unknown");
+          return blocked({
+            kind: "blocked",
+            tool: name,
+            reason: "no-environment-browser",
+          });
+        // Read all providers afresh (including ManagedPolicy and Antigravity):
+        // at most one active AI account is permitted per Environment, and
+        // switching requires explicit manual sign-out first.
+        const reading = await readAi(environment, {
+          converse,
+          timeoutMs: providerReadMs,
+        }).catch((): AiReading => ({ state: "unknown", providers: [] }));
+        const own = reading.providers.find((entry) => entry.provider === name);
+        if (own?.state === "restricted")
+          return blocked({
+            kind: "blocked",
+            tool: name,
+            reason: "policy-restricted",
+          });
+        if (own?.state === "not-installed") return refused("not-installed");
+        const active = signedInAiProviders(reading.providers);
+        if (active.length > 0)
+          return blocked({
+            kind: "blocked",
+            tool: name,
+            reason: "already-signed-in",
+            active,
+          });
+        if (
+          own === undefined ||
+          reading.providers.some((entry) => entry.state === "unknown")
+        )
+          return refused("provider-unknown");
       }
       cancelRunning(name);
       // A gh sign-in or link may change the account or the key: what the
@@ -1582,8 +1614,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     /** Runs the tool's own logout command and checks the result with its probe. */
     async logout(name: string): Promise<LogoutResult> {
       const entry = loginTool(name);
-      if (entry === undefined || isAiProvider(name))
-        throw new Error("Not a curated catalog tool");
+      if (entry === undefined) throw new Error("Not a curated catalog tool");
       cancelRunning(name);
       if (name === "gh") environment.sshProofs?.forget();
       const path = await locate(entry);
@@ -1608,21 +1639,27 @@ export function createLoginSessions(environment: LoginEnvironment) {
       const argv =
         name === "gh"
           ? ["auth", "logout", "--hostname", "github.com"]
-          : name === "composio"
+          : name === "composio" || name === "codex"
             ? ["logout"]
             : ["auth", "logout"];
       try {
         const result = await environment.run(
           [path, ...argv],
           60_000,
-          processEnv(),
+          processEnv(name),
         );
         if (result === "timeout" || result.exitCode !== 0)
           return { kind: "logout-failed", tool: name, reason: "tool-exit" };
       } catch {
         return { kind: "logout-failed", tool: name, reason: "tool-exit" };
       }
-      if ((await probe(entry, path)).state === "signed-in")
+      const after = isAiProvider(name)
+        ? await (name === "codex"
+            ? readCodex(environment, converse, providerReadMs)
+            : readClaude(environment, providerReadMs)
+          ).catch(() => ({ state: "unknown" }) as const)
+        : await probe(entry, path);
+      if (after.state === "signed-in")
         return { kind: "logout-failed", tool: name, reason: "still-signed-in" };
       return {
         kind: "logged-out",

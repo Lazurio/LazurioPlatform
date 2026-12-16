@@ -1329,8 +1329,6 @@ const en = {
   tourChatText: "Work with agents.",
   tourChatMissingText: "Work with agents. Not running here.",
   tourChatDemoText: "Work with agents. AI is not connected in this demo.",
-  tourChatDemoOrganizationText:
-    "Work with agents. Chat answers through this Organization's AI.",
   tourChatDemoConnectedText: "Work with agents. AI is connected in this demo.",
   tourAutomateTitle: "Automate",
   tourAutomateText: "Regular tasks and automation.",
@@ -1350,7 +1348,6 @@ const en = {
   startIntro: "{done} of {total} steps done.",
   startReady: "The Environment is ready.",
   startNotHere: "There is nothing to set up here.",
-  startServicesAi: "The Organization provides the AI for Server services.",
   startDemoGroup: "Try it",
   demoAppsText: "The apps of this Organization's modules.",
   startDemoModuleTitle: "A module",
@@ -1358,7 +1355,6 @@ const en = {
   startDemoModuleAny: "Open any module in Apps.",
   startDemoChatText: "Work with agents.",
   startDemoNoAi: "AI is not connected in this demo.",
-  startDemoOrganizationAi: "Chat answers through this Organization's AI.",
   startDemoConnectedAi: "AI is connected in this demo.",
   startRefresh: "Check again",
   startRequired: "Required steps",
@@ -1369,7 +1365,6 @@ const en = {
   startAiChatPath: "Lazurio Chat → Settings → Providers → Antigravity",
   startAiOpenChat: "Open Lazurio Chat",
   startAiRestricted: "Not allowed {in this}.",
-  startAiOrganization: "Provided by your Organization.",
   startAiConnected: "Connected: {accounts}",
   startAiUnknown: "Could not check whether AI works here.",
   startAiLapsed:
@@ -1399,7 +1394,15 @@ const en = {
     "The Environment browser did not open the sign-in page. Please try again.",
   startAiNoBrowser: "The sign-in cannot open here right now.",
   startAiRetry: "Try again",
-  startAiOtherAccount: "Sign in another account",
+  startAiSignOut: "Sign out",
+  startAiSigningOut: "Signing out of {name}…",
+  startAiLogoutFailed: "Could not sign out of {name}. Please try again.",
+  startAiSignOutFirst: "Sign out of the active account first.",
+  startAiAlreadySignedIn:
+    "An AI account is already signed in {in this}. Please sign out manually before signing in again.",
+  startAiMultipleAccounts:
+    "More than one AI account is signed in {in this}. Please sign out manually until at most one remains before signing in again.",
+  startAiPolicyRestricted: "This AI provider is not allowed {in this}.",
   startAiCodeLabel: "Code from the sign-in page",
   startAiCodeHint: "Did the page show you a code? Paste it here.",
   startAiCodeSend: "Send the code",
@@ -2392,8 +2395,6 @@ const en = {
   phoneRemoved: "Access removed.",
   phoneLoading: "Checking…",
   phoneStateNoChatgpt: "First sign in with your ChatGPT account.",
-  phoneStateOrganizationAi:
-    "Coming soon for Environments on the Organization's AI.",
   phoneStateTeam: "A Team Environment has no phone pairing.",
   phoneStateUnavailable: "Pairing is not available right now.",
   phoneStateUnsupported:
@@ -3761,8 +3762,6 @@ const cs: Record<MessageKey, string> = {
   tourChatText: "Práce s agenty.",
   tourChatMissingText: "Práce s agenty. Tady neběží.",
   tourChatDemoText: "Práce s agenty. AI v této ukázce není připojené.",
-  tourChatDemoOrganizationText:
-    "Práce s agenty. Chat odpovídá přes AI této Organizace.",
   tourChatDemoConnectedText: "Práce s agenty. AI je v této ukázce připojené.",
   tourAutomateTitle: "Automatizace",
   tourAutomateText: "Pravidelné úkoly a automatizace.",
@@ -3782,7 +3781,6 @@ const cs: Record<MessageKey, string> = {
   startIntro: "Hotovo {done} ze {total} kroků.",
   startReady: "Prostředí je připravené.",
   startNotHere: "Tady není co nastavovat.",
-  startServicesAi: "AI pro Služby serveru zařizuje Organizace.",
   startDemoGroup: "Vyzkoušejte",
   demoAppsText: "Aplikace modulů této Organizace.",
   startDemoModuleTitle: "Modul",
@@ -3790,7 +3788,6 @@ const cs: Record<MessageKey, string> = {
   startDemoModuleAny: "Otevřete kterýkoli modul v Aplikacích.",
   startDemoChatText: "Práce s agenty.",
   startDemoNoAi: "AI v této ukázce není připojené.",
-  startDemoOrganizationAi: "Chat odpovídá přes AI této Organizace.",
   startDemoConnectedAi: "AI je v této ukázce připojené.",
   startRefresh: "Zkontrolovat znovu",
   startRequired: "Povinné kroky",
@@ -3801,7 +3798,6 @@ const cs: Record<MessageKey, string> = {
   startAiChatPath: "Lazurio Chat → Nastavení → Poskytovatelé → Antigravity",
   startAiOpenChat: "Otevřít Lazurio Chat",
   startAiRestricted: "Není povoleno {v tomto}.",
-  startAiOrganization: "Zajišťuje vaše Organizace.",
   startAiConnected: "Připojeno: {accounts}",
   startAiUnknown: "Nepodařilo se ověřit, jestli tu AI funguje.",
   startAiLapsed:
@@ -3830,7 +3826,16 @@ const cs: Record<MessageKey, string> = {
     "Prohlížeč Prostředí přihlašovací stránku neotevřel. Zkuste to prosím znovu.",
   startAiNoBrowser: "Přihlášení tu teď nejde otevřít.",
   startAiRetry: "Zkusit znovu",
-  startAiOtherAccount: "Přihlásit jiný účet",
+  startAiSignOut: "Odhlásit",
+  startAiSigningOut: "Odhlašuji {name}…",
+  startAiLogoutFailed:
+    "Odhlášení z {name} se nepovedlo. Zkuste to prosím znovu.",
+  startAiSignOutFirst: "Nejdřív odhlaste aktivní účet.",
+  startAiAlreadySignedIn:
+    "Účet AI je už přihlášený {v tomto}. Před novým přihlášením ho prosím nejdřív ručně odhlaste.",
+  startAiMultipleAccounts:
+    "Více účtů AI je už přihlášeno {v tomto}. Před novým přihlášením je prosím ručně odhlaste, aby zůstal nejvýše jeden účet.",
+  startAiPolicyRestricted: "Tento poskytovatel AI není povolený {v tomto}.",
   startAiCodeLabel: "Kód z přihlašovací stránky",
   startAiCodeHint: "Ukázala vám stránka kód? Vložte ho sem.",
   startAiCodeSend: "Odeslat kód",
@@ -4747,8 +4752,6 @@ const cs: Record<MessageKey, string> = {
   phoneRemoved: "Přístup je odebraný.",
   phoneLoading: "Zjišťuji…",
   phoneStateNoChatgpt: "Nejdřív se přihlaste svým účtem ChatGPT.",
-  phoneStateOrganizationAi:
-    "Pro Prostředí s AI Organizace telefon připravujeme.",
   phoneStateTeam: "Týmové Prostředí párování telefonu nemá.",
   phoneStateUnavailable: "Párování teď není dostupné.",
   phoneStateUnsupported:
