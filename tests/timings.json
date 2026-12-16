@@ -281,7 +281,6 @@
     "tests/owner-answer.test.ts": 100,
     "tests/owner-operations-process.test.ts": 100,
     "tests/owner-operations.test.ts": 100,
-    "tests/personal-ai-pool.test.ts": 600,
     "tests/personal-module-create.test.ts": 17700,
     "tests/personalspace-bootstrap.test.ts": 1200,
     "tests/personalspace-holder.test.ts": 5100,

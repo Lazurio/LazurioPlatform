@@ -106,27 +106,6 @@ test("the vendored schema has Machines' closed `services` assignment and the Org
       required: ["id", "kind"],
     },
   });
-  // Only the Organization branch carries the assignment and its list; the
-  // personal branch's `services` is a Personal Environment's own AI pool
-  // alone (root decision 0181, addendum of 2026-11-05; Machines #1099,
-  // tests/personal-ai-pool.test.ts): one at most, of one fixed kind.
-  const personalVm = defs.personal_vm as {
-    properties: Record<string, Record<string, unknown>>;
-  };
-  expect(personalVm.properties.services).toMatchObject({
-    type: "array",
-    maxItems: 1,
-    items: {
-      type: "object",
-      additionalProperties: false,
-      required: ["id", "kind", "repository", "page_port"],
-      properties: {
-        id: { const: "ai-pool" },
-        kind: { const: "ai-pool" },
-        repository: { const: "Lazurio/CLIProxyAPI" },
-      },
-    },
-  });
 });
 
 test("a services Environment's handover is read exactly as written and observed with no authority", () => {
@@ -418,7 +397,7 @@ test("the shell names Služby serveru a work Environment, never a Team one, assi
     const [environment] = shell.environments;
     if (environment === undefined) throw new Error("The document has one");
     expect(environment).toMatchObject({
-      id: "services-01.example",
+      id: "containers-01.example",
       label: name,
       kind: "work",
       organizations: ["example"],

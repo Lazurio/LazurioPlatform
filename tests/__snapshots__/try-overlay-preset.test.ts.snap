@@ -274,7 +274,7 @@ exports[`golden: team-01, a Team Environment with the broker renders, derives, o
 }
 `;
 
-exports[`golden: services-01, the services Environment of a server renders, derives, offers and is shown as before 1`] = `
+exports[`golden: containers-01, the services Environment of a server renders, derives, offers and is shown as before 1`] = `
 {
   "allowed": [
     "hosted-organization-personal",
@@ -331,17 +331,17 @@ exports[`golden: services-01, the services Environment of a server renders, deri
     "cs": {
       "account": "https://dashboard.lazurio.ai/settings/account",
       "addOrganization": null,
-      "current": "services-01.example",
+      "current": "containers-01.example",
       "dashboard": "https://dashboard.lazurio.ai/home",
       "environments": [
         {
           "apps": {
-            "apps": "https://launchpad.services-01.example.lazurio.io/",
-            "automate": "https://mausbot.services-01.example.lazurio.io/",
-            "chat": "https://t3code.services-01.example.lazurio.io/",
+            "apps": "https://launchpad.containers-01.example.lazurio.io/",
+            "automate": "https://mausbot.containers-01.example.lazurio.io/",
+            "chat": "https://t3code.containers-01.example.lazurio.io/",
           },
           "assignee": null,
-          "id": "services-01.example",
+          "id": "containers-01.example",
           "kind": "work",
           "label": "Služby serveru",
           "organizations": [
@@ -370,17 +370,17 @@ exports[`golden: services-01, the services Environment of a server renders, deri
     "en": {
       "account": "https://dashboard.lazurio.ai/settings/account",
       "addOrganization": null,
-      "current": "services-01.example",
+      "current": "containers-01.example",
       "dashboard": "https://dashboard.lazurio.ai/home",
       "environments": [
         {
           "apps": {
-            "apps": "https://launchpad.services-01.example.lazurio.io/",
-            "automate": "https://mausbot.services-01.example.lazurio.io/",
-            "chat": "https://t3code.services-01.example.lazurio.io/",
+            "apps": "https://launchpad.containers-01.example.lazurio.io/",
+            "automate": "https://mausbot.containers-01.example.lazurio.io/",
+            "chat": "https://t3code.containers-01.example.lazurio.io/",
           },
           "assignee": null,
-          "id": "services-01.example",
+          "id": "containers-01.example",
           "kind": "work",
           "label": "Server services",
           "organizations": [

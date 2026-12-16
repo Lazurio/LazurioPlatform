@@ -12,7 +12,6 @@ import {
   type MachineContextSource,
   type MachineService,
   type OrganizationWorkspaceContext,
-  type PersonalMachineContext,
   productionMachineContextSource,
   readMachineContext,
 } from "../machine/context";
@@ -56,7 +55,7 @@ import {
 } from "./read-applications";
 import { readOrganizationDocuments } from "./read-documents";
 import type { OrganizationRootState } from "./root-resolution";
-import { type CatalogService, servicePage } from "./server-services";
+import type { CatalogService } from "./server-services";
 
 // The catalog of a Lazurio Folder (launchpad-parity B1): every directory in
 // `<Folder>/organizations/` is one candidate, resolved by the canonical reader
@@ -230,9 +229,7 @@ export type CatalogRepository = Readonly<{
    * otherwise. Nothing is fetched. */
   url: string | null;
   /** The services of this Environment that run from it, in the handover's
-   * order: only in Služby serveru (root decision 0209 point 6) and in the
-   * Personalspace group of a Personal Environment with its own AI pool (root
-   * decision 0181, addendum of 2026-11-05), never empty where present. */
+   * order in the owning Organization. Never empty where present. */
   services?: readonly CatalogService[];
 }>;
 
@@ -304,9 +301,7 @@ export type CatalogOrganization = Readonly<{
   /** Its declared productionspace repositories, read-only, in declaration
    * order, and in Služby serveru after them the repositories only its
    * services name (root decision 0209 point 6); empty for an Organization
-   * that could not be read. The Personalspace group has none but the
-   * repository of a Personal Environment's own AI pool (root decision 0181,
-   * addendum of 2026-11-05). */
+   * that could not be read. Personalspace has no repositories. */
   repositories: readonly CatalogRepository[];
   /** Its declared guest Modules, read-only, in declaration order; present
    * only when it declares one. */
@@ -725,11 +720,9 @@ export function repositoryPage(remote: unknown): string | null {
  * lists them (root decision 0209 point 6, Machines docs/server-services.md
  * §2.1), and the owning Organization as the handover names it: its GitHub
  * login (`owner.organization`) and its own slug (`owner.organization_key`),
- * where it gives one. On a Personal Environment with an AI pool of its own
- * (root decision 0181, addendum of 2026-11-05) `owner` is null: the pool is
- * the person's, and the catalog lists it in the Personalspace group. */
+ * where it gives one. */
 export type ServerServices = Readonly<{
-  owner: Readonly<{ login: string; key: string | null }> | null;
+  owner: Readonly<{ login: string; key: string | null }>;
   services: readonly Readonly<
     CatalogService & {
       /** Its repository's GitHub page, as a declared slot's `url` reads. */
@@ -738,26 +731,10 @@ export type ServerServices = Readonly<{
   >[];
 }>;
 
-/** What a handover gives the catalog: on an Organization's work VM whose
- * assignment is `services`, Služby serveru, and on a Personal Environment
- * whose handover names its own AI pool (root decision 0181, addendum of
- * 2026-11-05), since only there is a page's port this Environment's own
- * loopback; only the services that name a repository GitHub can have, in
- * the handover's order. Null anywhere else, and on a Personal Environment
- * whose handover names no `services`, so every other Environment's catalog
- * stays as it was. */
+/** Only the owning Organization's services assignment lists services. */
 export function serverServicesOf(
   context: MachineContext,
 ): ServerServices | null {
-  if (context.machine.kind === "personal-vm") {
-    const personal = context as PersonalMachineContext;
-    return personal.services === undefined
-      ? null
-      : Object.freeze({
-          owner: null,
-          services: catalogServices(personal.services),
-        });
-  }
   if (
     context.machine.kind !== "workspace-vm" ||
     context.owner.kind !== "organization" ||
@@ -777,10 +754,7 @@ export function serverServicesOf(
 // The services of a handover that name a repository GitHub can have, in its
 // order, each with its page and its repository's GitHub page.
 function catalogServices(
-  services: readonly Pick<
-    MachineService,
-    "id" | "kind" | "repository" | "page_port"
-  >[],
+  services: readonly Pick<MachineService, "id" | "kind" | "repository">[],
 ): ServerServices["services"] {
   return Object.freeze(
     services.flatMap((service) => {
@@ -794,7 +768,8 @@ function catalogServices(
             Object.freeze({
               id: service.id,
               kind: service.kind,
-              page: servicePage(service),
+              // A port alone does not identify a service page.
+              page: null,
               url,
             }),
           ];
@@ -802,10 +777,7 @@ function catalogServices(
   );
 }
 
-/** This Environment's services from its root-custodied handover; none where
- * there is no readable handover (a workstation) or it is neither Služby
- * serveru's nor a Personal Environment's with its own AI pool. Never
- * throws. */
+/** Read services from the local handover if available. Never throws. */
 export async function handoverServerServices(
   source: MachineContextSource = productionMachineContextSource,
 ): Promise<ServerServices | null> {
@@ -871,7 +843,7 @@ export function withServiceRepositories(
  * as the handover names its owner, its own slug where it gives one (as the
  * shell document names the owner it does not hold), with no root here. */
 function serverServicesGroup(
-  owner: NonNullable<ServerServices["owner"]>,
+  owner: ServerServices["owner"],
   services: ServerServices["services"],
 ): CatalogOrganization {
   return Object.freeze({
@@ -893,8 +865,7 @@ function serverServicesGroup(
 // its Productionspace where the Folder holds it; in a group of their own
 // where it holds none, as on a services Environment whose Organization was
 // not installed (`serverServices`); and where two or more candidates answer,
-// nowhere, since which one is the owner is never guessed. A Personal
-// Environment's own pool (no owner) is never an Organization's.
+// nowhere, since which one is the owner is never guessed.
 function withServerServices(
   organizations: readonly CatalogOrganization[],
   served: ServerServices | null,
@@ -902,8 +873,7 @@ function withServerServices(
   organizations: readonly CatalogOrganization[];
   serverServices?: CatalogOrganization;
 }> {
-  if (served === null || served.owner === null || served.services.length === 0)
-    return { organizations };
+  if (served === null || served.services.length === 0) return { organizations };
   const owner = selectOwnerOrganization(
     { kind: "catalog", organizations },
     served.owner.login,
@@ -927,29 +897,6 @@ function withServerServices(
         : entry,
     ),
   };
-}
-
-// A Personal Environment's own AI pool (root decision 0181, addendum of
-// 2026-11-05; decision F32's addendum of 2026-11-05) in the Personalspace
-// group, as Služby serveru's services are in their Organization's
-// Productionspace: one read-only repository entry carrying its services,
-// without a path. The pool runs on this Environment whatever the
-// Personalspace's state, so a group listed with a reason carries it too; a
-// Folder without a Personalspace group lists it nowhere, since the pool is
-// the person's and no Organization's. Services with an owner are not here.
-function withPersonalServices(
-  personalspace: CatalogOrganization,
-  served: ServerServices | null,
-): CatalogOrganization {
-  if (served === null || served.owner !== null || served.services.length === 0)
-    return personalspace;
-  return Object.freeze({
-    ...personalspace,
-    repositories: withServiceRepositories(
-      personalspace.repositories,
-      served.services,
-    ),
-  });
 }
 
 // The declared remote of a slot, as the legacy projection reads it.
@@ -1353,9 +1300,7 @@ async function readCatalogPersonalspace(
  * also lists the services `services` reads from the handover (root decision
  * 0209 point 6): in the Productionspace of the Organization that owns this
  * Machine, or in a group of their own where the Folder holds none
- * (`serverServices`). On a Personal Environment with an AI pool of its own
- * the Personalspace group lists it (root decision 0181, addendum of
- * 2026-11-05). The Launchpad and `lazurio organization list` name
+ * (`serverServices`). The Launchpad and `lazurio organization list` name
  * `handoverServerServices`, so both answer the same; every other reader
  * lists none. */
 export async function readFolderCatalog(
@@ -1378,9 +1323,7 @@ export async function readFolderCatalog(
     services().catch(() => null),
   ]);
   const withPersonalspace =
-    personalspace === undefined
-      ? {}
-      : { personalspace: withPersonalServices(personalspace, served) };
+    personalspace === undefined ? {} : { personalspace };
   // The Organizations with this Environment's services where they run: in
   // the owning Organization, or beside the Organizations in a group of
   // their own.

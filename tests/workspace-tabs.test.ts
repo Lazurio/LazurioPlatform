@@ -427,7 +427,7 @@ test("only the Organization's Owner is led to arrange the tabs, in its Dashboard
   expect(workspaceTabsTarget(diary, personal, dashboard, true)).toBeNull();
 });
 
-test("Apps shows the personal space's tabs as an Organization's; a module in no tab and its other tiles are in the first", () => {
+test("Apps shows the personal space's tabs as an Organization's; a module in no tab is in the first", () => {
   const personalspace = organization(
     [
       module("diary", { organization: "personalspace" }),
@@ -438,16 +438,7 @@ test("Apps shows the personal space's tabs as an Organization's; a module in no 
       directory: "personalspace",
       organization: "personalspace",
       displayName: "Personalspace",
-      // A Personal Environment's own AI pool is a repository tile here.
-      repositories: [
-        {
-          slug: "ai-pool",
-          path: "productionspace/ai-pool",
-          checkedOut: true,
-          url: null,
-          services: [{ id: "pool-01", kind: "ai-pool", page: null }],
-        },
-      ],
+      repositories: [],
       workspaceTabs: [
         { name: "Osobní", modules: ["diary"] },
         { name: "Podnikání", modules: ["invoices"] },
@@ -471,7 +462,7 @@ test("Apps shows the personal space's tabs as an Organization's; a module in no 
   ).toEqual([
     // notes is in no tab and the repository is no module: the first holds
     // them, a favourite first.
-    ["Osobní", ["m:notes", "m:diary", "r:ai-pool"]],
+    ["Osobní", ["m:notes", "m:diary"]],
     ["Podnikání", ["m:invoices"]],
   ]);
   // The head is the Organization's: the switch, no editing action (the
