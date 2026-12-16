@@ -8,6 +8,7 @@ import {
   refreshT3Providers,
   reloadAiServices,
   t3Mismatches,
+  t3OffersAll,
   t3ProvidersAnswer,
 } from "../src/tools/ai-services";
 import type { ToolProcessResult, ToolRunner } from "../src/tools/status";
@@ -563,5 +564,94 @@ test("reloadAiServices reconciles Chat defaults and provider refresh against pol
     );
   } finally {
     await scratch.close();
+  }
+});
+
+test("t3OffersAll checks additive nativeLeaseAuthorization on capabilities version 1", async () => {
+  const fullCaps = runner(() =>
+    ok(
+      JSON.stringify({
+        version: 1,
+        nativeLeaseBinding: true,
+        nativeLeaseExtend: true,
+        nativeLeaseAuthorization: true,
+      }),
+    ),
+  );
+  expect(
+    await t3OffersAll("t3", {}, fullCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+      "nativeLeaseAuthorization",
+    ]),
+  ).toBe(true);
+
+  const baselineCaps = runner(() =>
+    ok(
+      JSON.stringify({
+        version: 1,
+        nativeLeaseBinding: true,
+        nativeLeaseExtend: true,
+      }),
+    ),
+  );
+  expect(
+    await t3OffersAll("t3", {}, baselineCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+    ]),
+  ).toBe(true);
+  expect(
+    await t3OffersAll("t3", {}, baselineCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+      "nativeLeaseAuthorization",
+    ]),
+  ).toBe(false);
+
+  for (const invalid of [false, null, "true", 1, {}]) {
+    const bad = runner(() =>
+      ok(
+        JSON.stringify({
+          version: 1,
+          nativeLeaseBinding: true,
+          nativeLeaseExtend: true,
+          nativeLeaseAuthorization: invalid,
+        }),
+      ),
+    );
+    expect(
+      await t3OffersAll("t3", {}, bad.run, ["nativeLeaseAuthorization"]),
+    ).toBe(false);
+  }
+
+  for (const badVersion of [undefined, 2, "1", null]) {
+    const badVer = runner(() =>
+      ok(
+        JSON.stringify({
+          ...(badVersion !== undefined ? { version: badVersion } : {}),
+          nativeLeaseBinding: true,
+          nativeLeaseExtend: true,
+          nativeLeaseAuthorization: true,
+        }),
+      ),
+    );
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+        "nativeLeaseAuthorization",
+      ]),
+    ).toBe(false);
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, ["nativeLeaseAuthorization"]),
+    ).toBe(false);
+    // Legacy capability checks remain unchanged.
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+      ]),
+    ).toBe(true);
   }
 });
