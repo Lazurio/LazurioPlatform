@@ -1714,7 +1714,7 @@ export function networkLine(
             personal
               ? "SSH do jiného Prostředí jen `ssh <id>` po cestě, kterou zapsalo Lazurio, bez ručního aliasu, `-J` a `-A`, do Týmového dvěma kroky přes své Pracovní, chybějící cestu nahlas (0246); na zařízení jen na tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou `100.64.0.x`."
               : administrativeStationCapable
-                ? "SSH do jiného Prostředí jen `ssh <id>` po cestě, kterou zapsalo Lazurio, nikdy mimo ni (0246); jedinou výjimku pojmenovaného správního stanoviště (platný záznam, klíč hrany, pinnutý klíč hostitele) vymezuje `manual/this-machine.md` (0247). Na zařízení jen na tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou `100.64.0.x`."
+                ? "SSH do jiného Prostředí jen `ssh <id>` po cestě, kterou zapsalo Lazurio, nikdy mimo ni (0246); jedinou výjimku pojmenovaného správního stanoviště (platný záznam, trvající role Admina, klíč hrany, pinnutý klíč hostitele) vymezuje `manual/this-machine.md` (0247). Na zařízení jen na tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou `100.64.0.x`."
                 : "SSH do jiného Prostředí jen `ssh <id>` po cestě, kterou zapsalo Lazurio, nikdy mimo ni (0246); na zařízení jen na tailnet hostname s pinnutým host klíčem po ověření aktivního tailnetu, nikdy na holou `100.64.0.x`.",
             "Než přidáš počítač do Headscale nebo připojíš laptop (přes SSH nebo promptem pro ChatGPT Desktop), přečti v `manual/this-machine.md` Přidání počítače do tailnetu a Připojení počítače a projektu v ChatGPT Desktopu.",
           ]
@@ -1729,7 +1729,7 @@ export function networkLine(
             personal
               ? "SSH to another Environment only `ssh <id>` on a route Lazurio wrote, no hand alias, `-J` or `-A`, a Team one in two steps via your Work one, a missing route reported (0246); to a device by tailnet hostname, pinned key, active tailnet checked, never `100.64.0.x`."
               : administrativeStationCapable
-                ? "SSH to another Environment only `ssh <id>` on a route Lazurio wrote, never around it (0246); the sole named administrative-station exception (active record, edge key, pinned host key) is governed by `manual/this-machine.md` (0247). To a device by tailnet hostname, pinned key, active tailnet checked, never `100.64.0.x`."
+                ? "SSH to another Environment only `ssh <id>` on a route Lazurio wrote, never around it (0246); the sole named administrative-station exception (active record, still-valid Admin role, edge key, pinned host key) is governed by `manual/this-machine.md` (0247). To a device by tailnet hostname, pinned key, active tailnet checked, never `100.64.0.x`."
                 : "SSH to another Environment only `ssh <id>` on a route Lazurio wrote, never around it (0246); to a device by tailnet hostname, pinned key, active tailnet checked, never `100.64.0.x`.",
             "Before adding a computer to Headscale or connecting a laptop (SSH or a ChatGPT Desktop prompt), read Adding a computer to a tailnet and Connecting a computer and a ChatGPT Desktop project in `manual/this-machine.md`.",
           ]
