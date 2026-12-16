@@ -14,10 +14,7 @@ JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin
 Machines **#2015**, merge commit `c71c477e5465a66555ba2c4ab7480c8962db4371`
 (SHA-256 `835de363662471082ed0a5bc9c0bc1c3c3c555c682db2e0da391e164b2811551`).
 It adds the optional Organization root binding to the schema of #1897.
-The older history below starts with Machines pull request **#1099** (root decision 0181, addendum of 2026-11-05), which
-adds only the personal branch's optional member `services`
-([legacy format](#legacy-personal-service-declarations)),
-to the schema of Machines #1072 and changes nothing else, taken byte for byte from
+The earlier pin for Machines **#1099** was taken byte for byte from
 its merge commit `440047ff4d3bc09794718a9631dbdc9a35d46339` (SHA-256
 `057195b531c5ea012f7af8387d02da245fcb03bb4b94fc49ffa113affd251434`). Before it, the
 pin was Machines pull request **#1072** (HumanAndMachine-ai/Machines#955, root

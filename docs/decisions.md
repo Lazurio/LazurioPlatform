@@ -3,7 +3,10 @@
 **Direct sign-in, 2026-12-16.** Decisions [0181](decision-register.md#0181--direct-ai-access),
 [0209](decision-register.md#0209--server-services-and-the-separate-application-host) and
 [0229](decision-register.md#0229--direct-provider-sign-in) define the target.
-Implementation records below describe their respective releases. Migration is pending.
+Migration is pending. For the pre-migration behavior of F19 and F36, see the
+[account reader](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts)
+and [sign-in guard](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts).
+An available AI state in that version does not prove a direct sign-in.
 
 Since 2026-11-01 Lazurio's numbered decisions, one series for GEN3 and GEN4,
 live in this repository's [decision register](decision-register.md), which
@@ -20401,7 +20404,9 @@ the AI is not connected even with an active account.
    would show there.
 2. **The demo follows the live AI fact.** Začínáme's Chat row and the tour's Chat stop
    use the live AI state already read by the page (`GET /api/ai`, `AiFact`, `demoAi`).
-   Only a verified CLI sign-in counts as connected.
+   The [demo in ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/launchpad/first-run.ts)
+   accepts both `organization` and `connected` as available. Counting only
+   verified direct sign-in is the pending change under 0181.
 3. **Nothing else changes.** No preset of its own (the "Try" overlay of the shaping
    study is a later change), `isPublicEnvironment()` and `entry.audience` stay the one
    switch, the handover, the binding, the routes it withholds and every Environment
