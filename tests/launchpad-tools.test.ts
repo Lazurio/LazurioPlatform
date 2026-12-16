@@ -837,7 +837,7 @@ test.skipIf(process.platform === "win32")(
         ["neon", undefined],
       ]);
       expect(await agents()).toContain(
-        "The user left a note on it for agents in `manual/this-machine.md`.",
+        "User note in `manual/this-machine.md`.",
       );
       expect(await agents()).not.toContain("ClickUp");
       expect(await manual()).toContain(

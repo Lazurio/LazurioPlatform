@@ -72,19 +72,43 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     expect(agents).toContain("`lazurio integrations list --json`");
     expect(agents).toContain(
       cs
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu nebo příkaz `executor`), potom Composio (`composio execute`)."
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor (your harness's MCP server `executor`, or the `executor` command), then Composio (`composio execute`).",
+        ? "Jen připojenou cestou. Nejdřív Nastavení → Nástroje (`gh`, `wacli`, …), pak Executor, pak Composio."
+        : "Use the connected route only. First Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
     );
     expect(agents).toContain(
       cs
-        ? "Integraci nikdy nepřipojuj sám: přihlášení je souhlas uživatele."
-        : "Never connect an Integration yourself: the sign-in is the user's consent.",
+        ? "Integraci nikdy nepřipojuj sám"
+        : "Never connect an Integration yourself",
     );
     expect(agents).toContain(
       cs
-        ? "vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), ne do harnessu (kromě aplikace s `harness`)"
-        : "always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness (except an app with `harness`)",
+        ? "- Vlastní MCP jen na výslovný pokyn do zdejšího Executoru, pouze s `harness` do harnessu. Klíč zadá uživatel v Lazuriu."
+        : "- Custom MCP requires explicit instruction and this Environment’s Executor unless marked `harness`. Users enter keys in Lazurio.",
     );
+    // Check both the trigger and the procedure that owns the command details.
+    const manual = outputs["manual/working-here.md"];
+    expect(agents).toContain(
+      cs
+        ? "[Ověř povolený rozsah](manual/working-here.md#integrace) před `lazurio integrations list --json`, pak účet a cestu."
+        : "[Check permitted scope](manual/working-here.md#integrations) before `lazurio integrations list --json`, then account and route.",
+    );
+    for (const rule of cs
+      ? [
+          "## Integrace",
+          "Přihlášení je souhlas uživatele.",
+          "Nejdřív Nastavení → Nástroje, pak Executor (MCP `executor` s `skills` a `execute` nebo příkaz `executor` podle `manual/this-machine.md`), nakonec Composio",
+          "nebo příkaz `executor`",
+          "Apps → Integrace → Vlastní",
+        ]
+      : [
+          "## Integrations",
+          "The sign-in is the user's consent.",
+          "First use Settings → Tools, then Executor (MCP `executor` with `skills` and `execute` or the `executor` command per `manual/this-machine.md`), then Composio",
+          "or the `executor` command",
+          "Apps → Integrations → Custom",
+        ])
+      expect(manual).toContain(rule);
+    expect(manual).toContain("`composio execute`");
     // The Integrace section follows the tools.
     const tools = agents.indexOf(cs ? "## Nástroje" : "## Tools");
     const integrations = agents.indexOf(
@@ -104,8 +128,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     if (origin === null)
       expect(agents).toContain(
         cs
-          ? "Když chybí, řekni mu, ať ji připojí v Apps → Integrace."
-          : "When one is missing, ask them to connect it in the Launchpad under Apps → Integrations.",
+          ? "Chybí-li, odkaž uživatele do Apps → Integrace."
+          : "Direct users to Apps → Integrations for missing connections.",
       );
   }
 });

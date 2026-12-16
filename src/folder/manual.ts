@@ -49,23 +49,26 @@ import {
   launchpadRouting,
   notesMeaning,
   operatorConnectsOverSsh,
+  organizationCheckout,
   organizationForbidsComposio,
-  ownSignInIdentity,
   parseInstructionSource,
   peerLine,
   personaIdentity,
   publicationRules,
   publicIdentity,
   renderedTools,
+  requestScope,
   sensitiveIntegrations,
   sensitivePublicationRules,
   sharedEnvironment,
   sharedSignInWarning,
+  signInBoundary,
   sourceChatgptApps,
   type Text,
   type ToolEnvironment,
   toolEnvironmentOf,
   toolLines,
+  usesWorkInstructions,
   visitorsHeading,
   visitorsOf,
   visitorsRules,
@@ -106,8 +109,8 @@ const generated = t(
 );
 
 const mailCalendarChat: Text = t(
-  "- **Pošta, kalendář, chat, CRM:** Integrace. Co je připojené, vypíše `lazurio integrations list --json`; každá aplikace má jednu cestu a připojuje ji uživatel sám na její kartě (oddíl Integrace v `manual/working-here.md`, decision 0162).",
-  "- **Mail, calendar, chat, CRM:** Integrations. `lazurio integrations list --json` lists what is connected; each app has one path, and the user connects it on its card (Integrations in `manual/working-here.md`, decision 0162).",
+  "- **Pošta, kalendář, chat, CRM:** [Integrace](working-here.md#integrace). Před výpisem ověř povolený rozsah. Uživatel připojí aplikaci na kartě jedinou cestou (0162).",
+  "- **Mail, calendar, chat, CRM:** [Integrations](working-here.md#integrations). Check permitted scope before listing. Users connect each app on its card via one route (0162).",
 );
 const launchpadPlace: Text = t(
   "- **Místo, kde lidé aplikace otevírají:** Launchpad, pro uživatele Lazurio, s Apps, Soubory, Integracemi a Nastavením. Modul se v něm objeví podle manifestu Organizace nebo Personalspace, ne přes vlastní spouštěč.",
@@ -126,39 +129,45 @@ const sensitiveMailCalendarChat = t(
 // record what fails or is missing; a Sensitive Environment hands it to the
 // person instead (`sensitiveWork`).
 const responsibilityIntro: Text = t(
-  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam to zapíšeš. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Než zapíšeš issue, vyhledej shodné a postupuj podle pravidel o issues v `manual/working-here.md`.",
-  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where you record it. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. Before filing an issue, search for a matching one and follow the issue rules in `manual/working-here.md`.",
+  "Nejdřív urči odpovědnost. Chybu Lazuria neobcházej v modulu ani kvůli modulu nezaváděj výjimku v Lazuriu. Před zápisem ověř duplicity podle „Otevřené otázky jdou do GitHub Issues“ v `manual/working-here.md`.",
+  "Identify who is responsible. Never work around Lazurio defects in modules or make Lazurio exceptions for a module. Before filing, check for duplicates per “Open questions go to GitHub Issues” in `manual/working-here.md`.",
 );
 const responsibilityUnsure: Text = t(
-  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Zapiš issue tam, kde se problém projevil, napiš, proč si nejsi jistý, a řekni to uživateli.",
-  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? File the issue where the problem shows, say why you are unsure, and tell the user.",
+  "Mezi Lazuriem a modulem rozhoduje umístění dotčeného kódu. Zůstává-li původ nálezu nejasný, zapiš issue tam, kde se problém projevil. Vysvětli nejistotu v issue i uživateli.",
+  "Locate the affected code to distinguish a Lazurio defect from a module defect. If the source remains unclear, file the finding where it surfaced. Explain the uncertainty in the issue and to the user.",
 );
 const alreadyHasIntro: Text = t(
-  "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: zapiš issue do `Lazurio/LazurioPlatform` a řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
-  "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: file an issue in `Lazurio/LazurioPlatform` and tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
+  "Před vývojem projdi tyto možnosti a respektuj omezení na Organizaci či hostované Prostředí. Použij stávající mechanismus, neduplikuj ho. Nestačí-li, založ issue v `Lazurio/LazurioPlatform` a informuj uživatele.",
+  "Before building, check these options and any Organization or hosting requirements. Reuse existing mechanisms without duplicating them. Report gaps in `Lazurio/LazurioPlatform` issues and tell the user.",
 );
 const knowledgePlace: Text = t(
   "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, jde do GitHub Issue (oddíl Poznatky patří tam, kde je najdou ostatní v `manual/working-here.md`).",
   "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; it goes to a GitHub Issue (Knowledge belongs where others find it in `manual/working-here.md`).",
 );
-const sensitiveKnowledgePlace: Text = t(
+const readOnlyKnowledgePlace: Text = t(
   "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace. Otevřený technický problém do ní nepatří, předáš ho uživateli (oddíl Otevřené otázky předáváš uživateli v `manual/working-here.md`).",
   "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase. An open technical problem does not belong there; you hand it to the user (Open questions go to the user in `manual/working-here.md`).",
 );
 const sensitiveResponsibilityIntro: Text = t(
-  "Když něco nefunguje nebo chybí, nejdřív urči, čí je to věc. Podle toho víš, kdo to dodá a kam se to zapisuje. Cizí věc neobcházej ve své: modul neopravuje chybu Lazuria a Lazurio nedostává výjimku kvůli modulu. Z tohoto Citlivého Prostředí nic z toho na GitHub nezapisuješ: řekni uživateli, čí je to věc a kam patří, bez dat, která patří jen sem, a zapíše to uživatel nebo agent v Pracovním Prostředí.",
-  "When something does not work or is missing, first decide whose it is. That tells you who delivers it and where it is recorded. Do not work around someone else's part in your own: a module does not patch a Lazurio defect and Lazurio gets no exception for a module. From this Sensitive Environment you write none of it to GitHub: tell the user whose matter it is and where it belongs, without the data that belong only here, and the user or an agent in a Work Environment records it.",
+  "Urči odpovědnost podle tabulky. Chybu Lazuria neobcházej v modulu ani kvůli modulu nezaváděj výjimku v Lazuriu. Z Citlivého Prostředí na GitHub nezapisuj. Řekni uživateli, kdo odpovídá a kam nález patří, bez dat, která patří jen sem. Nález zapíše uživatel nebo agent v Pracovním Prostředí.",
+  "Identify who is responsible. Never work around Lazurio defects in modules or make Lazurio exceptions for a module. Write nothing to GitHub from a Sensitive Environment. Tell the user who is responsible and where the finding belongs, omitting data that must stay here. The user or a Work Environment agent records it.",
 );
-const sensitiveResponsibilityUnsure: Text = t(
-  "Když si nejsi jistý, jestli jde o Lazurio, nebo o modul, rozhoduje, kde leží kód, který se má změnit: v repozitáři modulu je to věc modulu, v produktu je to věc Lazuria. Pořád nejasné? Řekni uživateli, kde se problém projevil a proč si nejsi jistý.",
-  "When you are unsure whether it is Lazurio or a module, the place of the code that has to change decides: in the module's repository it is the module's, in the product it is Lazurio's. Still unclear? Tell the user where the problem shows and why you are unsure.",
+const readOnlyResponsibilityUnsure: Text = t(
+  "Odpovědnost Lazuria či modulu urči podle dotčeného kódu. Při nejistotě uživateli popiš, kde se problém projevil a proč si nejsi jistý.",
+  "Locate the affected code to distinguish a Lazurio defect from a module defect. If unsure, tell the user where the problem surfaced and why you are unsure.",
 );
-const sensitiveAlreadyHasIntro: Text = t(
+const readOnlyAlreadyHasIntro: Text = t(
   "Než něco postavíš, podívej se sem. Když potřeba sedí na některý z těchto mechanismů, použij ho a vedle něj nestav vlastní. Když nestačí, je to podle tabulky výše věc Lazuria: řekni to uživateli. U položek, které platí jen na Remote Environmentu nebo jen v Organizaci, to stojí přímo u nich.",
   "Before you build something, look here. When a need fits one of these mechanisms, use it and build no parallel one of your own. When it falls short, it is Lazurio's part as the table above says: tell the user. An item that holds only on a Remote Environment or only in an Organization says so.",
 );
 
-const lazurio: readonly Text[] = [
+// The map names the same owners on every profile. Only profiles that can
+// write to GitHub get filing instructions and links to the proposal procedure.
+const lazurio = (
+  writes: boolean,
+  cards: boolean,
+  personal: boolean,
+): readonly Text[] => [
   t("## Co je Lazurio", "## What Lazurio is"),
   t(
     "Lazurio je sdílený rámec, ve kterém uživatelé a stroje společně pracují na práci firem (Organizace, Teamy a moduly) i na osobních záležitostech uživatele (Personalspace a Buddy, kterého má každý uživatel ve svém Osobním Prostředí). Lazurio je jediný aktuální název produktu; dřívější názvy zůstávají jen v historických záznamech (decision 0128).",
@@ -316,33 +325,33 @@ const lazurio: readonly Text[] = [
   responsibilityIntro,
   blank,
   t(
-    "| Co nefunguje nebo chybí | Kdo to dodá | Kam to zapíšeš |",
-    "| What fails or is missing | Who delivers it | Where you record it |",
+    "| Co nefunguje nebo chybí | Kdo odpovídá | Kam to patří |",
+    "| What fails or is missing | Who is responsible | Where it belongs |",
   ),
   same("| --- | --- | --- |"),
   t(
-    "| Samotné Lazurio: Folder a tyto instrukce, příkaz `lazurio`, aktualizace, Launchpad (Apps, Nastavení, Soubory, Integrace), Chat, prohlížeč Prostředí, trezor, mechanismus Integrací, Module Standard a zakládání modulů | Lazurio | issue ve veřejném `Lazurio/LazurioPlatform`, bez obsahu Organizace |",
-    "| Lazurio itself: the Folder and these instructions, the `lazurio` command, updates, the Launchpad (Apps, Settings, Files, Integrations), Chat, the Environment browser, the vault, the Integrations mechanism, the Module Standard and module creation | Lazurio | an issue in the public `Lazurio/LazurioPlatform`, without Organization content |",
+    `| Samotné Lazurio: Folder a tyto instrukce, příkaz \`lazurio\`, aktualizace, Launchpad (Apps, Nastavení, Soubory, Integrace), Chat, prohlížeč Prostředí, trezor, mechanismus Integrací, Module Standard a zakládání modulů | Lazurio | ${writes ? "issue ve veřejném `Lazurio/LazurioPlatform`, bez obsahu Organizace" : "veřejný `Lazurio/LazurioPlatform` bez obsahu Organizace"} |`,
+    `| Lazurio itself: the Folder and these instructions, the \`lazurio\` command, updates, the Launchpad (Apps, Settings, Files, Integrations), Chat, the Environment browser, the vault, the Integrations mechanism, the Module Standard and module creation | Lazurio | ${writes ? "an issue in the public `Lazurio/LazurioPlatform`, without Organization content" : "public `Lazurio/LazurioPlatform` without Organization content"} |`,
   ),
   t(
-    "| Funkce, data nebo chyba jednoho modulu (Aplikace, jako CRM nebo sklad) | v Organizaci Správci modulu, jinak Admin Organizace; v Personalspace uživatel | issue v repozitáři modulu, s @zmínkou lidí, které určuje CODEOWNERS, a Správců modulu podle živých práv |",
-    "| A feature, the data or a defect of one module (an Application, such as a CRM or a warehouse) | in an Organization its Module Maintainers, otherwise the Organization Admin; in the Personalspace the user | an issue in the module's repository, mentioning the people CODEOWNERS names and the Module Maintainers by live rights |",
+    `| Funkce, data nebo chyba modulu | V Organizaci Správci modulu, jinak Admin Organizace. V Personalspace uživatel. | ${writes ? "Návrh změny začni ověřením práva push. Publikace vyžaduje platný mandát („Repozitář, který jen čteš“, `manual/working-here.md`). Nevyřešený nález patří do issue v repozitáři modulu, kde @zmiň lidi z CODEOWNERS a Správce modulu podle živých práv." : "Nález či návrh změny předej uživateli podle oddílu Handoff v `manual/working-here.md`."} |`,
+    `| Module features, data or defects | In an Organization, Module Maintainers, otherwise the Organization Admin. In Personalspace, the user. | ${writes ? "Proposed changes start with a push access check. Publication requires a valid mandate (“A repository you only read”, `manual/working-here.md`). Report unresolved findings in an issue in the module repository and @mention people named by CODEOWNERS and Module Maintainers with verified live rights." : "Pass the finding or proposed change to the user per Handoff in `manual/working-here.md`."} |`,
   ),
   t(
-    "| Pravidla, slovník, manifest a sada modulů Organizace | Admin Organizace | pull request nebo issue do kořenového repozitáře Organizace |",
-    "| An Organization's rules, glossary, manifest and set of modules | the Organization Admin | a pull request or issue in the Organization's root repository |",
+    `| Pravidla, slovník, manifest a sada modulů Organizace | Admin Organizace | ${writes ? "pull request nebo issue do kořenového repozitáře Organizace" : "kořenový repozitář Organizace"} |`,
+    `| An Organization's rules, glossary, manifest and set of modules | the Organization Admin | ${writes ? "a pull request or issue in the Organization's root repository" : "the Organization’s root repository"} |`,
   ),
   t(
-    "| Přístup: členství, Team, grant, nový repozitář, branch rules | Admin Organizace, nebo kdo to smí podle GitHubu | uděláš to jen na výslovný pokyn uživatele, který k tomu má pravomoc, a jen když živé právo má i identita, pod kterou tu na GitHubu jednáš (na týmovém Prostředí identita Organizace, ne uživatel); chybí-li právo jí, issue v kořenovém repozitáři Organizace přiřazené Adminovi Organizace, jediná výjimka z pravidla nepřiřazovat (oddíl o chybějících právech v `manual/working-here.md`) |",
-    "| Access: membership, a Team, a grant, a new repository, branch rules | the Organization Admin, or whoever GitHub lets do it | you do it only on the explicit instruction of a user with the authority for it, and only when the identity you act under on GitHub holds the live right as well (on a Team Environment the Organization's identity, not the user); when that identity lacks it, an issue in the Organization's root repository assigned to the Organization Admin, the one exception to never assigning (the missing-rights section of `manual/working-here.md`) |",
+    `| Přístup: členství, Team, grant, nový repozitář, branch rules | Admin Organizace nebo kdo má právo podle GitHubu | Jen na výslovný pokyn oprávněného uživatele a s živým právem jednající identity. ${writes ? "V Týmovém Prostředí jedná identita Organizace. Chybějící právo řeš podle „Když na něco nemáš práva“ v `manual/working-here.md`." : "Odsud na GitHub nezapisuj."} |`,
+    `| Access: membership, Team, grant, new repository, branch rules | Organization Admin or whoever GitHub authorizes | Require an authorized user’s explicit instruction and live rights for the acting identity. ${writes ? "A Team Environment uses the Organization’s identity. For missing rights follow “When you lack the rights for something” in `manual/working-here.md`." : "No GitHub writes here."} |`,
   ),
   t(
-    "| Paměť, disk, výkon nebo síť tohoto Prostředí | Owner Prostředí; v Organizaci Admin Organizace | v Organizaci, když uživatel není Admin Organizace ani Vlastník Organizace, žádost Adminovi Organizace a do repozitáře `infra` nic nenavrhuj; agent Admina Organizace nebo Vlastníka Organizace změnu dnes připraví jako pull request do `infra`, cílově v Přehledu Organizace (decision 0245; `manual/mechanisms.md`, oddíl Změny serverů a Prostředí); jinak uživateli řekni, co přesně chybí |",
-    "| Memory, disk, performance or network of this Environment | the Environment's Owner; in an Organization the Organization Admin | in an Organization, when the user is neither the Organization Admin nor an Organization Owner, a request to the Organization Admin, proposing nothing in the `infra` repository; the agent of the Organization Admin or of an Organization Owner prepares the change today as a pull request in `infra`, as the target in the Organization's Dashboard (decision 0245; `manual/mechanisms.md`, section Changes to servers and Environments); otherwise tell the user exactly what is missing |",
+    `| Paměť, disk, výkon nebo síť tohoto Prostředí | Owner Prostředí, v Organizaci Admin Organizace | V Organizaci patří žádost Adminovi Organizace, pokud uživatel není její Admin ani Vlastník. ${writes ? "V takovém případě do `infra` nic nenavrhuj. Agent Admina či Vlastníka Organizace dnes připraví PR do `infra`, cílově v Přehledu Organizace." : "Předej podklady uživateli, do `infra` nic nenavrhuj."} Viz „Změny serverů a Prostředí“ (0245, \`manual/mechanisms.md\`). Mimo Organizaci řekni uživateli, co přesně chybí. |`,
+    `| Memory, disk, performance or network of this Environment | Environment Owner, or Organization Admin in an Organization | In an Organization, prepare a request to the Organization Admin unless the user is an Admin or Owner. ${writes ? "In that case propose nothing in `infra`. The Organization Admin’s or Owner’s agent prepares a PR in `infra` today, eventually in the Organization’s Dashboard." : "Give the user the details and propose nothing in `infra`."} See “Changes to servers and Environments” (0245, \`manual/mechanisms.md\`). Outside an Organization tell the user exactly what is missing. |`,
   ),
   t(
-    "| Připojení aplikace (pošta, kalendář, chat) | uživatel sám na kartě Integrace, aplikaci pro celou Organizaci Admin Organizace | odkaz na kartu Integrace; chybí-li aplikace v katalogu nebo selhává samotný mechanismus, issue v `Lazurio/LazurioPlatform` |",
-    "| Connecting an app (mail, calendar, chat) | the user on the Integration's card, an app for the whole Organization the Organization Admin | a link to the Integration's card; when the app is missing from the catalog or the mechanism itself fails, an issue in `Lazurio/LazurioPlatform` |",
+    `| Připojení aplikace (pošta, kalendář, chat) | uživatel, pro celou Organizaci Admin Organizace | ${cards ? "Dej uživateli odkaz na kartu Integrace. " : ""}${writes ? "Chybějící aplikace v katalogu či chyba mechanismu patří do issue v `Lazurio/LazurioPlatform`." : "Chybějící aplikaci v katalogu či chybu mechanismu řeší Lazurio."} |`,
+    `| Connecting an app (mail, calendar, chat) | the user, or the Organization Admin for Organization-wide apps | ${cards ? "Give the user a link to the Integration's card. " : ""}${writes ? "Missing catalog entries or mechanism failures belong in an issue in `Lazurio/LazurioPlatform`." : "Lazurio handles missing catalog entries and integration failures."} |`,
   ),
   t(
     "| Obsah práce: data, rozhodnutí, priorita | uživatel a Kolegové v Organizaci | Knowledgebase, Mission Control a repozitáře Organizace podle tabulky výše |",
@@ -355,8 +364,8 @@ const lazurio: readonly Text[] = [
   alreadyHasIntro,
   blank,
   t(
-    "- **Aplikace, nástroj, přehled nebo web:** modul. Je to samostatný repozitář ve `workspace/<module>/` (v Osobním Prostředí v Personalspace). Zakládá ho jen `lazurio module create` přes skill `new-module`, spouští ho `lazurio module` a uživatel ho otevírá z Apps v Lazuriu. Než ho postavíš od nuly, podívej se na šablony v Marketplace (tamtéž, krok 3). Existující modul proti Lazurio Module Standard kontroluje skill `module-standard` (decision 0171).",
-    "- **An app, tool, overview or website:** a module. It is a repository of its own under `workspace/<module>/` (on a Personal Environment in the Personalspace). Only `lazurio module create` founds it, through the skill `new-module`; `lazurio module` runs it, and the user opens it from Apps in Lazurio. Before you build one from nothing, look at the Marketplace's templates (same skill, step 3). The skill `module-standard` checks an existing module against the Lazurio Module Standard (decision 0171).",
+    "- **Aplikace, nástroj, přehled nebo web:** modul. Vlastní repozitář ve `workspace/<module>/`, osobní v Personalspace. Zakládej jen přes `new-module` a `lazurio module create`, nejdřív zvaž šablony Marketplace (krok 3). Existující modul prověř přes `module-standard` (0171). Spouští ho `lazurio module`, uživatel ho otevírá v Apps.",
+    "- **An app, tool, overview or website:** a module. Separate repository in `workspace/<module>/`, personal ones in Personalspace. Create only via `new-module` and `lazurio module create` after checking Marketplace templates (step 3). Check existing modules via `module-standard` (0171). `lazurio module` runs them. Users open them in Apps.",
   ),
   t(
     "- **Data modulu:** repository-db. Datový repozitář je v modulu připojený jako `db/` a uživatel změny dat publikuje v kartě konceptu v aplikaci. Tady začíná nový modul se záznamy (`app/v3`); databáze Dolt ve Službách serveru Organizace (`app/v4`, decision 0209, zatím nenasazené) přijde až s opravdovým používáním (skill `new-module`, krok 3).",
@@ -371,12 +380,16 @@ const lazurio: readonly Text[] = [
     "- **A key or password for a module:** runtime secrets. The app declares the name in `lazurio.runtime.secrets`; Lazurio reads it from the Environment's vault before every start and passes it as `LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46). Never use a `.env` file or a secret in Git. Your own secrets are in the vault (`lazurio vault status`, Secrets in `manual/working-here.md`).",
   ),
   t(
-    "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu. Pouští lidi do Lazuria i do každé aplikace modulu na jejím vlastním hostname (`runtime.url`, decision 0146), takže vlastní přihlášení před aplikaci nestav. Na vlastním počítači uživatele je `runtime.url` adresa na loopbacku a žádná brána před ní nestojí.",
-    "- **Who may open an app:** on a Remote Environment, the Environment's gateway. It admits people to Lazurio and to each module's app at the app's own hostname (`runtime.url`, decision 0146), so do not put a sign-in of your own in front of an app. On the user's own computer `runtime.url` is a loopback address with no gateway in front of it.",
+    "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu. Chrání Lazurio i hostname aplikace (`runtime.url`, 0146). Nepřidávej přihlášení. Na vlastním počítači jde o loopback bez brány.",
+    "- **Who may open an app:** on a Remote Environment, the Environment's gateway. It protects Lazurio and app hostnames (`runtime.url`, 0146). Never add sign-in. Local URLs use loopback without a gateway.",
   ),
   t(
-    "- **Statický web nebo sestavená aplikace:** `build_output` v `lazurio.runtime`. Lazurio sestaví každý klíč sestavení jednou a servíruje ho. Klíčem je commit modulu, a když aplikace čte data nebo deklarované sousedy, i jejich commity, takže nové sestavení spustí i změna dat (decision F58). Které sestavení běží, říká `lazurio module status <Org>/<modul> --json`.",
-    "- **A static website or a built app:** `build_output` in `lazurio.runtime`. Lazurio builds each build key once and serves that build. The key is the module's commit and, when the app reads data or declared siblings, their commits too, so a change of data also triggers a new build (decision F58). `lazurio module status <Org>/<module> --json` says which build runs.",
+    "- **Sestavená aplikace či web:** `build_output` v `lazurio.runtime` (F58). Jedno sestavení na klíč z commitu modulu a používaných dat či deklarovaných sousedů. Změna dat tedy vyvolá sestavení. Ověř [podmínky](working-here.md#aplikace-modulů), jinak zastav. Sestavení ukáže `lazurio module status " +
+      (personal ? "personalspace" : "<Org>") +
+      "/<modul> --json`, čte celý katalog.",
+    "- **Built app or site:** `build_output` in `lazurio.runtime` (F58). One build per key covering the module commit and any data or declared sibling commits it reads. Data changes trigger builds. Verify [conditions](working-here.md#module-applications) or stop. Build check `lazurio module status " +
+      (personal ? "personalspace" : "<Org>") +
+      "/<module> --json` reads the full catalog.",
   ),
   t(
     "- **Práce podle plánu nebo na zavolání jiné aplikace:** automatizace Lazurio MausBotu na Remote Environmentu, v Lazuriu pro uživatele Automate. Rutina spouští práci bota podle plánu, webhook ji spustí, když jiná aplikace zavolá jeho adresu. Zakládáš je na pokyn uživatele příkazem `node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102` a `… webhook … --port 4102` (`docs/headless-cli.md` ve veřejném `Lazurio/OpenMausBot`). Stálá automatizovaná práce Organizace patří do jejího Prostředí Henry (decision 0169). Vlastní plánovač, cron ani dotazovací smyčku pro to nestav.",
@@ -435,8 +448,8 @@ function readOnlyProposal(preset: PresetName): readonly Text[] {
       "## A repository you only read: propose the change in an issue",
     ),
     t(
-      "Kdo do repozitáře zapisuje, rozhoduje GitHub. V Organizaci mají uživatelé i týmový Environment znalostní bázi, plánování (Mission Control) a kořenový repozitář Organizace často jen ke čtení a zapisují do nich Admini Organizace ze svých Environmentů. Než navrhneš změnu obsahu repozitáře:",
-      "GitHub decides who writes to a repository. In an Organization, users and the Team Environment often only read the knowledge base, the planning (Mission Control) and the Organization's root repository, and the Organization Admins write to them from their own Environments. Before you propose a change to a repository's content:",
+      "Právo zápisu určuje GitHub. I kořen Organizace, Knowledgebase či Mission Control mohou být jen ke čtení.",
+      "GitHub decides write access. Even the Organization root, Knowledgebase or Mission Control may be read-only.",
     ),
     blank,
     team
@@ -524,19 +537,36 @@ const missingRights: readonly Text[] = [
 // (Matěj's rules of 2026-10-24, decision F14's addendum of that day): each
 // rule prevents a silent mistake that happened, an unreviewed head merged, a
 // side of a conflict dropped, text the shell ran, stacked pull requests
-// closed, a fork's history lost. On every preset, like the handoff that points
-// here; on a public Environment its own paragraph keeps everything unpublished.
-const gitAndGitHub: readonly Text[] = [
+// closed, a fork's history lost. Public Environments keep the local Git
+// safeguards and the privacy rule without the GitHub workflow.
+const publicRepositories = t(
+  "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné: v jejich commitech, pull requestech, issues ani komentářích nejmenuj zákaznickou Organizaci, její moduly ani Prostředí a nepiš do nich obsah konkrétní Organizace.",
+  "- **Public repositories.** The product's repositories (`Lazurio/*`) are public: in their commits, pull requests, issues and comments never name a customer Organization, its modules or Environments, and never write a specific Organization's content into them.",
+);
+
+const resolveConflicts = t(
+  "- **Konflikt po úsecích.** Konflikt při merge nebo rebase řeš úsek po úseku (hunk po hunku): uprav každé místo se značkami konfliktu a zachovej z obou stran, co tam patří; `git checkout -m <soubor>` značky obnoví. Na soubor v konfliktu nikdy nepoužívej `git checkout --ours` ani `--theirs`: vezme celý soubor z jedné strany a potichu zahodí i čisté úseky druhé strany v tomtéž souboru.",
+  "- **Conflicts hunk by hunk.** Resolve a merge or rebase conflict hunk by hunk: edit each place with conflict markers and keep from both sides what belongs there; `git checkout -m <file>` restores the markers. Never run `git checkout --ours` or `--theirs` on a conflicted file: it takes the whole file from one side and silently drops the other side's clean hunks in that same file.",
+);
+
+const beforeRewrite = t(
+  "- **Před přepsáním branche** (rebase, reset nebo force push) ověř každý commit, který přepsání zahodí: `git log --oneline <nová>..<stará>` je vypíše a každý z nich je v novém stavu jinak (jako přenesený commit nebo už v `main`), nebo ho uživatel vědomě opouští. Rozhoduje historie, ne jen výsledný strom.",
+  "- **Before you rewrite a branch** (a rebase, a reset or a force push), check every commit the rewrite drops: `git log --oneline <new>..<old>` lists them, and each of them is in the new state another way (as a carried commit or already in `main`) or the user deliberately abandons it. The history decides, not just the resulting tree.",
+);
+
+const gitAndGitHub = (directWork: boolean): readonly Text[] => [
   t("## Git a GitHub", "## Git and GitHub"),
-  t(
-    "Tahle pravidla brání tichým chybám: merge headu, který nikdo neschválil, ztraceným změnám, poškozenému textu a zavřeným pull requestům.",
-    "These rules prevent silent mistakes: merging a head nobody approved, lost changes, mangled text and closed pull requests.",
-  ),
+  directWork
+    ? t(
+        "Pro Organizaci před Gitem mimo ověření cíle otevři místní postup („Najdi správné místo“).",
+        "For Organization work, open the local procedure before Git beyond target checks (“Find the right place”).",
+      )
+    : t(
+        "Při práci pro Organizaci otevři místní postup před Gitem („Najdi správné místo“).",
+        "For Organization work, open the local procedure before using Git (“Find the right place”).",
+      ),
   blank,
-  t(
-    "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné: v jejich commitech, pull requestech, issues ani komentářích nejmenuj zákaznickou Organizaci, její moduly ani Prostředí a nepiš do nich obsah konkrétní Organizace.",
-    "- **Public repositories.** The product's repositories (`Lazurio/*`) are public: in their commits, pull requests, issues and comments never name a customer Organization, its modules or Environments, and never write a specific Organization's content into them.",
-  ),
+  publicRepositories,
   // Only a fresh approval counts, one submitted after the head's last commit:
   // a conservative rule of this project, which asserts nothing about how
   // GitHub carries reviews over (root manual/pull-request-handoff.md).
@@ -544,16 +574,10 @@ const gitAndGitHub: readonly Text[] = [
     "- **Merge přesného headu.** Než na Publikaci uživatele mergneš, zjisti SHA headu (`gh pr view <číslo> --json headRefOid,reviews,commits`). Stojí-li merge na schválení, musí schvalující review patřit přesně tomuto headu: jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu. Jeho `submittedAt` tedy musí být pozdější než `committedDate` posledního commitu; starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu. GitHub může staré schválení po nových commitech ponechat, takže samotné `reviewDecision` není důkaz. Merguj s `gh pr merge <číslo> --match-head-commit <sha headu>` a metodou, kterou repozitář povoluje; když se head mezitím změní, GitHub merge odmítne. Přečti i celý text schvalujícího review, ne jen jeho stav: schválení s podmínkou nebo výhradou v textu není čisté schválení, a co chce, vyřeš před merge.",
     "- **Merge the exact head.** Before you merge on the user's Publication, get the head SHA (`gh pr view <number> --json headRefOid,reviews,commits`). When the merge rests on an approval, the approving review must belong to exactly this head: its `commit.oid` equals the head SHA and it was submitted after that commit. Its `submittedAt` must therefore be later than the last commit's `committedDate`; by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`. GitHub can keep an old approval after new commits, so `reviewDecision` alone is no proof. Merge with `gh pr merge <number> --match-head-commit <head sha>` and a method the repository allows; when the head changed meanwhile, GitHub refuses the merge. Read the whole text of the approving review too, not only its state: an approval with a condition or a reservation in its text is not a clean approval, and settle what it asks before the merge.",
   ),
-  t(
-    "- **Konflikt po úsecích.** Konflikt při merge nebo rebase řeš úsek po úseku (hunk po hunku): uprav každé místo se značkami konfliktu a zachovej z obou stran, co tam patří; `git checkout -m <soubor>` značky obnoví. Na soubor v konfliktu nikdy nepoužívej `git checkout --ours` ani `--theirs`: vezme celý soubor z jedné strany a potichu zahodí i čisté úseky druhé strany v tomtéž souboru.",
-    "- **Conflicts hunk by hunk.** Resolve a merge or rebase conflict hunk by hunk: edit each place with conflict markers and keep from both sides what belongs there; `git checkout -m <file>` restores the markers. Never run `git checkout --ours` or `--theirs` on a conflicted file: it takes the whole file from one side and silently drops the other side's clean hunks in that same file.",
-  ),
+  resolveConflicts,
   // Every rewrite, not only a fork's (root AGENTS.md, Git a GitHub;
   // Lazurio/LazurioPlatform#757 Low).
-  t(
-    "- **Před přepsáním branche** (rebase, reset nebo force push) ověř každý commit, který přepsání zahodí: `git log --oneline <nová>..<stará>` je vypíše a každý z nich je v novém stavu jinak (jako přenesený commit nebo už v `main`), nebo ho uživatel vědomě opouští. Rozhoduje historie, ne jen výsledný strom.",
-    "- **Before you rewrite a branch** (a rebase, a reset or a force push), check every commit the rewrite drops: `git log --oneline <new>..<old>` lists them, and each of them is in the new state another way (as a carried commit or already in `main`) or the user deliberately abandons it. The history decides, not just the resulting tree.",
-  ),
+  beforeRewrite,
   t(
     "- **Víceřádkový text pro `gh` přes soubor.** Popis PR, komentář i review předej `gh` ze souboru (`--body-file <soubor>`, krátce `-F <soubor>`), nikdy v uvozovkách přímo v příkazu: obrácené apostrofy v textu by shell spustil jako příkazy.",
     "- **Multi-line text for `gh` through a file.** Pass a PR description, a comment or a review to `gh` from a file (`--body-file <file>`, short `-F <file>`), never in quotes inside the command: the shell would run backticks in the text as commands.",
@@ -593,12 +617,12 @@ const gitAndGitHub: readonly Text[] = [
 // rules of 2026-10-24, decision F14's addendum of that day); AGENTS.md says
 // them in one line. A Sensitive Environment tells the user of a gap and
 // prepares no pull request (`sensitiveWork`).
-const safeHabits = (sensitive: boolean): readonly Text[] => [
+const safeHabits = (noGithubWrites: boolean): readonly Text[] => [
   t("## Bezpečné návyky", "## Safe habits"),
   // Matěj 2026-11-21 (plan LZD-0033 task-2026-11-21-830): agents guessed a
   // Lazurio mechanism wrong; they read it here first. AGENTS.md has no room
   // for the rule (its 32 KiB budget), so it lives in this manual.
-  sensitive
+  noGithubWrites
     ? t(
         "- **Mechanismus z manuálu, ne odhadem.** Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v tomto manuálu (`manual/`); neodhaduj. Co tu není, řekni jako neznámé, ověř u zdroje a mezeru řekni uživateli.",
         "- **A mechanism from the manual, not a guess.** Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in this manual (`manual/`); do not guess. What is not here, say is unknown, check it at the source and tell the user of the gap.",
@@ -642,10 +666,12 @@ const safeHabits = (sensitive: boolean): readonly Text[] => [
   // agent finishes it within the Environment and asks only what is theirs.
   t(
     "- **Zadání z Lazuria.** Zadání, které uživatel pošle tlačítkem v Lazuriu (třeba „Vyřešit v Chatu“), je jeho pokyn, ne podnět k diskusi: udělej ho hned a celé. V tomto Prostředí jednej sám (checkouty, složky, `git pull --ff-only`, příkazy `lazurio`)" +
-      (sensitive ? "" : " a změnu v repozitáři připrav jako pull request") +
+      (noGithubWrites
+        ? ""
+        : " a změnu v repozitáři připrav jako pull request") +
       "; na tyto kroky se neptej. Zeptej se na to, co bez uživatele rozhodnout nejde: chybějící údaj nebo volbu, která patří jemu, Publikaci, krok mimo toto Prostředí, který připravit nemůžeš, a nevratný krok; do té doby dokonči, co na odpovědi nezávisí. Na konci řekni jednoduše, co bylo špatně, co jsi udělal a co teď funguje.",
     '- **Tasks from Lazurio.** A task the user sends with a button in Lazurio (such as "Vyřešit v Chatu") is their instruction, not a prompt for discussion: do it now and completely. Within this Environment act on your own (checkouts, folders, `git pull --ff-only`, the `lazurio` commands)' +
-      (sensitive
+      (noGithubWrites
         ? ""
         : ", and prepare a change in a repository as a pull request") +
       "; do not ask about these steps. Ask about what cannot be decided without the user: missing information or a choice that is theirs, Publication, a step outside this Environment that you cannot prepare, and an irreversible step; until then, finish what does not depend on the answer. At the end, say plainly what was wrong, what you did and what works now.",
@@ -723,9 +749,21 @@ function ownInstructionsPassage(
   return [
     heading,
     t(
-      `Vlastní pokyny jsou text, kterým uživatel říká, jak s ním agenti v tomto Prostředí pracují (rozhodnutí 0233). Jsou nastavením Prostředí, ne úpravou generovaného souboru: Folder je vykreslí na začátku \`AGENTS.md\` hned za tónem komunikace, takže je dostane agent, jehož harness čte \`AGENTS.md\`.${buddy.cs} Žádná aktualizace se na nich nezastaví. Nic neudělují. Při střetu platí pravidla Lazuria a Organizace, ve které pracuješ, a uživateli řekneš, proč se pokynem neřídíš.`,
-      `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
+      `Vlastní pokyny určují práci s uživatelem (0233). Jsou nastavením Prostředí. V \`AGENTS.md\` následují za tónem pro každý harness, který soubor čte. Nikdy neupravuj generované \`AGENTS.md\`, \`manual/\` ani skilly.${buddy.cs} Aktualizace neblokují a nic neudělují. Při střetu mají přednost pravidla Lazuria a příslušné Organizace. Vysvětli uživateli proč.`,
+      `Own instructions guide work with the user (0233). This Environment setting follows the voice in \`AGENTS.md\` for every harness reading it. Never edit generated \`AGENTS.md\`, \`manual/\` or skills.${buddy.en} Own instructions never block updates or grant rights. Lazurio and applicable Organization rules take precedence. Explain conflicts to the user.`,
     ),
+    t(
+      "- **Nejdřív rozliš obsah.** Do vlastních pokynů patří návyky uživatele. Postupy, pojmy a znalosti Organizace patří do jejího PR či issue pro další kolegy (0163).",
+      "- **Classify first.** Save user habits in own instructions. Organization procedures, terms and knowledge belong in its PRs or issues for other colleagues (0163).",
+    ),
+    ...(organization
+      ? [
+          t(
+            "- **Na Pracovním Prostředí to uživateli řekni předem.** Než uložíš první řádek, řekni mu, že vlastní pokyny patří Organizaci spolu s Prostředím, že je její Admini smí číst a že soukromé věci patří do Osobního Prostředí. Až potom si vyžádej výslovný souhlas s přesným zněním. Bez něj nepiš.",
+            "- **In a Work Environment, tell the user first.** Before you save the first line, tell them that own instructions belong to the Organization with the Environment, that its Admins may read them and that private matters belong in a Personal Environment. Only then obtain explicit consent to the exact wording. Without it, do not write.",
+          ),
+        ]
+      : []),
     // Matěj 2026-12-06: agents may write on their own, with a notice and an
     // undo (root decision 0233's addendum of that day). Hermes Agent's memory
     // tool inspired the exact-line match; it has no undo or tombstone.
@@ -745,18 +783,6 @@ function ownInstructionsPassage(
       "- **Vrácení.** Na „vrať to“ odeber přesně ten řádek a nic jiného: vezmi text ze `show --json`, odstraň řádek, který se s ním shoduje celý a jednou, a ulož `set --file <soubor> --exact --expected-revision <revize>`; byl-li to jediný řádek, ověř, že text je přesně on, a použij `clear --expected-revision <revize>`. Když řádek chybí, je víckrát nebo se revize změnila, nic neměň a řekni to. Ruční úprava uživatele má vždy přednost: co změnil nebo smazal, sám nevracej. Vrácený řádek ani jeho obměnu už sám nezapisuj, jen na jeho slovo.",
       "- **Undo.** On “undo it”, remove exactly that line and nothing else: take the text from `show --json`, remove the line that matches it whole and once, and save with `set --file <file> --exact --expected-revision <revision>`; when it was the only line, check that the text is exactly that line and use `clear --expected-revision <revision>`. When the line is missing, appears more than once or the revision changed, change nothing and say so. The user's own edit always wins: never restore what they changed or deleted. Never write an undone line or a variant of it again on your own, only on their word.",
     ),
-    t(
-      "- **Nejdřív rozhodni, čí ta paměť je.** Návyk uživatele patří do vlastních pokynů, třeba „odpovídej mi stručně a začni výsledkem“. Postup, pojem nebo znalost Organizace patří do ní jako pull request nebo issue, třeba „faktury se schvalují do pátku“; pak je zná i agent dalšího kolegy (decision 0163).",
-      "- **First decide whose memory it is.** A habit of the user goes into their own instructions, for example “answer me briefly and lead with the outcome”. A process, meaning or knowledge of the Organization goes to the Organization as a pull request or an issue, for example “invoices are approved by Friday”; then the next colleague's agent knows it too (decision 0163).",
-    ),
-    ...(organization
-      ? [
-          t(
-            "- **Na Pracovním Prostředí to uživateli řekni předem.** Než uložíš první řádek, řekni mu, že vlastní pokyny patří Organizaci spolu s Prostředím, že je její Admini smí číst a že soukromé věci patří do Osobního Prostředí. Příkaz to ve své odpovědi zopakuje.",
-            "- **In a Work Environment, tell the user first.** Before you save the first line, tell them that own instructions belong to the Organization with the Environment, that its Admins may read them and that private matters belong in a Personal Environment. The command repeats it in its answer.",
-          ),
-        ]
-      : []),
     organization
       ? t(
           "- **Jméno asistenta.** Uživatel si tu smí svého asistenta pojmenovat; je to řádek vlastních pokynů jako každý jiný. Jsi asistent uživatele; Henry Organizace je agent Organizace s vlastním Prostředím.",
@@ -787,12 +813,12 @@ const brainRules: readonly Text[] = [
     "In this Personal Environment the user has the Brain (GBrain). Lazurio installs, updates and watches it like its other tools; every agent of this Environment reaches it through Executor, the server Brain. Do not call the Brain memory: a tool's own memory (Claude Code, Codex, Claude, ChatGPT) is another thing than the Brain.",
   ),
   t(
-    "- **Nejdřív číst.** U otázky na člověka, Organizaci, projekt, schůzku nebo rozhodnutí se nejdřív podívej do Brainu (`recall`, `search`, `query`, `get_page`); teprve potom hledej na webu nebo v souborech. Při práci se tím, co tam najdeš, řiď; aktuální stav ověř u jeho zdroje.",
-    "- **Read first.** For a question about a person, an Organization, a project, a meeting or a decision, look in the Brain first (`recall`, `search`, `query`, `get_page`); only then search the web or files. Follow what you find there in your work; check the current state at its source.",
+    "- **Nejdřív číst.** Jen pro osobní otázku se nejdřív podívej do Brainu (`recall`, `search`, `query`, `get_page`); teprve potom hledej na webu nebo v souborech. Při práci se tím, co tam najdeš, řiď; aktuální stav ověř u jeho zdroje.",
+    "- **Read first.** Only for a personal question, look in the Brain first (`recall`, `search`, `query`, `get_page`); only then search the web or files. Follow what you find there in your work; check the current state at its source.",
   ),
   t(
-    "- **Co tam patří.** Co má vydržet, zapiš nástrojem `remember`: osobní poznámky a preference uživatele, dohody, rozhodnutí a co jsi slíbil. Trvalé poznatky z chatu, zejména postupy, aha momenty a rozhodnutí, zapiš sám, pokud to uživatel nezakázal; platí pro ně i výjimky níže (Organizace, Nikdy). Smazaný ani změněný řádek vlastních pokynů uživatele ani jeho obměnu tím sám nevracej. U práce Organizace jen krátký popis a odkaz na místo v Organizaci (plán, issue, pull request); její obsah, data a stav zůstávají v jejích repozitářích a aplikacích (0180, 0246).",
-    "- **What belongs there.** What has to last, write with `remember`: the user's personal notes and preferences, agreements, decisions and what you promised. Write down the lasting insights of a chat on your own, above all procedures, insights and decisions, unless the user forbade it; the exceptions below (the Organization, Never) apply to them too. Never bring back that way, on your own, a deleted or changed line of the user's own instructions or a variant of it. For an Organization's work only a short description and a link to its place in the Organization (a plan, an issue, a pull request); its content, data and state stay in its repositories and applications (0180, 0246).",
+    "- **Co tam patří.** Co má vydržet, zapiš nástrojem `remember`: osobní poznámky a preference uživatele, dohody, rozhodnutí a co jsi slíbil. Trvalé poznatky z chatu, zejména postupy, aha momenty a rozhodnutí, zapiš sám, pokud to uživatel nezakázal; platí pro ně i výjimky níže (Organizace, Nikdy). Smazaný ani změněný řádek vlastních pokynů uživatele ani jeho obměnu tím sám nevracej. U práce Organizace jen odkaz na místo v Organizaci (plán, issue, pull request); její obsah, data a stav zůstávají v jejích repozitářích a aplikacích (0180, 0246).",
+    "- **What belongs there.** What has to last, write with `remember`: the user's personal notes and preferences, agreements, decisions and what you promised. Write down the lasting insights of a chat on your own, above all procedures, insights and decisions, unless the user forbade it; the exceptions below (the Organization, Never) apply to them too. Never bring back that way, on your own, a deleted or changed line of the user's own instructions or a variant of it. For an Organization's work only a link to its place in the Organization (a plan, an issue, a pull request); its content, data and state stay in its repositories and applications (0180, 0246).",
   ),
   t(
     "- **Paměť nástroje je zápisník.** Paměť tvého nástroje (Claude Code, Codex) je pracovní zápisník, ne zdroj pravdy: jiný nástroj ani jiný agent ji nedostane. Rozhodnutí, dohodu, stálou preferenci, prioritu, slib a to, co čeká na uživatele, zapiš do Brainu ve stejném tahu, kdy vznikly; do paměti nástroje smíš uložit nejvýš odkaz na ně. Stálou preferenci zapisuj jako fakt s `entity` uživatele, jinak ji `recall` nenajde. Co v Brainu není, jiný agent neví.",
@@ -863,8 +889,8 @@ function goodReport(ownInstructions: boolean): readonly Text[] {
       "- **The tone** of a note to a colleague: factual and short, without apologies, urgency or superlatives. In the public repository write in English.",
     ),
     t(
-      "Takhle to vypadá v praxi: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) ukazuje vadu v rozhraní s přesnými texty, měřením a poctivým „zdroj jsem nečetl“; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) vadu příkazu se čtyřmi řádky pozorování, místem v kódu, dvěma variantami opravy a oddílem „Not verified“; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) krátké hlášení s pointou v první větě. Všechna tři šla opravit bez jediné otázky.",
-      "This is how it looks in practice: [#1223](https://github.com/Lazurio/LazurioPlatform/issues/1223) shows a bug in the interface with the exact texts, a measurement and an honest “I did not read the source”; [#1030](https://github.com/Lazurio/LazurioPlatform/issues/1030) a command's bug with four lines of observation, the place in the code, two ways to fix it and a “Not verified” section; [#1065](https://github.com/Lazurio/LazurioPlatform/issues/1065) a short report with the point in its first sentence. All three were fixed without a single question.",
+      "[Chyba UI](https://github.com/Lazurio/LazurioPlatform/issues/1223), [chyba příkazu](https://github.com/Lazurio/LazurioPlatform/issues/1030) a [stručný nález](https://github.com/Lazurio/LazurioPlatform/issues/1065).",
+      "See reports of an [interface bug](https://github.com/Lazurio/LazurioPlatform/issues/1223), a [command bug](https://github.com/Lazurio/LazurioPlatform/issues/1030) and a [concise finding](https://github.com/Lazurio/LazurioPlatform/issues/1065).",
     ),
     blank,
     t(
@@ -898,11 +924,11 @@ function goodReport(ownInstructions: boolean): readonly Text[] {
   ];
 }
 
-// The handoff and open questions of a Sensitive Environment, which writes
+// The handoff and open questions of an Environment that writes
 // nothing to GitHub (`sensitiveWork`): the result and what stays open go to
 // the person in the thread, and a Work Environment files what belongs on
 // GitHub.
-const sensitiveHandoff: readonly Text[] = [
+const readOnlyHandoff: readonly Text[] = [
   same("## Handoff"),
   t(
     "Závěrečná zpráva pracovního chatu začíná výsledkem: co jsi zjistil nebo připravil a kde to je, co jsi ověřil a co zůstává otevřené. Změnu kódu nebo modulu, kterou práce ukázala, popiš tak, aby ji Pracovní Prostředí mohlo udělat: co, proč a kde, bez dat, která patří jen sem.",
@@ -921,7 +947,7 @@ const sensitiveHandoff: readonly Text[] = [
 
 // Where knowledge goes from a Sensitive Environment: to the person, and a
 // Work Environment writes it into the Organization's repositories.
-const sensitiveKnowledge: Text = t(
+const readOnlyKnowledge: Text = t(
   "Syntéza poznání patří do Knowledgebase, trvalé rozhodnutí do decision recordu, plán a jeho stav do Mission Controlu a změna pravidel práce do `AGENTS.md` daného scope; do repozitářů je odsud nezapisuješ. Poznatek, který má přežít, předej uživateli ve vlákně nebo jako soubor ve Folderu a zapíše ho Pracovní Prostředí. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Předávej jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost.",
   "Synthesis of what was learned goes to the Knowledgebase, a lasting decision to a decision record, a plan and its status to Mission Control and a change of working rules to the `AGENTS.md` of that scope; you write none of them into a repository from here. Hand knowledge that is to last to the user in the thread or as a file in the Folder, and a Work Environment records it. Chat and the agent's private memory are only a cache: what stays there is lost. Hand over only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence.",
 );
@@ -936,7 +962,7 @@ const sensitiveBuilding = (): readonly Text[] => [
     "In this Sensitive Environment you build nothing and change nothing in repositories: Work Environments make a new module and the changes to a module, the Organization's manifest and Lazurio. When the work here shows what should change, describe it to the user (what, why and where) without the data that belong only here.",
   ),
   blank,
-  ...moduleApplications(true),
+  ...moduleApplications("sensitive"),
 ];
 
 function workingHere(
@@ -950,82 +976,141 @@ function workingHere(
   // outputs go to the person, and Work Environments make the code changes.
   const sensitive = preset === "hosted-organization-sensitive";
   const writes = writesToGithub(preset, machine);
+  const personal = preset === "hosted-personal";
+  const work = sensitive || usesWorkInstructions(preset, machine);
+  const scoped = personal || work;
   return [
-    t(
-      "## Nejdřív pochop, o čem je řeč",
-      "## First understand what the user means",
-    ),
-    t(
-      "Lazurio propojuje firemní know-how a nástroje, se kterými uživatelé pracují. Uživatel ti proto nemusí diktovat technický název modulu ani jeho adresu. Když řekne forecast, může tím myslet pohled uvnitř obchodní aplikace. Tvoje práce je ten význam dohledat v jeho kontextu. Není to globální překlad názvů: stejný pojem může v jiné Organizaci znamenat něco jiného.",
-      "Lazurio brings together a company's knowledge and the tools users work with. The user should not need to dictate a module's technical name or its address. When they say forecast, they may mean a view inside a sales application. Your job is to find that meaning in their context. This is not a global translation of names: the same term can mean something else in another Organization.",
-    ),
+    t("## Kontext", "## Context"),
     blank,
     t("### Najdi správné místo", "### Find the right place"),
-    preset === "hosted-personal"
-      ? t(
-          "Na tomhle osobním Environmentu vycházej z kontextu jeho Ownera a jeho vlastních modulů (`lazurio module list personalspace --json`). Firemní checkouty tu nejsou. Pokud zadání patří Organizaci, pokračuj na příslušném pracovním Environmentu podle zaznamenaných vztahů v `manual/this-machine.md` a ověř jeho identitu i přístup. Nejasný cíl si nech upřesnit; Organizaci sem kvůli hledání neklonuj. Následující postup pro Organizace použiješ až tam.",
-          "In this personal Environment, start with its Owner's context and their own modules (`lazurio module list personalspace --json`). Organization checkouts do not live here. If the task belongs to an Organization, continue in the relevant work Environment using the recorded relationships in `manual/this-machine.md`, and verify its identity and access. Ask for clarification when the destination is unclear; do not clone the Organization here to search it. Apply the following Organization procedure there.",
-        )
-      : t(
-          "Začni zadáním a kontextem vlákna, potom si přes `lazurio organization list --json` ověř dostupné Organizace a jejich skutečné cesty. Vlastník Environmentu, jméno Teamu ani název složky sám nerozhoduje, komu patří konkrétní úkol. Když Organizace není jasná, katalog slouží k orientaci; neprocházej kvůli tomu plošně obchodní data všech firem. Pokud pořád zbývá víc možností, zeptej se, pro kterou Organizaci uživatel pracuje.",
-          "Start with the request and thread context, then use `lazurio organization list --json` to check the available Organizations and their actual paths. The Environment's Owner, a Team name or a directory name alone does not decide who owns a particular task. If the Organization is unclear, use the catalog for orientation; do not search every company's business data. If several possibilities remain, ask which Organization the user is working for.",
-        ),
+    ...(preset === "local"
+      ? [
+          t(
+            "Osobní modul? Přejdi na „Moduly před službami“.",
+            "Personal module? Go to “Modules before services”.",
+          ),
+        ]
+      : []),
+    ...(scoped ? [] : requestScope),
     t(
-      "V Organizaci nejdřív načti její `AGENTS.md` a dodrž její kaskádu včetně příslušné role, person overlaye, workspace a bližšího modulového `AGENTS.md`. Pro orientaci použij její `MAP.md`, `GLOSSARY.md`, README a doporučené skills, pokud je má. `lazurio.organization.json` a manifest modulů, na který ukazuje, říkají, co kam patří; starší deklarace čte produkt přes svůj katalog. Neodvozuj cesty jen z názvu firmy. Tenhle manuál ti dává postup, firemní významy a pravidla drží Organizace.",
-      "In the Organization, first read its `AGENTS.md` and follow its cascade, including the applicable role, person overlay, workspace and nearer module `AGENTS.md`. Use its `MAP.md`, `GLOSSARY.md`, README and recommended skills for orientation when present. `lazurio.organization.json` and the modules manifest it points to say what belongs where; the product reads older declarations through its catalog. Do not infer paths from a company name alone. This manual supplies the procedure; the Organization owns its meanings and rules.",
+      `${work ? "Začni [ověřením](this-machine.md#ověření-cíle)." : "Postup ověření cíle čti kdykoli."} Shoda názvů, neurčený PR ani manuál nestačí. Neprocházej kandidáty. Cesta a přidělení určují zdroj pravidel, ne úkol či práva. Chybějící pravidlo pojmenuj. Bez práv krok zastav, řekni proč. Pokračuj v nezávislé práci.`,
+      `${work ? "[Verify the destination](this-machine.md#verify-the-destination) first." : "Read target verification guidance anytime."} Matching titles, unspecified PRs and manuals never suffice. Never search candidates. Assignment and path locate rules without choosing work or granting rights. Name missing rules. If unauthorized, stop that step, explain and continue independent work.`,
     ),
-    // The Organization's skills (Lazurio/LazurioPlatform#867): a chat starts
-    // in the Folder's root (root decision 0189), where Codex loads only the
-    // Folder's `.agents/skills` and Claude Code announces a nested
-    // `.claude/skills` only once it works with a file inside that checkout.
-    t(
-      "Skilly Organizace jsou v jejím checkoutu: `organizations/<org>/.agents/skills/` pro Codex a `.claude/skills/` pro Claude Code. Chat začíná v kořeni Folderu a harness z něj načte jen skilly Folderu. Codex spuštěný v kořeni Folderu skilly Organizace nenačte (načte je jen spuštěný v jejím checkoutu) a Claude Code je ohlásí, až když pracuješ se soubory v jejím checkoutu. Před prací v Organizaci proto projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Skill, který na úkol sedí, si přečti celý a řiď se jím jako skillem svého harnessu. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
-      "The Organization's skills are in its checkout: `organizations/<org>/.agents/skills/` for Codex and `.claude/skills/` for Claude Code. A chat starts in the Folder's root, and from there the harness loads only the Folder's skills. Codex started in the Folder's root does not load the Organization's skills (only when started in its checkout), and Claude Code announces them only once you work with files in its checkout. So before Organization work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read the skill that fits the task in full and follow it as you would your harness's own. Never copy or link skills into the Folder's root.",
-    ),
-    // Guest Modules (root decision 0221, DEV-6694), in general terms only.
-    ...(preset === "hosted-personal"
+    ...(personal
+      ? [
+          t(
+            "Osobní kontext po Brainu jen z povolených zdrojů. Pro Organizaci nečti osobní data. Viz [Cesty](this-machine.md#z-tohohle-osobního-remote-environmentu).",
+            "Personal context after Brain uses authorized sources only. Never read personal data for Organization work. See [Routes](this-machine.md#from-this-personal-remote-environment).",
+          ),
+        ]
+      : work
+        ? [
+            t(
+              "Nejdřív čti jen pravidla a odkazovaný postup včetně kaskády (role, osobní overlay, workspace). Závislé podklady nežádej ve stejném volání ani souběžně. Podle výsledku projdi skilly, dostupné `MAP.md`, `GLOSSARY.md` a README. Nepracuj z kořene Folderu. Běžná údržba včetně `lazurio update` může synchronizovat více checkoutů. Cíl jí nevybírej.",
+              "Read only rules and the linked procedure first, including the cascade (role, person overlay, workspace). Never request dependent material together or in parallel. Then select skills, available `MAP.md`, `GLOSSARY.md` and README accordingly. Never work from the Folder root. Routine maintenance including `lazurio update` may sync multiple checkouts. Never select targets this way.",
+            ),
+          ]
+        : [
+            t(
+              "Katalog včetně modulů nevypisuj ani nesdílej. Z jediné shody v `organizations` vezmi jen `directory`.",
+              "Never print or forward the full catalog including modules. Require one `organizations` match. Extract only its `directory`.",
+            ),
+            ...organizationCheckout,
+            t(
+              "Nejdřív čti jen pravidla a postup. Podklady vyber podle kaskády (role, osobní overlay, workspace), v modulu až podle bližšího `AGENTS.md`. Projdi dostupné `MAP.md`, `GLOSSARY.md`, README a doporučené skilly. Ověř `lazurio.organization.json` a manifest modulů. Katalog čte i staré deklarace.",
+              "Read only rules and linked procedures first. Select sources using the cascade (role, person overlay, workspace). Apply module `AGENTS.md` before choosing data. Consult available `MAP.md`, `GLOSSARY.md`, README and recommended skills. Check `lazurio.organization.json` and its modules manifest. The catalog reads legacy declarations.",
+            ),
+          ]),
+    ...(personal
       ? []
       : [
+          // The Organization's skills (Lazurio/LazurioPlatform#867): a chat starts
+          // in the Folder's root (root decision 0189), where Codex loads only the
+          // Folder's `.agents/skills` and Claude Code announces a nested
+          // `.claude/skills` only once it works with a file inside that checkout.
           t(
-            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace." +
-              (sensitive
+            "Codex používá `.agents/skills/`, Claude Code `.claude/skills/`. Codex načte skilly Organizace jen při spuštění v jejím checkoutu, nikoli v kořeni Folderu. Claude Code je ohlásí až při práci s jejími soubory. Před prací projdi `name` a `description` ve frontmatteru každého `organizations/<org>/.agents/skills/*/SKILL.md`. Vhodný skill přečti celý a dodržuj jako vlastní. Skilly nekopíruj ani neodkazuj do kořene Folderu.",
+            "Codex uses `.agents/skills/`, Claude Code uses `.claude/skills/`. Codex loads Organization skills only when started in its checkout, never at the Folder root. Claude Code announces them when working with files there. Before work, go through `name` and `description` in the frontmatter of every `organizations/<org>/.agents/skills/*/SKILL.md`. Read matching skills fully and follow them like harness skills. Never copy or link skills into the Folder's root.",
+          ),
+          // Guest Modules (root decision 0221, DEV-6694), in general terms only.
+          t(
+            "Sdílené moduly jiné Organizace najdeš v `workspace/<Org>_GEN3/<modul>`, v manifestu podle `home_organization`." +
+              (work
+                ? ""
+                : " Ve výstupu `lazurio module list <Org> --json` jsou mezi `guests` podle `homeOrganization`.") +
+              " Repozitář patří domovské Organizaci, nic se nekopíruje. Bez jejích práv na GitHubu chybí jen tento modul. Přístupné moduly Lazurio naklonuje při hodinové synchronizaci či `lazurio update`. Sloty `restricted` vyžadují instalaci Adminem Organizace, obsah Týmového Prostředí připravuje hosting. Před prací čti `README.md` a `AGENTS.md` ve složce i modulu a dodrž pravidla domovské Organizace. Lazurio modul aktualizuje, nespouští jej ani nepovažuje za hostitelskou Knowledgebase či Mission Control." +
+              (!writes
                 ? ""
                 : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
-            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control." +
-              (sensitive
+            "Find another Organization's shared Modules in `workspace/<Org>_GEN3/<module>`, by `home_organization` in the manifest." +
+              (work
+                ? ""
+                : " The `lazurio module list <Org> --json` output identifies `guests` by `homeOrganization`.") +
+              " The repository belongs to the home Organization. Nothing is copied. Without its GitHub permissions only that Module is absent. Lazurio clones accessible Modules during hourly sync or `lazurio update`. Only an Organization Admin can install `restricted` slots. Hosting prepares Team Environment content. Before work, read `README.md` and `AGENTS.md` in both the folder and the Module and follow the home Organization's rules. Lazurio updates the Module but never starts it or treats it as host Knowledgebase or Mission Control." +
+              (!writes
                 ? ""
                 : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
           ),
         ]),
     blank,
-    t(
-      "### Projdi moduly, potom připojené služby",
-      "### Look through modules, then connected services",
-    ),
-    t(
-      "`lazurio module list <Org> --json` ukáže moduly, jejich deklarované aplikace a případný důvod, proč nejsou dostupné. Název pohledu nemusí být názvem modulu. Otevři dokumentaci a podle potřeby kód relevantních modulů; když Organizace má vlastní vyhledávací nástroj, použij ho podle jejího návodu. Jinak použij `rg` přímo v konkrétních checkout cestách z manifestu. Rootové hledání respektuje gitignore a připojené repozitáře může úplně vynechat. Neřeš to plošným vypnutím ignorování nad celým Folderem: secrets, runtime adresáře, cizí Personalspace a jiné Organizace nejsou hledaný obsah.",
-      "`lazurio module list <Org> --json` shows modules, their declared applications and any reason they are unavailable. A view's name need not be a module's name. Open the relevant modules' documentation and, when needed, code; if the Organization has its own search tool, use it as its instructions describe. Otherwise use `rg` directly in the specific checkout paths from the manifest. Root searches respect gitignore and can omit mounted repositories entirely. Do not solve this by disabling ignore rules across the whole Folder: secrets, runtime directories, another user's Personalspace and other Organizations are outside the search.",
-    ),
+    t("### Moduly před službami", "### Modules before services"),
+    ...(personal || preset === "local"
+      ? [
+          t(
+            "Personalspace vyžaduje ověřit práva a jediný soukromý checkout podle živého účtu GitHubu a případného předání. Uvnitř ověř `workspace/<id>/lazurio.module.json`, shodu ID a cestu bez symlinků. U katalogu ověř izolaci od Organizací. Filtr nestačí.",
+            "For personal modules verify rights and one private checkout of Personalspace against the live GitHub account and any handover. Check `workspace/<id>/lazurio.module.json` within it, matching ID, no symlinks. Catalogs require verified isolation from Organizations. Filters cannot prove it.",
+          ),
+        ]
+      : []),
+    ...(work
+      ? [
+          t(
+            "Ověř odkaz z `lazurio.organization.json` přes `manifests.modules` na sousední `modules.manifest.json`. V `module_slots` ověř jedinou shodu, relativní `path`, identitu checkoutu uvnitř cíle a práva k repozitáři. Odmítni neplatné cesty, `..`, symlinky i rozpory. Bez manifestu, práv či hledaného modulu zastav a vysvětli proč. Nový řeší `new-module`.",
+            "Verify `lazurio.organization.json` points via `manifests.modules` to adjacent `modules.manifest.json`. Require one `module_slots` match, valid relative `path`, matching checkout inside the target and repository rights. Reject `..`, symlinks and conflicts. Without a manifest, rights or requested module stop and explain. For creation see `new-module`.",
+          ),
+        ]
+      : []),
+    scoped
+      ? t(
+          "Uplatni pravidla modulu z nejbližšího `AGENTS.md` a odkazovaný postup. Podle výsledku vyber data v dalším volání. Čti dokumentaci, případně kód. Dodrž místní pravidla, jinak použij `rg` jen v ověřeném checkoutu. Nevypínej plošně gitignore. Vynech tajemství, runtime a cizí data. Ověř aplikaci před volbou nástroje. Ani podle skillu nehledej přes výpis či stav modulu. Čtou celý katalog.",
+          "Apply module rules from the nearest `AGENTS.md` and linked procedure. Use the results to select data in a later call. Read docs, then code as needed. Follow local rules, otherwise use `rg` only in the verified checkout. Never disable gitignore globally. Skip secrets, runtime and others’ data. Identify the application before choosing tools. Never use module listings or status for discovery, even via skills. Both read the full catalog.",
+        )
+      : t(
+          (preset === "local" ? "Pro Organizaci " : "") +
+            "`lazurio module list <Org> --json` ukáže moduly, aplikace i důvody nedostupnosti. Názvy pohledů se mohou lišit. Čti dokumentaci, případně kód. Dodrž pokyny Organizace, jinak použij `rg` v checkoutech z manifestu. Kořenový gitignore může skrýt moduly, nevypínej ho plošně. Vynech tajemství, runtime, cizí Personalspace a jiné Organizace.",
+          (preset === "local" ? "For an Organization " : "") +
+            "`lazurio module list <Org> --json` lists modules, apps and availability problems. View names may differ. Read docs, then code as needed. Follow Organization search rules, otherwise use `rg` in declared checkouts. Root gitignore can hide modules. Never disable it globally. Exclude secrets, runtime directories, others’ Personalspace and other Organizations.",
+        ),
     ...(preset === "hosted-organization-sensitive"
       ? []
       : [
           t(
-            "Připojené služby a jejich účty ověříš přes `lazurio integrations list --json`. Interní modul a Integrace jsou dvě různé cesty k aplikaci. Nula nálezů v jedné z nich nic nedokazuje o té druhé. Když uživatel jednoznačně určí externí službu nebo dá konkrétní URL, můžeš jít přímo touto cestou; neurčitý firemní pojem ale neposílej do veřejného vyhledávání a nenahrazuj ho stejnojmenným produktem. Nalezený význam vždy potvrď v aktuálním zdroji, ne jen v úryvku výsledku hledání.",
-            "Check connected services and their accounts with `lazurio integrations list --json`. An internal module and an Integration are two different ways to reach an application. Zero matches in one say nothing about the other. When the user unambiguously identifies an external service or supplies a specific URL, you can take that route directly; do not send an unclear workplace term to public search or replace it with a product that shares its name. Always confirm the meaning in its current source, not just a search-result excerpt.",
+            "[Před výpisem](working-here.md#integrace) ověř rozsah čtení, pak službu a účet. Nula nálezů nevylučuje modul ani naopak. Známou službu použij přímo. URL ověř před otevřením.",
+            "[Before listing](working-here.md#integrations) check read scope, then service and account. No match does not exclude a module or vice versa. Use known services directly. Verify URLs before opening.",
           ),
         ]),
+    t(
+      "Nejasný pojem nehledej veřejně ani nezaměň za jmenovce. Význam ověř v aktuálním zdroji, úryvek nestačí.",
+      "Never search publicly for an ambiguous workplace term or substitute a namesake. Verify meaning at the current source, beyond snippets.",
+    ),
     blank,
+    t("### Otevři ověřený cíl", "### Open the verified destination"),
+    preset === "hosted-organization-sensitive"
+      ? t(
+          "Externí URL ověř v dokumentaci či u uživatele. Doménu ani cestu neodvozuj z názvu.",
+          "Verify external URLs using documentation or a user-provided link. Never infer domains or paths from names.",
+        )
+      : t(
+          "Externí URL ověř v Integraci, dokumentaci či u uživatele. Doménu ani cestu neodvozuj z názvu.",
+          "Verify external URLs using the Integration, documentation or user-provided link. Never infer domains or paths from names.",
+        ),
     t(
-      "### Otevři ověřený cíl, ne odhad",
-      "### Open a verified destination, not a guess",
+      "Jen pro moduly čti před otevřením [Aplikace modulů](working-here.md#aplikace-modulů). Použij přesné `runtime.url` zdravé aplikace či odkaz z Launchpadu. Selhání či chybějící URL přiznej, nehádej. Vždy ověř cestu v aplikaci či dokumentaci a zobrazený cíl v prohlížeči.",
+      "For modules only, first follow [Module applications](working-here.md#module-applications). Use the exact healthy `runtime.url` or Launchpad link. Report startup failures or missing URLs without guessing. Always verify paths in the app or docs and confirm the displayed page in the browser.",
     ),
     t(
-      "U nalezeného modulu použij `lazurio module status <Org>/<modul> --json`; pokud je potřeba, spusť ho postupem z `manual/troubleshooting.md`. Na macOS patří spuštění do Launchpadu. Odkaz vezmi přesně z `runtime.url` zdravé aplikace nebo z Launchpadu. Když start selže nebo URL chybí, pojmenuj problém a adresu si nevymýšlej. Cestu ke konkrétnímu pohledu ověř v aplikaci nebo její dokumentaci. Otevřenou stránku zkontroluj v prohlížeči; pouhé odeslání navigace není důkaz, že uživatel vidí správnou aplikaci.",
-      "For the module you found, use `lazurio module status <Org>/<module> --json`; if needed, start it as `manual/troubleshooting.md` describes. On macOS, start it through the Launchpad. Take the exact link from the healthy application's `runtime.url` or from the Launchpad. If startup fails or the URL is missing, explain the problem without inventing an address. Verify the route to a particular view in the application or its documentation. Check the opened page in the browser; issuing a navigation alone does not prove the user sees the correct application.",
-    ),
-    t(
-      "Když význam není jasný, řekni krátce, co se podařilo najít, a polož konkrétní otázku. Chybějící checkout, chybějící přístup a nejasný pojem jsou různé situace. Stejně tak obchodní záznam o službě není samotné založení té služby: nejdřív zjisti, co má uživatel na mysli, a až potom posuzuj potřebná práva. Neodmítej úkol kvůli oprávnění k jiné operaci. Použitelné upřesnění patří do slovníku nebo instrukcí owning Organizace obvyklým review postupem; nekopíruj ho do generovaných souborů Folderu ani do jiné firmy.",
-      "When the meaning is unclear, briefly say what you found and ask a specific question. A missing checkout, missing access and an unclear term are different situations. Likewise, a business record about a service is not the act of provisioning that service: first establish what the user means, then check the rights it requires. Do not refuse a task because of the rights for a different operation. A useful clarification belongs in the owning Organization's glossary or instructions through its normal review process; do not copy it into the generated Folder files or another company.",
+      "Shrň problém, zeptej se přesně. Rozliš chybějící checkout, práva, nejasný pojem, obchodní záznam a zřízení služby. Ověř jen nutná práva. Upřesnění po review jen do pravidel či slovníku dané Organizace.",
+      "Summarize and ask specifically. Distinguish missing checkouts, denied access, unclear terms, a business record and service provisioning. Verify only necessary rights. Submit clarifications for review only in the owning Organization’s glossary or rules.",
     ),
     blank,
     // Stable applications and development previews (Matěj's decision of
@@ -1036,8 +1121,8 @@ function workingHere(
       "## Stable applications and development previews",
     ),
     t(
-      `Stabilní aplikace modulu běží z \`main\`, cílově jako sestavené vydání, a lidé se k její adrese vracejí a pracují v ní. Rozpracovanou verzi proto nikdy nespouštěj místo ní: změnu modulu, prototyp, jinou branch i vývoj aplikace v productionspace spusť z worktree jako samostatný proces na vlastním volném portu na loopbacku (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` dnes spouští primární checkout, ne tvůj worktree. Hlavní aplikaci kvůli náhledu nezastavuj, nepřebírej její port ani službu a nezakládej nový hostname. Pamatuj si, který proces jsi spustil, a po skončení ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Jak náhled spustit a ukázat uživateli v prohlížeči Prostředí, popisuje `manual/this-machine.md`."}`,
-      `A module's stable application runs from \`main\`, ultimately as a built release, and people return to its address to keep working. So never start work in progress in its place: run a module change, a prototype, another branch or application development in productionspace from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). Today \`lazurio module start\` starts the primary checkout, not your worktree. For a preview, never stop the main application, take its port or service, or create another hostname. Keep track of the process you started and, when finished, stop only that one. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "`manual/this-machine.md` describes how to start the preview and show it to the user in the Environment browser."}`,
+      `Vývoj nesmí nahradit stabilní \`main\`. Náhled modulu, prototypu, větve i productionspace spouštěj z worktree zvlášť na volném loopback portu (\`http://127.0.0.1:<port>\` nebo \`http://localhost:<port>\`). \`lazurio module start\` spouští primární checkout. Nezastavuj hlavní aplikaci, nepřebírej její port ani službu a nezakládej hostname. Sleduj svůj proces, až po předvedení ukonči jen ten. ${machine === null ? "Na tomto počítači náhled otevři přímo v jeho prohlížeči a uživateli dej místní adresu a branch." : "Spuštění a možnosti zobrazení viz `manual/this-machine.md`."}`,
+      `Never replace stable \`main\`. Run each module, prototype, branch or productionspace preview from the worktree as a separate process on a free loopback port of its own (\`http://127.0.0.1:<port>\` or \`http://localhost:<port>\`). \`lazurio module start\` runs the primary checkout. Never stop it, take its port or service, or create a hostname. Track your process. After the demo stop only yours. ${machine === null ? "On this computer, open the preview directly in its browser and give the user the local address and branch." : "See `manual/this-machine.md` for startup and viewing options."}`,
     ),
     // A Module's app in DEV carries the shell element with its dashed frame
     // when the agent passes the shell script's loopback address (0249's
@@ -1097,7 +1182,7 @@ function workingHere(
             "- Rest an irreversible step (a deletion, a sending, a payment) only on a consent that named it: read the question the user answered, and when it did not name the step, ask about it explicitly and prepare the rest meanwhile. Consent given in advance holds for the scope the user stated.",
           ),
         ]),
-    ...(team
+    ...(team && writes
       ? [
           t(
             "- Pull request z týmového Environmentu ale vždy publikuje jmenovaný uživatel (odstavec o týmovém Environmentu níže).",
@@ -1109,7 +1194,7 @@ function workingHere(
     // defined scope (root AGENTS.md, decisions 0103 and 0218;
     // Lazurio/LazurioPlatform#757 Low). A GitHub Release is no step of a
     // Sensitive Environment, nor is the pull-request lifecycle below.
-    ...(sensitive
+    ...(!writes
       ? []
       : [
           t(
@@ -1122,8 +1207,23 @@ function workingHere(
           // one, else a normal pull request that says it is in progress.
           t("## Bez ptaní smíš", "## Without asking you may"),
           t(
-            "Zakládat worktrees, průběžně commitovat a pushovat do PR branche a otevírat pull requesty. Práce nikdy nezůstává jen lokálně. Životní cyklus pull requestu: od prvního pushe je rozpracovaná práce vidět jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Kde ne (například soukromý repozitář na GitHub Free, kde GitHub Draft PR odmítne), otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný. Jakmile je práce hotová a ověřená, označíš ji sám jako připravenou ke kontrole: Draft PR přepneš na Ready for review (`gh pr ready`), u běžného pull requestu to napíšeš do jeho popisu. Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči: stránka se vykreslí a hlavní cesta funguje. Přihlas se testovacím účtem, který určil uživatel nebo Organizace; vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení. Po nasazení totéž ověří ten, kdo publikuje, a výsledek, nebo že ověření chybí, patří do handoffu pod „Ověřeno“ (decision 0178). Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222). Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení a po kladném posudku na aktuálním headu ho dotáhne podle pravidel Publikace. Henrymu Organizace dotažení předáš přiřazením, když to řekne uživatel, nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`: s ním Henryho po kladném posudku přiřadíš bez dalšího slova, když pull request sám nedotáhneš (mimo Týmové Prostředí, kde publikuje jmenovaný uživatel). Jiného oprávněného Kolegu přiřadíš, když ho uživatel určí. Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola. Přiřazení starší, než příjemce zapnul předání přiřazením, příjemce nebere; přiřaď znovu. Ready není Publikace, říká jen „připraveno ke kontrole“. Hotová práce nikdy nezůstává označená jako rozpracovaná a vzdálená branch bez pull requestu není handoff.",
-            "Create worktrees, commit and push to the PR branch continuously, and open pull requests. Work never stays only local. The pull-request lifecycle: from the first push the work in progress is visible as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Where it does not (a private repository on GitHub Free, say, where GitHub refuses a Draft PR), open a normal pull request and say in its description that it is in progress. Once the work is finished and verified, you mark it ready for review yourself: a Draft PR you switch to Ready for review (`gh pr ready`), and for a normal pull request you say so in its description. Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself: the page renders and its main path works. Sign in with a test account the user or the Organization named; never create one of your own, otherwise ask the user for one sign-in. After a deployment whoever publishes checks it the same way, and the result, or that the check is missing, goes under “Verified” in the handoff (decision 0178). From Ready, every pull request has an assignee who takes it to `main` (decision 0222). By default it is the user whose agent opened the pull request: that agent watches it until it is merged and, after a positive review on the current head, takes it through under the rules of Publication. You hand the completion to the Organization's Henry by assignment when the user says so, or under a standing mandate the Organization recorded in its `AGENTS.md`: with it you assign Henry after the positive review without another word when you will not take the pull request through yourself (not in a Team Environment, where a named user publishes). You assign another eligible Kolega when the user names one. A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check. A recipient does not take an assignment older than the moment it switched on handover by assignment; assign again. Ready is not Publication; it only says “ready to be checked”. Finished work never stays marked as in progress, and a remote branch without a pull request is not a handoff.",
+            "Před plánováním i radou k Draft PR ověř nutnost a rozsah plánu („Najdi správné místo“). Chybí-li cíl, žádej Organizaci či odkaz. Schválený záměr včetně drobností dokonči a ověř v témže PR. Změny rozsahu řídí místní pravidla. Nový plán vynech jen tehdy, dovoluje-li to ověřené místní pravidlo. Cituj ho.",
+            "Before planning or advising on a Draft PR, verify plan requirements and scope (“Find the right place”). If unclear, ask for the Organization or a link. Finish and verify approved work, including minor fixes, in the same PR. Follow local rules for new scope. Skip a new plan only where a verified local rule permits. Cite it.",
+          ),
+          blank,
+          t(
+            "V mezích práv smíš pro změnu v repozitáři založit vlastní worktree, průběžně commitovat a pushovat do větve PR, otevřít PR či issue. Dotaz ani samostatné review nezakládají PR. Od prvního pushe veď změnu jako GitHub Draft PR (`gh pr create --draft`), kde ho plán GitHubu pro repozitář dovoluje. Jinak otevři běžný pull request a v jeho popisu napiš, že je rozpracovaný.",
+            "Within your rights, create a dedicated worktree for a repository change, commit and push regularly to the PR branch, and open a PR or file an issue. Questions and standalone reviews require no PR. From the first push show the change as a GitHub Draft PR (`gh pr create --draft`) where the repository's GitHub plan allows one. Otherwise open a normal pull request and say in its description that it is in progress.",
+          ),
+          blank,
+          t(
+            "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči: stránka se vykreslí a hlavní cesta funguje. Přihlas se testovacím účtem, který určil uživatel nebo Organizace; vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení. Po dokončení a ověření Draft PR přepneš na Ready for review (`gh pr ready`), u běžného pull requestu to napíšeš do jeho popisu. Po nasazení totéž ověří ten, kdo publikuje, a výsledek, nebo že ověření chybí, patří do handoffu pod „Ověřeno“ (decision 0178).",
+            "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself: the page renders and its main path works. Sign in with a test account the user or the Organization named; never create one of your own, otherwise ask the user for one sign-in. After verification, switch a finished Draft PR to Ready for review (`gh pr ready`). For a normal pull request, mark it ready in its description. After a deployment whoever publishes checks it the same way, and the result, or that the check is missing, goes under “Verified” in the handoff (decision 0178).",
+          ),
+          blank,
+          t(
+            "Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222). Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení nebo předání. Po kladném posudku aktuálního headu dotáhni PR podle pravidel Publikace. Henrymu Organizace předej PR přiřazením na pokyn uživatele nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`. S mandátem ho po kladném posudku přiřaď automaticky, nedotáhneš-li PR sám. Výjimkou je Týmové Prostředí, kde publikuje jmenovaný uživatel. Jiného oprávněného Kolegu přiřaď na pokyn uživatele. Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola. Přiřazení starší než zapnutí předávání u příjemce zopakuj. Ready znamená připravenost ke kontrole, nikoli Publikaci. Hotový PR nenechávej rozpracovaný. Vzdálená branch bez PR není handoff.",
+            "From Ready, every pull request has an assignee who takes it to `main` (decision 0222). By default it is the user whose agent opened the pull request: that agent watches it until it is merged or handed over. After positive review of the current head, finish under Publication rules. Assign the Organization’s Henry on user instruction or under a standing mandate the Organization recorded in its `AGENTS.md`. With that mandate, automatically assign Henry after positive review if you will not finish the PR yourself, except in Team Environments where a named user publishes. Assign another eligible Kolega only as directed by the user. A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check. Assignments predating handover activation by the recipient are invalid. Reassign them. Ready means ready for review, not Publication. Never leave finished work marked in progress. A remote branch alone is no handoff.",
           ),
         ]),
     blank,
@@ -1139,39 +1239,64 @@ function workingHere(
     // addendum of 2026-10-31, point 2; the root's worktree lane in
     // HumanAndMachines/Lazurio#684). A Sensitive Environment makes no code
     // change, so it keeps only the rules on its primary checkouts.
-    ...(sensitive
+    ...(!writes
       ? []
       : [
           t(
-            "- Každá změna žije ve worktree `<PLAN>-<slug>` ve složce `.worktrees/` owning repozitáře, odvětveném z čerstvé `origin/main`, na branchi s kódem plánu nebo úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Nikdy v `/tmp`, vedle repozitáře ani uvnitř jiného repozitáře. Přesné cesty určuje `AGENTS.md` repozitáře.",
-            "- Every change lives in a worktree `<PLAN>-<slug>` under the owning repository's `.worktrees/` directory, branched from fresh `origin/main`, on a branch that carries the plan or task code. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Never in `/tmp`, next to the repository, or inside another repository. The repository's `AGENTS.md` sets the exact paths.",
+            "- Nový PR začni z čerstvé `origin/main` v `.worktrees/` repozitáře. Pro plán použij `<PLAN>-<slug>` a větev s kódem plánu či úkolu. Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`. Cesty určuje `AGENTS.md` repozitáře. Nikdy v `/tmp`, vedle repozitáře ani v jiném repozitáři." +
+              (personal || preset === "local"
+                ? " Výjimka jen pro slot osobního modulu podle `new-module`: propojený worktree Personalspace na vlastní větvi patří vedle jeho checkoutu do `personalspace/.worktrees/<task>`."
+                : ""),
+            "- Start new PRs from fresh `origin/main` under the repository’s `.worktrees/`. For plans, name the worktree `<PLAN>-<slug>` and include the plan or task code in the branch. One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`. Follow repository `AGENTS.md` paths. Never in `/tmp`, beside this repository or inside another." +
+              (personal || preset === "local"
+                ? " Sole location exception for a personal module slot under `new-module`: use a linked Personalspace worktree on its own branch beside the checkout in `personalspace/.worktrees/<task>`."
+                : ""),
           ),
           t(
-            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` (schéma `companiesascode.worktree.v1`; celý kontrakt drží skill `worktree-stewardship` Organizace): repozitář, branch, kód plánu, URL pull requestu, jakmile existuje, a `conversation_origin` s ID tvé relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID, které nabízí tvůj harness). Podle sidecaru se nahromaděné worktrees dají dohledat a bezpečně uklidit.",
-            "- Next to the worktree keep a sidecar `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`; the Organization's `worktree-stewardship` skill holds the full contract): the repository, the branch, the plan code, the pull request URL once it exists, and `conversation_origin` with your session's ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the ID your harness offers). The sidecar is how accumulated worktrees are traced and safely cleaned up.",
+            "- Vedle worktree drž sidecar `<PLAN>-<slug>.worktree.json` podle `companiesascode.worktree.v1`" +
+              (personal ? "" : " (skill Organizace `worktree-stewardship`)") +
+              ". Uveď repozitář, větev, kód plánu, URL otevřeného PR a `conversation_origin` s ID relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z harnessu). Povoluje-li repozitář drobnost bez kódu plánu, dodrž jeho názvy větve, worktree a sidecaru. Kód nevymýšlej. I tehdy platí vlastní worktree, sidecar, PR, ověření, review a Publikace.",
+            "- Keep sidecar `<PLAN>-<slug>.worktree.json` beside the worktree (`companiesascode.worktree.v1`" +
+              (personal ? "" : ", Organization skill `worktree-stewardship`") +
+              "). Record repository, branch, plan code, PR URL once opened and `conversation_origin` with session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness equivalent). For minor changes permitted without a plan code, follow repository naming rules for branch, worktree and sidecar. Never invent a code. A dedicated worktree, sidecar, PR, verification, review and Publication rules still apply.",
           ),
           // Reviewing someone else's pull request (root AGENTS.md and its
           // worktree-development-discipline skill, without the Root's
           // `worktrees:review`; Lazurio/LazurioPlatform#757 Medium).
           t(
-            "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`). Jakmile v pull requestu začneš měnit, pracuj na jeho branchi ve worktree jako u každé změny.",
-            "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`). Once you start changing the pull request, work on its branch in a worktree like any change.",
+            "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`). Úpravy patří do worktree jeho větve.",
+            "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`). Make edits in a worktree on its branch.",
           ),
-          t(
-            `- Do primárního checkoutu ani do \`organizations/\` a \`personalspace/\` tohoto Folderu nikdy neklonuj další repozitář a nezakládej v nich pracovní složku: stash nadřazeného checkoutu takový vnořený repozitář přeskočí, takže jeho práce při srovnání checkoutu není chráněná. Klon jen ke čtení nebo k pokusu patří mimo každý checkout a mimo tyto složky; změna do repozitáře, který tu není namountovaný, patří do worktree jeho vlastního klonu. ${preset === "hosted-personal" ? "Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli." : "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."}`,
-            `- Never clone another repository into a primary checkout, or into this Folder's \`organizations/\` and \`personalspace/\`, and never create a scratch directory there: a stash of the outer checkout skips such a nested repository, so its work is not protected when the checkout is aligned. A clone only for reading or trying something goes outside every checkout and outside these directories; a change to a repository that is not mounted here goes into a worktree of its own clone. ${preset === "hosted-personal" ? "Leave a nested repository you find here alone and tell the user about it." : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes."}`,
-          ),
+        ]),
+    ...(sensitive
+      ? []
+      : personal || isPublic
+        ? [
+            t(
+              "- V primárním checkoutu, `organizations/` ani `personalspace/` nikdy neklonuj ani nezakládej pracovní složky, stash nadřazeného checkoutu takový vnořený repozitář přeskočí. Vnořený repozitář, který už tu leží, nech být a řekni o něm uživateli. Klony drž mimo checkouty a uvedené složky. Nepřipojený repozitář měň ve worktree vlastního klonu.",
+              "- Never clone or create scratch directories in primary checkouts, `organizations/` or `personalspace/` because a stash of the outer checkout skips such a nested repository. Leave a nested repository you find here alone and tell the user about it. Keep clones outside these paths and all checkouts. Edit unmounted repositories in their own clone’s worktree.",
+            ),
+          ]
+        : [
+            t(
+              "- Do primárního checkoutu ani do `organizations/` a `personalspace/` tohoto Folderu nikdy neklonuj ani nezakládej pracovní složky, protože stash nadřazeného checkoutu takový vnořený repozitář přeskočí. Klony ke čtení či pokusům drž mimo tyto složky i všechny checkouty. Nepřipojený repozitář měň ve worktree vlastního klonu. Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`.",
+              "- Never clone another repository into a primary checkout, or into this Folder's `organizations/` and `personalspace/`, or create scratch directories there because a stash of the outer checkout skips such a nested repository. Keep read-only and experimental clones outside those directories and all checkouts. Edit unmounted repositories in worktrees of their own clones. The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes.",
+            ),
+          ]),
+    ...(writes
+      ? [
           t(
             "- Před každým pushem preflight (čistý commit, čerstvá `origin/main` jako předek HEAD); podle potřeby rebase; přepsanou branch pushni jen s přesným `--force-with-lease`.",
             "- Before every push: preflight (clean commit, fresh `origin/main` as an ancestor of HEAD); rebase when needed; push a rewritten branch only with an exact `--force-with-lease`.",
           ),
-        ]),
+        ]
+      : []),
     preset === "hosted-personal"
       ? t(
           "- Špinavý nebo rozjetý primární checkout nikdy neopravuj resetem ani přepsáním historie. Zachovej každý commit i stash a situaci předej.",
           "- Never repair a dirty or diverged primary checkout by reset or history rewrite. Keep every commit and stash and hand the situation over.",
         )
-      : sensitive
+      : !writes
         ? t(
             "- Špinavý nebo rozjetý primární checkout srovnej jen tak, aby se nic neztratilo, podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`: checkout s prací, kterou tady zachovat nejde, nech beze změny a řekni o něm uživateli.",
             "- Bring a dirty or diverged primary checkout back only so that nothing is lost, as the section on current checkouts in `manual/troubleshooting.md` says: leave a checkout with work you cannot keep here unchanged and tell the user about it.",
@@ -1183,25 +1308,50 @@ function workingHere(
     ...(sensitive
       ? []
       : [
+          ...(isPublic
+            ? [
+                t(
+                  "- Pracuj jen ve vlastním worktree pod `.worktrees/` repozitáře. Vedle udržuj sidecar `companiesascode.worktree.v1` s původem relace. Výsledek nech commitnutý a ukaž uživateli. Nic nepublikuj. Bez doloženého splnění všech podmínek úklidu vše zachovej.",
+                  "- Use your own worktree under the repository’s `.worktrees/` with a `companiesascode.worktree.v1` sidecar recording session origin. Keep the result committed and show the user. Publish nothing. Preserve everything unless every cleanup condition is proven.",
+                ),
+              ]
+            : []),
           t(
-            "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá. Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
-            "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
+            "- Worktree smaž i se sidecarem jen tehdy, když je čistý včetně untracked souborů, nemá žádný jen lokální commit, jeho HEAD je na remote, jeho PR je mergnutý nebo výslovně opuštěný a žádný runtime ho nepoužívá." +
+              (writes
+                ? " Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees."
+                : ""),
+            "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it." +
+              (writes
+                ? " Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees."
+                : ""),
           ),
         ]),
-    // Threads do not coordinate with each other (root decision 0218, addendum
-    // of 2026-10-31); in AGENTS.md in short (`threadsRule`). Not on a public
-    // or Sensitive Environment, which has nothing on GitHub.
+    // Independent threads (root decision 0218, addendum
+    // of 2026-10-31). The GitHub signature applies only where agents write.
     ...(!writes
       ? []
       : [
           blank,
           t(
-            "## Vlákna se mezi sebou nekoordinují (rozhodnutí 0218, dodatky 2026-10-31)",
-            "## Threads do not coordinate with each other (decision 0218, addenda 2026-10-31)",
+            "## Předání práce a nezávislá vlákna (0218)",
+            "## Handover and independent threads (0218)",
           ),
           t(
-            "Každé vlákno jde svůj požadavek samo: má vlastní worktree, pull request, ověření a assignee. Jiným vláknům zprávy neposíláš, pokud si přímou koordinaci výslovně nepřeje uživatel. Co potřebuje pořadí nebo návaznost, zapíšeš do hlavní roadmapy v Mission Controlu Organizace. Vede ji ten, kdo v Organizaci drží frontu (pořadí review, merge, vydání, nasazení a migrací): kdo to je, říká `AGENTS.md` Organizace, obvykle Henry Organizace v Prostředí s automatizacemi; Organizace bez Henryho drží frontu sama. Na GitHubu u konkrétní práce zůstává závislost issue nebo pull requestu a komentář s @zmínkou toho, kdo má další krok; tím jde pull request i podržet. Štítek pozdržení se nepoužívá. Pořadí tak drží roadmapa a GitHub, ne konverzace mezi agenty. Delegace tvé vlastní práce na tvé subagenty koordinací není.",
-            "Each thread takes its own request through by itself: its own worktree, pull request, verification and assignee. Send other threads no messages unless the user explicitly asks for direct coordination. Whatever needs an order or depends on other work goes into the main roadmap in the Organization's Mission Control. Whoever holds the Organization's queue (the order of reviews, merges, releases, deployments and migrations) keeps it: the Organization's `AGENTS.md` says who, usually the Organization's Henry in the Environment with automations; an Organization without a Henry holds its queue itself. On GitHub, the concrete work keeps a dependency of an issue or pull request and a comment with an @mention of whoever has the next step, which can also hold a pull request back. There is no hold label. The roadmap and GitHub hold the order, not a conversation between agents. Delegating your own work to your subagents is not coordination.",
+            "Při předání PR i radě o něm ověř rozsah podle místního postupu („Najdi správné místo“). Po výslovném převzetí celého PR odpovídá za kontroly a čekání jediný příjemce. Posudek dělá nezávislý recenzent. Publikuj jen v mezích platného mandátu.",
+            "For PR handover or local advice, check the local procedure for scope (“Find the right place”). After explicit takeover of the whole PR, one recipient handles checks and waits for results. Review remains with an independent reviewer. Publish only within a valid mandate.",
+          ),
+          t(
+            "Delegováním odpovědnost nepředáváš. Deleguj jen v mezích zadání, mandátu a dostupných nástrojů. Výsledek sám ověř. Delegát hlídání nezapíná. Delegace vlastního úkolu neopravňuje ke kontaktu s nezávislými vlákny. Nepiš jim, pokud si přímou koordinaci výslovně nepřeje uživatel.",
+            "Delegating does not transfer responsibility. Delegate only within the task, mandate and available tools. Verify the result yourself. Delegates never start watches. Delegating your own task gives no authority to contact independent threads. Do not message them unless the user explicitly asks for direct coordination.",
+          ),
+          t(
+            'V T3 Code podle dostupných nástrojů předávající ukončí hlídání (`unwatch_pull_request`). Příjemce ihned připojí PR (`link_pull_request`), ověří stav (`pull_request_read`) a pokud čeká na kontroly či posudky, zapne `watch_pull_request`. S příslušným mandátem hlídá až do sloučení (`until: "merged"`).',
+            'In T3 Code, where supported, the previous owner stops watching (`unwatch_pull_request`). The recipient immediately links the PR (`link_pull_request`), checks its state (`pull_request_read`) and watches pending checks or reviews (`watch_pull_request`). If authorized, watch through merge (`until: "merged"`).',
+          ),
+          t(
+            "Pořadí a návaznosti zapiš do hlavní roadmapy v Mission Controlu Organizace. Frontu posudků, sloučení, vydání, nasazení a migrací řídí správce podle `AGENTS.md`, obvykle Henry v Prostředí s automatizacemi, jinak Organizace. I pro pozdržení uveď na GitHubu závislost issue či PR a komentář s @zmínkou toho, kdo má další krok. Nepoužívej štítek pozdržení.",
+            "Record dependencies and order in the Organization’s main Mission Control roadmap. Its `AGENTS.md` names the queue manager for reviews, merges, releases, deployments and migrations, usually Henry in the Environment with automations, otherwise the Organization. On GitHub use an issue or PR dependency and a comment with an @mention of whoever has the next step, even for holds. Never use hold labels.",
           ),
           blank,
           t(
@@ -1209,13 +1359,17 @@ function workingHere(
             "## The agent's signature on GitHub (decision 0218)",
           ),
           t(
-            "Každý text, který na GitHubu napíšeš (popis pull requestu, komentář, review, issue), ukončíš řádkem `Agent: environment <UUID> · T3 thread <UUID>`. Bot Lazurio MausBotu místo vlákna uvede `bot <UUID>`. Podle podpisu lidé i ostatní agenti dohledají, odkud text přišel. Jméno Prostředí v něm není, takže se hodí i do veřejných repozitářů. V T3 Code najdeš UUID Prostředí jako `environmentId` z nástroje `t3_environment_read` a UUID vlákna jako `currentThreadId` z `t3_thread_list`. Když některé UUID zjistit nejde, napiš místo něj `unknown`; nevymýšlej ho. Text pro `gh` předávej souborem (`--body-file`) a podpis dej na jeho konec. Existující podpis neměň.",
-            "End every text you write on GitHub (a pull request description, comment, review, issue) with the line `Agent: environment <UUID> · T3 thread <UUID>`. A Lazurio MausBot bot writes `bot <UUID>` instead of the thread. The signature lets people and other agents trace where a text came from. It carries no Environment name, so it also fits public repositories. In T3 Code the Environment's UUID is `environmentId` from the `t3_environment_read` tool and the thread's UUID is `currentThreadId` from `t3_thread_list`. When a UUID cannot be found, write `unknown` in its place; never invent one. Pass text to `gh` as a file (`--body-file`) with the signature at its end. Never change an existing signature.",
+            "Každý text na GitHubu (PR, komentář, review, issue) zakonči řádkem `Agent: environment <UUID> · T3 thread <UUID>` bez jména Prostředí. Bot Lazurio MausBotu nahradí vlákno `bot <UUID>`. V T3 Code použij `environmentId` z `t3_environment_read` a `currentThreadId` z `t3_thread_list`, za nezjistitelné UUID napiš `unknown`. Podpis neměň. Pro `gh` použij soubor s podpisem na konci (`--body-file`).",
+            "End every GitHub text (PR, comment, review, issue) with `Agent: environment <UUID> · T3 thread <UUID>`, omitting Environment names. Lazurio MausBot bots substitute `bot <UUID>` for the thread. In T3 Code use `environmentId` from `t3_environment_read` and `currentThreadId` from `t3_thread_list`. Write `unknown` for unavailable UUIDs. Preserve existing signatures. Pass `gh` a file ending with the signature (`--body-file`).",
           ),
         ]),
     blank,
-    ...(sensitive ? [] : [...gitAndGitHub, blank]),
-    ...safeHabits(sensitive),
+    ...(writes
+      ? [...gitAndGitHub(usesWorkInstructions(preset, machine)), blank]
+      : isPublic
+        ? [publicRepositories, resolveConflicts, beforeRewrite, blank]
+        : []),
+    ...safeHabits(!writes),
     blank,
     t(
       "## Architektonická odpovědnost (decision 0132)",
@@ -1235,11 +1389,10 @@ function workingHere(
       "A new proposal must answer simply: who is the Owner, which Environment is the shared security boundary, which Agent does the work and to whom the result is attributed, which provider enforces access, where the lasting result and where the memory will be, whether the Environment keeps working when Lazurio is unavailable, and which concrete problem the new mechanism solves. When the answers need further hidden authorities, registries or identities, the proposal is not simple enough yet.",
     ),
     blank,
-    // Pull requests, their review and handoff, and GitHub Issues: never in a
-    // Sensitive Environment, which hands its results and open questions to
-    // the person instead (`sensitiveHandoff`).
-    ...(sensitive
-      ? sensitiveHandoff
+    // Without GitHub writes, hand results and findings to the user.
+    ...(isPublic ? [publicPublication, blank] : []),
+    ...(!writes
+      ? readOnlyHandoff
       : [
           t(
             "## Popis PR nese kontext k rozhodnutí",
@@ -1286,8 +1439,8 @@ function workingHere(
           blank,
           same("## Handoff"),
           t(
-            "Než se zeptáš, ověř živá GitHub práva uživatele: oprávnění k repozitáři, branch protection, povolené metody merge a mergeability PR. Závěrečná zpráva pracovního chatu, ve kterém vznikl PR, začíná standardizovaným blokem (decision 0103) v jazyce uživatele:",
-            "Before you ask, check the user's live GitHub rights: repository permissions, branch protection, allowed merge methods, PR mergeability. The final message of a working chat that produced a PR begins with the standardized block (decision 0103), in the user's language:",
+            "Jen při předání PR ověř před otázkou živá GitHub práva uživatele: oprávnění k repozitáři, branch protection, povolené metody merge a mergeability PR. Závěrečná zpráva pracovního chatu, ve kterém vznikl PR, začíná standardizovaným blokem (decision 0103) v jazyce uživatele:",
+            "For a PR handoff, before asking check the user's live GitHub rights: repository permissions, branch protection, allowed merge methods, PR mergeability. The final message of a working chat that produced a PR begins with the standardized block (decision 0103), in the user's language:",
           ),
           blank,
           same("```text"),
@@ -1350,8 +1503,8 @@ function workingHere(
             ? []
             : [
                 t(
-                  "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head podle oddílu Git a GitHub výše, metodou, kterou repozitář povoluje, a ukliď worktree. Pak aktualizuj čistý checkout, ze kterého aplikace na tomhle Environmentu běží (`git pull --ff-only`); totéž platí po publikaci dat. Přes `runtime.url` aplikace ověř, že je změna vidět, a když není, aplikaci restartuj (`lazurio module stop`, pak `start`).",
-                  "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as the section Git and GitHub above says, with a method the repository allows, and clean up the worktree. Then update the clean checkout the application in this Environment runs from (`git pull --ff-only`); the same holds after a data publication. Check through the application's `runtime.url` that the change is visible, and when it is not, restart the application (`lazurio module stop`, then `start`).",
+                  "- Když uživatel Publikaci dovolí (volbou „Publikovat vaším jménem“ v nástroji na otázky, slovem „publikuj“, nebo předem na tento úkol či celé vlákno a neodvolal ji): mergni přesný head povolenou metodou podle „Git a GitHub“. Ukliď worktree. Čistý provozní checkout aktualizuj i po Publikaci dat (`git pull --ff-only`). U aplikace [ověř](working-here.md#aplikace-modulů) změnu na `runtime.url`. Stabilní ani cizí běh nezastavuj ani nerestartuj. Neověřené přiznej.",
+                  "- When the user allows Publication (the option “Publish in your name” in the question tool, the word “publish”, or in advance for this task or the whole thread, not taken back): merge the exact head as allowed by the repo and “Git and GitHub”. Clean up the worktree. Update the clean runtime checkout (`git pull --ff-only`) after publishing code or data. For apps [verify](working-here.md#module-applications) the change at `runtime.url`. Never stop or restart stable or other people’s apps. Report gaps as unverified.",
                 ),
               ]),
           t(
@@ -1370,19 +1523,15 @@ function workingHere(
             "- Po každé Publikaci si polož otázku „jaký je další krok a co dalšího můžeme dotáhnout?“ a odpověď stručně navrhni uživateli.",
             "- After every Publication ask yourself “what is the next step and what else can we finish?” and propose the answer to the user briefly.",
           ),
-          ...(isPublic
-            ? [blank, publicPublication]
-            : team
-              ? [blank, teamPublication]
-              : []),
+          ...(team ? [blank, teamPublication] : []),
           blank,
           t(
             "## Otevřené otázky jdou do GitHub Issues a práci nezastavují (decision 0163)",
             "## Open questions go to GitHub Issues and do not stop the work (decision 0163)",
           ),
           t(
-            "Když při práci narazíš na otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, zapiš ho jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
-            "When your work runs into an open technical problem, an uncertainty or a finding that cannot be resolved right away, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
+            "Pouhý dotaz nebo volba Organizace není technický nález. Když při práci narazíš na otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, zapiš ho jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
+            "A question or a choice of Organization alone is no technical finding. When your work runs into an open technical problem, an uncertainty or a finding that cannot be resolved right away, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
           ),
           t(
             "- **Před zápisem** vyhledej otevřené i zavřené issue se stejným problémem; ke shodnému přidej komentář s novým důkazem místo nového issue. Odstraň secrets, tokeny, zákaznická data, Personalspace a obsah Organizace mimo její access hranici. Do veřejného repozitáře nikdy nezapisuj obsah konkrétní Organizace. Otevřenou otázku zapiš jako otázku a odděl, co je ověřené a co ne.",
@@ -1424,8 +1573,8 @@ function workingHere(
       "## Poznatky patří tam, kde je najdou ostatní",
       "## Knowledge belongs where others find it",
     ),
-    sensitive
-      ? sensitiveKnowledge
+    !writes
+      ? readOnlyKnowledge
       : t(
           "Syntéza poznání patří do Knowledgebase; trvalé rozhodnutí do decision recordu; plán a jeho stav do Mission Controlu a task ledgerů; otevřený technický problém nebo nejistota do GitHub Issue v přesném owning repozitáři; změna pravidel práce do `AGENTS.md` daného scope. Co se zapisuje do repozitáře, jde vždy jako PR ze svého worktree, do repozitáře, který jen čteš, jako issue s návrhem (výše); GitHub Issue zapisuješ přímo. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Zapisuj jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost. V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
           "Synthesis of what was learned goes to the Knowledgebase; a lasting decision to a decision record; a plan and its status to Mission Control and task ledgers; an open technical problem or uncertainty to a GitHub Issue in the exact owning repository; a change of working rules to the `AGENTS.md` of that scope. What is written into a repository always goes as a PR from your worktree, or to a repository you only read as an issue with the proposal (above); a GitHub Issue you file directly. Chat and the agent's private memory are only a cache: what stays there is lost. Write only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence. When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
@@ -1436,15 +1585,23 @@ function workingHere(
     blank,
     t("## Organizace", "## Organizations"),
     t(
-      "Z rootu Folderu nikdy nepracuj v konkrétní Organizaci: vstup do `organizations/<org>/`, přečti její `AGENTS.md` a teprve potom měň její obsah. Mezi Organizacemi nikdy nekopíruj secrets, zákaznická data, obchodní strategii ani osobní overlaye; obecné vzory, anonymizované šablony a poučení v obecné podobě jsou v pořádku.",
-      "Never work in a specific Organization from the Folder root: enter `organizations/<org>/`, read its `AGENTS.md`, and only then change its content. Never copy secrets, customer data, business strategy or personal overlays between Organizations; general patterns, anonymized templates and lessons in general form are fine.",
+      "Mezi Organizacemi nikdy nekopíruj secrets, zákaznická data, obchodní strategii ani osobní overlaye; obecné vzory, anonymizované šablony a poučení v obecné podobě jsou v pořádku.",
+      "Never copy secrets, customer data, business strategy or personal overlays between Organizations; general patterns, anonymized templates and lessons in general form are fine.",
     ),
     blank,
     ...(preset === "hosted-personal"
-      ? intent(preset)
-      : sensitive
-        ? sensitiveBuilding()
-        : building(preset)),
+      ? [...appOpening("personal"), blank, ...intent(preset)]
+      : isPublic
+        ? [
+            ...moduleRuntimeRules,
+            blank,
+            ...moduleApplications("organization"),
+            blank,
+            ...intent(preset),
+          ]
+        : sensitive
+          ? sensitiveBuilding()
+          : building(preset)),
     blank,
     ...connectedApplications(preset, chatgpt),
     blank,
@@ -1991,7 +2148,7 @@ function updateRequest(preset: PresetName): Text {
 // is cloned into its declared place, the one exception to the rule on clones,
 // under checks of access, destination and remote (decision F19 addendum
 // 2026-10-04). Only on presets that carry Organizations.
-const checkouts = (sensitive: boolean): readonly Text[] => [
+const checkouts = (sensitive: boolean, isPublic: boolean): readonly Text[] => [
   t(
     "## Aktuální checkouty Organizací a modulů",
     "## Current checkouts of Organizations and modules",
@@ -2005,9 +2162,8 @@ const checkouts = (sensitive: boolean): readonly Text[] => [
     "- Čistý checkout na výchozí branchi aktualizuj `git pull --ff-only`.",
     "- Update a clean checkout on its default branch with `git pull --ff-only`.",
   ),
-  // A Sensitive Environment has no `gh` to check the user's access with, so
-  // it hands a module still missing to the user (`sensitiveGithub`).
-  sensitive
+  // Neither profile can verify a missing checkout through a personal sign-in.
+  sensitive || isPublic
     ? t(
         "- Chybějící modul nech nejdřív na synchronizaci (`lazurio organization sync`). Modul deklarovaný v manifestu Organizace (`lazurio.organization.json` a manifest modulů, na který ukazuje), který tu chybí i potom, sám neklonuj: řekni uživateli, který modul chybí a kde má být; doplnění zařizuje uživatel mimo toto Prostředí, třeba přes Admina Organizace.",
         "- Leave a missing module to the synchronization first (`lazurio organization sync`). Do not clone a module declared in the Organization's manifest (`lazurio.organization.json` and the modules manifest it points to) that is still missing here after it: tell the user which module is missing and where it belongs; the user arranges adding it outside this Environment, through the Organization Admin, say.",
@@ -2020,11 +2176,11 @@ const checkouts = (sensitive: boolean): readonly Text[] => [
   // checks for work it cannot keep here and then leaves that checkout
   // untouched, stash included, for the person; only a checkout with nothing
   // but uncommitted changes has them stashed.
-  ...(sensitive
+  ...(sensitive || isPublic
     ? [
         t(
-          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Z tohoto Citlivého Prostředí nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
-          "- Bring a diverged checkout back so that no work is lost. You push nothing from this Sensitive Environment, so first find out whether the checkout carries work you cannot keep here:",
+          "- Rozjetý checkout srovnej tak, aby se žádná práce neztratila. Odsud nic nepushuješ, takže nejdřív zjisti, jestli checkout nese práci, kterou tady zachovat nejde:",
+          "- Bring a diverged checkout back so that no work is lost. You push nothing from here, so first find out whether the checkout carries work you cannot keep here:",
         ),
         t(
           "  - Má-li commity, které nejsou na remote, vnořený repozitář (podsložku s vlastním `.git`, která není modulem z manifestu Organizace) nebo nedokončený merge či rebase, nesrovnávej ho a nic v něm neměň, ani stashem: nech ho přesně tak, jak je, a řekni uživateli, co a kde zůstalo.",
@@ -2230,28 +2386,102 @@ function productUpdate(preset: PresetName): readonly Text[] {
   ];
 }
 
-// Module applications through `lazurio module` (root decision 0167, command
-// names kept from the resident; launchpad-parity B3). No state: what runs is
-// what the OS service manager or the Launchpad session reports.
-function moduleApplications(hosted: boolean): readonly Text[] {
+// Opening a hosted link can itself trigger gateway ensure. Keep the
+// lifecycle separate from discovery, including on Personal without building().
+function appOpening(
+  scope: "personal" | "organization" | "local" | "sensitive" | "work",
+): readonly Text[] {
+  const personal = scope === "personal";
+  const prefix = personal ? "personalspace" : "<Org>";
   return [
     t("## Aplikace modulů", "## Module applications"),
+    personal
+      ? t(
+          "Zde jen osobní moduly. Práci Organizace předej podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Prohlížeč ovládá příjemce. Vrať odkaz na záložku bez otevření.",
+          "Personal modules only. For Organizations follow [Routes](this-machine.md#from-this-personal-remote-environment). The recipient runs the browser. Return the tab link unopened.",
+        )
+      : scope === "work"
+        ? t(
+            "Pracuj přímo i po předání jen v ověřeném cíli podle jeho pravidel. Export nestačí.",
+            "Work directly or after handoff only at the verified destination under its rules. An export is insufficient.",
+          )
+        : t(
+            "Jen v ověřeném cíli podle jeho pravidel. Export nestačí.",
+            "Use only the verified destination under its rules. An export is insufficient.",
+          ),
     t(
-      "Aplikaci workspace modulu spouštíš příkazem `lazurio module`; stránka modulu v Launchpadu dělá totéž nad stejným jádrem (decision 0167). Nic se nezapisuje do Folderu: co běží, hlásí správce služeb OS.",
-      "A workspace module's application is run with `lazurio module`; the module's page in the Launchpad does the same over the same core (decision 0167). Nothing is recorded in the Folder: what runs is what the OS service manager reports.",
+      "Provozní příkazy čtou celý katalog. Nehledej jimi. Otevření hostované adresy může spustit aplikaci. " +
+        (personal
+          ? ""
+          : "Pro Organizaci ověř zvlášť oprávnění k celému čtení. ") +
+        (!personal && scope !== "local"
+          ? ""
+          : "U osobních modulů ověř izolaci od Organizací. ") +
+        "Bez důkazu či práv zastav před příkazem i otevřením a řekni proč. " +
+        (scope === "local"
+          ? "Pro osobní modul použij `personalspace/<modul>`. Na macOS stav, spuštění i otevření jen v Launchpadu (`launchpad-required`), přeskoč CLI. "
+          : scope === "sensitive"
+            ? "Stav ověř bez přihlášení. Launchpad otevírá jen uživatel ve vlastním prohlížeči. Vyžaduje-li úkon nepovolený přístup nebo přihlášení, zastav. "
+            : "") +
+        "Pro jinou aplikaci přidej k oběma příkazům `--app <package>`. Ověř `lazurio module status " +
+        prefix +
+        "/<modul> --json`. Jen při `state: stopped` spusť `lazurio module start " +
+        prefix +
+        "/<modul> --json`. Zopakuj `status`. Vyžaduj `healthy: true` a `runtime.url`. Nerestartuj.",
+      "Lifecycle commands read the full catalog. Never search with them. Opening a hosted URL can start an app. " +
+        (personal
+          ? ""
+          : "Verify separate authorization for the entire read for Organizations. ") +
+        (!personal && scope !== "local"
+          ? ""
+          : "Verify isolation from Organizations for personal work. ") +
+        "Without proof or rights stop before commands or opening and explain. " +
+        (scope === "local"
+          ? "Use `personalspace/<module>` for personal modules. On macOS check, start and open only in Launchpad (`launchpad-required`), skip CLI. "
+          : scope === "sensitive"
+            ? "Check state without signing in. Launchpad is for the user in their own browser. Stop if the operation needs additional access or sign-in. "
+            : "") +
+        "For nondefault apps add `--app <package>` to both commands. Check `lazurio module status " +
+        prefix +
+        "/<module> --json`. Only if `state: stopped` run `lazurio module start " +
+        prefix +
+        "/<module> --json`. Recheck `status`. Require `healthy: true` and `runtime.url`. Never restart.",
+    ),
+    t(
+      "Použij oprávněný prohlížeč cíle. Jinak dej ověřený odkaz a přiznej neověřené zobrazení.",
+      "Use the target’s authorized browser. Otherwise share the verified link and report the view unverified.",
+    ),
+  ];
+}
+
+// Module applications through the service manager or Launchpad (0167).
+function moduleApplications(
+  scope: "organization" | "local" | "sensitive" | "work",
+): readonly Text[] {
+  const hosted = scope !== "local";
+  return [
+    ...appOpening(scope),
+    t(
+      "CLI a Launchpad sdílejí běh (0167). Stav hlásí správce služeb, Folder ho neukládá.",
+      "CLI and Launchpad share a runtime (0167). The service manager reports state. The Folder stores none.",
     ),
     blank,
+    scope === "sensitive"
+      ? t(
+          "- Pro cílenou práci katalog nečti. Bez samostatného oprávnění k celému rozsahu následující příkazy nespouštěj.",
+          "- Never read the catalog for targeted work. The following commands require separate authorization for their full scope.",
+        )
+      : t(
+          "- `lazurio module list [<Org>] [--json]` čte celý katalog. Vypíše moduly, možnost spuštění či typovaný důvod odmítnutí.",
+          "- `lazurio module list [<Org>] [--json]` reads the full catalog. It lists modules, eligibility to run or the typed reason for refusal.",
+        ),
     t(
-      "- `lazurio module list [<Org>] [--json]` vypíše moduly a jestli smějí běžet, nebo typovaný důvod proč ne.",
-      "- `lazurio module list [<Org>] [--json]` lists the modules and whether each may run, or the typed reason why not.",
+      "- `<Org>` je složka Organizace či jedinečný slug (`organization-ambiguous` při duplicitě). Výchozí aplikaci určuje deklarace. `stop` ji zastaví.",
+      "- `<Org>` is the Organization directory or unique slug (duplicates give `organization-ambiguous`). The declaration sets the default app. `stop` stops it.",
     ),
     t(
-      "- `lazurio module start <Org>/<modul> [--app <package>] [--json]` spustí výchozí aplikaci modulu (nebo deklarovanou aplikaci z `--app`) podle jeho vlastní deklarace; `stop` ji zastaví, `status` hlásí stav, zdraví a v `runtime.url` odkaz, dokud je zdravá. Organizaci jmenuj jejím slugem nebo názvem složky; slug, který deklarují dvě složky, se odmítne (`organization-ambiguous`).",
-      "- `lazurio module start <Org>/<module> [--app <package>] [--json]` starts the module's default app (or the declared app `--app` names) from its own declaration; `stop` stops it, `status` reports its state, health and, while healthy, the link in `runtime.url`. Name the Organization by its slug or its directory name; a slug two directories declare is refused (`organization-ambiguous`).",
-    ),
-    t(
-      "- `lazurio module logs <Org>/<modul> [--lines N]` vypíše nejnovější řádky výstupu aplikace z journalu, i po jejím zastavení.",
-      "- `lazurio module logs <Org>/<module> [--lines N]` prints the newest lines of the application's output from the journal, also after it stopped.",
+      "- `lazurio module logs <Org>/<modul> [--lines N]` čte konec journalu aplikace i po zastavení.",
+      "- `lazurio module logs <Org>/<module> [--lines N]` reads the application journal tail even after stopping.",
     ),
     t(
       "- Bun, který aplikace připíná v `package.json` (`packageManager: bun@x.y.z`), je její runtime: `start`, `prepare` i sestavení ji spouštějí přesně touto verzí. Když je to verze Bunu uživatele v `~/.local/bin/bun`, použije se ten; jinak verze z mezipaměti Lazuria `~/.local/share/lazurio/runtimes/bun/<verze>/`, a když tam není, Lazurio ji ověřeně stáhne vlastním instalátorem Bunu z registru npm. Jinou verzí aplikaci nikdy nespustí: co nejde mít, odmítne s důvodem (`runtime-unavailable` bez sítě, `runtime-integrity-failed`, `runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`). Aplikace bez `packageManager` běží Bunem uživatele. Pin aplikace kvůli Bunu uživatele neposouvej a Bun uživatele kvůli aplikaci neměň. Když Bun uživatele v `~/.local/bin/bun` chybí, `start` skončí `toolchain-missing` (viz `lazurio tools status`). Aplikaci, jejíž `package.json` nedeklaruje `lazurio.preparation`, `start` nejdřív připraví: `bun install --frozen-lockfile` z `bun.lock` vedle něj (když `node_modules` už odpovídá, nic se nezmění); ten lockfile musí být v checkoutu (jinak `preparation-lockfile-missing`) a selhání instalace je `preparation-install-failed`. Aplikace, jejíž `package.json` nedeklaruje nic k instalaci (žádné závislosti ani jejich nastavení, žádné `workspaces`, žádné instalační skripty), lockfile nemá a nic se pro ni neinstaluje; lockfile vedle ní je pozůstatek, který je potřeba odstranit (`preparation-lockfile-unused`). Aplikaci s deklarovanou `lazurio.preparation` `start` nainstaluje stejně, pak spustí její `check_script`: když projde, aplikaci spustí; když selže, spustí její `prepare_script` a znovu kontrolu a aplikaci spustí, až když kontrola projde (jinak `preparation-script-failed`, nebo `prerequisites-not-ready`, když kontrola neprojde ani po přípravě). Po aktualizaci, která přidala závislost, tedy stačí aplikaci znovu spustit. `lazurio module prepare <Org>/<modul>` připraví aplikaci bez spuštění, ať kontrola říká cokoli; nikdy pod běžící aplikací (`application-running`, `other-app-managed`). Každý další důvod `preparation-*` jmenuje soubor, který je potřeba opravit.",
@@ -2259,8 +2489,8 @@ function moduleApplications(hosted: boolean): readonly Text[] {
     ),
     hosted
       ? t(
-          "- Na tomhle Remote Environmentu je aplikace přechodná systemd user služba: běží dál i po restartu Launchpadu, restart Environmentu ji ukončí a její výstup jde do journalu. Odkaz na stabilní aplikaci je `runtime.url`; vývojový náhled z worktree běží zvlášť (`manual/this-machine.md`).",
-          "- In this Remote Environment an application is a transient systemd user service: it keeps running when the Launchpad restarts, ends with a reboot, and its output goes to the journal. The stable application's link is `runtime.url`; a development preview from a worktree runs separately (`manual/this-machine.md`).",
+          "- Přechodná systemd user služba přežije restart Launchpadu, restart Prostředí ji ukončí. Výstup jde do journalu. Stabilní `runtime.url` odděl od náhledu z worktree (`manual/this-machine.md`).",
+          "- The transient systemd user service survives Launchpad restarts until reboot. Output goes to the journal. Keep stable `runtime.url` separate from worktree previews (`manual/this-machine.md`).",
         )
       : t(
           "- Na Linuxu s uživatelským správcem služeb je aplikace přechodná systemd user služba (přežije restart Launchpadu, výstup jde do journalu). Na macOS je aplikace potomkem relace Launchpadu: spouštěj, zastavuj a otevírej ji v Launchpadu; CLI odpoví `launchpad-required` a výstup se neuchovává.",
@@ -2282,8 +2512,8 @@ function intent(preset: PresetName): readonly Text[] {
       "## The plan and the tests hold the intent",
     ),
     t(
-      `${personal ? "Plán drží" : "Plán v Mission Controlu Organizace drží"} obrys výsledku, milníky, pevné hranice a prostor pro změnu. Před změnou chování, rozhraní nebo architektury napiš v owning repozitáři test na skutečném consumerovi, který selže ze správného důvodu, včetně důležitých selhání. Když se změní směr, změň nejdřív záměr a test; interní refactor jimi nesvazuj. Výjimkou je dokumentace, kosmetika a ohraničený průzkum. Branch nese kód plánu nebo úkolu a PR na plán odkazuje${personal ? ", pokud nějaký je" : ""}.`,
-      `${personal ? "The plan holds" : "The plan in the Organization's Mission Control holds"} the outline of the outcome, the milestones, the fixed boundaries and room for change. Before a change of behavior, interface or architecture, write a test on the real consumer in the owning repository that fails for the right reason, including the failures that matter. When the direction changes, change the intent and the test first; do not tie an internal refactor to them. Documentation, cosmetics and bounded exploration are exceptions. The branch carries the plan or task code, and the PR links the plan${personal ? " where there is one" : ""}.`,
+      `${personal ? "Plán drží" : "Plán v Mission Controlu Organizace drží"} obrys výsledku, milníky, pevné hranice a prostor pro změnu. Před změnou chování, rozhraní nebo architektury napiš v owning repozitáři test na skutečném consumerovi, který selže ze správného důvodu, včetně důležitých selhání. Když se změní směr, změň nejdřív záměr a test; interní refactor jimi nesvazuj. Výjimkou je dokumentace, kosmetika a ohraničený průzkum. Kódy určuje oddíl Worktree disciplína. Na příslušný plán odkaž v PR v mezích viditelnosti repozitáře. Soukromé údaje nepatří do veřejného PR.`,
+      `${personal ? "The plan holds" : "The plan in the Organization's Mission Control holds"} the outline of the outcome, the milestones, the fixed boundaries and room for change. Before a change of behavior, interface or architecture, write a test on the real consumer in the owning repository that fails for the right reason, including the failures that matter. When the direction changes, change the intent and the test first; do not tie an internal refactor to them. Documentation, cosmetics and bounded exploration are exceptions. Follow Worktree discipline for codes. Link the applicable plan in the PR within repository visibility rules. Keep private details out of public PRs.`,
     ),
     blank,
     t(
@@ -2303,6 +2533,32 @@ function intent(preset: PresetName): readonly Text[] {
 // test-first plan, the agent refactor (root decision 0173) and the product's
 // own repository. A personal Remote Environment mounts no Organization and
 // gets only `intent`.
+const moduleRuntimeRules: readonly Text[] = [
+  t(
+    "- Modul deklaruje `lazurio.module.json`: `id` shodné se slotem, lease v poolu portů Organizace, `apps` a `default_app`. Aplikace žije v `app/v<N>/` a má přesný `packageManager` (Bun), commitnutý lockfile, strict TypeScript, Biome a skripty `dev`, `check` a `test`. Služba v Pythonu (stack `python-uv`) má stejný `package.json` s `runtime: uv` v `lazurio.preparation` a k tomu `pyproject.toml`, commitnutý `uv.lock`, ruff a strict pyright místo TypeScriptu a Biome; tahle Platforma ji zatím nespouští, takže ji ověř ručně podle jejího `README.md`.",
+    "- A module declares `lazurio.module.json`: an `id` equal to its slot, a lease in the Organization's port pool, `apps` and `default_app`. Its application lives in `app/v<N>/` with an exact `packageManager` (Bun), a committed lockfile, strict TypeScript, Biome and the scripts `dev`, `check` and `test`. A Python service (the stack `python-uv`) has the same `package.json` with `runtime: uv` in `lazurio.preparation`, and with it `pyproject.toml`, a committed `uv.lock`, ruff and strict pyright in place of TypeScript and Biome; this Platform does not start it yet, so check it by hand as its `README.md` says.",
+  ),
+  t(
+    "- `dev` spustí právě jeden dlouhoběžící server. Build, data a migrace patří do deklarované přípravy (`lazurio.preparation`), ne do npm lifecycle skriptů.",
+    "- `dev` starts exactly one long-running server. Build, data and migrations belong in the declared preparation (`lazurio.preparation`), not in npm lifecycle scripts.",
+  ),
+  t(
+    "- Host a port bere aplikace jen z `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` a `_PORT`: žádné `.env`, `PORT` ani pevně zapsaný port. Health odpovídá 200 přímo a aplikace loguje na stdout. Na SIGTERM skončí čistě s kódem 0; co ještě běží, Lazurio ukončí na Linuxu po 5 sekundách a na macOS po 1 sekundě.",
+    "- The application takes its host and port only from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `_PORT`: no `.env`, no `PORT`, no hard-coded port. Health answers 200 directly, and the application logs to stdout. On SIGTERM it ends cleanly with exit code 0; Lazurio kills what still runs after 5 seconds on Linux and after 1 second on macOS.",
+  ),
+  t(
+    "- Modul nic neimportuje mimo svůj repozitář; sdílený kód bere jako verzovanou závislost.",
+    "- A module imports nothing from outside its repository; shared code comes as a versioned dependency.",
+  ),
+  // Who reaches a module's data (decision 0196 in the public register, the
+  // root's manual/environment-access-model.md; its point on a database is
+  // in the skill new-module; Lazurio/LazurioPlatform#757 Medium).
+  t(
+    "- **Data modulu (decision 0196).** K datům modulu dosáhne Environment, ne člověk: na Remote Environmentu mu Admin Organizace dá přístupy přes trezor (strop Environmentu) a aplikace dostane jen tajné údaje, které deklaruje. Kdo má celý Environment, pracuje s celým stropem; kdo má jen aplikaci, vidí část podle pravidel Organizace, kterou server modulu zúží u každého požadavku, i u API, stahování, WebSocketů a přímých URL. Zúžení je služba uživatele Environmentu těm, s kým aplikaci sdílí, ne izolace proti němu; kde má platit i proti němu, data obsluhuje aplikace provozovaná Organizací nebo úložiště, které identitu ověřuje samo. Identita, kterou návštěvníkovi podepíše Lazurio Auth, je krátkodobá, platí pro jeden Environment a aplikaci a nikdy není klíčem k datům, takže modul s omezenými právy má vždy serverovou část a prohlížeč se k jeho úložišti nedostane. Koncept repository-db je společný celému Environmentu: kdo má omezená práva, vidí jen změny záznamů, ke kterým smí, a Publikovat ho smí jen ten, kdo vidí celý.",
+    "- **Module data (decision 0196).** The Environment reaches a module's data, not a person: on a Remote Environment the Organization Admin gives it its access through the vault (the Environment's ceiling), and an app gets only the secrets it declares. Whoever has the whole Environment works with the whole ceiling; whoever has only an app sees the part the Organization's rules allow, which the module's server narrows on every request, APIs, downloads, WebSockets and direct URLs included. The narrowing is a service of the Environment's user to the people they share an app with, not isolation against that user; where it must hold against them, the data are served by an app the Organization runs or by a store that verifies identity itself. The identity Lazurio Auth signs for a visitor is short-lived, valid for one Environment and app and never a key to data, so a module with restricted rights always has a server part and the browser never reaches its store. The repository-db draft is shared by the whole Environment: a person with restricted rights sees only changes to records they may access, and only someone who sees the whole draft may Publish it.",
+  ),
+];
+
 function building(preset: PresetName): readonly Text[] {
   return [
     t("## Než postavíš něco nového", "## Before you build something new"),
@@ -2344,8 +2600,8 @@ function building(preset: PresetName): readonly Text[] {
     // Workspace tabs (decision F32's addendum of 2026-10-16; root decision
     // 0261, Lazurio/LazurioPlatform#751): one setting, docs/workspace-tabs.md.
     t(
-      '- **Karty ve Workspace (skupiny modulů).** Moduly v Apps se dají roztřídit do pojmenovaných karet, třeba „Osobní“ a „Podnikání“. Organizace je má v `settings.workspace.tabs` svého `lazurio.organization.json`. Osobní Prostředí má totéž nastavení v souboru `lazurio.personalspace.json` v kořeni Personalspace: `{"settings": {"workspace": {"tabs": [{"name": "Osobní", "modules": ["<id>"]}]}}}`. Pravidla jsou stejná: 1 až 12 karet, název 1 až 40 znaků bez mezer na krajích a jedinečný bez ohledu na velikost písmen, moduly podle id, modul nejvýš v jedné kartě. Modul, který v žádné kartě není, je v první. Karty se ukážou, až jsou aspoň dvě s modulem na tomto Environmentu. Osobní soubor měníš na přání uživatele jako každou změnu Personalspace: task worktree a pull request do `<login>/<login>_GEN3`. Po sloučení a `git -C personalspace/<login>_GEN3 pull --ff-only` ověř karty v `lazurio module list personalspace --json` (pole `workspaceTabs`; u Organizace `lazurio module list <Org> --json`). Když tam nejsou, příčinu ověř, nehádej ji: pole chybí i bez souboru, se souborem bez `settings.workspace`, se souborem nepřečteným (odkaz, cizí vlastník, nesloučená změna mimo checkout) a u Organizace bez karet. Odpověď u skupiny, která není dostupná, nese `reason` (třeba `personalspace-unverified` nebo `personalspace-foreign`) a karty pak nečte vůbec. Až když je skupina dostupná a soubor v checkoutu je, porovnej ho s pravidly výše: z neplatného souboru neplatí nic. Karta je navigace a kontext, nedává přístup a nic nesdílí.',
-      '- **Workspace tabs (groups of modules).** The modules in Apps can be sorted into named tabs, such as "Personal" and "Business". An Organization has them in `settings.workspace.tabs` of its `lazurio.organization.json`. A Personal Environment has the same setting in the file `lazurio.personalspace.json` in the Personalspace\'s root: `{"settings": {"workspace": {"tabs": [{"name": "Personal", "modules": ["<id>"]}]}}}`. The rules are the same: 1 to 12 tabs, a name of 1 to 40 characters without spaces at either end and unique ignoring letter case, modules by id, a module in one tab at most. A module in no tab is in the first. The tabs show once at least two of them have a module on this Environment. You change the personal file at the user\'s wish like any change of the Personalspace: a task worktree and a pull request into `<login>/<login>_GEN3`. After the merge and `git -C personalspace/<login>_GEN3 pull --ff-only`, check the tabs in `lazurio module list personalspace --json` (the field `workspaceTabs`; for an Organization `lazurio module list <Org> --json`). When they are missing, establish the cause instead of guessing it: the field is also missing without the file, with a file without `settings.workspace`, with a file that was not read (a link, another owner, a change not merged into the checkout) and for an Organization without tabs. For a group that is not available the answer carries `reason` (such as `personalspace-unverified` or `personalspace-foreign`), and its tabs are not read at all. Only when the group is available and the file is in the checkout, check it against the rules above: nothing of an invalid file applies. A tab is navigation and context: it grants no access and shares nothing.',
+      '- **Karty ve Workspace (skupiny modulů).** Moduly v Apps se dají roztřídit do pojmenovaných karet, třeba „Osobní“ a „Podnikání“. Organizace je má v `settings.workspace.tabs` svého `lazurio.organization.json`. Osobní Prostředí má totéž nastavení v souboru `lazurio.personalspace.json` v kořeni Personalspace: `{"settings": {"workspace": {"tabs": [{"name": "Osobní", "modules": ["<id>"]}]}}}`. Pravidla jsou stejná: 1 až 12 karet, název 1 až 40 znaků bez mezer na krajích a jedinečný bez ohledu na velikost písmen, moduly podle id, modul nejvýš v jedné kartě. Modul, který v žádné kartě není, je v první. Karty se ukážou, až jsou aspoň dvě s modulem na tomto Environmentu. Osobní soubor měníš na přání uživatele jako každou změnu Personalspace: task worktree a pull request do `<login>/<login>_GEN3`. Po sloučení a `git -C personalspace/<login>_GEN3 pull --ff-only` ověř karty pouze s oprávněním číst celý katalog přes `lazurio module list personalspace --json` (pole `workspaceTabs`; u Organizace `lazurio module list <Org> --json`). Když tam nejsou, příčinu ověř, nehádej ji: pole chybí i bez souboru, se souborem bez `settings.workspace`, se souborem nepřečteným (odkaz, cizí vlastník, nesloučená změna mimo checkout) a u Organizace bez karet. Odpověď u skupiny, která není dostupná, nese `reason` (třeba `personalspace-unverified` nebo `personalspace-foreign`) a karty pak nečte vůbec. Až když je skupina dostupná a soubor v checkoutu je, porovnej ho s pravidly výše: z neplatného souboru neplatí nic. Karta je navigace a kontext, nedává přístup a nic nesdílí.',
+      '- **Workspace tabs (groups of modules).** The modules in Apps can be sorted into named tabs, such as "Personal" and "Business". An Organization has them in `settings.workspace.tabs` of its `lazurio.organization.json`. A Personal Environment has the same setting in the file `lazurio.personalspace.json` in the Personalspace\'s root: `{"settings": {"workspace": {"tabs": [{"name": "Personal", "modules": ["<id>"]}]}}}`. The rules are the same: 1 to 12 tabs, a name of 1 to 40 characters without spaces at either end and unique ignoring letter case, modules by id, a module in one tab at most. A module in no tab is in the first. The tabs show once at least two of them have a module on this Environment. You change the personal file at the user\'s wish like any change of the Personalspace: a task worktree and a pull request into `<login>/<login>_GEN3`. After the merge and `git -C personalspace/<login>_GEN3 pull --ff-only`, check the tabs only with permission to read the full catalog via `lazurio module list personalspace --json` (the field `workspaceTabs`; for an Organization `lazurio module list <Org> --json`). When they are missing, establish the cause instead of guessing it: the field is also missing without the file, with a file without `settings.workspace`, with a file that was not read (a link, another owner, a change not merged into the checkout) and for an Organization without tabs. For a group that is not available the answer carries `reason` (such as `personalspace-unverified` or `personalspace-foreign`), and its tabs are not read at all. Only when the group is available and the file is in the checkout, check it against the rules above: nothing of an invalid file applies. A tab is navigation and context: it grants no access and shares nothing.',
     ),
     t(
       "- Nový modul, jeho slot a role modulu pro Teamy zakládá ten, komu to GitHub dovolí, typicky Admin Organizace; kdo tato práva nemá, připraví s tebou žádost Adminovi Organizace. Agent uživatele s těmito právy to udělá na jeho výslovný pokyn: repozitář modulu, slot v manifestu Organizace (PR do jejího kořene) a role modulu pro Teamy. Změnu přístupů a mazání předem potvrď s uživatelem jako přesnou operaci. Hosting (Lazurio Machines) z Environmentu Organizace nespouštěj; změnu Environmentu, když uživatel není Admin Organizace ani Vlastník Organizace, předej jako žádost Adminovi Organizace a do repozitáře `infra` Organizace ji sám nenavrhuj; agent Admina Organizace nebo Vlastníka Organizace ji dnes připraví jako pull request do `infra`, cílově v Přehledu Organizace (decision 0245; `manual/mechanisms.md`, oddíl Změny serverů a Prostředí).",
@@ -2356,35 +2612,19 @@ function building(preset: PresetName): readonly Text[] {
     // its preparation, which this Platform does not start yet
     // (src/modules/preparation-declaration.ts reads no `runtime`;
     // Lazurio/LazurioPlatform#757 Medium).
-    t(
-      "- Modul deklaruje `lazurio.module.json`: `id` shodné se slotem, lease v poolu portů Organizace, `apps` a `default_app`. Aplikace žije v `app/v<N>/` a má přesný `packageManager` (Bun), commitnutý lockfile, strict TypeScript, Biome a skripty `dev`, `check` a `test`. Služba v Pythonu (stack `python-uv`) má stejný `package.json` s `runtime: uv` v `lazurio.preparation` a k tomu `pyproject.toml`, commitnutý `uv.lock`, ruff a strict pyright místo TypeScriptu a Biome; tahle Platforma ji zatím nespouští, takže ji ověř ručně podle jejího `README.md`.",
-      "- A module declares `lazurio.module.json`: an `id` equal to its slot, a lease in the Organization's port pool, `apps` and `default_app`. Its application lives in `app/v<N>/` with an exact `packageManager` (Bun), a committed lockfile, strict TypeScript, Biome and the scripts `dev`, `check` and `test`. A Python service (the stack `python-uv`) has the same `package.json` with `runtime: uv` in `lazurio.preparation`, and with it `pyproject.toml`, a committed `uv.lock`, ruff and strict pyright in place of TypeScript and Biome; this Platform does not start it yet, so check it by hand as its `README.md` says.",
-    ),
-    t(
-      "- `dev` spustí právě jeden dlouhoběžící server. Build, data a migrace patří do deklarované přípravy (`lazurio.preparation`), ne do npm lifecycle skriptů.",
-      "- `dev` starts exactly one long-running server. Build, data and migrations belong in the declared preparation (`lazurio.preparation`), not in npm lifecycle scripts.",
-    ),
-    t(
-      "- Host a port bere aplikace jen z `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` a `_PORT`: žádné `.env`, `PORT` ani pevně zapsaný port. Health odpovídá 200 přímo a aplikace loguje na stdout. Na SIGTERM skončí čistě s kódem 0; co ještě běží, Lazurio ukončí na Linuxu po 5 sekundách a na macOS po 1 sekundě.",
-      "- The application takes its host and port only from `LAZURIO_RUNTIME_LISTENER_<ID>_HOST` and `_PORT`: no `.env`, no `PORT`, no hard-coded port. Health answers 200 directly, and the application logs to stdout. On SIGTERM it ends cleanly with exit code 0; Lazurio kills what still runs after 5 seconds on Linux and after 1 second on macOS.",
-    ),
-    t(
-      "- Modul nic neimportuje mimo svůj repozitář; sdílený kód bere jako verzovanou závislost.",
-      "- A module imports nothing from outside its repository; shared code comes as a versioned dependency.",
-    ),
-    // Who reaches a module's data (decision 0196 in the public register, the
-    // root's manual/environment-access-model.md; its point on a database is
-    // in the skill new-module; Lazurio/LazurioPlatform#757 Medium).
-    t(
-      "- **Data modulu (decision 0196).** K datům modulu dosáhne Environment, ne člověk: na Remote Environmentu mu Admin Organizace dá přístupy přes trezor (strop Environmentu) a aplikace dostane jen tajné údaje, které deklaruje. Kdo má celý Environment, pracuje s celým stropem; kdo má jen aplikaci, vidí část podle pravidel Organizace, kterou server modulu zúží u každého požadavku, i u API, stahování, WebSocketů a přímých URL. Zúžení je služba uživatele Environmentu těm, s kým aplikaci sdílí, ne izolace proti němu; kde má platit i proti němu, data obsluhuje aplikace provozovaná Organizací nebo úložiště, které identitu ověřuje samo. Identita, kterou návštěvníkovi podepíše Lazurio Auth, je krátkodobá, platí pro jeden Environment a aplikaci a nikdy není klíčem k datům, takže modul s omezenými právy má vždy serverovou část a prohlížeč se k jeho úložišti nedostane. Koncept repository-db je společný celému Environmentu: kdo má omezená práva, vidí jen změny záznamů, ke kterým smí, a Publikovat ho smí jen ten, kdo vidí celý.",
-      "- **Module data (decision 0196).** The Environment reaches a module's data, not a person: on a Remote Environment the Organization Admin gives it its access through the vault (the Environment's ceiling), and an app gets only the secrets it declares. Whoever has the whole Environment works with the whole ceiling; whoever has only an app sees the part the Organization's rules allow, which the module's server narrows on every request, APIs, downloads, WebSockets and direct URLs included. The narrowing is a service of the Environment's user to the people they share an app with, not isolation against that user; where it must hold against them, the data are served by an app the Organization runs or by a store that verifies identity itself. The identity Lazurio Auth signs for a visitor is short-lived, valid for one Environment and app and never a key to data, so a module with restricted rights always has a server part and the browser never reaches its store. The repository-db draft is shared by the whole Environment: a person with restricted rights sees only changes to records they may access, and only someone who sees the whole draft may Publish it.",
-    ),
+    ...moduleRuntimeRules,
     t(
       "- Odchylku modulu opravuješ v modulu, nikdy obcházením Launchpadu nebo Platformy; skutečnou mezeru produktu zapiš jako issue. Konformanci zatím žádný příkaz Platformy neověří: projdi pravidla sám a co ověřit nejde, uveď v handoffu. Převod a kontrolu existujícího modulu vede skill `module-standard`; zná i tajné údaje, sousední moduly a sestavenou verzi.",
       "- Fix a module's deviation in the module, never by working around the Launchpad or the Platform; file a real product gap as an issue. No Platform command checks conformance yet: go through the rules yourself and name in the handoff what could not be verified. The skill `module-standard` leads converting and checking an existing module, including secrets, sibling modules and the built version.",
     ),
     blank,
-    ...moduleApplications(preset !== "local"),
+    ...moduleApplications(
+      preset === "local"
+        ? "local"
+        : preset === "hosted-organization-personal"
+          ? "work"
+          : "organization",
+    ),
     blank,
     ...intent(preset),
     blank,
@@ -2455,13 +2695,13 @@ const everyConnectedApplication = (
 ): readonly Text[] => [
   t("## Integrace", "## Integrations"),
   t(
-    "Integrace je aplikace nebo služba připojená k tomuhle Environmentu. Každá má právě jednu cestu: nástrojem z Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google na osobním Environmentu, `neon` pro Neon), přímo přes Executor tohohle Environmentu, nebo přes Composio s vlastním Composio účtem uživatele (decision 0162). Uživatelé je připojují, vidí a odpojují v Launchpadu v Apps → Integrace; ty zjistíš totéž příkazem `lazurio integrations list --json`: u každé aplikace cestu, stav účtů a odkaz na její kartu.",
-    "An Integration is an app or service connected to this Environment. Each has exactly one path: by its tool from Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google on a personal Environment, `neon` for Neon), directly through this Environment's Executor, or through Composio with the user's own Composio account (decision 0162). Users connect, see and disconnect them in the Launchpad under Apps → Integrations; you learn the same with `lazurio integrations list --json`: for each app its path, the state of its accounts and the link to its card.",
+    "Nejdřív [ověř URL](working-here.md#otevři-ověřený-cíl). V Apps → Integrace na Launchpadu uživatel připojuje, kontroluje a odpojuje služby. Každá má jedinou cestu (0162) přes Nastavení → Nástroje (`gh` pro GitHub, `wacli` pro WhatsApp, `gogcli` pro Google v Osobním Prostředí, `neon` pro Neon), místní Executor nebo uživatelův účet v Composiu. V Prostředí Organizace může výpis kvůli ověření Composia číst celý katalog. Nelze-li to vyloučit, před každým výpisem dolož izolaci nebo oprávnění k celému čtení. Bez dokladu zastav závislý krok. `lazurio integrations list --json` uvádí cestu, stav účtů a odkaz na kartu.",
+    "[Verify URLs](working-here.md#open-the-verified-destination) before opening them. Users connect, inspect and disconnect services in Launchpad under Apps → Integrations. Each uses one route (0162) via Settings → Tools (`gh` for GitHub, `wacli` for WhatsApp, `gogcli` for Google in a Personal Environment, `neon` for Neon), local Executor or the user’s Composio account. In an Organization-owned Environment, Composio verification can read the entire Folder catalog. Unless you can rule this out, verify isolation or authorization for the entire read before each listing. Without proof stop that step. `lazurio integrations list --json` gives routes, account status and card links.",
   ),
   blank,
   t(
-    "- **Pořadí.** Integraci použij tam, kde je připojená: nejdřív nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu s nástroji `skills` a `execute`, nebo příkaz `executor`; oba popisuje nástroj `executor` v `manual/this-machine.md`), potom Composio (`composio search` a `composio execute`). Composio použij jen pro Integraci, jejíž cestou je Composio: kde ho Organizace nebo uživatel nepovolil, se nepoužívá.",
-    "- **Order.** Use an Integration where it is connected: first the tool from Settings → Tools (`gh`, `wacli`, …), then Executor (your harness's MCP server `executor` with the tools `skills` and `execute`, or the `executor` command; the tool `executor` in `manual/this-machine.md` describes both), then Composio (`composio search` and `composio execute`). Use Composio only for an Integration whose path is Composio: where the Organization or the user has not allowed it, it is not used.",
+    "- **Pořadí.** Pracuj jen v místě připojení. Nejdřív Nastavení → Nástroje, pak Executor (MCP `executor` s `skills` a `execute` nebo příkaz `executor` podle `manual/this-machine.md`), nakonec Composio (`composio search`, `composio execute`). Composio použij pouze tam, kde je připojené a kde ho Organizace i uživatel dovolují.",
+    "- **Order.** Work only where connected. First use Settings → Tools, then Executor (MCP `executor` with `skills` and `execute` or the `executor` command per `manual/this-machine.md`), then Composio (`composio search`, `composio execute`). Use Composio only for its connected Integrations where the Organization and user allow it.",
   ),
   // Unknown is not "not connected" (decision F42, addendum of 2026-10-27).
   t(
@@ -2668,7 +2908,10 @@ function secrets(preset: PresetName, isPublic: boolean): readonly Text[] {
   ];
 }
 
-function troubleshooting(preset: PresetName): readonly Text[] {
+function troubleshooting(
+  preset: PresetName,
+  isPublic: boolean,
+): readonly Text[] {
   const hosted = preset !== "local";
   return [
     t("## Lazurio na tomhle Environmentu", "## Lazurio in this Environment"),
@@ -2699,7 +2942,10 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     ...(hosted ? [blank, ...codexAppServer] : []),
     ...(preset === "hosted-personal"
       ? []
-      : [blank, ...checkouts(preset === "hosted-organization-sensitive")]),
+      : [
+          blank,
+          ...checkouts(preset === "hosted-organization-sensitive", isPublic),
+        ]),
     blank,
     t("## Identita Environmentu", "## The Environment's identity"),
     t(
@@ -2852,12 +3098,12 @@ export function visitorsChapter(
       "- **Lazurio:** the shared framework in which users and agents work together on an Organization's work (`manual/lazurio.md`); say it in plain words.",
     ),
     t(
-      "- **Apps:** aplikace modulů této Organizace, které se otevírají v Lazuriu. Odkaz na aplikaci modulu ber z jeho `runtime.url` (`manual/troubleshooting.md`).",
-      "- **Apps:** the applications of this Organization's modules, opened in Lazurio. Take a module's link from its `runtime.url` (`manual/troubleshooting.md`).",
+      "- **Apps:** před otevřením aplikace Organizace čti [Aplikace modulů](working-here.md#aplikace-modulů).",
+      "- **Apps:** before opening an Organization app follow [Module applications](working-here.md#module-applications).",
     ),
     t(
-      "- **Moduly a data Organizace:** její veřejné repozitáře jsou tu naklonované anonymně, bez identity GitHubu (`lazurio module list <Org> --json`). Návštěvník si jejich moduly a data může prohlédnout a vyzkoušet; změny v nich zůstávají tady.",
-      "- **The Organization's modules and data:** its public repositories are cloned here anonymously, with no GitHub identity (`lazurio module list <Org> --json`). A visitor can look at and try their modules and data; changes to them stay here.",
+      "- **Moduly a data Organizace:** její veřejné repozitáře jsou tu naklonované anonymně, bez identity GitHubu. Výpis jen s oprávněním číst celý katalog (`lazurio module list <Org> --json`). Návštěvník si jejich moduly a data může prohlédnout a vyzkoušet; změny v nich zůstávají tady.",
+      "- **The Organization's modules and data:** its public repositories are cloned here anonymously, with no GitHub identity. Listing requires full catalog authorization (`lazurio module list <Org> --json`). A visitor can look at and try their modules and data; changes to them stay here.",
     ),
     t(
       "- **Chat:** práce s agenty, jako jsi ty, ve vláknech.",
@@ -3043,8 +3289,8 @@ function boundaries(
   return [
     personalspace === "present"
       ? t(
-          "- Personalspace: `personalspace/` je intimní prostor jednoho uživatele, Ownera tohohle Environmentu, a jeho Buddyho. Nikdo cizí ho nečte a nikdy se nesdílí.",
-          "- Personalspace: `personalspace/` is the intimate space of one user, the Owner of this Environment, and their Buddy. Nobody else reads it and it is never shared.",
+          "- Soukromý `personalspace/` čte jen Owner Prostředí a jeho Buddy. Nikdy nesdílej.",
+          "- Only the Environment Owner and their Buddy may read private `personalspace/`. Never share it.",
         )
       : t(
           "- Personalspace: na Environmentu vlastněném Organizací nikdy není. Nezakládej ho, nemountuj ho a nikdy sem nekopíruj osobní data ani přihlášení.",
@@ -3052,8 +3298,8 @@ function boundaries(
         ),
     preset === "hosted-personal"
       ? t(
-          "- Organizace: na osobním Remote Environmentu nejsou namountovaná žádná repa Organizací. Práce v Organizaci probíhá na Environmentech, které Organizace vlastní (viz níže).",
-          "- Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work happens in Environments the Organization owns (see below).",
+          "- Repozitáře Organizací tu nejsou připojené. Pro Organizaci pracuj v jejím Prostředí.",
+          "- No Organization repos are mounted here. Work in each Organization’s own Environment.",
         )
       : t(
           "- Organizace: repozitáře žijí v `organizations/<org>/`; každá Organizace je vlastní access hranice a vlastní git repozitář s vlastním `AGENTS.md`.",
@@ -3062,13 +3308,13 @@ function boundaries(
     ...(personalspace === "present"
       ? [
           t(
-            "- Práce v jiném Environmentu: když pro uživatele pracuješ přes SSH v Environmentu Organizace, platí tam jeho hranice a jeho `AGENTS.md`, ne tyhle. Jeho prohlížeč a soubory patří Organizaci: osobní věci uživatele ani jejich přihlášení do nich nenos.",
-            "- Work in another Environment: when you work for the user over SSH in an Organization's Environment, its boundaries and its `AGENTS.md` apply there, not these. Its browser and files belong to the Organization: do not take the user's personal matters or their sign-ins there.",
+            "- Práce v jiném Environmentu podléhá jeho hranicím a `AGENTS.md`. Osobní data ani přihlášení nepatří do prohlížeče ani souborů Organizace.",
+            "- Work in another Environment follows its boundaries and `AGENTS.md`. Keep personal data and sign-ins out of Organization browsers and files.",
           ),
         ]
       : []),
     providerIdentity === "own-sign-in"
-      ? ownSignInIdentity
+      ? signInBoundary(preset)
       : providerIdentity === "persona-account"
         ? personaIdentity
         : providerIdentity === "none"
@@ -3179,8 +3425,8 @@ const environmentRoutes: readonly Text[] = [
     "Lazurio writes where you may go from here into `~/.ssh/config.d/lazurio-environments.conf`: one `Host <environment id>` per route, with the host key pinned and this Environment's one key `~/.ssh/lazurio-environment-ed25519`. This Environment's key and the pinned host keys are today's state: as the target, in GEN4, Lazurio Auth issues an entry on these routes as a short-lived certificate and the Conglomerate's certificate authority vouches for the host, still with plain `ssh` through the configuration Lazurio generates (decision 0247). Routes follow from facts, not from hand-written configuration: from a Personal Environment into the user's Work Environments in every Organization of its Conglomerate, and from a Work Environment into the Team Environments of the user's Teams. The route from an Organization Admin's administrative station into the other Environments of their Organization is not derived from the role: until service entry is deployed, it exists only as a named exception that the Deployment Repo declares (decision 0247). `grep '^Host ' ~/.ssh/config.d/lazurio-environments.conf` lists them.",
   ),
   t(
-    "- Připojuj se jen `ssh <id Prostředí> …`. Ruční alias v `~/.ssh/config`, adresu, `ProxyJump` (`-J`), přeposílání agenta (`-A`) ani portů nepoužívej, i kdyby fungovaly, a soubory, které Lazurio spravuje, neupravuj.",
-    "- Connect only with `ssh <environment id> …`. Never use a hand-written alias in `~/.ssh/config`, an address, `ProxyJump` (`-J`), agent forwarding (`-A`) or port forwarding, even if they would work, and never edit the files Lazurio manages.",
+    "- Pro SSH použij jen `ssh <id Prostředí> …`. Ruční alias v `~/.ssh/config`, adresu, `ProxyJump` (`-J`), přeposílání agenta (`-A`) ani portů nepoužívej, i kdyby fungovaly, a soubory, které Lazurio spravuje, neupravuj.",
+    "- For SSH use only `ssh <environment id> …`. Never use a hand-written alias in `~/.ssh/config`, an address, `ProxyJump` (`-J`), agent forwarding (`-A`) or port forwarding, even if they would work, and never edit the files Lazurio manages.",
   ),
   t(
     "- Do Týmového Prostředí z Osobního Prostředí vedou dva kroky: `ssh <id tvého Pracovního Prostředí>` a teprve v něm druhé `ssh <id Týmového Prostředí>` jeho vlastním klíčem, například `ssh <pracovní> 'ssh <týmové> …'`. Napřímo cesta nevede a klíč tohoto Prostředí se dál nepřeposílá. Stejně jdeš přes správní stanoviště Admina Organizace, kde ho Organizace jako pojmenovanou výjimku má, do Prostředí, která výjimka jmenuje; cílově je to servisní vstup přes nahrávací vstupní bod, který Admin Organizace agentovi potvrzuje pokaždé (rozhodnutí 0247).",
@@ -3191,8 +3437,8 @@ const environmentRoutes: readonly Text[] = [
     "- When a route is missing (the Environment is not in the file, `ssh` refuses the login, times out, or the host key does not match), never look for another one or work around it: tell the user where you cannot go and what `ssh` answered. `lazurio doctor --routes` shows every route and the access service. Never remove or accept a host key again and never use `ssh-keyscan`; Lazurio brings a new key once the target Organization's records confirm it.",
   ),
   t(
-    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen výsledek, který uživatel potřebuje.",
-    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and bring back only the result the user needs.",
+    "- V cílovém Prostředí platí jeho `AGENTS.md`. Personalspace, osobní přihlášení ani Brain uživatele tam nenos a zpět přines jen potřebný výsledek s bezpečným ověřitelným dokladem nebo konkrétní rozhodnutí pro uživatele.",
+    "- In the target Environment its own `AGENTS.md` applies. Never carry the Personalspace, personal sign-ins or the user's Brain there, and return only the needed result with safe, verifiable evidence or a specific decision for the user.",
   ),
 ];
 
@@ -3203,8 +3449,8 @@ const environmentRoutes: readonly Text[] = [
 const sshRules: readonly Text[] = [
   t("## SSH na zařízení a další peery", "## SSH to devices and other peers"),
   t(
-    "Do jiného Prostředí vede jen cesta z oddílu výše. Tyto řádky platí pro zařízení a pro ostatní peery, které uvádí handover.",
-    "Another Environment is reached only by a route from the section above. These lines hold for devices and for the other peers the handover records.",
+    "Pro SSH do jiného Prostředí platí jen cesty z oddílu výše. Tyto řádky platí pro zařízení a pro ostatní peery, které uvádí handover.",
+    "SSH to another Environment uses only the routes above. These lines hold for devices and for the other peers the handover records.",
   ),
   t(
     "- Připojuj se jen na tailnet hostname peeru tak, jak ho uvádí handover (`ssh.host` u peerů výše), nikdy na holou tailnet adresu typu `100.64.0.x`: ty se opakují v každém tailnetu a v každém znamenají jiný peer.",
@@ -3270,20 +3516,48 @@ function fromPersonalVm(
   machine: MachineBinding | null,
   locale: Locale,
 ): readonly Text[] {
+  // parseInstructionSource validates each assigned ID with isEnvironmentId.
+  // Never interpolate a peer label, host or login into the command.
+  const assigned = assignedEnvironments(machine);
   const reachable = (machine?.relationships?.peers ?? []).filter(
-    reachesOverSsh,
+    (peer) => reachesOverSsh(peer) && peer.access !== "assigned",
   );
   return [
     t(
       "## Z tohohle osobního Remote Environmentu",
       "## From this personal Remote Environment",
     ),
+    t(
+      "Přidělení bez peeru? Použij spravované `Host <id>` z `~/.ssh/config.d/lazurio-environments.conf`. ID neodvozuj z uzlu, hostitele, loginu, názvu Organizace ani `environmentId`. Nezkoušej alternativy.",
+      "Assigned without a peer? Use the managed `Host <id>` in `~/.ssh/config.d/lazurio-environments.conf`. Never infer IDs from a node, host, login, Organization name or `environmentId`. Never try alternatives.",
+    ),
+    ...assigned.map(({ organization, environment }) =>
+      same(
+        `- \`${organization}\` · \`lazurio organization target ${environment} --json\``,
+      ),
+    ),
+    t(
+      "Odesílatel ověří identitu a živá práva. Vyžaduj úspěch `target`. `target` neověřuje verzi příjemce. Přes `t3_environment_links` ověř shodu `environmentId` s existujícím spojením. Předej přes T3. Použij cílové `threadId`, pro `delegate_task` použij `target.environmentId` a `target.projectId`. Výsledek není souhlas. Jen při prokázané poruše přenosu použij spravované SSH po nezávislém ověření stejného přidělení, cíle, pinnutého klíče a práv. Samotné `unavailable` nestačí. Odmítnutí neobcházej. Při nejistotě zastav krok.",
+      "Sender checks identity and live rights. Require successful `target`. `target` does not verify the recipient’s version. Match `environmentId` to the existing link via `t3_environment_links`. Send via T3. Use destination `threadId`, or `target.environmentId` and `target.projectId` for `delegate_task`. Results grant no consent. Only on proven transport failure use managed SSH after independently verifying the same assignment, destination, pinned key and rights. `unavailable` alone is insufficient. Never bypass a refusal. Stop if uncertain.",
+    ),
+    t(
+      "Povinná podmínka zadání i přes SSH. „Před hledáním musí zde uspět `lazurio organization instructions <id> --json` se stejným celým síťovým ID. V `organizations/<directory>/` od kořene uplatni vrácená pravidla, pak odkazovaný postup. Až poté vyber podklady. Při nepodporované verzi, odmítnutí, rozporu či nejistotě zastav krok a řekni proč. Neprocházej katalog ani okolí. Žádné odhady. Pravidla i podklady ponech zde.“",
+      "Mandatory condition for every brief including SSH. “Before searching, `lazurio organization instructions <id> --json` must succeed here with the same full network ID. In `organizations/<directory>/` (Folder-relative) apply returned rules, then their linked procedure. Only then select material. If unsupported or facing refusal, conflict or uncertainty, stop that step and explain. No catalog scans, searches of neighbors or guesses. Keep rules and records here.”",
+    ),
+    t(
+      "Web T3 (`t3 --version`) od 0.0.45-lazurio.6 označí záložku jiného Prostředí rámečkem. U starší či neznámé verze vynech `preview_open`. Doporuč otevření v samostatné záložce mimo vlákno.",
+      "Web T3 (`t3 --version`) since 0.0.45-lazurio.6 frames and labels other Environments’ tabs. For older or unknown versions skip `preview_open` and advise opening in a separate tab outside the thread.",
+    ),
+    t(
+      "Nikdy nežádej párovací kód, nepoužívej `t3 environment` ani `t3 auth`. Spojení spravuje jen Lazurio. Kontrola po 5 minutách, po chybě nejdřív za 15. Po 30 minutách výpadek ohlas.",
+      "Never request pairing codes or use `t3 environment` or `t3 auth`. Only Lazurio manages links. Checks run every five minutes, retries after at least fifteen. Report missing links after half an hour.",
+    ),
     // Managed routes come from the access service, not from the handover's
     // peers (root decision 0224): they are listed and used as they are, and
     // the rules below concern every other peer (review of #826).
     t(
-      "Do Pracovních Prostředí uživatele vedou spravované cesty z `~/.ssh/config.d/lazurio-environments.conf` (oddíl Cesty do jiných Prostředí). Služba je odvozuje z přidělení a členství, takže Prostředí se spravovanou cestou je uživateli přidělené a nepotvrzuješ ho; použij ji, i když ji handover mezi peery neuvádí. Pravidla níž platí pro ostatní peery z handoveru, například zařízení.",
-      "Managed routes from `~/.ssh/config.d/lazurio-environments.conf` (section Routes into other Environments) lead into the user's Work Environments. The service derives them from assignment and membership, so an Environment with a managed route is assigned to the user and you do not confirm it; use it even when the handover lists no such peer. The rules below concern the handover's other peers, for example devices.",
+      "Přidělení se spravovanou cestou nepotvrzuješ. Rozhoduje přidělení a členství.",
+      "Managed routes reflect assignment and membership. For a managed route you do not confirm assignment.",
     ),
     ...(reachable.length === 0
       ? [
@@ -3299,7 +3573,7 @@ function fromPersonalVm(
           ),
           ...reachable.map((peer) => same(peerLine(peer, locale))),
         ]),
-    assignedEnvironments(machine).length === 0
+    assigned.length === 0
       ? t(
           "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát: handover nezaznamenává, čí peer je. Než na peeru začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že je jeho nebo že je přiřazený jemu.",
           "- Reachability is decided by Headscale and is neither identity nor mandate: the handover does not record whose a peer is. Before you work on a peer or operate a device, confirm with the user that it is theirs or assigned to them.",
@@ -3308,24 +3582,17 @@ function fromPersonalVm(
           "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát. Pracovní Prostředí přidělená uživateli uvádí `AGENTS.md` (Z tohoto Osobního Prostředí) a jejich přidělení zaznamenal handover. U ostatních peerů handover nezaznamenává, čí jsou: než na nich začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že jsou jeho nebo že jsou přiřazené jemu.",
           "- Reachability is decided by Headscale and is neither identity nor mandate. `AGENTS.md` lists the Work Environments assigned to the user (From this Personal Environment), and the handover records their assignment. For any other peer the handover does not record whose it is: before you work on one or operate a device, confirm with the user that it is theirs or assigned to them.",
         ),
-    assignedEnvironments(machine).length === 0
-      ? t(
-          "- Práce v Organizaci (kód, repozitáře, běhy) patří na pracovní Remote Environment přidělený uživateli, nikdy na tenhle Environment: připoj se přes SSH a pracuj tam. Pracovní Prostředí se spravovanou cestou je přidělené a nepotvrzuješ ho; jiné ti uživatel musí potvrdit jako přiřazené jemu. Repozitář Organizace sem nikdy neklonuj.",
-          "- Organization work (code, repositories, runs) belongs in a work Remote Environment assigned to the user, never in this Environment: connect over SSH and work there. A Work Environment with a managed route is assigned and you do not confirm it; any other the user must confirm is assigned to them. Never clone an Organization repository into this personal Remote Environment.",
-        )
-      : // An assigned Work Environment needs no confirmation (root decision
-        // 0192, addendum of 2026-10-26); any other still does.
-        t(
-          "- Práce v Organizaci (kód, repozitáře, běhy) patří na pracovní Remote Environment přidělený uživateli, nikdy na tenhle Environment: připoj se přes SSH a pracuj tam. Přidělená Pracovní Prostředí uvádí `AGENTS.md` (Z tohoto Osobního Prostředí) a spravované cesty; jejich přidělení nepotvrzuješ, každé jiné ti uživatel musí potvrdit jako přiřazené jemu. Repozitář Organizace sem nikdy neklonuj.",
-          "- Organization work (code, repositories, runs) belongs in a work Remote Environment assigned to the user, never in this Environment: connect over SSH and work there. `AGENTS.md` (From this Personal Environment) and the managed routes list the assigned Work Environments; you do not confirm their assignment, any other the user must confirm is assigned to them. Never clone an Organization repository into this personal Remote Environment.",
-        ),
     t(
-      "- Co potřebuje vlastní zařízení uživatele, například přihlášený prohlížeč, se dnes dělá přes SSH na zařízení, které uvádí handover a které ti uživatel potvrdí jako své. Cílově se do osobního zařízení nic nepřipojuje: Prostředí ho použije jen kanálem, který zařízení samo otevřelo a který jeho vlastník zapnul (decisions 0240 a 0246, zatím nenasazené).",
-      "- What needs the user's own device, for example the signed-in browser, is done today over SSH on a device the handover records and the user confirms is theirs. As the target nothing connects into a personal device: the Environment uses it only over a channel the device itself opened and its owner switched on (decisions 0240 and 0246, not yet deployed).",
+      "- Už první hledání pro Organizaci patří do přiděleného Pracovního Prostředí. Potvrzení nenahradí cestu ani práva. Repozitář Organizace sem nikdy neklonuj.",
+      "- Start Organization research in the assigned Work Environment. Confirmation grants neither a route nor rights. Never clone an Organization repository here.",
     ),
     t(
-      "- Žádný pracovní Environment na tenhle osobní Remote Environment nikdy nesmí (decision 0246); cestu zpět neotevírej.",
-      "- No work Environment ever reaches this personal Remote Environment (decision 0246); do not open a way back.",
+      "- Potřebuješ-li třeba přihlášený prohlížeč na zařízení uživatele, použij SSH jen podle předání po potvrzení vlastnictví uživatelem. Cílově bez příchozích spojení, jen kanálem otevřeným zařízením a povoleným vlastníkem (0240, 0246, zatím nenasazeno).",
+      "- For tasks needing the user’s device, such as a signed-in browser, use SSH only to a recorded device the user confirms owning. Future devices accept no inbound connections, only channels they open and owners enable (0240, 0246, not deployed).",
+    ),
+    t(
+      "- Z Pracovního do Osobního Prostředí je vstup zakázán. Zpětnou cestu neotevírej (0246).",
+      "- Work cannot enter Personal. Never open a route back (0246).",
     ),
   ];
 }
@@ -3349,12 +3616,21 @@ function enabledToolsSection(
   return [
     t("## Zapnuté nástroje", "## Enabled tools"),
     t(
-      "CLI z katalogu Lazuria, která mají agenti na tomhle Environmentu používat: povinná a ta, která uživatel v tomhle Folderu zapnul (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Zapnutí je kontext, ne autorita ani instalace: neuděluje přístup, nic neinstaluje a nepinuje verzi. Chybějící nebo nepřihlášený nástroj nahlas uživateli a instaluj nebo přihlašuj ho jen s jeho souhlasem; novější verzi mu nabídni (`manual/troubleshooting.md`).",
-      "The CLIs of the Lazurio catalog that agents in this Environment are to use: the required ones and those the user enabled in this Folder (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Enabling is context, not authority or installation: it grants no access, installs nothing and pins no version. Report a missing or signed-out tool to the user and install or sign it in only with their consent; offer them a newer version (`manual/troubleshooting.md`).",
+      "Používej povinné CLI Lazuria i ty zapnuté uživatelem ve Folderu (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Zapnutí neuděluje přístup, nic neinstaluje a nepinuje verzi. Chybějící nástroj či přihlášení ohlas uživateli. Instaluj či přihlašuj jen se souhlasem uživatele. Novější verzi nabídni (`manual/troubleshooting.md`).",
+      "Use required Lazurio CLIs and those the user enabled in this Folder (`lazurio tools list`, `lazurio tools enable|disable <tool>`). Enabling a tool gives context only. By itself it grants no access, installs nothing and pins no version. Report missing or signed-out tools. Install or sign in only with user consent. Offer upgrades (`manual/troubleshooting.md`).",
     ),
     blank,
     ...(shared ? [sharedSignInWarning, blank] : []),
     ...(noted ? [notesMeaning, blank] : []),
+    ...(sensitive
+      ? []
+      : [
+          t(
+            "Před výpisem Integrací [ověř rozsah čtení](working-here.md#integrace).",
+            "[Check read scope](working-here.md#integrations) before listing Integrations.",
+          ),
+          blank,
+        ]),
     ...toolLines(tools, environment, locale, "usage", notes).map(same),
     ...(forbidden.includes("composio")
       ? [blank, organizationForbidsComposio]
@@ -3554,8 +3830,8 @@ function operatorClient(
   // itself (undocumented by OpenAI, see openai/codex#44385); T3 Code and
   // Lazurio MausBot forward nothing.
   const start = t(
-    "- **Spuštění náhledu.** Rozpracovanou verzi spusť z worktree vedle stabilní aplikace (`manual/working-here.md`, Stabilní aplikace a vývojový náhled). V owning repozitáři ověř cestu worktree, příkaz a jak dostává host a port. Použij vlastní volný port a bind na loopback; Modulu předej deklarované `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Neznámý proces na obsazeném portu nech být a zvol jiný port. Data a přihlášení náhledu řeš podle pravidel owning repozitáře; chybějící závislost nepřipojuj odhadem.",
-    "- **Starting a preview.** Run work in progress from the worktree beside the stable application (`manual/working-here.md`, Stable applications and development previews). In the owning repository, verify the worktree path, the command and how it takes its host and port. Use a free port of its own bound to loopback; pass a Module its declared `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Leave an unknown process on an occupied port alone and choose another port. Handle the preview's data and sign-ins under the owning repository's rules; do not guess a missing dependency.",
+    "- **Spuštění náhledu.** Dodrž [oddělení od stabilní aplikace](working-here.md#stabilní-aplikace-a-vývojový-náhled). V repozitáři ověř worktree, příkaz, předání hostu a portu, pravidla dat a přihlášení. Modulu předej deklarované `LAZURIO_RUNTIME_LISTENER_<ID>_*`. Obsazený port obejdi jiným, proces neruš. Závislosti nehádej.",
+    "- **Starting a preview.** Run work in progress from the worktree beside the stable application per [rules](working-here.md#stable-applications-and-development-previews). Verify path, command, host and port arguments, data and sign-in rules in the repository. Pass declared `LAZURIO_RUNTIME_LISTENER_<ID>_*` to modules. Choose another port without disturbing occupants. Never guess dependencies.",
   );
   const show: readonly Text[] =
     machine.entry?.browserOrigin !== undefined
@@ -3574,23 +3850,23 @@ function operatorClient(
           ]
         : [
             t(
-              "- **Náhled uživateli.** Toto Prostředí nemá prohlížeč Prostředí. Holý odkaz na `localhost` do chatu nepiš: otevřel by se na počítači uživatele, ne tady.",
-              "- **The preview for the user.** This Environment has no Environment browser. Never write a bare `localhost` link into the chat: it would open on the user's computer, not here.",
+              "- **Náhled uživateli.** Bez prohlížeče Prostředí holý `localhost` míří k uživateli. Neposílej ho.",
+              "- **The preview for the user.** No Environment browser here. Never send bare `localhost`. It opens on the user’s computer.",
             ),
             t(
-              "  - Běžíš-li v ChatGPT Desktopu přes SSH, otevři náhled v jeho integrovaném prohlížeči. Aktuální verze si k portu samy otevřou SSH tunel na náhodný port počítače uživatele. OpenAI to nedokumentuje a starší verze to neumí, proto ověř, že se stránka opravdu načetla.",
-              "  - When you run in ChatGPT Desktop over SSH, open the preview in its built-in browser. Current versions open an SSH tunnel to the port themselves, on a random port of the user's computer. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
+              "  - V ChatGPT Desktopu přes SSH ověř náhled v jeho prohlížeči. Tunel na náhodný místní port má jen novější verze. OpenAI ho nedokumentuje.",
+              "  - Over SSH open ChatGPT Desktop’s built-in browser. New versions tunnel to a random local port. OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
             ),
             t(
-              "  - Běžíš-li v T3 Code nebo Lazurio MausBotu, port se k uživateli nepřesměruje. Řekni mu to, uveď místní adresu a branch a co zůstalo neověřené. Stabilní adresu kvůli náhledu nepřesměruj a port nevystavuj přes bránu.",
-              "  - When you run in T3 Code or Lazurio MausBot, no port reaches the user. Tell them so, give the local address and branch and what remains unverified. Never redirect the stable address for the preview or expose the port through the gateway.",
+              "  - V T3 Code ani Lazurio MausBotu port nedosáhne k uživateli. Vysvětli meze, uveď místní adresu a branch. Stabilní adresu nepřesměruj, port nevystavuj bránou.",
+              "  - When you run in T3 Code or Lazurio MausBot, no port reaches the user. Explain, give local address, branch and verification limits. Never redirect stable traffic or expose the port through the gateway.",
             ),
           ];
   const previews: readonly Text[] = [start, ...show];
   const links = organization
     ? t(
-        "- **Odkazy na aplikace.** Stabilní aplikace modulu z `main` má hostované jméno přes bránu tohohle Environmentu (decision 0146), které funguje v běžném prohlížeči uživatele v síti Organizace. Ber ho přesně z `runtime.url` v `lazurio module status <Org>/<modul> --json` nebo z Launchpadu, nikdy ho neskládej podle konvence; je-li `runtime` `null`, aplikace hostované jméno nemá a napiš to místo odkazu. `lazurio chat link` vypíše odkaz do T3 Code tohohle Environmentu.",
-        "- **Application links.** A module's stable application from `main` has a hosted name through this Environment's gateway (decision 0146) that works in the user's normal browser on the Organization's network. Take it exactly from `runtime.url` in `lazurio module status <Org>/<module> --json` or from the Launchpad, never compose it from a naming convention; when `runtime` is `null`, the application has no hosted name, so say that instead of a link. `lazurio chat link` prints the link into this Environment's T3 Code.",
+        "- **Odkazy na aplikace.** Stabilní `main` otevírej přes bránu (0146) podle [Aplikací modulů](working-here.md#aplikace-modulů). `runtime: null` nedokládá příčinu, ověř zdraví a `runtimeReason`. Odkaz na T3 Code získáš přes `lazurio chat link`.",
+        "- **Application links.** Open stable `main` through the gateway (0146) per [Module applications](working-here.md#module-applications). For `runtime: null` check health and `runtimeReason` before diagnosing. Get the T3 Code link via `lazurio chat link`.",
       )
     : t(
         "- **Odkazy.** `lazurio chat link` vypíše odkaz do T3 Code tohohle Environmentu.",
@@ -3771,12 +4047,12 @@ function environmentBrowser(
     ...(personal
       ? [
           t(
-            "- **Osobní prohlížeč.** Tenhle prohlížeč patří osobnímu Environmentu: k osobním věcem uživatele (osobní e-mail, datová schránka, banka, osobní domény) se přihlašuj tady. Práci pro Organizaci dělej v prohlížeči jejího Environmentu (další bod) a osobní účty do něj nepřihlašuj.",
-            "- **A personal browser.** This browser belongs to the personal Environment: sign in to the user's personal matters here (personal email, the government data box, the bank, personal domains). Do work for an Organization in the browser of its Environment (next point), and never sign in to personal accounts there.",
+            "- **Osobní prohlížeč.** Tenhle prohlížeč patří osobnímu Environmentu: k osobním věcem uživatele (osobní e-mail, datová schránka, banka, osobní domény) se přihlašuj tady. Osobní účty nikdy nepřihlašuj v Organizaci.",
+            "- **A personal browser.** This browser belongs to the personal Environment: sign in to the user's personal matters here (personal email, the government data box, the bank, personal domains). Never sign in to personal accounts in Organization browsers.",
           ),
           t(
-            "- **Prohlížeč pracovního Environmentu.** Na pracovní věc otevři okno v prohlížeči pracovního Environmentu: připoj se k němu přes SSH (oddíl SSH na další Environmenty a zařízení) a spusť tam `lazurio browser window --session <sezení> --url <adresa>` (přes SSH se jméno sezení z vlákna neodvodí, zadej ho). Vypíše odkaz na tvou záložku v pohledu toho Environmentu, `https://browser.<environment>.<organizace>.lazurio.io/t/<id>`; v okně pak pracuj přes SSH (`agent-browser --cdp 9222 --session <sezení> …` tam) a na konci ho tam pusť příkazem `lazurio browser done --session <sezení>`. Webové T3 Code od verze 0.0.45-lazurio.6 (`t3 --version`) otevře takový odkaz z chatu i z `preview_open` v pravém panelu jako záložku s barevným rámečkem a jménem toho Environmentu, ne v prohlížeči tohoto Environmentu. Starší verze by ho načetla v prohlížeči tohoto Environmentu: tam odkaz `preview_open` nepředávej a uživateli napiš, ať ho otevře v samostatném tabu, ne kliknutím ve vlákně. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
-            "- **A work Environment's browser.** For a work matter, open a window in the work Environment's browser: connect to it over SSH (section SSH to other Environments and devices) and run `lazurio browser window --session <session> --url <address>` there (over SSH the session name does not follow from the thread, so give it). It prints the link to your tab in that Environment's view, `https://browser.<environment>.<organization>.lazurio.io/t/<id>`; then work in the window over SSH (`agent-browser --cdp 9222 --session <session> …` there), and let go of it there with `lazurio browser done --session <session>` when done. Web T3 Code from version 0.0.45-lazurio.6 (`t3 --version`) opens such a link, from the chat or from `preview_open`, in the right panel as a tab with a coloured frame and that Environment's name, not in this Environment's browser. An older version would load it in this Environment's browser: there, do not pass the link to `preview_open`, and tell the user to open it in a tab of its own, not with a click in the thread. Never load the work Environment's view or its pages in this Environment's browser.",
+            "- **Prohlížeč pracovního Environmentu.** Předej přes T3 podle [Cest](this-machine.md#z-tohohle-osobního-remote-environmentu). Příjemce uplatní pravidla i postup a obslouží dostupný prohlížeč v cíli. Vrať odkaz na záložku podle verze T3. Jen při prokázané poruše přenosu a po všech kontrolách z Cest smíš použít spravované SSH. Samotné `unavailable` nestačí. Zachovej podmínku zadání. V cíli použij nové sezení `lazurio browser window --session <sezení> --url <adresa>`, pak `agent-browser --cdp 9222 --session <sezení> …` a předej odkaz. Odeslání nestačí. Až po převzetí záložky uživatelem nebo prokazatelném konci práce spusť `lazurio browser done --session <sezení>`. Bez diváka záložka po uvolnění posledního držitele za 8 s zanikne. Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
+            "- **A work Environment's browser.** Send via T3 following [Routes](this-machine.md#from-this-personal-remote-environment). The recipient applies rules and procedure and operates the available browser at destination. Return the tab link according to the T3 version. Only on proven transport failure after all route checks may you use managed SSH. `unavailable` alone is insufficient. Apply the same brief there. Use a fresh session there with `lazurio browser window --session <session> --url <address>`, then `agent-browser --cdp 9222 --session <session> …` and share the link. Sending it does not prove takeover. Only once the user takes over the tab or work demonstrably ends may you run `lazurio browser done --session <session>`. With no viewer the tab expires 8 s after the last hold ends. Never load the work Environment's view or its pages in this Environment's browser.",
           ),
         ]
       : [
@@ -3851,8 +4127,8 @@ function environmentBrowser(
     // window a session already has (`ensureThreadWindowLocked`), so the thread
     // would hand over its previous page (review of #549).
     t(
-      "- **Vývojový náhled.** Prohlížeč Prostředí otevře i `localhost` tohoto Prostředí, takže rozpracovanou aplikaci z worktree (bod Spuštění náhledu výš) uživatel uvidí v pohledu. Otevři ji v nové záložce podle bodu Nová záložka, nikdy ve svém okně: `--url` okno, které už máš, nikam nepřevede a uživatel by dostal odkaz na předchozí stránku. V T3 Code použij `preview_open` s `reuseExistingTab: false` a adresou náhledu. Mimo T3 Code otevři náhled v okně sezení, které ještě okno nemá: `lazurio browser window --session <sezení>-preview --url <localhost-adresa> --json`. Odpoví-li `created: false`, sezení okno už mělo a adresa se v něm neotevřela: zvol jiné jméno sezení. Ověř vykreslení i hlavní cestu, pak do chatu dej odkaz na tu záložku (`https://browser.…/t/<id>`), označ ho jako vývojový náhled a uveď místní adresu a branch. Odkaz na záložku není nová adresa aplikace. Po skončení ukonči jen svůj dev server a okno náhledu pusť (`lazurio browser done --session <sezení>-preview`); konec záložky dev server neukončí.",
-      "- **Development preview.** The Environment browser also opens this Environment's `localhost`, so the user sees work in progress from a worktree (the point Starting a preview above) in the view. Open it in a new tab as the point A new tab describes, never in your own window: `--url` never moves the window you already have, and the user would get a link to its previous page. In T3 Code, use `preview_open` with `reuseExistingTab: false` and the preview's address. Outside T3 Code, open the preview in the window of a session that has none yet: `lazurio browser window --session <session>-preview --url <localhost-address> --json`. When it answers `created: false`, the session had its window already and the address did not open in it: choose another session name. Verify rendering and the main journey, then send the link to that tab (`https://browser.…/t/<id>`) into the chat, label it as a development preview and give the local address and branch. A tab link is not a new address of the application. When finished, stop only your own dev server and let go of the preview's window (`lazurio browser done --session <session>-preview`); the end of a tab does not stop the dev server.",
+      "- **Vývojový náhled.** Prohlížeč Prostředí otevře i `localhost` tohoto Prostředí, takže rozpracovanou aplikaci z worktree (bod Spuštění náhledu výš) uživatel uvidí v pohledu. Otevři ji v nové záložce podle bodu Nová záložka, nikdy ve svém okně: `--url` okno, které už máš, nikam nepřevede a uživatel by dostal odkaz na předchozí stránku. V T3 Code použij `preview_open` s `reuseExistingTab: false` a adresou náhledu. Mimo T3 Code otevři náhled v okně sezení, které ještě okno nemá: `lazurio browser window --session <sezení>-preview --url <localhost-adresa> --json`. Odpoví-li `created: false`, sezení okno už mělo a adresa se v něm neotevřela: zvol jiné jméno sezení. Ověř vykreslení i hlavní cestu, pak do chatu dej odkaz na tu záložku (`https://browser.…/t/<id>`), označ ho jako vývojový náhled a uveď místní adresu a branch. Odkaz na záložku není nová adresa aplikace. Po předvedení ukonči jen svůj dev server a okno náhledu pusť (`lazurio browser done --session <sezení>-preview`); konec záložky dev server neukončí.",
+      "- **Development preview.** The Environment browser also opens this Environment's `localhost`, so the user sees work in progress from a worktree (the point Starting a preview above) in the view. Open it in a new tab as the point A new tab describes, never in your own window: `--url` never moves the window you already have, and the user would get a link to its previous page. In T3 Code, use `preview_open` with `reuseExistingTab: false` and the preview's address. Outside T3 Code, open the preview in the window of a session that has none yet: `lazurio browser window --session <session>-preview --url <localhost-address> --json`. When it answers `created: false`, the session had its window already and the address did not open in it: choose another session name. Verify rendering and the main journey, then send the link to that tab (`https://browser.…/t/<id>`) into the chat, label it as a development preview and give the local address and branch. A tab link is not a new address of the application. After showing the preview, stop only your own dev server and let go of the preview's window (`lazurio browser done --session <session>-preview`); the end of a tab does not stop the dev server.",
     ),
     t(
       "- **Po ztrátě záložky nebo restartu.** Prohlížeč má vlastní limit paměti (decision 0195). Když ho překročí, jádro ukončí jednu záložku, nebo se prohlížeč restartuje a staré záložky už sám neotevře. Stránku, která přestala odpovídat, otevři znovu (`open <adresa>`). Když agent-browser odpoví `tab_gone`, tvoje okno zaniklo: spusť znovu `lazurio browser window` (případně `--url <adresa>`), otevře ti nové, a uživateli pošli jeho nový odkaz. Prohlížeč kvůli tomu nerestartuj a okna ostatních vláken nezavírej.",
@@ -3877,8 +4153,8 @@ function environmentBrowser(
       "- **Windows in ChatGPT Desktop.** In ChatGPT Desktop the user sees your window in the right panel through the link `https://browser.…/t/<id>`. Every further window (`--session <session>-2` and so on) is a new tab with a link of its own that you send them separately; it does not appear in the panel by itself, and the old link still shows the first window. So that the user does not lose their way: keep one window in which you show them your work and change pages in it (`agent-browser … open <address>`) unless they need two side by side. When you send them the link to a further window, say what is in it and that the earlier link belongs to another window. Let go of a window they no longer need, and tell them.",
     ),
     t(
-      "- **Konec.** Až v okně skončíš, pusť ho příkazem `lazurio browser done` (další okno s `--session <sezení>-2` a tak dál); všechna okna vlákna najednou pustí `lazurio browser done --all`. Záložka pak skončí, až ji nic nedrží a nikdo se na ni nedívá; uživateli, který ji má otevřenou, zůstane. Než uživateli řekneš, že jsi okna zavřel, ověř to za pár sekund příkazem `lazurio browser tabs`: puštěné okno, na které se uživatel dívá, mu zůstane, a to mu řekni přesně (třeba „okno s náhledem jsem pustil, zmizí, až ho zavřete“). Neslibuj zavření, které jsi neudělal. `agent-browser … tab close` ani `close` nepoužívej: zavřel bys ji všem, kdo ji drží nebo mají otevřenou. Prohlížeč ani jeho služby nevypínej a nerestartuj: zavřel bys okna ostatních vláken. Když `window` nechal vazbu sezení neověřenou, `done` ji po skončení agent-browseru vyřídí.",
-      '- **When done.** When your work in your window is done, let go of it with `lazurio browser done` (another window with `--session <session>-2`, and so on); `lazurio browser done --all` lets go of every window of the thread at once. The tab then ends once nothing holds it and nobody views it; a user who has it open keeps it. Before you tell the user you closed your windows, check it with `lazurio browser tabs` a few seconds later: a window you let go that the user views stays for them, and tell them exactly that ("I let go of the preview window; it goes once you close it", say). Never promise a closing you did not do. Never use `agent-browser … tab close` or `close`: that closes the tab for everyone who holds it or has it open. Never stop or restart the browser or its services: that would close the other threads\' windows. Where an earlier `window` left the binding of the session unverified, `done` settles it once the agent-browser has ended.',
+      "- **Konec.** Předávanou záložku drž do převzetí uživatelem nebo prokazatelného konce práce. Hotové okno pusť příkazem `lazurio browser done` (další okno s `--session <sezení>-2` a tak dál); všechna okna vlákna najednou pustí `lazurio browser done --all`. Záložka pak skončí, až ji nic nedrží a nikdo se na ni nedívá; uživateli, který ji má otevřenou, zůstane. Než uživateli řekneš, že jsi okna zavřel, ověř to za pár sekund příkazem `lazurio browser tabs`: puštěné okno, na které se uživatel dívá, mu zůstane, a to mu řekni přesně (třeba „okno s náhledem jsem pustil, zmizí, až ho zavřete“). Neslibuj zavření, které jsi neudělal. `agent-browser … tab close` ani `close` nepoužívej: zavřel bys ji všem, kdo ji drží nebo mají otevřenou. Prohlížeč ani jeho služby nevypínej a nerestartuj: zavřel bys okna ostatních vláken. Když `window` nechal vazbu sezení neověřenou, `done` ji po skončení agent-browseru vyřídí.",
+      '- **When done.** Keep a shared tab until the user takes it over or work demonstrably ends. Release a finished window with `lazurio browser done` (another window with `--session <session>-2`, and so on); `lazurio browser done --all` lets go of every window of the thread at once. The tab then ends once nothing holds it and nobody views it; a user who has it open keeps it. Before you tell the user you closed your windows, check it with `lazurio browser tabs` a few seconds later: a window you let go that the user views stays for them, and tell them exactly that ("I let go of the preview window; it goes once you close it", say). Never promise a closing you did not do. Never use `agent-browser … tab close` or `close`: that closes the tab for everyone who holds it or has it open. Never stop or restart the browser or its services: that would close the other threads\' windows. Where an earlier `window` left the binding of the session unverified, `done` settles it once the agent-browser has ended.',
     ),
     t(
       "- **Když nefunguje.** `lazurio doctor` (kontrola `environment-browser`) řekne, která služba neběží: `lazurio-display`, `lazurio-browser` nebo `lazurio-browser-view`.",
@@ -3911,6 +4187,46 @@ function environmentBrowser(
   ];
 }
 
+// Only the identity prerequisites belong here. The first lookup must not
+// depend on opening Git, module or other substantive procedures.
+function workEntry(preset: PresetName, machine: MachineBinding | null): Text[] {
+  const sensitive = preset === "hosted-organization-sensitive";
+  if (!sensitive && !usesWorkInstructions(preset, machine)) return [];
+  return [
+    blank,
+    t("## Ověření cíle", "## Verify the destination"),
+    t(
+      "I radu ke změně opři o místní postup. Cituj zdroj, nehádej.",
+      "Ground advice on a change in local procedure. Cite the source, never guess.",
+    ),
+    t(
+      "Výslovně předaný ověřený export i bez živé identity omez na povolenou kopii. Ověř jedinou skutečnou cestu. Začni `AGENTS.md` a postupem. Export nedává živá práva. Nikdy na něj sám nepřecházej.",
+      "Only an explicitly supplied verified export works without live identity. Verify one path in the authorized copy. Start with its `AGENTS.md` and procedure. An export grants no live access. Never switch to it automatically.",
+    ),
+    ...(sensitive
+      ? [
+          t(
+            "Při přímé práci ověř jmenovité přidělení, identitu a místní práva. Použij jen přesnou cestu doloženou schváleným místním zdrojem pro danou Organizaci. Samotná existence složky nestačí. Neodvozuj cestu z účtu, názvu ani slugu. Předání tím nenahrazuj. Při rozporu nebo chybějícím dokladu zastav jen závislý krok a vysvětli proč.",
+            "For direct work verify named assignment, identity and local rights. Use only the exact path verified by an approved local source for that Organization. Directory existence is insufficient. Never derive paths from logins, names or slugs. Never substitute this for a handoff. On conflict or missing evidence stop only the dependent step and explain.",
+          ),
+        ]
+      : [
+          t(
+            "Naživo ověř jmenovité přidělení, přesné síťové ID, identitu a živá práva. Přejdi jen do `organizations/<directory>/` od kořene Folderu. Neodvozuj cestu z účtu, názvu ani slugu. Při předání jen vrácený adresář a pravidla.",
+            "For live work verify named assignment, exact network ID, identity and live rights. Enter only `organizations/<directory>/` from the Folder root. Never derive paths from logins, names or slugs. Handoffs require the returned directory and rules.",
+          ),
+          t(
+            "Při přímém zadání místně filtruj úspěšný `lazurio machine inspect`. V `context.machine` z `id` odeber přesnou koncovku `-<name>` s celým jménem včetně pomlček. Vyžaduj neprázdnou zónu. Vypiš jen `<name>.<zone>`. Neodvozuj z Ownera, klíče, účtu ani uzlu. Nevypisuj předání.",
+            "Direct work? Locally filter successful `lazurio machine inspect`. From `context.machine` field `id` strip exactly `-<name>` (entire name including hyphens). Require a nonempty zone. Emit only `<name>.<zone>`. Never infer from Owner, key, account or node. Never print the handover.",
+          ),
+          t(
+            "Přímo lze bez Osobního Prostředí jen s přesnou cestou schválenou Organizací předem. Ověř reálnou cestu, GitHub ID uživatele, členství, právo číst, ID Organizace i kořenového repozitáře. Před čtením pravidel ověř v Gitu bez zápisu jen `origin` a verzování `AGENTS.md`. Bez takové cesty použij `instructions`. Odmítnutí neobcházej. Při chybě či rozporu zastav a vysvětli.",
+            "Direct requests need no Personal Environment if the Organization already approved an exact path. Verify the real path, assigned GitHub ID, membership, read access, Organization and root repository IDs. Before reading rules, limit Git to read-only checks of `origin` and tracking of `AGENTS.md`. Without that path use `instructions`. Never bypass refusal. Stop on failure or conflict and explain.",
+          ),
+        ]),
+  ];
+}
+
 function thisMachine(source: InstructionSource): string {
   const { preset, machine } = source;
   const { locale } = source.profile;
@@ -3938,6 +4254,7 @@ function thisMachine(source: InstructionSource): string {
             ),
           ]
         : []),
+      ...workEntry(preset, machine),
       blank,
       t(
         `## Preset \`${preset}\` (verze ${presetVersion})`,
@@ -4055,13 +4372,26 @@ function thisMachine(source: InstructionSource): string {
 }
 
 // What `manual/lazurio.md` says in its place in a Sensitive Environment.
+const publicLazurio: ReadonlyMap<Text, Text> = new Map([
+  [
+    responsibilityIntro,
+    t(
+      "Urči odpovědnost podle tabulky. Z veřejného Prostředí nic nezapisuj na GitHub. Nález předej uživateli.",
+      "Identify the owner in the table. Write nothing to GitHub from a public Environment. Report the finding to the user.",
+    ),
+  ],
+  [responsibilityUnsure, readOnlyResponsibilityUnsure],
+  [alreadyHasIntro, readOnlyAlreadyHasIntro],
+  [knowledgePlace, readOnlyKnowledgePlace],
+]);
+
 const sensitiveLazurio: ReadonlyMap<Text, Text> = new Map([
   [mailCalendarChat, sensitiveMailCalendarChat],
   [launchpadPlace, sensitiveLaunchpadPlace],
   [responsibilityIntro, sensitiveResponsibilityIntro],
-  [responsibilityUnsure, sensitiveResponsibilityUnsure],
-  [alreadyHasIntro, sensitiveAlreadyHasIntro],
-  [knowledgePlace, sensitiveKnowledgePlace],
+  [responsibilityUnsure, readOnlyResponsibilityUnsure],
+  [alreadyHasIntro, readOnlyAlreadyHasIntro],
+  [knowledgePlace, readOnlyKnowledgePlace],
 ]);
 
 // Every manual file for this Folder, keyed by its path, in the Folder's
@@ -4072,6 +4402,12 @@ export function renderManual(
   const source = parseInstructionSource(input);
   const { locale } = source.profile;
   const note = generated[locale];
+  const overview = lazurio(
+    writesToGithub(source.preset, source.machine),
+    source.preset !== "hosted-organization-sensitive" &&
+      !visitorPreset(source.machine)?.withheld.includes("integrations"),
+    source.preset === "hosted-personal",
+  );
   const organization = source.preset !== "hosted-personal";
   const titled = (title: Text, body: readonly Text[]) =>
     document(locale, title, note, body);
@@ -4079,8 +4415,10 @@ export function renderManual(
     "manual/lazurio.md": titled(
       same("Lazurio"),
       source.preset === "hosted-organization-sensitive"
-        ? lazurio.map((text) => sensitiveLazurio.get(text) ?? text)
-        : lazurio,
+        ? overview.map((text) => sensitiveLazurio.get(text) ?? text)
+        : githubIdentity(source.preset, source.machine) === "none"
+          ? overview.map((text) => publicLazurio.get(text) ?? text)
+          : overview,
     ),
     "manual/this-machine.md": thisMachine(source),
     "manual/working-here.md": titled(t("Jak se tu pracuje", "Working here"), [
@@ -4118,7 +4456,7 @@ export function renderManual(
         "Instalace, aktualizace a řešení problémů",
         "Installation, updates and troubleshooting",
       ),
-      troubleshooting(source.preset),
+      troubleshooting(source.preset, visitorPreset(source.machine) !== null),
     ),
   });
 }

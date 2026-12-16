@@ -382,12 +382,12 @@ test("the Folder tells agents that an unknown app is not a disconnected one, in 
   for (const [locale, rule, manual] of [
     [
       "cs",
-      '`"connected": null` u aplikace znamená, že se její stav teď nepodařilo ověřit (proč, říká `unknown`), ne že připojená není: nikdy to tak uživateli neříkej',
+      '`"connected": null` znamená neověřeno. Nehlas odpojení, neměň cestu. Opakuj čtení nebo zkus uvedenou cestu. Při `composio-unverified`, `composio-elsewhere` Composio do ověření organizace nepoužívej. Hlaš jen konkrétní chybu, nástroj a účet.',
       "**Neověřeno neznamená nepřipojeno.**",
     ],
     [
       "en",
-      '`"connected": null` on an app means its state could not be verified now (`unknown` says why), not that it is not connected: never tell the user so',
+      '`"connected": null` means unverified. Never report disconnection or reroute. Retry listing or use that route. For `composio-unverified`, `composio-elsewhere` block Composio until organization verification. Report only actual failure, tool and account.',
       "**Not verified does not mean not connected.**",
     ],
   ] as const) {

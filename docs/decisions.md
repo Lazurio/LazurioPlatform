@@ -1268,15 +1268,14 @@ point 2 of the amendment above; points 1, 3 and 4 stand.
      code: the Folder is what it is, and a refused file is the person's to move.
    - Until Machines opens its gate, handovers carry no members: nothing is written and
      nothing fails.
-2. **The personal Folder's instructions.** `AGENTS.md` lists each alias in „Z tohoto
-   Osobního Prostředí“ with what goes with it: Organization work there under its own
-   `AGENTS.md`, no Personalspace, personal sign-ins or Buddy's memory carried there, only
-   the needed result back, and a refused connection or a changed host key reported,
-   never a pin edited (points (d) and (e); 0202 point 3). The handover records their
-   assignment, so they need no confirmation with the user. The lines that ask for one
-   say so with an assigned peer: `AGENTS.md`'s Boundaries line on Organization work, and
-   `manual/this-machine.md`'s lines on confirming a peer and on where Organization work
-   belongs (review of #691). Every other peer and work Environment still needs it.
+2. **The personal Folder's instructions.** Keep every assigned SSH alias in
+   `AGENTS.md`. Consecutive aliases share their recorded Organization heading.
+   Never infer an Organization from the alias. State the common rules once.
+   A recorded assignment or managed route needs no further confirmation,
+   even when the route has no matching handover peer. Other peers still need
+   confirmation. Neither confirmation nor reachability grants a route or rights.
+   Stop and report refused connections or changed keys. Never edit a pin.
+   F14 governs selection before a lookup, privacy and the return to the user.
 
 The rule of the decision that the Platform derives no access or reachability from the
 relationships stands. The Platform writes what Machines derived and recorded; the network
@@ -1780,6 +1779,18 @@ shipped at the time.
 
 ### F14: `AGENTS.md` and the manual
 
+- **Order depends on the request.** Before searching, distinguish personal
+  context from Organization work using the request, conversation and verified
+  assignments. For personal context, F44 applies. If the Organization remains
+  ambiguous, ask which one before reading any personal or Organization content.
+  From a Personal Environment, send only the necessary task and constraints
+  through an existing authorized route to the assigned Work Environment.
+  Search there from the first lookup, follow its instructions, do the work
+  and verify it there. Return the necessary result, safe verifiable evidence
+  and decisions for the person in the same conversation. Leave source material
+  in place. Stop the affected step if the route or rights cannot be verified.
+  This order grants no access, standing mandate or consent to publish.
+
 - **One home per rule (Matěj, 2026-11-02).** `AGENTS.md` keeps the short, testable form of a
   rule and points to the manual for its procedure and its reasons; no rule is dropped by moving.
   For questions to the user, `AGENTS.md` keeps the rule, its options, the Publication choice,
@@ -1794,6 +1805,11 @@ shipped at the time.
   because Codex loads only the first 32 KiB. `tests/folder-template-revision.test.ts` renders
   every pinned composition with every optional tool, a note, the other profile axes and an
   8,192-byte custom voice, and fails above 32 KiB, before a release.
+  The isolated two-maximum renderer probe also includes 4,096 bytes of own
+  instructions wherever supported. It grants no input allowance. The planner
+  still checks the shared limit, including framing. Outside the pinned set,
+  long values or Markdown fences can exhaust the space. The fallback keeps
+  saved text intact and withholds both sections together with a notice.
 - **Citations.** Generated text cites a decision by its number in the public register ("decision
   0207", not "root decision 0207"). `AGENTS.md` drops the addendum dates of its citations; the
   manual keeps them. Every cited number must be in `docs/decision-register.md`, and a citation
@@ -1805,7 +1821,7 @@ shipped at the time.
   that mounts an Organization it holds how to build (see "building in Lazurio and modules"). The
   sections on the plan and the tests and on restructuring render on a personal Remote
   Environment too, where personal modules are built, without the Organization's Mission Control
-  (2026-11-02). On every preset it holds the missing rights, Integrations and secrets. On
+  (2026-11-02). Rights, Integrations and secrets follow the preset and identity. On
   `hosted-organization-team` the handoff carries the rule of F31.
 - **`manual/troubleshooting.md` is "Installation, updates and troubleshooting" (2026-10-02).**
   It opens with where Lazurio is installed and the guard against installing or building it from
@@ -1852,8 +1868,11 @@ shipped at the time.
 - **The Publication block (the Organization Admin, 2026-10-28, in their own words; the rule was
   first set by Matěj on 2026-10-05).** `publicationRules` in `src/folder/render.ts` holds the
   approved Czech wording and its English counterpart. In substance:
-  1. Every task is done in its own worktree. The work goes to GitHub at once as a pull request,
-     as the lifecycle below says, and the agent keeps pushing to it.
+  1. A repository change gets its own worktree. Where authorized, the first
+     push opens a pull request under the lifecycle below. Keep pushing to it.
+     Answer a question without a branch, PR or write for the question itself.
+     A standalone review uses the exact head as described below. A genuine
+     unresolved technical finding follows the applicable reporting rules.
   2. When done, the agent checks in a browser what people will see, marks the pull request Ready
      with an assignee who takes it to `main`, returns to the chat and asks the user to check it
      and to consent to Publication (the check and the assignee since 2026-11-01).
@@ -1943,17 +1962,20 @@ shipped at the time.
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
   cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
-- **Threads do not coordinate with each other (Matěj, 2026-10-31; decision 0218;
-  `threadsRule`).** No thread sends another a message unless the user explicitly asks for direct
-  coordination, and what needs an order or a dependency goes on GitHub as a dependency, a hold
-  label or a comment with an @mention. Each thread has its own worktree, pull request,
-  verification and assignee, and delegating one's own work to subagents is no coordination. The
-  rule is in `AGENTS.md` right after the Publication block (after a Team Environment's named
-  publisher) and in full in `manual/working-here.md`; not on a public Environment, which has
-  nothing on GitHub. Who keeps the order is each Organization's own; the root's coordinator
-  belongs to Lazurio's development and no generated text names it. Buddy is no thread: he steers
-  threads at the user's request.
+  exact head (2026-11-02). If repository rules permit a small change without
+  a plan code, use their naming convention for the branch, worktree and
+  sidecar. Never invent a plan code. Verification, review and Publication
+  requirements still apply.
+- **Independent threads (0218).** Message another independent thread only
+  at the user's explicit request. Delegating part of one's own task within
+  its mandate and available tools is distinct from coordinating independent
+  work. The delegator verifies the result and remains responsible for it.
+  The Organization's main roadmap holds ordering and dependencies. For a
+  repository change, its pull request carries verification and an assignee.
+  Keep the dependency with the issue or pull request and mention the owner
+  of the next step in a comment. Each Organization identifies its own queue
+  owner. Buddy steers threads at the user's request.
+  The public and Sensitive variants keep the boundary without GitHub writes.
 - **A Team Environment and a public Environment.** On the Team preset F31 holds: a named user
   publishes its pull requests, the agent never merges, not even on „Publikuj“, and asks „Komu
   mám říct, aby tyhle změny publikoval?“ with the question tool and hands that person the pull
@@ -2221,12 +2243,13 @@ one Machine).
   (an approved headless client's socket, or that tailnet's own network space chosen for each
   command), otherwise the agent tells the user. The manual's SSH rules say „never“, not
   „yourself“.
-- **Another Environment only by the routes Lazurio writes (2026-11-03; decision 0224, now 0246;
+- **SSH to another Environment only by the routes Lazurio writes (2026-11-03; decision 0224, now 0246;
   F70).** The Platform writes the source Environment's routes into
-  `~/.ssh/config.d/lazurio-environments.conf`. `AGENTS.md`, the network line of a hosted
-  Environment: another Environment only by `ssh <id>` on a route Lazurio wrote, never around it;
-  in a Personal Environment also no hand-written alias, `-J` or `-A`, a Team Environment in two
-  steps through the person's own Work Environment, and a missing route reported. The
+  `~/.ssh/config.d/lazurio-environments.conf`. In a hosted Environment the network
+  rule in `AGENTS.md` limits SSH to `ssh <id>` on a route Lazurio wrote.
+  In a Personal Environment never use hand-written aliases, `-J` or `-A`.
+  Reach a Team Environment in two steps through the person's own Work
+  Environment. Report a missing route. The
   tailnet-hostname rule for devices stays in the same sentence, and the full rule is in the
   manual. `manual/this-machine.md` of every Environment with a handover has the section "Cesty
   do jiných Prostředí" before the SSH rules: what the routes are and where they come from
@@ -2234,7 +2257,10 @@ one Machine).
   with an example and the Admin's station, what to do when a route is missing or a host key
   changed (`lazurio doctor --routes`), and that the target Environment's own `AGENTS.md`
   applies. The SSH rules after that section are headed for devices and other peers and say that
-  another Environment is reached only by such a route.
+  SSH to another Environment uses only such a route. Existing T3 Code links
+  can carry the task within the same access boundaries. A link does not
+  grant access. Only Lazurio pairs or renews it. The Personal Environment
+  manual describes link selection and managed SSH fallback.
 - **Devices and other peers.** SSH to a device or another peer goes only to the tailnet hostname
   the handover records, with a pinned host key (`HostKeyAlias`, a dedicated
   `UserKnownHostsFile`, `StrictHostKeyChecking yes`) after verifying the active tailnet, never
@@ -15390,9 +15416,12 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
    Machines run it, or before their handover. It is never `fail`.
 9. **The Folder.** In a Personal Environment, one line of `AGENTS.md` names
    the Brain in place of "gbrain only on the user's explicit instruction".
-   `manual/working-here.md` holds the rules: read the Brain first; what lasts
-   goes there, but an Organization's work only as a link (0180, 0246); no
-   secrets; never quote its content in shared places.
+   Apply F14 before reading. For personal context consult the Brain first
+   and keep lasting personal knowledge there per `manual/working-here.md`.
+   For Organization work, including a question, use the assigned Work
+   Environment from the first lookup. Never search the Brain to disambiguate
+   an Organization. Keep only a link to its work in the Brain (0180, 0246).
+   Never store secrets or quote Brain content in shared places.
 10. **Search by meaning, locally.** Matěj made a local model the way if
     today's Environments can compute it. The plan's coordinator concluded on
     2026-11-18 that the condition holds; Matěj's word stands over that. On

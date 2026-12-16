@@ -152,8 +152,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
       ...(allowed ? { chatgptAppsAllowed: true } : {}),
     });
   const off = {
-    cs: "Aplikace z ChatGPT tu Organizace nepovoluje: aplikace, pluginy a konektory účtu ChatGPT (v Codexu `codex_apps`, správa a návrhy pluginů) nejsou cestou k Integraci. Nepoužívej je, pluginy nehledej, nenavrhuj ani nepřipojuj",
-    en: "The Organization does not allow ChatGPT apps here: the ChatGPT account's apps, plugins and connectors (Codex's `codex_apps`, plugin management and suggestions) are no way to an Integration. Do not use them, and never search, suggest or connect a plugin",
+    cs: "Organizace zakazuje aplikace, konektory a pluginy ChatGPT (`codex_apps`). Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Povolit je smí jen Admin Organizace.",
+    en: "Organization forbids ChatGPT apps, connectors and plugins (`codex_apps`). Never use, search, suggest or connect them. Only an Organization Admin can allow them.",
   };
   for (const locale of ["cs", "en"] as const) {
     // Unset and `false` say the same: not allowed.
@@ -168,16 +168,34 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     const allowed = organization(locale, {
       integrations: { chatgpt_apps: { allowed: true } },
     });
-    expect(allowed.agents).toContain(
-      locale === "cs"
-        ? "Aplikace z ChatGPT tu Organizace povoluje: aplikaci, kterou katalog Integrací nemá"
-        : "The Organization allows ChatGPT apps here: an app the catalog of Integrations does not have",
-    );
+    for (const [output, authority] of [
+      [
+        allowed,
+        locale === "cs"
+          ? "Aplikace z ChatGPT tu Organizace povoluje"
+          : "The Organization allows ChatGPT apps here",
+      ],
+      [
+        personal(locale, true),
+        locale === "cs"
+          ? "Aplikace z ChatGPT tu uživatel zapnul"
+          : "The user turned ChatGPT apps on here",
+      ],
+    ] as const) {
+      for (const doc of [output.agents, output.manual]) {
+        const rule = doc.split("\n").find((line) => line.includes(authority));
+        expect(rule).toContain(
+          locale === "cs"
+            ? "Přes účet ChatGPT (`codex_apps`) používej jen aplikace mimo katalog Integrací (`lazurio integrations list --json`). Ostatní vždy přes Integraci. Plugin sám nepřipojuj."
+            : "Use ChatGPT account apps (`codex_apps`) only outside the Integrations catalog (`lazurio integrations list --json`). Always use the Integration for listed apps. Never connect plugins yourself.",
+        );
+      }
+    }
     expect(allowed.agents).not.toContain(off[locale]);
     expect(personal(locale, false).agents).toContain(
       locale === "cs"
-        ? "Aplikace z ChatGPT jsou tu vypnuté: aplikace, pluginy a konektory účtu ChatGPT"
-        : "ChatGPT apps are off here: the ChatGPT account's apps, plugins and connectors",
+        ? "Aplikace, konektory a pluginy ChatGPT (`codex_apps`) jsou vypnuté. Nepoužívej, nehledej, nenavrhuj ani nepřipojuj je. Zapnout je smí jen uživatel v Apps → Integrace."
+        : "ChatGPT apps are off here, including connectors and plugins (`codex_apps`). Never use, search, suggest or connect them. Only the user can enable them in Apps → Integrations.",
     );
     expect(personal(locale, true).agents).toContain(
       locale === "cs"
@@ -188,21 +206,21 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     const { agents } = personal(locale, false);
     expect(agents).toContain(
       locale === "cs"
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor"
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor",
+        ? "Jen připojenou cestou. Nejdřív Nastavení → Nástroje (`gh`, `wacli`, …), pak Executor, pak Composio."
+        : "Use the connected route only. First Settings → Tools (`gh`, `wacli`, …), then Executor, then Composio.",
     );
     expect(agents).not.toContain(
       locale === "cs" ? "nástroj aplikace" : "the app's tool",
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "Výsledky technických kontrol (`lazurio doctor`, `doctor:task`, nesoulad URL repozitáře"
-        : "Do not show the user the results of technical checks (`lazurio doctor`, `doctor:task`, a repository URL mismatch",
+        ? "Ukaž jen blokující kontroly. Známé nálezy doplň k issue."
+        : "Report only blocking diagnostics. Update known issues.",
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "„Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly)"
-        : "Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills)",
+        ? "Generované soubory neměň, zastavíš aktualizace. Pro návyk čti [postup](manual/working-here.md#vlastní-pokyny-uživatele) před `lazurio folder instructions add`. Pravidla Organizace řeš jejím PR či issue."
+        : "Never edit generated files or updates stop. For habits read [rules](manual/working-here.md#the-users-own-instructions) before `lazurio folder instructions add`. File rules via Organization PR or issue.",
     );
     // A Personal Environment has the person's own instructions (root
     // decision 0233), so its rule sends a habit of the person to the command

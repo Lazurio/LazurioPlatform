@@ -35,7 +35,11 @@ import {
   type PreparationStep,
   prepareFolderChangeLocked,
 } from "../src/folder/prepare-profile-change";
-import { presetProfile, workspacePreset } from "../src/folder/presets";
+import {
+  githubIdentity,
+  presetProfile,
+  workspacePreset,
+} from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import {
   instructionTemplateRevision,
@@ -60,6 +64,7 @@ import {
   refreshMachineFolder,
 } from "../src/machine/cli";
 import { moduleScaffoldStacks } from "../src/modules/scaffold";
+import { environments } from "./fixtures/folder-compositions";
 import { journeys } from "./fixtures/journeys";
 import { binding } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
@@ -79,7 +84,7 @@ const standardClaude = ".claude/skills/module-standard/SKILL.md" as const;
 const uiCraftCodex = ".agents/skills/ui-craft/SKILL.md" as const;
 const uiCraftClaude = ".claude/skills/ui-craft/SKILL.md" as const;
 
-function rendered(journey: (typeof journeys)[number], locale: "cs" | "en") {
+function rendered(journey: (typeof environments)[number], locale: "cs" | "en") {
   return renderOutputs({
     preset: journey.preset,
     machine: journey.machine,
@@ -173,13 +178,57 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test("creation checks the catalog first and routes an existing module to its own checkout on every preset", () => {
-  for (const journey of journeys)
+test("creation checks the scoped source first and routes an existing module to its own checkout on every preset", () => {
+  for (const journey of environments)
     for (const locale of ["cs", "en"] as const) {
       const outputs = rendered(journey, locale);
       const create = outputs[codex];
       const standard = outputs[standardCodex];
-      const catalog = create.indexOf("lazurio module list");
+      const scoped =
+        (journey.preset === "hosted-organization-personal" ||
+          journey.preset === "hosted-organization-sensitive") &&
+        githubIdentity(journey.preset, journey.machine) !== "none";
+      const catalog = create.indexOf(
+        scoped
+          ? "lazurio.organization.json"
+          : journey.preset === "hosted-personal"
+            ? "lazurio.module.json"
+            : "lazurio module list <Org> --json",
+      );
+      if (scoped) {
+        expect(create).not.toMatch(/lazurio module (list|status)\b/u);
+        let last = catalog;
+        const cs = locale === "cs";
+        for (const marker of [
+          "manifests.modules",
+          "modules.manifest.json",
+          "module_slots",
+          cs ? "podobné" : "similar",
+          "`AGENTS.md`",
+          cs ? "odkazovaný postup" : "linked procedure",
+          cs ? "dokumentace" : "documentation",
+          "`module-standard`",
+          cs ? "Bez shody" : "Without a match",
+          "## 1.",
+        ]) {
+          const index = create.indexOf(marker, last + 1);
+          expect(index, marker).toBeGreaterThan(last);
+          last = index;
+        }
+        for (const [text, command] of [
+          [create, "lazurio module start <"],
+          [standard, "lazurio module status <"],
+        ] as const) {
+          const gate = text.indexOf(
+            cs
+              ? "samostatně povolené údržbě"
+              : "separately authorized maintenance",
+          );
+          expect(gate).toBeGreaterThan(0);
+          expect(text.indexOf(command)).toBeGreaterThan(gate);
+          expect(text).toContain(cs ? "celý katalog" : "full catalog");
+        }
+      }
       expect(catalog).toBeGreaterThan(0);
       expect(create.indexOf("`module-standard`")).toBeGreaterThan(catalog);
       expect(create.indexOf("## 1.")).toBeGreaterThan(catalog);
@@ -191,6 +240,13 @@ test("creation checks the catalog first and routes an existing module to its own
       );
       expect(standard).not.toContain("lazurio module create");
       if (journey.preset === "hosted-personal") {
+        const route = create.indexOf(
+          locale === "cs"
+            ? "od prvního hledání v přiděleném Pracovním Prostředí"
+            : "in the assigned Work Environment from the first lookup",
+        );
+        expect(route).toBeGreaterThan(0);
+        expect(route).toBeLessThan(catalog);
         expect(create).not.toContain("admin-request");
         expect(standard).not.toContain("admin-request");
       }

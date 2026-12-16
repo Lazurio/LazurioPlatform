@@ -21,7 +21,11 @@ import {
   sectionBytes,
 } from "../src/folder/own-instructions";
 import { executionOs } from "../src/folder/platform";
-import { type PresetName, presetProfile } from "../src/folder/presets";
+import {
+  githubIdentity,
+  type PresetName,
+  presetProfile,
+} from "../src/folder/presets";
 import {
   outputDigests,
   previewFolder,
@@ -262,7 +266,15 @@ test("the rule on “remember this” points to the command only where a person 
     for (const locale of locales) {
       const outputs = agentsOf(environment, locale);
       const agents = outputs["AGENTS.md"];
-      expect(agents).toContain(rememberRule(environment.allowed)[locale]);
+      if (githubIdentity(environment.preset, environment.machine) === "none") {
+        expect(agents).toContain(
+          locale === "cs"
+            ? "pravidlo Organizace předej uživateli"
+            : "hand an Organization's rule to the user",
+        );
+        expect(agents).not.toContain(rememberRule(false)[locale]);
+      } else
+        expect(agents).toContain(rememberRule(environment.allowed)[locale]);
       expect(agents.includes(command)).toBe(environment.allowed);
       // Elsewhere the rule keeps its other way, the harness's own file.
       expect(agents.includes(harness)).toBe(!environment.allowed);

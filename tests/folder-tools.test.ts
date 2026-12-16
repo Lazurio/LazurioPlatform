@@ -742,7 +742,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-206");
+  expect(instructionTemplateRevision).toBe("base-instructions-263");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -766,7 +766,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-206");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-263");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
@@ -834,6 +834,30 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
             `- \`executor\` (${locale === "cs" ? "povinný" : "required"}): `,
           ),
         ).toBe(hosted);
+        for (const [name, included, purpose] of [
+          [
+            "gh",
+            true,
+            locale === "cs"
+              ? "GitHub CLI pro repozitáře."
+              : "GitHub CLI for repositories.",
+          ],
+          [
+            "executor",
+            hosted,
+            locale === "cs"
+              ? "MCP brána pro přímé Integrace a vlastní servery."
+              : "MCP gateway for direct Integrations and custom servers.",
+          ],
+        ] as const) {
+          const entry = findTool(name)?.activation;
+          if (!entry) throw new Error("Missing required tool");
+          const toolLine = output.instructions
+            .split("\n")
+            .find((line) => line.startsWith(`- \`${name}\` (`));
+          expect(toolLine?.includes(purpose) ?? false).toBe(included);
+          expect(output.manual.includes(entry.purpose[locale])).toBe(included);
+        }
         expect(output.manual.includes("`lazurio executor status`")).toBe(
           hosted,
         );
@@ -869,12 +893,17 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
               ? "MCP servery přicházejí na řadu až po CLI z katalogu"
               : "MCP servers come after the catalog CLIs",
           );
-          expect(text).toContain(
-            locale === "cs"
-              ? "neuděluje přístup, nic neinstaluje a nepinuje verzi"
-              : "it grants no access, installs nothing and pins no version",
-          );
         }
+        expect(output.instructions).toContain(
+          locale === "cs"
+            ? "Ověř a upřednostni [zapnuté nástroje](manual/this-machine.md#zapnuté-nástroje)."
+            : "Verify and prefer [enabled tools](manual/this-machine.md#enabled-tools).",
+        );
+        expect(output.manual).toContain(
+          locale === "cs"
+            ? "neuděluje přístup, nic neinstaluje a nepinuje verzi"
+            : "it grants no access, installs nothing and pins no version",
+        );
       }
     }
   // A source without the key renders what an empty selection renders, and an
@@ -1399,11 +1428,19 @@ test("AGENTS.md marks a noted tool and the manual quotes the note with its meani
       );
 
       const noted = render(locale, { composio: note, gh: forged });
-      expect(noted.instructions).toContain(
+      const marker =
         locale === "cs"
-          ? "Uživatel k němu agentům zanechal poznámku v `manual/this-machine.md`."
-          : "The user left a note on it for agents in `manual/this-machine.md`.",
-      );
+          ? "Poznámka uživatele v `manual/this-machine.md`."
+          : "User note in `manual/this-machine.md`.";
+      expect(plain.instructions).not.toContain(marker);
+      const marked = noted.instructions
+        .split("\n")
+        .filter((line) => line.endsWith(marker));
+      expect(marked).toHaveLength(2);
+      for (const name of ["gh", "composio"])
+        expect(marked.some((line) => line.startsWith(`- \`${name}\` (`))).toBe(
+          true,
+        );
       // The note itself is only in the manual.
       expect(noted.instructions).not.toContain("ClickUp");
       expect(noted.manual).toContain(

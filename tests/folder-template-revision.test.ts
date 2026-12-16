@@ -9,12 +9,18 @@ import {
   personTextBudget,
   sectionBytes,
 } from "../src/folder/own-instructions";
+import { presetProfile, writesToGithub } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
-import { instructionTemplateRevision } from "../src/folder/render";
-import { maxVoiceBytes } from "../src/folder/voice";
+import {
+  instructionTemplateRevision,
+  publicationRules,
+  renderInstructionsResult,
+} from "../src/folder/render";
+import { defaultVoices, maxVoiceBytes } from "../src/folder/voice";
 import { integrationsCatalog } from "../src/integrations/catalog";
 import { toolCatalog } from "../src/tools/catalog";
 import { compositions, environments } from "./fixtures/folder-compositions";
+import { bindings } from "./fixtures/machine-bindings";
 
 // The template revision names the bytes of the generated Folder (decision
 // F14). A Folder records the revision and the digests of what it rendered;
@@ -30,8 +36,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-206",
-  digest: "1aa751a59c400ca74435bd658c3c05d582ab3eb81cbac1db91c9f4d902ee6a9a",
+  revision: "base-instructions-263",
+  digest: "aef58d3170e2bdc6d83e7dad4036f03999420788d3fd6da3debfec83e2d23413",
 } as const;
 
 function renderedDigest(): string {
@@ -71,14 +77,22 @@ test("default and maximum plain voice fit the generated-document budget across p
     expect(
       Buffer.byteLength(renderOutputs(composition)["AGENTS.md"]),
     ).toBeLessThanOrEqual(32 * 1024);
-    const custom = renderOutputs({
+    const input = {
       ...composition,
       agentVoice: {
         overrides: { [composition.profile.locale]: "x".repeat(8192) },
       },
-    })["AGENTS.md"];
+    };
+    const custom = renderOutputs(input)["AGENTS.md"];
+    expect(renderInstructionsResult(input)).toEqual({
+      text: custom,
+      personTextWithheld: false,
+    });
+    expect(custom).toContain("x".repeat(8192));
     expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
-    expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
+    const start = custom.indexOf("x".repeat(8192));
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(start).toBeLessThan(1500);
   }
 });
 
@@ -129,6 +143,9 @@ test("the default voice and the longest own instructions fit the generated-docum
     const agents = renderOutputs({ ...composition, ownInstructions: text })[
       "AGENTS.md"
     ];
+    expect(
+      renderInstructionsResult({ ...composition, ownInstructions: text }),
+    ).toEqual({ text: agents, personTextWithheld: false });
     expect(agents).toContain(text);
     tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
     // The planner's budget agrees: the default voice leaves the whole bound.
@@ -207,6 +224,15 @@ test("a custom voice and own instructions that fill their shared budget fit the 
         agentVoice: voice,
         ownInstructions: text,
       })["AGENTS.md"];
+      expect(
+        renderInstructionsResult({
+          ...composition,
+          agentVoice: voice,
+          ownInstructions: text,
+        }),
+      ).toEqual({ text: agents, personTextWithheld: false });
+      expect(agents).toContain(section.join("\n"));
+      expect(agents).toContain("v".repeat(voiceBytes));
       expect(agents).toContain(text);
       tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
     }
@@ -224,7 +250,7 @@ test("every agent is pointed to the manual for a Lazurio mechanism, in AGENTS.md
     expect(outputs["AGENTS.md"]).toContain(
       cs
         ? "mechanismus Lazuria čti v `manual/`"
-        : "read a Lazurio mechanism in `manual/`",
+        : "Never guess. Check `manual/` for Lazurio mechanisms.",
     );
     expect(outputs["manual/working-here.md"]).toContain(
       cs
@@ -260,11 +286,299 @@ test("only routed Environments direct web work to the Environment browser", () =
     expect(agents).toContain("Computer Use");
     const cs = composition.profile.locale === "cs";
     expect(agents).toContain(
+      cs ? "vždy jen jeden agent" : "one agent works on it at a time",
+    );
+    expect(agents).toContain(
+      cs ? "Cizí okna nech beze změny." : "Leave others’ windows untouched.",
+    );
+    expect(agents).toContain(
+      cs
+        ? "Web jen v samostatném prohlížeči Prostředí."
+        : "Use only the separate Environment browser for web pages.",
+    );
+    expect(agents).toContain(
       cs ? "nepřipojuj náhradu" : "connect a replacement",
     );
     expect(agents).toContain(cs ? "sdílí celé" : "shared across");
     expect(agents).toContain(
       cs ? "nikdy nepřihlašuj" : "Never sign in to Lazurio",
+    );
+  }
+});
+
+// These fixtures use ordinary whitespace. Each non-whitespace run counts
+// once, as in wc -w. Count the whole file, including the voice and markup.
+// The 1,200-word target is exceeded. Keep each reviewed overrun local to
+// its exact fixture, and cap the mandatory blocks independently so growing
+// them cannot buy space. See docs/folder-context-routing.md.
+const wordCount = (text: string) => text.match(/\S+/gu)?.length ?? 0;
+const targetWords = 1200;
+// Render order: title and metadata, framed voice, Environment, boundaries,
+// discovery, Buddy, work, tools, Integrations, manual links. Publication
+// is part of work. The voice and Publication also have independent caps.
+const defaults = [
+  {
+    preset: "hosted-personal",
+    locale: "cs",
+    excessWords: 442,
+    sectionCaps: [6, 367, 46, 55, 164, 42, 792, 25, 116, 29],
+    update: 24,
+    routeWords: 23,
+    otherWords: 997,
+    bytes: 13377,
+    voice: 345,
+    publication: 159,
+    toolsAndIntegrations: 141,
+    combinedWords: 31735,
+    skillWords: 6319,
+    skillBytes: 47120,
+    combinedBytes: 237817,
+  },
+  {
+    preset: "hosted-personal",
+    locale: "en",
+    excessWords: 547,
+    sectionCaps: [6, 368, 48, 66, 173, 41, 869, 25, 124, 27],
+    update: 23,
+    routeWords: 24,
+    otherWords: 1052,
+    bytes: 12862,
+    voice: 346,
+    publication: 200,
+    toolsAndIntegrations: 149,
+    combinedWords: 38303,
+    skillWords: 7680,
+    skillBytes: 48132,
+    combinedBytes: 241467,
+  },
+  {
+    preset: "hosted-organization-personal",
+    locale: "cs",
+    excessWords: 419,
+    sectionCaps: [6, 367, 32, 49, 134, 51, 813, 25, 113, 29],
+    update: 30,
+    routeWords: 31,
+    otherWords: 977,
+    bytes: 13472,
+    voice: 345,
+    publication: 159,
+    toolsAndIntegrations: 138,
+    combinedWords: 34707,
+    skillWords: 8843,
+    skillBytes: 65939,
+    combinedBytes: 260952,
+  },
+  {
+    preset: "hosted-organization-personal",
+    locale: "en",
+    excessWords: 513,
+    sectionCaps: [6, 368, 33, 52, 144, 53, 886, 25, 119, 27],
+    update: 27,
+    routeWords: 36,
+    otherWords: 1023,
+    bytes: 12946,
+    voice: 346,
+    publication: 200,
+    toolsAndIntegrations: 144,
+    combinedWords: 41959,
+    skillWords: 10895,
+    skillBytes: 67876,
+    combinedBytes: 265361,
+  },
+] as const;
+for (const limit of defaults) {
+  const { preset, locale } = limit;
+  test(`default instructions stay within budget: ${preset} / ${locale}`, () => {
+    const source = {
+      preset,
+      machine:
+        preset === "hosted-personal"
+          ? bindings.personal
+          : bindings.organization,
+      profile: presetProfile(preset, "linux", { locale }),
+    };
+    const outputs = renderOutputs(source);
+    const text = outputs["AGENTS.md"];
+    expect(renderInstructionsResult(source)).toEqual({
+      text,
+      personTextWithheld: false,
+    });
+    const words = wordCount(text);
+    expect(Math.max(0, words - targetWords)).toBeLessThanOrEqual(
+      limit.excessWords,
+    );
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(limit.bytes);
+
+    const sections = text.split(/(?=^## )/mu);
+    expect(sections).toHaveLength(limit.sectionCaps.length);
+    for (const [index, cap] of limit.sectionCaps.entries()) {
+      const section = sections[index];
+      if (!section) throw new Error(`Missing section ${index}`);
+      expect(wordCount(section), section.split("\n")[0]).toBeLessThanOrEqual(
+        cap,
+      );
+    }
+
+    // Count each obligation inside the work section independently. F14
+    // keeps these visible even when the procedure lives in the manual.
+    const work = sections[6]?.split("\n") ?? [];
+    const cs = locale === "cs";
+    for (const [marker, cap] of [
+      ["CODEOWNERS", cs ? 40 : 48],
+      ["AskUserQuestion", cs ? 57 : 59],
+      ["`lazurio update`", limit.update],
+      ["decision 0172", cs ? 20 : 19],
+      ["CODEX_SANDBOX_NETWORK_DISABLED", cs ? 51 : 54],
+      ["`Lazurio/*`", cs ? 44 : 45],
+    ] as const) {
+      const lines = work.filter((line) => line.includes(marker));
+      expect(lines, marker).toHaveLength(1);
+      expect(wordCount(lines.join("")), marker).toBeLessThanOrEqual(cap);
+    }
+    const checkout = text
+      .split("\n")
+      .filter((line) => line.includes("`directory`"));
+    const personal = preset === "hosted-personal";
+    expect(checkout).toHaveLength(personal ? 0 : 1);
+    const command = personal ? "target" : "instructions";
+    const route = text
+      .split("\n")
+      .filter((line) =>
+        line.includes(`lazurio organization ${command} <id> --json`),
+      );
+    expect(route).toHaveLength(1);
+    expect(wordCount(route.join(""))).toBeLessThanOrEqual(limit.routeWords);
+    expect(wordCount(checkout.join(""))).toBeLessThanOrEqual(25);
+    const voice = defaultVoices[locale];
+    const publication = publicationRules.map((rule) => rule[locale]).join("\n");
+    expect(text).toContain(voice);
+    expect(text).toContain(publication);
+    const start = text.indexOf(
+      locale === "cs" ? "\n## Nástroje\n" : "\n## Tools\n",
+    );
+    const end = text.indexOf(
+      locale === "cs" ? "\n## Manuál\n" : "\n## Manual\n",
+    );
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const tools = text.slice(start, end);
+    expect(tools).toContain("lazurio integrations list --json");
+    expect(wordCount(voice)).toBeLessThanOrEqual(limit.voice);
+    expect(wordCount(publication)).toBeLessThanOrEqual(limit.publication);
+    expect(wordCount(tools)).toBeLessThanOrEqual(limit.toolsAndIntegrations);
+    // No exemption for any other text, including voice framing and metadata.
+    const remaining =
+      words - wordCount(voice) - wordCount(publication) - wordCount(tools);
+    expect(remaining).toBeLessThanOrEqual(limit.otherWords);
+
+    const combined = [
+      text,
+      ...Object.entries(outputs)
+        .filter(([path]) => path.startsWith("manual/"))
+        .map(([, body]) => body),
+    ].join("");
+    // Cap one copy independently. Both harnesses receive identical skills.
+    const skills = Object.entries(outputs)
+      .filter(([path]) => path.startsWith(".agents/skills/"))
+      .map(([, body]) => body)
+      .join("");
+    expect(wordCount(skills)).toBeGreaterThan(0);
+    expect(wordCount(skills)).toBeLessThanOrEqual(limit.skillWords);
+    expect(Buffer.byteLength(skills)).toBeLessThanOrEqual(limit.skillBytes);
+    expect(wordCount(combined)).toBeLessThanOrEqual(limit.combinedWords);
+    expect(Buffer.byteLength(combined, "utf8")).toBeLessThanOrEqual(
+      limit.combinedBytes,
+    );
+  });
+}
+
+test("first-use procedures resolve in each profile before action", () => {
+  for (const composition of compositions()) {
+    const { preset, machine, profile } = composition;
+    const cs = profile.locale === "cs";
+    const outputs = renderOutputs(composition);
+    const root = outputs["AGENTS.md"];
+    const before = (first: string, second: string) => {
+      const start = root.indexOf(first);
+      expect(start, first).toBeGreaterThanOrEqual(0);
+      expect(root.indexOf(second), second).toBeGreaterThan(start);
+    };
+    // These new links point to chapters with plain headings. Check the
+    // actual page in this profile, not a heading in another composition.
+    const procedure = (
+      file: "working-here" | "this-machine" | "troubleshooting",
+      heading: string,
+    ) => {
+      const path = `manual/${file}.md` as const;
+      const link = `(${path}#${heading.toLowerCase().replaceAll(" ", "-")})`;
+      expect(root).toContain(link);
+      const chapter = outputs[path]
+        .split(/^## /mu)
+        .find((part) => part.startsWith(`${heading}\n`));
+      expect(chapter?.slice(heading.length).trim(), path).toBeTruthy();
+      return link;
+    };
+    const update = procedure(
+      "troubleshooting",
+      preset === "local"
+        ? cs
+          ? "Aktualizace produktu"
+          : "Product update"
+        : cs
+          ? "Aktualizace na tomhle Environmentu"
+          : "Updates in this Environment",
+    );
+    before(cs ? "živou identitu" : "live identity", update);
+    before(update, "`lazurio update`");
+    procedure("working-here", cs ? "Bezpečné návyky" : "Safe habits");
+    if (machine && !machine.entry?.browserOrigin)
+      procedure(
+        "working-here",
+        cs
+          ? "Stabilní aplikace a vývojový náhled"
+          : "Stable applications and development previews",
+      );
+    before(
+      procedure("this-machine", cs ? "Zapnuté nástroje" : "Enabled tools"),
+      cs ? "## Integrace" : "## Integrations",
+    );
+    if (preset !== "hosted-organization-sensitive") {
+      before(
+        procedure("working-here", cs ? "Integrace" : "Integrations"),
+        "`lazurio integrations list --json`",
+      );
+    }
+    expect(root).toContain(
+      cs
+        ? "jen v mezích zadání, mandátu a dostupných nástrojů"
+        : "only within the brief, mandate and available tools",
+    );
+    expect(root).toContain(
+      cs ? "jen na výslovné přání uživatele" : "only on explicit user request",
+    );
+    if (!writesToGithub(preset, machine)) {
+      expect(root).not.toMatch(
+        /#(?:git-a-github|git-and-github|když-na-něco-nemáš-práva|when-you-lack-the-rights-for-something)\)/u,
+      );
+      continue;
+    }
+    before(
+      procedure("working-here", cs ? "Git a GitHub" : "Git and GitHub"),
+      update,
+    );
+    before(
+      procedure(
+        "working-here",
+        cs
+          ? "Když na něco nemáš práva"
+          : "When you lack the rights for something",
+      ),
+      "Draft PR",
+    );
+    expect(outputs["manual/working-here.md"]).toContain(
+      cs
+        ? "Deleguj jen v mezích zadání, mandátu a dostupných nástrojů"
+        : "Delegate only within the task, mandate and available tools",
     );
   }
 });

@@ -1090,22 +1090,24 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     cs: "**Na veřejném Environmentu** nemáš na GitHubu žádnou identitu: veřejné repozitáře Organizace jen čteš anonymně a nic odsud nepublikuješ, žádný push, pull request ani issue, ani tam, kde o ně žádá jiné pravidlo tady.",
   };
   const work = {
-    en: "- Your work stays in a worktree. Nothing is published from this public Environment: no push, pull request, issue or merge, also where another rule here asks for one.",
-    cs: "- Tvoje práce zůstává ve worktree. Z tohoto veřejného Environmentu se nic nepublikuje: žádný push, pull request, issue ani merge, ani tam, kde o ně žádá jiné pravidlo tady.",
+    en: "- Answer questions without changes. Make changes in your own worktree. Nothing is published from this public Environment: no push, pull request, issue or merge, also where another rule here asks for one.",
+    cs: "- Prostý dotaz vyřiď bez změn. Změny dělej ve vlastním worktree. Z tohoto veřejného Environmentu se nic nepublikuje: žádný push, pull request, issue ani merge, ani tam, kde o ně žádá jiné pravidlo tady.",
   };
   // What a Team's texts say about its GitHub identity and its ways to
   // propose a change or ask for a right, none of which a public one has.
   const teamOnly = {
     en: [
       "On GitHub you act as the brokered Organization identity",
-      "check live whether the Team's identity may push to it",
-      "assign them an issue in the Organization's root repository",
+      "**Check the live right.** In a Team Environment `gh` is the Team's brokered identity",
+      "`git push --dry-run origin HEAD`",
+      "An issue in the Organization's root repository, assigned to whoever may grant it",
       "## A repository you only read: propose the change in an issue",
     ],
     cs: [
       "Na GitHubu jednáš jako brokerovaná identita Organizace",
-      "ověř živě, jestli do něj identita Teamu smí pushovat",
-      "přiřaď mu issue v kořenovém repozitáři Organizace",
+      "**Ověř živé právo.** Na týmovém Environmentu je `gh` brokerovaná identita Teamu",
+      "`git push --dry-run origin HEAD`",
+      "Issue v kořenovém repozitáři Organizace, přiřazené tomu, kdo to smí",
       "## Repozitář, který jen čteš: změnu navrhni v issue",
     ],
   };
@@ -1137,6 +1139,16 @@ test("a public Environment's agents' texts say it has no GitHub identity, reads 
     const team = render(bindings.teamEntry, "hosted-organization-team", locale);
     expect(team.agents).toContain("(Lazurio for GitHub)");
     expect(team.manual).toContain("(Lazurio for GitHub)");
+    expect(team.agents).toContain(
+      locale === "en"
+        ? "Before proposing changes verify push access (`git push --dry-run origin HEAD`)"
+        : "Před návrhem ověř právo push (`git push --dry-run origin HEAD`)",
+    );
+    expect(team.agents).toContain(
+      locale === "en"
+        ? "- Never request write access for read-only repositories. No rights or push refused? Keep work and [escalate](manual/working-here.md#when-you-lack-the-rights-for-something)."
+        : "- U repozitáře jen pro čtení nežádej o zápis. Chybí právo? Odmítnutý push? Zachovej práci a [eskaluj](manual/working-here.md#když-na-něco-nemáš-práva).",
+    );
     const both = `${team.agents}\n${team.manual}`;
     for (const line of teamOnly[locale]) expect(both).toContain(line);
     for (const line of [...expected[locale], work[locale]])

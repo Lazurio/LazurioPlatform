@@ -99,12 +99,12 @@ for (const journey of journeys.filter((entry) => entry.os !== "windows"))
 test("towards people the place is Prostředí in Czech and the Environment in English, with the companion rules (0170 addendum 2026-10-15)", () => {
   const rules = {
     cs: [
-      "- Uživatelům česky říkej tomu, kde pracuješ, Prostředí: velké P, střední rod (toto Prostředí, v tomto Prostředí), druh přívlastkem. Druhy jsou jen tři: Osobní, Pracovní a Týmové Prostředí. Prostředí s automatizacemi je obyčejné Pracovní Prostředí (potřebuje-li jméno, jmenuje se Henry) a vlastní počítač uživatele druh nemá, je to „váš počítač“ (rozhodnutí 0207). Hostované vlastní jméno nemá; kde ho musíš odlišit, řekni Prostředí na serveru, nikdy Remote Environment ani Vzdálené Prostředí. Anglicky je to Environment a hostované Remote Environment. Slova Mašina, VM ani server jim pro něj neříkej; Machine zůstává technický pojem pro hranici, na které Environment běží (příkazy jako `lazurio machine …`, identifikátory, architektura).",
-      "- V textech pro uživatele je produkt Lazurio (Launchpad a Dashboard jsou interní názvy; místo pojmenuj Apps, Přehled Organizace nebo Nastavení, příkazy nech přesné), Organizaci říkej Organizace, ne firma, a česky piš tento, tato, toto, ne tenhle, tahle, tohle (rozhodnutí 0170).",
+      "- Piš toto Prostředí (Osobní, Pracovní včetně automatizací, Týmové), případně Prostředí na serveru. Anglicky Environment, Remote Environment. Říkej „váš počítač“. Mašina, Machine, VM, server jen technicky.",
+      "- Používej Lazurio, Apps, Přehled Organizace, Nastavení, Organizace, tento, tato, toto. Launchpad a Dashboard jsou interní (rozhodnutí 0170). Příkazy neměň.",
     ],
     en: [
-      "- Towards users, call the place you work in the Environment, and a hosted one a Remote Environment; in Czech it is Prostředí, with a capital P and neuter (toto Prostředí; the kind as an adjective). There are only three kinds: Personal, Work and Team Environment (Osobní, Pracovní, Týmové Prostředí). An Environment with automations is a plain Work Environment (named Henry where it needs a name), and the user's own computer has no kind: it is “your computer” (váš počítač) (decision 0207). In Czech a hosted one has no name of its own (only where it must be told apart, Prostředí na serveru), never Remote Environment or Vzdálené Prostředí. Do not say Machine, VM or server to them; Machine stays the technical term for the boundary an Environment runs on (commands such as `lazurio machine …`, identifiers, the architecture).",
-      "- In text for users the product is Lazurio (Launchpad and Dashboard are internal names; name the place: Apps, the Organization overview or Settings, and keep commands exact), the Organization is the Organization (in Czech Organizace, not firma), and Czech demonstratives are tento, tato, toto, not tenhle, tahle, tohle (decision 0170).",
+      "- Say Personal, Work (including automations) or Team Environment, Remote Environment if hosted. Czech uses toto Prostředí (Osobní, Pracovní, Týmové) or Prostředí na serveru. Say “your computer” (váš počítač). Reserve Machine, VM and server for technical use.",
+      "- Use Lazurio, Apps, Organization overview, Settings, Organization. Czech requires Organizace, tento, tato, toto. Launchpad and Dashboard are internal (decision 0170). Preserve commands.",
     ],
   };
   for (const journey of journeys)
@@ -285,18 +285,30 @@ test("the hosted update rule in AGENTS.md agrees with the manual under decisions
         profile,
       })["manual/troubleshooting.md"] as string;
       for (const text of [instructions, manual]) {
-        expect(text).toMatch(/decisions? 0161/);
         expect(text).not.toMatch(/žádný self-update|any self-update/);
-        expect(text).toMatch(
-          locale === "cs" ? /až s jeho souhlasem/ : /only with their consent/,
-        );
         expect(text).toMatch(/na pozadí|in the background/);
       }
+      expect(manual).toMatch(/decisions? 0161/);
+      expect(manual).toMatch(
+        locale === "cs" ? /až s jeho souhlasem/ : /only with their consent/,
+      );
       expect(instructions).toContain(
         locale === "cs"
-          ? "- Na začátku práce spusť na pozadí `lazurio update`"
-          : "- At the start of work, run `lazurio update` in the background",
+          ? "- Na začátku práce podle [postupu](manual/troubleshooting.md#aktualizace-na-tomhle-environmentu) spusť na pozadí `lazurio update`."
+          : "- Start work with [Updates](manual/troubleshooting.md#updates-in-this-environment). Run `lazurio update` in the background.",
       );
+      expect(instructions).toContain(
+        locale === "cs"
+          ? "Aktualizace nástrojů nabídni. Vyžadují souhlas uživatele."
+          : "Offer tool updates. Require user consent.",
+      );
+      expect(
+        instructions.includes(
+          locale === "cs"
+            ? "Checkouty aktualizuj beze ztrát."
+            : "Update checkouts losslessly.",
+        ),
+      ).toBe(journey.preset !== "hosted-personal");
       expect(manual).toContain(
         locale === "cs"
           ? "Pin provozovatele hostingu (Lazurio Machines) je jen minimum"
