@@ -27334,12 +27334,24 @@ repository. The `chrome://print/` attribution and bubbles other than the transla
 verified. One person and one headless page were used; two people at once and a real agent's
 Computer Use during a hold were not run.
 
-## F75 — People's computers for agents: Lazurio Agent Desktop pairs through the Launchpad and attaches over HTTPS
+## F75 — People's computers for agents through Agent Desktop in Lazurio App
+
+### F75 addendum of 2026-12-16 — current connection procedure
+
+On an approved Mac or Windows PC, open Agent Desktop in Lazurio App and enable control for
+your own Work Environment. Personal Environments do not support this yet. The computer opens
+the v3 channel with a short-lived hand-over from Lazurio Auth. Settings → Connections lists
+computers after their first connection. Turn control off in the app to prevent reconnection.
+The device lock and checks for old pairing records still apply.
+
+### Historical proposal and amendments (superseded connection procedures)
+
+The standalone pilot ended on 2026-12-16. The following record describes earlier designs and
+test evidence. The pairing page, key registry and v1 handshake were retired in #1050.
 
 **Proposed 2026-11-12 by the implementing agent for root decisions 0240 and 0241 (0241 in
 review, #939). Implemented in the same pull request on the Environment's side; accepted only
-when the owner accepts it.** A person's own computer (macOS, Windows) runs the utility Lazurio
-Agent Desktop (`Lazurio/lazurio-agent-desktop`). The person pairs it with an Environment once,
+when the owner accepts it.** A person's own computer (macOS, Windows) ran the prototype. The person pairs it with an Environment once,
 and while the switch in the application is on, the agents and bots of that Environment work in
 the computer's applications through MCP. 0240 sets the boundary: nothing connects into a
 personal Device, it is used only over a channel it opened itself, and the switch is its owner's.
