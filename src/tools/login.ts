@@ -19,14 +19,12 @@ import {
 import {
   type AiProvider,
   type AiReading,
-  type AiReadingProvider,
   type AiServices,
   aiProviders,
   aiSignInMs,
   codexDeviceCode,
   codexDevicePage,
   isAiProvider,
-  signedInAiProviders,
 } from "./ai";
 import { converse, readAi, readClaude, readCodex } from "./ai-probe";
 import { activatableTools, findTool, type ToolEntry } from "./catalog";
@@ -132,22 +130,17 @@ export type LoginState =
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
   /** codex and claude, refused before anything ran: a Remote Environment
    * without its Environment browser, where the page could not return to the
-   * CLI; a Chat policy restriction; another AI sign-in already running in this
-   * Environment; or an active AI account already signed in (manual sign-out is
-   * required first). */
+   * CLI; a Chat policy restriction; another sign-in of this provider already
+   * running in this Environment; or this provider already signed in (manual
+   * sign-out is required before signing in with another account). */
   | Readonly<{
       kind: "blocked";
       tool: string;
       reason:
         | "no-environment-browser"
+        | "already-signed-in"
         | "policy-restricted"
         | "sign-in-in-progress";
-    }>
-  | Readonly<{
-      kind: "blocked";
-      tool: string;
-      reason: "already-signed-in";
-      active: readonly AiReadingProvider[];
     }>
   /** gh on a Team Environment (Matěj 2026-09-28): the Environment became
    * a Team one while the session ran, so it stopped before the next step
@@ -525,28 +518,40 @@ type AiLoginLock = Readonly<{
 // so concurrent calls inside one process never race before or during openSync.
 const inProcessAiLocks = new Set<string>();
 
-/** Shared lock path for the Environment's AI accounts: derived exclusively from
- * canonical HOME (independent of per-process XDG_STATE_HOME) because Codex,
- * Claude and Antigravity store their sign-ins under HOME. */
-function aiLoginLockPath(environment: LoginEnvironment): string | undefined {
+/** Per-provider lock path for this Environment's AI accounts: derived
+ * exclusively from canonical HOME (independent of per-process XDG_STATE_HOME)
+ * because Codex and Claude store their sign-ins under HOME. Each provider has
+ * its own lock so signing in to Codex does not block Claude and vice versa,
+ * while two concurrent sign-ins for the same provider always serialize. */
+function aiLoginLockPath(
+  environment: LoginEnvironment,
+  tool: AiProvider,
+): string | undefined {
   if (!environment.home) return undefined;
   let canonicalHome = resolve(environment.home);
   try {
     canonicalHome = realpathSync(canonicalHome);
   } catch {}
-  return join(canonicalHome, ".local", "state", "lazurio", "ai-login.lock");
+  return join(
+    canonicalHome,
+    ".local",
+    "state",
+    "lazurio",
+    `ai-login-${tool}.lock`,
+  );
 }
 
-/** Acquires the cross-process, cross-provider AI login lock for this
- * Environment (non-blocking kernel flock on Linux/macOS plus in-process
- * mutual exclusion). The parent descriptor carries O_CLOEXEC so probes and
- * helpers never inherit it; only the detached AI login wrapper explicitly
- * duplicates `fd` as fd 3, keeping the kernel flock held with zero window and
- * zero directory-write dependency even if the parent is killed with SIGKILL. */
+/** Acquires the cross-process per-provider AI login lock for this Environment
+ * (non-blocking kernel flock on Linux/macOS plus in-process mutual exclusion).
+ * The parent descriptor carries O_CLOEXEC so probes and helpers never inherit
+ * it; only the detached AI login wrapper explicitly duplicates `fd` as fd 3,
+ * keeping the kernel flock held with zero window and zero directory-write
+ * dependency even if the parent is killed with SIGKILL. */
 function acquireAiLoginLock(
   environment: LoginEnvironment,
+  tool: AiProvider,
 ): AiLoginLock | "busy" | "unusable" {
-  const lockPath = aiLoginLockPath(environment);
+  const lockPath = aiLoginLockPath(environment, tool);
   if (lockPath === undefined) return "unusable";
   if (inProcessAiLocks.has(lockPath)) return "busy";
   inProcessAiLocks.add(lockPath);
@@ -644,8 +649,12 @@ export function createLoginSessions(environment: LoginEnvironment) {
   const background = new Set<Streamed>();
   // The removal of an AI sign-in's private directory, until it is done.
   const cleanups = new Set<Promise<void>>();
-  // Cancelled/failed AI login CLIs still shutting down before their lock frees.
-  const aiStopping = new Set<Promise<void>>();
+  // Cancelled/failed AI login CLIs still shutting down before their provider lock frees.
+  const aiStopping = new Map<AiProvider, Set<Promise<void>>>();
+  const waitAiStopping = async (tool: AiProvider) => {
+    const pending = aiStopping.get(tool);
+    if (pending && pending.size > 0) await Promise.all([...pending]);
+  };
   let closed = false;
 
   // The AI CLIs also get the account's name: Claude Code finds its sign-in
@@ -766,10 +775,20 @@ export function createLoginSessions(environment: LoginEnvironment) {
           .then(() => {
             lock.release();
           });
-        aiStopping.add(releasing);
+        if (isAiProvider(session.tool)) {
+          let set = aiStopping.get(session.tool);
+          if (set === undefined) {
+            set = new Set();
+            aiStopping.set(session.tool, set);
+          }
+          set.add(releasing);
+          const ownerSet = set;
+          void releasing.finally(() => {
+            ownerSet.delete(releasing);
+          });
+        }
         cleanups.add(releasing);
         void releasing.finally(() => {
-          aiStopping.delete(releasing);
           cleanups.delete(releasing);
         });
       }
@@ -1593,10 +1612,10 @@ export function createLoginSessions(environment: LoginEnvironment) {
               tool: name,
               reason: "no-environment-browser",
             });
-          // Wait for any cancelled AI login CLI from this owner to finish
-          // exiting before acquiring the shared lock.
-          if (aiStopping.size > 0) await Promise.all([...aiStopping]);
-          const acquired = acquireAiLoginLock(environment);
+          // Wait for any cancelled login CLI of this provider from this owner
+          // to finish exiting before acquiring its lock.
+          await waitAiStopping(name);
+          const acquired = acquireAiLoginLock(environment, name);
           if (acquired === "busy")
             return blocked({
               kind: "blocked",
@@ -1605,10 +1624,11 @@ export function createLoginSessions(environment: LoginEnvironment) {
             });
           if (acquired === "unusable") return refused("provider-unknown");
           aiLock = acquired;
-          // Read all providers afresh (probing even policy-restricted ones so
-          // an existing restricted account or unreadable probe is never
-          // hidden): at most one active AI account is permitted per
-          // Environment, and switching requires explicit manual sign-out first.
+          // Read this provider afresh: at most one active account per provider
+          // is permitted in an Environment (Codex, Claude and Antigravity may
+          // each have one active account at the same time), and replacing an
+          // active account for the same provider requires explicit manual
+          // sign-out first.
           const reading = await readAi(environment, {
             converse,
             timeoutMs: providerReadMs,
@@ -1623,18 +1643,13 @@ export function createLoginSessions(environment: LoginEnvironment) {
               reason: "policy-restricted",
             });
           if (own?.state === "not-installed") return refused("not-installed");
-          const active = signedInAiProviders(reading.providers);
-          if (active.length > 0)
+          if (own?.state === "signed-in")
             return blocked({
               kind: "blocked",
               tool: name,
               reason: "already-signed-in",
-              active,
             });
-          if (
-            own === undefined ||
-            reading.providers.some((entry) => entry.state === "unknown")
-          )
+          if (own === undefined || own.state === "unknown")
             return refused("provider-unknown");
         } else {
           cancelRunning(name);
@@ -1800,8 +1815,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
       const entry = loginTool(name);
       if (entry === undefined) throw new Error("Not a curated catalog tool");
       cancelRunning(name);
-      if (isAiProvider(name) && aiStopping.size > 0)
-        await Promise.all([...aiStopping]);
+      if (isAiProvider(name)) await waitAiStopping(name);
       if (name === "gh") environment.sshProofs?.forget();
       const path = await locate(entry);
       if (path === undefined)

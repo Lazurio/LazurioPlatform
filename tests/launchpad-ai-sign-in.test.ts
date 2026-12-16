@@ -391,20 +391,19 @@ posixTest(
           kind: "blocked",
           tool: "codex",
           reason: "already-signed-in",
-          active: ["codex"],
         },
       });
-      expect(
-        await active.post("/api/tools/login/start", { tool: "claude" }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
+      // A signed-in Codex does not block signing in to Claude.
+      const claudeStart = await active.post("/api/tools/login/start", {
+        tool: "claude",
+      });
+      expect(claudeStart.status).toBe(200);
+      expect(claudeStart.body.kind).toBe("pending");
+      if (typeof claudeStart.body.session === "string")
+        await active.post("/api/tools/login/cancel", {
           tool: "claude",
-          reason: "already-signed-in",
-          active: ["codex"],
-        },
-      });
+          session: claudeStart.body.session,
+        });
       const before = active.forgotten();
       expect(await active.post("/api/tools/logout", { tool: "codex" })).toEqual(
         {
@@ -453,7 +452,6 @@ posixTest(
           kind: "blocked",
           tool: "codex",
           reason: "already-signed-in",
-          active: ["codex"],
         },
       });
       expect(browser.opened).toEqual([]);
@@ -583,7 +581,6 @@ test.skipIf(process.platform !== "linux")(
           kind: "blocked",
           tool: "claude",
           reason: "already-signed-in",
-          active: ["codex", "claude"],
         },
       });
       expect(browser.opened).toEqual([]);
@@ -628,8 +625,9 @@ test.skipIf(process.platform !== "linux")(
           reason: "policy-restricted",
         },
       });
-      // Even after Claude signs out, the policy-restricted Codex sign-in still
-      // blocks starting Claude until Codex is manually signed out.
+      // After Claude signs out, the policy-restricted Codex sign-in stays
+      // visible (with manual sign-out available) and does NOT block signing
+      // back into the allowed Claude provider.
       expect(
         await opened.post("/api/tools/logout", { tool: "claude" }),
       ).toEqual({
@@ -655,18 +653,17 @@ test.skipIf(process.platform !== "linux")(
           { provider: "antigravity", state: "restricted" },
         ],
       });
-      expect(
-        await opened.post("/api/tools/login/start", { tool: "claude" }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          tool: "claude",
-          reason: "already-signed-in",
-          active: ["codex"],
-        },
+      const claudeAgain = await opened.post("/api/tools/login/start", {
+        tool: "claude",
       });
-      // Manual sign-out of the restricted Codex unblocks Claude.
+      expect(claudeAgain.status).toBe(200);
+      expect(claudeAgain.body.kind).toBe("pending");
+      if (typeof claudeAgain.body.session === "string")
+        await opened.post("/api/tools/login/cancel", {
+          tool: "claude",
+          session: claudeAgain.body.session,
+        });
+      // Manual sign-out of the restricted Codex also works.
       expect(await opened.post("/api/tools/logout", { tool: "codex" })).toEqual(
         {
           status: 200,
@@ -677,16 +674,6 @@ test.skipIf(process.platform !== "linux")(
           },
         },
       );
-      const unblocked = await opened.post("/api/tools/login/start", {
-        tool: "claude",
-      });
-      expect(unblocked.status).toBe(200);
-      expect(unblocked.body.kind).toBe("pending");
-      if (typeof unblocked.body.session === "string")
-        await opened.post("/api/tools/login/cancel", {
-          tool: "claude",
-          session: unblocked.body.session,
-        });
     } finally {
       await opened.close();
     }

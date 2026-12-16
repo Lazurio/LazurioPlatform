@@ -1046,18 +1046,14 @@ for (const [scenario, codex, claude, antigravity] of [
               {
                 provider: "claude",
                 label:
-                  !connected && claude === "signed-out"
-                    ? copy.startAiSignInClaude
-                    : null,
+                  claude === "signed-out" ? copy.startAiSignInClaude : null,
               },
               {
                 provider: "antigravity",
                 status:
                   antigravity === "restricted"
                     ? copy.startAiRestricted
-                    : connected
-                      ? copy.startAiSignOutFirst
-                      : copy.startAiChatPath,
+                    : copy.startAiChatPath,
               },
             ],
           });

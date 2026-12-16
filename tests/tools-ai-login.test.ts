@@ -544,7 +544,6 @@ posixTest(
         kind: "blocked",
         tool: "codex",
         reason: "already-signed-in",
-        active: ["codex"],
       });
       // Explicit manual sign-out removes credentials and verifies with app-server.
       expect(await sessions.logout("codex")).toEqual({
@@ -890,7 +889,6 @@ posixTest(
         kind: "blocked",
         tool: "codex",
         reason: "already-signed-in",
-        active: ["codex"],
       });
       await rm(join(opened.home, ".codex", "auth.json"));
       await writeFile(join(opened.home, "codex.no-answer"), "");
@@ -1017,7 +1015,7 @@ posixTest(
 );
 
 posixTest(
-  "any active AI account (Codex, Claude or Antigravity) blocks another login until explicit manual sign-out, without auto-logout, and policy blocks restricted CLIs",
+  "each provider allows one active account independently (Codex, Claude and Antigravity can coexist), a second account for the same provider requires manual sign-out, and policy blocks restricted CLIs",
   async () => {
     const opened = await scratch();
     const { sessions } = sessionsFor(opened, {
@@ -1026,42 +1024,50 @@ posixTest(
       signInPage: environmentBrowser().page,
     });
     try {
-      // Signed-in Codex blocks Claude and keeps Codex credentials untouched.
+      // Signed-in Codex blocks a second Codex login without touching Codex
+      // credentials, while allowing Claude to sign in alongside Codex.
       await mkdir(join(opened.home, ".codex"), { recursive: true });
       await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
-      expect(await sessions.start("claude")).toEqual({
+      expect(await sessions.start("codex")).toEqual({
         kind: "blocked",
-        tool: "claude",
+        tool: "codex",
         reason: "already-signed-in",
-        active: ["codex"],
       });
       expect(
         await readFile(join(opened.home, ".codex", "auth.json"), "utf8"),
       ).toBe("{}");
-      // Explicit manual sign-out of Codex unblocks Claude.
+      const claudeBesideCodex = await sessions.start("claude");
+      expect(claudeBesideCodex.kind).toBe("pending");
+      if (claudeBesideCodex.kind === "pending")
+        sessions.cancel("claude", claudeBesideCodex.session);
+      // Explicit manual sign-out of Codex unblocks Codex again.
       expect(await sessions.logout("codex")).toEqual({
         kind: "logged-out",
         tool: "codex",
         revocation: "local-only",
       });
-      const first = await sessions.start("claude");
-      expect(first.kind).toBe("pending");
-      if (first.kind === "pending") sessions.cancel("claude", first.session);
-      // Signed-in Claude blocks Codex; manual Claude logout unblocks it.
+      const codexAgain = await sessions.start("codex");
+      expect(codexAgain.kind).toBe("pending");
+      if (codexAgain.kind === "pending")
+        sessions.cancel("codex", codexAgain.session);
+      // Signed-in Claude blocks a second Claude login, while allowing Codex.
       await mkdir(join(opened.home, ".claude"), { recursive: true });
       await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
-      expect(await sessions.start("codex")).toEqual({
+      expect(await sessions.start("claude")).toEqual({
         kind: "blocked",
-        tool: "codex",
+        tool: "claude",
         reason: "already-signed-in",
-        active: ["claude"],
       });
+      const codexBesideClaude = await sessions.start("codex");
+      expect(codexBesideClaude.kind).toBe("pending");
+      if (codexBesideClaude.kind === "pending")
+        sessions.cancel("codex", codexBesideClaude.session);
       expect(await sessions.logout("claude")).toEqual({
         kind: "logged-out",
         tool: "claude",
         revocation: "local-only",
       });
-      // Signed-in Antigravity blocks both Codex and Claude.
+      // Signed-in Antigravity does not block Codex or Claude.
       await mkdir(join(opened.home, ".t3", "userdata"), { recursive: true });
       await mkdir(join(opened.home, ".t3", "caches"), { recursive: true });
       await writeFile(
@@ -1083,19 +1089,15 @@ posixTest(
           auth: { status: "authenticated", email: "ag@example.com" },
         }),
       );
-      expect(await sessions.start("codex")).toEqual({
-        kind: "blocked",
-        tool: "codex",
-        reason: "already-signed-in",
-        active: ["antigravity"],
-      });
-      expect(await sessions.start("claude")).toEqual({
-        kind: "blocked",
-        tool: "claude",
-        reason: "already-signed-in",
-        active: ["antigravity"],
-      });
-      // ManagedPolicy blocks restricted providers even before checking active accounts.
+      const codexBesideAg = await sessions.start("codex");
+      expect(codexBesideAg.kind).toBe("pending");
+      if (codexBesideAg.kind === "pending")
+        sessions.cancel("codex", codexBesideAg.session);
+      const claudeBesideAg = await sessions.start("claude");
+      expect(claudeBesideAg.kind).toBe("pending");
+      if (claudeBesideAg.kind === "pending")
+        sessions.cancel("claude", claudeBesideAg.session);
+      // ManagedPolicy blocks restricted providers while leaving allowed ones usable.
       await mkdir(join(opened.home, "t3code"), { recursive: true });
       await writeFile(
         join(opened.home, "t3code", "policy.json"),
@@ -1108,58 +1110,23 @@ posixTest(
         tool: "claude",
         reason: "policy-restricted",
       });
-      expect(
-        (await calls(opened.home, "claude")).filter(
-          (c) => c.args[1] === "login",
-        ),
-      ).toHaveLength(1);
-    } finally {
-      await sessions.close();
-      await opened.close();
-    }
-  },
-  20_000,
-);
-
-posixTest(
-  "a policy-restricted provider that is signed in or unreadable still blocks an allowed provider from signing in",
-  async () => {
-    const opened = await scratch();
-    const { sessions } = sessionsFor(opened, {
-      systemConfigDir: opened.home,
-      platform: "linux",
-      signInPage: environmentBrowser().page,
-    });
-    try {
-      await mkdir(join(opened.home, "t3code"), { recursive: true });
-      await writeFile(
-        join(opened.home, "t3code", "policy.json"),
-        JSON.stringify({
-          limits: { providers: { allowedDrivers: ["codex"] } },
-        }),
-      );
-      // Policy forbids Claude, but Claude is already signed in: Codex must still
-      // be blocked until Claude is signed out manually.
-      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      // Policy forbids Claude, and even if Claude is signed in or unreadable,
+      // allowed Codex can still sign in while Claude stays blocked/sign-outable.
       await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
-      expect(await sessions.start("codex")).toEqual({
-        kind: "blocked",
-        tool: "codex",
-        reason: "already-signed-in",
-        active: ["claude"],
-      });
+      const codexAllowed = await sessions.start("codex");
+      expect(codexAllowed.kind).toBe("pending");
+      if (codexAllowed.kind === "pending")
+        sessions.cancel("codex", codexAllowed.session);
       expect(await sessions.logout("claude")).toEqual({
         kind: "logged-out",
         tool: "claude",
         revocation: "local-only",
       });
-      // Policy forbids Claude and Claude's live probe is unreadable: fail closed.
       await writeFile(join(opened.home, "claude.no-answer"), "");
-      expect(await sessions.start("codex")).toEqual({
-        kind: "failed",
-        tool: "codex",
-        reason: "provider-unknown",
-      });
+      const codexWithClaudeUnknown = await sessions.start("codex");
+      expect(codexWithClaudeUnknown.kind).toBe("pending");
+      if (codexWithClaudeUnknown.kind === "pending")
+        sessions.cancel("codex", codexWithClaudeUnknown.session);
     } finally {
       await sessions.close();
       await opened.close();
@@ -1169,7 +1136,7 @@ posixTest(
 );
 
 posixTest(
-  "AI sign-in holds an exclusive lock across providers, different XDG_STATE_HOME values, and parent SIGKILL until the login CLI exits",
+  "per-provider AI sign-in lock serializes the same provider across different XDG_STATE_HOME values, 0500 lock dirs, and parent SIGKILL without blocking other providers",
   async () => {
     const opened = await scratch();
     const { sessions } = sessionsFor(opened, {
@@ -1250,73 +1217,68 @@ await sessions.close();
       }
     };
     try {
-      // Same-process mutual exclusion across codex and claude.
+      // Same-process mutual exclusion for the SAME provider; another provider
+      // (Claude) can sign in concurrently without colliding with Codex.
       const codex = await sessions.start("codex");
       if (codex.kind !== "pending") throw new Error("Expected pending codex");
-      expect(await sessions.start("claude")).toEqual({
-        kind: "blocked",
-        tool: "claude",
-        reason: "sign-in-in-progress",
-      });
       expect(await sessions.start("codex")).toEqual({
         kind: "blocked",
         tool: "codex",
         reason: "sign-in-in-progress",
       });
-      // Cancel releases the lock once the cancelled CLI exits so Claude can start.
+      const concurrentClaude = await sessions.start("claude");
+      expect(concurrentClaude.kind).toBe("pending");
+      if (concurrentClaude.kind === "pending")
+        sessions.cancel("claude", concurrentClaude.session);
+      // Cancel releases Codex's lock once the cancelled CLI exits.
       expect(sessions.cancel("codex", codex.session)).toEqual({
         kind: "cancelled",
         tool: "codex",
       });
-      // Failing CLI releases the lock so Codex can start again.
-      await writeFile(join(opened.home, "claude.fail"), "");
-      expect(await sessions.start("claude")).toEqual({
+      // Failing CLI releases its provider lock immediately.
+      await writeFile(join(opened.home, "codex.fail"), "");
+      expect(await sessions.start("codex")).toEqual({
         kind: "failed",
-        tool: "claude",
+        tool: "codex",
         reason: "tool-exit",
       });
-      await rm(join(opened.home, "claude.fail"));
+      await rm(join(opened.home, "codex.fail"));
       const again = await sessions.start("codex");
       if (again.kind !== "pending") throw new Error("Expected pending codex");
       sessions.cancel("codex", again.session);
 
-      // Cross-process mutual exclusion across DIFFERENT XDG_STATE_HOME values
-      // on the same HOME, with a READ-ONLY (0500) lock directory, AND surviving
-      // parent SIGKILL while the detached login CLI continues running and can
-      // still complete sign-in.
+      // Cross-process mutual exclusion for Codex across DIFFERENT
+      // XDG_STATE_HOME values on the same HOME, with a READ-ONLY (0500) lock
+      // directory, AND surviving parent SIGKILL while the detached login CLI
+      // continues running and can still complete sign-in.
       const lockDir = join(
         await realpath(opened.home),
         ".local",
         "state",
         "lazurio",
-        "ai-login.lock",
+        "ai-login-codex.lock",
       );
       await chmod(lockDir, 0o500);
       try {
         const first = await spawnHolder(join(opened.home, "xdg-holder-1"));
         try {
-          expect(await sessions.start("claude")).toEqual({
-            kind: "blocked",
-            tool: "claude",
-            reason: "sign-in-in-progress",
-          });
           expect(await sessions.start("codex")).toEqual({
             kind: "blocked",
             tool: "codex",
             reason: "sign-in-in-progress",
           });
+          // Claude has its own provider lock and is not blocked by Codex.
+          const claudeDuringHolder = await sessions.start("claude");
+          expect(claudeDuringHolder.kind).toBe("pending");
+          if (claudeDuringHolder.kind === "pending")
+            sessions.cancel("claude", claudeDuringHolder.session);
 
           // Force-kill the parent process (SIGKILL): its detached login CLI
-          // keeps running and must keep blocking any other AI sign-in even
-          // when the lock directory is 0500 (not writable).
+          // keeps running and must keep blocking Codex even when the lock
+          // directory is 0500 (not writable).
           first.holder.kill("SIGKILL");
           await first.holder.exited;
           expect(alive(first.codexPid)).toBe(true);
-          expect(await sessions.start("claude")).toEqual({
-            kind: "blocked",
-            tool: "claude",
-            reason: "sign-in-in-progress",
-          });
           expect(await sessions.start("codex")).toEqual({
             kind: "blocked",
             tool: "codex",
@@ -1325,15 +1287,15 @@ await sessions.close();
 
           // The orphaned login CLI completes its OAuth callback and exits:
           // once it exits, the wrapper closes fd 3, the kernel releases flock,
-          // and the next login sees Codex signed in (never two accounts).
+          // and the next Codex login sees Codex already signed in (never two
+          // Codex accounts).
           expect(await returnFromPage(first.url)).toBe(200);
           await waitFor(() => !alive(first.codexPid));
           await Bun.sleep(50);
-          expect(await sessions.start("claude")).toEqual({
+          expect(await sessions.start("codex")).toEqual({
             kind: "blocked",
-            tool: "claude",
+            tool: "codex",
             reason: "already-signed-in",
-            active: ["codex"],
           });
         } finally {
           first.holder.kill("SIGKILL");
@@ -1342,10 +1304,9 @@ await sessions.close();
         }
 
         // Sign out Codex, then verify parent SIGKILL immediately after CLI
-        // spawn (before sessions.start() even finishes returning a challenge):
-        // there is no post-spawn recording window, and once the orphaned CLI
-        // dies without signing in, mutual exclusion releases immediately even
-        // if a detached grandchild process outlives it.
+        // spawn (before sessions.start() returns a challenge): there is no
+        // post-spawn recording window, and once the orphaned CLI dies without
+        // signing in, Codex's lock releases immediately.
         expect(await sessions.logout("codex")).toEqual({
           kind: "logged-out",
           tool: "codex",
@@ -1390,9 +1351,6 @@ await new Promise((resolve) => setTimeout(resolve, 20_000));
         );
         let earlyCodexPid = 0;
         try {
-          // Wait only until `codex login` itself starts (not `app-server`),
-          // then immediately SIGKILL the parent during startup before
-          // sessions.start() finishes returning.
           await waitFor(async () => {
             const loginCount = (await calls(opened.home, "codex")).filter(
               (c) => c.args[0] === "login",
@@ -1411,9 +1369,9 @@ await new Promise((resolve) => setTimeout(resolve, 20_000));
           earlyHolder.kill("SIGKILL");
           await earlyHolder.exited;
           expect(alive(earlyCodexPid)).toBe(true);
-          expect(await sessions.start("claude")).toEqual({
+          expect(await sessions.start("codex")).toEqual({
             kind: "blocked",
-            tool: "claude",
+            tool: "codex",
             reason: "sign-in-in-progress",
           });
           killOrphan(earlyCodexPid);
@@ -1425,15 +1383,15 @@ await new Promise((resolve) => setTimeout(resolve, 20_000));
           if (earlyCodexPid > 0) killOrphan(earlyCodexPid);
         }
 
-        const afterExit = await sessions.start("claude");
+        const afterExit = await sessions.start("codex");
         expect(afterExit.kind).toBe("pending");
         if (afterExit.kind === "pending")
-          sessions.cancel("claude", afterExit.session);
+          sessions.cancel("codex", afterExit.session);
       } finally {
         await chmod(lockDir, 0o700).catch(() => undefined);
       }
 
-      // A symlinked lock directory is refused fail-closed without spawning.
+      // A symlinked provider lock directory is refused fail-closed without spawning.
       await sessions.close();
       await rm(lockDir, { recursive: true, force: true });
       const outside = join(opened.home, "outside-lock");
@@ -1445,9 +1403,9 @@ await new Promise((resolve) => setTimeout(resolve, 20_000));
         signInPage: environmentBrowser().page,
       });
       try {
-        expect(await symlinked.sessions.start("claude")).toEqual({
+        expect(await symlinked.sessions.start("codex")).toEqual({
           kind: "failed",
-          tool: "claude",
+          tool: "codex",
           reason: "provider-unknown",
         });
       } finally {

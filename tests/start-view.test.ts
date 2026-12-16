@@ -160,10 +160,11 @@ test("the AI step keeps accounts and actions with their providers", () => {
     }),
     cs,
   );
-  expect(view?.steps[0]).toMatchObject({
+  expect(view?.steps[0]).toEqual({
+    basic: "ai",
     mark: "done",
+    title: "Připojit AI",
     status: null,
-    warning: cs.startAiMultipleAccounts,
   });
   expect(view?.ai).toMatchObject({
     kind: "choose",
@@ -384,7 +385,7 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
         label: cs.startAiSignOut,
         action: "sign-out",
       },
-      { status: cs.startAiSignOutFirst, label: null },
+      { status: null, label: cs.startAiSignInClaude },
     ],
   });
   // Signing out manually shows the signing-out status without hiding completion yet.
@@ -416,7 +417,7 @@ test("Připojit AI that did not finish, and a connected one: Zkusit znovu, the a
   expect(failedLogout?.ai).toMatchObject({
     rows: [
       { status: "Připojeno: a@example.com", label: cs.startAiSignOut },
-      { status: cs.startAiSignOutFirst, label: null },
+      { status: null, label: cs.startAiSignInClaude },
     ],
   });
   // Chat could not turn the provider on: a clear sentence beside the account.
@@ -617,7 +618,7 @@ test("a ChatGPT sign-in that no longer works (revoked, expired, stored half): th
   });
   expect(connected?.ai).toMatchObject({
     rows: [
-      { label: null, status: cs.startAiSignOutFirst },
+      { label: cs.startAiSignInChatgpt, status: null },
       {
         status: "Připojeno: a@example.com",
         label: cs.startAiSignOut,
@@ -758,14 +759,14 @@ test("Přihlásit kódem (root decision 0201 point 10): ChatGPT's quieter sign-i
       {
         provider: "claude",
         name: "Claude",
-        label: null,
-        status: cs.startAiSignOutFirst,
+        label: cs.startAiSignInClaude,
+        status: null,
       },
       {
         provider: "antigravity",
         name: "Antigravity",
         label: null,
-        status: cs.startAiSignOutFirst,
+        status: cs.startAiChatPath,
       },
     ],
   });
@@ -1676,11 +1677,15 @@ test("one usable provider offers a first task without replacing any provider act
                   label: copy.startAiSignOut,
                   action: "sign-out",
                 }
-            : {
-                provider: row.provider,
-                label: null,
-                status: copy.startAiSignOutFirst,
-              },
+            : row.provider === "antigravity"
+              ? { provider: "antigravity", label: copy.startAiOpenChat, chat }
+              : {
+                  provider: row.provider,
+                  label:
+                    row.provider === "codex"
+                      ? copy.startAiSignInChatgpt
+                      : copy.startAiSignInClaude,
+                },
         ),
       });
     }
@@ -1749,7 +1754,7 @@ test("the first task needs an assigned Work Environment, working AI and the same
   expect(after({ t3: { state: "not-installed" } })).toBeNull();
 });
 
-test("a policy-restricted provider that is signed in keeps manual sign-out and blocks allowed providers; lock and unconfirmed logout messages render clearly", () => {
+test("a policy-restricted provider that is signed in keeps manual sign-out without blocking allowed providers; lock and unconfirmed logout messages render clearly", () => {
   const restrictedActive = startView(
     facts({
       ai: "missing",
@@ -1776,8 +1781,10 @@ test("a policy-restricted provider that is signed in keeps manual sign-out and b
       {
         provider: "codex",
         name: "Codex (ChatGPT)",
-        label: null,
-        status: cs.startAiSignOutFirst,
+        label: cs.startAiSignInChatgpt,
+        status: null,
+        codeHint: cs.startAiByCodeSetting,
+        primary: true,
       },
       {
         provider: "claude",
@@ -1805,7 +1812,23 @@ test("a policy-restricted provider that is signed in keeps manual sign-out and b
     }),
     cs,
   );
-  expect(inProgress?.steps[0]?.status).toBe(cs.startAiInProgress);
+  expect(inProgress?.steps[0]?.status).toBe(
+    cs.startAiInProgress.replace("{name}", "Claude"),
+  );
+
+  const already = startView(
+    facts({
+      aiSignIn: {
+        kind: "failed",
+        tool: "codex",
+        reason: "already-signed-in",
+      },
+    }),
+    en,
+  );
+  expect(already?.steps[0]?.status).toBe(
+    en.startAiAlreadySignedIn.replace("{name}", "ChatGPT"),
+  );
 
   const unconfirmed = startView(
     facts({

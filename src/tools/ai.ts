@@ -347,17 +347,6 @@ export function antigravityReading(
   });
 }
 
-/** Providers currently signed in across this Environment. */
-export function signedInAiProviders(
-  providers: readonly AiProviderReading[],
-): readonly AiReadingProvider[] {
-  return Object.freeze(
-    providers
-      .filter((reading) => reading.state === "signed-in")
-      .map((reading) => reading.provider),
-  );
-}
-
 /** The Environment's AI from its providers: connected when any permitted
  * provider is signed in; missing only when every provider is unusable
  * (restricted by policy, signed out or not installed); otherwise not known. */

@@ -1400,12 +1400,9 @@ const en = {
   startAiLogoutUnconfirmed:
     "Sign-out of {name} finished, but Lazurio could not verify the account state. Please check again before signing in.",
   startAiInProgress:
-    "Another AI sign-in is already running {in this}. Finish or cancel it first.",
-  startAiSignOutFirst: "Sign out of the active account first.",
+    "A {name} sign-in is already running {in this}. Finish or cancel it first.",
   startAiAlreadySignedIn:
-    "An AI account is already signed in {in this}. Please sign out manually before signing in again.",
-  startAiMultipleAccounts:
-    "More than one AI account is signed in {in this}. Please sign out manually until at most one remains before signing in again.",
+    "{name} is already signed in {in this}. Please sign out manually before signing in with another account.",
   startAiPolicyRestricted: "This AI provider is not allowed {in this}.",
   startAiCodeLabel: "Code from the sign-in page",
   startAiCodeHint: "Did the page show you a code? Paste it here.",
@@ -3837,12 +3834,9 @@ const cs: Record<MessageKey, string> = {
   startAiLogoutUnconfirmed:
     "Odhlášení z {name} doběhlo, ale Lazurio nedokázalo ověřit stav účtu. Před dalším přihlášením stav prosím zkontrolujte znovu.",
   startAiInProgress:
-    "Jiné přihlášení AI už běží {v tomto}. Nejdřív ho dokončete nebo zrušte.",
-  startAiSignOutFirst: "Nejdřív odhlaste aktivní účet.",
+    "Přihlášení do {name} už běží {v tomto}. Nejdřív ho dokončete nebo zrušte.",
   startAiAlreadySignedIn:
-    "Účet AI je už přihlášený {v tomto}. Před novým přihlášením ho prosím nejdřív ručně odhlaste.",
-  startAiMultipleAccounts:
-    "Více účtů AI je už přihlášeno {v tomto}. Před novým přihlášením je prosím ručně odhlaste, aby zůstal nejvýše jeden účet.",
+    "{name} je už přihlášený {v tomto}. Před přihlášením jiného účtu ho prosím nejdřív ručně odhlaste.",
   startAiPolicyRestricted: "Tento poskytovatel AI není povolený {v tomto}.",
   startAiCodeLabel: "Kód z přihlašovací stránky",
   startAiCodeHint: "Ukázala vám stránka kód? Vložte ho sem.",

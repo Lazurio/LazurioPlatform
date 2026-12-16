@@ -211,7 +211,7 @@ posixTest(
         { kind: "blocked", tool: "claude", reason: "no-environment-browser" },
       ]);
       opened.lines.length = 0;
-      // An active Codex account blocks another sign-in until explicit manual logout.
+      // An active Codex account blocks another Codex sign-in until explicit manual logout.
       await mkdir(join(opened.home, ".codex"), { recursive: true });
       await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
       const active = await runToolsCommand(["login", "codex"], base);
@@ -220,9 +220,8 @@ posixTest(
         kind: "blocked",
         tool: "codex",
         reason: "already-signed-in",
-        active: ["codex"],
       });
-      expect(opened.lines[0]).toContain("already signed in");
+      expect(opened.lines[0]).toContain("codex is already signed in");
       const signedOut = await runToolsCommand(
         ["logout", "codex", "--json"],
         base,

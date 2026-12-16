@@ -3095,10 +3095,11 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   row is its title, its action and its state, with at most one short line where the
   title alone does not say what it is for (F36's addendum of 2026-10-16):
   1. **Připojit AI** (`ai-sign-in.ts` holds the sign-in and manual sign-out in the page):
-     shows one row per provider (`Codex (ChatGPT)`, `Claude`, `Antigravity`). At most one
-     AI account can be signed in across the entire Environment at a time; there is no
-     automatic sign-out. When no AI account is signed in, allowed installed providers
-     offer "Přihlásit ChatGPT" / "Přihlásit Claude" (with ChatGPT's quieter "Přihlásit
+     shows one row per provider (`Codex (ChatGPT)`, `Claude`, `Antigravity`). Each
+     provider may have at most one active account in an Environment at a time (Codex,
+     Claude and Antigravity may each be signed in simultaneously; there is no automatic
+     sign-out). For each allowed installed provider that is not signed in, its row offers
+     "Přihlásit ChatGPT" / "Přihlásit Claude" (with ChatGPT's quieter "Přihlásit
      kódem" underneath) and Antigravity directs to Chat (`Settings → Providers`); each
      sign-in button carries its mark before its name (OpenAI's Blossom from
      its brand kit, the sprite's `i-openai`, in OpenAI's white or black only; Claude's
@@ -3117,14 +3118,14 @@ Organization's app, its basics are the Organization's, and it gets none of it.
      right panel opens on the Environment browser's tab, as for Integrace) or "… v okně
      prohlížeče." (a workstation, whose CLI opens the computer's browser), with
      "Otevřít přihlášení" and "Zrušit", and for Claude's code page one field for its
-     code (`POST /api/tools/login/code`); when any provider is signed in (including one
-     disallowed by `t3code/policy.json`), its row shows "Připojeno: <e-mail>" with an
+     code (`POST /api/tools/login/code`); for any provider that is signed in (including
+     one disallowed by `t3code/policy.json`), its row shows "Připojeno: <e-mail>" with an
      explicit manual "Odhlásit" button (`POST /api/tools/logout`, or "Otevřít Chat" for
-     Antigravity), while every other provider is blocked with "Nejdřív odhlaste aktivní
-     účet." and if more than one pre-existing account is signed in a warning asks the
-     user to sign out manually until at most one remains; a sign-in that did not finish ("Přihlášení se nepovedlo…", expired,
-     the Environment browser did not open it, another AI sign-in already running, or
-     unverified sign-out) with "Zkusit znovu"; a click that finds its
+     Antigravity), while signing in to a second account for the same provider requires
+     signing out first and other signed-out allowed providers stay available to sign in;
+     a sign-in that did not finish ("Přihlášení se nepovedlo…", expired,
+     the Environment browser did not open it, another sign-in for that provider already
+     running, or unverified sign-out) with "Zkusit znovu"; a click that finds its
      CLI not installed (`reason: "not-installed"`) instead says "{Claude|ChatGPT} zatím
      není nainstalovaný v tomto Prostředí, proto se tu přihlásit nedá." and offers the
      other sign-in, never "Zkusit znovu", until a fresh reading (`?fresh=1`, "Zkontrolovat

@@ -137,11 +137,12 @@ tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
   code, turn sign-in with a code on in your ChatGPT security settings (for a
   work account, the admin of its ChatGPT workspace allows it) and enter the
   same code again; the
-  command waits until it expires. Claude has no sign-in with a code. At most
-  one active AI account is permitted per Environment across Codex, Claude and
-  Antigravity: signing in while an AI account is already active is blocked
-  (already-signed-in, exit 2) until you sign out manually first, and only one AI
-  sign-in may run at a time across processes (sign-in-in-progress, exit 2). A code of
+  command waits until it expires. Claude has no sign-in with a code. Codex,
+  Claude and Antigravity may each have one active account in an Environment at
+  the same time, but signing in to a provider that is already signed in is
+  blocked (already-signed-in, exit 2) until you sign out of that provider
+  manually first, and only one sign-in per provider may run at a time across
+  processes (sign-in-in-progress, exit 2). A code of
   Claude's code page is pasted here. Signed in is what codex login status and
   claude auth status confirm; then the Codex app-server unit Lazurio manages is
   restarted (codex) and T3 Code turns the signed-in providers on and reads them

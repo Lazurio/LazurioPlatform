@@ -603,13 +603,13 @@ function loginLines(
         ];
       if (state.reason === "already-signed-in")
         return [
-          `An AI account is already signed in in this Environment (${state.active.join(", ")}). Sign out manually first (for example: lazurio tools logout <codex|claude>, or Lazurio Chat → Settings → Providers for Antigravity) before signing in again.`,
+          `${state.tool} is already signed in in this Environment. Sign out manually first (lazurio tools logout ${state.tool}) before signing in with another account.`,
         ];
       if (state.reason === "policy-restricted")
         return [`${state.tool} is not allowed in this Environment by policy.`];
       if (state.reason === "sign-in-in-progress")
         return [
-          "Another AI sign-in is already running in this Environment. Finish or cancel it before starting a new one.",
+          `A ${state.tool} sign-in is already running in this Environment. Finish or cancel it before starting a new one.`,
         ];
       return [teamGithubText.en];
     case "expired":

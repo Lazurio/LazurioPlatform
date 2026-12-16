@@ -8,7 +8,6 @@ import {
   aiServicesReady,
   chatModelReady,
   isAiProvider,
-  signedInAiProviders,
 } from "../tools/ai";
 import { type AiSignIn, type AiSignInPlace, idleAiSignIn } from "./ai-sign-in";
 import { moduleName } from "./apps-view";
@@ -213,7 +212,6 @@ function aiRow(
   reading: AiProviderReading,
   facts: StartFacts,
   copy: Copy,
-  activeProviders: readonly AiReadingProvider[],
 ): AiRow {
   const { provider, state } = reading;
   const base = { provider, name: providerNames[provider], label: null };
@@ -224,7 +222,6 @@ function aiRow(
     reading.account ??
     (reading.method === "api-key" ? copy.startAiApiKey : undefined);
   const connected = state === "signed-in";
-  const hasActive = activeProviders.length > 0;
   const connectedStatus =
     account === undefined
       ? copy.startConnected
@@ -240,8 +237,6 @@ function aiRow(
       : null;
   if (!isAiProvider(provider)) {
     if (!connected && restricted) return { ...base, status };
-    if (!connected && hasActive)
-      return { ...base, status: copy.startAiSignOutFirst };
     return {
       ...base,
       status:
@@ -271,7 +266,6 @@ function aiRow(
         ? null
         : fill(copy.startAiNotInstalled, { name: aiProviderName[provider] }),
     };
-  if (hasActive) return { ...base, status: copy.startAiSignOutFirst };
   if (facts.aiPlace === "none" || failed?.reason === "no-environment-browser")
     return {
       ...base,
@@ -316,11 +310,15 @@ function aiFailure(
     case "provider-unknown":
       return copy.startAiProviderUnknown;
     case "already-signed-in":
-      return copy.startAiAlreadySignedIn;
+      return fill(copy.startAiAlreadySignedIn, {
+        name: aiProviderName[signIn.tool],
+      });
     case "policy-restricted":
       return copy.startAiPolicyRestricted;
     case "sign-in-in-progress":
-      return copy.startAiInProgress;
+      return fill(copy.startAiInProgress, {
+        name: aiProviderName[signIn.tool],
+      });
     case "logout-failed":
       return fill(copy.startAiLogoutFailed, {
         name: aiProviderName[signIn.tool],
@@ -459,9 +457,8 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     ];
   if (facts.ai === "loading")
     return [{ ...base, mark, status: copy.startChecking }, { kind: "none" }];
-  const activeProviders = signedInAiProviders(facts.aiReading?.providers ?? []);
   const rows = (facts.aiReading?.providers ?? []).map((reading) =>
-    aiRow(reading, facts, copy, activeProviders),
+    aiRow(reading, facts, copy),
   );
   const primary = rows.findIndex(
     (row) =>
@@ -482,7 +479,6 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
     const warning =
       failure ??
       aiServicesWarning(signIn, copy) ??
-      (activeProviders.length > 1 ? copy.startAiMultipleAccounts : undefined) ??
       (lapsed ? copy.startAiLapsed : undefined);
     return [
       {
@@ -494,10 +490,6 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
       action,
     ];
   }
-  const warning =
-    failure === undefined && activeProviders.length > 1
-      ? copy.startAiMultipleAccounts
-      : undefined;
   return [
     {
       ...base,
@@ -509,7 +501,6 @@ function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
           : rows.length === 0
             ? copy.startAiUnknown
             : null),
-      ...(warning === undefined ? {} : { warning }),
     },
     action,
   ];
