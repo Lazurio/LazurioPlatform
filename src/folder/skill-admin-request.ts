@@ -5,8 +5,7 @@ import type { Text } from "./render";
 // an agent hands the Organization Admin something only the Organization Admin may do, so
 // that a person without the role gets a request the Organization Admin can act on instead
 // of a guess, a workaround or a "contact your Organization Admin". Until Lazurio carries
-// requests itself (root decision 0230, whose first case is 0229's AI source
-// in Getting started), the request is an issue in the Organization's root
+// requests itself (decision 0230), the request is an issue in the Organization’s root
 // repository, the place the Folder already sends missing rights and open
 // questions to (root decision 0163). The Organization Admin's side is `manual/admin.md`.
 
@@ -14,8 +13,8 @@ const t = (cs: string, en: string): Text => ({ cs, en });
 const blank = t("", "");
 
 export const adminRequestDescription = t(
-  "Použij, když uživatel chce v Organizaci něco, co dělá Admin Organizace: místo v týmovém plánu AI nebo účet AI pro Henryho, v Organizaci s AI poolem přepnout Prostředí mezi poolem a vlastním účtem ChatGPT a připojit telefon v Prostředí na poolu, schválit nebo odebrat zařízení, nové Prostředí, kolegu, víc paměti nebo disku, nový modul (s potvrzeným popisem), roli modulu, zveřejnit Aplikaci, nasadit její novou verzi, přidat nebo odebrat roli v aplikaci, vypnout u Aplikace vstup přes modul, Integraci pro celou Organizaci nebo změnu serveru. Ověří živě roli; Adminovi Organizace ukáže jeho postup, ostatním připraví jednu žádost Adminovi Organizace s údaji, které potřebuje. Nikdy neobchází Admina Organizace, review ani síť.",
-  "Use when the user wants something in an Organization that the Organization Admin does: a seat in an AI team plan or an AI account for Henry, in an Organization with the AI pool switching an Environment between the pool and an own ChatGPT account and connecting a phone in an Environment on the pool, approving or removing a device, a new Environment, a colleague, more memory or disk, a new module (with a confirmed description), a Module role, publishing an Application, deploying its new version, adding or removing an application role, switching off an Application's entry through its module, an Integration for the whole Organization or a server change. It checks the role live; it shows the Organization Admin their procedure and prepares one request to the Organization Admin, with the facts the Organization Admin needs, for everyone else. It never works around the Organization Admin, a review or the network.",
+  "Použij, když uživatel chce v Organizaci něco, co dělá Admin Organizace: místo v týmovém plánu AI nebo účet AI pro Henryho, schválit nebo odebrat zařízení, nové Prostředí, kolegu, víc paměti nebo disku, nový modul (s potvrzeným popisem), roli modulu, zveřejnit Aplikaci, nasadit její novou verzi, přidat nebo odebrat roli v aplikaci, vypnout u Aplikace vstup přes modul, Integraci pro celou Organizaci nebo změnu serveru. Ověří živě roli; Adminovi Organizace ukáže jeho postup, ostatním připraví jednu žádost Adminovi Organizace s údaji, které potřebuje. Nikdy neobchází Admina Organizace, review ani síť.",
+  "Use when the user wants something in an Organization that the Organization Admin does: a seat in an AI team plan or an AI account for Henry, approving or removing a device, a new Environment, a colleague, more memory or disk, a new module (with a confirmed description), a Module role, publishing an Application, deploying its new version, adding or removing an application role, switching off an Application's entry through its module, an Integration for the whole Organization or a server change. It checks the role live; it shows the Organization Admin their procedure and prepares one request to the Organization Admin, with the facts the Organization Admin needs, for everyone else. It never works around the Organization Admin, a review or the network.",
 );
 
 export const adminRequest: readonly Text[] = [
@@ -26,12 +25,12 @@ export const adminRequest: readonly Text[] = [
   blank,
   t("## Postup", "## Steps"),
   t(
-    "1. **Pojmenuj jednu věc.** Co přesně uživatel chce, pro které Prostředí, zařízení nebo modul a proč. Podle tabulky Kdo co dělá v `manual/mechanisms.md` ověř, jestli to nezvládne sám: telefon s vlastním účtem, přihlášení AI mimo pool nebo vlastní Integraci udělá v Nastavení a žádost není potřeba. Ukaž mu kde.",
-    "1. **Name one thing.** What exactly the user wants, for which Environment, device or module, and why. Check against the table Who does what in `manual/mechanisms.md` whether they can do it alone: a phone with an own account, an AI sign-in off the pool or their own Integration they do in Settings, and no request is needed. Show them where.",
+    "1. **Pojmenuj jednu věc.** Co přesně uživatel chce, pro které Prostředí, zařízení nebo modul a proč. Podle tabulky Kdo co dělá v `manual/mechanisms.md` ověř, jestli to nezvládne sám: telefon s vlastním účtem, přihlášení AI nebo vlastní Integraci udělá v Nastavení a žádost není potřeba. Ukaž mu kde.",
+    "1. **Name one thing.** What exactly the user wants, for which Environment, device or module, and why. Check against the table Who does what in `manual/mechanisms.md` whether they can do it alone: a phone with an own account, an AI sign-in or their own Integration they do in Settings, and no request is needed. Show them where.",
   ),
   t(
-    "2. **Ověř roli.** Když je uživatel Admin Organizace, žádost nepiš: pokračuj podle `manual/admin.md` a skillu Organizace pro danou věc. Totéž platí pod dosavadní autoritou `owner` pro ověřeného aktivního Vlastníka Organizace u správních úkonů, které mu do nasazení role připadají (schvalování zařízení, zdroj AI, odpovědi na žádosti, role aplikací); vstup do Prostředí mu to nedává.",
-    "2. **Check the role.** When the user is the Organization Admin, write no request: continue by `manual/admin.md` and the Organization's skill for the matter. The same holds under the current `owner` authority for a verified active Organization Owner, for the administrative acts that fall to them until the role is deployed (the approval of devices, the AI source, the answers to requests, the roles of applications); it gives them no entry to an Environment.",
+    "2. **Ověř roli.** Když je uživatel Admin Organizace, žádost nepiš: pokračuj podle `manual/admin.md` a skillu Organizace pro danou věc. Totéž platí pod dosavadní autoritou `owner` pro ověřeného aktivního Vlastníka Organizace u správních úkonů, které mu do nasazení role připadají (schvalování zařízení, povolení poskytovatelů AI, odpovědi na žádosti, role aplikací); vstup do Prostředí mu to nedává.",
+    "2. **Check the role.** When the user is the Organization Admin, write no request: continue by `manual/admin.md` and the Organization's skill for the matter. The same holds under the current `owner` authority for a verified active Organization Owner, for the administrative acts that fall to them until the role is deployed (the approval of devices, permitted AI providers, the answers to requests, the roles of applications); it gives them no entry to an Environment.",
   ),
   ...roleCheck.map((line) =>
     line.cs === "" ? line : { cs: `   ${line.cs}`, en: `   ${line.en}` },
@@ -53,8 +52,8 @@ export const adminRequest: readonly Text[] = [
     "5. **File one request** as an issue (`gh issue create -R <org>/<repository> --title … --body-file …`). Title “Request for the Admin: <what> (<module or Environment>)”, the text by the template below, the Organization Admins mentioned in the text. Try to assign them too; when GitHub does not allow the assignment, the mention is enough. A request is ordinary working evidence like an open question (decision 0163): the user asked for the matter, so file it without asking again. Send the Organization Admin no e-mail, WhatsApp or other message; at most prepare it as a draft.",
   ),
   t(
-    "6. **Řekni uživateli**, kde žádost je, kdo ji dostal a co bude dál, včetně toho, co pak udělá sám (třeba přihlášení v Začínáme po přechodu z poolu). Pokračuj na všem, co na odpovědi Admina Organizace nestojí, a při další práci se na stav žádosti podívej, nepřipomínej ji opakovaně.",
-    "6. **Tell the user** where the request is, who got it and what happens next, including what they will then do themselves (signing in at Getting started after leaving the pool, say). Continue with everything that does not wait for the Organization Admin, and look at the request's state during later work instead of reminding repeatedly.",
+    "6. **Řekni uživateli**, kde žádost je, kdo ji dostal a co bude dál, včetně toho, co pak udělá sám (třeba přihlášení v Začínáme). Pokračuj na všem, co na odpovědi Admina Organizace nestojí, a při další práci se na stav žádosti podívej, nepřipomínej ji opakovaně.",
+    "6. **Tell the user** where the request is, who got it and what happens next, including what they will then do themselves (signing in at Getting started, say). Continue with everything that does not wait for the Organization Admin, and look at the request's state during later work instead of reminding repeatedly.",
   ),
   blank,
   t("## Druhy žádosti pro Aplikaci", "## Application request kinds"),
@@ -132,7 +131,7 @@ export const adminRequest: readonly Text[] = [
   blank,
   t("## Nikdy", "## Never"),
   t(
-    "Nedělej práci Admina Organizace jinou cestou: nepřihlašuj vlastní účet na poolu, neměň server, síť ani repozitář nasazení, nežádej o zápis do repozitáře jen kvůli žádosti a nepiš Adminovi Organizace jménem uživatele bez jeho souhlasu.",
-    "Do not do the Organization Admin's work another way: do not sign in an own account on the pool, do not change a server, the network or the Deployment Repo, do not ask for write access to a repository just for a request, and do not write to the Organization Admin in the user's name without their consent.",
+    "Nedělej práci Admina Organizace jinou cestou: neměň server, síť ani repozitář nasazení, nežádej o zápis do repozitáře jen kvůli žádosti a nepiš Adminovi Organizace jménem uživatele bez jeho souhlasu.",
+    "Do not do the Organization Admin's work another way: do not change a server, the network or the Deployment Repo, do not ask for write access to a repository just for a request, and do not write to the Organization Admin in the user's name without their consent.",
   ),
 ];
