@@ -26697,8 +26697,11 @@ The methods and types are in `openai/codex` at tag `rust-v0.166.0`:
      person never chooses a technology.
      - **Telefon.** With the person's own ChatGPT sign-in in Codex, this is
        *Spárovat telefon*: the pairing of this decision, with the prerequisites
-       line and the paired phones with *Odebrat přístup*. Offer pairing only when
-       the signed-in client reports the capability (0229, amended 2026-12-16).
+       line and the paired phones with *Odebrat přístup*. The phone app
+       and Codex must use the same person's personal or work ChatGPT account.
+       Offer pairing only when remote control is supported. An Organization's
+       own provider account or API key alone does not qualify (0215, 0229,
+       amended 2026-12-16).
      - **Počítač.** ChatGPT Desktop over SSH with a key: F49's page, unchanged in
        behaviour, at `/settings/ssh`. Its title is Počítač, it links back to
        Připojení, and the SSH config and `known_hosts` blocks are folded under
