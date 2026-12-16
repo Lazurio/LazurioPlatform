@@ -2349,7 +2349,11 @@ test("threads do not coordinate, the Environment's network is never switched, an
         ...where,
         count(
           agents,
-          networkLine(hosted, environment.preset === "hosted-personal")[locale],
+          networkLine(
+            hosted,
+            environment.preset === "hosted-personal",
+            environment.preset === "hosted-organization-personal" && !isPublic,
+          )[locale],
         ),
         count(agents, "`100.64.0.x`"),
         count(
@@ -3155,5 +3159,108 @@ test("the manual limits the Organization's door to an Organization's Environment
       expect(lazurio).toContain(rules.today);
       expect(mechanisms).toContain(rules.personalGithub);
       expect(mechanisms).toContain(rules.todayGithub);
+    }
+});
+
+// Decision 0247 named administrative-station exception: until service entry
+// and managed routes carry the exception, only an individual human Work
+// Environment explicitly named in the Deployment Repo's register of exceptions
+// may use the dedicated edge key and pinned host key over the handover's
+// tailnet hostname, strictly within the recorded target and purpose, stopping
+// on any uncertainty while all other Environment routes stay `ssh <id>` only.
+test("named administrative-station route rules bind to the exception record, target, purpose, identity and stop-on-uncertainty without widening other Environments (0247)", () => {
+  const cases = [
+    {
+      preset: "hosted-organization-personal",
+      machine: bindings.organization,
+      carveOutInAgents: true,
+    },
+    {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationPublic,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-sensitive",
+      machine: bindings.sensitive,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-team",
+      machine: bindings.team,
+      carveOutInAgents: false,
+    },
+  ] as const;
+
+  const checks = {
+    cs: {
+      agentsCarveOut:
+        "jedinou výjimku pojmenovaného správního stanoviště (platný záznam, klíč hrany, pinnutý klíč hostitele) vymezuje `manual/this-machine.md` (0247)",
+      manualHeading:
+        "- **Pojmenované správní stanoviště (výjimka podle rozhodnutí 0247):**",
+      validRecordAndScope:
+        "platný záznam v registru výjimek repozitáře nasazení výslovně uvádí toto Pracovní Prostředí jako zdrojové stanoviště, přesné cílové Prostředí téže Organizace a konkrétní účel",
+      noWidening:
+        "tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Prostředí s automatizacemi jako zdroj",
+      identityAndKeys:
+        "ověř aktivní domovský tailnet (`tailscale status --json`) a shodu identity tohoto stanoviště i cílového hostitele",
+      edgeKey: "`-i <klíč hrany> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, vyhrazený soubor `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, nikdy `ssh-keyscan` ani obecný `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "Při jakékoli nejistotě — chybějící nebo zrušený záznam výjimky, neshoda identity stanoviště, klíče hrany, otisku hostitele, tailnetu, cíle nebo účelu — se zastav a nahlas to uživateli; cestu nikdy neobcházej.",
+      otherRoutesUnchanged:
+        "Pro všechny ostatní cesty mezi Prostředími zůstává pravidlo `ssh <id Prostředí>` z předchozí odrážky beze změny.",
+    },
+    en: {
+      agentsCarveOut:
+        "the sole named administrative-station exception (active record, edge key, pinned host key) is governed by `manual/this-machine.md` (0247)",
+      manualHeading:
+        "- **Named administrative station (decision 0247 exception):**",
+      validRecordAndScope:
+        "an active entry in the Deployment Repo's register of exceptions explicitly names this Work Environment as the source station, the exact target Environment of the same Organization and the stated purpose",
+      noWidening:
+        "this exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public or sensitive Environment or an Environment with automations as the source",
+      identityAndKeys:
+        "verify the active home tailnet (`tailscale status --json`) and that both this station's identity and the target host's identity match",
+      edgeKey: "`-i <edge key> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, a dedicated `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, never `ssh-keyscan` and never the general `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "On any uncertainty — a missing or withdrawn exception entry, or any mismatch of station identity, edge key, host key fingerprint, tailnet, target or purpose — stop and report it to the user; never work around the route.",
+      otherRoutesUnchanged:
+        "For every other route between Environments, the `ssh <environment id>` rule in the bullet above stands unchanged.",
+    },
+  } as const;
+
+  for (const { preset, machine, carveOutInAgents } of cases)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const agents = outputs["AGENTS.md"];
+      const thisMachine = outputs["manual/this-machine.md"];
+      const expected = checks[locale];
+      expect(agents.includes(expected.agentsCarveOut)).toBe(carveOutInAgents);
+      expect(thisMachine).toContain(expected.manualHeading);
+      expect(thisMachine).toContain(expected.validRecordAndScope);
+      expect(thisMachine).toContain(expected.noWidening);
+      expect(thisMachine).toContain(expected.identityAndKeys);
+      expect(thisMachine).toContain(expected.edgeKey);
+      expect(thisMachine).toContain(expected.pinnedHostKey);
+      expect(thisMachine).toContain(expected.stopOnUncertainty);
+      expect(thisMachine).toContain(expected.otherRoutesUnchanged);
     }
 });
