@@ -3068,9 +3068,13 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   (`nextBasic` in `first-run.ts`):
   - the AI from `GET /api/ai` (`src/tools/ai.ts`, `src/tools/ai-probe.ts`): Codex's own
     app-server answers `account/read`. In [ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts),
-    `requiresOpenaiAuth: false` can produce `organization`. Both `organization` and
-    `connected` complete the step and enable the demo. In the former state Codex
-    sign-in is blocked. Direct sign-in alone is the pending target under 0181.
+    `organization` and `connected` both complete the step and enable the demo.
+    Either Codex or Claude can set the aggregate state to `organization`.
+    The [login check](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts#L1422-L1431)
+    reads the requested provider separately. Only Codex's own `provided`
+    reading triggers that refusal for Codex. If only Claude reports `provided`,
+    a signed-out Codex can still start sign-in.
+    Direct sign-in alone is the pending target under 0181.
     An error that says the OpenAI
     sign-in no longer works reads signed out with `lapsed`, and the step offers the
     sign-in again. Claude Code answers
