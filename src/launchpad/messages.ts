@@ -2506,9 +2506,9 @@ const en = {
   sshMissingUser: "{This}'s account has no name an SSH config can use.",
   computersTitle: "Computers for agents",
   computersLead:
-    "Agents {in this} work in the apps of a computer whose owner switched control on in Lazurio Agent Desktop.",
+    "Agents can use apps on your computer when you allow control for your Work Environment. Personal Environments do not support this yet.",
   computersEmpty:
-    "No computer is connected. Install Lazurio Agent Desktop on the computer and add {this} there.",
+    "No computer is connected. On an approved Mac or Windows PC, open Agent Desktop in Lazurio App and turn on control for your Work Environment.",
   computersConnected: "Connected",
   computersDisconnected: "Not connected",
   computersUpdating: "Updating, back in about a minute",
@@ -4860,9 +4860,9 @@ const cs: Record<MessageKey, string> = {
   sshMissingUser: "Účet {tohoto} nemá jméno, které by šlo použít v SSH config.",
   computersTitle: "Počítače pro agenty",
   computersLead:
-    "Agenti {v tomto} pracují v aplikacích počítače, na kterém jeho majitel zapnul ovládání v Lazurio Agent Desktop.",
+    "Agenti mohou pracovat v aplikacích na vašem počítači, když pro své Pracovní Prostředí povolíte ovládání. Pro Osobní Prostředí to zatím nejde.",
   computersEmpty:
-    "Žádný počítač není připojený. Nainstalujte na počítač Lazurio Agent Desktop a přidejte v něm {toto}.",
+    "Žádný počítač není připojený. Na schváleném počítači s macOS nebo Windows otevřete v Lazurio App část Agent Desktop a zapněte ovládání pro své Pracovní Prostředí.",
   computersConnected: "Připojený",
   computersDisconnected: "Odpojený",
   computersUpdating: "Aktualizuje se, asi za minutu bude zpět",

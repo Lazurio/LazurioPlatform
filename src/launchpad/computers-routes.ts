@@ -5,7 +5,7 @@ import {
 } from "../computers/computers";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 
-// People's computers for agents (Lazurio Agent Desktop, root decisions 0240
+// People's computers for agents (Agent Desktop in Lazurio App, root decisions 0240
 // and 0241, decision F75), behind the admission of every route (the
 // gateway's session; a write same-origin from the Launchpad's own origin,
 // which is the protection against a forged request):

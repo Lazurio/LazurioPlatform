@@ -134,7 +134,7 @@ function fakeComputer(
         answer(
           message.id,
           String(params.arguments?.command ?? "").startsWith("uname")
-            ? // As Lazurio Agent Desktop answers: its JSON as the one text.
+            ? // The response carries JSON in a single text item.
               {
                 content: [
                   {

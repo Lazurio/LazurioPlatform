@@ -1638,7 +1638,7 @@ export async function startLaunchpad(
     headers,
     journal: (line) => console.log(JSON.stringify(line)),
   });
-  // People's computers for agents (decision F75, Lazurio Agent Desktop):
+  // People's computers for agents (decision F75, Agent Desktop in Lazurio App):
   // the list in Settings → Connections and the removal, over F49's account
   // and this account's Executor; journaled as the operation, the outcome
   // and the computer's id.
