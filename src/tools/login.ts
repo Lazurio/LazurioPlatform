@@ -1,6 +1,18 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, fstatSync, mkdirSync, openSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Writable } from "node:stream";
@@ -487,27 +499,139 @@ type Terminal = Extract<
   { kind: "signed-in" | "failed" | "blocked" | "expired" | "cancelled" }
 >;
 
-type AiLoginLock = Readonly<{ release: () => void }>;
+type AiLoginLock = Readonly<{
+  recordChild: (pid: number) => void;
+  clearChild: () => void;
+  release: () => void;
+}>;
+
+type AiLoginLockOwner = Readonly<{
+  pid: number;
+  startTime?: string;
+}>;
 
 // In-process mutual exclusion complementing the per-Environment kernel flock
 // so concurrent calls inside one process never race before or during openSync.
 const inProcessAiLocks = new Set<string>();
 
+/** Shared lock path for the Environment's AI accounts: derived exclusively from
+ * canonical HOME (independent of per-process XDG_STATE_HOME) because Codex,
+ * Claude and Antigravity store their sign-ins under HOME. */
 function aiLoginLockPath(environment: LoginEnvironment): string | undefined {
-  const stateHome = environment.xdg?.XDG_STATE_HOME;
-  if (stateHome) return resolve(join(stateHome, "lazurio", "ai-login.lock"));
-  if (environment.home)
-    return resolve(
-      join(environment.home, ".local", "state", "lazurio", "ai-login.lock"),
+  if (!environment.home) return undefined;
+  let canonicalHome = resolve(environment.home);
+  try {
+    canonicalHome = realpathSync(canonicalHome);
+  } catch {}
+  return join(canonicalHome, ".local", "state", "lazurio", "ai-login.lock");
+}
+
+function readProcessStartTime(pid: number): string | undefined {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  if (process.platform === "linux") {
+    try {
+      const raw = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const close = raw.lastIndexOf(")");
+      if (close === -1) return undefined;
+      const fields = raw
+        .slice(close + 2)
+        .trim()
+        .split(/\s+/);
+      const state = fields[0];
+      const starttime = fields[19];
+      if (!state || state === "Z" || state === "X" || !starttime)
+        return undefined;
+      return starttime;
+    } catch {
+      return undefined;
+    }
+  }
+  if (process.platform === "darwin") {
+    const res = spawnSync(
+      "/bin/ps",
+      ["-o", "stat=,lstart=", "-p", String(pid)],
+      { encoding: "utf8", timeout: 2_000 },
     );
+    if (res.status !== 0 || typeof res.stdout !== "string") return undefined;
+    const match = /^(\S+)\s+(.+)$/.exec(res.stdout.trim());
+    if (!match) return undefined;
+    const [, state, startTime] = match;
+    if (!state || state.startsWith("Z") || !startTime) return undefined;
+    return startTime.trim();
+  }
   return undefined;
+}
+
+function isRecordedProcessAlive(owner: AiLoginLockOwner): boolean {
+  if (!Number.isInteger(owner.pid) || owner.pid <= 0) return false;
+  if (process.platform === "linux" || process.platform === "darwin") {
+    const current = readProcessStartTime(owner.pid);
+    if (current === undefined) return false;
+    return owner.startTime === undefined || current === owner.startTime;
+  }
+  try {
+    process.kill(owner.pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function readAiLockOwner(
+  ownerPath: string,
+):
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "owner"; owner: AiLoginLockOwner }>
+  | Readonly<{ kind: "invalid" }>
+  | Readonly<{ kind: "unusable" }> {
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(ownerPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      return { kind: "none" };
+    return { kind: "unusable" };
+  }
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isFile() ||
+    (process.getuid !== undefined && stat.uid !== process.getuid())
+  )
+    return { kind: "unusable" };
+  try {
+    const parsed = JSON.parse(readFileSync(ownerPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      typeof parsed.pid !== "number" ||
+      !Number.isInteger(parsed.pid) ||
+      parsed.pid <= 0
+    )
+      return { kind: "invalid" };
+    const startTime =
+      typeof parsed.startTime === "string" && parsed.startTime.length > 0
+        ? parsed.startTime
+        : undefined;
+    return {
+      kind: "owner",
+      owner:
+        startTime === undefined
+          ? { pid: parsed.pid }
+          : { pid: parsed.pid, startTime },
+    };
+  } catch {
+    return { kind: "invalid" };
+  }
 }
 
 /** Acquires the cross-process, cross-provider AI login lock for this
  * Environment (non-blocking kernel flock on Linux/macOS plus in-process
- * mutual exclusion). Synchronous acquire and release ensure cancel/error/close
- * free the lock immediately without leaving a window or leaking across
- * exec (`O_CLOEXEC`). */
+ * mutual exclusion, plus an atomic owner record of the spawned login CLI PID
+ * and kernel start time so mutual exclusion still holds if the parent process
+ * is forcibly terminated while its detached login CLI continues running). */
 function acquireAiLoginLock(
   environment: LoginEnvironment,
 ): AiLoginLock | "busy" | "unusable" {
@@ -515,11 +639,42 @@ function acquireAiLoginLock(
   if (lockPath === undefined) return "unusable";
   if (inProcessAiLocks.has(lockPath)) return "busy";
   inProcessAiLocks.add(lockPath);
+  const ownerPath = join(lockPath, "owner.json");
   let fd: number | undefined;
+  let ownsLock = false;
   let released = false;
+  const clearChild = () => {
+    if (!ownsLock || released) return;
+    try {
+      rmSync(ownerPath, { force: true });
+    } catch {}
+  };
+  const recordChild = (pid: number) => {
+    if (!ownsLock || released || !Number.isInteger(pid) || pid <= 0) return;
+    const startTime = readProcessStartTime(pid);
+    const payload: AiLoginLockOwner =
+      startTime === undefined ? { pid } : { pid, startTime };
+    const tmpPath = join(
+      lockPath,
+      `owner.${process.pid}.${randomBytes(4).toString("hex")}.tmp`,
+    );
+    try {
+      writeFileSync(tmpPath, JSON.stringify(payload), { mode: 0o600 });
+      renameSync(tmpPath, ownerPath);
+    } catch {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {}
+    }
+  };
   const release = () => {
     if (released) return;
     released = true;
+    if (ownsLock) {
+      try {
+        rmSync(ownerPath, { force: true });
+      } catch {}
+    }
     try {
       if (fd !== undefined) closeSync(fd);
     } catch {}
@@ -550,8 +705,26 @@ function acquireAiLoginLock(
         return "unusable";
       }
       lockDirectoryDescriptor(fd);
+      // Even after a parent process died (e.g. SIGKILL), a detached login CLI
+      // it spawned may still be running and able to complete sign-in. Keep
+      // mutual exclusion until that recorded process actually exits.
+      const existing = readAiLockOwner(ownerPath);
+      if (existing.kind === "unusable") {
+        release();
+        return "unusable";
+      }
+      if (existing.kind === "owner" && isRecordedProcessAlive(existing.owner)) {
+        release();
+        return "busy";
+      }
+      if (existing.kind === "owner" || existing.kind === "invalid") {
+        try {
+          rmSync(ownerPath, { force: true });
+        } catch {}
+      }
     }
-    return { release };
+    ownsLock = true;
+    return { recordChild, clearChild, release };
   } catch (error) {
     release();
     return error instanceof FolderOperationBusyError ? "busy" : "unusable";
@@ -604,6 +777,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
   const background = new Set<Streamed>();
   // The removal of an AI sign-in's private directory, until it is done.
   const cleanups = new Set<Promise<void>>();
+  // Cancelled/failed AI login CLIs still shutting down before their lock frees.
+  const aiStopping = new Set<Promise<void>>();
   let closed = false;
 
   // The AI CLIs also get the account's name: Claude Code finds its sign-in
@@ -696,6 +871,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
     delete session.challenge;
     for (const timer of session.timers) clearTimeout(timer);
     session.timers.clear();
+    const aiProcesses =
+      session.aiLock !== undefined ? [...session.processes] : [];
     for (const running of session.processes)
       if (running !== keep) running.kill();
     session.processes.clear();
@@ -708,8 +885,27 @@ export function createLoginSessions(environment: LoginEnvironment) {
       delete session.capture;
     }
     if (session.aiLock !== undefined) {
-      session.aiLock.release();
+      const lock = session.aiLock;
       delete session.aiLock;
+      const alive = aiProcesses.filter(
+        (child) =>
+          child.child.exitCode === null && child.child.signalCode === null,
+      );
+      if (alive.length === 0) {
+        lock.release();
+      } else {
+        const releasing = Promise.all(alive.map((child) => child.exited))
+          .catch(() => undefined)
+          .then(() => {
+            lock.release();
+          });
+        aiStopping.add(releasing);
+        cleanups.add(releasing);
+        void releasing.finally(() => {
+          aiStopping.delete(releasing);
+          cleanups.delete(releasing);
+        });
+      }
     }
     if (sessions.get(session.tool) === session) sessions.delete(session.tool);
     if (outcome.kind !== "cancelled") finished.set(session.tool, session);
@@ -1355,6 +1551,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
       tool === "claude",
     );
     track(session, child);
+    if (child.child.pid !== undefined)
+      session.aiLock?.recordChild(child.child.pid);
     if (child.child.stdin) session.input = child.child.stdin;
     if (page.kind === "environment") {
       const tick = () => {
@@ -1402,6 +1600,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
       }),
     );
     track(session, child);
+    if (child.child.pid !== undefined)
+      session.aiLock?.recordChild(child.child.pid);
     await aiSignInEnd(session, entry, path, "codex", child);
   }
 
@@ -1415,6 +1615,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     child: Streamed,
   ) {
     const exitCode = await child.exited;
+    session.aiLock?.clearChild();
     if (!current(session)) return;
     session.processes.delete(child);
     if (exitCode !== 0) return fail(session, "tool-exit");
@@ -1525,6 +1726,9 @@ export function createLoginSessions(environment: LoginEnvironment) {
               tool: name,
               reason: "no-environment-browser",
             });
+          // Wait for any cancelled AI login CLI from this owner to finish
+          // exiting before acquiring the shared lock.
+          if (aiStopping.size > 0) await Promise.all([...aiStopping]);
           const acquired = acquireAiLoginLock(environment);
           if (acquired === "busy")
             return blocked({
@@ -1729,6 +1933,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
       const entry = loginTool(name);
       if (entry === undefined) throw new Error("Not a curated catalog tool");
       cancelRunning(name);
+      if (isAiProvider(name) && aiStopping.size > 0)
+        await Promise.all([...aiStopping]);
       if (name === "gh") environment.sshProofs?.forget();
       const path = await locate(entry);
       if (path === undefined)

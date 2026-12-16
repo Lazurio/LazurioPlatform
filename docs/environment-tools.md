@@ -490,9 +490,12 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     account across the entire Environment** across `codex`, `claude`, and `antigravity`,
     with no automatic sign-out of existing credentials:
     - Before reading provider state, `tools login` acquires an exclusive cross-process
-      lock (`${XDG_STATE_HOME:-~/.local/state}/lazurio/ai-login.lock`) held for the full
-      lifetime of the running AI sign-in (released on completion, cancel, timeout, or
-      error). While any AI sign-in is running for any provider in this or another
+      lock (`~/.local/state/lazurio/ai-login.lock`, derived from canonical `HOME`
+      independent of per-process `XDG_STATE_HOME`) held for the full lifetime of the
+      running AI sign-in (and recording the spawned login CLI's PID and kernel start
+      time in `owner.json` inside the lock directory so mutual exclusion persists even
+      if the parent process is forcibly killed while the detached login CLI is still
+      running). While any AI sign-in is running for any provider in this or another
       process, a second `tools login codex|claude` stops with `blocked`,
       `sign-in-in-progress`, exit 2.
     - All three providers (`codex`, `claude`, `antigravity`) are always probed even when

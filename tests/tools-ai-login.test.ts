@@ -1167,14 +1167,86 @@ posixTest(
 );
 
 posixTest(
-  "AI sign-in holds an exclusive lock across providers and processes and releases on cancel, error, or process exit",
+  "AI sign-in holds an exclusive lock across providers, different XDG_STATE_HOME values, and parent SIGKILL until the login CLI exits",
   async () => {
     const opened = await scratch();
     const { sessions } = sessionsFor(opened, {
+      xdg: { XDG_STATE_HOME: join(opened.home, "xdg-caller") },
       systemConfigDir: opened.home,
       platform: "linux",
       signInPage: environmentBrowser().page,
     });
+    const spawnHolder = async (xdgStateHome: string) => {
+      const holder = Bun.spawn(
+        [
+          process.execPath,
+          "-e",
+          `
+import { createLoginSessions } from "./src/tools/login.ts";
+import { runTool } from "./src/tools/status.ts";
+const sessions = createLoginSessions({
+  path: process.env.TEST_PATH,
+  home: process.env.HOME,
+  xdg: { XDG_STATE_HOME: process.env.XDG_STATE_HOME },
+  systemConfigDir: process.env.HOME,
+  platform: process.platform,
+  run: runTool,
+  signInPage: { kind: "own" },
+  firstChallengeMs: 5_000,
+});
+const started = await sessions.start("codex");
+if (started.kind !== "pending" || started.challenge?.kind !== "page" || !started.challenge.url) {
+  console.error(JSON.stringify(started));
+  process.exit(2);
+}
+console.log("LOCKED " + started.challenge.url);
+await new Promise((resolve) => setTimeout(resolve, 20_000));
+await sessions.close();
+          `,
+        ],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            HOME: opened.home,
+            XDG_STATE_HOME: xdgStateHome,
+            TEST_PATH: opened.path,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const reader = holder.stdout.getReader();
+      let out = "";
+      const deadline = Date.now() + 10_000;
+      while (!out.includes("\n")) {
+        if (Date.now() > deadline)
+          throw new Error(`Holder did not lock: ${out}`);
+        const chunk = await reader.read();
+        if (chunk.done)
+          throw new Error(
+            `Holder exited early: ${await new Response(holder.stderr).text()}`,
+          );
+        out += new TextDecoder().decode(chunk.value);
+      }
+      reader.releaseLock();
+      const line = out.trim();
+      if (!line.startsWith("LOCKED "))
+        throw new Error(`Unexpected holder output: ${line}`);
+      const codexPid = Number(
+        (await readFile(join(opened.home, "codex.pid"), "utf8")).trim(),
+      );
+      return { holder, url: line.slice("LOCKED ".length), codexPid };
+    };
+    const killOrphan = (pid: number) => {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {}
+      }
+    };
     try {
       // Same-process mutual exclusion across codex and claude.
       const codex = await sessions.start("codex");
@@ -1189,7 +1261,7 @@ posixTest(
         tool: "codex",
         reason: "sign-in-in-progress",
       });
-      // Cancel releases the lock so Claude can start.
+      // Cancel releases the lock once the cancelled CLI exits so Claude can start.
       expect(sessions.cancel("codex", codex.session)).toEqual({
         kind: "cancelled",
         tool: "codex",
@@ -1206,64 +1278,11 @@ posixTest(
       if (again.kind !== "pending") throw new Error("Expected pending codex");
       sessions.cancel("codex", again.session);
 
-      // Cross-process mutual exclusion: a second Bun process holds an active
-      // AI sign-in on the same HOME/XDG_STATE_HOME; this process is blocked
-      // until the child cancels/exits.
-      const holder = Bun.spawn(
-        [
-          process.execPath,
-          "-e",
-          `
-import { createLoginSessions } from "./src/tools/login.ts";
-import { runTool } from "./src/tools/status.ts";
-const sessions = createLoginSessions({
-  path: process.env.TEST_PATH,
-  home: process.env.HOME,
-  xdg: {},
-  systemConfigDir: process.env.HOME,
-  platform: process.platform,
-  run: runTool,
-  signInPage: { kind: "own" },
-  firstChallengeMs: 5_000,
-});
-const started = await sessions.start("codex");
-if (started.kind !== "pending") {
-  console.error(JSON.stringify(started));
-  process.exit(2);
-}
-console.log("LOCKED");
-await new Promise((resolve) => setTimeout(resolve, 15_000));
-await sessions.close();
-          `,
-        ],
-        {
-          cwd: process.cwd(),
-          env: {
-            ...process.env,
-            HOME: opened.home,
-            XDG_STATE_HOME: "",
-            TEST_PATH: opened.path,
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
+      // Cross-process mutual exclusion across DIFFERENT XDG_STATE_HOME values
+      // on the same HOME, AND surviving parent SIGKILL while the detached
+      // login CLI continues running and can still complete sign-in.
+      const first = await spawnHolder(join(opened.home, "xdg-holder-1"));
       try {
-        const reader = holder.stdout.getReader();
-        let out = "";
-        const deadline = Date.now() + 10_000;
-        while (!out.includes("LOCKED")) {
-          if (Date.now() > deadline)
-            throw new Error(`Holder did not lock: ${out}`);
-          const chunk = await reader.read();
-          if (chunk.done)
-            throw new Error(
-              `Holder exited early: ${await new Response(holder.stderr).text()}`,
-            );
-          out += new TextDecoder().decode(chunk.value);
-        }
-        reader.releaseLock();
-
         expect(await sessions.start("claude")).toEqual({
           kind: "blocked",
           tool: "claude",
@@ -1274,12 +1293,65 @@ await sessions.close();
           tool: "codex",
           reason: "sign-in-in-progress",
         });
+
+        // Force-kill the parent process (SIGKILL): its detached login CLI
+        // keeps running and must keep blocking any other AI sign-in.
+        first.holder.kill("SIGKILL");
+        await first.holder.exited;
+        expect(alive(first.codexPid)).toBe(true);
+        expect(await sessions.start("claude")).toEqual({
+          kind: "blocked",
+          tool: "claude",
+          reason: "sign-in-in-progress",
+        });
+        expect(await sessions.start("codex")).toEqual({
+          kind: "blocked",
+          tool: "codex",
+          reason: "sign-in-in-progress",
+        });
+
+        // The orphaned login CLI completes its OAuth callback and exits:
+        // once it exits, the lock clears and the next login sees Codex signed in
+        // (never two concurrent accounts).
+        expect(await returnFromPage(first.url)).toBe(200);
+        await waitFor(() => !alive(first.codexPid));
+        expect(await sessions.start("claude")).toEqual({
+          kind: "blocked",
+          tool: "claude",
+          reason: "already-signed-in",
+          active: ["codex"],
+        });
       } finally {
-        holder.kill();
-        await holder.exited;
+        first.holder.kill("SIGKILL");
+        await first.holder.exited;
+        killOrphan(first.codexPid);
       }
 
-      // After the other process exits, the kernel releases the flock immediately.
+      // Sign out Codex, then verify that when an orphaned CLI dies without
+      // completing sign-in, mutual exclusion releases immediately after exit.
+      expect(await sessions.logout("codex")).toEqual({
+        kind: "logged-out",
+        tool: "codex",
+        revocation: "local-only",
+      });
+      const second = await spawnHolder(join(opened.home, "xdg-holder-2"));
+      try {
+        second.holder.kill("SIGKILL");
+        await second.holder.exited;
+        expect(alive(second.codexPid)).toBe(true);
+        expect(await sessions.start("claude")).toEqual({
+          kind: "blocked",
+          tool: "claude",
+          reason: "sign-in-in-progress",
+        });
+        killOrphan(second.codexPid);
+        await waitFor(() => !alive(second.codexPid));
+      } finally {
+        second.holder.kill("SIGKILL");
+        await second.holder.exited;
+        killOrphan(second.codexPid);
+      }
+
       const afterExit = await sessions.start("claude");
       expect(afterExit.kind).toBe("pending");
       if (afterExit.kind === "pending")
