@@ -1503,10 +1503,12 @@ name and `/mcp` address; the person confirms and signs in there (LZD-0037).
 The [decision register](decision-register.md) describes the next steps for
 Applications of the Environment's own Organization (0162 and 0249, revised
 2026-12-17, not yet deployed). Integrations will offer eligible Applications
-with the destination already filled in. The person activates or deactivates
-the connection there. The tile in Apps opens the Application. Activation
-uses the current sign-in flow first. Short-lived access follows later.
-Removing a local entry alone cannot prove that renewal has ended.
+with the destination already filled in. The tile in Apps opens the Application.
+The first version uses the current sign-in flow. “Remove from Integrations”
+removes the selected local connection for everyone in the Environment.
+It leaves the saved sign-in in place. Agents may still have access through
+another connection. The next step adds short-lived access and verifies that
+disabling one Application ends access to it while others keep working.
 
 ### Tested like the interface
 
