@@ -315,8 +315,8 @@ export const mechanisms: readonly Text[] = [
   blank,
   t("## Přihlášení k AI", "## AI sign-in"),
   t(
-    "V každém Prostředí může být přihlášený nejvýše jeden účet AI. Použij jen oficiální přihlášení CLI pro Codex, Claude nebo Antigravity, pokud je v Prostředí dostupné a povolené. Účet mění uživatel ručně. Nejdřív se odhlásí, potom se přihlásí jiným účtem. Nikdy ho nepřepínej ani neodhlašuj za něj.",
-    "Each Environment allows one active AI account at a time. Use only the official CLI sign-in for Codex, Claude or Antigravity where available and permitted. To change accounts, the user signs out manually and then signs in again. Never switch accounts or sign the user out for them.",
+    "V Prostředí může být u každého povoleného poskytovatele AI přihlášený nejvýše jeden účet. Claude, Codex a Antigravity mohou být přihlášení současně. Použij jen oficiální přihlášení CLI pro Codex, Claude nebo Antigravity, pokud je v Prostředí dostupné a povolené. Při změně účtu se uživatel ručně odhlásí jen u daného poskytovatele a přihlásí se jiným účtem. Nikdy ho nepřepínej ani neodhlašuj za něj.",
+    "Each Environment allows one active account per permitted AI provider. Claude, Codex and Antigravity can all be signed in at once. Use only the official CLI sign-in for Codex, Claude or Antigravity where available and permitted. To change accounts, the user signs out of that provider manually and signs in again. Other providers stay signed in. Never switch accounts or sign the user out for them.",
   ),
   blank,
   t(
@@ -324,8 +324,8 @@ export const mechanisms: readonly Text[] = [
     `- **Sign-in** is in ${aiPath.en}. Choose “${uen.startAiSignInChatgpt}” for ChatGPT or “${uen.startAiSignInClaude}” for Claude. The Organization Admin assigns team seats. If you cannot verify sign-in, tell the user and leave the account unchanged.`,
   ),
   t(
-    "- **Henry Organizace** bere AI z vlastního účtu, který platí Organizace, nikdy z předplatného člověka ani z účtu Admina Organizace (rozhodnutí 0169, dodatek z 6. 12. 2026). Přihlásí ho odpovědný Admin Organizace v Henryho Prostředí; do té doby jsou automatizace vypnuté. Týmové Prostředí má jeden účet pro celý Team (rozhodnutí 0181).",
-    "- **The Organization's Henry** takes AI from his own account paid for by the Organization, never from a person's subscription or the Organization Admin's account (decision 0169, amendment of 2026-12-06). The responsible Organization Admin signs it in in Henry's Environment; until then the automations stay off. A Team Environment has one account for the whole Team (decision 0181).",
+    "- **Henry Organizace** bere AI z vlastního účtu, který platí Organizace, nikdy z předplatného člověka ani z účtu Admina Organizace (rozhodnutí 0169, dodatek z 6. 12. 2026). Přihlásí ho odpovědný Admin Organizace v Henryho Prostředí; do té doby jsou automatizace vypnuté. V Týmovém Prostředí platí limit jednoho účtu u každého poskytovatele pro celý Team (rozhodnutí 0181).",
+    "- **The Organization's Henry** takes AI from his own account paid for by the Organization, never from a person's subscription or the Organization Admin's account (decision 0169, amendment of 2026-12-06). The responsible Organization Admin signs it in in Henry's Environment; until then the automations stay off. In a Team Environment, the limit of one account per provider applies to the whole Team (decision 0181).",
   ),
   blank,
   t("## Telefon a počítač", "## Phone and computer"),
