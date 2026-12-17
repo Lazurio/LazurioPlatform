@@ -44,7 +44,7 @@ import {
   decodeFrame,
   type ServerMessage,
 } from "../src/browser/people/protocol";
-import { parseServeArgs } from "../src/browser/people/serve";
+import { browserAppVersion, parseServeArgs } from "../src/browser/people/serve";
 import {
   classifyRequest,
   pageHeaders,
@@ -62,6 +62,7 @@ import {
   viewIdentityElementId,
 } from "../src/shell/identity-protocol";
 import type { EnvironmentIdentity } from "../src/shell/view";
+import { notesWithProduction } from "./fixtures/staging";
 
 // The people's view of the Environment browser (decision F39) against a
 // scripted DevTools peer: no Chrome runs, every call is recorded and
@@ -1100,6 +1101,29 @@ test("the view reports the Module version and drops a late result after navigati
   await until(() => latest()?.version === "staging");
   view.socket.close();
 });
+
+test("a watched Module loses and regains STAGING as production evidence changes", async () => {
+  const url = "https://notes.gamma.example/";
+  const browser = new FakeBrowser([tab(1, { url })]);
+  const evidence = notesWithProduction();
+  const { base } = await serve(browser, {
+    appVersion: (origin) => browserAppVersion(origin, () => evidence),
+  });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1);
+  try {
+    await until(() => latest()?.version === "staging");
+    expect(JSON.stringify(latest())).not.toContain(
+      evidence.target.registration,
+    );
+    evidence.production.validUntil = Date.now();
+    await until(() => latest()?.version === null, 4000);
+    evidence.production.validUntil = Date.now() + 60_000;
+    await until(() => latest()?.version === "staging", 4000);
+  } finally {
+    view.socket.close();
+  }
+}, 12000);
 
 test("a kit frame that appears after the page loads replaces the view frame", async () => {
   const browser = new FakeBrowser([tab(1, { url: "http://localhost:3001/" })]);

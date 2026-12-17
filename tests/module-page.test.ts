@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { browserAppVersion } from "../src/browser/people/serve";
 import {
   appCookies,
   appRequestHeaders,
   deliverModulePage,
   modulePageTarget,
 } from "../src/launchpad/module-page";
+import type { StagingEvidence } from "../src/launchpad/staging-version";
+import { notesWithProduction } from "./fixtures/staging";
 
 // Plan LZD-0039 `task-2026-11-25-101`, part A: the Launchpad delivers a
 // Module app's page in STAGING with Lazurio's element. Failure means: an app
@@ -128,7 +131,7 @@ test("the page comes from the app's loopback address and is delivered with the e
     request: new Request(
       "https://launchpad.example/api/internal/hosted/module-page/notes/r?x=1",
     ),
-    target: { id: "notes", path: "/r?x=1" },
+    target: { organization: "gamma", id: "notes", path: "/r?x=1" },
     origin: "https://notes.gamma.example",
     entry: { host: "127.0.0.1", port: 4310 },
     cookieName: cookie,
@@ -142,8 +145,7 @@ test("the page comes from the app's loopback address and is delivered with the e
   });
   expect(asked[0]?.url).toBe("http://127.0.0.1:4310/r?x=1");
   expect(asked[0]?.init.redirect).toBe("manual");
-  // No version (0249's addendum of 2026-12-06): the app itself, marked
-  // delivered for the narrowed account read; never STAGING.
+  // Without a production confirmation, keep the narrowed account read.
   const html = await page.text();
   expect(html).toContain("<lazurio-buddy delivered></lazurio-buddy></body>");
   expect(html).not.toContain("version=");
@@ -185,7 +187,7 @@ test("the app's own element naming STAGING does not make its page STAGING", asyn
     request: new Request(
       "https://launchpad.example/api/internal/hosted/module-page/notes/",
     ),
-    target: { id: "notes", path: "/" },
+    target: { organization: "gamma", id: "notes", path: "/" },
     origin: "https://notes.gamma.example",
     entry: { host: "127.0.0.1", port: 4310 },
     cookieName: cookie,
@@ -200,4 +202,94 @@ test("the app's own element naming STAGING does not make its page STAGING", asyn
   expect(html).not.toContain("version=");
   expect(html).toMatch(/<lazurio-buddy [^>]*\bdelivered\b/);
   expect(html.split("<lazurio-buddy").length - 1).toBe(1);
+});
+
+test("hosted delivery and the Environment browser require the same current production release", async () => {
+  const { target, production, template } = notesWithProduction();
+  const origin = "https://notes.gamma.example";
+  const page = async (stagingEvidence: StagingEvidence, status = 200) =>
+    (
+      await deliverModulePage({
+        request: new Request(
+          "https://launchpad.example/api/internal/hosted/module-page/notes/",
+        ),
+        target: { organization: "gamma", id: "notes", path: "/" },
+        origin,
+        entry: { host: "127.0.0.1", port: 4310 },
+        cookieName: cookie,
+        person,
+        stagingEvidence,
+        fetcher: async () =>
+          new Response(
+            '<html><body><lazurio-buddy version="staging"></lazurio-buddy></body></html>',
+            {
+              status,
+              headers: { "content-type": "text/html" },
+            },
+          ),
+      })
+    ).text();
+
+  const current = () => ({ target, production, template });
+  expect(await browserAppVersion(origin, current)).toBe("staging");
+  const staged = await page(current);
+  expect(staged.match(/<lazurio-buddy\b/g)).toHaveLength(1);
+  expect(staged).toContain('version="staging"');
+  expect(staged).not.toContain(target.registration);
+  for (const status of [302, 404, 503])
+    expect(await page(current, status)).not.toContain("version=");
+  for (const other of [
+    "https://notes.production.example",
+    "https://notes.gamma.example:8443",
+    "https://other.gamma.example",
+  ])
+    expect(await browserAppVersion(other, current)).toBeNull();
+
+  const absent: StagingEvidence[] = [
+    () => null,
+    () => {
+      throw new Error("unavailable");
+    },
+    () => ({ ...current(), production: null }),
+    () => ({ ...current(), target: { ...target, application: false } }),
+    () => ({ ...current(), target: { ...target, trial: true } }),
+    () => ({ ...current(), template: "https://{module}.other.example" }),
+    () => ({
+      ...current(),
+      production: { ...production, organization: "other" },
+    }),
+    () => ({ ...current(), production: { ...production, module: "other" } }),
+    () => ({
+      ...current(),
+      production: { ...production, registration: "retired" },
+    }),
+    () => ({
+      ...current(),
+      production: { ...production, validUntil: Date.now() },
+    }),
+    () => ({
+      ...current(),
+      production: { ...production, validUntil: Infinity },
+    }),
+    () => ({
+      ...current(),
+      target: { ...target, organization: "personalspace" },
+      production: { ...production, organization: "personalspace" },
+    }),
+  ];
+  for (const read of absent) {
+    expect(await browserAppVersion(origin, read)).toBeNull();
+    expect(await page(read)).not.toContain("version=");
+  }
+  // The hosted delivery also knows the owner and id from ensure. Even a
+  // different id with the same normalized gateway label must not match.
+  for (const changed of [{ organization: "other" }, { module: "notes-" }]) {
+    expect(
+      await page(() => ({
+        ...current(),
+        target: { ...target, ...changed },
+        production: { ...production, ...changed },
+      })),
+    ).not.toContain("version=");
+  }
 });

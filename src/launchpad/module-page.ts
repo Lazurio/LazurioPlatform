@@ -21,9 +21,10 @@
 //   mark it delivered without a version. The version never determines the
 //   data source or whether a person can save (0249, 2026-12-17).
 
-import { deliverElement } from "./delivered-element";
+import { deliverElement, isHtmlPage } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";
 import type { AdmittedPerson } from "./hosted-trust";
+import { type StagingEvidence, stagingVersion } from "./staging-version";
 
 /** The path prefix the gateway sends a STAGING page to. */
 /** The internal path the gateway sends a STAGING page to (review of #1254):
@@ -149,14 +150,13 @@ export function appRequestHeaders(
 }
 
 /** The app's page for `target`, fetched from its loopback `entry` as the
- * gateway would ask for it and delivered with the element, with no
- * version; a redirect, an
- * error or any other answer as the app gave it. 502 when the app does not
- * answer. */
+ * gateway would ask for it. Only a successful HTML page with current
+ * production evidence gets STAGING. 502 when the app does not answer. */
 export async function deliverModulePage(
   input: Readonly<{
     request: Request;
-    target: Readonly<{ id: string; path: string }>;
+    target: Readonly<{ organization: string; id: string; path: string }>;
+    stagingEvidence?: StagingEvidence | undefined;
     origin: string;
     entry: Readonly<{ host: string; port: number }>;
     cookieName: string;
@@ -197,5 +197,9 @@ export async function deliverModulePage(
       },
     );
   }
-  return deliverElement(answer, null, input.origin);
+  const version =
+    answer.ok && isHtmlPage(answer)
+      ? stagingVersion(input.origin, input.stagingEvidence, input.target)
+      : null;
+  return deliverElement(answer, version, input.origin);
 }
