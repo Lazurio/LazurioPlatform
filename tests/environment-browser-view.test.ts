@@ -384,6 +384,7 @@ function holdsOf(state: HoldsState): Holds {
 async function serve(
   browser: FakeBrowser,
   options: HoldsState & {
+    appVersion?: HubSeams["appVersion"];
     graceMs?: number;
     unviewedGraceMs?: number;
     releaseGraceMs?: number;
@@ -431,6 +432,7 @@ async function serve(
     identity: options.identity,
     hub: {
       connect: browser.connect,
+      ...(options.appVersion ? { appVersion: options.appVersion } : {}),
       ...(options.sweepCookies === undefined
         ? {}
         : { sweepCookies: options.sweepCookies }),
@@ -1055,6 +1057,42 @@ test("a viewer gets the tab's state, frames at its size, and Chrome is acked", a
       .called("Page.setInterceptFileChooserDialog")
       .map((c) => c.sessionId),
   ).toContain(`S-${id(1)}`);
+  view.socket.close();
+});
+
+test("the view reports the Module version and drops a late result after navigation", async () => {
+  const local = "http://localhost:3001/";
+  const staged = "https://notes.example.test/";
+  const browser = new FakeBrowser([tab(1, { url: local })]);
+  const late = Promise.withResolvers<"staging">();
+  let asked = false;
+  const { base } = await serve(browser, {
+    appVersion: async (origin) => {
+      if (origin === new URL(local).origin) return "dev";
+      if (origin === new URL(staged).origin) {
+        asked = true;
+        return late.promise;
+      }
+      return null;
+    },
+  });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1);
+  await until(() => latest()?.version === "dev");
+  expect(latest()?.version).toBe("dev");
+  const visit = (url: string) =>
+    browser.emit("Target.targetInfoChanged", {
+      targetInfo: { type: "page", ...tab(1, { url }) },
+    });
+  visit(staged);
+  await until(() => asked && latest()?.url === staged);
+  expect(latest()?.version).toBeNull();
+  visit("https://example.com/");
+  late.resolve("staging");
+  await until(() => latest()?.url === "https://example.com/");
+  expect(latest()?.version).toBeNull();
+  visit(staged);
+  await until(() => latest()?.version === "staging");
   view.socket.close();
 });
 

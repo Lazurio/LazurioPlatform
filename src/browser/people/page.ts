@@ -41,6 +41,7 @@ const styles = `
 [hidden] { display: none !important; }
 :root {
   color-scheme: light dark;
+  --version: #3e63dd;
   --chrome: #f3f3f4; --line: #dcdcdf; --text: #1d1d1f; --muted: #6e6e73;
   --field: #ffffff; --hover: rgba(0, 0, 0, 0.07); --accent: #2563eb;
   --on-accent: #ffffff; --page: #e9e9eb; --panel: #ffffff; --notice: #eef2fb;
@@ -71,6 +72,17 @@ body {
 .bar {
   flex: none; display: flex; align-items: center; gap: 2px; height: 40px;
   padding: 0 6px; background: var(--chrome); border-bottom: 1px solid var(--line);
+}
+#version-label {
+  display: inline-flex; align-items: center; flex: none; margin-left: 4px;
+  background: var(--version); color: white; border-radius: 6px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+}
+#version-text { padding: 4px 8px; }
+.area[data-version] { border: 3px solid var(--version); }
+.area[data-version="dev"] { border-style: dashed; }
+@media (max-width: 500px) {
+  .bar:has(#version-label:not([hidden])) .environment { max-width: 18%; }
 }
 .environment {
   flex: none; display: inline-flex; align-items: center; max-width: 34%;
@@ -270,6 +282,7 @@ const page = `<!doctype html>
 <button id="back" class="tool" type="button" disabled>${icon('<path d="M15 5l-7 7 7 7"/>')}</button>
 <button id="forward" class="tool" type="button" disabled>${icon('<path d="M9 5l7 7-7 7"/>')}</button>
 <button id="reload" class="tool" type="button" data-state="reload">${icon('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', "reload-icon")}${icon(cross, "stop-icon")}</button>
+<span id="version-label" hidden><span id="version-text"></span></span>
 <input id="address" class="address" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
 <div id="picture-box" class="picture">
 <button id="picture" class="tool" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="picture-menu" data-picture="standard">${icon(hd)}</button>
