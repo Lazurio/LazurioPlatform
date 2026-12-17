@@ -475,19 +475,19 @@ const principles: readonly Principle[] = [
     steps: [
       {
         text: {
-          cs: "PROD je hotová aplikace pro běžnou práci",
-          en: "PROD is the finished app for everyday work",
+          cs: "PROD používejte pro každodenní práci",
+          en: "Use PROD for your everyday work",
         },
         sub: {
-          cs: "Nemá žádný rámeček",
-          en: "It has no frame",
+          cs: "Nemá rámeček a používá skutečná data",
+          en: "It has no frame and uses real data",
         },
         at: "apps-module",
       },
       {
         text: {
-          cs: "STAGING je verze na vyzkoušení",
-          en: "STAGING is a version to try out",
+          cs: "Ve STAGING si ověříte, jestli vám změny vyhovují",
+          en: "Use STAGING to see if changes work for you",
         },
         sub: {
           cs: "I tady můžete změnit skutečná data",
@@ -497,12 +497,12 @@ const principles: readonly Principle[] = [
       },
       {
         text: {
-          cs: "DEV je rozdělaná práce agenta",
-          en: "DEV is an agent’s work in progress",
+          cs: "V DEV agent zkouší změny a opravuje chyby",
+          en: "In DEV, an agent tests changes and fixes bugs",
         },
         sub: {
-          cs: "Nemusí fungovat a může změnit skutečná data",
-          en: "It may not work and can change real data",
+          cs: "Aplikace nemusí fungovat a může změnit skutečná data",
+          en: "The app may fail and can change real data",
         },
         at: "browser",
       },
