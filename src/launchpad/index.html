@@ -824,6 +824,18 @@ button:focus-visible, .button:focus-visible, select:focus-visible, input:focus-v
 .switch[aria-checked="true"]::after { transform: translateX(14px); }
 .switch:hover { background: var(--line-strong); }
 .switch[aria-checked="true"]:hover { background: var(--lz-accent-button-hover); }
+.with-agents { align-content: start; border: 1px solid var(--lz-gray-100); border-radius: var(--lz-radius-md); background: var(--card); }
+.with-agents > .tile { border: 0; min-height: 84px; padding-right: 36px; }
+.with-agents > .tile:hover { background: var(--hover); }
+.tile-agents { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 48px; margin: 0 16px; border-top: 1px solid var(--lz-gray-100); font-size: 13px; color: var(--muted-fg); }
+.tile-agents button.tile-agents-toggle { display: flex; align-items: center; gap: 10px; height: auto; min-height: 44px; padding: 0; font: inherit; font-weight: var(--lz-weight-akce); background: transparent; color: var(--fg); border: none; box-shadow: none; }
+.tile-agents .switch { display: flex; align-items: center; }
+.tile-agents .tile-agents-note { flex: 1 1 auto; padding: 8px 0; line-height: 1.4; text-align: right; }
+.tile-agents button.ghost { min-height: 44px; color: var(--link); margin-left: auto; }
+.tile-agents[data-state="expired"] .tile-agents-note { color: var(--warning-fg); }
+.tile-agents [hidden] { display: none !important; }
+.tile-agents button:focus-visible { outline: 2px solid var(--lz-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .tile-agents .switch::after { transition: none; } }
 select, input, textarea { border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); color: var(--fg); font: 13px/1.4 var(--font-sans); }
 select { height: 32px; width: 14rem; max-width: 100%; padding: 0 1.75rem 0 10px; appearance: none; background: var(--card) var(--chevron) right 0.5rem center / 1rem no-repeat; cursor: pointer; }
 /* Obecné's kinds, the longest "Pracovní Prostředí s automatizacemi" (F28's

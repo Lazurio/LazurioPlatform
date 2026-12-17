@@ -29,6 +29,7 @@ import {
   type OpenApps,
 } from "./account";
 import { appLinkTarget, startThenOpen } from "./app-opening";
+import { agentControl } from "./application-agents";
 import {
   type AppsHomePart,
   type AppsSection,
@@ -302,8 +303,11 @@ export function createCatalogPanel(
           JSON.stringify(value.applications) &&
         JSON.stringify(sameViewer.sharedApplications) ===
           JSON.stringify(value.sharedApplications)
-      )
+      ) {
+        for (const row of body.querySelectorAll(".tile-agents"))
+          row.dispatchEvent(new Event("refresh-agents"));
         return;
+      }
       account = {
         openApps: value.openApps,
         // Keep this viewer's in-flight favourite writes across a role change.
@@ -1005,6 +1009,23 @@ export function createCatalogPanel(
     wrap.append(node);
     if (group && (item.kind !== "application" || item.agents !== null))
       wrap.append(tileMenu(item, group, owner));
+    if (
+      item.action.kind === "open" &&
+      item.action.target.kind === "application" &&
+      "agents" in item
+    ) {
+      wrap.classList.add("with-agents");
+      wrap.append(
+        agentControl({
+          origin: new URL(item.action.target.href).origin,
+          name: item.name,
+          supported: item.agents !== null,
+          team: options.here()?.kind === "team",
+          post: options.post,
+          copy,
+        }),
+      );
+    }
     return wrap;
   }
 
