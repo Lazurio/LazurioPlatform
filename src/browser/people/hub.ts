@@ -242,6 +242,7 @@ type Tab = {
   mainFrameId: string | null;
   info: Info;
   versionRead: number;
+  versionPending: boolean;
   viewers: Set<Viewer>;
   screencast: Screencast | null;
   /** Chrome's screencast session, whose frames are acked with its number,
@@ -1955,6 +1956,7 @@ export class BrowserHub {
         canAccessOpener: info.canAccessOpener === true,
         mainFrameId: null,
         versionRead: 0,
+        versionPending: false,
         info: {
           version: null,
           url,
@@ -2210,6 +2212,7 @@ export class BrowserHub {
 
   private clearVersion(tab: Tab): void {
     tab.versionRead++;
+    tab.versionPending = false;
     tab.info.version = null;
   }
 
@@ -2222,11 +2225,18 @@ export class BrowserHub {
   ): Promise<void> {
     if (!this.seams.appVersion || tab.versionRead !== read || !tab.watched)
       return;
+    if (framed) {
+      const shown = tab.info.version !== null;
+      this.clearVersion(tab);
+      if (shown) this.queueInfo(tab);
+      return;
+    }
+    if (tab.versionPending) return;
+    tab.versionPending = true;
     let version: AppVersion | null = null;
     try {
       const url = new URL(tab.info.url);
       if (
-        !framed &&
         !url.username &&
         !url.password &&
         (url.protocol === "http:" || url.protocol === "https:")
@@ -2235,25 +2245,28 @@ export class BrowserHub {
     } catch {
       // Unknown evidence must not leave the previous label behind.
     }
-    if (
-      !tab.watched ||
-      read !== tab.versionRead ||
-      tab.info.version === version
-    )
-      return;
+    if (read !== tab.versionRead) return;
+    tab.versionPending = false;
+    if (!tab.watched || tab.info.version === version) return;
     tab.info.version = version;
     this.queueInfo(tab);
   }
 
   private async meta(tab: Tab): Promise<void> {
-    const readId = ++tab.versionRead;
+    const readId = tab.versionRead;
     const document = tab.document;
     const value = await this.inWorld(tab, metaScript);
-    if (tab.document !== document || typeof value !== "string") return;
+    if (tab.document !== document || tab.versionRead !== readId) return;
     let read: { title?: unknown; icon?: unknown; framed?: boolean };
     try {
-      read = JSON.parse(value) as { title?: unknown; icon?: unknown };
+      if (typeof value !== "string") throw new Error("Missing page metadata");
+      read = JSON.parse(value);
+      if (!read || typeof read !== "object")
+        throw new Error("Invalid page metadata");
     } catch {
+      const shown = tab.info.version !== null;
+      this.clearVersion(tab);
+      if (shown) this.queueInfo(tab);
       return;
     }
     void this.readVersion(tab, readId, read.framed === true);

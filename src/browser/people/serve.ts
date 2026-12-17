@@ -24,6 +24,7 @@ import {
 } from "../contract/node";
 import { browserCdpPort, browserScreenSize } from "../units";
 import { sweepCookies } from "./cookies";
+import { isDevPreview } from "./dev-preview";
 import { accountDownloads } from "./downloads";
 import { pressureSource } from "./pressure";
 import { rememberedPath } from "./remembered";
@@ -165,6 +166,8 @@ export async function runViewService(
     identity: () => readViewIdentity(),
     hub: {
       connect: loopbackBrowser(browserCdpPort),
+      appVersion: async (origin) =>
+        (await isDevPreview(origin)) ? "dev" : null,
       sweepCookies: async (cdp) => sweepCookies(cdp, await readViewPublic()),
       holds: holdsReader({ holders, sockets }, { log }),
       watchHolds: (changed) => watchHolds([holders, sockets], changed),
