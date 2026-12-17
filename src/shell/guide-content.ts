@@ -486,8 +486,8 @@ const principles: readonly Principle[] = [
       },
       {
         text: {
-          cs: "STAGING je nová verze na vyzkoušení",
-          en: "STAGING is a new version to try out",
+          cs: "STAGING je verze na vyzkoušení",
+          en: "STAGING is a version to try out",
         },
         sub: {
           cs: "I tady můžete změnit skutečná data",
