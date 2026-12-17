@@ -66,7 +66,7 @@ export const frameCss = `
   margin: 1px 6px 0 0;
   align-self: center;
   border-radius: 50%;
-  background: rgb(255 255 255 / 22%);
+  background: rgb(0 0 0 / 18%);
   color: #fff;
   font-size: 11px;
   line-height: 1;
@@ -74,7 +74,7 @@ export const frameCss = `
   pointer-events: auto;
   cursor: pointer;
 }
-.help:hover { background: rgb(255 255 255 / 38%); }
+@media (hover: hover) { .help:hover { background: rgb(0 0 0 / 30%); } }
 .help:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* A finger needs a larger target; the label grows with it. */
 @media (pointer: coarse) {

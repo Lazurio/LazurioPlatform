@@ -475,34 +475,34 @@ const principles: readonly Principle[] = [
     steps: [
       {
         text: {
-          cs: "PROD je Aplikace Organizace, bez rámečku",
-          en: "PROD is the Organization's Application, no frame",
+          cs: "PROD je hotová aplikace pro běžnou práci",
+          en: "PROD is the finished app for everyday work",
         },
         sub: {
-          cs: "Pracují v ní lidé, s ostrými daty",
-          en: "People work in it, with the live data",
+          cs: "Nemá žádný rámeček",
+          en: "It has no frame",
         },
         at: "apps-module",
       },
       {
         text: {
-          cs: "STAGING je schválená verze {v tomto}",
-          en: "STAGING is the approved version in {this}",
+          cs: "STAGING je nová verze na vyzkoušení",
+          en: "STAGING is a new version to try out",
         },
         sub: {
-          cs: "Kdo modul staví, v ní zkouší změny",
-          en: "Whoever builds the module tries changes in it",
+          cs: "I tady můžete změnit skutečná data",
+          en: "You can change real data here too",
         },
         at: "apps-module",
       },
       {
         text: {
-          cs: "DEV je rozpracovaná změna agenta",
-          en: "DEV is an agent's change in progress",
+          cs: "DEV je rozdělaná práce agenta",
+          en: "DEV is an agent’s work in progress",
         },
         sub: {
-          cs: "Ještě není schválená ani v STAGING",
-          en: "It is not approved or in STAGING yet",
+          cs: "Nemusí fungovat a může změnit skutečná data",
+          en: "It may not work and can change real data",
         },
         at: "browser",
       },

@@ -511,6 +511,7 @@ describe("versionFrame", () => {
       dashed: false,
       version: "STAGING",
       environment: null,
+      help: help("STAGING"),
     });
     expect(versionFrame(own, matej, app, "cs")).toBeNull();
     expect(versionFrame(janas, matej, staging, "cs")).toEqual({
@@ -518,18 +519,21 @@ describe("versionFrame", () => {
       dashed: false,
       version: "STAGING",
       environment: "Jana Example · Pracovní Prostředí",
+      help: help("STAGING"),
     });
     expect(versionFrame(janas, matej, app, "cs")).toEqual({
       tone: "red",
       dashed: false,
       version: null,
       environment: "Jana Example · Pracovní Prostředí",
+      help: null,
     });
     expect(versionFrame(team, matej, app, "cs")).toEqual({
       tone: "blue",
       dashed: false,
       version: null,
       environment: "Týmové Prostředí · Výroba",
+      help: null,
     });
     // DEV, which the module kit names, is unchanged.
     expect(versionFrame(own, matej, appVersionOf("dev"), "cs")).toEqual({
@@ -537,6 +541,7 @@ describe("versionFrame", () => {
       dashed: true,
       version: "DEV",
       environment: null,
+      help: help("DEV"),
     });
   });
 
