@@ -108,7 +108,7 @@ import {
   convergeComposioOrganization,
 } from "../integrations/composio-organization";
 import { processExecutorEndpoint } from "../integrations/executor-client";
-import { readMachineContext } from "../machine/context";
+import { type MachineContext, readMachineContext } from "../machine/context";
 import { entryDigest } from "../machine/launchpad-entry";
 import { hostedOperatorFolder } from "../machine/operator";
 import { type MemoryHost, processMemoryHost } from "../memory/gbrain-reader";
@@ -369,6 +369,9 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 // HTTP input; the browser cannot supply a filesystem root or executable.
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
+  /** Test seam for the live, root-custodied handover behind the two
+   * native image actions. Never supplied by a request or a page. */
+  imageContext?: () => Promise<MachineContext>;
   fetcher?: AuthFetcher;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
@@ -2254,6 +2257,36 @@ export async function startLaunchpad(
         }
       } else if (!admitLocal(request, origin, token))
         return response({ error: "denied" }, 403);
+      if (url.pathname === "/api/desktop/chat-image-actions") {
+        if (entry === null) return response({ error: "not-found" }, 404);
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        const unavailable = () => response({ error: "unavailable" }, 503);
+        if (closing) return unavailable();
+        try {
+          // The shell displays a Sensitive Environment as work. Only the
+          // validated handover distinguishes it. Read it again on each use.
+          const context = hostedOptions.imageContext
+            ? await hostedOptions.imageContext()
+            : (await readMachineContext()).context;
+          if (
+            context.entry?.launchpad.external_origin !== entry.externalOrigin ||
+            context.entry.t3code.external_origin !== entry.t3codeOrigin
+          )
+            return unavailable();
+          // Only a Sensitive Environment carries an environment declaration.
+          // Any future declaration also denies both actions by default.
+          const allowed = !("environment" in context);
+          return response({
+            schema: "lazurio.chat-image-actions.v1",
+            chatOrigin: entry.t3codeOrigin,
+            download: allowed,
+            copyAddress: allowed,
+          });
+        } catch {
+          return unavailable();
+        }
+      }
       if (url.pathname === shellDocumentPath) {
         // The Lazurio shell's data (decision F36): this Environment, its
         // Organizations and the addresses of its apps, behind the same
