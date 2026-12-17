@@ -615,7 +615,20 @@ test("the English that people read says no old kind", () => {
 const aboutTheKind: ReadonlySet<string> = new Set([
   "presetHint",
   "toolsLoginFailureEnvironment",
+  // The shared sign-in warning follows the Team Environment title.
+  "appAgentsTeam",
 ]);
+test("the shared sign-in dialog names the Team Environment before its warning", () => {
+  const cs = messages("cs", "team");
+  const en = messages("en", "team");
+  expect(cs.appAgentsTeamTitle).toContain("Týmovém Prostředí");
+  expect(en.appAgentsTeamTitle).toContain("Team Environment");
+  expect(cs.appAgentsTeam).toBe(
+    "Pod tímto účtem budou s Aplikací pracovat agenti všech lidí v tomto Prostředí.",
+  );
+  expect(en.appAgentsTeam).toContain("everyone in this Environment");
+});
+
 const plainThis = {
   cs: /(?<!\p{L})(?:toto|tohoto|tomuto|tomto|tímto)\s+Prostředí/iu,
   en: /\bthis Environment\b/i,

@@ -187,7 +187,7 @@ export function agentControl(input: {
     if (action === "begin" && team && !confirmed) {
       const dialog = document.createElement("dialog");
       const title = document.createElement("h2");
-      title.textContent = copy.appAgentsFor.replace("{name}", () => name);
+      title.textContent = copy.appAgentsTeamTitle.replace("{name}", () => name);
       dialog.setAttribute("aria-label", title.textContent);
       const text = document.createElement("p");
       text.textContent = copy.appAgentsTeam;
