@@ -29,6 +29,7 @@ import {
   type OpenApps,
 } from "./account";
 import { appLinkTarget, startThenOpen } from "./app-opening";
+import { agentControl } from "./application-agents";
 import {
   type AppsHomePart,
   type AppsSection,
@@ -302,8 +303,11 @@ export function createCatalogPanel(
           JSON.stringify(value.applications) &&
         JSON.stringify(sameViewer.sharedApplications) ===
           JSON.stringify(value.sharedApplications)
-      )
+      ) {
+        for (const row of body.querySelectorAll(".tile-agents"))
+          row.dispatchEvent(new Event("refresh-agents"));
         return;
+      }
       account = {
         openApps: value.openApps,
         // Keep this viewer's in-flight favourite writes across a role change.
@@ -866,6 +870,7 @@ export function createCatalogPanel(
     // page's own moves keep only the path, and the form reads the query.
     if ("agents" in item && item.agents !== null) {
       const agents = element("a", "tile-menu-item");
+      agents.dataset.applicationConnect = "";
       agents.href = item.agents.path;
       agents.title = copy.appsConnectAgentsHint;
       agents.setAttribute("role", "menuitem");
@@ -1005,6 +1010,36 @@ export function createCatalogPanel(
     wrap.append(node);
     if (group && (item.kind !== "application" || item.agents !== null))
       wrap.append(tileMenu(item, group, owner));
+    if (
+      item.action.kind === "open" &&
+      item.action.target.kind === "application" &&
+      "agents" in item
+    ) {
+      const origin = new URL(item.action.target.href).origin;
+      wrap.classList.add("with-agents");
+      wrap.append(
+        agentControl({
+          origin,
+          probe: () => offersMcp(origin),
+          interactive: (enabled) => {
+            // Keep the existing manual entry only for the legacy path.
+            if (enabled) {
+              const old = wrap.querySelector<HTMLElement>(
+                "[data-application-connect]",
+              );
+              if (item.kind === "application")
+                old?.closest(".tile-menu")?.remove();
+              else old?.remove();
+            }
+          },
+          name: item.name,
+          supported: item.agents !== null,
+          team: options.here()?.kind === "team",
+          post: options.post,
+          copy,
+        }),
+      );
+    }
     return wrap;
   }
 

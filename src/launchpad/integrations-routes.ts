@@ -4,6 +4,7 @@ import { withFolderReadLock } from "../folder/lock";
 import { readFolderState } from "../folder/read-state";
 import { folderOrganizationSettings } from "../folder/state";
 import { ownDataValue, stateFields } from "../folder/state-fields";
+import { applicationObservation } from "../integrations/application-access";
 import { integrationsCatalog } from "../integrations/catalog";
 import type { IntegrationsCatalog } from "../integrations/catalog-schema";
 import { setChatgptApps } from "../integrations/chatgpt-apps";
@@ -27,6 +28,7 @@ import {
   type ExecutorEndpoint,
   oauthReturnParameters,
 } from "../integrations/executor-client";
+import { readExecutor } from "../integrations/executor-source";
 import {
   microsoft365Card,
   microsoft365Here,
@@ -38,6 +40,7 @@ import { escapeHtml } from "../shell/offline-page";
 import type { CodexAppsInput } from "../tools/codex-apps";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
+import { isApplicationOrigin } from "./application-mcp-probe";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import { messages } from "./messages";
 import { fill } from "./update-view";
@@ -246,6 +249,22 @@ export function createIntegrationsRoutes(
     };
   });
 
+  // Share only the in-flight snapshot across tiles. A later check must
+  // observe a manual removal, including one made in another window.
+  let observing: ReturnType<typeof readExecutor> | undefined;
+  function observeApplications() {
+    if (!observing) {
+      const seams = input.seams();
+      observing = readExecutor(
+        seams.executor,
+        seams.catalog ?? integrationsCatalog,
+      ).finally(() => {
+        observing = undefined;
+      });
+    }
+    return observing;
+  }
+
   /** One POST body with exactly these keys (and these optional ones). */
   async function body(
     request: Request,
@@ -306,6 +325,31 @@ export function createIntegrationsRoutes(
         } catch {
           return response({ error: "operation-failed" }, 500);
         }
+      }
+      if (url.pathname === "/api/integrations/application") {
+        const value = await body(request, ["origin", "action"], ["attempt"]);
+        if (value instanceof Response) return value;
+        const write =
+          value.action === "begin" ||
+          value.action === "cancel" ||
+          value.action === "disconnect";
+        if (
+          !isApplicationOrigin(value.origin) ||
+          (write
+            ? typeof value.attempt !== "string" ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+                value.attempt,
+              )
+            : value.action !== "read" || value.attempt !== undefined)
+        )
+          return response({ error: "invalid-request" }, 400);
+        // Keep all writes closed until both per-Application grants and
+        // removal of saved sign-ins are supported by the installed services.
+        if (value.action !== "read")
+          return response({ error: "independent-access-unavailable" }, 409);
+        extend(60);
+        const reading = await observeApplications();
+        return response(applicationObservation(value.origin, reading));
       }
       if (url.pathname === "/api/integrations/chatgpt-apps") {
         const value = await body(request, ["allowed"]);
