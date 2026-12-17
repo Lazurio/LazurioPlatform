@@ -35,6 +35,8 @@ import {
   type AppsSharedSection,
   type AppsTab,
   type AppsTile,
+  applicationOrganization,
+  applicationSection,
   appsHeading,
   appsHomeParts,
   appsScope,
@@ -290,7 +292,9 @@ export function createCatalogPanel(
       account = null;
     } else {
       const sameViewer =
-        account && account.login === value.login ? account : null;
+        account && account.login !== null && account.login === value.login
+          ? account
+          : null;
       if (
         sameViewer &&
         sameViewer.openApps === value.openApps &&
@@ -972,7 +976,7 @@ export function createCatalogPanel(
 
   function tile(
     item: AppsTile,
-    group: CatalogGroupEntry,
+    group: CatalogGroupEntry | null,
     owner: boolean,
   ): HTMLElement {
     const copy = options.copy();
@@ -999,7 +1003,7 @@ export function createCatalogPanel(
       text.append(element("span", "tile-service", copy.appsServiceOpen));
     node.append(tileMark(item, 48), text);
     wrap.append(node);
-    if (item.kind !== "application" || item.agents !== null)
+    if (group && (item.kind !== "application" || item.agents !== null))
       wrap.append(tileMenu(item, group, owner));
     return wrap;
   }
@@ -1119,7 +1123,7 @@ export function createCatalogPanel(
 
   function section(
     value: AppsSection,
-    group: CatalogGroupEntry,
+    group: CatalogGroupEntry | null,
     owner: boolean,
     offer: NewModuleOffer | null,
   ): HTMLElement {
@@ -1127,7 +1131,7 @@ export function createCatalogPanel(
     part.dataset.section = value.kind;
     const head = appsSectionHead(
       value,
-      workspaceTabsTarget(null, group, options.dashboard, owner),
+      group && workspaceTabsTarget(null, group, options.dashboard, owner),
     );
     const top = element("div", "section-head");
     top.append(element("h2", "section-pill", head.flag));
@@ -1147,6 +1151,7 @@ export function createCatalogPanel(
     }
     // The Organization's own tabs (decision F32's addendum of 2026-10-16),
     // the WAI-ARIA tabs pattern: arrows, Home and End move between them.
+    if (!group) return part;
     const { tabs, edit } = head.end;
     const key = tabsKey(group);
     const first = tabs[0];
@@ -1301,6 +1306,7 @@ export function createCatalogPanel(
       answer = null;
     }
     if (answer?.state === "checked") await refresh();
+    else void refreshAccount();
     const names =
       answer?.state === "checked"
         ? addedNames(answer.added, before, shownModules(catalog, login))
@@ -1447,6 +1453,24 @@ export function createCatalogPanel(
     emptyShown = false;
     const setup = options.setupLine();
     if (setup !== null) parts.push(setupLineNode(setup));
+    // Before the first checkout the hosted shell still names its owner
+    // first. Never choose an Organization from the viewer's account list.
+    const here = options.here();
+    const ownerSlug =
+      here?.kind === "work" || here?.kind === "team"
+        ? here.organizations[0]
+        : undefined;
+    if (group === null && ownerSlug && account) {
+      const own = applicationSection(
+        {
+          slug: applicationOrganization(ownerSlug, options.dashboard),
+          list: account.applications,
+        },
+        [],
+        copy,
+      );
+      if (own) return [...parts, section(own, null, false, null)];
+    }
     if (group === null)
       return setup === null
         ? [element("p", "callout", copy.catalogEmpty)]
@@ -2179,6 +2203,7 @@ export function createCatalogPanel(
   /** Reads the catalog again (on load, on the way back to "Všechny moduly"
    * and on a language change). */
   async function refresh() {
+    if (catalog !== null) void refreshAccount();
     owners.clear();
     members.clear();
     maintainers.clear();

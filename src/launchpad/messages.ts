@@ -614,6 +614,7 @@ const en = {
   // Shared applications (decision 0231, plan LZD-0009 M6): what colleagues
   // made available from their Work Environments, opened as applications,
   // never Modules; the roles by their names of decision 0234.
+  appsApplicationsTitle: "Applications",
   appsSharedTitle: "Shared applications",
   appsSharedOne: "{count} application",
   appsSharedFew: "{count} applications",
@@ -3103,6 +3104,7 @@ const cs: Record<MessageKey, string> = {
   appsModuleAccess: "Přístup k modulu",
   appsMoveToTab: "Přesunout do karty",
   appsTabsEdit: "Upravit karty",
+  appsApplicationsTitle: "Aplikace",
   appsSharedTitle: "Sdílené aplikace",
   appsSharedOne: "{count} aplikace",
   appsSharedFew: "{count} aplikace",

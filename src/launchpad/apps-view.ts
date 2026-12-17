@@ -461,6 +461,56 @@ export function moduleAction(
   };
 }
 
+/** Production Applications not already opened by a visible Module.
+ * Also usable before the Organization has a checkout in the Folder. */
+export function applicationSection(
+  applications: TileApplications | undefined,
+  modules: readonly CatalogModuleEntry[],
+  copy: Copy,
+): AppsSection | null {
+  // Only visible Modules take the place of an Application. An absent
+  // checkout is neither a reason to hide it nor a route to its source.
+  const visible = new Set(modules.map((item) => item.module.module));
+  const standalone: AppsTile[] = [];
+  if (applications?.slug) {
+    for (const app of applications.list) {
+      if (
+        app.organization.toLowerCase() !== applications.slug ||
+        visible.has(app.module)
+      )
+        continue;
+      standalone.push({
+        kind: "application",
+        key: app.url,
+        name: app.name,
+        description:
+          app.role === "admin" ? copy.appsRoleAdmin : copy.appsRoleUser,
+        stone: slugStone(app.module),
+        action: {
+          kind: "open",
+          target: { kind: "application", href: `${app.url}/` },
+        },
+        agents: agentsOf(app),
+        info: null,
+        favorite: false,
+      });
+    }
+  }
+  return standalone.length === 0
+    ? null
+    : {
+        kind: "applications",
+        title: copy.appsApplicationsTitle,
+        badge: null,
+        count: copy[pluralKey(standalone.length, sharedCountKeys)].replace(
+          "{count}",
+          String(standalone.length),
+        ),
+        tiles: standalone,
+        tabs: null,
+      };
+}
+
 /** Every tile of one group, in the catalog's order: its modules, then its
  * production repositories. The Personalspace group's only repositories are
  * those that carry this Environment's services: a Personal Environment's own
@@ -474,7 +524,6 @@ export function appsTiles(
   favorites: readonly string[],
   applications?: TileApplications,
 ): Readonly<{
-  applications: readonly AppsTile[];
   modules: readonly AppsTile[];
   repositories: readonly AppsTile[];
 }> {
@@ -527,36 +576,7 @@ export function appsTiles(
       : group.sections.flatMap((section) =>
           section.kind === "productionspace" ? section.repositories : [],
         );
-  // Only visible Modules take the place of an Application. An absent
-  // checkout is neither a reason to hide it nor a route to its source.
-  const visible = new Set(modules.map((item) => item.module.module));
-  const standalone: AppsTile[] = [];
-  if (!personal && applications?.slug) {
-    for (const app of applications.list) {
-      if (
-        app.organization.toLowerCase() !== applications.slug ||
-        visible.has(app.module)
-      )
-        continue;
-      standalone.push({
-        kind: "application",
-        key: app.url,
-        name: app.name,
-        description:
-          app.role === "admin" ? copy.appsRoleAdmin : copy.appsRoleUser,
-        stone: slugStone(app.module),
-        action: {
-          kind: "open",
-          target: { kind: "application", href: `${app.url}/` },
-        },
-        agents: agentsOf(app),
-        info: null,
-        favorite: false,
-      });
-    }
-  }
   return {
-    applications: standalone,
     modules: modules.map(moduleTile),
     repositories: repositories.map(({ repository }): AppsTile => {
       const key = repositoryFavorite(repository.slug);
@@ -807,17 +827,8 @@ export function appsSections(
               tabs: null,
             },
   );
-  if (tiles.applications.length)
-    result.unshift({
-      kind: "applications",
-      title: copy.appsTitle,
-      badge: null,
-      count: copy[
-        pluralKey(tiles.applications.length, sharedCountKeys)
-      ].replace("{count}", String(tiles.applications.length)),
-      tiles: tiles.applications,
-      tabs: null,
-    });
+  const own = applicationSection(applications, group.modules, copy);
+  if (own) result.unshift(own);
   return result;
 }
 
@@ -972,7 +983,9 @@ export function appsHomeParts(
   const waiting =
     offer?.variant === "member" &&
     !sections.some(
-      (section) => section.kind === "workspace" && section.tiles.length > 0,
+      (section) =>
+        (section.kind === "workspace" || section.kind === "applications") &&
+        section.tiles.length > 0,
     );
   // A group listed with a reason says it in its status line, and the
   // catalog lists the personal space without one only where this
@@ -1211,6 +1224,13 @@ export function groupDashboardSlug(
 ): string | null {
   const slug = group.organization.organization;
   if (group.sections === null || slug === null) return null;
+  return applicationOrganization(slug, dashboard);
+}
+
+export function applicationOrganization(
+  slug: string,
+  dashboard: (slug: string) => string | null,
+) {
   const page = dashboard(slug);
   if (page !== null)
     try {

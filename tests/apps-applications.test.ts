@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { parseAccount } from "../src/launchpad/account";
 import {
   type AppsTile,
+  applicationSection,
+  appsHomeParts,
   appsScope,
   appsSections,
   connectAgentsPath,
@@ -402,4 +404,31 @@ test("one production entry with both rights, no production entry after losing th
   expect(JSON.stringify(after)).not.toContain(deals.url);
   expect(after.some((t) => t.name === "extra")).toBeFalse();
   expect(tile(after, "deals").development).toBeNull();
+});
+
+test("before the first checkout only the shell owner's Applications appear", () => {
+  const list = [deals, application("planner", "other-example")];
+  const section = applicationSection(
+    { slug: "example", list },
+    [],
+    messages("en"),
+  );
+  expect(section?.title).toBe("Applications");
+  expect(section?.tiles.map((item) => item.name)).toEqual(["Deals"]);
+  expect(applicationSection({ slug: null, list }, [], cs)).toBeNull();
+  const value = {
+    ...catalog,
+    organizations: [organization("Example", [], { forgeLogin: "Example" })],
+  };
+  const scope = appsScope(value, { view: "home" }, cs);
+  if (!scope) throw new Error("Missing scope");
+  const parts = appsHomeParts(value, scope, cs, {
+    entry,
+    favorites: [],
+    setup: false,
+    tabs: [],
+    member: true,
+    applications: { slug: "example", list },
+  });
+  expect(parts.some((part) => part.kind === "empty")).toBeFalse();
 });

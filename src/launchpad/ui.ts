@@ -540,7 +540,7 @@ const catalog = createCatalogPanel({
   readAccount: (fresh) =>
     readAccount(() =>
       fresh && boot
-        ? readPageAccount(boot.locale)
+        ? readPageAccount(locale)
         : pageAccountJson(boot?.locale ?? null),
     ),
   writeAccount: accountWriter(),
