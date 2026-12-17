@@ -1500,11 +1500,13 @@ them. A person without a role in the App gets a connection that answers
 agentům", which opens Integrations → Custom filled in with the Application's
 name and `/mcp` address; the person confirms and signs in there (LZD-0037).
 
-The [decision register](decision-register.md) records the next steps for
-Applications of the Environment's own Organization (0162 and 0249, amendment
-of 2026-12-17, not yet deployed). The Agents switch on the Application tile
-first uses the sign-in described above. Short-lived access follows under
-the same switch. Neither step requires the shared Organization entry point.
+The [decision register](decision-register.md) describes the next steps for
+Applications of the Environment's own Organization (0162 and 0249, revised
+2026-12-17, not yet deployed). Integrations will offer eligible Applications
+with the destination already filled in. The person activates or deactivates
+the connection there. The tile in Apps opens the Application. Activation
+uses the current sign-in flow first. Short-lived access follows later.
+Removing a local entry alone cannot prove that renewal has ended.
 
 ### Tested like the interface
 
