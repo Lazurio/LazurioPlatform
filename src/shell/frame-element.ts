@@ -13,14 +13,14 @@ import { placeVersionLabel } from "./version-label";
 //
 // The frame lives in a layer of its own on the document, not inside the
 // element: the element may be hidden (its launcher, F60's addendum of
-// 2026-10-25), the frame never is. It never takes a click and does not move.
+// 2026-10-25), the frame never is. Only the help link takes clicks.
 
-/** What the layer draws: the frame's box with its label, or nothing. */
 /** What a click on the label's "?" does first: plays Lazurio's own
  * explanation of the versions, from `link`, and says true when it did, so
  * that the link does not open the documentation as well. */
 export type FrameHelp = (link: HTMLAnchorElement) => boolean;
 
+/** The frame's box with its label, or nothing. */
 export function frameNodes(
   frame: VersionFrame | null,
   onHelp: FrameHelp | null = null,
