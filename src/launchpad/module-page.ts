@@ -17,12 +17,9 @@
 //   Lazurio username, entry `environment`); nothing the client sent in
 //   those headers reaches the app;
 // - delivers the answer with `<lazurio-buddy>` by the deliverer's contract
-//   (delivered-element.ts), with no version and marked `delivered`; any
-//   other answer as it came. Until the Application takes over writing, the
-//   page writes to the real data: it is the app itself, so the person's own
-//   Environment draws no frame and another's only 0248's. `version="staging"`
-//   belongs only over a verified STAGING copy of the Module's data, which
-//   this line does not build yet (0249's addendum of 2026-12-06).
+//   (delivered-element.ts). Without evidence of a production Application,
+//   mark it delivered without a version. The version never determines the
+//   data source or whether a person can save (0249, 2026-12-17).
 
 import { deliverElement } from "./delivered-element";
 import { isModuleId } from "./hosted-entry";

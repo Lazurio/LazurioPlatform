@@ -4,12 +4,10 @@
 // whoever delivers it, never by the page. The Environment's gateway
 // delivers a Module's app in STAGING through the Launchpad (`staging`), the
 // application host's gateway an Application (`production`, Machines#1580),
-// the module kit a page in DEV (`dev`). A Module app's page in an
-// Environment writes to the real data until the Application takes over
-// writing, so it is "the app" itself and the Launchpad delivers it with no
-// version (null); `staging` is named only over a verified STAGING copy of
-// the Module's data, which this line does not build yet (0249's addendum of
-// 2026-12-06).
+// the module kit a page in DEV (`dev`). The version identifies a build.
+// It neither selects the data nor grants permission to write (0249,
+// amendment of 2026-12-17). Without a confirmed production Application
+// the Environment delivers its Module page without a version (null).
 //
 // On an HTML page the deliverer:
 // - sets `version` on every `<lazurio-buddy>` to its own value, replacing

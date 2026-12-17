@@ -875,18 +875,16 @@ One Module's app comes in three versions:
   from in `app/v3` is not decided; in `app/v4` it works over the Module's
   synthetic database.
 
-DEV and STAGING have a blue frame with a label, drawn by Buddy's overlay:
-STAGING a solid frame labelled "STAGING", DEV a dashed one labelled "DEV"
-(decision 0249, addendum of 2026-11-22, decided 2026-11-23); PROD has neither, and Buddy is available in all three, in PROD
-through the overlay the application host's gateway adds (decisions 0180, 0248).
-A shared Environment's frame is blue too, and its label says it is shared: the
-label tells them apart, not the colour. Another person's Environment stays red.
-The label "STAGING" appears only over a verified STAGING copy of the Module's
-data (decision 0249, addendum of 2026-12-06). Until the Application takes over
-writing, a Module's app in an Environment writes to the real data, so the
-Launchpad delivers its page without a version (`<lazurio-buddy delivered>`):
-the person's own Environment draws no frame there, another's only its 0248
-frame.
+Version frames follow [decision 0249](decision-register.md), amended on
+2026-12-17. In the Environment browser, DEV has a dashed blue frame even
+without PROD. The build from `main` shows a solid blue STAGING frame only
+when the same Module has a production Application. This applies in the
+right panel, in the standalone window and on hosted pages. PROD has no
+version frame. The ownership frames of 0248 still apply.
+
+The label describes the version. Changes can affect real data. All checks
+on writing, trial copies and synthetic databases still apply independently.
+The Platform supplies the frame without requiring a Module change.
 
 **Which Modules are Applications.** The application host derives them from the
 Organization's module manifest: a Module with an app in the manifest that passes
