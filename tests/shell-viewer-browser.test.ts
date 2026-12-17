@@ -359,3 +359,43 @@ test.skipIf(chrome === null)(
   },
   120_000,
 );
+
+test.skipIf(chrome === null)(
+  "a version label avoids a top control including after a toolbar change",
+  async () => {
+    const { server } = await served(`
+      <button style="position:fixed;top:0;left:40%;width:20%;height:44px">Save</button>
+      <lazurio-buddy version="dev"></lazurio-buddy>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      const result = await browser.visit(
+        `http://127.0.0.1:${server.port}/`,
+        `(async () => {
+          const button = document.querySelector("button");
+          const clear = async () => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const label = document.querySelector("[data-lazurio-page-frame]").shadowRoot.querySelector(".label");
+            const a = label.getBoundingClientRect(), b = button.getBoundingClientRect();
+            return a.width > 0 && a.left >= 0 && a.right <= innerWidth &&
+              a.top >= 0 && a.bottom <= innerHeight &&
+              (a.right <= b.left || a.left >= b.right || a.top >= b.bottom) &&
+              document.elementFromPoint(innerWidth / 2, 8) === button;
+          };
+          const first = await clear();
+          button.style.cssText += ";left:0;width:100%";
+          document.querySelector("lazurio-buddy").setAttribute("version","staging");
+          const full = await clear();
+          button.style.width = "15%";
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const label = document.querySelector("[data-lazurio-page-frame]").shadowRoot.querySelector(".label");
+          return [first,full,label.getBoundingClientRect().top === 0];
+        })()`,
+      );
+      expect(result).toEqual([true, true, true]);
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  30000,
+);
