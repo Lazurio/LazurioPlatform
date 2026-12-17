@@ -108,6 +108,7 @@ class FakeBrowser {
   /** Holds the next selection read until it is opened (ordering tests). */
   gate: Promise<void> | null = null;
   pageTitle = "Stránka z dokumentu";
+  framed = false;
   /** What `Runtime.getHeapUsage` answers in each tab's session: its heap,
    * an error, or nothing ever; 1 MB of 2 MB unless named. */
   readonly heaps = new Map<
@@ -323,6 +324,7 @@ class FakeBrowser {
               ? this.selection
               : JSON.stringify({
                   title: this.pageTitle,
+                  framed: this.framed,
                   icon: "https://example.com/favicon.ico",
                 }),
           },
@@ -885,10 +887,13 @@ test("the bar ends with Kvalita obrazu and, hidden until the view is framed, Ote
       "back",
       "forward",
       "reload",
+      "version-label",
       "address",
       "picture-box",
       "alone",
     ]);
+    expect(byId.get("version-label")?.hidden).toBe("");
+    expect(byId.has("version-text")).toBe(true);
     expect(byId.get("picture")).toEqual({
       id: "picture",
       class: "tool",
@@ -1093,6 +1098,18 @@ test("the view reports the Module version and drops a late result after navigati
   expect(latest()?.version).toBeNull();
   visit(staged);
   await until(() => latest()?.version === "staging");
+  view.socket.close();
+});
+
+test("a kit frame that appears after the page loads replaces the view frame", async () => {
+  const browser = new FakeBrowser([tab(1, { url: "http://localhost:3001/" })]);
+  const { base } = await serve(browser, { appVersion: async () => "dev" });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1)?.version;
+  await until(() => latest() === "dev");
+  browser.framed = true;
+  await until(() => latest() === null, 4000);
+  expect(latest()).toBeNull();
   view.socket.close();
 });
 
