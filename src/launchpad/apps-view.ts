@@ -257,6 +257,17 @@ export type TileAction =
 
 export type AppsTile =
   | Readonly<{
+      kind: "application";
+      key: string;
+      name: string;
+      description: string;
+      stone: ReturnType<typeof slugStone>;
+      action: TileAction;
+      info: null;
+      favorite: false;
+      agents: ReturnType<typeof agentsOf>;
+    }>
+  | Readonly<{
       kind: "module";
       /** Its favourite key (`m:<id>`). */
       key: string;
@@ -316,7 +327,7 @@ export type AppsTile =
     }>;
 
 export type AppsSection = Readonly<{
-  kind: CatalogSectionKind | "personal";
+  kind: CatalogSectionKind | "personal" | "applications";
   title: string;
   /** A quiet badge beside the flag with its explanation as a tooltip: the
    * guest section's "nasdílený" (decision F67's addenda of 2026-11-01 and
@@ -463,6 +474,7 @@ export function appsTiles(
   favorites: readonly string[],
   applications?: TileApplications,
 ): Readonly<{
+  applications: readonly AppsTile[];
   modules: readonly AppsTile[];
   repositories: readonly AppsTile[];
 }> {
@@ -515,7 +527,36 @@ export function appsTiles(
       : group.sections.flatMap((section) =>
           section.kind === "productionspace" ? section.repositories : [],
         );
+  // Only visible Modules take the place of an Application. An absent
+  // checkout is neither a reason to hide it nor a route to its source.
+  const visible = new Set(modules.map((item) => item.module.module));
+  const standalone: AppsTile[] = [];
+  if (!personal && applications?.slug) {
+    for (const app of applications.list) {
+      if (
+        app.organization.toLowerCase() !== applications.slug ||
+        visible.has(app.module)
+      )
+        continue;
+      standalone.push({
+        kind: "application",
+        key: app.url,
+        name: app.name,
+        description:
+          app.role === "admin" ? copy.appsRoleAdmin : copy.appsRoleUser,
+        stone: slugStone(app.module),
+        action: {
+          kind: "open",
+          target: { kind: "application", href: `${app.url}/` },
+        },
+        agents: agentsOf(app),
+        info: null,
+        favorite: false,
+      });
+    }
+  }
   return {
+    applications: standalone,
     modules: modules.map(moduleTile),
     repositories: repositories.map(({ repository }): AppsTile => {
       const key = repositoryFavorite(repository.slug);
@@ -735,7 +776,7 @@ export function appsSections(
           ...group.sections,
         ]
       : group.sections;
-  return sections.map(
+  const result = sections.map(
     (section): AppsSection =>
       section.kind === "guest"
         ? {
@@ -766,6 +807,18 @@ export function appsSections(
               tabs: null,
             },
   );
+  if (tiles.applications.length)
+    result.unshift({
+      kind: "applications",
+      title: copy.appsTitle,
+      badge: null,
+      count: copy[
+        pluralKey(tiles.applications.length, sharedCountKeys)
+      ].replace("{count}", String(tiles.applications.length)),
+      tiles: tiles.applications,
+      tabs: null,
+    });
+  return result;
 }
 
 /** One way into what the personal Environment does, in the app that owns it

@@ -348,3 +348,58 @@ test("the path carries at most 64 characters of the name, counted as characters"
   expect(connectAgentsPath({ ...application("deals"), mcp: false })).toBeNull();
   expect(connectAgentsPath(null)).toBeNull();
 });
+
+test("the account alone opens an Application without exposing Module controls", () => {
+  const absent = organization("Example", [module("deals", { absent: true })]);
+  for (const modules of [[], absent.modules]) {
+    const value = {
+      ...catalog,
+      organizations: [organization("Example", [...modules])],
+    };
+    const scope = appsScope(value, { view: "home" }, cs);
+    if (!scope) throw new Error("Missing group");
+    const sections = (list: readonly AccountApplication[]) =>
+      appsSections(value, scope, cs, entry, [], false, {
+        slug: "example",
+        list,
+      });
+    const other = { ...application("deals", "elsewhere"), name: deals.name };
+    for (const mcp of [undefined, false, true]) {
+      const own = mcp === undefined ? deals : { ...deals, mcp };
+      const result = sections([other, own]);
+      expect(result).toHaveLength(1);
+      expect(result[0]?.tiles).toHaveLength(1);
+      const item = result[0]?.tiles[0];
+      expect(item).toMatchObject({
+        kind: "application",
+        name: deals.name,
+        info: null,
+        action: {
+          kind: "open",
+          target: { kind: "application", href: `${deals.url}/` },
+        },
+      });
+      expect(item).not.toHaveProperty("entry");
+      expect(item).not.toHaveProperty("development");
+    }
+    expect(sections([other])).toEqual([]);
+    expect(sections([])).toEqual([]);
+  }
+});
+
+test("one production entry with both rights, no production entry after losing the role", () => {
+  const granted = tilesWith({
+    slug: "example",
+    list: [deals, application("extra")],
+  });
+  expect(
+    granted.filter(
+      (t) => t.action.kind === "open" && t.action.target.kind === "application",
+    ),
+  ).toHaveLength(2);
+  expect(tile(granted, "deals").development).not.toBeNull();
+  const after = tilesWith({ slug: "example", list: [] });
+  expect(JSON.stringify(after)).not.toContain(deals.url);
+  expect(after.some((t) => t.name === "extra")).toBeFalse();
+  expect(tile(after, "deals").development).toBeNull();
+});

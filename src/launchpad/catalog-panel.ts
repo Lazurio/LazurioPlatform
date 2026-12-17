@@ -190,9 +190,9 @@ export function createCatalogPanel(
     /** Whether Zkontrolovat přístupy runs here: not in a Team Environment,
      * where a synchronization clones nothing, nor on a public one. */
     checksAccess: () => boolean;
-    /** Reads the person's account once (account.ts): null when it is
+    /** Shares the initial read, revalidates on return (account.ts): null when it is
      * unavailable. */
-    readAccount: () => Promise<Account | null>;
+    readAccount: (fresh: boolean) => Promise<Account | null>;
     /** One write of the account; resolves whether it was taken. */
     writeAccount: (method: "PUT" | "DELETE", path: string) => Promise<boolean>;
     /** The Dashboard page of an Organization slug, as the shell document
@@ -279,27 +279,41 @@ export function createCatalogPanel(
       }>
     | null
     | undefined;
-  void options
-    .readAccount()
-    .then((value) => {
-      account =
-        value === null
-          ? null
-          : {
-              openApps: value.openApps,
-              favourites: createAccountFavourites(
-                value.favourites,
-                options.writeAccount,
-              ),
-              login: value.login,
-              sharedApplications: value.sharedApplications,
-              applications: value.applications,
-            };
-    })
-    .catch(() => {
+  // A slow answer from the previous viewer must not restore a lost role.
+  let reading = 0;
+  async function refreshAccount() {
+    const current = ++reading;
+    const value = await options.readAccount(current > 1).catch(() => null);
+    if (current !== reading) return;
+    if (value === null) {
+      if (account === null) return;
       account = null;
-    })
-    .finally(() => render());
+    } else {
+      const sameViewer =
+        account && account.login === value.login ? account : null;
+      if (
+        sameViewer &&
+        sameViewer.openApps === value.openApps &&
+        JSON.stringify(sameViewer.applications) ===
+          JSON.stringify(value.applications) &&
+        JSON.stringify(sameViewer.sharedApplications) ===
+          JSON.stringify(value.sharedApplications)
+      )
+        return;
+      account = {
+        openApps: value.openApps,
+        // Keep this viewer's in-flight favourite writes across a role change.
+        favourites:
+          sameViewer?.favourites ??
+          createAccountFavourites(value.favourites, options.writeAccount),
+        login: value.login,
+        sharedApplications: value.sharedApplications,
+        applications: value.applications,
+      };
+    }
+    render();
+  }
+  void refreshAccount();
   const openMode = (): OpenApps => account?.openApps ?? "tab";
   // The Applications the person may open (decision 0249), matched with this
   // group's Module tiles by its Dashboard slug; none until the account is read.
@@ -390,7 +404,7 @@ export function createCatalogPanel(
     return image;
   };
   const tileMark = (tile: AppsTile, size: number) => {
-    if (tile.kind === "module" || tile.kind === "guest")
+    if ("stone" in tile)
       return stoneImage(
         tile.stone.src,
         size,
@@ -801,7 +815,7 @@ export function createCatalogPanel(
       void toggle(group, item.key);
     });
     // A guest Module is no favourite of this Organization.
-    if (item.kind !== "guest") list.append(star);
+    if (item.kind === "module" || item.kind === "repository") list.append(star);
     if (item.info !== null) {
       // A module's overview and a service repository's page are routes of
       // this page; any other repository's information is its GitHub page.
@@ -846,17 +860,19 @@ export function createCatalogPanel(
     // place, hidden, until this Environment's probe finds the Application's
     // host admitting MCP sign-in for that origin. A plain link in this window: the
     // page's own moves keep only the path, and the form reads the query.
-    if (item.kind === "module" && item.agents !== null) {
+    if ("agents" in item && item.agents !== null) {
       const agents = element("a", "tile-menu-item");
       agents.href = item.agents.path;
       agents.title = copy.appsConnectAgentsHint;
       agents.setAttribute("role", "menuitem");
       agents.append(svg("bot"), copy.appsConnectAgents);
       agents.addEventListener("click", close);
+      if (item.kind === "application") box.hidden = true;
       agents.hidden = true;
       list.append(agents);
       void offersMcp(item.agents.origin).then((offers) => {
         agents.hidden = !offers;
+        if (item.kind === "application") box.hidden = !offers;
       });
     }
     // A guest Module's repository on GitHub, beside its overview.
@@ -963,7 +979,7 @@ export function createCatalogPanel(
     const wrap = element("div", "tile-wrap");
     const node = actionNode(item, "tile");
     node.dataset.kind = item.kind;
-    if (item.kind === "module" || item.kind === "guest")
+    if ("stone" in item)
       node.style.setProperty("--stone-accent", item.stone.accent);
     const name = element("span", "tile-name", item.name);
     if (item.favorite) {
@@ -982,7 +998,9 @@ export function createCatalogPanel(
     if (item.action.kind === "service")
       text.append(element("span", "tile-service", copy.appsServiceOpen));
     node.append(tileMark(item, 48), text);
-    wrap.append(node, tileMenu(item, group, owner));
+    wrap.append(node);
+    if (item.kind !== "application" || item.agents !== null)
+      wrap.append(tileMenu(item, group, owner));
     return wrap;
   }
 
@@ -2196,6 +2214,7 @@ export function createCatalogPanel(
       render(route);
     },
     refresh,
+    refreshAccount,
     /** Opens the page of this Environment's service `id` in the right panel
      * (root decision 0209 point 6), as its tile does; a short message says
      * when there is none or it could not open. */
