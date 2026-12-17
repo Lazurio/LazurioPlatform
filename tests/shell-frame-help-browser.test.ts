@@ -51,7 +51,7 @@ async function served() {
           headers: { "content-type": "text/javascript; charset=utf-8" },
         });
       return new Response(
-        '<!doctype html><title>page</title><body style="margin:0;height:100vh"><script src="/page.js"></script>',
+        '<!doctype html><title>page</title><body style="margin:0;height:100vh"><button style="width:100%;height:44px">Save</button><script src="/page.js"></script>',
         { headers: { "content-type": "text/html" } },
       );
     },
@@ -167,6 +167,17 @@ test.skipIf(chrome === null || !posix || uid === 0)(
         text: "?",
         hit: "help",
       });
+      // The toolbar fills the top row. The relocated help link still takes
+      // clicks, and the same point on the row above still reaches Save.
+      expect(
+        await browser.evaluate(`(() => {
+          const link = document.querySelector("[data-lazurio-page-frame]").shadowRoot.querySelector("a.help");
+          const { left, width, top } = link.getBoundingClientRect();
+          const save = document.querySelector("button");
+          const { bottom } = save.getBoundingClientRect();
+          return top >= bottom && document.elementFromPoint(left + width / 2, 10) === save;
+        })()`),
+      ).toBe(true);
       // Where the page has the guide, the "?" plays Lazurio's explanation
       // and the link does not open as well; where it has none, the link
       // opens the documentation.
