@@ -82,7 +82,15 @@ test("the installed Integration path refuses mutations before any sign-in or rem
       () => {},
     );
   for (const action of ["begin", "cancel", "disconnect"])
-    expect((await post({ action, origin })).status).toBe(409);
+    expect(
+      (await post({ action, origin, attempt: crypto.randomUUID() })).status,
+    ).toBe(409);
+  for (const body of [
+    { action: "other", origin },
+    { action: "read", origin, attempt: "extra" },
+    { action: "cancel", origin, attempt: "wrong" },
+  ])
+    expect((await post(body)).status).toBe(400);
   expect(
     (await post({ action: "read", origin: "https://example.invalid" })).status,
   ).toBe(400);
@@ -141,4 +149,49 @@ test("lost disconnect reply reads back once, another window and a restart see re
   await tick();
   expect(second.children[0]?.attributes.get("aria-checked")).toBe("false");
   expect(second.children[2]).toMatchObject({ hidden: false });
+});
+
+test("failed probes allow one retry and a late response cannot restore access", async () => {
+  globalThis.document = {
+    createElement: (name: string) =>
+      Object.assign(new FakeNode(name), { isConnected: true }),
+  } as unknown as Document;
+  let probes = 0;
+  let reads = 0;
+  const late = Promise.withResolvers<{ ok: boolean; value: unknown }>();
+  const row = agentControl({
+    origin,
+    name: "Deals",
+    supported: true,
+    team: false,
+    copy: messages("en"),
+    probe: async () => ++probes !== 1,
+    post: async () => {
+      reads++;
+      if (reads === 2) return late.promise;
+      return {
+        ok: true,
+        value:
+          reads === 1 ? verified : { state: "off", origin, isolated: true },
+      };
+    },
+  }) as unknown as FakeNode;
+  await tick();
+  expect(row.dataset.state).toBe("unknown");
+  expect(reads).toBe(0);
+  row.children[2]?.click();
+  row.children[2]?.click();
+  expect(row.attributes.get("aria-busy")).toBe("true");
+  await tick();
+  expect(probes).toBe(2);
+  expect(row.dataset.state).toBe("on");
+  row.dispatch("refresh-agents");
+  await tick();
+  row.dispatch("refresh-agents");
+  await tick();
+  expect(row.dataset.state).toBe("off");
+  late.resolve({ ok: true, value: verified });
+  await tick();
+  expect(row.dataset.state).toBe("off");
+  expect(reads).toBe(3);
 });

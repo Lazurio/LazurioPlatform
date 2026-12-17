@@ -48,6 +48,8 @@ export function agentControl(input: {
   origin: string;
   name: string;
   supported: boolean;
+  probe?: () => Promise<boolean>;
+  interactive?: (value: boolean) => void;
   team: boolean;
   post: Post;
   copy: Readonly<Record<MessageKey, string>>;
@@ -86,6 +88,7 @@ export function agentControl(input: {
     track.setAttribute("aria-checked", checked);
     const uncertain =
       state === "unknown" || state === "unsupported" || state === "blocked";
+    input.interactive?.(!uncertain);
     button.disabled = busy || uncertain || state === "pending";
     button.hidden = uncertain;
     note.textContent = busy
@@ -130,7 +133,8 @@ export function agentControl(input: {
   const read = async () => {
     clearTimeout(timer);
     const id = ++generation;
-    const value = await request("read");
+    const available = !input.probe || (await input.probe());
+    const value = available ? await request("read") : null;
     if (id !== generation || !row.isConnected) return;
     state = agentState(value, origin);
     busy = false;
@@ -147,13 +151,21 @@ export function agentControl(input: {
     state = "pending";
     busy = false;
     draw();
-    await followSignIn({
+    const outcome = await followSignIn({
       wait: () => new Promise((resolve) => setTimeout(resolve, 2000)),
       following: () => row.isConnected && signIn === current,
       closed: () => popup.closed,
       now: () => Date.now(),
-      poll: async () =>
-        (await input.post("/api/integrations/poll", { session })).value,
+      poll: async () => {
+        const answer = await input.post("/api/integrations/poll", { session });
+        if (
+          !answer.ok &&
+          (answer.value as { reason?: unknown } | null)?.reason !==
+            "session-unknown"
+        )
+          throw new Error("poll unavailable");
+        return answer.value;
+      },
       cancel: async () => {
         const answer = await input.post("/api/integrations/cancel", {
           session,
@@ -162,15 +174,45 @@ export function agentControl(input: {
         return answer.value;
       },
     });
-    if (signIn !== current) return;
+    if (signIn !== current || outcome === null) return;
     signIn = null;
     popup.close();
     if (row.isConnected) await read();
   };
-  const change = async (action: Exclude<AgentAction, "read">) => {
+  const change = async (
+    action: Exclude<AgentAction, "read">,
+    confirmed = false,
+  ) => {
     if (busy || (action === "cancel" && !attempt)) return;
-    if (action === "begin" && team && !window.confirm(copy.appAgentsTeam))
+    if (action === "begin" && team && !confirmed) {
+      const dialog = document.createElement("dialog");
+      const title = document.createElement("h2");
+      title.textContent = copy.appAgentsFor.replace("{name}", () => name);
+      dialog.setAttribute("aria-label", title.textContent);
+      const text = document.createElement("p");
+      text.textContent = copy.appAgentsTeam;
+      const foot = document.createElement("div");
+      foot.className = "dialog-foot";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = copy.appAgentsCancel;
+      cancel.addEventListener("click", () => dialog.close());
+      const accept = document.createElement("button");
+      accept.type = "button";
+      accept.className = "primary";
+      accept.textContent = copy.appAgentsSignIn;
+      accept.addEventListener("click", () => {
+        dialog.close();
+        if (row.isConnected && (state === "off" || state === "expired"))
+          void change("begin", true);
+      });
+      foot.append(cancel, accept);
+      dialog.append(title, text, foot);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      row.append(dialog);
+      dialog.showModal();
       return;
+    }
     const popup =
       action === "begin" ? window.open("about:blank", "_blank") : null;
     if (action === "begin" && !popup) {
@@ -214,8 +256,12 @@ export function agentControl(input: {
     () => void change(state === "on" ? "disconnect" : "begin"),
   );
   retry.addEventListener("click", () => {
-    if (state === "unknown") void read();
-    else void change(state === "pending" ? "cancel" : "begin");
+    if (busy) return;
+    if (state === "unknown") {
+      busy = true;
+      draw();
+      void read();
+    } else void change(state === "pending" ? "cancel" : "begin");
   });
   if (!input.supported) state = "unsupported";
   else {

@@ -329,12 +329,25 @@ export function createIntegrationsRoutes(
       if (url.pathname === "/api/integrations/application") {
         const value = await body(request, ["origin", "action"], ["attempt"]);
         if (value instanceof Response) return value;
-        if (!isApplicationOrigin(value.origin))
+        const write =
+          value.action === "begin" ||
+          value.action === "cancel" ||
+          value.action === "disconnect";
+        if (
+          !isApplicationOrigin(value.origin) ||
+          (write
+            ? typeof value.attempt !== "string" ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+                value.attempt,
+              )
+            : value.action !== "read" || value.attempt !== undefined)
+        )
           return response({ error: "invalid-request" }, 400);
         // Keep all writes closed until both per-Application grants and
         // removal of saved sign-ins are supported by the installed services.
         if (value.action !== "read")
           return response({ error: "independent-access-unavailable" }, 409);
+        extend(60);
         const reading = await observeApplications();
         return response(applicationObservation(value.origin, reading));
       }
