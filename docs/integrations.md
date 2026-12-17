@@ -26,6 +26,12 @@ in the order: the tool from Settings → Tools, then Executor, then Composio.
 Agents never connect one themselves:
 the sign-in is the user's consent, so they send the link to its card.
 
+The [decision register](decision-register.md) records the next steps for
+Applications of the Environment's own Organization (0162 and 0249, amendment
+of 2026-12-17, not yet deployed). The Agents switch on the Application tile
+first uses the sign-in described above. Short-lived access follows under
+the same switch. Neither step requires the shared Organization entry point.
+
 ## Where things live
 
 | Part | Where |

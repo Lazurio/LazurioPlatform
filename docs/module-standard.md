@@ -1500,6 +1500,12 @@ them. A person without a role in the App gets a connection that answers
 agentům", which opens Integrations → Custom filled in with the Application's
 name and `/mcp` address; the person confirms and signs in there (LZD-0037).
 
+The [decision register](decision-register.md) records the next steps for
+Applications of the Environment's own Organization (0162 and 0249, amendment
+of 2026-12-17, not yet deployed). The Agents switch on the Application tile
+first uses the sign-in described above. Short-lived access follows under
+the same switch. Neither step requires the shared Organization entry point.
+
 ### Tested like the interface
 
 The App's tests check the names, input schemas and annotations of its tools,
