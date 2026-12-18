@@ -33,6 +33,6 @@ export function kitFilePath(stdout: string, home: string) {
     !stdout.startsWith(base) ||
     !/^k-[a-zA-Z0-9_-]+\/AGENTS\.md\n$/.test(stdout.slice(base.length))
   )
-    throw new Error("Expected one generated device kit path");
+    return null;
   return stdout.slice(0, -1);
 }

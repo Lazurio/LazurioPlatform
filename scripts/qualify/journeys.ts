@@ -945,12 +945,17 @@ async function kitOverSsh(candidate: Candidate) {
     ].sort(),
   );
   for (const { line, name: what } of commands) {
-    const command = line.replace(`ssh -n ${alias} `, `${ssh} `);
+    const command = line.replace(`ssh -n ${alias} `, () => `${ssh} `);
     const result = await exec(["sh", "-c", command], { lines: 6 });
     same(`${what}: exit status`, result.code, 0);
     same(`${what}: an answer`, result.stdout.trim() !== "", true);
     if (what === refresh) {
       const path = kitFilePath(result.stdout, `/home/${account}`);
+      if (path === null)
+        throw new JourneyFailure(
+          "assertion",
+          "Expected one generated device kit path",
+        );
       const digest = await remote(`sha256sum '${path}'`);
       same(`${what}: read generated file`, digest.code, 0);
       same(
@@ -980,7 +985,7 @@ async function kitOverSsh(candidate: Candidate) {
         result.stdout.includes("[lazurio device context]"),
         true,
       );
-    if (what?.startsWith("lazurio device read"))
+    if (what.startsWith("lazurio device read"))
       same(
         `${what}: its position marker`,
         /\[(\d+\/\d+|END OF AGENTS\.md|KONEC AGENTS\.md)\]/.test(result.stdout),

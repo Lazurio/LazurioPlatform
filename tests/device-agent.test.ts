@@ -412,7 +412,7 @@ test("J7 exercises the inline refresh with the SSH alias and checks the generate
       "lazurio integrations list --json",
     ]);
     for (const { line } of commands) {
-      expect(line).toStartWith('ssh -n lazurio-kit "');
+      expect(line).toStartWith(`ssh -n lazurio-kit "${loginPath} `);
       expect(line).not.toMatch(/ALIAS|KOREN/);
     }
     const refresh = commands.find(({ name }) => name.includes("device kit"));
@@ -427,13 +427,17 @@ test("J7 exercises the inline refresh with the SSH alias and checks the generate
       });
       expect(result.code).toBe(exitOk);
       const path = kitFilePath(result.stdout ?? "", home);
-      expect(files).toContain(await readFile(path, "utf8"));
+      if (!path) throw new Error("Missing kit path");
+      const text = await readFile(path, "utf8");
+      expect(text).toBe(filledKit({ ...f, locale }, "lazurio-kit"));
+      expect(files).toContain(text);
       for (const invalid of [
+        path,
         `${path}'\n`,
         `${path}\nextra\n`,
         `${path.replace("/k-", "/../k-")}\n`,
       ])
-        expect(() => kitFilePath(invalid, home)).toThrow();
+        expect(kitFilePath(invalid, home)).toBeNull();
     }
   } finally {
     await rm(home, { recursive: true, force: true });
