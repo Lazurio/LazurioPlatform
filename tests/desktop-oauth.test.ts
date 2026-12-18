@@ -16,6 +16,24 @@ test("desktop verifies Executor's exact callback, provider, client, state and S2
   const accepts = (value: string) =>
     desktopAuthorization(value, "expected", callback, endpoint, "client");
   expect(accepts(url.href)).toBe(true);
+  const resource = "https://resource.example.test/mcp";
+  const mcp = new URL(url);
+  const acceptsMcp = () =>
+    desktopAuthorization(
+      mcp.href,
+      "expected",
+      callback,
+      endpoint,
+      "client",
+      resource,
+    );
+  expect(acceptsMcp()).toBe(false);
+  mcp.searchParams.set("resource", resource);
+  expect(acceptsMcp()).toBe(true);
+  mcp.searchParams.append("resource", resource);
+  expect(acceptsMcp()).toBe(false);
+  mcp.searchParams.set("resource", "https://other.example.test/mcp");
+  expect(acceptsMcp()).toBe(false);
   for (const [field, value] of Object.entries({
     state: "foreign",
     client_id: "other",

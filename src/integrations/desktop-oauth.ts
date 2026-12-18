@@ -1,4 +1,9 @@
-import { oauthReturnParameters } from "./executor-client";
+import { exactServer } from "./application-executor";
+import {
+  type ExecutorEndpoint,
+  executorCall,
+  oauthReturnParameters,
+} from "./executor-client";
 
 /** Created and retained by the authenticated host, never deserialized from a
  * page. Each attempt owns a listener. The host invalidates it on loss of the
@@ -35,6 +40,7 @@ export function desktopAuthorization(
   callback: string,
   endpoint: string,
   clientId: string,
+  resource?: string,
 ): boolean {
   const target = URL.parse(url);
   const registered = URL.parse(endpoint);
@@ -60,6 +66,7 @@ export function desktopAuthorization(
   };
   return (
     one("state") === state &&
+    (resource === undefined || one("resource") === resource) &&
     one("client_id") === clientId &&
     one("response_type") === "code" &&
     one("redirect_uri") === callback &&
@@ -84,4 +91,52 @@ export function desktopAnswer(
     (values.code === undefined) !== (values.error === undefined) &&
     (values.code === undefined || values.error_description === undefined)
   );
+}
+
+/** No query or credentials from a private server address may become part
+ * of the public authorization URL (including its resource parameter). */
+export function desktopMcpAddress(value: string) {
+  const url = URL.parse(value);
+  return (
+    !!url &&
+    /^https:\/\/[^/]/.test(value) &&
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !/[?#\\\s\p{Cc}]/u.test(value)
+  );
+}
+
+/** Executor can reuse a registered client. Read its public metadata by the
+ * returned slug, which may differ from the requested one. */
+export async function desktopMcpClient(
+  executor: ExecutorEndpoint,
+  integration: string,
+  endpoint: string,
+  slug: string,
+  authorizationUrl: string,
+  tokenUrl: string,
+  resource: string,
+): Promise<string | null> {
+  if (!(await exactServer(executor, integration, endpoint))) return null;
+  const result = await executorCall(executor, "GET", "/oauth/clients");
+  if (
+    result.kind !== "answer" ||
+    result.status !== 200 ||
+    !Array.isArray(result.body)
+  )
+    return null;
+  const clients = result.body.filter(
+    (client) => client?.owner === "org" && client.slug === slug,
+  );
+  const client = clients[0];
+  return clients.length === 1 &&
+    client.grant === "authorization_code" &&
+    client.origin?.kind === "dynamic_client_registration" &&
+    client.authorizationUrl === authorizationUrl &&
+    client.tokenUrl === tokenUrl &&
+    client.resource === resource &&
+    parameter(client.clientId)
+    ? client.clientId
+    : null;
 }
