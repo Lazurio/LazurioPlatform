@@ -99,6 +99,7 @@ import {
   updateTools,
 } from "../folder/update-profile";
 import { resolvedVoice } from "../folder/voice";
+import { applicationOffers } from "../integrations/applications";
 import {
   chatgptAppsItem,
   convergeChatgptApps,
@@ -1573,6 +1574,16 @@ export async function startLaunchpad(
   // person's choice. Null until then and where it never does.
   let codexApps: CodexAppsInput | null = integrationSeams?.codexApps ?? null;
   const integrations = createIntegrationsRoutes({
+    applications: async (request) => {
+      const owner = startPreferences.machine?.owner;
+      if (!trust || publicEnvironment || owner?.kind !== "organization")
+        return [];
+      const organization =
+        (await (hostedOptions.ownerKey ?? handoverOwnerKey)()) ??
+        owner.organization;
+      return applicationOffers(organization, await trust.account(request));
+    },
+    admits: async (origin) => (await mcpProbe(origin)).admits,
     folder,
     // Its reading of the tools has the sign-ins: gh's SSH proof is the one
     // this Launchpad keeps.

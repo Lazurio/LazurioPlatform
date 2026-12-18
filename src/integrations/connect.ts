@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { exactServer } from "./application-executor";
 import { integrationsCatalog } from "./catalog";
 import type { CatalogApp, IntegrationsCatalog } from "./catalog-schema";
 import {
@@ -249,6 +250,7 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 type Session = {
+  readonly applicationOrigin?: string;
   readonly id: string;
   readonly app: string;
   readonly expires: number;
@@ -538,6 +540,7 @@ export function createConnectSessions(host: () => ConnectHost) {
     name: string | null,
     /** Signing an existing connection in again: its name in Executor. */
     again?: string,
+    application = false,
   ): Promise<Readonly<{ url: string; oauth: NonNullable<Session["oauth"]> }>> {
     const described = record(
       answerOf(
@@ -556,11 +559,14 @@ export function createConnectSessions(host: () => ConnectHost) {
       .find((item) => item.kind === "oauth");
     const template =
       typeof method?.template === "string" ? method.template : "oauth2";
+    if (application && !method) throw new ConnectBlocked("path-unavailable");
     const declared = record(method?.oauth);
     const discovery =
       typeof declared.discoveryUrl === "string"
         ? declared.discoveryUrl
         : endpoint;
+    if (application && discovery !== endpoint)
+      throw new ConnectBlocked("path-unavailable");
     const probe = record(
       answerOf(
         await executorCall(
@@ -674,6 +680,10 @@ export function createConnectSessions(host: () => ConnectHost) {
       callback !== null && registration !== null
         ? await register(registration, callback)
         : null;
+    // Only the hosted return can refuse a late callback after cancellation
+    // or a restart. No fallback to a different browser for an Application.
+    if (application && own === null)
+      throw new ConnectBlocked("registration-refused");
     const client = own ?? (await localClient());
     const started = record(
       answerOf(
@@ -1260,6 +1270,75 @@ export function createConnectSessions(host: () => ConnectHost) {
   }
 
   return Object.freeze({
+    applicationPending(origin: string) {
+      sweep();
+      return [...sessions.values()].some(
+        (session) =>
+          session.applicationOrigin === origin &&
+          session.outcome.kind === "pending" &&
+          session.expires > now(),
+      );
+    },
+
+    /** Reuse a matching custom server, including one whose previous sign-in
+     * was cancelled. A stable slug makes an interrupted registration
+     * discoverable again without deleting any shared configuration. */
+    async connectApplication(
+      app: { name: string; url: string },
+      existing?: string,
+      again?: string,
+    ): Promise<ConnectStart> {
+      const executor = host().executor;
+      if (!executor) return { kind: "blocked", reason: "executor-unavailable" };
+      const endpoint = app.url + "/mcp";
+      try {
+        const slug =
+          existing ??
+          "app_" +
+            createHash("sha256").update(endpoint).digest("hex").slice(0, 20);
+        if (existing === undefined) {
+          const added = record(
+            answerOf(
+              await executorCall(executor, "POST", "/mcp/servers", {
+                transport: "remote",
+                name: app.name,
+                endpoint,
+                slug,
+                remoteTransport: "auto",
+                auth: { kind: "oauth2" },
+              }),
+              200,
+            ),
+          );
+          if (added.slug !== slug)
+            return { kind: "blocked", reason: "integration-conflict" };
+        }
+        if (!(await exactServer(executor, slug, endpoint)))
+          return { kind: "blocked", reason: "integration-conflict" };
+        const { url, oauth } = await startOAuth(
+          executor,
+          slug,
+          endpoint,
+          null,
+          again,
+          true,
+        );
+        const session = open(slug, { oauth, applicationOrigin: app.url });
+        awaitOAuth(executor, session, oauth.state);
+        journal({
+          event: "application-connect",
+          app: slug,
+          outcome: "pending",
+        });
+        return authorize(session, url);
+      } catch (error) {
+        return {
+          kind: "blocked",
+          reason:
+            error instanceof ConnectBlocked ? error.reason : "connect-failed",
+        };
+      }
+    },
     /** Starts connecting `appId` the way `path` says (the page's card). */
     async start(
       appId: string,
@@ -1396,7 +1475,11 @@ export function createConnectSessions(host: () => ConnectHost) {
       parameters: Readonly<
         Partial<Record<(typeof oauthReturnParameters)[number], string>>
       >,
-    ): Promise<Readonly<{ app: string; progress: ConnectProgress }> | null> {
+    ): Promise<Readonly<{
+      app: string;
+      application?: boolean;
+      progress: ConnectProgress;
+    }> | null> {
       const session = [...sessions.values()].find(
         (item) =>
           item.oauth?.launchpad === true &&
@@ -1441,7 +1524,11 @@ export function createConnectSessions(host: () => ConnectHost) {
         waited += 50
       )
         await new Promise((resolve) => setTimeout(resolve, 50));
-      return { app: session.app, progress: session.outcome };
+      return {
+        app: session.app,
+        progress: session.outcome,
+        ...(session.applicationOrigin ? { application: true } : {}),
+      };
     },
 
     /** Disconnects one account of an app, named as the reading names it. */
@@ -1449,6 +1536,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       appId: string,
       path: "direct" | "composio",
       selector: string,
+      expectedEndpoint?: string,
     ): Promise<
       | Readonly<{ kind: "disconnected" }>
       | Readonly<{
@@ -1491,6 +1579,15 @@ export function createConnectSessions(host: () => ConnectHost) {
         if (
           connection === undefined ||
           (!company && owner?.id !== appId && integration?.slug !== appId)
+        )
+          return { kind: "blocked", reason: "account-unknown" };
+        if (
+          expectedEndpoint !== undefined &&
+          !(await exactServer(
+            executor,
+            connection.integration,
+            expectedEndpoint,
+          ))
         )
           return { kind: "blocked", reason: "account-unknown" };
         const [ownerName, slug, name] = selector.split("/") as [

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { accountDocumentPath, accountDocumentReadMs } from "../shell/account";
 import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
 import {
   isAuthCheckUrl,
@@ -203,6 +204,16 @@ export function createHostedTrust(
     Readonly<{ until: number; person: AdmittedPerson }>
   >();
 
+  function sessionHeader(
+    cookie: Readonly<{ value: string; chunks?: readonly string[] }>,
+  ) {
+    return cookie.chunks === undefined
+      ? `${entry.authCookieName}=${cookie.value}`
+      : cookie.chunks
+          .map((chunk, index) => `${entry.authCookieName}_${index}=${chunk}`)
+          .join("; ");
+  }
+
   async function revalidate(
     cookie: Readonly<{ value: string; chunks?: readonly string[] }>,
   ): Promise<Admission> {
@@ -219,15 +230,7 @@ export function createHostedTrust(
         // in index order and never re-joined, since the gateway's
         // oauth2-proxy reassembles them itself.
         headers: {
-          cookie:
-            cookie.chunks === undefined
-              ? `${entry.authCookieName}=${cookie.value}`
-              : cookie.chunks
-                  .map(
-                    (chunk, index) =>
-                      `${entry.authCookieName}_${index}=${chunk}`,
-                  )
-                  .join("; "),
+          cookie: sessionHeader(cookie),
         },
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
@@ -259,6 +262,34 @@ export function createHostedTrust(
 
   return Object.freeze({
     entry,
+    // After admission, resolve the viewer's grants directly through this
+    // Environment's fixed account relay. No redirect, cached rights,
+    // forwarded identity or other cookies.
+    async account(request: Request): Promise<unknown> {
+      const cookie = selectCookie(
+        request.headers.get("cookie"),
+        entry.authCookieName,
+      );
+      if ("reason" in cookie) return null;
+      const response = await fetcher(
+        entry.externalOrigin + accountDocumentPath,
+        {
+          method: "GET",
+          headers: {
+            cookie: sessionHeader(cookie),
+            accept: "application/json",
+          },
+          redirect: "error",
+          cache: "no-store",
+          signal: AbortSignal.timeout(accountDocumentReadMs),
+        },
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        return null;
+      }
+      return response.json();
+    },
     async admit(request: Request): Promise<Admission> {
       // One Host rule for every route, the gateway's `ensure` included: after
       // the switch the gateway keeps the browser's Host on the Launchpad

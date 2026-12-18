@@ -2180,6 +2180,25 @@ const en = {
     "Microsoft wants multi-factor authentication for {app}. Go back to Lazurio and sign in again in the Environment browser: there Microsoft guides you through it, or through setting up a verification method first.",
   integrationsReturnUnknown:
     "This sign-in is no longer valid. Start connecting again in Lazurio.",
+  integrationApplicationActivate: "Activate",
+  integrationApplicationPending: "Signing in…",
+  integrationApplicationLine: "Application · {module}",
+  integrationApplicationUnsupported:
+    "This Application does not currently support connecting agents.",
+  integrationApplicationTeamTitle: "Activate {app} in the Team Environment?",
+  integrationApplicationTeam:
+    "Agents working for everyone in this Environment will use this account to access the Application.",
+  integrationApplicationRemove: "Remove from Integrations",
+  integrationApplicationRemoveTitle:
+    "Remove the connection to {app} ({account})?",
+  integrationApplicationRemoveText:
+    "This removes this connection for the entire Environment. Your saved sign-in will remain. Agents may still have access to the Application through another connection.",
+  integrationApplicationUnverified:
+    "Could not verify removal. Check the connection again.",
+  integrationApplicationUnavailable:
+    "Could not verify which Applications you can access.",
+  integrationApplicationReturn:
+    "Sign-in finished. Return to Integrations to check the connection.",
   integrationsConnectFailed: "The connection could not be started.",
   integrationsRegistrationRefused:
     "The sign-in service of {app} refused to register Lazurio as a client, so {app} cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
@@ -4535,6 +4554,25 @@ const cs: Record<MessageKey, string> = {
     "Microsoft chce u aplikace {app} vícefázové ověření. Vraťte se do Lazuria a přihlaste se znovu v prohlížeči Prostředí: Microsoft vás tam provede ověřením, případně nejdřív nastavením ověřovací metody.",
   integrationsReturnUnknown:
     "Toto přihlášení už neplatí. Spusťte připojení znovu v Lazuriu.",
+  integrationApplicationActivate: "Aktivovat",
+  integrationApplicationPending: "Přihlašování…",
+  integrationApplicationLine: "Aplikace · {module}",
+  integrationApplicationUnsupported:
+    "Tato Aplikace teď nepodporuje připojení agentů.",
+  integrationApplicationTeamTitle: "Aktivovat {app} v Týmovém Prostředí?",
+  integrationApplicationTeam:
+    "Pod tímto účtem budou s Aplikací pracovat agenti všech lidí v tomto Prostředí.",
+  integrationApplicationRemove: "Odebrat z Napojení",
+  integrationApplicationRemoveTitle:
+    "Odebrat připojení k Aplikaci {app} ({account})?",
+  integrationApplicationRemoveText:
+    "Odeberete toto připojení pro celé Prostředí. Uložené přihlášení se tím nezruší. Přes jiné připojení mohou mít agenti k Aplikaci dál přístup.",
+  integrationApplicationUnverified:
+    "Odebrání se nepodařilo ověřit. Zkontrolujte připojení znovu.",
+  integrationApplicationUnavailable:
+    "Nepodařilo se ověřit, ke kterým Aplikacím máte přístup.",
+  integrationApplicationReturn:
+    "Přihlášení skončilo. Vraťte se do Napojení a ověřte stav připojení.",
   integrationsConnectFailed: "Připojení se nepodařilo spustit.",
   integrationsRegistrationRefused:
     "Přihlašovací služba aplikace {app} odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace {app} připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",

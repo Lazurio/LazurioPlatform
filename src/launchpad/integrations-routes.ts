@@ -4,6 +4,11 @@ import { withFolderReadLock } from "../folder/lock";
 import { readFolderState } from "../folder/read-state";
 import { folderOrganizationSettings } from "../folder/state";
 import { ownDataValue, stateFields } from "../folder/state-fields";
+import { applicationContext } from "../integrations/application-executor";
+import {
+  type applicationOffers,
+  createApplicationIntegrations,
+} from "../integrations/applications";
 import { integrationsCatalog } from "../integrations/catalog";
 import type { IntegrationsCatalog } from "../integrations/catalog-schema";
 import { setChatgptApps } from "../integrations/chatgpt-apps";
@@ -27,6 +32,7 @@ import {
   type ExecutorEndpoint,
   oauthReturnParameters,
 } from "../integrations/executor-client";
+import { readExecutor } from "../integrations/executor-source";
 import {
   microsoft365Card,
   microsoft365Here,
@@ -126,7 +132,11 @@ const returnParameterMax = 8 * 1024;
  * link, nothing of the return). */
 function returnPage(
   locale: "cs" | "en",
-  outcome: Readonly<{ app: string; progress: ConnectProgress }> | null,
+  outcome: Readonly<{
+    app: string;
+    application?: boolean;
+    progress: ConnectProgress;
+  }> | null,
 ): string {
   const copy = messages(locale);
   const app = escapeHtml(outcome?.app ?? "");
@@ -134,7 +144,9 @@ function returnPage(
     outcome === null
       ? copy.integrationsReturnUnknown
       : outcome.progress.kind === "connected"
-        ? fill(copy.integrationsReturnConnected, { app })
+        ? outcome.application
+          ? copy.integrationApplicationReturn
+          : fill(copy.integrationsReturnConnected, { app })
         : outcome.progress.kind === "pending"
           ? fill(copy.integrationsReturnPending, { app })
           : outcome.progress.reason === "failed"
@@ -169,6 +181,10 @@ export function createIntegrationsRoutes(
     folder: string;
     tools: ToolsEnvironment;
     seams: () => IntegrationsSeams;
+    applications?: (
+      request: Request,
+    ) => Promise<ReturnType<typeof applicationOffers>>;
+    admits?: (origin: string) => Promise<boolean>;
     headers: Readonly<Record<string, string>>;
     journal?: (entry: Readonly<Record<string, string>>) => void;
   }>,
@@ -246,6 +262,27 @@ export function createIntegrationsRoutes(
     };
   });
 
+  const applications = createApplicationIntegrations({
+    read: () => {
+      const { executor, catalog } = input.seams();
+      return readExecutor(executor, catalog ?? integrationsCatalog);
+    },
+    probe: input.admits ?? (async () => false),
+    context: (app, connection) =>
+      applicationContext(input.seams().executor, app, connection),
+    start: (app, slug, again) =>
+      sessions.connectApplication(app, slug, again?.id.split("/")[2]),
+    pending: sessions.applicationPending,
+    remove: async (app, connection) => {
+      await sessions.disconnect(
+        connection.integration,
+        "direct",
+        connection.id,
+        app.url + "/mcp",
+      );
+    },
+  });
+
   /** One POST body with exactly these keys (and these optional ones). */
   async function body(
     request: Request,
@@ -305,6 +342,62 @@ export function createIntegrationsRoutes(
           return response(await reader.overview(refresh === "1"));
         } catch {
           return response({ error: "operation-failed" }, 500);
+        }
+      }
+      if (url.pathname === "/api/integrations/applications") {
+        const value = await body(
+          request,
+          ["action"],
+          ["id", "account", "confirm"],
+        );
+        if (value instanceof Response) return value;
+        const { action, id, account, confirm } = value;
+        const valid = (key: unknown): key is string =>
+          typeof key === "string" && /^[0-9a-f]{64}$/.test(key);
+        if (
+          !(
+            (action === "list" &&
+              id === undefined &&
+              account === undefined &&
+              confirm === undefined) ||
+            (action === "start" &&
+              valid(id) &&
+              (account === undefined || valid(account)) &&
+              confirm === undefined) ||
+            (action === "remove" &&
+              valid(id) &&
+              valid(account) &&
+              confirm === true)
+          )
+        )
+          return response({ error: "invalid-request" }, 400);
+        extend(180);
+        try {
+          const offers = input.applications
+            ? await input.applications(request)
+            : [];
+          if (offers === null) return response({ error: "unverified" }, 503);
+          if (action === "list")
+            return response({ applications: await applications.list(offers) });
+          const app = offers.find((item) => item.id === id);
+          if (!app) return response({ error: "unavailable" }, 409);
+          if (action === "start") {
+            const result = await applications.start(
+              app,
+              typeof account === "string" ? account : undefined,
+            );
+            return response(result, result.kind === "blocked" ? 409 : 200);
+          }
+          if (
+            typeof account === "string" &&
+            (await applications.remove(app, account))
+          )
+            return response({ kind: "removed" });
+          return response({ error: "unverified" }, 409);
+        } catch {
+          return response({ error: "unverified" }, 503);
+        } finally {
+          if (action !== "list") reader.forget();
         }
       }
       if (url.pathname === "/api/integrations/chatgpt-apps") {

@@ -1,3 +1,4 @@
+import type { ApplicationCard } from "../integrations/applications";
 import { integrationsCatalog } from "../integrations/catalog";
 import type { CatalogApp } from "../integrations/catalog-schema";
 import { composioDashboard } from "../integrations/composio-source";
@@ -60,8 +61,10 @@ import {
   type Note,
   type NoticeTone,
   noneConnectedText,
+  normalize,
   noteAfterReading,
   noticeIcon,
+  parseApplications,
   parseIntegrations,
   type Removals,
   refusalNote,
@@ -330,7 +333,7 @@ export function createIntegrationsPanel(
       : integrationsCatalog.apps.find((app) => app.id === id);
 
   /** The app's mark: its bundled icon, else its first letter. */
-  function mark(app: IntegrationApp): HTMLElement {
+  function mark(app: Pick<IntegrationApp, "id" | "name">): HTMLElement {
     const entry = catalogOf(app.id);
     const holder = element("span", "integration-mark");
     holder.setAttribute("aria-hidden", "true");
@@ -351,7 +354,30 @@ export function createIntegrationsPanel(
 
   const active = () => route !== null;
 
+  const applicationPath = "/api/integrations/applications";
+  let applications: ApplicationCard[] = [];
+  let applicationRead = 0;
+  let applicationFailed = false;
+  const changes =
+    typeof BroadcastChannel === "undefined"
+      ? null
+      : new BroadcastChannel("lazurio-applications");
+  async function readApplications() {
+    if (!active() || route?.tab === "custom") return;
+    const turn = ++applicationRead;
+    let cards: ApplicationCard[] | null = null;
+    try {
+      const answer = await options.post(applicationPath, { action: "list" });
+      if (answer.ok) cards = parseApplications(answer.value);
+    } catch {}
+    if (turn !== applicationRead || !active()) return;
+    applications = cards ?? [];
+    applicationFailed = cards === null;
+    render();
+  }
+  changes?.addEventListener("message", () => void readApplications());
   async function load(refresh = false) {
+    void readApplications();
     reads += 1;
     const read = reads;
     loading = true;
@@ -493,12 +519,18 @@ export function createIntegrationsPanel(
       following: () => sessions.has(session.id),
       closed: () => session.window?.closed === true,
       now: () => Date.now(),
-      poll: async () =>
-        (
-          await options.post("/api/integrations/poll", {
-            session: session.id,
-          })
-        ).value,
+      poll: async () => {
+        const answer = await options.post("/api/integrations/poll", {
+          session: session.id,
+        });
+        if (
+          !answer.ok &&
+          (answer.value as { reason?: unknown } | null)?.reason !==
+            "session-unknown"
+        )
+          throw new Error("poll unavailable");
+        return answer.value;
+      },
       cancel: async () => {
         const answer = await options.post("/api/integrations/cancel", {
           session: session.id,
@@ -510,6 +542,16 @@ export function createIntegrationsPanel(
     if (outcome === null) return;
     sessions.delete(session.id);
     busy = new Set([...busy].filter((id) => id !== session.app));
+    if (session.app.startsWith("application:")) {
+      if (outcome.kind === "answered") session.window?.close();
+      note =
+        outcome.kind === "answered" && outcome.value.kind === "connected"
+          ? null
+          : { text: copy.integrationsConnectEnded, tone: "warning" };
+      changes?.postMessage("refresh");
+      await load(true);
+      return;
+    }
     if (outcome.kind === "abandoned") {
       // Cancelled, so its pending account goes too; the card connects again.
       const app = overview?.apps.find((item) => item.id === session.app);
@@ -1057,6 +1099,193 @@ export function createIntegrationsPanel(
     return form;
   }
 
+  function cardHeader(
+    app: Pick<IntegrationApp, "id" | "name">,
+    description: string,
+  ) {
+    const article = element("article", "integration-card");
+    article.id = `integration-${app.id}`;
+    if (focus === app.id) article.classList.add("is-focused");
+    const top = element("div", "integration-top");
+    const text = element("div", "integration-text");
+    // Cut to one line and two, each whole on hover.
+    const name = element("h3", "integration-name", app.name);
+    name.title = app.name;
+    const line = element("p", "integration-line", description);
+    line.title = description;
+    text.append(name, line);
+    top.append(mark(app), text);
+    article.append(top);
+    return article;
+  }
+  function activate(app: ApplicationCard, account?: string) {
+    const copy = options.copy();
+    const run = async () => {
+      const key = "application:" + app.id;
+      if (busy.has(key)) return;
+      const popup = window.open("about:blank", "_blank");
+      if (!popup) {
+        say(copy.integrationsPopupBlocked, "danger");
+        return;
+      }
+      busy.add(key);
+      note = null;
+      render();
+      try {
+        const answer = await options.post(applicationPath, {
+          action: "start",
+          id: app.id,
+          account,
+        });
+        await started(key, answer, popup);
+        changes?.postMessage("refresh");
+        if (!answer.ok) await readApplications();
+      } catch {
+        popup.close();
+        busy.delete(key);
+        say(copy.integrationsConnectFailed, "danger");
+        await readApplications();
+      }
+    };
+    if (options.team())
+      openConfirm(
+        fill(copy.integrationApplicationTeamTitle, { app: app.name }),
+        copy.integrationApplicationTeam,
+        copy.integrationApplicationActivate,
+        { kind: "start", run },
+      );
+    else void run();
+  }
+
+  function applicationCard(app: ApplicationCard) {
+    const copy = options.copy();
+    const pending =
+      busy.has("application:" + app.id) || app.state === "pending";
+    const article = cardHeader(
+      app,
+      fill(copy.integrationApplicationLine, { module: app.module }),
+    );
+    const foot = element("div", "integration-foot");
+    if (pending || app.state === "off") {
+      const action = button(
+        pending
+          ? copy.integrationApplicationPending
+          : copy.integrationApplicationActivate,
+        "integration-action",
+        () => activate(app),
+      );
+      action.disabled = pending;
+      if (pending) action.prepend(element("span", "spinner"));
+      foot.append(element("span"), action);
+    } else if (app.state === "expired" && app.accounts.length === 1) {
+      foot.append(
+        element("span", "integration-unknown", copy.integrationsAccountExpired),
+        button(copy.integrationsSignInAgain, "integration-action", () =>
+          activate(app, app.accounts[0]?.id),
+        ),
+      );
+    } else if (app.state === "active") {
+      const state = element("span", "integration-state");
+      state.append(
+        icon("i-check"),
+        element("span", "", copy.integrationsConnected),
+      );
+      foot.append(state);
+    } else if (app.state === "unsupported")
+      foot.append(
+        element(
+          "p",
+          "integration-where",
+          copy.integrationApplicationUnsupported,
+        ),
+      );
+    else if (app.state === "unknown")
+      foot.append(
+        element("span", "integration-unknown", copy.integrationsUnknown),
+        button(
+          copy.integrationsRetry,
+          "integration-action",
+          () => void readApplications(),
+        ),
+      );
+    article.append(foot);
+    if (app.accounts.length) {
+      const list = element("ul", "integration-accounts");
+      for (const account of app.accounts) {
+        const row = element("li", "integration-account");
+        const words = element("div", "integration-account-text");
+        const label = element("span", "integration-account-name", account.name);
+        label.title = account.name;
+        words.append(label);
+        if (account.state !== "active" && app.accounts.length > 1)
+          words.append(
+            element(
+              "span",
+              "integration-account-line",
+              account.state === "expired"
+                ? copy.integrationsAccountExpired
+                : copy.integrationsUnknown,
+            ),
+          );
+        const actions = element(
+          "div",
+          "integration-account-actions application-actions",
+        );
+        if (
+          !pending &&
+          account.state === "expired" &&
+          app.accounts.length > 1 &&
+          app.state !== "unsupported"
+        )
+          actions.append(
+            button(copy.integrationsSignInAgain, "link-button", () =>
+              activate(app, account.id),
+            ),
+          );
+        const remove = button(
+          copy.integrationApplicationRemove,
+          "link-button danger",
+          () =>
+            openConfirm(
+              fill(copy.integrationApplicationRemoveTitle, {
+                app: app.name,
+                account: account.name,
+              }),
+              copy.integrationApplicationRemoveText,
+              copy.integrationApplicationRemove,
+              {
+                kind: "wait",
+                run: async () => {
+                  let removed = false;
+                  try {
+                    const answer = await options.post(applicationPath, {
+                      action: "remove",
+                      id: app.id,
+                      account: account.id,
+                      confirm: true,
+                    });
+                    removed =
+                      answer.ok &&
+                      (answer.value as { kind?: string } | null)?.kind ===
+                        "removed";
+                  } catch {}
+                  changes?.postMessage("refresh");
+                  if (!removed) await readApplications();
+                  return removed ? null : copy.integrationApplicationUnverified;
+                },
+              },
+            ),
+        );
+        remove.disabled = pending;
+        actions.append(remove);
+        row.append(words, actions);
+        list.append(row);
+      }
+      article.append(list);
+    }
+    return article;
+  }
+
   function card(app: IntegrationApp): HTMLElement {
     const copy = options.copy();
     const scope = overview?.scope ?? "personal";
@@ -1068,19 +1297,7 @@ export function createIntegrationsPanel(
       copy,
       composioOff: overview?.sources.composio === "off",
     });
-    const article = element("article", "integration-card");
-    article.id = `integration-${app.id}`;
-    if (focus === app.id) article.classList.add("is-focused");
-    const top = element("div", "integration-top");
-    const text = element("div", "integration-text");
-    // Cut to one line and two, each whole on hover.
-    const name = element("h3", "integration-name", app.name);
-    name.title = app.name;
-    const line = element("p", "integration-line", view.line);
-    line.title = view.line;
-    text.append(name, line);
-    top.append(mark(app), text);
-    article.append(top);
+    const article = cardHeader(app, view.line);
     if (forming === app.id && view.action.kind === "connect")
       article.append(connectForm(app, view.composio));
     const foot = element("div", "integration-foot");
@@ -1242,7 +1459,14 @@ export function createIntegrationsPanel(
     if (overview === null) return [];
     const query = search.value;
     // The app a card link names stays listed while the link is open.
-    const apps = visibleApps(
+    const offers = applications.filter(
+      (app) =>
+        (tab === "all" || app.accounts.length > 0) &&
+        normalize(app.name + " " + app.module).includes(
+          normalize(query.trim()),
+        ),
+    );
+    const catalogApps = visibleApps(
       overview,
       // Its words find the Microsoft 365 card: Outlook, OneDrive,
       // SharePoint, Microsoft.
@@ -1251,6 +1475,7 @@ export function createIntegrationsPanel(
       query,
       route?.app ?? null,
     );
+    const apps = [...offers, ...catalogApps];
     const searching = query.trim() !== "";
     const capped =
       tab === "all" && !searching && !showAll && apps.length > appsPreview;
@@ -1288,7 +1513,11 @@ export function createIntegrationsPanel(
       return [section];
     }
     const grid = element("div", "integration-grid");
-    grid.append(...shown.map(card));
+    grid.append(
+      ...shown.map((item) =>
+        "module" in item ? applicationCard(item) : card(item),
+      ),
+    );
     // What the guide points at (decision F56's addendum of 2026-10-18): the
     // first connected app, and the first Connect of one that is not.
     grid
@@ -2048,7 +2277,7 @@ export function createIntegrationsPanel(
     if (active()) navLink.setAttribute("aria-current", "page");
     else navLink.removeAttribute("aria-current");
     if (route === null) return;
-    const labels = tabLabels(overview, copy);
+    const labels = tabLabels(overview, copy, applications);
     for (const link of tabs) {
       const tab = link.dataset.tab as IntegrationsTab;
       link.textContent = labels[tab];
@@ -2087,6 +2316,12 @@ export function createIntegrationsPanel(
           )),
     );
     const problems: HTMLElement[] = [];
+    if (applicationFailed && route.tab !== "custom")
+      problems.push(
+        notice("warning", copy.integrationApplicationUnavailable, [
+          button(copy.integrationsRetry, "", () => void readApplications()),
+        ]),
+      );
     // A reading that failed says so, with its retry, above the last one it
     // shows: a row waiting for "Odpojit" waits for a reading that succeeds.
     if (failed && !loading && custom === null)
@@ -2201,7 +2436,10 @@ export function createIntegrationsPanel(
     waitForComposio(!document.hidden);
   });
   window.addEventListener("blur", () => step("left"));
-  window.addEventListener("focus", () => step("back"));
+  window.addEventListener("focus", () => {
+    step("back");
+    void readApplications();
+  });
   refreshButton.addEventListener("click", () => {
     note = null;
     void load(true);
@@ -2212,6 +2450,9 @@ export function createIntegrationsPanel(
      * card link opens its card with its form. */
     show(next: PageRoute) {
       if (next.view !== "integrations") {
+        applicationRead++;
+        applications = [];
+        applicationFailed = false;
         route = null;
         custom = null;
         drawCustom();
@@ -2221,6 +2462,7 @@ export function createIntegrationsPanel(
       }
       const first = route === null && overview === null;
       const again = route === null && overview !== null;
+      const fromCustom = route?.tab === "custom";
       route = {
         tab: next.tab,
         ...(next.app === undefined ? {} : { app: next.app }),
@@ -2242,6 +2484,7 @@ export function createIntegrationsPanel(
         render();
         // Shown again while it waits: the organization read at once.
         if (again) waitForComposio(true);
+        if (again || fromCustom) void readApplications();
       }
     },
     relabel,

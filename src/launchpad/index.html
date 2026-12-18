@@ -1119,6 +1119,7 @@ a.files-name:hover { text-decoration: underline; }
 .integration-account:focus-within .integration-account-name { white-space: normal; overflow-wrap: anywhere; }
 .integration-account-line { color: var(--muted-fg); font-size: 12px; }
 .integration-account[data-state="expired"] .integration-account-line, .integration-account[data-state="failed"] .integration-account-line { color: var(--warning-fg); }
+.integration-account-actions.application-actions { flex-direction: column; align-items: flex-end; }
 .integration-account-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 19px; }
 /* "Odpojit" running until the reading after it, and why it failed
    (decision F42, addendum (b) of 2026-10-14): the row dimmed, the spinner

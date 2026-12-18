@@ -1,3 +1,4 @@
+import type { ApplicationCard } from "../integrations/applications";
 import type { CatalogApp } from "../integrations/catalog-schema";
 import { composioOrganizationName } from "../integrations/composio-organization-name";
 import { composioDashboard } from "../integrations/composio-source";
@@ -223,12 +224,47 @@ export function normalize(text: string): string {
 }
 
 /** The labels of the tabs: Připojené and Vlastní with their counts. */
+export function parseApplications(value: unknown): ApplicationCard[] | null {
+  const apps = (value as { applications?: unknown } | null)?.applications;
+  const id = (key: unknown) =>
+    typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+  if (
+    !Array.isArray(apps) ||
+    !apps.every(
+      (app) =>
+        app &&
+        id(app.id) &&
+        typeof app.name === "string" &&
+        typeof app.module === "string" &&
+        [
+          "off",
+          "pending",
+          "active",
+          "expired",
+          "unknown",
+          "unsupported",
+        ].includes(app.state) &&
+        Array.isArray(app.accounts) &&
+        app.accounts.every(
+          (a: ApplicationCard["accounts"][number]) =>
+            a &&
+            id(a.id) &&
+            typeof a.name === "string" &&
+            ["active", "expired", "unknown"].includes(a.state),
+        ),
+    )
+  )
+    return null;
+  return apps;
+}
 export function tabLabels(
   overview: IntegrationsOverview | null,
   copy: Copy,
+  applications: readonly ApplicationCard[] = [],
 ): Readonly<Record<IntegrationsTab, string>> {
   const connected =
-    overview?.apps.filter((app) => app.connected === true).length ?? 0;
+    (overview?.apps.filter((app) => app.connected === true).length ?? 0) +
+    applications.filter((app) => app.state === "active").length;
   const custom = overview?.custom.length ?? 0;
   const count = (label: string, n: number) => (n > 0 ? `${label} ${n}` : label);
   return {
