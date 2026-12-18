@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PresetName } from "../src/folder/presets";
 import { recordOrganizationSettings } from "../src/folder/update-profile";
-import { mfaRequired } from "../src/integrations/connect";
+import {
+  createConnectSessions,
+  mfaRequired,
+} from "../src/integrations/connect";
 import {
   type Microsoft365Part,
   microsoft365AuthTemplate,
@@ -1429,4 +1432,221 @@ test("a pinned part without Content-Length stops downloading the moment it passe
 
   const small = new Response(new Uint8Array([1, 2, 3]));
   expect(Array.from(await readBounded(small, 1024))).toEqual([1, 2, 3]);
+});
+
+async function desktopSetup() {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "desktop-oauth-")),
+  );
+  cleanups.push(() => rm(parent, { recursive: true, force: true }));
+  const world = await integrationsWorld(parent, {
+    composio: false,
+    executorSeed: { integrations: [seeded()] },
+  });
+  cleanups.push(() => world.executor.stop());
+  const events: unknown[] = [];
+  const controller = new AbortController();
+  let now = Date.now();
+  let registered = true;
+  let company = setting();
+  const attempt = { port: 52913, signal: controller.signal };
+  const sessions = createConnectSessions(() => ({
+    executor: world.executorHost(),
+    now: () => now,
+    composio: async () => null,
+    environmentBrowser: async () => {
+      events.push("shared browser");
+      return null;
+    },
+    oauthCallback: returnAddress,
+    microsoft365: async () => ({
+      setting: company,
+      parts: microsoft365PartsOf(company.apps),
+    }),
+    microsoft365LoopbackRegistered: async (tenant, client, uri) =>
+      registered &&
+      tenant === tenantId &&
+      client === clientId &&
+      uri === "http://localhost/api/oauth/callback",
+    journal: (entry) => events.push(entry),
+  }));
+  return {
+    sessions,
+    world,
+    events,
+    attempt,
+    expire: () => {
+      now += 600000;
+    },
+    revoke: () => {
+      controller.abort();
+    },
+    unregister: () => {
+      registered = false;
+    },
+    changeCompany: () => {
+      company = { ...setting(), client_id: tenantId };
+    },
+  };
+}
+
+async function startDesktop(ctx: Awaited<ReturnType<typeof desktopSetup>>) {
+  const attempt = { ...ctx.attempt };
+  const started = await ctx.sessions.startDesktopMicrosoft365(attempt);
+  if (started.kind !== "authorize" || !("url" in started))
+    throw new Error("No desktop authorization");
+  const url = new URL(started.url);
+  expect(url.searchParams.get("redirect_uri")).toBe(
+    "http://localhost:52913/api/oauth/callback",
+  );
+  return {
+    binding: { session: started.session, attempt },
+    parameters: {
+      state: url.searchParams.get("state") ?? "",
+      code: "syntheticDesktopAnswer",
+    },
+  };
+}
+
+test("only the original desktop attempt can deliver once, outside the hosted callback", async () => {
+  const ctx = await desktopSetup();
+  const { sessions, world, events } = ctx;
+  const { binding, parameters } = await startDesktop(ctx);
+  expect(calls(world, "POST", "/api/oauth/start")[0]?.body).toMatchObject({
+    client: "microsoft365",
+    redirectUri: "http://localhost:52913/api/oauth/callback",
+  });
+  expect(await sessions.returned(parameters)).toBeNull();
+  expect(
+    await sessions.returned(parameters, undefined, {
+      ...binding,
+      attempt: { ...binding.attempt },
+    }),
+  ).toBeNull();
+  expect(
+    await sessions.returned(parameters, undefined, {
+      ...binding,
+      session: "unrelated",
+    }),
+  ).toBeNull();
+  for (const invalid of [
+    { state: parameters.state },
+    { ...parameters, state: "other" },
+    { ...parameters, error: "refused" },
+    { ...parameters, code: " " },
+    { ...parameters, code: "x".repeat(8193) },
+  ])
+    expect(await sessions.returned(invalid, undefined, binding)).toBeNull();
+  expect(world.executor.connections).toHaveLength(0);
+  const once = sessions.returned(parameters, undefined, binding);
+  expect(await sessions.returned(parameters, undefined, binding)).toBeNull();
+  expect((await once)?.progress.kind).toBe("connected");
+  expect(await sessions.returned(parameters, undefined, binding)).toBeNull();
+  expect(
+    world.executor.calls.filter((c) =>
+      c.path.startsWith("/api/oauth/callback?"),
+    ),
+  ).toHaveLength(1);
+  expect(events).not.toContain("shared browser");
+  expect(JSON.stringify(events)).not.toContain(parameters.code);
+});
+
+test("desktop requires a reserved port and explicit registration for the tenant and client", async () => {
+  const ctx = await desktopSetup();
+  for (const port of [0, 80, 2048.5, 65536]) {
+    expect(
+      (await ctx.sessions.startDesktopMicrosoft365({ ...ctx.attempt, port }))
+        .kind,
+    ).toBe("blocked");
+  }
+  ctx.unregister();
+  expect((await ctx.sessions.startDesktopMicrosoft365(ctx.attempt)).kind).toBe(
+    "blocked",
+  );
+  expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(0);
+  expect(ctx.events).not.toContain("shared browser");
+});
+
+test("a changed client, registration or admission stops a desktop return", async () => {
+  for (const change of ["registration", "company", "executor", "admission"]) {
+    const ctx = await desktopSetup();
+    const { binding, parameters } = await startDesktop(ctx);
+    if (change === "registration") ctx.unregister();
+    if (change === "company") ctx.changeCompany();
+    if (change === "executor") {
+      const client = ctx.world.executor.clients[0];
+      if (!client) throw new Error("No client");
+      client.clientId = tenantId;
+    }
+    if (change === "admission") ctx.revoke();
+    expect(
+      await ctx.sessions.returned(parameters, undefined, binding),
+    ).toBeNull();
+    for (let i = 0; i < 50 && ctx.world.executor.flows.size; i++)
+      await Bun.sleep(10);
+    expect(ctx.world.executor.flows.size).toBe(0);
+    expect(ctx.world.executor.connections).toHaveLength(0);
+  }
+});
+
+test("desktop cancellation and expiry prevent delivery, including during listener checks", async () => {
+  const ctx = await desktopSetup();
+  const { sessions, world } = ctx;
+  const first = await startDesktop(ctx);
+  expect(await sessions.cancel(first.binding.session)).toBe("cancelled");
+  expect(
+    await sessions.returned(first.parameters, undefined, first.binding),
+  ).toBeNull();
+  const late = await startDesktop(ctx);
+  ctx.expire();
+  expect(
+    await sessions.returned(late.parameters, undefined, late.binding),
+  ).toBeNull();
+  expect(await sessions.poll(late.binding.session)).toEqual({
+    kind: "ended",
+    reason: "expired",
+  });
+  const pending = await startDesktop(ctx);
+  world.executor.failures.after = (method, path) => {
+    if (method === "GET" && path === "/oauth/clients") ctx.revoke();
+  };
+  expect(
+    await sessions.returned(pending.parameters, undefined, pending.binding),
+  ).toBeNull();
+  expect(
+    world.executor.calls.some((c) => c.path.startsWith("/api/oauth/callback?")),
+  ).toBe(false);
+});
+
+test("desktop never retries MFA in the shared browser", async () => {
+  const ctx = await desktopSetup();
+  const { binding, parameters } = await startDesktop(ctx);
+  const outcome = await ctx.sessions.returned(
+    { ...parameters, code: "mfa:required" },
+    undefined,
+    binding,
+  );
+  expect(outcome?.progress).toEqual({
+    kind: "ended",
+    reason: "mfa-required",
+    retry: null,
+  });
+  expect(ctx.events).not.toContain("shared browser");
+});
+
+test("desktop consumes a reservation once and cancels in Executor on sign-out without a callback", async () => {
+  const ctx = await desktopSetup();
+  const { binding } = await startDesktop(ctx);
+  expect(
+    (await ctx.sessions.startDesktopMicrosoft365(binding.attempt)).kind,
+  ).toBe("blocked");
+  ctx.revoke();
+  expect(await ctx.sessions.poll(binding.session)).toEqual({
+    kind: "ended",
+    reason: "cancelled",
+  });
+  for (let i = 0; i < 50 && ctx.world.executor.flows.size; i++)
+    await Bun.sleep(10);
+  expect(ctx.world.executor.flows.size).toBe(0);
+  expect(calls(ctx.world, "POST", "/api/oauth/start")).toHaveLength(1);
 });
