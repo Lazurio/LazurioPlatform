@@ -601,3 +601,41 @@ test("an admitted session carries the Lazurio username of the gateway's own answ
   });
   expect(calls.length).toBe(asked + 1);
 });
+
+test("the Application account relay is fixed to the Environment and receives only the admitted cookie", async () => {
+  const calls: string[] = [];
+  const trust = createHostedTrust(entry, {
+    fetcher: async (url, init) => {
+      calls.push(url);
+      expect(init.redirect).toBe("error");
+      expect(init.cache).toBe("no-store");
+      expect(Object.fromEntries(new Headers(init.headers))).toEqual({
+        cookie:
+          entry.authCookieName +
+          "_0=first; " +
+          entry.authCookieName +
+          "_1=second",
+        accept: "application/json",
+      });
+      return Response.json({ example: true });
+    },
+  });
+  const request = new Request("https://example.invalid/", {
+    headers: {
+      cookie:
+        "unrelated=private; " +
+        entry.authCookieName +
+        "_1=second; " +
+        entry.authCookieName +
+        "_0=first",
+      authorization: "unused",
+    },
+  });
+  expect(await trust.account(request)).toEqual({ example: true });
+  expect(
+    await trust.account(new Request("https://example.invalid/")),
+  ).toBeNull();
+  expect(calls).toEqual([
+    entry.externalOrigin + "/.lazurio/account/environments",
+  ]);
+});

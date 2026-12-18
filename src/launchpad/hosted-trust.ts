@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { accountDocumentPath, accountDocumentReadMs } from "../shell/account";
+import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
 import {
   isAuthCheckUrl,
   isEntryCookieName,
@@ -84,29 +86,7 @@ export type Admission =
   | Readonly<{ ok: true } & AdmittedPerson>
   | Readonly<{ ok: false; reason: Denial }>;
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const uuidAnyCase = new RegExp(uuid.source, "i");
-
-/** A Lazurio account's subject as the Environment gateway's oauth2-proxy
- * names it: the identity provider's `sub`, a Keycloak user id, a lowercase
- * UUID. Anything else names nobody. */
-export const isAccountSubject = (value: unknown): value is string =>
-  typeof value === "string" && uuid.test(value);
-
-/** A Lazurio account's username (root decision 0203 point 4): the
- * lowercase GitHub login of the first sign-in or a name chosen by the same
- * rule, unique and never changed. 3 to 39 lowercase letters and digits,
- * single dashes only between them; never shaped like a UUID in any case (a
- * Keycloak username from before the change is the account's id) and never a
- * Keycloak service account's (`service-account-…`). Anything else is no
- * username. */
-export const isLazurioUsername = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length >= 3 &&
-  value.length <= 39 &&
-  /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
-  !uuidAnyCase.test(value) &&
-  !value.startsWith("service-account-");
+export { isAccountSubject, isLazurioUsername };
 
 /** Where the gateway's answer names the admitted session's person: its
  * oauth2-proxy runs with `set_xauthrequest = true` and its user claim is
@@ -224,6 +204,16 @@ export function createHostedTrust(
     Readonly<{ until: number; person: AdmittedPerson }>
   >();
 
+  function sessionHeader(
+    cookie: Readonly<{ value: string; chunks?: readonly string[] }>,
+  ) {
+    return cookie.chunks === undefined
+      ? `${entry.authCookieName}=${cookie.value}`
+      : cookie.chunks
+          .map((chunk, index) => `${entry.authCookieName}_${index}=${chunk}`)
+          .join("; ");
+  }
+
   async function revalidate(
     cookie: Readonly<{ value: string; chunks?: readonly string[] }>,
   ): Promise<Admission> {
@@ -240,15 +230,7 @@ export function createHostedTrust(
         // in index order and never re-joined, since the gateway's
         // oauth2-proxy reassembles them itself.
         headers: {
-          cookie:
-            cookie.chunks === undefined
-              ? `${entry.authCookieName}=${cookie.value}`
-              : cookie.chunks
-                  .map(
-                    (chunk, index) =>
-                      `${entry.authCookieName}_${index}=${chunk}`,
-                  )
-                  .join("; "),
+          cookie: sessionHeader(cookie),
         },
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
@@ -280,6 +262,34 @@ export function createHostedTrust(
 
   return Object.freeze({
     entry,
+    // After admission, resolve the viewer's grants directly through this
+    // Environment's fixed account relay. No redirect, cached rights,
+    // forwarded identity or other cookies.
+    async account(request: Request): Promise<unknown> {
+      const cookie = selectCookie(
+        request.headers.get("cookie"),
+        entry.authCookieName,
+      );
+      if ("reason" in cookie) return null;
+      const response = await fetcher(
+        entry.externalOrigin + accountDocumentPath,
+        {
+          method: "GET",
+          headers: {
+            cookie: sessionHeader(cookie),
+            accept: "application/json",
+          },
+          redirect: "error",
+          cache: "no-store",
+          signal: AbortSignal.timeout(accountDocumentReadMs),
+        },
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        return null;
+      }
+      return response.json();
+    },
     async admit(request: Request): Promise<Admission> {
       // One Host rule for every route, the gateway's `ensure` included: after
       // the switch the gateway keeps the browser's Host on the Launchpad

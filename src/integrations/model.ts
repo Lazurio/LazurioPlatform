@@ -738,6 +738,12 @@ function serverState(
   return connections[0]?.state ?? "ready";
 }
 
+/** Servers provisioned for Application cards sign in through the hosted
+ * Application flow, including on renewal. */
+export function applicationServerId(id: string) {
+  return /^app_[a-f0-9]{20}$/.test(id);
+}
+
 /** An Organization's Application's MCP endpoint:
  * `https://<module>.<organization>.lazurio.app/mcp`, on the default port. */
 export function isOrganizationApplicationMcp(endpoint: string): boolean {

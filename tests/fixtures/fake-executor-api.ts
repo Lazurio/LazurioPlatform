@@ -94,6 +94,7 @@ export type FakeExecutor = Readonly<{
   flows: Map<
     string,
     {
+      owner: "user" | "org";
       integration: string;
       name: string;
       label: string | null;
@@ -760,6 +761,7 @@ export async function startFakeExecutor(
           )
             name = `${String(input.name)}${suffix}`;
         flows.set(state, {
+          owner: input.owner === "user" ? "user" : "org",
           integration: String(input.integration),
           name,
           label:
@@ -868,11 +870,13 @@ export async function startFakeExecutor(
       // does for a name given without `newConnection`.
       const at = connections.findIndex(
         (item) =>
-          item.integration === flow.integration && item.name === flow.name,
+          item.owner === flow.owner &&
+          item.integration === flow.integration &&
+          item.name === flow.name,
       );
       if (at >= 0) connections.splice(at, 1);
       connections.push({
-        owner: "org",
+        owner: flow.owner,
         name: flow.name,
         integration: flow.integration,
         template: "oauth2",

@@ -99,6 +99,7 @@ import {
   updateTools,
 } from "../folder/update-profile";
 import { resolvedVoice } from "../folder/voice";
+import { applicationOffers } from "../integrations/applications";
 import {
   chatgptAppsItem,
   convergeChatgptApps,
@@ -347,6 +348,7 @@ import {
 import {
   environmentKind,
   handoverOwnerKey,
+  ownedOrganizationSlug,
   presetKinds,
   readShellInputs,
   shellDocument,
@@ -1065,10 +1067,6 @@ export async function startLaunchpad(
   // even its shell.
   const shell = trust === null ? null : await serveShell();
   const token = trust === null ? randomBytes(32).toString("hex") : "";
-  // Whether an Application's host admits MCP sign-in for it, beside the
-  // account's statement, before Apps offers to connect it ("Připojit k
-  // agentům", plan LZD-0037); at most once per origin in ten minutes. It
-  // cannot see the App behind the gateway (Machines#1382).
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
     ? createApplicationLifecycle(applicationAdapters)
@@ -1573,6 +1571,27 @@ export async function startLaunchpad(
   // person's choice. Null until then and where it never does.
   let codexApps: CodexAppsInput | null = integrationSeams?.codexApps ?? null;
   const integrations = createIntegrationsRoutes({
+    applications: async (request) => {
+      const owner = startPreferences.machine?.owner;
+      if (!trust || publicEnvironment || owner?.kind !== "organization")
+        return [];
+      const key = await (hostedOptions.ownerKey ?? handoverOwnerKey)();
+      const organization =
+        key ??
+        ownedOrganizationSlug(await catalog.read(), owner.organization, null);
+      return organization === null
+        ? null
+        : applicationOffers(organization, await trust.account(request));
+    },
+    team: startPreferences.preset.name === "hosted-organization-team",
+    admits: async (origin) => {
+      const result = await mcpProbe(origin);
+      return result.admits
+        ? true
+        : result.reason === "unreachable"
+          ? null
+          : false;
+    },
     folder,
     // Its reading of the tools has the sign-ins: gh's SSH proof is the one
     // this Launchpad keeps.
@@ -3243,21 +3262,6 @@ export async function startLaunchpad(
           return response(
             await readOrganizationApplications(organizationDirectory),
           );
-        }
-        if (url.pathname === "/api/apps/mcp-probe") {
-          const fields =
-            typeof input === "object" && input !== null && !Array.isArray(input)
-              ? Object.keys(input)
-              : null;
-          const origin = (input as { origin?: unknown } | null)?.origin;
-          if (
-            fields === null ||
-            fields.length !== 1 ||
-            fields[0] !== "origin" ||
-            typeof origin !== "string"
-          )
-            return response({ error: "invalid-request" }, 400);
-          return response(await mcpProbe(origin));
         }
         if (url.pathname.startsWith("/api/apps/")) {
           if (!applications)

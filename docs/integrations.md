@@ -36,6 +36,37 @@ It leaves the saved sign-in in place. Agents may still have access through
 another connection. The next step adds short-lived access and verifies that
 disabling one Application ends access to it while others keep working.
 
+### Application cards in Integrations
+
+On a private hosted Organization Environment, the page asks
+`POST /api/integrations/applications` for `list`, `start` or `remove`. Each
+request reads the viewer's account through the configured Environment's
+same-origin account relay. The gateway receives only its own session cookie,
+with no redirects or remembered rights. The server matches the selection to
+a current Application of the owning Organization. Only the server determines
+the destination. This viewer-specific list stays separate from the shared
+overview and CLI cache.
+
+An Application must declare MCP and pass the gateway check before sign-in.
+Reuse only an OAuth server with the exact configured endpoint and discovery
+address. A display address may omit credentials or a query string. Sign-in requires the
+hosted return so cancellation or a restart can prevent a late callback.
+Only the initiating viewer receives a pending sign-in handle after a reload.
+They can cancel up to handing the code to Executor. Recheck the initiating
+viewer and offer before that handoff, then wait for the outcome.
+The Application card verifies each connected account separately with
+`get_app_context`. A successful sign-in alone does not establish a working
+connection. If Executor is still discovering tools, refresh that connection
+once on `tool_not_found` and repeat the check once.
+
+A confirmed removal deletes only the selected Executor connection. Read back
+the connections even if the answer was lost. Keep the server configuration
+for explicit reuse and never reconnect on a read. The viewer losing their
+offer, an unavailable account and an ambiguous gateway refusal cannot prove
+that the connected person lost their final role. Automatic cleanup on
+verified loss still needs that distinction (#1647). Saved sign-in and
+renewal remain a separate limitation (#1642).
+
 ## Where things live
 
 | Part | Where |
@@ -169,6 +200,7 @@ facts below were read from the source of tag `v1.6.10` on 2026-10-09
 | --- | --- |
 | `GET /api/integrations` | `[{slug, name, description, kind, canRemove, canRefresh, authMethods, displayUrl?}]`; `kind` is the plugin (`mcp`, `openapi`, `graphql`); static namespaces (Executor's own tools) are left out |
 | `GET /api/integrations/<slug>` | one of them; `authMethods: [{id, label, kind: oauth\|apikey\|header\|none, template, oauth?: {discoveryUrl?, scopes?, …}}]` |
+| `POST /api/executions` | Application cards call only `get_app_context` on the selected connection. No automatic approval. A paused or unverified result gives no positive connection status. |
 | `GET /api/connections` | `[{owner: org\|user, name, integration, template, identityLabel, lastHealth: null\|{status, identity?, …}, …}]`; no id: a connection is `(owner, integration, name)`; `status` is `healthy`, `expired`, `misconfigured`, `degraded` or `unknown` |
 | `POST /api/connections` | `{owner, name, integration, template}` with exactly one of `value`, `values` or `from`; template `none` with `values: {}`, a custom server's keys as `values` by input; an account's values are only ever given here: `PATCH` changes its label and description, no call returns them |
 | `GET /api/connections/<owner>/<integration>/<name>` | one connection, the shape of the list's; read back after creating or signing in again |
