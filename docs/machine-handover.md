@@ -11,7 +11,7 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines **#2070**, source commit `7db674380c75fc7d77c3b47e89586836c97515ab`
+Machines **#2070**, merge commit `00f6d6de5fdf741e2bb7219c0718d2085b465ee9`
 (SHA-256 `19a87f46e75f91f88274a8c40142a40bad8a15310d6e8abb033b6bfd9235abda`).
 Only the Organization branch can list services. Machines #2015 added the optional Organization root binding to the schema of #1897.
 The earlier pin for Machines **#1099** was taken byte for byte from
