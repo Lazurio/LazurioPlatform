@@ -85,13 +85,16 @@ posix(
 );
 
 posix(
-  "Buddy GEN3's sign-in start and sign-out, and a wrong command line, are usage",
+  "Buddy GEN3's sign-in start, sign-out, gen3 remove and archive export and verify, and a wrong command line, are usage",
   () =>
     within(async (run, folders) => {
       for (const args of [
         ["sign-in", "start"],
         ["sign-out"],
         ["sign-in"],
+        ["gen3", "remove"],
+        ["archive", "export"],
+        ["archive", "verify", "/tmp/archive"],
         ["status", "--apply"],
         ["status", "--folder", "Lazurio"],
         ["status", "--json", "--json"],
