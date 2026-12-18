@@ -21,13 +21,15 @@ import {
   isStrip,
   launchpadStrip,
 } from "../browser/contract/pure";
-import { restartStaleBrowserView } from "../browser/units";
+import { clearMicrosoftSignIn } from "../browser/people/microsoft-sign-in";
+import { loopbackBrowser } from "../browser/people/service";
+import { browserCdpPort, restartStaleBrowserView } from "../browser/units";
 import {
   type BrowserViewSeams,
   browserEntryOf,
   resolveBrowserView,
 } from "../browser/view";
-import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
+import { cdpSeams, ensureThreadWindow } from "../browser/window";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
@@ -424,37 +426,13 @@ export type HostedOptions = Readonly<{
 
 export { enforceNativeChatStartup, NativeChatStartupEnforceError };
 
-/** The origins of Microsoft's sign-in, whose cookies and storage hold the
- * person's Microsoft session after a company app's sign-in in the
- * Environment browser (decision F42 addendum (c) of 2026-10-14). */
-export const microsoftSignInOrigins = Object.freeze([
-  "https://login.microsoftonline.com",
-  "https://login.microsoft.com",
-  "https://login.live.com",
-]);
-
-/** Clears Microsoft's sign-in session from the Environment browser, origin
- * by origin (`Storage.clearDataForOrigin` over the browser's own debugging
- * endpoint on loopback, which the people's view already uses): the
- * person's other sign-ins there stay. True when every origin was cleared;
- * null where the Environment has no browser. */
+/** No cleanup is needed where the Environment has no browser. */
 export function forgetMicrosoftSignInOf(
   entry: MachineEntry | null,
-  cdp: () => CdpCall,
+  connect = loopbackBrowser(browserCdpPort),
 ): (() => Promise<boolean>) | null {
   if (entry === null || browserEntryOf(entry) === undefined) return null;
-  return async () => {
-    const call = cdp();
-    let all = true;
-    for (const origin of microsoftSignInOrigins)
-      await call("Storage.clearDataForOrigin", {
-        origin,
-        storageTypes: "all",
-      }).catch(() => {
-        all = false;
-      });
-    return all;
-  };
+  return () => clearMicrosoftSignIn(connect).catch(() => false);
 }
 
 /** Where a direct sign-in of an Integrace opens when its authorization
@@ -1631,13 +1609,13 @@ export async function startLaunchpad(
       forgetMicrosoftSignIn:
         integrationSeams?.forgetMicrosoftSignIn !== undefined
           ? integrationSeams.forgetMicrosoftSignIn
-          : forgetMicrosoftSignInOf(
-              entry,
-              () => cdpSeams(process.env, runProcess).cdp,
-            ),
+          : forgetMicrosoftSignInOf(entry),
       codexApps,
     }),
-    journal: (line) => console.log(JSON.stringify(line)),
+    journal: (line) => {
+      if (line.level === "error") console.error(JSON.stringify(line));
+      else console.log(JSON.stringify(line));
+    },
   });
   // SSH from the person's devices (decision F49): the keys of this account
   // and the settings a computer writes; journaled as the operation, the
