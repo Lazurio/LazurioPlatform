@@ -1399,6 +1399,10 @@ export function integrationsSection(
 ): string[] {
   const pick = (text: Text) => text[locale];
   const origin = machine?.entry?.externalOrigin;
+  const applicationGuidance =
+    origin &&
+    machine?.owner.kind === "organization" &&
+    visitorPreset(machine) === null;
   return [
     pick({ cs: "## Integrace", en: "## Integrations" }),
     pick({
@@ -1409,7 +1413,7 @@ export function integrationsSection(
       cs: "- Co je připojené a kudy, vypíše `lazurio integrations list --json` (u každé Integrace cestu, stav účtů a odkaz na kartu); ověř to před použitím Integrace. Interní aplikace Organizací hledej v katalogu modulů podle postupu výše.",
       en: "- `lazurio integrations list --json` prints what is connected and which way (for each Integration its path, the state of its accounts and the link to its card); check it before using an Integration. Find Organizations' internal applications in the module catalog as described above.",
     }),
-    ...(origin && machine?.owner.kind === "organization"
+    ...(applicationGuidance
       ? [
           pick({
             cs: "- U dat Aplikace Organizace ověř nástrojem Chatu stav pro tazatele i bez Modulu. Při `off` pošli vrácený odkaz na kartu v Napojení a vysvětli, proč zvolit Aktivovat. Při `expired` nabídni nové přihlášení, při `pending` vyčkej, při `active` použij povolený nástroj. Bez ověření nehádej stav ani odkaz. URL nikdy neskládej.",

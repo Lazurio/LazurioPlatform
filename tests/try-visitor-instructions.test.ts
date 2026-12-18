@@ -145,6 +145,10 @@ test("try-01's agents get the visitors' section whatever its Folder recorded, Wo
       const outputs = render(entry.preset, entry.machine, locale);
       const agents = section(outputs["AGENTS.md"], locale);
       const manual = section(outputs["manual/this-machine.md"], locale);
+      // Visitors have no Integrations page or Application status endpoint.
+      expect(outputs["AGENTS.md"]).not.toContain(
+        locale === "cs" ? "Při `off`" : "For `off`",
+      );
       // The same section, whatever the recorded preset or vault.
       seen.add(`${agents}\n\0\n${manual}`);
       for (const text of [agents, manual]) {
