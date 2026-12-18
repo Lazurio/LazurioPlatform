@@ -869,8 +869,14 @@ Lazurio's side by itself.
   port but matches its path) in the [Environment browser](environment-browser.md). That browser is the
   agents' too, so once such a sign-in ends (connected or not) the Launchpad clears
   Microsoft's sign-in origins there (`login.microsoftonline.com`,
-  `login.microsoft.com`, `login.live.com`; CDP `Storage.clearDataForOrigin`); the
-  tenant's own web apps opened there keep their cookies. This disconnects nothing.
+  `login.microsoft.com`, `login.live.com`) through a hidden blank page's DevTools
+  session. It also removes cookies across `microsoftonline.com`, on the other
+  two login hosts and their subdomains, and domain cookies shared with those
+  hosts by `.microsoft.com` and `.live.com`. It reads the cookie list again to
+  verify that none remain in scope. Failed cleanup or verification writes
+  `microsoft-sign-in-cleanup-failed` to the error journal without cookie data.
+  Other web apps such as Outlook and SharePoint keep their own cookies.
+  Executor connections stay in place.
 - **The card.** Where the setting is recorded, on every Environment of the
   Organization (work, Team or Automated), one card "Microsoft 365" stands in place of
   Outlook, OneDrive and SharePoint (a search for any of them, or for Microsoft,
