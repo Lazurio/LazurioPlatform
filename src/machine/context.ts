@@ -13,10 +13,11 @@ import {
   parseAssignmentReceipt,
   resolveAssignedContext,
 } from "./assignment";
+import { projectHandoverServices } from "./handover-services";
 import schema from "./lazurio-machine.v1.schema.json";
 
-// Types describe the upstream wire contract; only the exact vendored schema
-// validates it. No coercion, defaults, reference downloads or extra properties.
+// The pinned schema validates the whole document after the read-only F32
+// projection. No coercion, defaults, reference downloads or extra properties.
 // Exactly one branch applies, distinguished by machine.kind: an Organization
 // workspace VM on a virtualization host, or the one hosted personal VM of a
 // person on a provider estate. Owner and host kinds never mix across branches.
@@ -83,7 +84,7 @@ export type OrganizationAssignment =
 // docs/server-services.md §2.1): each one's id and kind, its one
 // productionspace repository and the loopback port of its page. Only the
 // Organization branch carries it, and Machines writes it together with the
-// `services` assignment. The handover is read with it exactly as written.
+// `services` assignment. Only current services survive the F32 projection.
 // The catalog reads it, only where the assignment is `services`
 // (`serverServicesOf` in src/organizations/catalog.ts): Productionspace
 // lists the services that name a repository.
@@ -325,10 +326,17 @@ function readHere(input: unknown): boolean {
 export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
   try {
     if (bytes.byteLength > 1024 * 1024) throw new Error("Oversized context");
-    const input: unknown = parseUniqueJson(
+    const raw = parseUniqueJson(
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
-    if (!validate(input)) throw new Error("Schema mismatch");
+    let input: MachineHandover;
+    if (validate(raw)) input = raw;
+    else {
+      const projected = projectHandoverServices(raw);
+      if (projected === raw || !validate(projected))
+        throw new Error("Schema mismatch");
+      input = projected;
+    }
     if (
       input.owner.kind === "organization" &&
       input.owner.root_repository &&
@@ -415,7 +423,7 @@ export const productionMachineContextSource: MachineContextSource =
 
 // Read-only. A root-issued identity is descriptive context, never an access grant.
 // The production location/custodian cannot be overridden through CLI/env flags.
-// The handover as written, auth-sourced or not: what `machine inspect` prints.
+// Inspection returns the projected handover with the original file digest.
 export async function readMachineHandover(
   source: MachineContextSource = productionMachineContextSource,
 ) {

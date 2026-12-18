@@ -153,6 +153,21 @@ One field is new in 0.12.93, optional on both branches, closed and without defau
 and is not part of the identity either; see [the hosted entry](#the-hosted-entry-decision-f16).
 A handover without it reads, projects and renders exactly as before.
 
+For older handovers the reader applies F32 point 4 in memory. It omits only
+valid retired service records before checking the entire result against the
+current schema. Organization services retain their order. A previous personal
+list disappears only when empty or holding its one permitted record. Neither
+branch accepts a service list on an Auth assignment. Unknown kinds, malformed
+items, oversized lists and unrelated schema errors still reject the document.
+
+The fingerprints in `src/machine/handover-services.ts` come from the schema at
+Machines commit `c71c477e5465a66555ba2c4ab7480c8962db4371` (#2015).
+For each Organization kind removed in #2070, hash the UTF-8 string with SHA-256.
+For the personal record hash the UTF-8 JSON array of the previous schema's
+`id`, `kind` and `repository` constants in that order, without whitespace.
+The reader checks the port separately. It never rewrites the file. Inspection
+shows the projected context and the SHA-256 digest of the original bytes.
+
 The consumer rejects duplicate keys, unknown fields, invalid UTF-8, documents over
 1 MiB, unsafe file ownership/modes, links and noncanonical parent custody. The
 schema is bundled into standalone builds. Validation never coerces values, adds
@@ -757,7 +772,7 @@ The entry's values are kept exactly as written. The [projection](../src/machine/
 rejects a handover that violates the binding rules above (`machine-context-invalid`).
 A recorded binding with only the four Launchpad values, for example, fails
 validation because the entry also requires T3 Code and the module origin template.
-`lazurio machine inspect` prints the handover as written, `entry` included, after the
+`lazurio machine inspect` prints the current handover, `entry` included, after the
 same projection.
 
 The entry is declaration, not identity: a re-apply that adds, changes or removes it

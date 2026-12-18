@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { contentScope } from "../src/content/model";
@@ -40,8 +41,9 @@ import {
   type OrganizationWorkspaceContext,
   parseMachineContext,
 } from "../src/machine/context";
+import { projectHandoverServices } from "../src/machine/handover-services";
 import schema from "../src/machine/lazurio-machine.v1.schema.json";
-import type { Catalog } from "../src/organizations/catalog";
+import { type Catalog, serverServicesOf } from "../src/organizations/catalog";
 import { bindingValues, contextValues } from "../src/recover/private-values";
 import { shellMessages } from "../src/shell/messages";
 import { environmentName, environmentWho } from "../src/shell/view";
@@ -140,6 +142,93 @@ test("a services Environment's handover is read exactly as written and observed 
   expect(parseMachineContext(bytes(bare)).owner).toMatchObject({
     assignment: { kind: "services" },
   });
+});
+
+// Exercise the read-only migration with synthetic wire identifiers. The
+// previous contract's fingerprints come from its schema, never from input.
+const sha = (value: string) => createHash("sha256").update(value).digest("hex");
+const obsolete = {
+  id: "removed",
+  kind: "former",
+  repository: "Example/Former",
+  page_port: 18410,
+};
+const removed = {
+  kinds: [sha(obsolete.kind), sha("former-second")],
+  personal: sha(
+    JSON.stringify([obsolete.id, obsolete.kind, obsolete.repository]),
+  ),
+};
+const readPrevious = (value: unknown) =>
+  parseMachineContext(bytes(projectHandoverServices(value, removed)));
+
+test("a mixed handover keeps current services in order, identity, entry and vault", () => {
+  const [http, diagnostics] = services.services;
+  const mixed = {
+    ...services,
+    services: [
+      obsolete,
+      http,
+      { id: "older", kind: "former-second" },
+      diagnostics,
+    ],
+  };
+  const context = readPrevious(mixed);
+  expect(context).toEqual(services as never);
+  expect(serverServicesOf(context)).toEqual(
+    serverServicesOf(parseMachineContext(bytes(services))),
+  );
+  expect(mixed.services).toHaveLength(4);
+  expect(readPrevious({ ...services, services: [obsolete] })).toEqual({
+    ...services,
+    services: [],
+  } as never);
+  expect(() => parseMachineContext(bytes(mixed))).toThrow(
+    "machine-context-invalid",
+  );
+});
+
+test("projection does not forgive invalid items, oversized lists or unrelated errors", () => {
+  for (const bad of [
+    { ...obsolete, hostname: "example.invalid" },
+    { ...obsolete, repository: "bad" },
+    { ...obsolete, id: "bad id" },
+    { ...obsolete, page_port: 1024 },
+    { ...obsolete, kind: "unknown" },
+    null,
+  ]) {
+    expect(() =>
+      readPrevious({ ...services, services: [obsolete, bad] }),
+    ).toThrow("machine-context-invalid");
+  }
+  expect(() =>
+    readPrevious({ ...services, services: Array(33).fill(obsolete) }),
+  ).toThrow("machine-context-invalid");
+  expect(() =>
+    readPrevious({ ...services, services: [obsolete], account: {} }),
+  ).toThrow("machine-context-invalid");
+});
+
+test("only the exact previous personal service record or an empty list may disappear", () => {
+  expect(parseMachineContext(bytes({ ...personal, services: [] }))).toEqual(
+    personal as never,
+  );
+  expect(readPrevious({ ...personal, services: [obsolete] })).toEqual(
+    personal as never,
+  );
+  for (const invalid of [
+    [obsolete, obsolete],
+    [{ ...obsolete, id: "another" }],
+    [{ ...obsolete, repository: "Example/Other" }],
+    [{ ...obsolete, page_port: 18500 }],
+    [{ ...obsolete, page_port: 18399 }],
+    [{ ...obsolete, page_port: 18400.5 }],
+    [{ ...obsolete, extra: true }],
+  ]) {
+    expect(() => readPrevious({ ...personal, services: invalid })).toThrow(
+      "machine-context-invalid",
+    );
+  }
 });
 
 const service = services.services[0];

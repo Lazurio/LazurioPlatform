@@ -197,6 +197,10 @@ test("the vendored schema takes the auth-sourced handover of both kinds, and onl
     expect(defs[name]).toBeDefined();
   for (const handover of [personalHandover, workHandover]) {
     expect(parseMachineHandover(bytes(handover))).toEqual(handover as never);
+    // Even an empty service list is forbidden on an assignment from Auth.
+    expect(
+      code(() => parseMachineHandover(bytes({ ...handover, services: [] }))),
+    ).toBe("machine-context-invalid");
     // A context only with its receipt.
     expect(code(() => parseMachineContext(bytes(handover)))).toBe(
       "machine-assignment-pending",

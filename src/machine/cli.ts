@@ -79,7 +79,7 @@ import { readLinuxOperator } from "./operator";
 
 export const machineHelp = `machine inspect
 Read the root-issued /etc/lazurio/lazurio.machine.json on Linux only and print
-it as written, including its optional entry (how the gateway reaches the
+it without retired services, including its optional entry (how the gateway reaches the
 Launchpad, T3 Code and modules of this Remote Environment).
 Output contains private Environment/Organization context; do not publish it.
 The declaration grants no permissions, provider identity or access.
@@ -588,8 +588,8 @@ const machineContextNext = (code: MachineContextError["code"]) =>
   contextNext[code] ??
   "Ask the operator who hosts this Remote Environment to verify the handover; do not edit the identity file or reset product trust.";
 
-// What `machine inspect` prints: the validated handover exactly as written,
-// its optional `entry` included, and its digest. Context, never authority.
+// Inspection includes the validated handover after service projection and
+// the digest of the original bytes. Context, never authority.
 export function machineInspection(
   observed: Readonly<{ context: MachineHandover; digest: string }>,
 ) {
