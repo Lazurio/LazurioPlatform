@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { kitExamples, kitFilePath } from "../scripts/qualify/kit-commands";
 import {
   type DeviceFolder,
   deviceSectionOf,
@@ -392,6 +393,51 @@ test("lazurio device kit --alias fills the alias and the root, byte for byte as 
   expect(out.stdout?.endsWith("\n") && !out.stdout.endsWith("\n\n")).toBe(true);
   expect(filledKit(f, null)).toContain("`ALIAS`");
   expect(filledKit(f, null)).not.toContain("`KOREN`");
+});
+
+test("J7 exercises the inline refresh with the SSH alias and checks the generated kit", async () => {
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "lazurio-j7-"));
+  try {
+    const f = folder("");
+    const { commands, files } = kitExamples("lazurio-kit", f.root);
+    expect(commands.map(({ name }) => name).sort()).toEqual([
+      "lazurio device context",
+      "lazurio device kit --alias lazurio-kit --file",
+      "lazurio device read 1 150",
+      "lazurio device read 151 300",
+      "lazurio device resume",
+      "lazurio integrations list --json",
+    ]);
+    for (const { line } of commands) {
+      expect(line).toStartWith('ssh -n lazurio-kit "');
+      expect(line).not.toMatch(/ALIAS|KOREN/);
+    }
+    const refresh = commands.find(({ name }) => name.includes("device kit"));
+    expect(refresh?.line).toEndWith(
+      'lazurio device kit --alias lazurio-kit --file"',
+    );
+    const args = refresh?.name.split(" ").slice(2) ?? [];
+    for (const locale of ["cs", "en"] as const) {
+      const result = await runDeviceCommand(args, {
+        ...context({ ...f, locale }),
+        env: { HOME: home },
+      });
+      expect(result.code).toBe(exitOk);
+      const path = kitFilePath(result.stdout ?? "", home);
+      expect(files).toContain(await readFile(path, "utf8"));
+      for (const invalid of [
+        `${path}'\n`,
+        `${path}\nextra\n`,
+        `${path.replace("/k-", "/../k-")}\n`,
+      ])
+        expect(() => kitFilePath(invalid, home)).toThrow();
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test("lazurio device kit --file writes each call's filled kit to a file of its own and prints only its path", async () => {

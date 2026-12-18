@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { deviceAgentKit } from "../../src/folder/device-agent";
 import { resolveInstallBase } from "../../src/update/base";
 import { nativeTarget, versionOfTag } from "../../src/update/identity";
 import { layout, readHighWater, readSelector } from "../../src/update/layout";
@@ -24,6 +23,7 @@ import {
 } from "../../src/update/manifest";
 import { compareVersions } from "../../src/update/version";
 import type { FailureDetail } from "./evidence";
+import { kitExamples, kitFilePath } from "./kit-commands";
 import { launchpadOnce } from "./launchpad-once";
 import { logLines, redact } from "./redact";
 
@@ -884,7 +884,8 @@ async function kitOverSsh(candidate: Candidate) {
     ].join("\n"),
   );
   // What the kit's `ssh -n ALIAS` becomes once setup has filled in the alias.
-  const ssh = `ssh -F '${config}' -n -o BatchMode=yes lazurio-kit`;
+  const alias = "lazurio-kit";
+  const ssh = `ssh -F '${config}' -n -o BatchMode=yes ${alias}`;
   const remote = (command: string) =>
     exec(["sh", "-c", `${ssh} "${command}"`], { lines: 12 });
   const root = `/home/${account}/Lazurio`;
@@ -929,42 +930,38 @@ async function kitOverSsh(candidate: Candidate) {
     127,
   );
 
-  // Every `ssh -n ALIAS "…"` command of the kit that calls lazurio, wherever
-  // it stands: on a line of its own or inside a sentence (the Integrations
-  // command of the rules, review of #1416).
-  const commands = [
-    ...new Set(
-      (["cs", "en"] as const).flatMap((locale) =>
-        [
-          ...deviceAgentKit(locale)["AGENTS.md"].matchAll(
-            /ssh -n ALIAS "([^"]*)"/g,
-          ),
-        ].map((found) => found[0]),
-      ),
-    ),
-  ].filter((command) => /\blazurio /.test(command));
-  const name = (command: string) =>
-    command.match(
-      /lazurio (device (context|resume|read \d+ \d+)|integrations list --json)/,
-    )?.[0] ?? command;
+  const { files, commands } = kitExamples(alias, root);
+  const refresh = `lazurio device kit --alias ${alias} --file`;
   same(
     "the kit's commands that call lazurio",
-    [...new Set(commands.map((command) => name(command).split(" ")[1]))],
-    ["device", "integrations"],
+    [...new Set(commands.map(({ name }) => name))].sort(),
+    [
+      "lazurio device context",
+      "lazurio device read 1 150",
+      "lazurio device read 151 300",
+      refresh,
+      "lazurio integrations list --json",
+      "lazurio device resume",
+    ].sort(),
   );
-  same(
-    "the kit starts with reading the live context",
-    commands.some((command) => command.includes("lazurio device context")),
-    true,
-  );
-  for (const line of commands) {
-    const command = line
-      .replace(/^ssh -n ALIAS /, `${ssh} `)
-      .replaceAll("KOREN", root);
-    const what = name(line);
+  for (const { line, name: what } of commands) {
+    const command = line.replace(`ssh -n ${alias} `, `${ssh} `);
     const result = await exec(["sh", "-c", command], { lines: 6 });
     same(`${what}: exit status`, result.code, 0);
     same(`${what}: an answer`, result.stdout.trim() !== "", true);
+    if (what === refresh) {
+      const path = kitFilePath(result.stdout, `/home/${account}`);
+      const digest = await remote(`sha256sum '${path}'`);
+      same(`${what}: read generated file`, digest.code, 0);
+      same(
+        `${what}: matches the filled kit`,
+        files.some(
+          (file) =>
+            sha256Hex(Buffer.from(file)) === digest.stdout.split(" ")[0],
+        ),
+        true,
+      );
+    }
     if (what === "lazurio integrations list --json")
       same(
         `${what}: a JSON answer`,
