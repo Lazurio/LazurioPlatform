@@ -55,6 +55,7 @@ import {
   disconnectText,
   followSignIn,
   integrationsHelp,
+  isApplicationKey,
   liveAnnouncement,
   liveText,
   monogram,
@@ -1131,7 +1132,7 @@ export function createIntegrationsPanel(
   ) {
     const article = element("article", "integration-card");
     article.id = `integration-${app.id}`;
-    if (focus === app.id) article.classList.add("is-focused");
+    if (route?.app === app.id) article.classList.add("is-focused");
     const top = element("div", "integration-top");
     const text = element("div", "integration-text");
     // Cut to one line and two, each whole on hover.
@@ -2527,6 +2528,10 @@ export function createIntegrationsPanel(
       const first = route === null && overview === null;
       const again = route === null && overview !== null;
       const fromCustom = route?.tab === "custom";
+      // A history entry can reopen a card while this panel is still
+      // mounted. Do not draw or focus the previous viewer’s cached offer.
+      const linkedApplication = isApplicationKey(next.app);
+      if (linkedApplication) applications = [];
       route = {
         tab: next.tab,
         ...(next.app === undefined ? {} : { app: next.app }),
@@ -2536,10 +2541,10 @@ export function createIntegrationsPanel(
         custom = null;
         drawCustom();
       }
+      focus = next.app ?? null;
       if (next.app !== undefined) {
         search.value = "";
         showAll = true;
-        focus = next.app;
         deepLink = next.app;
         if (overview !== null) openLinked(next.app);
       }
@@ -2548,7 +2553,7 @@ export function createIntegrationsPanel(
         render();
         // Shown again while it waits: the organization read at once.
         if (again) waitForComposio(true);
-        if (again || fromCustom) void readApplications();
+        if (again || fromCustom || linkedApplication) void readApplications();
       }
     },
     relabel,

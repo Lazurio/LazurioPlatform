@@ -1412,8 +1412,8 @@ export function integrationsSection(
     ...(origin && machine?.owner.kind === "organization"
       ? [
           pick({
-            cs: "- U dat Aplikace Organizace ověř v Chatu nástrojem stav pro tazatele i bez Modulu. Jen při `off` pošli vrácený odkaz na kartu v Napojení a vysvětli, že pro přístup má zvolit Aktivovat. Při `expired` nabídni nové přihlášení, při `pending` vyčkej, při `active` použij povolený nástroj. Z chyby nevyvozuj stav ani neskládej odkaz.",
-            en: "- For Organization Application data, use Chat’s status tool for the person asking, even without a Module. Only for `off`, send the returned link to the card in Integrations and explain they need to choose Activate. For `expired`, offer sign-in again. For `pending`, wait. For `active`, use the permitted tool. Never infer status from a failure or construct a link.",
+            cs: "- U dat Aplikace Organizace ověř nástrojem Chatu stav pro tazatele i bez Modulu. Při `off` pošli vrácený odkaz na kartu v Napojení a vysvětli, proč zvolit Aktivovat. Při `expired` nabídni nové přihlášení, při `pending` vyčkej, při `active` použij povolený nástroj. Bez ověření nehádej stav ani odkaz. URL nikdy neskládej.",
+            en: "- For Organization Application data, check status for the person asking with Chat’s tool, even without a Module. For `off`, send the returned link to the card in Integrations and explain why to choose Activate. For `expired`, offer sign-in again. For `pending`, wait. For `active`, use the permitted tool. Never guess status or build a link.",
           }),
         ]
       : []),

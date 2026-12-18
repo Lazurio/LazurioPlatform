@@ -107,6 +107,26 @@ export type ApplicationCard = Readonly<{
   }>[];
 }>;
 
+// Starts and removals share a lock with Custom reconnect. A momentary
+// lock check can miss a whole write or an OAuth callback between awaits.
+// Invalidate overlapping guidance reads without keeping a history of URLs.
+export function createApplicationWrites() {
+  const locked = new Set<string>();
+  let revision = 0;
+  return {
+    has: (url: string) => locked.has(url),
+    add(url: string) {
+      revision++;
+      locked.add(url);
+    },
+    delete: (url: string) => locked.delete(url),
+    changed() {
+      revision++;
+    },
+    revision: () => revision,
+  };
+}
+
 type Ports = {
   read: () => Promise<ExecutorReading>;
   probe: (origin: string) => Promise<boolean | null>;
@@ -116,7 +136,7 @@ type Ports = {
     refresh: boolean,
   ) => Promise<ReturnType<typeof verifiedContext> | "expired">;
   matches: (slug: string, endpoint: string) => Promise<boolean | null>;
-  writing: Set<string>;
+  writing: ReturnType<typeof createApplicationWrites>;
   pending: (
     app: Offer,
     slugs: readonly string[],
@@ -235,9 +255,14 @@ export function createApplicationIntegrations(ports: Ports) {
       );
       if (!app) return { state: "unavailable" } as const;
       if (writing.has(app.url)) return unknown;
+      const revision = writing.revision();
       const { card } = await inspect(app, await ports.read(), false);
       const current = (await readOffers())?.find((item) => item.id === app.id);
-      if (!current || current.mcp !== app.mcp || writing.has(app.url))
+      if (
+        !current ||
+        current.mcp !== app.mcp ||
+        revision !== writing.revision()
+      )
         return unknown;
       if (card.state === "off" || card.state === "expired")
         return { state: card.state, id: card.id };

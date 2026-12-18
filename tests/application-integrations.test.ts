@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   applicationOffers,
   createApplicationIntegrations,
+  createApplicationWrites,
   verifiedContext,
 } from "../src/integrations/applications";
 import {
@@ -103,6 +104,7 @@ function fixture() {
     target: orders.url + "/mcp",
     tools: 3,
   };
+  const writing = createApplicationWrites();
   const service = createApplicationIntegrations({
     read: async () =>
       readable
@@ -110,7 +112,7 @@ function fixture() {
         : { state: "unavailable" },
     probe: async () => true,
     context: async () => ({ subject: context.person.subject, username: who }),
-    writing: new Set(),
+    writing,
     matches: async () => true,
     pending: () => (pending ? {} : null),
     start: async (_app, slug) => {
@@ -132,6 +134,7 @@ function fixture() {
   });
   return {
     service,
+    writing,
     get writes() {
       return [starts, deletes];
     },
@@ -198,6 +201,44 @@ test("guidance selects by Organization and Module and rechecks the viewer after 
   f.unavailable();
   expect(await check()).toEqual({ state: "unknown" });
   expect(f.writes).toEqual([0, 0]);
+});
+
+test("a write completed during the final account check invalidates the activation hint", async () => {
+  const f = fixture();
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) await f.service.start(offer);
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(f.writes).toEqual([1, 0]);
+  expect(result).toEqual({ state: "unknown" });
+  expect(
+    await f.service.guidance(async () => [offer], "example", "orders"),
+  ).toEqual({ state: "pending" });
+});
+
+test("a completed sign-in invalidates guidance even when its pending session is gone", async () => {
+  const f = fixture();
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) {
+        f.add("active");
+        f.writing.changed();
+      }
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(result).toEqual({ state: "unknown" });
+  expect(
+    await f.service.guidance(async () => [offer], "example", "orders"),
+  ).toEqual({ state: "active" });
 });
 
 test("card links are scoped to the current account and Environment", () => {

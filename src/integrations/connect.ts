@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { exactServer } from "./application-executor";
+import { createApplicationWrites } from "./applications";
 import { integrationsCatalog } from "./catalog";
 import type { CatalogApp, IntegrationsCatalog } from "./catalog-schema";
 import {
@@ -473,7 +474,7 @@ export function createConnectSessions(host: () => ConnectHost) {
   }
   // Serialize Custom reconnect with Application starts and removals, from
   // selecting an endpoint until a pending session takes over.
-  const applicationWrites = new Set<string>();
+  const applicationWrites = createApplicationWrites();
   const now = () => (host().now ?? Date.now)();
   const catalog = () => host().catalog ?? integrationsCatalog;
   const journal = (entry: Record<string, string>) =>
@@ -494,6 +495,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       outcome: { kind: "pending" },
       ...extra,
     };
+    if (session.oauth) applicationWrites.changed();
     sessions.set(session.id, session);
     return session;
   }
@@ -928,6 +930,7 @@ export function createConnectSessions(host: () => ConnectHost) {
    * not): Microsoft's sign-in session left there goes, since agents use
    * that browser too, and Outlook on the web could send mail with it. */
   function ended(session: Session) {
+    if (session.oauth) applicationWrites.changed();
     session.detachAbort?.();
     if (
       typeof session.oauth?.target === "object" &&
