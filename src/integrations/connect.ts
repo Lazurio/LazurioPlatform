@@ -1762,7 +1762,11 @@ export function createConnectSessions(host: () => ConnectHost) {
         Partial<Record<(typeof oauthReturnParameters)[number], string>>
       >,
       stillOffered?: (id: string) => Promise<boolean>,
-      desktop?: Readonly<{ session: string; attempt: DesktopAttempt }>,
+      desktop?: Readonly<{
+        session: string;
+        attempt: DesktopAttempt;
+        request: Pick<Request, "method" | "headers" | "url">;
+      }>,
     ): Promise<Readonly<{
       app: string;
       application?: string;
@@ -1808,7 +1812,11 @@ export function createConnectSessions(host: () => ConnectHost) {
         }
         if (
           typeof target === "object" &&
-          (target.attempt.signal.aborted ||
+          (!desktop ||
+            target.attempt.signal.aborted ||
+            !(await target.attempt
+              .verifyAdmission(desktop.request)
+              .catch(() => false)) ||
             !(await target.verifyClient().catch(() => false)))
         ) {
           await this.cancel(session.id);

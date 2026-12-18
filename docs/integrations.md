@@ -257,8 +257,22 @@ without switching browsers. A new port can require a new registration.
 This path requires HTTPS addresses without credentials, queries or fragments.
 Metadata-document-only providers and changing an existing server's configuration
 are outside this desktop path. Organization Applications keep their hosted flow.
-The authenticated app transport, live admission checks and packaged provider
-tests are still required before activation.
+
+**Hosted continuity (#1633).** The host can bind a desktop attempt to the
+signed-in account's full issuer and subject using `bindIntegration`. It must
+supply that identity from the authenticated app. For both the initial POST and
+a matching return, the hosted check requires same-origin admission, asks the
+configured gateway again without the two-minute cache, and uses that same
+session to read the account through the Environment's fixed relay. The account
+must still list this exact Environment and Apps origin. Gateway identity headers
+remain specific to vault membership (F11).
+
+The attempt retains a session digest. Reassembling the same cookie from chunks
+is allowed. A replaced cookie requires a new attempt even if the account is
+unchanged. A failed check on a matching return cancels the flow before delivery
+to Executor. This check alone does not authenticate the app or grant an
+operation. The authenticated transport, document lifetime, action permissions
+and packaged provider tests are still required before activation.
 
 **Which integration is an app's.** Only a remote MCP server at the catalog's
 endpoint (the same scheme, host and path; Executor shows a remote server's

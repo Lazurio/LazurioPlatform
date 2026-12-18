@@ -11,6 +11,11 @@ import {
 export type DesktopAttempt = Readonly<{
   port: number;
   signal: AbortSignal;
+  /** Bound by the host at start. The check receives only request metadata
+   * from this delivery and never retains the request. */
+  verifyAdmission: (
+    request: Pick<Request, "method" | "headers" | "url">,
+  ) => Promise<boolean>;
 }>;
 
 export function desktopCallback(attempt: DesktopAttempt): string | null {
@@ -18,6 +23,7 @@ export function desktopCallback(attempt: DesktopAttempt): string | null {
   return Number.isInteger(port) &&
     port >= 1024 &&
     port <= 65535 &&
+    typeof attempt.verifyAdmission === "function" &&
     !attempt.signal.aborted
     ? `http://localhost:${port}/api/oauth/callback`
     : null;
