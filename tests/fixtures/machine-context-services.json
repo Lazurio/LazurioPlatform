@@ -30,7 +30,7 @@
     "name": "Example Služby serveru"
   },
   "services": [
-    { "id": "team-01", "kind": "http", "repository": "Example/Reports" },
+    { "id": "reports-01", "kind": "http", "repository": "Example/Reports" },
     { "id": "diagnostics", "kind": "diagnostics" }
   ],
   "installed": {

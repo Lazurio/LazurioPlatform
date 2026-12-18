@@ -805,9 +805,9 @@ test("the link only where a service has a page: a repository of page-less servic
       catalog,
       group,
       repository([
-        { id: "team-01", kind: "http", page: reportPage },
+        { id: "reports-01", kind: "http", page: reportPage },
         {
-          id: "team-02",
+          id: "reports-02",
           kind: "http",
           page: "http://127.0.0.1:18403/reports",
         },

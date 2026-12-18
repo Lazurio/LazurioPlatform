@@ -180,11 +180,11 @@ for (const [name, input] of Object.entries({
   },
   "a service without its kind": {
     ...services,
-    services: [{ id: "team-01" }],
+    services: [{ id: "reports-01" }],
   },
   "a service with a hostname": {
     ...services,
-    services: [{ ...service, hostname: "team-01.example.lazurio.io" }],
+    services: [{ ...service, hostname: "reports-01.example.lazurio.io" }],
   },
   "a page on a privileged port": {
     ...services,
@@ -196,7 +196,7 @@ for (const [name, input] of Object.entries({
   },
   "services that are no list": {
     ...services,
-    services: { "team-01": service },
+    services: { "reports-01": service },
   },
 }))
   test(`the handover refuses ${name}`, () => {
