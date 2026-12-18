@@ -78,11 +78,26 @@ body {
   background: var(--version); color: white; border-radius: 6px;
   font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
 }
-#version-text { padding: 4px 8px; }
+#version-text { padding: 4px 6px 4px 8px; }
+#version-help {
+  display: inline-grid; place-items: center; width: 30px; height: 30px;
+  color: inherit; text-decoration: none; font-size: 15px; border-radius: 0 6px 6px 0;
+  border-left: 1px solid rgb(255 255 255 / 45%);
+}
+#version-help:hover { background: rgb(0 0 0 / 15%); }
+#version-help:focus-visible { outline: 2px solid white; outline-offset: -3px; }
 .area[data-version] { border: 3px solid var(--version); }
 .area[data-version="dev"] { border-style: dashed; }
-@media (max-width: 500px) {
-  .bar:has(#version-label:not([hidden])) .environment { max-width: 18%; }
+/* Keep the version, address and remaining actions together on a second row. */
+@media (max-width: 600px) {
+  .bar:has(#version-label:not([hidden])) {
+    display: grid; grid-template-columns: auto 1fr repeat(3, auto);
+    height: auto; padding-block: 4px; row-gap: 4px;
+  }
+  .bar:has(#version-label:not([hidden])) .environment { grid-column: 1 / 3; min-width: 0; max-width: none; }
+  #back { grid-column: 3; }
+  #version-label { grid-column: 1; }
+  .address { grid-column: 2 / 4; }
 }
 .environment {
   flex: none; display: inline-flex; align-items: center; max-width: 34%;
@@ -282,7 +297,7 @@ const page = `<!doctype html>
 <button id="back" class="tool" type="button" disabled>${icon('<path d="M15 5l-7 7 7 7"/>')}</button>
 <button id="forward" class="tool" type="button" disabled>${icon('<path d="M9 5l7 7-7 7"/>')}</button>
 <button id="reload" class="tool" type="button" data-state="reload">${icon('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', "reload-icon")}${icon(cross, "stop-icon")}</button>
-<span id="version-label" hidden><span id="version-text"></span></span>
+<span id="version-label" hidden><span id="version-text"></span><a id="version-help" target="_blank" rel="noopener noreferrer">?</a></span>
 <input id="address" class="address" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
 <div id="picture-box" class="picture">
 <button id="picture" class="tool" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="picture-menu" data-picture="standard">${icon(hd)}</button>

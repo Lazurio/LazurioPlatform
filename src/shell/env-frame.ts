@@ -144,7 +144,30 @@ export type VersionFrame = Readonly<{
   /** Whose Environment it is, as 0248's label says it; null on the
    * person's own. */
   environment: string | null;
+  /** Where the label's "?" leads: the page of Lazurio's documentation that
+   * explains DEV, STAGING and PROD, in the page's language; null on a page
+   * that is no Module's app, whose label names no version. */
+  help: Readonly<{ url: string; label: string }> | null;
 }>;
+
+/** The page of Lazurio's documentation that explains the three versions of
+ * a Module's app (Matěj, 2026-12-07: the DEV and STAGING label leads to
+ * documentation that says plainly how DEV, STAGING and PROD differ). One
+ * stable page per language, not a heading's anchor, whose id would follow
+ * its words. */
+export function versionHelpLabel(
+  version: "STAGING" | "DEV",
+  locale: KindLocale,
+): string {
+  return locale === "en"
+    ? `What does ${version} mean?`
+    : `Co znamená ${version}?`;
+}
+
+/** The address of that page in `locale`. */
+export function versionHelpUrl(locale: KindLocale): string {
+  return `https://documentation.lazurio.ai/${locale}/guide/app-versions/?utm_source=frame&utm_medium=product&utm_campaign=app-versions`;
+}
 
 /** 0248's label of a framed Environment: whose it is, or that it is shared. */
 export function envFrameLabel(frame: EnvFrame, locale: KindLocale): string {
@@ -190,12 +213,23 @@ export function versionFrame(
   // framed as the version it is, blue and dashed, not as another person's
   // place (Matěj, 2026-11-27: the frame of DEV and STAGING warns that it is
   // not PROD). STAGING and a page without a version keep the red frame.
+  const help =
+    version === null
+      ? null
+      : {
+          url: versionHelpUrl(locale),
+          label: versionHelpLabel(
+            version === "dev" ? "DEV" : "STAGING",
+            locale,
+          ),
+        };
   if (environment === undefined && environmentUnknown)
     return {
       tone: version === "dev" ? "blue" : "red",
       dashed: version === "dev",
       version: version === null ? null : version === "dev" ? "DEV" : "STAGING",
       environment: null,
+      help,
     };
   const frame = envFrame(environment, viewer);
   if (version === null && frame === null) return null;
@@ -204,6 +238,7 @@ export function versionFrame(
     dashed: version === "dev",
     version: version === null ? null : version === "dev" ? "DEV" : "STAGING",
     environment: frame === null ? null : envFrameLabel(frame, locale),
+    help,
   };
 }
 

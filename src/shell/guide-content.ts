@@ -1,4 +1,5 @@
 import type { ShellEnvironmentKind } from "./contract";
+import { versionHelpUrl } from "./env-frame";
 import { isExplanationId } from "./guide-protocol";
 import { inKind, type KindLocale } from "./kind-name";
 
@@ -112,6 +113,13 @@ const documentation = (page: string, campaign: string): Words => ({
   cs: `https://documentation.lazurio.ai/cs/${page}/?utm_source=guide&utm_medium=product&utm_campaign=${campaign}`,
   en: `https://documentation.lazurio.ai/en/${page}/?utm_source=guide&utm_medium=product&utm_campaign=${campaign}`,
 });
+
+/** The explanation of DEV, STAGING and PROD, the page a version's label
+ * leads to (env-frame.ts `versionHelpUrl`). */
+const versionDocs: Words = {
+  cs: versionHelpUrl("cs"),
+  en: versionHelpUrl("en"),
+};
 
 const sharingBack: PrincipleStep = {
   text: {
@@ -456,6 +464,50 @@ const principles: readonly Principle[] = [
         at: "apps-new-module",
       },
     ],
+  },
+  {
+    // The three versions of a Module's app (Matěj, 2026-12-07): the "?" of a
+    // DEV or STAGING label plays it, and its last step leads on to the
+    // documentation in a new tab. Its steps point at nothing a Module's app
+    // has, so the card stands in the middle.
+    id: "versions",
+    title: { cs: "Verze aplikace", en: "App versions" },
+    steps: [
+      {
+        text: {
+          cs: "PROD používejte pro každodenní práci",
+          en: "Use PROD for your everyday work",
+        },
+        sub: {
+          cs: "Nemá rámeček a používá skutečná data",
+          en: "It has no frame and uses real data",
+        },
+        at: "apps-module",
+      },
+      {
+        text: {
+          cs: "Ve STAGING si ověříte, jestli vám změny vyhovují",
+          en: "Use STAGING to see if changes work for you",
+        },
+        sub: {
+          cs: "I tady můžete změnit skutečná data",
+          en: "You can change real data here too",
+        },
+        at: "apps-module",
+      },
+      {
+        text: {
+          cs: "V DEV agent zkouší změny a opravuje chyby",
+          en: "In DEV, an agent tests changes and fixes bugs",
+        },
+        sub: {
+          cs: "Aplikace nemusí fungovat a může změnit skutečná data",
+          en: "The app may fail and can change real data",
+        },
+        at: "browser",
+      },
+    ],
+    docs: versionDocs,
   },
 ];
 
