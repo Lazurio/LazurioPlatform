@@ -109,7 +109,9 @@ function fixture() {
         : { state: "unavailable" },
     probe: async () => true,
     context: async () => ({ subject: context.person.subject, username: who }),
-    pending: () => pending,
+    writing: new Set(),
+    matches: async () => true,
+    pending: () => (pending ? {} : null),
     start: async (_app, slug) => {
       expect(slug).toBe("manual");
       starts++;
@@ -207,20 +209,38 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     let allowed = true;
     let expired = false;
     let calls = 0;
+    let missing = 1;
+    let unreadable = false;
+    const sending = Promise.withResolvers<void>();
+    const deliver = Promise.withResolvers<void>();
     const executor: ExecutorEndpoint = {
       ...world.executorHost(),
       transport: async (input) => {
+        if (
+          input.path.startsWith("/api/oauth/callback?") &&
+          input.path.includes("state4")
+        ) {
+          sending.resolve();
+          await deliver.promise;
+        }
+        if (unreadable && input.path === "/api/integrations/manual")
+          return { kind: "failed", reason: "network" };
         if (input.path !== "/api/executions") return directTransport(input);
         calls++;
         expect(JSON.parse(input.body ?? "{}")).toEqual({
           code:
             'return await tools["' +
             world.executor.integrations[0]?.slug +
-            '"]["org"]["default"]["get_app_context"]({});',
+            '"]["' +
+            world.executor.connections[0]?.owner +
+            '"]["default"]["get_app_context"]({});',
         });
-        const result = expired
-          ? { ok: false, error: { code: "oauth_reauth_required" } }
-          : { ok: true, data: { structuredContent: context } };
+        const result =
+          missing-- > 0
+            ? { ok: false, error: { code: "tool_not_found" } }
+            : expired
+              ? { ok: false, error: { code: "oauth_reauth_required" } }
+              : { ok: true, data: { structuredContent: context } };
         return {
           kind: "answer",
           status: 200,
@@ -247,6 +267,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
           oauthCallback:
             "https://launchpad.example.lazurio.io/api/integrations/oauth/callback",
         }),
+        team: true,
         admits: async () => true,
         applications: async () =>
           applicationOffers("example", {
@@ -277,19 +298,73 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     const post = (body: unknown) => send("applications", body);
     const list = async () =>
       (await (await post({ action: "list" })).json()).applications;
+    expect((await (await post({ action: "list" })).json()).team).toBe(true);
     const [initial] = await list();
     expect(initial.state).toBe("off");
     const begin = { action: "start", id: initial.id };
     expect((await post({ ...begin, url: other.url })).status).toBe(400);
+    const manual = {
+      slug: "manual",
+      name: "Manual",
+      kind: "mcp" as const,
+      auth: "none" as const,
+      tools: 1,
+      transport: "remote" as const,
+      endpoint: orders.url + "/mcp",
+    };
+    world.executor.integrations.push(manual, {
+      ...manual,
+      slug: "query",
+      auth: "oauth2",
+      endpoint: manual.endpoint + "?profile=test",
+    });
+    unreadable = true;
+    expect((await list())[0].state).toBe("unknown");
+    expect((await post(begin)).status).toBe(409);
+    unreadable = false;
+    world.executor.authorizationServer.refusesRegistration = true;
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration endpoint returned status 403 — Forbidden";
+    expect(await (await post(begin)).json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 403 },
+    });
+    world.executor.authorizationServer.refusesRegistration = false;
+    expect(world.executor.integrations.map((x) => x.slug)).toEqual([
+      "manual",
+      "query",
+      expect.stringMatching(/^app_[0-9a-f]{20}$/),
+    ]);
+    world.executor.integrations.splice(0, 2);
     const first = await (await post(begin)).json();
     expect(first.kind).toBe("authorize");
-    expect((await list())[0].state).toBe("pending");
+    expect((await list())[0]).toMatchObject({
+      state: "pending",
+      session: first.session,
+    });
+    viewer = "bob";
+    const [otherViewer] = await list();
+    expect(otherViewer.state).toBe("pending");
+    expect(otherViewer.session).toBeUndefined();
+    viewer = "alena";
+    expect(
+      (
+        await send("custom/reconnect", {
+          id: world.executor.integrations[0]?.slug,
+        })
+      ).status,
+    ).toBe(409);
     expect((await post(begin)).status).toBe(409);
     await send("cancel", { session: first.session });
     await send("oauth/callback?state=state1&code=late");
     expect(world.executor.connections).toHaveLength(0);
     expect((await post(begin)).status).toBe(200);
-    await send("oauth/callback?state=state2&error=access_denied");
+    const denial = await (
+      await send("oauth/callback?state=state2&error=access_denied")
+    ).text();
+    expect(denial).toContain(orders.name);
+    expect(denial).not.toContain("app_");
     expect((await list())[0].state).toBe("off");
     expect((await post(begin)).status).toBe(200);
     viewer = "bob";
@@ -298,14 +373,33 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     ).toBe(400);
     expect(world.executor.connections).toHaveLength(0);
     viewer = "alena";
-    expect((await post(begin)).status).toBe(200);
-    const returned = await send("oauth/callback?state=state4&code=example");
+    const { session } = await (await post(begin)).json();
+    const returning = send("oauth/callback?state=state4&code=example");
+    await sending.promise;
+    expect(await (await send("cancel", { session })).json()).toEqual({
+      kind: "pending",
+    });
+    deliver.resolve();
+    const returned = await returning;
     expect(await returned.text()).toContain("Sign-in finished");
     expect(world.executor.integrations).toHaveLength(1);
     const [active] = await list();
     expect(active.state).toBe("active");
     expect(active.accounts[0].name).toBe("alena");
-    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBe(2);
+    expect(
+      world.executor.calls
+        .filter((call) => call.path.endsWith("/refresh"))
+        .map((call) => call.path),
+    ).toEqual([
+      "/api/connections/org/" +
+        world.executor.integrations[0]?.slug +
+        "/default/refresh",
+    ]);
+    missing = 3;
+    expect((await list())[0].state).toBe("unknown");
+    expect(calls).toBe(4);
+    missing = 0;
     viewer = "bob";
     allowed = false;
     expect(await list()).toEqual([]);
@@ -319,6 +413,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     };
     expect((await post(remove)).status).toBe(409);
     routes = create();
+    required(world.executor.connections[0]).owner = "user";
     expired = true;
     const [stale] = await list();
     expect(stale.state).toBe("expired");
@@ -330,6 +425,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect((await post(retry)).status).toBe(200);
     await send("oauth/callback?state=state5&code=renewed");
     expect(world.executor.connections).toHaveLength(1);
+    expect(world.executor.connections[0]?.owner).toBe("user");
     expired = false;
     const [shared] = await list();
     expect(shared.accounts[0].name).toBe("alena");
@@ -356,4 +452,34 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     await world.executor.stop();
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test("a viewer without a GitHub login is identified by the account, never by the display label", () => {
+  const named = {
+    ...account([orders]),
+    operator: { initials: "A", login: null, avatar: null },
+  };
+  expect(applicationOffers("example", named)).toBeNull();
+  const first = applicationOffers("example", {
+    ...named,
+    identity: { subject: "https://identity.example.test/a" },
+  });
+  const second = applicationOffers("example", {
+    ...named,
+    identity: { subject: "https://identity.example.test/b" },
+  });
+  expect(first?.length).toBe(1);
+  expect(first?.[0]?.id).not.toEqual(second?.[0]?.id);
+  const exampleOrg = { ...orders, organization: "example-org" };
+  expect(
+    applicationOffers("Example_Org", {
+      ...named,
+      identity: { githubId: 42 },
+      organizations: [
+        ...named.organizations,
+        { ...named.organizations[0], slug: "example-org" },
+      ],
+      applications: [exampleOrg],
+    })?.[0]?.module,
+  ).toBe("orders");
 });

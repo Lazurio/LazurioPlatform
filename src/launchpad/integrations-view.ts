@@ -9,7 +9,11 @@ import type {
   IntegrationsOverview,
   SourceState,
 } from "../integrations/model";
-import { forAdmin, unknownReasons } from "../integrations/model";
+import {
+  applicationServerId,
+  forAdmin,
+  unknownReasons,
+} from "../integrations/model";
 import {
   type AppTool,
   appTools,
@@ -233,6 +237,10 @@ export function parseApplications(value: unknown): ApplicationCard[] | null {
       (app) =>
         app &&
         id(app.id) &&
+        (app.session === undefined ||
+          (app.state === "pending" &&
+            typeof app.session === "string" &&
+            /^[0-9a-f]{32}$/.test(app.session))) &&
         typeof app.name === "string" &&
         typeof app.module === "string" &&
         [
@@ -1238,16 +1246,17 @@ export function refusalNote(
   copy: Copy,
   team = false,
   /** The app the connect was for, and the route's `provider` (#1092). */
-  refused: Readonly<{ app?: string; provider?: unknown }> = {},
+  refused: Readonly<{ app?: string; name?: string; provider?: unknown }> = {},
 ): Note {
   const danger = (text: string): Note => ({ text, tone: "danger" });
   if (reason === "registration-refused") {
     const app =
-      refused.app === undefined
+      refused.name ??
+      (refused.app === undefined
         ? undefined
         : (overview?.apps.find((item) => item.id === refused.app)?.name ??
           overview?.custom.find((server) => server.id === refused.app)?.name ??
-          refused.app);
+          refused.app));
     // Only an established refusal says that retrying will not help; any
     // other answer may clear, so the person is told to try again.
     const lasting = lastingRefusal(refused.provider);
@@ -1322,6 +1331,7 @@ export function serverLine(server: CustomServer, copy: Copy): string {
  * sign-in expired, or that does not last (Lazurio/LazurioPlatform#1076). */
 export function serverReconnects(server: CustomServer): boolean {
   return (
+    !applicationServerId(server.id) &&
     server.lasting !== null &&
     (server.state === "expired" ||
       (server.state === "connected" && server.lasting === false))

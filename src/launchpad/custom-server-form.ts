@@ -75,8 +75,7 @@ export function newCustomForm(): CustomForm {
 }
 
 /** A new server filled in from the page's address: `name` and an `https:`
- * `url`, as Apps links an Application's MCP server ("Připojit k agentům",
- * plan LZD-0037). Anything else in the address is ignored, and nothing is
+ * `url`. Anything else in the address is ignored, and nothing is
  * connected until the person confirms the form and signs in. */
 export function prefilledCustomForm(search: string): CustomForm {
   const form = newCustomForm();

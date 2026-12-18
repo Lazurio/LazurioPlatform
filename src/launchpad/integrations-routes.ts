@@ -4,7 +4,10 @@ import { withFolderReadLock } from "../folder/lock";
 import { readFolderState } from "../folder/read-state";
 import { folderOrganizationSettings } from "../folder/state";
 import { ownDataValue, stateFields } from "../folder/state-fields";
-import { applicationContext } from "../integrations/application-executor";
+import {
+  applicationContext,
+  exactServer,
+} from "../integrations/application-executor";
 import {
   type applicationOffers,
   createApplicationIntegrations,
@@ -135,12 +138,12 @@ function returnPage(
   locale: "cs" | "en",
   outcome: Readonly<{
     app: string;
-    application?: boolean;
+    application?: string;
     progress: ConnectProgress;
   }> | null,
 ): string {
   const copy = messages(locale);
-  const app = escapeHtml(outcome?.app ?? "");
+  const app = escapeHtml(outcome?.application ?? outcome?.app ?? "");
   const text =
     outcome === null
       ? copy.integrationsReturnUnknown
@@ -185,7 +188,8 @@ export function createIntegrationsRoutes(
     applications?: (
       request: Request,
     ) => Promise<ReturnType<typeof applicationOffers>>;
-    admits?: (origin: string) => Promise<boolean>;
+    team?: boolean;
+    admits?: (origin: string) => Promise<boolean | null>;
     headers: Readonly<Record<string, string>>;
     journal?: (entry: Readonly<Record<string, string>>) => void;
   }>,
@@ -271,8 +275,13 @@ export function createIntegrationsRoutes(
     probe: input.admits ?? (async () => false),
     context: (app, connection) =>
       applicationContext(input.seams().executor, app, connection),
+    writing: sessions.applicationWrites,
+    matches: async (slug, endpoint) => {
+      const executor = input.seams().executor;
+      return executor ? exactServer(executor, slug, endpoint) : null;
+    },
     start: (app, slug, again) =>
-      sessions.connectApplication(app, slug, again?.id.split("/")[2]),
+      sessions.connectApplication(app, slug, again?.id),
     pending: sessions.applicationPending,
     remove: async (app, connection) => {
       await sessions.disconnect(
@@ -379,7 +388,10 @@ export function createIntegrationsRoutes(
             : [];
           if (offers === null) return response({ error: "unverified" }, 503);
           if (action === "list")
-            return response({ applications: await applications.list(offers) });
+            return response({
+              applications: await applications.list(offers),
+              team: input.team === true,
+            });
           const app = offers.find((item) => item.id === id);
           if (!app) return response({ error: "unavailable" }, 409);
           if (action === "start") {

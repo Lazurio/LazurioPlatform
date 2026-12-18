@@ -48,12 +48,16 @@ the destination. This viewer-specific list stays separate from the shared
 overview and CLI cache.
 
 An Application must declare MCP and pass the gateway check before sign-in.
-An existing server at that endpoint can be reused. Sign-in requires the
+Reuse only an OAuth server with the exact configured endpoint and discovery
+address. A display address may omit credentials or a query string. Sign-in requires the
 hosted return so cancellation or a restart can prevent a late callback.
-Before handing over the return, recheck the initiating viewer and offer.
+Only the initiating viewer receives a pending sign-in handle after a reload.
+They can cancel up to handing the code to Executor. Recheck the initiating
+viewer and offer before that handoff, then wait for the outcome.
 The Application card verifies each connected account separately with
 `get_app_context`. A successful sign-in alone does not establish a working
-connection.
+connection. If Executor is still discovering tools, refresh that connection
+once on `tool_not_found` and repeat the check once.
 
 A confirmed removal deletes only the selected Executor connection. Read back
 the connections even if the answer was lost. Keep the server configuration

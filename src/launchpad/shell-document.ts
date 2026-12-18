@@ -236,8 +236,6 @@ export function teamLabel(
   if (machine === null || machine.owner.kind !== "organization") return null;
   const { organization, team } = machine.owner;
   if (team === null || (kind !== "team" && kind !== "automated")) return null;
-  const same = (left: string | null | undefined, right: string) =>
-    typeof left === "string" && left.toLowerCase() === right.toLowerCase();
   const owner = catalog.organizations.find(
     (entry) =>
       same(entry.forgeLogin, organization) ||
@@ -341,6 +339,26 @@ export function ownerOrganization(
     : null;
 }
 
+const same = (left: string | null | undefined, right: string) =>
+  typeof left === "string" && left.toLowerCase() === right.toLowerCase();
+export function ownedOrganizationSlug(
+  catalog: Catalog,
+  owner: string | null,
+  key: string | null,
+) {
+  return owner === null
+    ? null
+    : (catalog.organizations.find(
+        (entry) =>
+          entry.organization !== null &&
+          (same(entry.forgeLogin, owner) ||
+            same(entry.organization, owner) ||
+            (key !== null && same(entry.organization, key))),
+      )?.organization ??
+        key ??
+        owner);
+}
+
 /** This Environment's shell document. `computer` is the host name of the
  * computer a workstation runs on; `setup` what the Environment still lacks
  * (root decision 0188, setup-state.ts), when the server knows it;
@@ -383,18 +401,7 @@ export function shellDocument(
   // slug is the same Organization, never a second one.
   const key =
     owner !== null && isShellSlug(input.ownerKey) ? input.ownerKey : null;
-  const same = (left: string | null | undefined, right: string) =>
-    typeof left === "string" && left.toLowerCase() === right.toLowerCase();
-  const ownerSlug =
-    owner === null
-      ? null
-      : (input.catalog.organizations.find(
-          (entry) =>
-            entry.organization !== null &&
-            (same(entry.forgeLogin, owner) ||
-              same(entry.organization, owner) ||
-              (key !== null && same(entry.organization, key))),
-        )?.organization ?? owner);
+  const ownerSlug = ownedOrganizationSlug(input.catalog, owner, key);
   // Until the Folder holds it readable, the owner is known by the handover's
   // own slug where it names one, the slug the Dashboard reduces to as well,
   // so the rail's merge with the person's account finds it and never shows

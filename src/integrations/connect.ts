@@ -49,6 +49,7 @@ import {
 import { applyMicrosoft365 } from "./microsoft365-executor";
 import {
   type AccountState,
+  applicationServerId,
   type ComposioSignIn,
   catalogAppOf,
   composioToolkitOf,
@@ -250,7 +251,8 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 type Session = {
-  readonly application?: Readonly<{ id: string; url: string }>;
+  readonly application?: Readonly<{ id: string; url: string; name: string }>;
+  delivering?: true;
   readonly id: string;
   readonly app: string;
   readonly expires: number;
@@ -434,6 +436,9 @@ const record = (value: unknown): Record<string, unknown> =>
 /** The Integrace connect sessions of one Launchpad. */
 export function createConnectSessions(host: () => ConnectHost) {
   const sessions = new Map<string, Session>();
+  // Serialize Custom reconnect with Application starts and removals, from
+  // selecting an endpoint until a pending session takes over.
+  const applicationWrites = new Set<string>();
   const now = () => (host().now ?? Date.now)();
   const catalog = () => host().catalog ?? integrationsCatalog;
   const journal = (entry: Record<string, string>) =>
@@ -540,7 +545,7 @@ export function createConnectSessions(host: () => ConnectHost) {
     name: string | null,
     /** Signing an existing connection in again: its name in Executor. */
     again?: string,
-    application = false,
+    application?: "user" | "org",
   ): Promise<Readonly<{ url: string; oauth: NonNullable<Session["oauth"]> }>> {
     const described = record(
       answerOf(
@@ -683,14 +688,16 @@ export function createConnectSessions(host: () => ConnectHost) {
     // Only the hosted return can refuse a late callback after cancellation
     // or a restart. No fallback to a different browser for an Application.
     if (application && own === null)
-      throw new ConnectBlocked("registration-refused");
+      throw new ConnectBlocked("registration-refused", {
+        provider: refusalOfAll(refusals),
+      });
     const client = own ?? (await localClient());
     const started = record(
       answerOf(
         await executorCall(executor, "POST", "/oauth/start", {
           client,
           clientOwner: "org",
-          owner: "org",
+          owner: application ?? "org",
           name: again ?? connectionName(name),
           integration,
           template,
@@ -1270,14 +1277,22 @@ export function createConnectSessions(host: () => ConnectHost) {
   }
 
   return Object.freeze({
-    applicationPending(origin: string) {
+    applicationWrites,
+    applicationPending(
+      app: { id: string; url: string },
+      slugs: readonly string[],
+    ) {
       sweep();
-      return [...sessions.values()].some(
+      const session = [...sessions.values()].find(
         (session) =>
-          session.application?.url === origin &&
+          (session.application?.url === app.url ||
+            slugs.includes(session.app)) &&
           session.outcome.kind === "pending" &&
           session.expires > now(),
       );
+      // After a reload, only the initiating viewer may resume this handle.
+      if (!session) return null;
+      return session.application?.id === app.id ? { session: session.id } : {};
     },
 
     /** Reuse a matching custom server, including one whose previous sign-in
@@ -1320,12 +1335,12 @@ export function createConnectSessions(host: () => ConnectHost) {
           slug,
           endpoint,
           null,
-          again,
-          true,
+          again?.split("/")[2],
+          again?.startsWith("user/") ? "user" : "org",
         );
         const session = open(slug, {
           oauth,
-          application: { id: app.id, url: app.url },
+          application: { id: app.id, url: app.url, name: app.name },
         });
         awaitOAuth(executor, session, oauth.state);
         journal({
@@ -1335,10 +1350,12 @@ export function createConnectSessions(host: () => ConnectHost) {
         });
         return authorize(session, url);
       } catch (error) {
+        const provider = providerOf(error);
         return {
           kind: "blocked",
           reason:
             error instanceof ConnectBlocked ? error.reason : "connect-failed",
+          ...(provider ? { provider } : {}),
         };
       }
     },
@@ -1458,7 +1475,10 @@ export function createConnectSessions(host: () => ConnectHost) {
         )
           return "unverified";
       }
-      if (session.outcome.kind !== "pending") return session.outcome;
+      // After the code was sent, Executor may already have connected.
+      // Let the caller keep polling for the real result.
+      if (session.outcome.kind !== "pending" || session.delivering)
+        return session.outcome;
       session.outcome = { kind: "ended", reason: "cancelled" };
       ended(session);
       const executor = host().executor;
@@ -1481,7 +1501,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       stillOffered?: (id: string) => Promise<boolean>,
     ): Promise<Readonly<{
       app: string;
-      application?: boolean;
+      application?: string;
       progress: ConnectProgress;
     }> | null> {
       const session = [...sessions.values()].find(
@@ -1506,8 +1526,12 @@ export function createConnectSessions(host: () => ConnectHost) {
         // Still waiting when the request goes out: a sign-in cancelled or
         // expired while Executor's listener and token are proven is never
         // handed on (Pablo's review of #368).
-        const waiting = () =>
-          session.outcome.kind === "pending" && now() < session.expires;
+        const waiting = () => {
+          if (session.outcome.kind !== "pending" || now() >= session.expires)
+            return false;
+          if (session.application) session.delivering = true;
+          return true;
+        };
         const delivered =
           executor === null
             ? "unavailable"
@@ -1538,7 +1562,9 @@ export function createConnectSessions(host: () => ConnectHost) {
       return {
         app: session.app,
         progress: session.outcome,
-        ...(session.application ? { application: true } : {}),
+        ...(session.application
+          ? { application: session.application.name }
+          : {}),
       };
     },
 
@@ -1853,6 +1879,9 @@ export function createConnectSessions(host: () => ConnectHost) {
       const executor = host().executor;
       if (executor === null)
         return { kind: "blocked", reason: "executor-unavailable" };
+      if (applicationServerId(id))
+        return { kind: "blocked", reason: "path-unavailable" };
+      let locked: string | undefined;
       try {
         const found = await customServerOf(executor, id);
         if ("reason" in found)
@@ -1874,6 +1903,19 @@ export function createConnectSessions(host: () => ConnectHost) {
           template !== "oauth2"
         )
           return { kind: "blocked", reason: "account-unknown" };
+        const origin = config.endpoint.replace(/\/mcp$/, "");
+        if (
+          applicationWrites.has(origin) ||
+          [...sessions.values()].some(
+            (session) =>
+              (session.app === id || session.application?.url === origin) &&
+              session.outcome.kind === "pending" &&
+              session.expires > now(),
+          )
+        )
+          return { kind: "blocked", reason: "path-unavailable" };
+        locked = origin;
+        applicationWrites.add(locked);
         const { url, oauth } = await startOAuth(
           executor,
           id,
@@ -1895,6 +1937,8 @@ export function createConnectSessions(host: () => ConnectHost) {
           reason,
         });
         return { kind: "blocked", reason };
+      } finally {
+        if (locked !== undefined) applicationWrites.delete(locked);
       }
     },
 

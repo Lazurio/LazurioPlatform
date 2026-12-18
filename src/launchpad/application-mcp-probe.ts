@@ -1,6 +1,6 @@
 /**
  * Whether an Application's host admits MCP sign-in for it (plan LZD-0037,
- * Module Standard "Tools for agents"), checked before Apps offers to connect
+ * Module Standard "Tools for agents"), checked before Integrations offers to connect
  * it, beside the source's statement that the Application serves MCP
  * (`AccountApplication.mcp`). The probe cannot see behind the gateway: a host
  * answers the same for an App without `/mcp` until the gateway answers `/mcp`
@@ -40,6 +40,15 @@ function resourceMetadata(challenge: string | null): string | null {
   return match?.[1] ?? null;
 }
 
+function refused(status: number): McpProbeAnswer {
+  return {
+    admits: false,
+    reason:
+      status >= 500 || status === 408 || status === 429
+        ? "unreachable"
+        : "no-mcp-sign-in",
+  };
+}
 export async function probeApplicationMcp(
   origin: unknown,
   fetcher: typeof fetch = fetch,
@@ -70,8 +79,7 @@ export async function probeApplicationMcp(
       }),
     });
     await response.body?.cancel();
-    if (response.status !== 401)
-      return { admits: false, reason: "no-mcp-sign-in" };
+    if (response.status !== 401) return refused(response.status);
     challenge = response.headers.get("www-authenticate");
   } catch {
     return { admits: false, reason: "unreachable" };
@@ -95,7 +103,7 @@ export async function probeApplicationMcp(
     });
     if (response.status !== 200) {
       await response.body?.cancel();
-      return { admits: false, reason: "no-mcp-sign-in" };
+      return refused(response.status);
     }
     const value = (await response.json()) as {
       resource?: unknown;

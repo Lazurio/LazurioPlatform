@@ -6,7 +6,6 @@ import {
   appsHomeParts,
   appsScope,
   appsSections,
-  connectAgentsPath,
   favoriteTiles,
   moduleApplication,
   type TileApplications,
@@ -315,40 +314,17 @@ test("the match ignores the Organization's case and needs the exact Module", () 
   expect(moduleApplication({ slug: "example", list }, "deal")).toBeNull();
 });
 
-// --- "Připojit k agentům" (plan LZD-0037) ----------------------------------
-
-test("an Application that offers MCP gets the filled-in page of Integrace in its tile's menu; one without, none", () => {
+test("MCP support does not add a connection control to the tile", () => {
   const tiles = tilesWith({
     slug: "example",
-    list: [
-      { ...application("deals"), name: "Obchodní případy", mcp: true },
-      application("planner"),
-    ],
+    list: [{ ...application("deals"), mcp: true }],
   });
-  expect(tile(tiles, "deals").agents).toEqual({
-    origin: "https://deals.example.lazurio.app",
-    path: "/integrations/custom/new?name=Obchodn%C3%AD+p%C5%99%C3%ADpady&url=https%3A%2F%2Fdeals.example.lazurio.app%2Fmcp",
+  const item = tile(tiles, "deals");
+  expect(item.action).toMatchObject({
+    kind: "open",
+    target: { kind: "application" },
   });
-  expect(tile(tiles, "planner").agents).toBeNull();
-  expect(
-    tilesWith(undefined).every(
-      (item) => item.kind !== "module" || item.agents === null,
-    ),
-  ).toBe(true);
-});
-
-test("the path carries at most 64 characters of the name, counted as characters", () => {
-  const long = "Ž".repeat(70);
-  const path = connectAgentsPath({
-    ...application("deals"),
-    name: long,
-    mcp: true,
-  });
-  const query = new URLSearchParams((path ?? "").split("?")[1]);
-  expect(query.get("name")).toBe("Ž".repeat(64));
-  expect(query.get("url")).toBe("https://deals.example.lazurio.app/mcp");
-  expect(connectAgentsPath({ ...application("deals"), mcp: false })).toBeNull();
-  expect(connectAgentsPath(null)).toBeNull();
+  expect(item).not.toHaveProperty("agents");
 });
 
 test("the account alone opens an Application without exposing Module controls", () => {

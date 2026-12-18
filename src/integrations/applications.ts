@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
-import { type AccountApplication, parseShellAccount } from "../shell/contract";
+import {
+  type AccountApplication,
+  dashboardSlug,
+  parseShellAccount,
+} from "../shell/contract";
 import type { ConnectStart } from "./connect";
 import {
   type ExecutorConnection,
@@ -20,9 +24,14 @@ export function applicationOffers(
   document: unknown,
 ): Offer[] | null {
   const account = parseShellAccount(document);
-  if (!account?.operator.login) return null;
-  const login = account.operator.login;
-  const organization = owner.toLowerCase();
+  if (!account) return null;
+  const login =
+    account.identity?.subject ??
+    (account.identity?.githubId === undefined
+      ? account.operator.login
+      : "gh:" + account.identity.githubId);
+  const organization = dashboardSlug(owner);
+  if (!login || !organization) return null;
   return (account.applications ?? [])
     .filter((app) => app.organization.toLowerCase() === organization)
     .map((app) => ({
@@ -69,6 +78,7 @@ export type ApplicationCard = Readonly<{
   name: string;
   module: string;
   state: "off" | "pending" | "active" | "expired" | "unknown" | "unsupported";
+  session?: string;
   accounts: readonly Readonly<{
     id: string;
     name: string;
@@ -78,12 +88,17 @@ export type ApplicationCard = Readonly<{
 
 type Ports = {
   read: () => Promise<ExecutorReading>;
-  probe: (origin: string) => Promise<boolean>;
+  probe: (origin: string) => Promise<boolean | null>;
   context: (
     app: Offer,
     connection: ExecutorConnection,
   ) => Promise<ReturnType<typeof verifiedContext> | "expired">;
-  pending: (endpoint: string) => boolean;
+  matches: (slug: string, endpoint: string) => Promise<boolean | null>;
+  writing: Set<string>;
+  pending: (
+    app: Offer,
+    slugs: readonly string[],
+  ) => { session?: string } | null;
   start: (
     app: Offer,
     slug: string | undefined,
@@ -93,16 +108,21 @@ type Ports = {
 };
 
 export function createApplicationIntegrations(ports: Ports) {
-  const writing = new Set<string>();
+  const { writing } = ports;
   const instance = crypto.randomUUID();
   const generation = new Map<string, string>();
-  function matching(app: Offer, reading: ExecutorReading) {
+  async function matching(app: Offer, reading: ExecutorReading) {
     if (reading.state !== "ok") return null;
-    const slugs = reading.integrations
+    const candidates = reading.integrations
       .filter(
         (item) => item.kind === "remote" && item.target === app.url + "/mcp",
       )
       .map((item) => item.slug);
+    const matches = await Promise.all(
+      candidates.map((slug) => ports.matches(slug, app.url + "/mcp")),
+    );
+    if (matches.includes(null)) return null;
+    const slugs = candidates.filter((_, i) => matches[i]);
     return {
       slugs,
       connections: reading.connections.filter((item) =>
@@ -113,7 +133,7 @@ export function createApplicationIntegrations(ports: Ports) {
   async function inspect(app: Offer, reading: ExecutorReading) {
     const { id, name, module } = app;
     const base = { id, name, module };
-    const linked = matching(app, reading);
+    const linked = await matching(app, reading);
     const supported =
       app.mcp === true && isOrganizationApplicationMcp(app.url + "/mcp");
     const accounts = await Promise.all(
@@ -153,18 +173,25 @@ export function createApplicationIntegrations(ports: Ports) {
         };
       }),
     );
+    const pending = ports.pending(app, linked?.slugs ?? []);
     const card = (state: ApplicationCard["state"]) => ({
-      card: { ...base, state, accounts: accounts.map((a) => a.view) },
+      card: {
+        ...base,
+        ...pending,
+        state,
+        accounts: accounts.map((a) => a.view),
+      },
       accounts,
       linked,
     });
+    if (pending) return card("pending");
     if (!supported) return card("unsupported");
     if (!linked) return card("unknown");
-    if (ports.pending(app.url)) return card("pending");
     if (accounts.some((a) => a.view.state === "active")) return card("active");
     if (accounts.some((a) => a.view.state === "unknown"))
       return card("unknown");
-    if (!(await ports.probe(app.url))) return card("unsupported");
+    const support = await ports.probe(app.url);
+    if (!support) return card(support === null ? "unknown" : "unsupported");
     return card(accounts.length ? "expired" : "off");
   }
   const blocked: ConnectStart = { kind: "blocked", reason: "path-unavailable" };
@@ -191,11 +218,7 @@ export function createApplicationIntegrations(ports: Ports) {
         )?.connection;
         if (selection === undefined ? card.state !== "off" : !retry)
           return blocked;
-        if (
-          retry &&
-          (!retry.id.startsWith("org/") || !(await ports.probe(app.url)))
-        )
-          return blocked;
+        if (retry && !(await ports.probe(app.url))) return blocked;
         return await ports.start(
           app,
           retry?.integration ?? linked.slugs[0],

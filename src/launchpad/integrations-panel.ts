@@ -139,8 +139,7 @@ type CustomPage = Readonly<{
 export function createIntegrationsPanel(
   options: Readonly<{
     /** The query of the page's first address, once (the address is reduced
-     * to its path at load): a new custom server's name and URL, as Apps
-     * links an Application's MCP server ("Připojit k agentům"). */
+     * to its path at load): a new custom server's name and URL on older links. */
     takeQuery?: () => string | null;
     get: (path: string) => Promise<{ value: unknown; ok: boolean }>;
     post: (
@@ -356,6 +355,7 @@ export function createIntegrationsPanel(
 
   const applicationPath = "/api/integrations/applications";
   let applications: ApplicationCard[] = [];
+  let applicationTeam = false;
   let applicationRead = 0;
   let applicationFailed = false;
   let checkingApplications = false;
@@ -367,14 +367,33 @@ export function createIntegrationsPanel(
     if (!active() || route?.tab === "custom") return;
     const turn = ++applicationRead;
     checkingApplications = true;
+    let team = false;
     let cards: ApplicationCard[] | null = null;
     try {
       const answer = await options.post(applicationPath, { action: "list" });
-      if (answer.ok) cards = parseApplications(answer.value);
+      if (answer.ok) {
+        cards = parseApplications(answer.value);
+        team = (answer.value as { team?: boolean } | null)?.team === true;
+      }
     } catch {}
     if (turn !== applicationRead || !active()) return;
     checkingApplications = false;
+    applicationTeam = team;
     applications = cards ?? [];
+    for (const card of applications) {
+      // Resume following a pending sign-in after a reload or lost start
+      // reply. Only the initiating viewer receives a session handle.
+      if (card.session && !sessions.has(card.session)) {
+        const session = {
+          id: card.session,
+          app: "application:" + card.id,
+          name: null,
+          window: null,
+        };
+        sessions.set(session.id, session);
+        void follow(session);
+      }
+    }
     applicationFailed = cards === null;
     render();
   }
@@ -620,6 +639,7 @@ export function createIntegrationsPanel(
     answer: { value: unknown; ok: boolean },
     reserved: Window | null,
     retry: Pick<Session, "name" | "again"> = { name: null },
+    applicationName?: string,
   ) {
     const copy = options.copy();
     const value = (answer.value ?? {}) as Record<string, unknown>;
@@ -669,6 +689,7 @@ export function createIntegrationsPanel(
     const reason = value.reason;
     note = refusalNote(reason, overview, copy, options.team(), {
       app,
+      ...(applicationName ? { name: applicationName } : {}),
       provider: value.provider,
     });
     if (reason === "name-required") {
@@ -1142,7 +1163,7 @@ export function createIntegrationsPanel(
           id: app.id,
           account,
         });
-        await started(key, answer, popup);
+        await started(key, answer, popup, undefined, app.name);
         changes?.postMessage("refresh");
         if (!answer.ok) await readApplications();
       } catch {
@@ -1152,7 +1173,7 @@ export function createIntegrationsPanel(
         await readApplications();
       }
     };
-    if (options.team())
+    if (applicationTeam || options.team())
       openConfirm(
         fill(copy.integrationApplicationTeamTitle, { app: app.name }),
         copy.integrationApplicationTeam,
@@ -1186,7 +1207,35 @@ export function createIntegrationsPanel(
       );
       action.disabled = pending;
       if (pending) action.prepend(element("span", "spinner"));
-      foot.append(element("span"), action);
+      const session = [...sessions.values()].find(
+        (s) => s.app === "application:" + app.id,
+      );
+      if (pending && session) {
+        const cancel = button(
+          copy.integrationsCancel,
+          "link-button",
+          async () => {
+            cancel.disabled = true;
+            try {
+              const answer = await options.post("/api/integrations/cancel", {
+                session: session.id,
+              });
+              if (
+                answer.ok &&
+                (answer.value as { kind?: string })?.kind === "cancelled"
+              ) {
+                sessions.delete(session.id);
+                busy.delete(session.app);
+                session.window?.close();
+                note = null;
+                changes?.postMessage("refresh");
+              }
+            } catch {}
+            await readApplications();
+          },
+        );
+        foot.append(cancel, action);
+      } else foot.append(element("span"), action);
     } else if (app.state === "expired" && app.accounts.length === 1) {
       foot.append(
         element("span", "integration-unknown", copy.integrationsAccountExpired),
@@ -2145,8 +2194,7 @@ export function createIntegrationsPanel(
   /** Opens the page of a route: a new server's form, or reads a server's
    * settings into it. The same page shown again keeps its form. */
   function openCustom(server: string | null) {
-    // A new server's page reached from Apps carries the Application's MCP
-    // server in its first address; it starts a filled-in form.
+    // A direct link to a new custom server can prefill its address.
     const query = server === null ? (options.takeQuery?.() ?? null) : null;
     const prefill = query !== null && new URLSearchParams(query).has("url");
     if (custom !== null && custom.server === server && !prefill) {
