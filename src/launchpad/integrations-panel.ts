@@ -2498,7 +2498,11 @@ export function createIntegrationsPanel(
   });
   window.addEventListener("blur", () => step("left"));
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) void readApplications();
+    if (event.persisted && active()) {
+      applications = [];
+      render();
+      void readApplications();
+    }
   });
   window.addEventListener("focus", () => {
     step("back");

@@ -1490,7 +1490,7 @@ export function createConnectSessions(host: () => ConnectHost) {
     return { outcome: session.outcome, read: true };
   }
 
-  return Object.freeze({
+  const api = {
     applicationWrites,
     applicationPending(
       app: { id: string; url: string },
@@ -2581,5 +2581,12 @@ export function createConnectSessions(host: () => ConnectHost) {
         ? { kind: "removed" }
         : { kind: "blocked", reason: "remove-failed" };
     },
+  };
+  return Object.freeze({
+    ...api,
+    disconnect: applicationWrites.track(api.disconnect),
+    addCustom: applicationWrites.track(api.addCustom),
+    updateCustom: applicationWrites.track(api.updateCustom),
+    removeCustom: applicationWrites.track(api.removeCustom),
   });
 }

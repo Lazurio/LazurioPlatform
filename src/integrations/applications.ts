@@ -113,6 +113,7 @@ export type ApplicationCard = Readonly<{
 export function createApplicationWrites() {
   const locked = new Set<string>();
   let revision = 0;
+  let otherWrites = 0;
   return {
     has: (url: string) => locked.has(url),
     add(url: string) {
@@ -123,7 +124,22 @@ export function createApplicationWrites() {
     changed() {
       revision++;
     },
-    revision: () => revision,
+    // Custom and direct operations select a server by slug or account,
+    // not by URL. Discard readings across them even on a lost response.
+    track<Args extends unknown[], Result>(
+      write: (...args: Args) => Promise<Result>,
+    ) {
+      return async (...args: Args) => {
+        otherWrites++;
+        try {
+          return await write(...args);
+        } finally {
+          otherWrites--;
+          revision++;
+        }
+      };
+    },
+    revision: () => (otherWrites ? null : revision),
   };
 }
 
@@ -256,12 +272,15 @@ export function createApplicationIntegrations(ports: Ports) {
       if (!app) return { state: "unavailable" } as const;
       if (writing.has(app.url)) return unknown;
       const revision = writing.revision();
-      const { card } = await inspect(app, await ports.read(), false);
+      if (revision === null) return unknown;
+      const { card, linked } = await inspect(app, await ports.read(), false);
       const current = (await readOffers())?.find((item) => item.id === app.id);
       if (
         !current ||
         current.mcp !== app.mcp ||
-        revision !== writing.revision()
+        revision !== writing.revision() ||
+        // Waiting can end by timeout alone, without a callback or a poll.
+        (card.state === "pending" && !ports.pending(app, linked?.slugs ?? []))
       )
         return unknown;
       if (card.state === "off" || card.state === "expired")

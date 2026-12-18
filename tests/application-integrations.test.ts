@@ -221,6 +221,39 @@ test("a write completed during the final account check invalidates the activatio
   ).toEqual({ state: "pending" });
 });
 
+test("a sign-in expiring during the final check cannot leave Chat waiting", async () => {
+  const f = fixture();
+  await f.service.start(offer);
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) f.stop();
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(result).toEqual({ state: "unknown" });
+});
+
+test("overlapping edits keep guidance unknown through a lost write response", async () => {
+  const f = fixture();
+  const first = Promise.withResolvers<void>();
+  const last = Promise.withResolvers<void>();
+  const write = f.writing.track(async (done: Promise<void>) => await done);
+  const a = write(first.promise);
+  const b = write(last.promise);
+  const read = () =>
+    f.service.guidance(async () => [offer], "example", "orders");
+  expect(await read()).toEqual({ state: "unknown" });
+  first.reject(new Error("lost reply"));
+  await expect(a).rejects.toThrow("lost reply");
+  expect(await read()).toEqual({ state: "unknown" });
+  last.resolve();
+  await b;
+  expect(await read()).toEqual({ state: "off", id: offer.id });
+});
+
 test("a completed sign-in invalidates guidance even when its pending session is gone", async () => {
   const f = fixture();
   let reads = 0;
@@ -299,6 +332,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
   const folder = await mkdtemp(join(tmpdir(), "application-integration-"));
   const world = await integrationsWorld(folder, { composio: false });
   try {
+    let onOfferRead: (() => Promise<void>) | undefined;
     let viewer = "alena";
     let allowed = true;
     let expired = false;
@@ -363,11 +397,13 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
         }),
         team: true,
         admits: async () => true,
-        applications: async () =>
-          applicationOffers("example", {
+        applications: async () => {
+          await onOfferRead?.();
+          return applicationOffers("example", {
             ...account(allowed ? [orders] : []),
             operator: { login: viewer, initials: "A", avatar: null },
-          }),
+          });
+        },
       });
     let routes = create();
     const send = async (path: string, body?: unknown) => {
@@ -570,6 +606,23 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect(world.executor.connections).toHaveLength(0);
     routes = previous;
     await send("cancel", { session: another.session });
+    // The Custom tab can remove the same server between inspection and
+    // the final offer check, including when it has no connection yet.
+    let reads = 0;
+    onOfferRead = async () => {
+      if (++reads !== 2) return;
+      const id = required(world.executor.integrations[0]).slug;
+      expect((await send("custom/remove", { id, confirm: true })).status).toBe(
+        200,
+      );
+    };
+    expect(await guidance()).toEqual({ state: "unknown" });
+    expect(world.executor.integrations).toHaveLength(0);
+    expect(next.id).not.toBe(initial.id);
+    expect(await guidance()).toEqual({
+      state: "off",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${next.id}`,
+    });
   } finally {
     await world.executor.stop();
     await rm(folder, { recursive: true, force: true });

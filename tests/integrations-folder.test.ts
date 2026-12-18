@@ -72,6 +72,8 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
     expect(agents).toContain("`lazurio integrations list --json`");
     if (origin && name.startsWith("hosted-organization-")) {
       expect(agents).toContain(cs ? "Aktivovat" : "Activate");
+      expect(agents).toContain(cs ? "Bez nástroje" : "Without the tool");
+      expect(agents).toContain(cs ? "při `expired`" : "for `expired`");
       expect(agents).toContain(cs ? "odkaz na kartu" : "link to the card");
     }
     expect(agents).toContain(

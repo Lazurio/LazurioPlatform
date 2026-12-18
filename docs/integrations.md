@@ -49,13 +49,17 @@ overview and CLI cache.
 
 #### A read for the person asking in Chat
 
-A first-party script on the hosted origin can request
+A first-party script in a private, non-sensitive hosted Organization Environment can request
 `GET /.lazurio/chat/application/<organization>/<module>`. The two segments
 are the Organization slug and Module key. The server accepts no query,
 viewer or destination. It requires the same admission and script fetch
 checks as Chat pairing. A current account subject and membership of this
 Environment in the account document are required. The local Module need
-not be present. The server checks the offer again after reading its state.
+not be present. Check the live handover for the same owner and origins
+and the account offer again after reading the state. If the Environment
+becomes public or sensitive, withhold the link. A sign-in that has ended
+cannot keep the result pending. Overlapping changes through Custom or a
+direct disconnect make the result unknown, including on a lost reply.
 
 Only `off` and `expired` include a `link`. It opens the viewer's card in
 this Environment, where the normal list reads the current offers again.

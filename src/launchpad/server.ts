@@ -87,7 +87,12 @@ import {
   ownInstructionsProblem,
 } from "../folder/own-instructions";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
-import { isFixed, type PresetName, selectablePresets } from "../folder/presets";
+import {
+  isFixed,
+  isSensitiveMachine,
+  type PresetName,
+  selectablePresets,
+} from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
 import {
   enabledTools,
@@ -373,9 +378,8 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 // HTTP input; the browser cannot supply a filesystem root or executable.
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
-  /** Test seam for the live, root-custodied handover behind the two
-   * native image actions. Never supplied by a request or a page. */
-  imageContext?: () => Promise<MachineContext>;
+  /** Live, root-custodied handover for hosted policy checks. Never supplied by a page. */
+  liveContext?: () => Promise<MachineContext>;
   fetcher?: AuthFetcher;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
@@ -990,6 +994,13 @@ export async function startLaunchpad(
   // no Integrace and no Nástroje, and Trezor only with its own vault, by the
   // entry recorded at start.
   const publicEnvironment = isPublicEnvironment(entry);
+  const applicationsWithheld =
+    publicEnvironment ||
+    startPreferences.preset.name === "hosted-organization-sensitive" ||
+    isSensitiveMachine(startPreferences.machine);
+  const liveContext =
+    hostedOptions.liveContext ??
+    (async () => (await readMachineContext()).context);
   if (!(await privatePage(checkBundledPage)))
     throw new LaunchpadStartRefused("asset-missing", entry);
   // Dedicated native chat pairing and target-enforced five-minute revocation
@@ -1555,9 +1566,31 @@ export async function startLaunchpad(
   const integrations = createIntegrationsRoutes({
     applications: async (request, forChat) => {
       const owner = startPreferences.machine?.owner;
-      if (!trust || publicEnvironment || owner?.kind !== "organization")
+      if (
+        !entry ||
+        !trust ||
+        applicationsWithheld ||
+        owner?.kind !== "organization"
+      )
         return [];
-      const key = await (hostedOptions.ownerKey ?? handoverOwnerKey)();
+      let key: string | null;
+      if (forChat) {
+        // A handover can change while the Folder still records a Work
+        // Environment. Never rely on the shell label or a stale owner.
+        const live = await liveContext();
+        if (
+          "environment" in live ||
+          live.entry?.audience === "public" ||
+          live.entry?.launchpad.external_origin !== entry.externalOrigin ||
+          live.entry.t3code.external_origin !== entry.t3codeOrigin ||
+          live.owner.kind !== "organization" ||
+          live.owner.organization !== owner.organization
+        )
+          return null;
+        key = live.owner.organization_key ?? null;
+      } else {
+        key = await (hostedOptions.ownerKey ?? handoverOwnerKey)();
+      }
       const organization =
         key ??
         ownedOrganizationSlug(await catalog.read(), owner.organization, null);
@@ -2272,9 +2305,7 @@ export async function startLaunchpad(
         try {
           // The shell displays a Sensitive Environment as work. Only the
           // validated handover distinguishes it. Read it again on each use.
-          const context = hostedOptions.imageContext
-            ? await hostedOptions.imageContext()
-            : (await readMachineContext()).context;
+          const context = await liveContext();
           if (
             context.entry?.launchpad.external_origin !== entry.externalOrigin ||
             context.entry.t3code.external_origin !== entry.t3codeOrigin
@@ -2641,7 +2672,7 @@ export async function startLaunchpad(
         if (
           !entry ||
           !trust ||
-          publicEnvironment ||
+          applicationsWithheld ||
           startPreferences.machine?.owner.kind !== "organization"
         )
           return response({ error: "not-found" }, 404);
