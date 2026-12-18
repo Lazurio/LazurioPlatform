@@ -9,7 +9,7 @@ import type { Text } from "./render";
 // Nothing runs on the computer but the system SSH client: the setup kit is two
 // text files. The same rules render twice from this one source, so they cannot
 // drift apart:
-// - into the kit's local AGENTS.md (revision 1 lives on the computer), and
+// - into the kit's local AGENTS.md (also available before SSH works), and
 // - as the section "Práce z počítače uživatele" of `manual/this-machine.md` in
 //   every Personal and Work Environment the user reaches over SSH, where
 //   Lazurio's ordinary update keeps it current. `lazurio device context` prints
@@ -37,7 +37,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 5;
+export const deviceAgentKitRevision = 6;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -104,8 +104,8 @@ export const deviceAgentRules: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "Výpis ukáže kořen Lazuria, otisk a počet řádků `AGENTS.md` v Prostředí a jeho rejstřík. **Když obsahuje „Pokyny pro agenta na počítači“, je to novější verze těchto pokynů, kterou do Prostředí dodává Lazurio. Kde se od místního souboru liší, platí ona.** Když výpis začíná otiskem `AGENTS.md` bez řádku `[lazurio device context]`, Lazurio v Prostředí příkaz `device` ještě nemá a platí místní soubor. **Když příkaz skončí chybou, nepracuj podle místního souboru:** řekni uživateli přesnou chybu a zastav se (oddíl 2).",
-    "The output shows the Lazurio root, the digest and line count of `AGENTS.md` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of `AGENTS.md` and has no line `[lazurio device context]`, Lazurio in the Environment does not have the `device` command yet and the local file applies. **When the command ends with an error, do not work from the local file:** tell the user the exact error and stop (part 2).",
+    "Výpis ukáže kořen Lazuria, otisk a počet řádků `AGENTS.md` v Prostředí a jeho rejstřík. **Když obsahuje „Pokyny pro agenta na počítači“, je to novější verze těchto pokynů, kterou do Prostředí dodává Lazurio. Kde se od místního souboru liší, platí ona.** Když výpis začíná otiskem `AGENTS.md` bez řádku `[lazurio device context]`, Lazurio v Prostředí příkaz `device` ještě nemá a platí místní soubor. **Když selže SSH, postupuj podle oddílu 2.** Když spojení funguje, ale selže čtení pravidel, řekni uživateli chybu a úkol pozastav.",
+    "The output shows the Lazurio root, the digest and line count of `AGENTS.md` in the Environment and its index. **When it contains “Instructions for the agent on the computer”, that is a newer version of these instructions that Lazurio delivers to the Environment. Where it differs from the local file, it wins.** When the output starts with the digest of `AGENTS.md` and has no line `[lazurio device context]`, Lazurio in the Environment does not have the `device` command yet and the local file applies. **If SSH fails, follow part 2.** If the connection works but reading the rules fails, report the error to the user and pause the task.",
   ),
   blank,
   t(
@@ -123,6 +123,11 @@ export const deviceAgentRules: readonly Text[] = [
     "The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, `localhost` and the commands in them therefore mean Linux in the Environment. You run them through `ssh ALIAS`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.",
   ),
   blank,
+  t(
+    `Pro příští výpadek zkontroluj místní \`AGENTS.md\`. Má-li pro stejný alias a kořen nižší revizi než \`lazurio-pripojeni revize ${deviceAgentKitRevision}\`, nabídni uživateli obnovu. Po souhlasu spusť \`ssh -n ALIAS "${loginPath} lazurio device kit --alias ALIAS --file"\` a přes \`scp\` zkopíruj soubor z vypsané cesty do nového dočasného souboru vedle místního. Ověř otisk (oddíl 4), alias, kořen a vyšší revizi. Teprve pak nahraď dosud nezměněný místní soubor. Při chybě nebo místních úpravách ho zachovej.`,
+    `For the next outage, check the local \`AGENTS.md\`. If it has the same alias and root and a lower revision than \`lazurio-pripojeni revize ${deviceAgentKitRevision}\`, offer to refresh it. With approval, run \`ssh -n ALIAS "${loginPath} lazurio device kit --alias ALIAS --file"\` and use \`scp\` to copy the file at the printed path to a new temporary file beside the local one. Verify the digest (part 4), alias, root and higher revision. Only then replace the local file if still unchanged. Keep it on error or if locally edited.`,
+  ),
+  blank,
   tt((locale) =>
     locale === "cs"
       ? "Do souhrnu pro pokračování si ulož otisk SHA-256 souboru `AGENTS.md`, otisk pokynů pro agenta na počítači, pokud je výpis má, cestu rozpracovaného úkolu v Prostředí a poslední ověřený krok."
@@ -132,21 +137,41 @@ export const deviceAgentRules: readonly Text[] = [
   t("### 2. Když SSH selže", "### 2. When SSH fails"),
   blank,
   t(
-    "Bez živého spojení nepracuj. Neodpovídej z paměti, z historie chatu, ze souborů na tomto počítači ani z osobních konektorů, a to ani částečně. Řekni uživateli přesně, co selhalo, třeba „Host key verification failed“, „Permission denied“ nebo „Connection timed out“, a zastav se.",
-    "Do not work without a live connection. Do not answer from memory, chat history, files on this computer or personal connectors, not even partly. Tell the user exactly what failed, such as “Host key verification failed”, “Permission denied” or “Connection timed out”, and stop.",
+    "Úkol pozastav. Nenahrazuj Prostředí pamětí, historií chatu, místními soubory ani osobními konektory. Podle tohoto návodu zjisti příčinu výpadku. Na dotaz k upozornění z GitHubu odpověz podle oddílu 6a i bez spojení.",
+    "Pause the task. Do not substitute memory, chat history, local files or personal connectors for the Environment. Use this guide to diagnose the connection. Answer questions about GitHub notifications following part 6a even offline.",
   ),
   blank,
   t(
-    "- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem místo adresy Prostředí, odepřené čtení `~/.ssh` nebo selhání sítě u příkazu, který běžel v sandboxu, způsobil sandbox ChatGPT Desktopu, ne Tailscale, DNS ani Prostředí. Zopakuj stejný příkaz s žádostí o běh mimo sandbox (úvod oddílu 1) a uživatele kvůli tomu neposílej do Nastavení ani do Tailscale. Za chybu spojení ji považuj, až když selže i mimo sandbox. Stačí schválit příkazy `ssh` a `scp`. Plný přístup můžeš doporučit (úvod oddílu 1), ale práce na něm nesmí záviset; nastavení oprávnění aplikace sám neměň.",
-    "- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself instead of the Environment's address, a denied read of `~/.ssh` or a network failure of a command that ran inside the sandbox comes from the ChatGPT Desktop sandbox, not from Tailscale, DNS or the Environment. Repeat the same command asking to run it outside the sandbox (start of part 1) and do not send the user to the Settings or to Tailscale for it. Treat it as a connection error only when it fails outside the sandbox too. Approving the `ssh` and `scp` commands is enough. You may recommend Full access (start of part 1), but the work must not depend on it; do not change the application's permission settings yourself.",
+    "- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem, odepřené čtení `~/.ssh` nebo nedostupná síť v sandboxu ještě nevypovídají o spojení. Pokud příkaz běžel v sandboxu, vyžádej si schválení téhož příkazu mimo něj podle úvodu. Když ho uživatel odmítne, řekni, co nemůžeš ověřit, a oprávnění neobcházej.",
+    "- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself, a denied read of `~/.ssh` or no network inside the sandbox tells you little about the connection. If the command ran in the sandbox, request approval to repeat it outside as described above. If the user declines, explain what you cannot verify and respect that choice.",
   ),
   t(
-    "- Nastavení SSH, klíče ani Tailscale neměň a k jiné síti se nepřepínej. Opravu dělá uživatel podle stránky Nastavení → SSH ze zařízení ve svém Prostředí.",
-    "- Do not change the SSH settings, keys or Tailscale, and do not switch to another network. The user fixes it following the page Settings → SSH from your devices in their Environment.",
+    "- Sám ověř, že máš klienta OpenSSH. Když ve Windows chybí, proveď uživatele zapnutím volitelné funkce Klient OpenSSH. Přes `ssh -G ALIAS` zkontroluj bez připojení `HostName`, `User`, `IdentityFile` a `UserKnownHostsFile`. Když se alias nerozvine, zkontroluj jeho záznam v `~/.ssh/config`.",
+    "- Check for the OpenSSH client yourself. If missing on Windows, guide the user through enabling the OpenSSH Client optional feature. Use `ssh -G ALIAS` to check `HostName`, `User`, `IdentityFile` and `UserKnownHostsFile` without connecting. If the alias does not expand, check its entry in `~/.ssh/config`.",
   ),
   t(
-    "- „Host key verification failed“ znamená, že se ozval jiný počítač, než který je připnutý. Nepokračuj a nic v `known_hosts` nepřepisuj.",
-    "- “Host key verification failed” means a computer other than the pinned one answered. Do not continue and do not rewrite anything in `known_hosts`.",
+    "- Když nejde přeložit skutečné jméno hostu nebo vidíš „Connection timed out“, ověř dostupnost internetu, stav Tailscale a aktivní síť (`tailscale status` nebo aplikace). Při odpojení požádej uživatele, aby obnovil připojení ke schválené síti. Sám Tailscale neměň ani nepřepínej profil.",
+    "- If the actual hostname fails to resolve or you see “Connection timed out”, check internet access and the connection and active network in Tailscale (`tailscale status` or the app). If disconnected, show the user and let them reconnect to the approved network. Never change Tailscale or switch profiles yourself.",
+  ),
+  t(
+    "- Nastavení porovnej se stránkou Nastavení → SSH ze zařízení tohoto Prostředí. Pokud odkaz nemáš, požádej o něj uživatele. Adresu nehádej. Otevři ji vedle chatu a počkej, až se v panelu přihlásí uživatel. Nikdy nežádej o heslo, kód ani token.",
+    "- Compare settings with this Environment’s Settings → SSH from your devices page. Ask the user for the link if needed. Never guess the address. Open it beside the chat and wait while the user signs in there. Never ask for a password, code or token.",
+  ),
+  t(
+    "- Při „Permission denied (publickey)“ ověř účet, existenci souboru `IdentityFile` a otisk veřejného klíče `.pub` proti registraci na stránce. Soukromý klíč nikdy nevypisuj ani neposílej.",
+    "- For “Permission denied (publickey)”, check the account, whether `IdentityFile` exists and whether the `.pub` fingerprint matches the registration on the page. Never print or send the private key.",
+  ),
+  t(
+    "- Při „Host key verification failed“ porovnej připnutý klíč v `~/.ssh/known_hosts_lazurio` se stránkou. Klíč z prvního spojení nepřijímej, `StrictHostKeyChecking` nevypínej. Při neshodě klíče nebo záznamu aliasu zastav pokusy, nic nepřepisuj a odkaž uživatele na Admina Organizace.",
+    "- For “Host key verification failed”, compare the pin in `~/.ssh/known_hosts_lazurio` with the page. Never accept a key on first connection or disable `StrictHostKeyChecking`. If the key or alias entry conflicts, stop trying, overwrite nothing and refer the user to the Organization Admin.",
+  ),
+  t(
+    "- Jen se souhlasem uživatele doplň podle stránky chybějící záznam pro tento alias nebo vytvoř chybějící klíč ed25519. Každý zápis do `~/.ssh` v sandboxu nech zvlášť schválit pro běh mimo něj. K registraci připrav jen veřejný klíč a název zařízení, odeslání nech potvrdit uživatele.",
+    "- Only with the user's approval, follow the page to add a missing entry for this alias or create a missing ed25519 key. In the sandbox get separate approval to run each write to `~/.ssh` outside it. Prepare only the public key and device name for registration and let the user confirm submission.",
+  ),
+  t(
+    "- Řekni uživateli, co přesně selhalo. Po opravě ověř `ssh -n ALIAS true` a znovu načti živá pravidla podle oddílu 1. Když chybí schválení zařízení, přihlášení se nedaří nebo přístup dál selhává, připrav uživateli pro Admina Organizace stručný popis chyby, ověřenou příčinu nebo co zbývá ověřit a výsledky kontrol. Vynech osobní údaje, klíče a celé výpisy.",
+    "- Tell the user exactly what failed. After a fix, test `ssh -n ALIAS true` and reload the live rules following part 1. If the device needs approval, sign-in fails or access still fails, give the user a short note for the Organization Admin with the error, confirmed cause or remaining uncertainty and checks made. Leave out personal data, keys and full logs.",
   ),
   blank,
   t("### 3. Práce v Linuxu", "### 3. Working in Linux"),
@@ -245,6 +270,18 @@ export const deviceAgentRules: readonly Text[] = [
     "When the application or the permission to control the screen is missing, say exactly what is missing and agree the next step with the user.",
   ),
   blank,
+  t("### 6a. E-maily z GitHubu", "### 6a. GitHub emails"),
+  blank,
+  t(
+    "Než uživatel odpoví na e-mailové upozornění k issue nebo pull requestu, varuj ho, že GitHub odpověď vloží jako komentář. Ve veřejném repozitáři ji může číst kdokoli, včetně podpisu a citované pošty. Místo odpovědi e-mailem nabídni návrh komentáře bez citací a podpisu. Do issue ani pull requestu nikdy nevkládej osobní údaje, podpisy ani obsah pošty.",
+    "Before the user replies to an email notification about an issue or pull request, warn them that GitHub posts the reply as a comment. In a public repository anyone can read it, including the signature and quoted email. Offer to draft a comment without quotes or a signature instead of an email reply. Never put personal data, signatures or email content in issues or pull requests.",
+  ),
+  blank,
+  t(
+    "Když uživatel neví, co s upozorněním, řekni mu, že ho může ignorovat. V [GitHub → Settings → Notifications](https://github.com/settings/notifications) může u příslušného typu upozornění vypnout doručování e-mailem.",
+    "If the user is unsure what to do, tell them they can ignore the notification. They can turn off email delivery for that type of notification in [GitHub → Settings → Notifications](https://github.com/settings/notifications).",
+  ),
+  blank,
   t(
     "### 7. Pokračování po zhuštění kontextu",
     "### 7. Continuing after context compaction",
@@ -302,8 +339,8 @@ export function deviceAgentKit(
     t("## Toto spojení", "## This connection"),
     blank,
     t(
-      "Tyto hodnoty doplnil agent při nastavení podle ZACNETE.md. Neměň je bez nového nastavení.",
-      "The agent filled in these values during setup following ZACNETE.md. Do not change them without a new setup.",
+      "Tyto hodnoty doplnil agent při nastavení spojení. Neměň je bez nového nastavení.",
+      "The agent filled in these values during connection setup. Do not change them without a new setup.",
     ),
     blank,
     t("- SSH alias: `ALIAS`", "- SSH alias: `ALIAS`"),
@@ -359,8 +396,8 @@ const setup: readonly Text[] = [
   ),
   blank,
   t(
-    "Klíč serveru ber jen ze stránky, nikdy z prvního spojení. Když test SSH selže, řekni uživateli přesnou chybu a dál nepokračuj.",
-    "Take the server key only from the page, never from the first connection. When the SSH test fails, tell the user the exact error and do not continue.",
+    "Registraci veřejného klíče nech před odesláním potvrdit uživatele. Klíč hostu ber jen ze stránky, nikdy z prvního spojení. Když test SSH selže, postupuj podle oddílu 2 v `AGENTS.md` této sady s aliasem ze stránky. Na krok 3 přejdi až po úspěšném testu.",
+    "Have the user confirm public key registration before submission. Take the host key only from the page, never from the first connection. If the SSH test fails, follow part 2 of this kit’s `AGENTS.md` using the alias from the page. Go to step 3 only after the test succeeds.",
   ),
   blank,
   t(
@@ -432,7 +469,7 @@ const setup: readonly Text[] = [
   blank,
   tt((locale) =>
     locale === "cs"
-      ? `Pravidla pro práci v Prostředí čte agent při každém startu živě přes SSH, takže je aktualizuje Lazurio v Prostředí samo. Novější verzi těchto pokynů pro počítač dodá Lazurio do Prostředí jako oddíl „${headingText(locale)}“ v \`manual/this-machine.md\` a agentovi ji ukáže příkaz \`lazurio device context\`. Na počítači se kvůli tomu nic přeinstalovat nemusí.`
-      : `The agent reads the rules for work in the Environment live over SSH at every start, so Lazurio in the Environment keeps them current by itself. Lazurio delivers a newer version of these instructions for the computer to the Environment as the section “${headingText(locale)}” of \`manual/this-machine.md\`, and the command \`lazurio device context\` shows it to the agent. Nothing has to be reinstalled on the computer for this.`,
+      ? `Pravidla pro práci v Prostředí čte agent při každém startu živě přes SSH, takže je aktualizuje Lazurio v Prostředí samo. Novější verzi těchto pokynů pro počítač dodá Lazurio do Prostředí jako oddíl „${headingText(locale)}“ v \`manual/this-machine.md\` a agentovi ji ukáže příkaz \`lazurio device context\`. Místní soubor se tím nezmění. Pro práci při výpadku nabídni jeho obnovu podle oddílu 1.`
+      : `The agent reads the rules for work in the Environment live over SSH at every start, so Lazurio in the Environment keeps them current by itself. Lazurio delivers a newer version of these instructions for the computer to the Environment as the section “${headingText(locale)}” of \`manual/this-machine.md\`, and the command \`lazurio device context\` shows it to the agent. This leaves the local file unchanged. Offer to refresh it for the next outage following part 1.`,
   ),
 ];

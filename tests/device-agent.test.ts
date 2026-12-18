@@ -547,3 +547,59 @@ test("the kit runs ssh and scp outside ChatGPT Desktop's sandbox before the firs
     );
   }
 });
+
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  const device = context({
+    ...folder(machineManual("hosted-organization-personal", locale)),
+    locale,
+  });
+
+  test(`${locale}: GitHub reply warning and notification settings reach new and existing projects`, async () => {
+    const kit = await runDeviceCommand(["kit", "--alias", "example"], device);
+    const live = await runDeviceCommand(["context"], device);
+    for (const { stdout } of [kit, live]) {
+      expect(stdout).toContain(cs ? "jako komentář" : "as a comment");
+      expect(stdout).toContain(cs ? "může ignorovat" : "can ignore");
+      expect(stdout).toContain("https://github.com/settings/notifications");
+      expect(stdout).toContain(
+        cs
+          ? "osobní údaje, podpisy ani obsah pošty"
+          : "personal data, signatures or email content",
+      );
+    }
+  });
+
+  test(`${locale}: the local file alone covers SSH diagnosis, consent, escalation and return to live rules`, async () => {
+    const { stdout } = await runDeviceCommand(
+      ["kit", "--alias", "example"],
+      device,
+    );
+    const recovery = stdout?.split("## 2. ")[1]?.split("## 3. ")[0] ?? "";
+    expect(recovery).toContain("Could not resolve hostname example");
+    expect(recovery).toContain("ssh -G example");
+    expect(recovery).toContain("Connection timed out");
+    expect(recovery).toContain("Tailscale");
+    expect(recovery).toContain("Permission denied (publickey)");
+    expect(recovery).toContain("IdentityFile");
+    expect(recovery).toContain(
+      cs ? "se souhlasem uživatele" : "with the user's approval",
+    );
+    expect(recovery).toContain(cs ? "přihlásí uživatel" : "user signs in");
+    expect(recovery).toContain("Host key verification failed");
+    expect(recovery).toContain("StrictHostKeyChecking");
+    expect(recovery).toContain(cs ? "Admina Organizace" : "Organization Admin");
+    expect(recovery).toContain("ssh -n example true");
+    expect(recovery).toContain(cs ? "podle oddílu 1" : "following part 1");
+  });
+
+  test(`${locale}: live instructions tell older projects how to refresh the offline copy`, async () => {
+    const { stdout } = await runDeviceCommand(["context"], device);
+    expect(stdout).toContain(
+      `lazurio-pripojeni revize ${deviceAgentKitRevision}`,
+    );
+    expect(stdout).toContain("lazurio device kit --alias ALIAS --file");
+    expect(stdout).toContain(cs ? "nižší revizi" : "lower revision");
+    expect(deviceAgentKitRevision).toBeGreaterThan(5);
+  });
+}
