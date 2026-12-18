@@ -2349,7 +2349,11 @@ test("threads do not coordinate, the Environment's network is never switched, an
         ...where,
         count(
           agents,
-          networkLine(hosted, environment.preset === "hosted-personal")[locale],
+          networkLine(
+            hosted,
+            environment.preset === "hosted-personal",
+            environment.preset === "hosted-organization-personal" && !isPublic,
+          )[locale],
         ),
         count(agents, "`100.64.0.x`"),
         count(
@@ -3155,5 +3159,113 @@ test("the manual limits the Organization's door to an Organization's Environment
       expect(lazurio).toContain(rules.today);
       expect(mechanisms).toContain(rules.personalGithub);
       expect(mechanisms).toContain(rules.todayGithub);
+    }
+});
+
+// Decision 0247 named administrative-station exception: until service entry
+// and managed routes carry the exception, only an individual human Work
+// Environment explicitly named in the Deployment Repo's register of exceptions
+// may use the dedicated edge key and pinned host key over the handover's
+// tailnet hostname, strictly within the recorded target and purpose, stopping
+// on any uncertainty while all other Environment routes stay `ssh <id>` only.
+test("named administrative-station route rules bind to the exception record, target, purpose, identity and stop-on-uncertainty without widening other Environments (0247)", () => {
+  const cases = [
+    {
+      preset: "hosted-organization-personal",
+      machine: bindings.organization,
+      carveOutInAgents: true,
+    },
+    {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationPublic,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-sensitive",
+      machine: bindings.sensitive,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-personal",
+      machine: bindings.personal,
+      carveOutInAgents: false,
+    },
+    {
+      preset: "hosted-organization-team",
+      machine: bindings.team,
+      carveOutInAgents: false,
+    },
+  ] as const;
+
+  const checks = {
+    cs: {
+      agentsCarveOut:
+        "jedinou výjimku pojmenovaného správního stanoviště (0247) vymezuje `manual/this-machine.md`",
+      manualHeading:
+        "- **Pojmenované správní stanoviště (výjimka podle rozhodnutí 0247):**",
+      validRecordAndScope:
+        "platný záznam v registru výjimek repozitáře nasazení schválený Vlastníkem Organizace výslovně uvádí toto Pracovní Prostředí jako zdrojové stanoviště, jmenovaného člověka a jeho roli Admina Organizace, přesné cílové Prostředí téže Organizace a konkrétní účel",
+      activeAdminRole:
+        "ověř aktivní domovský tailnet (`tailscale status --json`), trvající jmenování daného člověka do role Admina Organizace, platný záznam výjimky schválený Vlastníkem Organizace a shodu identity tohoto stanoviště i cílového hostitele",
+      ownerRoleNotStandingIn:
+        "samotná role Vlastníka Organizace ji pro vstup nikdy nenahrazuje a s koncem role Admina Organizace výjimka končí",
+      noWidening:
+        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Prostředí s automatizacemi jako zdroj",
+      edgeKey: "`-i <klíč hrany> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, vyhrazený soubor `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, nikdy `ssh-keyscan` ani obecný `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "Při jakékoli nejistotě — chybějící, zrušený nebo neověřený záznam výjimky schválený Vlastníkem Organizace, chybějící, skončená, odebraná nebo neověřená jmenovaná role Admina Organizace, nebo neshoda identity stanoviště, klíče hrany, otisku hostitele, tailnetu, cíle či účelu — se zastav a nahlas to uživateli; cestu nikdy neobcházej.",
+      otherRoutesUnchanged:
+        "Pro všechny ostatní cesty mezi Prostředími zůstává pravidlo `ssh <id Prostředí>` z předchozí odrážky beze změny.",
+    },
+    en: {
+      agentsCarveOut:
+        "the sole named administrative-station exception (0247) is governed by `manual/this-machine.md`",
+      manualHeading:
+        "- **Named administrative station (decision 0247 exception):**",
+      validRecordAndScope:
+        "an active entry in the Deployment Repo's register of exceptions authorized by the Organization Owner explicitly names this Work Environment as the source station, the appointed person and their Organization Admin role, the exact target Environment of the same Organization and the stated purpose",
+      activeAdminRole:
+        "verify the active home tailnet (`tailscale status --json`), the person's still-valid appointment to the Organization Admin role, the active Owner-authorized exception entry, and that both this station's identity and the target host's identity match",
+      ownerRoleNotStandingIn:
+        "the Organization Owner role alone never stands in for it for entry, and the exception ends when the Organization Admin role ends",
+      noWidening:
+        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public or sensitive Environment or an Environment with automations as the source",
+      edgeKey: "`-i <edge key> -o IdentitiesOnly=yes`",
+      pinnedHostKey:
+        "`HostKeyAlias`, a dedicated `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, never `ssh-keyscan` and never the general `~/.ssh/known_hosts`",
+      stopOnUncertainty:
+        "On any uncertainty — a missing, withdrawn or unverified Owner-authorized exception entry, a missing, ended, revoked or unverified appointed Organization Admin role, or any mismatch of station identity, edge key, host key fingerprint, tailnet, target or purpose — stop and report it to the user; never work around the route.",
+      otherRoutesUnchanged:
+        "For every other route between Environments, the `ssh <environment id>` rule in the bullet above stands unchanged.",
+    },
+  } as const;
+
+  for (const { preset, machine, carveOutInAgents } of cases)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const agents = outputs["AGENTS.md"];
+      const thisMachine = outputs["manual/this-machine.md"];
+      const expected = checks[locale];
+      expect(agents.includes(expected.agentsCarveOut)).toBe(carveOutInAgents);
+      expect(thisMachine).toContain(expected.manualHeading);
+      expect(thisMachine).toContain(expected.validRecordAndScope);
+      expect(thisMachine).toContain(expected.activeAdminRole);
+      expect(thisMachine).toContain(expected.ownerRoleNotStandingIn);
+      expect(thisMachine).toContain(expected.noWidening);
+      expect(thisMachine).toContain(expected.edgeKey);
+      expect(thisMachine).toContain(expected.pinnedHostKey);
+      expect(thisMachine).toContain(expected.stopOnUncertainty);
+      expect(thisMachine).toContain(expected.otherRoutesUnchanged);
     }
 });
