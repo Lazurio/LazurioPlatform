@@ -432,11 +432,11 @@ async function ensureSpec(
     );
 }
 
-/** The one client, as the setting names it: replaced where it differs. */
-async function ensureClient(
+/** Read-only check for the original client before handing back a sign-in. */
+export async function microsoft365ClientMatches(
   executor: ExecutorEndpoint,
   setting: Microsoft365Setting,
-): Promise<void> {
+): Promise<boolean> {
   const endpoints = microsoft365Endpoints(setting.tenant_id);
   const listed = answer(
     await executorCall(executor, "GET", "/oauth/clients"),
@@ -447,15 +447,23 @@ async function ensureClient(
     .find(
       (entry) => entry.owner === "org" && entry.slug === microsoft365Client,
     );
-  if (
+  return (
     current !== undefined &&
     current.clientId === setting.client_id &&
     current.authorizationUrl === endpoints.authorizationUrl &&
     current.tokenUrl === endpoints.tokenUrl &&
     current.grant === "authorization_code" &&
     record(current.origin).kind === "manual"
-  )
-    return;
+  );
+}
+
+/** The one client, as the setting names it: replaced where it differs. */
+async function ensureClient(
+  executor: ExecutorEndpoint,
+  setting: Microsoft365Setting,
+): Promise<void> {
+  if (await microsoft365ClientMatches(executor, setting)) return;
+  const endpoints = microsoft365Endpoints(setting.tenant_id);
   answer(
     await executorCall(executor, "POST", "/oauth/clients", {
       owner: "org",

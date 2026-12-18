@@ -798,6 +798,7 @@ export async function startFakeExecutor(
             scope: ((template?.scopes ?? []) as string[]).join(" "),
             state,
             code_challenge_method: "S256",
+            code_challenge: "A".repeat(43),
           });
           return json({
             status: "redirect",
