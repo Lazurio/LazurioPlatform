@@ -639,7 +639,7 @@ const controlVaults = [
     listed: true,
   },
   {
-    name: "services-01, the services Environment of a server",
+    name: "containers-01, the services Environment of a server",
     handover: services,
     preset: "hosted-organization-team",
     answer: { kind: "own", environment: "team" },

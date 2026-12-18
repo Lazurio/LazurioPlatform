@@ -1977,7 +1977,7 @@ test("Work -> services and Team -> services transitions fail closed: unlink owne
     now: () => now,
     t3: "/bin/t3",
     path: undefined,
-    node: "services-01-example",
+    node: "containers-01-example",
     run: async () => {
       freshCommands += 1;
       return answer("", 1);

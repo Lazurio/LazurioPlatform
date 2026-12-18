@@ -68,10 +68,10 @@ const environments = (extra: Readonly<Record<string, Entry>> = {}) => [
     assigneeName: "Ada Lovelace",
     ...extra["vm-01.acme"],
   }),
-  work("services-01.acme", null, {
+  work("containers-01.acme", null, {
     label: "Služby serveru",
     who: "pro Ownery a Adminy",
-    ...extra["services-01.acme"],
+    ...extra["containers-01.acme"],
   }),
   {
     id: "vm-04.acme",
@@ -164,9 +164,12 @@ test("the person's name is an additive member of both documents, only beside an 
     expect(read.environments[0]?.assigneeName).toBeUndefined();
   }
   // Without an assignee there is nobody to name.
-  const services = acme({}, { "services-01.acme": { assigneeName: "Nobody" } });
+  const services = acme(
+    {},
+    { "containers-01.acme": { assigneeName: "Nobody" } },
+  );
   expect(
-    services.environments.find((entry) => entry.id === "services-01.acme")
+    services.environments.find((entry) => entry.id === "containers-01.acme")
       ?.assigneeName,
   ).toBeUndefined();
   // The account's parser is the same.
@@ -245,7 +248,7 @@ test("whose an Environment is: a person's work Environment by the person, a name
   expect(entry({ name: "Obchodní stanice" })?.ownName).toBe("Obchodní stanice");
   // Nobody's: a Team's, the server services, an Automated persona's.
   const shell = acme();
-  for (const id of ["vm-03.acme", "services-01.acme", "vm-04.acme", "ada"]) {
+  for (const id of ["vm-03.acme", "containers-01.acme", "vm-04.acme", "ada"]) {
     const found = shell.environments.find((item) => item.id === id);
     if (found === undefined) throw new Error("listed");
     expect([id, environmentOwner(found)]).toEqual([id, null]);
@@ -302,7 +305,7 @@ test("the picker: People (yours first), Teams, Organization, each in the documen
     "vm-01.acme",
     "vm-02.acme",
     "vm-03.acme",
-    "services-01.acme",
+    "containers-01.acme",
     "vm-04.acme",
   ]);
   expect(picker.start).toBe(0);
@@ -405,7 +408,7 @@ test("a search finds a person by their name or login, and a heading by its word"
   expect(ids("novák")).toEqual([["people", ["vm-02.acme"]]]);
   expect(ids("PETR")).toEqual([["people", ["vm-02.acme"]]]);
   expect(ids("týmy")).toEqual([["teams", ["vm-03.acme"]]]);
-  expect(ids("služby")).toEqual([["organization", ["services-01.acme"]]]);
+  expect(ids("služby")).toEqual([["organization", ["containers-01.acme"]]]);
   // A search starts the cursor on the first match.
   expect(list(acme(), "picker", { query: "petr" }).start).toBe(0);
 });
@@ -426,8 +429,8 @@ test("the column head: the person's photo and name over 'Pracovní Prostředí';
       organization: { name: "Acme Works", avatar, initials: "AW" },
     },
   });
-  expect(head(acme({ current: "services-01.acme" }))).toEqual({
-    id: "services-01.acme",
+  expect(head(acme({ current: "containers-01.acme" }))).toEqual({
+    id: "containers-01.acme",
     name: "Služby serveru",
     who: "Pracovní Prostředí",
     glyph: {
@@ -453,7 +456,7 @@ test("the groups follow the kind, not the name", () => {
     ["vm-02.acme", "people"],
     ["vm-03.acme", "teams"],
     ["vm-01.acme", "people"],
-    ["services-01.acme", "organization"],
+    ["containers-01.acme", "organization"],
     ["vm-04.acme", "organization"],
     ["ada", "organization"],
   ]);

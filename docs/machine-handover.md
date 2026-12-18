@@ -11,9 +11,9 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines **#2015**, merge commit `c71c477e5465a66555ba2c4ab7480c8962db4371`
-(SHA-256 `835de363662471082ed0a5bc9c0bc1c3c3c555c682db2e0da391e164b2811551`).
-It adds the optional Organization root binding to the schema of #1897.
+Machines **#2070**, merge commit `00f6d6de5fdf741e2bb7219c0718d2085b465ee9`
+(SHA-256 `19a87f46e75f91f88274a8c40142a40bad8a15310d6e8abb033b6bfd9235abda`).
+Only the Organization branch can list services. Machines #2015 added the optional Organization root binding to the schema of #1897.
 The earlier pin for Machines **#1099** was taken byte for byte from
 its merge commit `440047ff4d3bc09794718a9631dbdc9a35d46339` (SHA-256
 `057195b531c5ea012f7af8387d02da245fcb03bb4b94fc49ffa113affd251434`). Before it, the
@@ -152,6 +152,21 @@ One field is new in 0.12.93, optional on both branches, closed and without defau
 (`launchpad`, `t3code`, `modules`). It is projected into the binding member by member
 and is not part of the identity either; see [the hosted entry](#the-hosted-entry-decision-f16).
 A handover without it reads, projects and renders exactly as before.
+
+For older handovers the reader applies F32 point 4 in memory. It omits only
+valid retired service records before checking the entire result against the
+current schema. Organization services retain their order. A previous personal
+list disappears only when empty or holding its one permitted record. Neither
+branch accepts a service list on an Auth assignment. Unknown kinds, malformed
+items, oversized lists and unrelated schema errors still reject the document.
+
+The fingerprints in `src/machine/handover-services.ts` come from the schema at
+Machines commit `c71c477e5465a66555ba2c4ab7480c8962db4371` (#2015).
+For each Organization kind removed in #2070, hash the UTF-8 string with SHA-256.
+For the personal record hash the UTF-8 JSON array of the previous schema's
+`id`, `kind` and `repository` constants in that order, without whitespace.
+The reader checks the port separately. It never rewrites the file. Inspection
+shows the projected context and the SHA-256 digest of the original bytes.
 
 The consumer rejects duplicate keys, unknown fields, invalid UTF-8, documents over
 1 MiB, unsafe file ownership/modes, links and noncanonical parent custody. The
@@ -461,9 +476,7 @@ ordinary preview → apply flow.
 
 ## The services Environment of a server (root decision 0209)
 
-Every Proxmox server of an Organization has one services Environment `services-NN`,
-to users **Služby serveru** ("Server services"): a work Environment of the
-Organization that only its Organization Admins enter (decisions 0209 and 0245; Machines
+An Organization can assign a work Environment to host services. Users see **Služby serveru** ("Server services"). Only Organization Admins enter (decisions 0209 and 0245; Machines
 `docs/server-services.md` §2, DEV-6674). Its handover states `owner.assignment`
 `{kind: "services"}`, which names nobody; its `owner.team` is the GitHub Team whose
 grants scope its brokered identity. Admission is the gateway's and is not in the handover. Only the Organization's Admins
@@ -503,8 +516,7 @@ Launchpad ([decision F10, amendment of 2026-10-19](decisions.md#f10--workspace-p
   They are listed whether or not the Folder holds the owning Organization: where it
   holds none, under the owner as this handover names it (`organization_key`, else
   `owner.organization`), never as an installed Organization.
-  The handover has no page path. A legacy management link is not evidence
-  of an active service. The link from the server's other Environments
+  The handover has no page path, so a port alone produces no link. The link from the server's other Environments
   waits for every guest's handover to name its server's services Environment
   (DEV-6674 phase 2).
 - **Vault and recovery.** The vault follows the preset's kind: as in a Team
@@ -760,7 +772,7 @@ The entry's values are kept exactly as written. The [projection](../src/machine/
 rejects a handover that violates the binding rules above (`machine-context-invalid`).
 A recorded binding with only the four Launchpad values, for example, fails
 validation because the entry also requires T3 Code and the module origin template.
-`lazurio machine inspect` prints the handover as written, `entry` included, after the
+`lazurio machine inspect` prints the current handover, `entry` included, after the
 same projection.
 
 The entry is declaration, not identity: a re-apply that adds, changes or removes it

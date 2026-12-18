@@ -212,7 +212,7 @@ export const controls = Object.freeze([
     machine: binding(teamHandover),
   }),
   Object.freeze({
-    name: "services-01, the services Environment of a server",
+    name: "containers-01, the services Environment of a server",
     preset: "hosted-organization-team" as const,
     machine: binding(services),
   }),

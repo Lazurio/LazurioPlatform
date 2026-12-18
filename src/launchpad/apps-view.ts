@@ -470,10 +470,7 @@ export function applicationSection(
 }
 
 /** Every tile of one group, in the catalog's order: its modules, then its
- * production repositories. The Personalspace group's only repositories are
- * those that carry this Environment's services: a Personal Environment's own
- * AI pool (root decision 0181, addendum of 2026-11-05), shown as Služby
- * serveru's are. */
+ * production repositories. Personalspace lists only modules. */
 export function appsTiles(
   catalog: Catalog,
   group: CatalogGroupEntry,
@@ -524,12 +521,9 @@ export function appsTiles(
       : group.sections.flatMap((section) =>
           section.kind === "workspace" ? section.modules : [],
         );
-  const personal = group.sections === null;
   const repositories =
     group.sections === null
-      ? group.organization.repositories.flatMap((repository) =>
-          repository.services === undefined ? [] : [{ repository }],
-        )
+      ? []
       : group.sections.flatMap((section) =>
           section.kind === "productionspace" ? section.repositories : [],
         );
@@ -546,7 +540,7 @@ export function appsTiles(
         description:
           services === undefined
             ? (repository.path ?? "")
-            : servicesText(services, copy, personal),
+            : servicesText(services, copy),
         action: repositoryAction(catalog, group, repository, copy),
         // A service repository's own page; any other's GitHub page.
         info:
@@ -667,9 +661,7 @@ export function repositoryAction(
  * sections are left out. The Personalspace group is one section,
  * "Workspace", which stays without a module where `owner` says its verified
  * holder is this Environment's GitHub account (root decision 0185's
- * addendum of 2026-10-13) or where it carries a Personal Environment's own
- * AI pool, whose repository tile follows its modules (root decision 0181,
- * addendum of 2026-11-05). An
+ * addendum of 2026-10-13). An
  * Organization's Workspace stays, even without a module, where `owner` is
  * GitHub's live answer that this Environment's identity is an
  * Organization Owner (false until it comes), or an Organization Member's
@@ -694,25 +686,19 @@ export function appsSections(
           "{count}",
           String(length),
         );
-  // The tabs of a Workspace with their tiles, favourites first; `rest`
-  // (tiles that are not modules) joins the first tab, where everything not
-  // placed is.
+  // Modules in each Workspace tab, favourites first.
   const tabTiles = (
     tabs: ReturnType<typeof workspaceTabs>,
-    rest: readonly AppsTile[] = [],
   ): readonly AppsTab[] | null =>
     tabs === null
       ? null
-      : tabs.map((tab, index) => ({
+      : tabs.map((tab) => ({
           name: tab.name,
           tiles: favoritesFirst(
-            [
-              ...tiles.modules.filter(
-                (tile) =>
-                  tile.kind === "module" && tab.modules.includes(tile.entry),
-              ),
-              ...(index === 0 ? rest : []),
-            ],
+            tiles.modules.filter(
+              (tile) =>
+                tile.kind === "module" && tab.modules.includes(tile.entry),
+            ),
             favorites,
           ),
         }));
@@ -721,9 +707,7 @@ export function appsSections(
   // verified holder, for whom it stays without a module. Its tabs are an
   // Organization's (root decision 0261), declared in its own root.
   if (group.sections === null)
-    return tiles.modules.length === 0 &&
-      tiles.repositories.length === 0 &&
-      !owner
+    return tiles.modules.length === 0 && !owner
       ? []
       : [
           {
@@ -731,13 +715,9 @@ export function appsSections(
             title: copy.catalogSectionWorkspace,
             badge: null,
             count: count(tiles.modules.length, "modules"),
-            tiles: favoritesFirst(
-              [...tiles.modules, ...tiles.repositories],
-              favorites,
-            ),
+            tiles: favoritesFirst(tiles.modules, favorites),
             tabs: tabTiles(
               workspaceTabs(group.organization.workspaceTabs, group.modules),
-              tiles.repositories,
             ),
           },
         ];

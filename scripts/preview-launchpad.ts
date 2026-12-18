@@ -102,19 +102,11 @@
 // Služby serveru instead (its handover's assignment `team`, `automation` or
 // `services`, root decision 0209), to see how a page names each kind
 // (decision F28's addendum of 2026-10-18); Služby serveru's Productionspace
-// then also lists the services of a handover shaped like the reference
-// Organization's services-01, and "Otevřít stránku služby" opens the AI
-// pool's page through a fake hub on the entry's port 4848 (decision F32's
-// addendum of 2026-10-24; `servicesWorld` below); with `fresh` as well
+// then also lists the services of the example handover. With `fresh` as well
 // (`hosted cs <port> owner fresh services`), the Folder holds no
 // Organization, as on a services Environment whose Organization install has
 // not run, and Apps lists the services in a group of their own, named as
-// the handover names its owner. With `pool` anywhere after the mode, a
-// personal preview's handover names its own AI pool (root decision 0181,
-// addendum of 2026-11-05) and its Personalspace has an owner directory, so
-// the personal Workspace shows the pool's tile, opened through the same fake
-// hub; `hub=<port>` moves that hub off 4848 where an Environment's own hub
-// listens there. With `vault-member` anywhere
+// the handover names its owner. With `vault-member` anywhere
 // after the mode, the fictional person jana already has her Lazurio account
 // with a master password in the hosted work Environment's vault, so Apps →
 // Trezor adds and confirms her and finds her a member: the vault's video
@@ -242,7 +234,6 @@ import {
   organizationWithEntry,
   personalWithEntry,
 } from "../tests/fixtures/machine-bindings";
-import personalContext from "../tests/fixtures/machine-context-personal.json";
 import servicesContext from "../tests/fixtures/machine-context-services.json";
 
 const mode =
@@ -294,12 +285,6 @@ const ghSlow = process.argv.slice(3).includes("gh-slow");
 // The fake codex and claude signed out: Začínáme's AI step with ChatGPT's
 // sign-in by code (root decision 0201 point 10).
 const codexSignedOut = process.argv.slice(3).includes("codex-signed-out");
-// A personal preview's own AI pool (root decision 0181, addendum of
-// 2026-11-05), with `pool`: its handover names it, and its Personalspace has
-// an owner directory, as once it is prepared, so the personal Workspace
-// shows the pool's tile.
-const personalPool =
-  process.argv[2] === "personal" && process.argv.slice(3).includes("pool");
 // A personal preview's own modules and their tabs (root decision 0261,
 // #751): with `personal-tabs=none` its Personalspace has an owner directory
 // with four modules and no `lazurio.personalspace.json`; `=one` arranges them
@@ -472,7 +457,7 @@ else {
     profile: presetProfile(preset, os, { locale }),
   });
 }
-if (personalPool || personalTabs !== null)
+if (personalTabs !== null)
   await mkdir(join(folder, "personalspace", "example_GEN3"), { mode: 0o700 });
 if (personalTabs !== null) {
   for (const id of ["diary", "notes", "invoices", "offers"])
@@ -1308,19 +1293,7 @@ if ((composioOff || microsoft365) && mode === "hosted" && !fresh) {
     if ((await git.exited) !== 0) throw new Error(`git ${args[0]} failed`);
   }
 }
-// Služby serveru's services (root decision 0209 point 6, decision F32's
-// addendum of 2026-10-24), with `services`: a handover shaped like the
-// reference Organization's services-01, read as the catalog reads one
-// (CLIProxyAPI with the AI pool `members`, whose page is its Management
-// Center on 127.0.0.1:18402, and the AI gateway `try` without a page; the
-// public entry and DNS-01 without a repository). The view's hub is a fake on
-// the entry's loopback port (4848) that keeps one tab per page and strip, as
-// the hub does (decision F57 point 7), and lists its tabs on `/preview/tabs`
-// for the browser automation that stands in for the view's origin; Nová
-// karta's holder file is in a temporary runtime directory. With `pool`, a
-// personal preview's handover names its own AI pool (root decision 0181,
-// addendum of 2026-11-05) with its Management Center on 127.0.0.1:18410,
-// opened through the same fake hub.
+// Organization services with and without a linked repository.
 const services =
   assignment === "services"
     ? await servicesWorld({
@@ -1328,32 +1301,10 @@ const services =
         services: [
           { id: "entry", kind: "public-entry" },
           { id: "dns01", kind: "dns01" },
-          {
-            id: "try",
-            kind: "ai-gateway",
-            repository: "Lazurio/CLIProxyAPI",
-          },
-          {
-            id: "members",
-            kind: "ai-pool",
-            repository: "Lazurio/CLIProxyAPI",
-            page_port: 18402,
-          },
+          { id: "reports", kind: "http", repository: "Example/Reports" },
         ],
       })
-    : personalPool
-      ? await servicesWorld({
-          ...personalContext,
-          services: [
-            {
-              id: "ai-pool",
-              kind: "ai-pool",
-              repository: "Lazurio/CLIProxyAPI",
-              page_port: 18410,
-            },
-          ],
-        })
-      : null;
+    : null;
 async function servicesWorld(handover: unknown) {
   const served = serverServicesOf(
     parseMachineContext(Buffer.from(JSON.stringify(handover))),
@@ -1397,7 +1348,7 @@ async function servicesWorld(handover: unknown) {
       tabs.push({
         id,
         url: asked.url,
-        title: "CLIProxyAPI Management Center",
+        title: "Reports",
         favicon: null,
         openedAt: now,
         usedAt: now,

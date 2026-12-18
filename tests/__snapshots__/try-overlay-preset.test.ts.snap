@@ -274,7 +274,7 @@ exports[`golden: team-01, a Team Environment with the broker renders, derives, o
 }
 `;
 
-exports[`golden: services-01, the services Environment of a server renders, derives, offers and is shown as before 1`] = `
+exports[`golden: containers-01, the services Environment of a server renders, derives, offers and is shown as before 1`] = `
 {
   "allowed": [
     "hosted-organization-personal",
@@ -292,13 +292,13 @@ exports[`golden: services-01, the services Environment of a server renders, deri
       ".claude/skills/module-standard/SKILL.md": "ff7f562c502d146ef367d45e56e9ff0a6d857c9b30ade9fa1d6ef060d7f7c748",
       ".claude/skills/new-module/SKILL.md": "0a50d3675e11a9d691d67344e0dbafc14dbf95d894206c6e3bf2acfad9fed54c",
       ".claude/skills/ui-craft/SKILL.md": "8d734217639abb60ff84bdb76ce3336164545d8eb20a043e0b326ccc1392d6b3",
-      "AGENTS.md": "1ffeb1fdc171c3ccbfbe5a9b4720c279496be5bddff704258aa893cbdf4c9b31",
+      "AGENTS.md": "f687061abac5c69b45c54beb4d185de13a3b9b8db9ecb4c57cbba5fe588f6a37",
       "manual/admin.md": "74b231e74e1897e109cc5a327af78b18ad4406e09cb93751e03bfa83106547a6",
       "manual/glossary.md": "25ef1cb98f4d211c69f341cee7fe084285e4609631c25c58e5c7a91a9fe87302",
       "manual/lazurio.md": "0108c9859778cfe51b82f4e6bac5f605b65f2f571dcd281fa05b5e586f7cca49",
       "manual/mechanisms.md": "d3de35c1b63fb340e0c4fc658fc3547c50082dee1cc117c09722690e01e6695c",
       "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
-      "manual/this-machine.md": "769f7c6afe6c9c4edf37572e0eb5000da470727dc85f8a4181f90702a70fbd8f",
+      "manual/this-machine.md": "756d9f3ea96799b1b3c1194aed49b83846905e146a20f46c8d36f525e4059e39",
       "manual/troubleshooting.md": "6779a82c6805b8afc01385c7bb70668189144f86eb714d2a100c3663cbf19446",
       "manual/working-here.md": "8669bcda70e366ef0178c5b943490c3f84506160602d1bfa06fd70410a0b1f65",
     },
@@ -311,13 +311,13 @@ exports[`golden: services-01, the services Environment of a server renders, deri
       ".claude/skills/module-standard/SKILL.md": "e6aa030e5876187acc3cfe913f5a913a12e200a918645f67e0f28a95bd8b452a",
       ".claude/skills/new-module/SKILL.md": "356b71747243d068f8fbbbd68ed3f3a94be4dc880388cc06bb30e89db02999c4",
       ".claude/skills/ui-craft/SKILL.md": "8d1a4aadb1072c164872de213ec0c3979a6cba9a9ddb3db43e26416f334c88d9",
-      "AGENTS.md": "3cf30c5da10dd352f9e5dba53f73478cb1fb54c5f3a46e5a1adb239028a902fb",
+      "AGENTS.md": "499fcfa44440bd2410095aea060e93a3dadf27be3a2f544f93e6204e513fa921",
       "manual/admin.md": "9b2333b59a0ca5d8c23e151df74f6523ed274e6ee97b26f2894775415facaf99",
       "manual/glossary.md": "6189fb5e90ce7c40976742df53801b8a383fc308d12eb9d219b3137df844a9f0",
       "manual/lazurio.md": "3fd70326b3af01f4af8d8edb02674f6a7d4faf3f8c8eb0c636afa0f8be649e1a",
       "manual/mechanisms.md": "ee0857239724d415b9ace0e4c8d678270dffbb81d759e0ef58c6f5d65afdfb36",
       "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
-      "manual/this-machine.md": "a933609d95cdd6fe290eabe24704bbe0fca23f06af19e76b7bb54b4685bc9b4c",
+      "manual/this-machine.md": "65e93e4963f4c94355b6508f167fa0f1e60ca9756b81f3c29a66f5fa69a3cb11",
       "manual/troubleshooting.md": "2e5e180734d8bf771d5d1cfee6225f210522ae91c226b2531bb30e7f38fa9693",
       "manual/working-here.md": "930cb8b091d43157cd6e5e7452183008d914aa551dc9026f525c4ea32c8a2db0",
     },
@@ -331,17 +331,17 @@ exports[`golden: services-01, the services Environment of a server renders, deri
     "cs": {
       "account": "https://dashboard.lazurio.ai/settings/account",
       "addOrganization": null,
-      "current": "services-01.example",
+      "current": "containers-01.example",
       "dashboard": "https://dashboard.lazurio.ai/home",
       "environments": [
         {
           "apps": {
-            "apps": "https://launchpad.services-01.example.lazurio.io/",
-            "automate": "https://mausbot.services-01.example.lazurio.io/",
-            "chat": "https://t3code.services-01.example.lazurio.io/",
+            "apps": "https://launchpad.containers-01.example.lazurio.io/",
+            "automate": "https://mausbot.containers-01.example.lazurio.io/",
+            "chat": "https://t3code.containers-01.example.lazurio.io/",
           },
           "assignee": null,
-          "id": "services-01.example",
+          "id": "containers-01.example",
           "kind": "work",
           "label": "Služby serveru",
           "organizations": [
@@ -370,17 +370,17 @@ exports[`golden: services-01, the services Environment of a server renders, deri
     "en": {
       "account": "https://dashboard.lazurio.ai/settings/account",
       "addOrganization": null,
-      "current": "services-01.example",
+      "current": "containers-01.example",
       "dashboard": "https://dashboard.lazurio.ai/home",
       "environments": [
         {
           "apps": {
-            "apps": "https://launchpad.services-01.example.lazurio.io/",
-            "automate": "https://mausbot.services-01.example.lazurio.io/",
-            "chat": "https://t3code.services-01.example.lazurio.io/",
+            "apps": "https://launchpad.containers-01.example.lazurio.io/",
+            "automate": "https://mausbot.containers-01.example.lazurio.io/",
+            "chat": "https://t3code.containers-01.example.lazurio.io/",
           },
           "assignee": null,
-          "id": "services-01.example",
+          "id": "containers-01.example",
           "kind": "work",
           "label": "Server services",
           "organizations": [
