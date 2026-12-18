@@ -227,16 +227,17 @@ export function normalize(text: string): string {
     .toLowerCase();
 }
 
+export const isApplicationKey = (key: unknown) =>
+  typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+
 export function parseApplications(value: unknown): ApplicationCard[] | null {
   const apps = (value as { applications?: unknown } | null)?.applications;
-  const id = (key: unknown) =>
-    typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
   if (
     !Array.isArray(apps) ||
     !apps.every(
       (app) =>
         app &&
-        id(app.id) &&
+        isApplicationKey(app.id) &&
         (app.session === undefined ||
           (app.state === "pending" &&
             typeof app.session === "string" &&
@@ -255,7 +256,7 @@ export function parseApplications(value: unknown): ApplicationCard[] | null {
         app.accounts.every(
           (a: ApplicationCard["accounts"][number]) =>
             a &&
-            id(a.id) &&
+            isApplicationKey(a.id) &&
             typeof a.name === "string" &&
             ["active", "expired", "unknown"].includes(a.state),
         ),

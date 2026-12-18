@@ -34,13 +34,16 @@ import {
 } from "../src/launchpad/chat-view";
 import { type AuthFetcher, nobody } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
+import type { MachineContext } from "../src/machine/context";
 import type { ToolsEnvironment } from "../src/tools/overview";
 import {
   runTool,
   type ToolProcessResult,
   type ToolRunner,
 } from "../src/tools/status";
+import { accountDocument } from "./fixtures/account-document";
 import {
+  assignments,
   binding,
   handoverEntry,
   organizationWithEntry,
@@ -186,6 +189,9 @@ ${outputs[mode]}
 
 async function hostedLaunchpad(
   options: Readonly<{
+    account?: () => unknown;
+    sensitive?: boolean;
+    liveSensitive?: () => boolean;
     /** The Lazurio username the gateway's answer names. */
     username?: string;
     /** A public Environment (root decision 0204). */
@@ -206,20 +212,35 @@ async function hostedLaunchpad(
   await mkdir(folder, { mode: 0o700 });
   await mkdir(join(folder, "organizations"), { mode: 0o755 });
   await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-  const preset = options.buddy
-    ? "hosted-personal"
-    : options.team
-      ? "hosted-organization-team"
-      : "hosted-organization-personal";
+  const preset = options.sensitive
+    ? "hosted-organization-sensitive"
+    : options.buddy
+      ? "hosted-personal"
+      : options.team
+        ? "hosted-organization-team"
+        : "hosted-organization-personal";
   const port = freePort();
-  const machine = options.buddy
-    ? personalWithEntry(port, false, false, true)
-    : options.team
-      ? binding({
-          ...organization,
-          entry: handoverEntry("workspace.example.lazurio.io", port),
-        })
-      : organizationWithEntry(port, undefined, false, false, options.audience);
+  const machine = options.sensitive
+    ? binding({
+        ...organization,
+        owner: { ...organization.owner, assignment: assignments.operator },
+        environment: { type: "sensitive" },
+        entry: handoverEntry("workspace.example.lazurio.io", port),
+      })
+    : options.buddy
+      ? personalWithEntry(port, false, false, true)
+      : options.team
+        ? binding({
+            ...organization,
+            entry: handoverEntry("workspace.example.lazurio.io", port),
+          })
+        : organizationWithEntry(
+            port,
+            undefined,
+            false,
+            false,
+            options.audience,
+          );
   const entry = machine.entry;
   if (entry === undefined) throw new Error("The fixture has an entry");
   await initializeHandoverFolder(folder, {
@@ -228,15 +249,17 @@ async function hostedLaunchpad(
     profile: presetProfile(preset, executionOs(process.platform)),
   });
   const fetcher: AuthFetcher = async (_url, init) =>
-    new Headers(init.headers).get("cookie") ===
-    "__Secure-lazurio-workspace=valid"
-      ? new Response("ok", {
-          headers:
-            options.username === undefined
-              ? {}
-              : { "x-auth-request-preferred-username": options.username },
-        })
-      : new Response("no", { status: 401 });
+    options.account && String(_url).endsWith("/.lazurio/account/environments")
+      ? Response.json(options.account())
+      : new Headers(init.headers).get("cookie") ===
+          "__Secure-lazurio-workspace=valid"
+        ? new Response("ok", {
+            headers:
+              options.username === undefined
+                ? {}
+                : { "x-auth-request-preferred-username": options.username },
+          })
+        : new Response("no", { status: 401 });
   const runs: { command: string[]; timeoutMs: number; env: object }[] = [];
   const run: ToolRunner = (command, timeoutMs, env) => {
     runs.push({ command: [...command], timeoutMs, env: { ...env } });
@@ -247,7 +270,18 @@ async function hostedLaunchpad(
     undefined,
     undefined,
     undefined,
-    { fetcher },
+    {
+      fetcher,
+      ...(options.account ? { ownerKey: async () => "example" } : {}),
+      liveContext: async () =>
+        ({
+          ...organization,
+          entry: handoverEntry("workspace.example.lazurio.io", port),
+          ...(options.liveSensitive?.()
+            ? { environment: { type: "sensitive" } }
+            : {}),
+        }) as MachineContext,
+    },
     { path: bin, home, platform: process.platform, run },
   );
   const base = `http://127.0.0.1:${entry.listenPort}`;
@@ -1159,3 +1193,107 @@ test("no Launchpad source builds an https origin or hostname from labels", async
   }
   expect(found).toEqual([]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "Chat offers no Application guidance on public or Sensitive Environments",
+  async () => {
+    for (const options of [{ sensitive: true }, { audience: true }]) {
+      let reads = 0;
+      const hosted = await hostedLaunchpad({
+        ...options,
+        account: () => {
+          reads++;
+          return null;
+        },
+      });
+      try {
+        expect(
+          (
+            await hosted.selfPair(
+              hosted.ownFetch,
+              {},
+              "/.lazurio/chat/application/example/orders",
+            )
+          ).status,
+        ).toBe(404);
+        expect(reads).toBe(0);
+      } finally {
+        await hosted.close();
+      }
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "Chat reads one current offer on the requesting person's origin without starting sign-in",
+  async () => {
+    const subject = "https://identity.example.test/ada";
+    const app = {
+      organization: "example",
+      module: "orders",
+      name: "Orders",
+      role: "user",
+      url: "https://orders.example.lazurio.app",
+      mcp: false,
+    };
+    const fixture = accountDocument();
+    const env = fixture.environments[1];
+    if (!env) throw new Error("Missing team fixture");
+    const viewer = accountDocument({
+      identity: { subject },
+      applications: [app],
+      environments: [
+        {
+          ...env,
+          id: "workspace.example",
+          apps: {
+            ...env.apps,
+            apps: "https://launchpad.workspace.example.lazurio.io/",
+            chat: "https://t3code.workspace.example.lazurio.io/",
+          },
+        },
+      ],
+    });
+    let sensitive = false;
+    let current: unknown = viewer;
+    const hosted = await hostedLaunchpad({
+      team: true,
+      account: () => current,
+      liveSensitive: () => sensitive,
+    });
+    try {
+      const path = "/.lazurio/chat/application/example/orders";
+      const read = (
+        target = path,
+        headers: Record<string, string> = hosted.ownFetch,
+      ) => hosted.selfPair(headers, {}, target);
+      expect((await read(path, { host: hosted.host })).status).toBe(401);
+      expect((await read(path, hosted.valid)).status).toBe(403);
+      expect(
+        (await read(path, { ...hosted.ownFetch, "sec-purpose": "prefetch" }))
+          .status,
+      ).toBe(403);
+      expect((await read(path + "?action=start")).status).toBe(400);
+      const result = await read();
+      expect(result.status).toBe(200);
+      expect(result.headers.get("cache-control")).toBe("no-store");
+      expect(await result.json()).toEqual({ state: "unsupported" });
+      for (const target of [path + "2", path.replace("example", "elsewhere")])
+        expect(await (await read(target)).json()).toEqual({
+          state: "unavailable",
+        });
+      sensitive = true;
+      expect(await (await read()).json()).toEqual({ state: "unknown" });
+      sensitive = false;
+      for (current of [
+        null,
+        { ...viewer, identity: undefined },
+        { ...viewer, environments: fixture.environments },
+      ])
+        expect(await (await read()).json()).toEqual({ state: "unknown" });
+      expect(hosted.runs).toEqual([]);
+    } finally {
+      await hosted.close();
+    }
+  },
+);

@@ -65,7 +65,7 @@ test.skipIf(process.platform === "win32")(
     let live: MachineContext | null = ordinary;
     const app = await startLaunchpad(folder, undefined, undefined, undefined, {
       fetcher,
-      imageContext: async () => {
+      liveContext: async () => {
         if (!live) throw new Error("unavailable");
         return live;
       },

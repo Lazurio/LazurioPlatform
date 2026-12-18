@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   applicationOffers,
   createApplicationIntegrations,
+  createApplicationWrites,
   verifiedContext,
 } from "../src/integrations/applications";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../src/integrations/executor-client";
 import type { ExecutorConnection } from "../src/integrations/model";
 import { createIntegrationsRoutes } from "../src/launchpad/integrations-routes";
+import { pageRoute } from "../src/launchpad/routes";
 import { toolsEnvironmentOf } from "../src/tools/overview";
 import { accountDocument } from "./fixtures/account-document";
 import { integrationsWorld } from "./fixtures/integrations-world";
@@ -102,6 +104,7 @@ function fixture() {
     target: orders.url + "/mcp",
     tools: 3,
   };
+  const writing = createApplicationWrites();
   const service = createApplicationIntegrations({
     read: async () =>
       readable
@@ -109,7 +112,7 @@ function fixture() {
         : { state: "unavailable" },
     probe: async () => true,
     context: async () => ({ subject: context.person.subject, username: who }),
-    writing: new Set(),
+    writing,
     matches: async () => true,
     pending: () => (pending ? {} : null),
     start: async (_app, slug) => {
@@ -131,6 +134,7 @@ function fixture() {
   });
   return {
     service,
+    writing,
     get writes() {
       return [starts, deletes];
     },
@@ -162,6 +166,129 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 const offer = required(applicationOffers("example", account([orders]))?.[0]);
+test("guidance selects by Organization and Module and rechecks the viewer after reading", async () => {
+  const f = fixture();
+  const document = account([other, orders]);
+  const entries = required(applicationOffers("example", document));
+  const read = async () => entries;
+  const check = (load = read) => f.service.guidance(load, "example", "orders");
+  expect(await check()).toEqual({ state: "off", id: offer.id });
+  expect(await f.service.guidance(read, "elsewhere", "orders")).toEqual({
+    state: "unavailable",
+  });
+  const changed = required(
+    applicationOffers("example", {
+      ...document,
+      operator: { login: "bob", initials: "B", avatar: null },
+    }),
+  );
+  for (const next of [
+    changed,
+    [],
+    entries.map((item) => ({ ...item, mcp: false })),
+  ]) {
+    let count = 0;
+    expect(await check(async () => (count++ ? next : entries))).toEqual({
+      state: "unknown",
+    });
+  }
+  expect(
+    await f.service.guidance(async () => null, "example", "orders"),
+  ).toEqual({ state: "unknown" });
+  f.add("one");
+  f.add("two");
+  expect(await check()).toEqual({ state: "active" });
+  f.unavailable();
+  expect(await check()).toEqual({ state: "unknown" });
+  expect(f.writes).toEqual([0, 0]);
+});
+
+test("a write completed during the final account check invalidates the activation hint", async () => {
+  const f = fixture();
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) await f.service.start(offer);
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(f.writes).toEqual([1, 0]);
+  expect(result).toEqual({ state: "unknown" });
+  expect(
+    await f.service.guidance(async () => [offer], "example", "orders"),
+  ).toEqual({ state: "pending" });
+});
+
+test("a sign-in expiring during the final check cannot leave Chat waiting", async () => {
+  const f = fixture();
+  await f.service.start(offer);
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) f.stop();
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(result).toEqual({ state: "unknown" });
+});
+
+test("overlapping edits keep guidance unknown through a lost write response", async () => {
+  const f = fixture();
+  const first = Promise.withResolvers<void>();
+  const last = Promise.withResolvers<void>();
+  const write = f.writing.track(async (done: Promise<void>) => await done);
+  const a = write(first.promise);
+  const b = write(last.promise);
+  const read = () =>
+    f.service.guidance(async () => [offer], "example", "orders");
+  expect(await read()).toEqual({ state: "unknown" });
+  first.reject(new Error("lost reply"));
+  await expect(a).rejects.toThrow("lost reply");
+  expect(await read()).toEqual({ state: "unknown" });
+  last.resolve();
+  await b;
+  expect(await read()).toEqual({ state: "off", id: offer.id });
+});
+
+test("a completed sign-in invalidates guidance even when its pending session is gone", async () => {
+  const f = fixture();
+  let reads = 0;
+  const result = await f.service.guidance(
+    async () => {
+      if (++reads === 2) {
+        f.add("active");
+        f.writing.changed();
+      }
+      return [offer];
+    },
+    "example",
+    "orders",
+  );
+  expect(result).toEqual({ state: "unknown" });
+  expect(
+    await f.service.guidance(async () => [offer], "example", "orders"),
+  ).toEqual({ state: "active" });
+});
+
+test("card links are scoped to the current account and Environment", () => {
+  const document = accountDocument({
+    identity: { subject: "https://identity.example.test/alena" },
+    applications: [orders],
+  });
+  const select = (origin: string) =>
+    applicationOffers("example", document, origin, true)?.[0]?.id;
+  const team = select("https://launchpad.vm-01.example.lazurio.io");
+  const work = select("https://launchpad.vm-03.example.lazurio.io");
+  expect(team).toHaveLength(64);
+  expect(work).toHaveLength(64);
+  expect(team).not.toBe(work);
+  expect(select("https://launchpad.vm-02.example.lazurio.io")).toBeUndefined();
+});
+
 test("two windows reuse a manual server and start only one sign-in", async () => {
   const f = fixture();
   await Promise.all([f.service.start(offer), f.service.start(offer)]);
@@ -205,6 +332,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
   const folder = await mkdtemp(join(tmpdir(), "application-integration-"));
   const world = await integrationsWorld(folder, { composio: false });
   try {
+    let onOfferRead: (() => Promise<void>) | undefined;
     let viewer = "alena";
     let allowed = true;
     let expired = false;
@@ -269,11 +397,13 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
         }),
         team: true,
         admits: async () => true,
-        applications: async () =>
-          applicationOffers("example", {
+        applications: async () => {
+          await onOfferRead?.();
+          return applicationOffers("example", {
             ...account(allowed ? [orders] : []),
             operator: { login: viewer, initials: "A", avatar: null },
-          }),
+          });
+        },
       });
     let routes = create();
     const send = async (path: string, body?: unknown) => {
@@ -299,7 +429,24 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     const list = async () =>
       (await (await post({ action: "list" })).json()).applications;
     expect((await (await post({ action: "list" })).json()).team).toBe(true);
+    const guidance = () =>
+      routes.guidance(
+        new Request("https://example.test/"),
+        "example",
+        "orders",
+        "https://launchpad.example.lazurio.io",
+      );
     const [initial] = await list();
+    const hint = await guidance();
+    expect(hint).toEqual({
+      state: "off",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${initial.id}`,
+    });
+    expect(pageRoute(new URL(required(hint.link)).pathname)).toEqual({
+      view: "integrations",
+      tab: "all",
+      app: initial.id,
+    });
     expect(initial.state).toBe("off");
     const begin = { action: "start", id: initial.id };
     expect((await post({ ...begin, url: other.url })).status).toBe(400);
@@ -346,6 +493,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     viewer = "bob";
     const [otherViewer] = await list();
     expect(otherViewer.state).toBe("pending");
+    expect(await guidance()).toEqual({ state: "pending" });
     expect(otherViewer.session).toBeUndefined();
     viewer = "alena";
     expect(
@@ -399,9 +547,15 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     missing = 3;
     expect((await list())[0].state).toBe("unknown");
     expect(calls).toBe(4);
+    expect(await guidance()).toEqual({ state: "unknown" });
+    expect(
+      world.executor.calls.filter((call) => call.path.endsWith("/refresh")),
+    ).toHaveLength(2);
     missing = 0;
+    expect(await guidance()).toEqual({ state: "active" });
     viewer = "bob";
     allowed = false;
+    expect(await guidance()).toEqual({ state: "unavailable" });
     expect(await list()).toEqual([]);
     expect(world.executor.connections).toHaveLength(1);
     allowed = true;
@@ -417,6 +571,10 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expired = true;
     const [stale] = await list();
     expect(stale.state).toBe("expired");
+    expect(await guidance()).toEqual({
+      state: "expired",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${stale.id}`,
+    });
     const retry = {
       action: "start",
       id: stale.id,
@@ -448,6 +606,23 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect(world.executor.connections).toHaveLength(0);
     routes = previous;
     await send("cancel", { session: another.session });
+    // The Custom tab can remove the same server between inspection and
+    // the final offer check, including when it has no connection yet.
+    let reads = 0;
+    onOfferRead = async () => {
+      if (++reads !== 2) return;
+      const id = required(world.executor.integrations[0]).slug;
+      expect((await send("custom/remove", { id, confirm: true })).status).toBe(
+        200,
+      );
+    };
+    expect(await guidance()).toEqual({ state: "unknown" });
+    expect(world.executor.integrations).toHaveLength(0);
+    expect(next.id).not.toBe(initial.id);
+    expect(await guidance()).toEqual({
+      state: "off",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${next.id}`,
+    });
   } finally {
     await world.executor.stop();
     await rm(folder, { recursive: true, force: true });
