@@ -947,6 +947,9 @@ export function createConnectSessions(host: () => ConnectHost) {
           event: "company-app-browser-session",
           app: session.app,
           outcome: cleared ? "cleared" : "not-cleared",
+          ...(cleared
+            ? {}
+            : { level: "error", error: "microsoft-sign-in-cleanup-failed" }),
         }),
       );
   }
