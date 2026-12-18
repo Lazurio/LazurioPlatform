@@ -21,13 +21,15 @@ import {
   isStrip,
   launchpadStrip,
 } from "../browser/contract/pure";
-import { restartStaleBrowserView } from "../browser/units";
+import { clearMicrosoftSignIn } from "../browser/people/microsoft-sign-in";
+import { loopbackBrowser } from "../browser/people/service";
+import { browserCdpPort, restartStaleBrowserView } from "../browser/units";
 import {
   type BrowserViewSeams,
   browserEntryOf,
   resolveBrowserView,
 } from "../browser/view";
-import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
+import { cdpSeams, ensureThreadWindow } from "../browser/window";
 import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
 import {
   createNoticesChoiceHolder,
@@ -85,7 +87,12 @@ import {
   ownInstructionsProblem,
 } from "../folder/own-instructions";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
-import { isFixed, type PresetName, selectablePresets } from "../folder/presets";
+import {
+  isFixed,
+  isSensitiveMachine,
+  type PresetName,
+  selectablePresets,
+} from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
 import {
   enabledTools,
@@ -99,6 +106,7 @@ import {
   updateTools,
 } from "../folder/update-profile";
 import { resolvedVoice } from "../folder/voice";
+import { applicationOffers } from "../integrations/applications";
 import {
   chatgptAppsItem,
   convergeChatgptApps,
@@ -108,7 +116,7 @@ import {
   convergeComposioOrganization,
 } from "../integrations/composio-organization";
 import { processExecutorEndpoint } from "../integrations/executor-client";
-import { readMachineContext } from "../machine/context";
+import { type MachineContext, readMachineContext } from "../machine/context";
 import { entryDigest } from "../machine/launchpad-entry";
 import { hostedOperatorFolder } from "../machine/operator";
 import { type MemoryHost, processMemoryHost } from "../memory/gbrain-reader";
@@ -347,6 +355,7 @@ import {
 import {
   environmentKind,
   handoverOwnerKey,
+  ownedOrganizationSlug,
   presetKinds,
   readShellInputs,
   shellDocument,
@@ -369,6 +378,8 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 // HTTP input; the browser cannot supply a filesystem root or executable.
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
+  /** Live, root-custodied handover for hosted policy checks. Never supplied by a page. */
+  liveContext?: () => Promise<MachineContext>;
   fetcher?: AuthFetcher;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
@@ -419,37 +430,13 @@ export type HostedOptions = Readonly<{
 
 export { enforceNativeChatStartup, NativeChatStartupEnforceError };
 
-/** The origins of Microsoft's sign-in, whose cookies and storage hold the
- * person's Microsoft session after a company app's sign-in in the
- * Environment browser (decision F42 addendum (c) of 2026-10-14). */
-export const microsoftSignInOrigins = Object.freeze([
-  "https://login.microsoftonline.com",
-  "https://login.microsoft.com",
-  "https://login.live.com",
-]);
-
-/** Clears Microsoft's sign-in session from the Environment browser, origin
- * by origin (`Storage.clearDataForOrigin` over the browser's own debugging
- * endpoint on loopback, which the people's view already uses): the
- * person's other sign-ins there stay. True when every origin was cleared;
- * null where the Environment has no browser. */
+/** No cleanup is needed where the Environment has no browser. */
 export function forgetMicrosoftSignInOf(
   entry: MachineEntry | null,
-  cdp: () => CdpCall,
+  connect = loopbackBrowser(browserCdpPort),
 ): (() => Promise<boolean>) | null {
   if (entry === null || browserEntryOf(entry) === undefined) return null;
-  return async () => {
-    const call = cdp();
-    let all = true;
-    for (const origin of microsoftSignInOrigins)
-      await call("Storage.clearDataForOrigin", {
-        origin,
-        storageTypes: "all",
-      }).catch(() => {
-        all = false;
-      });
-    return all;
-  };
+  return () => clearMicrosoftSignIn(connect).catch(() => false);
 }
 
 /** Where a direct sign-in of an Integrace opens when its authorization
@@ -597,9 +584,13 @@ const folderMessages = (
 // hand-over a link opens (`browserViewPath`), the contract's C12. Both under
 // `/.lazurio/`, so the gateway forwards them from the forks' origins too.
 
+const chatApplication =
+  /^\/\.lazurio\/chat\/application\/([a-z0-9][a-z0-9-]{0,62})\/([a-z0-9][a-z0-9_-]{0,127})$/;
+
 /** The Launchpad's own data under `/.lazurio/`, answered after admission
  * like every read; every other path there is the page's static asset. */
 const isLazurioDocument = (path: string) =>
+  chatApplication.test(path) ||
   path === shellDocumentPath ||
   path === offlineGuidePath ||
   path === offlineWorkerPath ||
@@ -1003,6 +994,13 @@ export async function startLaunchpad(
   // no Integrace and no Nástroje, and Trezor only with its own vault, by the
   // entry recorded at start.
   const publicEnvironment = isPublicEnvironment(entry);
+  const applicationsWithheld =
+    publicEnvironment ||
+    startPreferences.preset.name === "hosted-organization-sensitive" ||
+    isSensitiveMachine(startPreferences.machine);
+  const liveContext =
+    hostedOptions.liveContext ??
+    (async () => (await readMachineContext()).context);
   if (!(await privatePage(checkBundledPage)))
     throw new LaunchpadStartRefused("asset-missing", entry);
   // Dedicated native chat pairing and target-enforced five-minute revocation
@@ -1062,10 +1060,6 @@ export async function startLaunchpad(
   // even its shell.
   const shell = trust === null ? null : await serveShell();
   const token = trust === null ? randomBytes(32).toString("hex") : "";
-  // Whether an Application's host admits MCP sign-in for it, beside the
-  // account's statement, before Apps offers to connect it ("Připojit k
-  // agentům", plan LZD-0037); at most once per origin in ten minutes. It
-  // cannot see the App behind the gateway (Machines#1382).
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
     ? createApplicationLifecycle(applicationAdapters)
@@ -1570,6 +1564,54 @@ export async function startLaunchpad(
   // person's choice. Null until then and where it never does.
   let codexApps: CodexAppsInput | null = integrationSeams?.codexApps ?? null;
   const integrations = createIntegrationsRoutes({
+    applications: async (request, forChat) => {
+      const owner = startPreferences.machine?.owner;
+      if (
+        !entry ||
+        !trust ||
+        applicationsWithheld ||
+        owner?.kind !== "organization"
+      )
+        return [];
+      let key: string | null;
+      if (forChat) {
+        // A handover can change while the Folder still records a Work
+        // Environment. Never rely on the shell label or a stale owner.
+        const live = await liveContext();
+        if (
+          "environment" in live ||
+          live.entry?.audience === "public" ||
+          live.entry?.launchpad.external_origin !== entry.externalOrigin ||
+          live.entry.t3code.external_origin !== entry.t3codeOrigin ||
+          live.owner.kind !== "organization" ||
+          live.owner.organization !== owner.organization
+        )
+          return null;
+        key = live.owner.organization_key ?? null;
+      } else {
+        key = await (hostedOptions.ownerKey ?? handoverOwnerKey)();
+      }
+      const organization =
+        key ??
+        ownedOrganizationSlug(await catalog.read(), owner.organization, null);
+      return organization === null
+        ? null
+        : applicationOffers(
+            organization,
+            await trust.account(request),
+            trust.entry.externalOrigin,
+            forChat,
+          );
+    },
+    team: startPreferences.preset.name === "hosted-organization-team",
+    admits: async (origin) => {
+      const result = await mcpProbe(origin);
+      return result.admits
+        ? true
+        : result.reason === "unreachable"
+          ? null
+          : false;
+    },
     folder,
     // Its reading of the tools has the sign-ins: gh's SSH proof is the one
     // this Launchpad keeps.
@@ -1609,13 +1651,13 @@ export async function startLaunchpad(
       forgetMicrosoftSignIn:
         integrationSeams?.forgetMicrosoftSignIn !== undefined
           ? integrationSeams.forgetMicrosoftSignIn
-          : forgetMicrosoftSignInOf(
-              entry,
-              () => cdpSeams(process.env, runProcess).cdp,
-            ),
+          : forgetMicrosoftSignInOf(entry),
       codexApps,
     }),
-    journal: (line) => console.log(JSON.stringify(line)),
+    journal: (line) => {
+      if (line.level === "error") console.error(JSON.stringify(line));
+      else console.log(JSON.stringify(line));
+    },
   });
   // SSH from the person's devices (decision F49): the keys of this account
   // and the settings a computer writes; journaled as the operation, the
@@ -2254,6 +2296,34 @@ export async function startLaunchpad(
         }
       } else if (!admitLocal(request, origin, token))
         return response({ error: "denied" }, 403);
+      if (url.pathname === "/api/desktop/chat-image-actions") {
+        if (entry === null) return response({ error: "not-found" }, 404);
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        const unavailable = () => response({ error: "unavailable" }, 503);
+        if (closing) return unavailable();
+        try {
+          // The shell displays a Sensitive Environment as work. Only the
+          // validated handover distinguishes it. Read it again on each use.
+          const context = await liveContext();
+          if (
+            context.entry?.launchpad.external_origin !== entry.externalOrigin ||
+            context.entry.t3code.external_origin !== entry.t3codeOrigin
+          )
+            return unavailable();
+          // Only a Sensitive Environment carries an environment declaration.
+          // Any future declaration also denies both actions by default.
+          const allowed = !("environment" in context);
+          return response({
+            schema: "lazurio.chat-image-actions.v1",
+            chatOrigin: entry.t3codeOrigin,
+            download: allowed,
+            copyAddress: allowed,
+          });
+        } catch {
+          return unavailable();
+        }
+      }
       if (url.pathname === shellDocumentPath) {
         // The Lazurio shell's data (decision F36): this Environment, its
         // Organizations and the addresses of its apps, behind the same
@@ -2594,6 +2664,38 @@ export async function startLaunchpad(
           )
           .catch(() => false);
         return buddyGateAnswer(entry, open);
+      }
+      const application = chatApplication.exec(url.pathname);
+      if (application) {
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        if (
+          !entry ||
+          !trust ||
+          applicationsWithheld ||
+          startPreferences.machine?.owner.kind !== "organization"
+        )
+          return response({ error: "not-found" }, 404);
+        if (closing) return response({ error: "closing" }, 503);
+        if (url.search) return response({ error: "invalid-request" }, 400);
+        if (!isOwnScriptFetch(request.headers))
+          return response({ error: "not-allowed" }, 403);
+        server.timeout(request, 60);
+        try {
+          const [, organization, module] = application;
+          if (!organization || !module)
+            return response({ error: "invalid-request" }, 400);
+          return response(
+            await integrations.guidance(
+              request,
+              organization,
+              module,
+              entry.externalOrigin,
+            ),
+          );
+        } catch {
+          return response({ state: "unknown" });
+        }
       }
       if (url.pathname === chatPairingPath) {
         // The Environment pairs its own browser (decision of 2026-10-17):
@@ -3210,21 +3312,6 @@ export async function startLaunchpad(
           return response(
             await readOrganizationApplications(organizationDirectory),
           );
-        }
-        if (url.pathname === "/api/apps/mcp-probe") {
-          const fields =
-            typeof input === "object" && input !== null && !Array.isArray(input)
-              ? Object.keys(input)
-              : null;
-          const origin = (input as { origin?: unknown } | null)?.origin;
-          if (
-            fields === null ||
-            fields.length !== 1 ||
-            fields[0] !== "origin" ||
-            typeof origin !== "string"
-          )
-            return response({ error: "invalid-request" }, 400);
-          return response(await mcpProbe(origin));
         }
         if (url.pathname.startsWith("/api/apps/")) {
           if (!applications)

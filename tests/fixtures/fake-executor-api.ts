@@ -61,6 +61,7 @@ export type FakeClient = {
   grant: string;
   clientId: string;
   secret: boolean;
+  dynamicResource?: string;
 };
 
 export type FakeExecutor = Readonly<{
@@ -94,6 +95,7 @@ export type FakeExecutor = Readonly<{
   flows: Map<
     string,
     {
+      owner: "user" | "org";
       integration: string;
       name: string;
       label: string | null;
@@ -108,6 +110,8 @@ export type FakeExecutor = Readonly<{
     registration: boolean;
     metadataDocument: boolean;
     loopbackOnly: boolean;
+    /** Model the metadata and authorization URL of a registered client. */
+    persistDynamic?: boolean;
     /** Refuses every dynamic registration, as an issuer's policy that does
      * not know the requested scope does (Lazurio/LazurioPlatform#1345). */
     refusesRegistration?: boolean;
@@ -685,7 +689,12 @@ export async function startFakeExecutor(
             authorizationUrl: client.authorizationUrl,
             tokenUrl: client.tokenUrl,
             clientId: client.clientId,
-            origin: { kind: "manual" },
+            resource: client.dynamicResource,
+            origin: {
+              kind: client.dynamicResource
+                ? "dynamic_client_registration"
+                : "manual",
+            },
           })),
         );
       if (request.method === "POST" && path === "/oauth/probe")
@@ -724,6 +733,20 @@ export async function startFakeExecutor(
             },
             400,
           );
+        if (authorizationServer.persistDynamic) {
+          const slug = `${String(input.slug)}-${clients.length}`;
+          clients.push({
+            owner: "org",
+            slug,
+            grant: "authorization_code",
+            authorizationUrl: String(input.authorizationUrl),
+            tokenUrl: String(input.tokenUrl),
+            dynamicResource: String(input.resource),
+            clientId: `registered-${slug}`,
+            secret: false,
+          });
+          return json({ client: slug });
+        }
         return json({ client: input.slug });
       }
       if (request.method === "POST" && path === "/oauth/clients") {
@@ -760,6 +783,7 @@ export async function startFakeExecutor(
           )
             name = `${String(input.name)}${suffix}`;
         flows.set(state, {
+          owner: input.owner === "user" ? "user" : "org",
           integration: String(input.integration),
           name,
           label:
@@ -788,6 +812,9 @@ export async function startFakeExecutor(
           );
           const query = new URLSearchParams({
             client_id: client.clientId,
+            ...(client.dynamicResource
+              ? { resource: client.dynamicResource }
+              : {}),
             response_type: "code",
             redirect_uri:
               typeof input.redirectUri === "string"
@@ -796,6 +823,7 @@ export async function startFakeExecutor(
             scope: ((template?.scopes ?? []) as string[]).join(" "),
             state,
             code_challenge_method: "S256",
+            code_challenge: "A".repeat(43),
           });
           return json({
             status: "redirect",
@@ -868,11 +896,13 @@ export async function startFakeExecutor(
       // does for a name given without `newConnection`.
       const at = connections.findIndex(
         (item) =>
-          item.integration === flow.integration && item.name === flow.name,
+          item.owner === flow.owner &&
+          item.integration === flow.integration &&
+          item.name === flow.name,
       );
       if (at >= 0) connections.splice(at, 1);
       connections.push({
-        owner: "org",
+        owner: flow.owner,
         name: flow.name,
         integration: flow.integration,
         template: "oauth2",

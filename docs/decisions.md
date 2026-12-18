@@ -9991,6 +9991,11 @@ still expects a pairing link and follows in Machines.
 
 ### F36 addendum of 2026-11-05: a new module explains itself, a member asks the Organization Admin, access is checked at once
 
+**Target amended 2026-12-17 by [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).**
+The Owner check and the request path below describe the installed flow. The approved
+member path changes Apps and the command together, with no automatic Team grant.
+The creator takes responsibility under 0232. Publication still follows 0249.
+
 **Decided by Matěj (Organization Admin) on 2026-11-05, after two meetings of that day where
 people asked what a module is, who creates one and why a module they were given does not
 show.** The model is one sentence, repeated everywhere: a module is one area of your work,
@@ -18216,6 +18221,11 @@ not yet, as the plan warns, `none` without an app), and the embedded templates e
 their directory.
 
 ### F52 addendum of 2026-10-14: an Organization's module
+
+**Target amended 2026-12-17 by [0254, point 10](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).**
+The Owner check and the request path below describe the installed flow. The approved
+member path changes Apps and the command together, with no automatic Team grant.
+The creator takes responsibility under 0232. Publication still follows 0249.
 
 **Decided by the Operator 2026-10-14 ("+ Nový modul" is one flow for the personal space
 and for an Organization; root decisions 0171 with its addendum of 2026-10-13 point 3,

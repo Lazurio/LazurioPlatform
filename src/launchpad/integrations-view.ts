@@ -1,3 +1,4 @@
+import type { ApplicationCard } from "../integrations/applications";
 import type { CatalogApp } from "../integrations/catalog-schema";
 import { composioOrganizationName } from "../integrations/composio-organization-name";
 import { composioDashboard } from "../integrations/composio-source";
@@ -8,7 +9,11 @@ import type {
   IntegrationsOverview,
   SourceState,
 } from "../integrations/model";
-import { forAdmin, unknownReasons } from "../integrations/model";
+import {
+  applicationServerId,
+  forAdmin,
+  unknownReasons,
+} from "../integrations/model";
 import {
   type AppTool,
   appTools,
@@ -222,13 +227,53 @@ export function normalize(text: string): string {
     .toLowerCase();
 }
 
+export const isApplicationKey = (key: unknown) =>
+  typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+
+export function parseApplications(value: unknown): ApplicationCard[] | null {
+  const apps = (value as { applications?: unknown } | null)?.applications;
+  if (
+    !Array.isArray(apps) ||
+    !apps.every(
+      (app) =>
+        app &&
+        isApplicationKey(app.id) &&
+        (app.session === undefined ||
+          (app.state === "pending" &&
+            typeof app.session === "string" &&
+            /^[0-9a-f]{32}$/.test(app.session))) &&
+        typeof app.name === "string" &&
+        typeof app.module === "string" &&
+        [
+          "off",
+          "pending",
+          "active",
+          "expired",
+          "unknown",
+          "unsupported",
+        ].includes(app.state) &&
+        Array.isArray(app.accounts) &&
+        app.accounts.every(
+          (a: ApplicationCard["accounts"][number]) =>
+            a &&
+            isApplicationKey(a.id) &&
+            typeof a.name === "string" &&
+            ["active", "expired", "unknown"].includes(a.state),
+        ),
+    )
+  )
+    return null;
+  return apps;
+}
 /** The labels of the tabs: Připojené and Vlastní with their counts. */
 export function tabLabels(
   overview: IntegrationsOverview | null,
   copy: Copy,
+  applications: readonly ApplicationCard[] = [],
 ): Readonly<Record<IntegrationsTab, string>> {
   const connected =
-    overview?.apps.filter((app) => app.connected === true).length ?? 0;
+    (overview?.apps.filter((app) => app.connected === true).length ?? 0) +
+    applications.filter((app) => app.state === "active").length;
   const custom = overview?.custom.length ?? 0;
   const count = (label: string, n: number) => (n > 0 ? `${label} ${n}` : label);
   return {
@@ -1202,16 +1247,17 @@ export function refusalNote(
   copy: Copy,
   team = false,
   /** The app the connect was for, and the route's `provider` (#1092). */
-  refused: Readonly<{ app?: string; provider?: unknown }> = {},
+  refused: Readonly<{ app?: string; name?: string; provider?: unknown }> = {},
 ): Note {
   const danger = (text: string): Note => ({ text, tone: "danger" });
   if (reason === "registration-refused") {
     const app =
-      refused.app === undefined
+      refused.name ??
+      (refused.app === undefined
         ? undefined
         : (overview?.apps.find((item) => item.id === refused.app)?.name ??
           overview?.custom.find((server) => server.id === refused.app)?.name ??
-          refused.app);
+          refused.app));
     // Only an established refusal says that retrying will not help; any
     // other answer may clear, so the person is told to try again.
     const lasting = lastingRefusal(refused.provider);
@@ -1286,6 +1332,7 @@ export function serverLine(server: CustomServer, copy: Copy): string {
  * sign-in expired, or that does not last (Lazurio/LazurioPlatform#1076). */
 export function serverReconnects(server: CustomServer): boolean {
   return (
+    !applicationServerId(server.id) &&
     server.lasting !== null &&
     (server.state === "expired" ||
       (server.state === "connected" && server.lasting === false))

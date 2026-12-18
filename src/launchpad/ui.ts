@@ -3,6 +3,7 @@ import {
   browserStore,
   pageAccountJson,
   pageReentry,
+  readPageAccount,
   sessionRefused,
 } from "../shell/account";
 import {
@@ -532,11 +533,16 @@ const catalog = createCatalogPanel({
     kindOf(shellDocument) !== "team" && !isPublicEnvironment(entry),
   // The person's account through this Environment's gateway (account.ts):
   // plain same-origin requests, never with the Launchpad's local token. The
-  // page's one read, asked in the Folder's language as the boot document
+  // page's initial read, asked in the Folder's language as the boot document
   // says it (the shell document's `locale`), as the shell's elements ask
   // (F37's addendum of 2026-11-03); a workstation's page, which has no
   // boot document and no relay, asks without it.
-  readAccount: () => readAccount(() => pageAccountJson(boot?.locale ?? null)),
+  readAccount: (fresh) =>
+    readAccount(() =>
+      fresh && boot
+        ? readPageAccount(locale)
+        : pageAccountJson(boot?.locale ?? null),
+    ),
   writeAccount: accountWriter(),
   dashboard: (slug) =>
     shellDocument?.organizations.find(
@@ -2358,6 +2364,7 @@ function rereadShell() {
   const now = Date.now();
   if (now - shellRereadAt < 1000) return;
   shellRereadAt = now;
+  if (boot) void catalog.refreshAccount();
   void readShell();
 }
 document.addEventListener("visibilitychange", rereadShell);

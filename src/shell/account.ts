@@ -377,6 +377,25 @@ export async function readShellAccount(
   return account;
 }
 
+/** Apps revalidates the visible viewer's grants on return without
+ * invalidating other consumers' shared initial read or retry state. */
+export function readPageAccount(
+  language: AccountLanguage | null,
+  failed?: (failure: AccountReadFailure) => void,
+) {
+  return readAccountJson(
+    fetch,
+    accountDocumentReadMs,
+    debug,
+    browserStore(),
+    accountRetryDelaysMs,
+    pageReentry(),
+    language,
+    accountReadPath(typeof document === "undefined" ? null : document),
+    failed,
+  );
+}
+
 let pageRead: Promise<unknown> | null = null;
 /** Whether this page's read ended without an account for a transient cause
  * (`AccountReadFailure`), so a later read may answer (`retryPageAccount`). */
@@ -394,19 +413,9 @@ export function pageAccountJson(
 ): Promise<unknown> {
   if (pageRead === null) {
     pageReadTransient = false;
-    pageRead = readAccountJson(
-      fetch,
-      accountDocumentReadMs,
-      debug,
-      browserStore(),
-      accountRetryDelaysMs,
-      pageReentry(),
-      language,
-      accountReadPath(typeof document === "undefined" ? null : document),
-      (failure) => {
-        pageReadTransient = failure === "transient";
-      },
-    );
+    pageRead = readPageAccount(language, (failure) => {
+      pageReadTransient = failure === "transient";
+    });
   }
   return pageRead;
 }

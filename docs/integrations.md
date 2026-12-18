@@ -26,6 +26,78 @@ in the order: the tool from Settings → Tools, then Executor, then Composio.
 Agents never connect one themselves:
 the sign-in is the user's consent, so they send the link to its card.
 
+The [decision register](decision-register.md) describes the next steps for
+Applications of the Environment's own Organization (0162 and 0249, revised
+2026-12-17, not yet deployed). Integrations will offer eligible Applications
+with the destination already filled in. The tile in Apps opens the Application.
+The first version uses the current sign-in flow. “Remove from Integrations”
+removes the selected local connection for everyone in the Environment.
+It leaves the saved sign-in in place. Agents may still have access through
+another connection. The next step adds short-lived access and verifies that
+disabling one Application ends access to it while others keep working.
+
+### Application cards in Integrations
+
+On a private hosted Organization Environment, the page asks
+`POST /api/integrations/applications` for `list`, `start` or `remove`. Each
+request reads the viewer's account through the configured Environment's
+same-origin account relay. The gateway receives only its own session cookie,
+with no redirects or remembered rights. The server matches the selection to
+a current Application of the owning Organization. Only the server determines
+the destination. This viewer-specific list stays separate from the shared
+overview and CLI cache.
+
+#### A read for the person asking in Chat
+
+A first-party script in a private, non-sensitive hosted Organization Environment can request
+`GET /.lazurio/chat/application/<organization>/<module>`. The two segments
+are the Organization slug and Module key. The server accepts no query,
+viewer or destination. It requires the same admission and script fetch
+checks as Chat pairing. A current account subject and membership of this
+Environment in the account document are required. The local Module need
+not be present. Check the live handover for the same owner and origins
+and the account offer again after reading the state. If the Environment
+becomes public or sensitive, withhold the link. A sign-in that has ended
+cannot keep the result pending. Overlapping changes through Custom or a
+direct disconnect make the result unknown, including on a lost reply.
+
+Only `off` and `expired` include a `link`. It opens the viewer's card in
+this Environment, where the normal list reads the current offers again.
+Opening the card never starts a sign-in. For `active`, `pending`,
+`unsupported`, `unavailable` (no matching offer) and `unknown`, return
+only the state. No account names, connection identifiers, pending handles
+or Application endpoints leave this read. It never requests tool discovery
+or approves a paused execution.
+
+This read verifies the browser's viewer. Chat must independently bind that
+viewer to the person asking in the current turn (Lazurio/t3code#388).
+A thread, shared connection or CLI invocation cannot establish this.
+Never substitute the last browser to visit, a client-supplied result or a
+different person's offer. Without a verified binding, give no link and
+make no claim that activation is missing.
+
+#### Connection lifecycle
+
+An Application must declare MCP and pass the gateway check before sign-in.
+Reuse only an OAuth server with the exact configured endpoint and discovery
+address. A display address may omit credentials or a query string. Sign-in requires the
+hosted return so cancellation or a restart can prevent a late callback.
+Only the initiating viewer receives a pending sign-in handle after a reload.
+They can cancel up to handing the code to Executor. Recheck the initiating
+viewer and offer before that handoff, then wait for the outcome.
+The Application card verifies each connected account separately with
+`get_app_context`. A successful sign-in alone does not establish a working
+connection. If Executor is still discovering tools, refresh that connection
+once on `tool_not_found` and repeat the check once.
+
+A confirmed removal deletes only the selected Executor connection. Read back
+the connections even if the answer was lost. Keep the server configuration
+for explicit reuse and never reconnect on a read. The viewer losing their
+offer, an unavailable account and an ambiguous gateway refusal cannot prove
+that the connected person lost their final role. Automatic cleanup on
+verified loss still needs that distinction (#1647). Saved sign-in and
+renewal remain a separate limitation (#1642).
+
 ## Where things live
 
 | Part | Where |
@@ -159,6 +231,7 @@ facts below were read from the source of tag `v1.6.10` on 2026-10-09
 | --- | --- |
 | `GET /api/integrations` | `[{slug, name, description, kind, canRemove, canRefresh, authMethods, displayUrl?}]`; `kind` is the plugin (`mcp`, `openapi`, `graphql`); static namespaces (Executor's own tools) are left out |
 | `GET /api/integrations/<slug>` | one of them; `authMethods: [{id, label, kind: oauth\|apikey\|header\|none, template, oauth?: {discoveryUrl?, scopes?, …}}]` |
+| `POST /api/executions` | Application cards call only `get_app_context` on the selected connection. No automatic approval. A paused or unverified result gives no positive connection status. |
 | `GET /api/connections` | `[{owner: org\|user, name, integration, template, identityLabel, lastHealth: null\|{status, identity?, …}, …}]`; no id: a connection is `(owner, integration, name)`; `status` is `healthy`, `expired`, `misconfigured`, `degraded` or `unknown` |
 | `POST /api/connections` | `{owner, name, integration, template}` with exactly one of `value`, `values` or `from`; template `none` with `values: {}`, a custom server's keys as `values` by input; an account's values are only ever given here: `PATCH` changes its label and description, no call returns them |
 | `GET /api/connections/<owner>/<integration>/<name>` | one connection, the shape of the list's; read back after creating or signing in again |
@@ -200,6 +273,37 @@ on a Remote Environment (the Launchpad opens the authorization URL there and sho
 its view in the right panel) and in their own browser on their computer. A Remote Environment
 without the Environment browser cannot finish such a sign-in, and says so.
 Connections are created with owner `org`: the Environment is one boundary.
+
+**Desktop return in the connection core (#1633).** No page route selects
+this mode. For a direct catalog MCP sign-in, a new custom OAuth server or a
+custom reconnect, an admitted host can supply a single-use attempt with a
+reserved localhost port. Executor must dynamically register or reuse a client
+for that exact callback and start the flow with the same address. The core
+checks the configured MCP endpoint and discovery address, the registered
+client, provider endpoints and resource before it hands out the authorization
+URL and again before forwarding the result. The URL must carry the matching
+resource, client, callback, state and S256 challenge. A refusal ends the attempt
+without switching browsers. A new port can require a new registration.
+
+This path requires HTTPS addresses without credentials, queries or fragments.
+Metadata-document-only providers and changing an existing server's configuration
+are outside this desktop path. Organization Applications keep their hosted flow.
+
+**Hosted continuity (#1633).** The host can bind a desktop attempt to the
+signed-in account's full issuer and subject using `bindIntegration`. It must
+supply that identity from the authenticated app. For both the initial POST and
+a matching return, the hosted check requires same-origin admission, asks the
+configured gateway again without the two-minute cache, and uses that same
+session to read the account through the Environment's fixed relay. The account
+must still list this exact Environment and Apps origin. Gateway identity headers
+remain specific to vault membership (F11).
+
+The attempt retains a session digest. Reassembling the same cookie from chunks
+is allowed. A replaced cookie requires a new attempt even if the account is
+unchanged. A failed check on a matching return cancels the flow before delivery
+to Executor. This check alone does not authenticate the app or grant an
+operation. The authenticated transport, document lifetime, action permissions
+and packaged provider tests are still required before activation.
 
 **Which integration is an app's.** Only a remote MCP server at the catalog's
 endpoint (the same scheme, host and path; Executor shows a remote server's
@@ -928,8 +1032,14 @@ Lazurio's side by itself.
   port but matches its path) in the [Environment browser](environment-browser.md). That browser is the
   agents' too, so once such a sign-in ends (connected or not) the Launchpad clears
   Microsoft's sign-in origins there (`login.microsoftonline.com`,
-  `login.microsoft.com`, `login.live.com`; CDP `Storage.clearDataForOrigin`); the
-  tenant's own web apps opened there keep their cookies. This disconnects nothing.
+  `login.microsoft.com`, `login.live.com`) through a hidden blank page's DevTools
+  session. It also removes cookies across `microsoftonline.com`, on the other
+  two login hosts and their subdomains, and domain cookies shared with those
+  hosts by `.microsoft.com` and `.live.com`. It reads the cookie list again to
+  verify that none remain in scope. Failed cleanup or verification writes
+  `microsoft-sign-in-cleanup-failed` to the error journal without cookie data.
+  Other web apps such as Outlook and SharePoint keep their own cookies.
+  Executor connections stay in place.
 - **The card.** Where the setting is recorded, on every Environment of the
   Organization (work, Team or Automated), one card "Microsoft 365" stands in place of
   Outlook, OneDrive and SharePoint (a search for any of them, or for Microsoft,

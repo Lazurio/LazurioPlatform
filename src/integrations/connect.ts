@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { exactServer } from "./application-executor";
+import { createApplicationWrites } from "./applications";
 import { integrationsCatalog } from "./catalog";
 import type { CatalogApp, IntegrationsCatalog } from "./catalog-schema";
 import {
@@ -28,6 +30,14 @@ import {
   storedOf,
 } from "./custom-server";
 import {
+  type DesktopAttempt,
+  desktopAnswer,
+  desktopAuthorization,
+  desktopCallback,
+  desktopMcpAddress,
+  desktopMcpClient,
+} from "./desktop-oauth";
+import {
   type ExecutorEndpoint,
   type ExecutorResult,
   executorCall,
@@ -41,16 +51,22 @@ import {
   microsoft365Card,
   microsoft365CardId,
   microsoft365Client,
+  microsoft365Endpoints,
   microsoft365Registered,
   microsoft365Slug,
   microsoft365Template,
 } from "./microsoft365";
-import { applyMicrosoft365 } from "./microsoft365-executor";
+import {
+  applyMicrosoft365,
+  microsoft365ClientMatches,
+} from "./microsoft365-executor";
 import {
   type AccountState,
+  applicationServerId,
   type ComposioSignIn,
   catalogAppOf,
   composioToolkitOf,
+  isOrganizationApplicationMcp,
   shownEndpoint,
 } from "./model";
 import { type ProviderRefusal, refusalOfAll } from "./provider-refusal";
@@ -130,6 +146,13 @@ export type ConnectHost = Readonly<{
    * the Folder records it (decision F42 addendum (c) of 2026-10-14); absent
    * or null where none is set up. */
   microsoft365?: () => Promise<Microsoft365Here | null>;
+  /** Trusted registration evidence for this tenant and public client.
+   * Hosted callback settings alone do not attest a loopback registration. */
+  microsoft365LoopbackRegistered?: (
+    tenant: string,
+    client: string,
+    uri: string,
+  ) => Promise<boolean>;
   /** Clears Microsoft's sign-in session (cookies and storage of its sign-in
    * origins) from the Environment browser once a company app's sign-in
    * there ended; true when it did. Absent where there is none. */
@@ -249,6 +272,9 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 type Session = {
+  readonly application?: Readonly<{ id: string; url: string; name: string }>;
+  delivering?: true;
+  detachAbort?: () => void;
   readonly id: string;
   readonly app: string;
   readonly expires: number;
@@ -263,10 +289,17 @@ type Session = {
     before: number;
     stale: readonly string[] | null;
   }>;
-  /** Executor: the OAuth flow's state, and whether the authorization
-   * server returns it to the Launchpad (the person's own browser) rather
-   * than to Executor's callback on localhost. */
-  readonly oauth?: Readonly<{ state: string; launchpad: boolean }>;
+  readonly oauth?: Readonly<{
+    state: string;
+    target:
+      | "launchpad"
+      | "executor"
+      | Readonly<{
+          attempt: DesktopAttempt;
+          verifyClient: () => Promise<boolean>;
+          executor: ExecutorEndpoint;
+        }>;
+  }>;
   /** The authorization server's return was handed to Executor once. */
   returned?: true;
   /** A company app's sign-in (Microsoft 365): where it ran in the
@@ -432,6 +465,16 @@ const record = (value: unknown): Record<string, unknown> =>
 /** The Integrace connect sessions of one Launchpad. */
 export function createConnectSessions(host: () => ConnectHost) {
   const sessions = new Map<string, Session>();
+  const desktopAttempts = new WeakSet<DesktopAttempt>();
+  function claimDesktop(attempt: DesktopAttempt) {
+    if (!attempt || !desktopCallback(attempt) || desktopAttempts.has(attempt))
+      return false;
+    desktopAttempts.add(attempt);
+    return true;
+  }
+  // Serialize Custom reconnect with Application starts and removals, from
+  // selecting an endpoint until a pending session takes over.
+  const applicationWrites = createApplicationWrites();
   const now = () => (host().now ?? Date.now)();
   const catalog = () => host().catalog ?? integrationsCatalog;
   const journal = (entry: Record<string, string>) =>
@@ -452,6 +495,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       outcome: { kind: "pending" },
       ...extra,
     };
+    if (session.oauth) applicationWrites.changed();
     sessions.set(session.id, session);
     return session;
   }
@@ -465,6 +509,8 @@ export function createConnectSessions(host: () => ConnectHost) {
   async function ensureIntegration(
     executor: ExecutorEndpoint,
     app: CatalogApp,
+    desktop?: DesktopAttempt,
+    again?: string,
   ): Promise<Readonly<{ slug: string; oauth: boolean }>> {
     const direct = app.direct;
     if (direct?.kind !== "mcp" || direct.endpoint === undefined)
@@ -493,6 +539,16 @@ export function createConnectSessions(host: () => ConnectHost) {
     if (items.some((item) => item.slug === direct.integration && !apps(item)))
       throw new ConnectBlocked("integration-conflict");
     const present = items.find(apps);
+    if (desktop && again !== undefined) {
+      const [, slug, connection] = again.split("/");
+      if (
+        !slug ||
+        !connection ||
+        present?.slug !== slug ||
+        (await connectionState(executor, slug, connection)) === null
+      )
+        throw new ConnectBlocked("account-unknown");
+    }
     const probe = record(
       answerOf(
         await executorCall(
@@ -506,6 +562,8 @@ export function createConnectSessions(host: () => ConnectHost) {
       ),
     );
     const oauth = probe.requiresOAuth === true;
+    if (desktop && (!oauth || desktop.signal.aborted))
+      throw new ConnectBlocked("path-unavailable");
     if (present !== undefined) return { slug: present.slug as string, oauth };
     const added = record(
       answerOf(
@@ -538,7 +596,19 @@ export function createConnectSessions(host: () => ConnectHost) {
     name: string | null,
     /** Signing an existing connection in again: its name in Executor. */
     again?: string,
+    target?: "user" | "org" | DesktopAttempt,
   ): Promise<Readonly<{ url: string; oauth: NonNullable<Session["oauth"]> }>> {
+    const application = typeof target === "string" ? target : undefined;
+    const desktop = typeof target === "object" ? target : undefined;
+    if (
+      desktop &&
+      (desktop.signal.aborted ||
+        applicationServerId(integration) ||
+        !desktopMcpAddress(endpoint) ||
+        isOrganizationApplicationMcp(endpoint) ||
+        !(await exactServer(executor, integration, endpoint)))
+    )
+      throw new ConnectBlocked("path-unavailable");
     const described = record(
       answerOf(
         await executorCall(
@@ -556,11 +626,15 @@ export function createConnectSessions(host: () => ConnectHost) {
       .find((item) => item.kind === "oauth");
     const template =
       typeof method?.template === "string" ? method.template : "oauth2";
+    if ((application || desktop) && !method)
+      throw new ConnectBlocked("path-unavailable");
     const declared = record(method?.oauth);
     const discovery =
       typeof declared.discoveryUrl === "string"
         ? declared.discoveryUrl
         : endpoint;
+    if ((application || desktop) && discovery !== endpoint)
+      throw new ConnectBlocked("path-unavailable");
     const probe = record(
       answerOf(
         await executorCall(
@@ -669,18 +743,51 @@ export function createConnectSessions(host: () => ConnectHost) {
         });
       return registered;
     };
-    const callback = host().oauthCallback ?? null;
+    const callback = desktop
+      ? desktopCallback(desktop)
+      : (host().oauthCallback ?? null);
+    // A desktop sign-in registers only the listener the app already owns.
+    if (
+      desktop &&
+      (!callback ||
+        !registration ||
+        ![authorizationUrl, tokenUrl, registration, resource].every(
+          desktopMcpAddress,
+        ))
+    )
+      throw new ConnectBlocked("path-unavailable");
     const own =
       callback !== null && registration !== null
         ? await register(registration, callback)
         : null;
+    // Applications require the hosted return. Desktop requires its own
+    // listener. Neither can fall back to another browser.
+    if ((application || desktop) && own === null)
+      throw new ConnectBlocked("registration-refused", {
+        provider: refusalOfAll(refusals),
+      });
     const client = own ?? (await localClient());
+    const readClient = () =>
+      desktopMcpClient(
+        executor,
+        integration,
+        endpoint,
+        client,
+        authorizationUrl,
+        tokenUrl,
+        resource,
+      );
+    const clientId = desktop ? await readClient() : null;
+    if (desktop && (!clientId || desktop.signal.aborted))
+      throw new ConnectBlocked("connect-failed");
+    const verifyClient = async () =>
+      !!clientId && (await readClient()) === clientId;
     const started = record(
       answerOf(
         await executorCall(executor, "POST", "/oauth/start", {
           client,
           clientOwner: "org",
-          owner: "org",
+          owner: application ?? "org",
           name: again ?? connectionName(name),
           integration,
           template,
@@ -700,12 +807,38 @@ export function createConnectSessions(host: () => ConnectHost) {
       started.status !== "redirect" ||
       typeof url !== "string" ||
       typeof state !== "string" ||
-      !/^https:\/\//.test(url)
-    )
+      !/^https:\/\//.test(url) ||
+      (desktop &&
+        (!callback ||
+          !clientId ||
+          !desktopAuthorization(
+            url,
+            state,
+            callback,
+            authorizationUrl,
+            clientId,
+            resource,
+          ) ||
+          !(await verifyClient().catch(() => false)) ||
+          desktop.signal.aborted))
+    ) {
+      if (desktop && typeof state === "string")
+        await executorCall(executor, "POST", "/oauth/cancel", { state });
       throw new ConnectBlocked("connect-failed", {
         tag: "OAuthStartAnswerInvalid",
       });
-    return { url, oauth: { state, launchpad: own !== null } };
+    }
+    return {
+      url,
+      oauth: {
+        state,
+        target: desktop
+          ? { attempt: desktop, executor, verifyClient }
+          : own !== null
+            ? "launchpad"
+            : "executor",
+      },
+    };
   }
 
   /** Waits for Executor's OAuth outcome in the background, one long poll
@@ -715,6 +848,19 @@ export function createConnectSessions(host: () => ConnectHost) {
     session: Session,
     state: string,
   ) {
+    const target = session.oauth?.target;
+    if (typeof target === "object") {
+      const desktop = target.attempt;
+      const abort = () => {
+        if (session.outcome.kind !== "pending" || session.delivering) return;
+        session.outcome = { kind: "ended", reason: "cancelled" };
+        void cancelFlow(session);
+      };
+      if (desktop.signal.aborted) return abort();
+      desktop.signal.addEventListener("abort", abort, { once: true });
+      session.detachAbort = () =>
+        desktop.signal.removeEventListener("abort", abort);
+    }
     void (async () => {
       while (session.outcome.kind === "pending" && now() < session.expires) {
         const result = await executorCall(
@@ -742,7 +888,7 @@ export function createConnectSessions(host: () => ConnectHost) {
                   kind: "ended",
                   reason: "mfa-required",
                   retry:
-                    session.oauth?.launchpad === true &&
+                    session.oauth?.target === "launchpad" &&
                     host().environmentBrowser !== null
                       ? "environment-browser"
                       : null,
@@ -770,11 +916,31 @@ export function createConnectSessions(host: () => ConnectHost) {
     })();
   }
 
+  async function cancelFlow(session: Session) {
+    const target = session.oauth?.target;
+    const executor =
+      typeof target === "object" ? target.executor : host().executor;
+    if (session.oauth && executor)
+      await executorCall(executor, "POST", "/oauth/cancel", {
+        state: session.oauth.state,
+      }).catch(() => undefined);
+  }
+
   /** A company app's sign-in in the Environment browser ended (connected or
    * not): Microsoft's sign-in session left there goes, since agents use
    * that browser too, and Outlook on the web could send mail with it. */
   function ended(session: Session) {
-    if (session.company !== true || session.oauth?.launchpad !== false) return;
+    if (session.oauth) applicationWrites.changed();
+    session.detachAbort?.();
+    if (
+      typeof session.oauth?.target === "object" &&
+      !session.delivering &&
+      session.outcome.kind === "ended" &&
+      session.outcome.reason === "expired"
+    )
+      void cancelFlow(session);
+    if (session.company !== true || session.oauth?.target !== "executor")
+      return;
     const forget = host().forgetMicrosoftSignIn;
     if (forget === undefined) return;
     void forget()
@@ -784,6 +950,9 @@ export function createConnectSessions(host: () => ConnectHost) {
           event: "company-app-browser-session",
           app: session.app,
           outcome: cleared ? "cleared" : "not-cleared",
+          ...(cleared
+            ? {}
+            : { level: "error", error: "microsoft-sign-in-cleanup-failed" }),
         }),
       );
   }
@@ -802,6 +971,7 @@ export function createConnectSessions(host: () => ConnectHost) {
     name: string | null,
     again: string | undefined,
     inEnvironment: boolean,
+    desktop?: DesktopAttempt,
   ): Promise<ConnectStart> {
     const executor = host().executor;
     if (executor === null)
@@ -811,6 +981,24 @@ export function createConnectSessions(host: () => ConnectHost) {
     const here = (await host().microsoft365?.()) ?? null;
     if (here === null || here.parts.length === 0)
       return { kind: "blocked", reason: "path-unavailable" };
+    const registered = async () =>
+      (await host().microsoft365LoopbackRegistered?.(
+        here.setting.tenant_id,
+        here.setting.client_id,
+        "http://localhost/api/oauth/callback",
+      )) === true;
+    const reserved = desktop ? desktopCallback(desktop) : null;
+    if (desktop && (!reserved || !(await registered())))
+      return { kind: "blocked", reason: "registration-refused" };
+    const verifyClient = async () => {
+      const live = await host().microsoft365?.();
+      return (
+        !!live &&
+        sameJson(live.setting, here.setting) &&
+        (await registered()) &&
+        (await microsoft365ClientMatches(executor, here.setting))
+      );
+    };
     const applied = await applyMicrosoft365(executor, here.setting);
     if (applied.outcome === "failed")
       return {
@@ -837,9 +1025,10 @@ export function createConnectSessions(host: () => ConnectHost) {
     // registered.
     const callback = host().oauthCallback ?? null;
     const redirectUri =
-      !inEnvironment && microsoft365Registered(here.setting, callback)
+      reserved ??
+      (!inEnvironment && microsoft365Registered(here.setting, callback)
         ? callback
-        : null;
+        : null);
     const started = record(
       answerOf(
         await executorCall(executor, "POST", "/oauth/start", {
@@ -864,11 +1053,36 @@ export function createConnectSessions(host: () => ConnectHost) {
       started.status !== "redirect" ||
       typeof url !== "string" ||
       typeof state !== "string" ||
-      !/^https:\/\//.test(url)
-    )
+      !url.startsWith("https://") ||
+      (desktop &&
+        (!reserved ||
+          !desktopAuthorization(
+            url,
+            state,
+            reserved,
+            microsoft365Endpoints(here.setting.tenant_id).authorizationUrl,
+            here.setting.client_id,
+          ) ||
+          !(await verifyClient().catch(() => false)) ||
+          desktop.signal.aborted))
+    ) {
+      if (desktop && typeof state === "string")
+        await executorCall(executor, "POST", "/oauth/cancel", { state });
       throw new ConnectBlocked("connect-failed");
+    }
     const session = open(app.id, {
-      oauth: { state, launchpad: redirectUri !== null },
+      oauth: {
+        state,
+        target: desktop
+          ? {
+              attempt: desktop,
+              executor,
+              verifyClient,
+            }
+          : redirectUri !== null
+            ? "launchpad"
+            : "executor",
+      },
       company: true,
     });
     awaitOAuth(executor, session, state);
@@ -883,8 +1097,10 @@ export function createConnectSessions(host: () => ConnectHost) {
     session: Session,
     url: string,
   ): Promise<ConnectStart> {
+    if (session.outcome.kind !== "pending")
+      return { kind: "blocked", reason: "connect-failed" };
     const browser = host().environmentBrowser;
-    if (session.oauth?.launchpad === true || browser === null)
+    if (session.oauth?.target !== "executor" || browser === null)
       return { kind: "authorize", session: session.id, url };
     const opened = await browser(url).catch(() => null);
     if (opened === null) {
@@ -899,13 +1115,19 @@ export function createConnectSessions(host: () => ConnectHost) {
     name: string | null,
     again: string | undefined,
     inEnvironment: boolean,
+    desktop?: DesktopAttempt,
   ): Promise<ConnectStart> {
     if (app.id === microsoft365CardId)
-      return connectCompany(app, name, again, inEnvironment);
+      return connectCompany(app, name, again, inEnvironment, desktop);
     const executor = host().executor;
     if (executor === null)
       return { kind: "blocked", reason: "executor-unavailable" };
-    const { slug, oauth } = await ensureIntegration(executor, app);
+    const { slug, oauth } = await ensureIntegration(
+      executor,
+      app,
+      desktop,
+      again,
+    );
     // Signing an account in again: only one of this app's integration.
     let againName: string | undefined;
     if (again !== undefined) {
@@ -944,7 +1166,14 @@ export function createConnectSessions(host: () => ConnectHost) {
         : { kind: "blocked", reason: "still-failing" };
     }
     const endpoint = app.direct?.endpoint as string;
-    const started = await startOAuth(executor, slug, endpoint, name, againName);
+    const started = await startOAuth(
+      executor,
+      slug,
+      endpoint,
+      name,
+      againName,
+      desktop,
+    );
     const session = open(app.id, { oauth: started.oauth });
     awaitOAuth(executor, session, started.oauth.state);
     return authorize(session, started.url);
@@ -1234,8 +1463,10 @@ export function createConnectSessions(host: () => ConnectHost) {
   ): Promise<Readonly<{ outcome: ConnectProgress; read: boolean }> | null> {
     const session = sessions.get(id);
     if (session === undefined) return null;
-    if (session.outcome.kind === "pending" && now() >= session.expires)
+    if (session.outcome.kind === "pending" && now() >= session.expires) {
       session.outcome = { kind: "ended", reason: "expired" };
+      if (typeof session.oauth?.target === "object") ended(session);
+    }
     if (session.outcome.kind !== "pending" || session.composio === undefined)
       return { outcome: session.outcome, read: true };
     const composio = await host().composio();
@@ -1259,7 +1490,150 @@ export function createConnectSessions(host: () => ConnectHost) {
     return { outcome: session.outcome, read: true };
   }
 
-  return Object.freeze({
+  const api = {
+    applicationWrites,
+    applicationPending(
+      app: { id: string; url: string },
+      slugs: readonly string[],
+    ) {
+      sweep();
+      const session = [...sessions.values()].find(
+        (session) =>
+          (session.application?.url === app.url ||
+            slugs.includes(session.app)) &&
+          session.outcome.kind === "pending" &&
+          session.expires > now(),
+      );
+      // After a reload, only the initiating viewer may resume this handle.
+      if (!session) return null;
+      return session.application?.id === app.id ? { session: session.id } : {};
+    },
+
+    /** Reuse a matching custom server, including one whose previous sign-in
+     * was cancelled. A stable slug makes an interrupted registration
+     * discoverable again without deleting any shared configuration. */
+    async connectApplication(
+      app: { id: string; name: string; url: string },
+      existing?: string,
+      again?: string,
+    ): Promise<ConnectStart> {
+      const executor = host().executor;
+      if (!executor) return { kind: "blocked", reason: "executor-unavailable" };
+      const endpoint = app.url + "/mcp";
+      try {
+        const slug =
+          existing ??
+          "app_" +
+            createHash("sha256").update(endpoint).digest("hex").slice(0, 20);
+        if (existing === undefined) {
+          const added = record(
+            answerOf(
+              await executorCall(executor, "POST", "/mcp/servers", {
+                transport: "remote",
+                name: app.name,
+                endpoint,
+                slug,
+                remoteTransport: "auto",
+                auth: { kind: "oauth2" },
+              }),
+              200,
+            ),
+          );
+          if (added.slug !== slug)
+            return { kind: "blocked", reason: "integration-conflict" };
+        }
+        if (!(await exactServer(executor, slug, endpoint)))
+          return { kind: "blocked", reason: "integration-conflict" };
+        const { url, oauth } = await startOAuth(
+          executor,
+          slug,
+          endpoint,
+          null,
+          again?.split("/")[2],
+          again?.startsWith("user/") ? "user" : "org",
+        );
+        const session = open(slug, {
+          oauth,
+          application: { id: app.id, url: app.url, name: app.name },
+        });
+        awaitOAuth(executor, session, oauth.state);
+        journal({
+          event: "application-connect",
+          app: slug,
+          outcome: "pending",
+        });
+        return authorize(session, url);
+      } catch (error) {
+        const provider = providerOf(error);
+        return {
+          kind: "blocked",
+          reason:
+            error instanceof ConnectBlocked ? error.reason : "connect-failed",
+          ...(provider ? { provider } : {}),
+        };
+      }
+    },
+    /** Internal entry for an already admitted desktop attempt. No page route
+     * supplies this object or receives the authorization URL. */
+    async startDesktopMicrosoft365(
+      attempt: DesktopAttempt,
+      again?: string,
+    ): Promise<ConnectStart> {
+      if (!claimDesktop(attempt))
+        return { kind: "blocked", reason: "path-unavailable" };
+      if (
+        again !== undefined &&
+        !/^org\/m365\/[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/.test(again)
+      )
+        return { kind: "blocked", reason: "account-unknown" };
+      try {
+        return await connectCompany(
+          microsoft365Card,
+          null,
+          again,
+          false,
+          attempt,
+        );
+      } catch {
+        return { kind: "blocked", reason: "connect-failed" };
+      }
+    },
+    /** Only direct catalog MCP. A desktop attempt cannot select a browser
+     * fallback, a toolkit, or an Organization Application. */
+    async startDesktopCatalog(
+      attempt: DesktopAttempt,
+      appId: string,
+      name: string | null,
+      again?: string,
+    ): Promise<ConnectStart> {
+      const app = catalog().apps.find((item) => item.id === appId);
+      if (
+        !claimDesktop(attempt) ||
+        app?.direct?.kind !== "mcp" ||
+        !app.direct.endpoint ||
+        !desktopMcpAddress(app.direct.endpoint) ||
+        isOrganizationApplicationMcp(app.direct.endpoint)
+      )
+        return { kind: "blocked", reason: "path-unavailable" };
+      if (accountName(name) === "invalid" || accountName(name) !== name)
+        return { kind: "blocked", reason: "name-invalid" };
+      if (
+        again !== undefined &&
+        !/^org\/[A-Za-z0-9._-]{1,256}\/[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/.test(
+          again,
+        )
+      )
+        return { kind: "blocked", reason: "account-unknown" };
+      try {
+        return await connectDirect(app, name, again, false, attempt);
+      } catch (error) {
+        return {
+          kind: "blocked",
+          reason:
+            error instanceof ConnectBlocked ? error.reason : "connect-failed",
+        };
+      }
+    },
     /** Starts connecting `appId` the way `path` says (the page's card). */
     async start(
       appId: string,
@@ -1376,44 +1750,97 @@ export function createConnectSessions(host: () => ConnectHost) {
         )
           return "unverified";
       }
-      if (session.outcome.kind !== "pending") return session.outcome;
+      // After the code was sent, Executor may already have connected.
+      // Let the caller keep polling for the real result.
+      if (session.outcome.kind !== "pending" || session.delivering)
+        return session.outcome;
       session.outcome = { kind: "ended", reason: "cancelled" };
       ended(session);
-      const executor = host().executor;
-      if (session.oauth !== undefined && executor !== null)
-        await executorCall(executor, "POST", "/oauth/cancel", {
-          state: session.oauth.state,
-        }).catch(() => undefined);
+      await cancelFlow(session);
       return "cancelled";
     },
 
-    /** An authorization server's return to the Launchpad's own address
-     * (decision F42, addendum of 2026-10-13): handed once to Executor's
-     * callback, and only for a sign-in started here that returns here and
-     * still waits; then how it went, as soon as Executor tells it. Null for
-     * a state no such sign-in has. */
+    /** The hosted GET can match only hosted sessions. A desktop return
+     * also needs the same host-owned attempt and session. Reserve delivery
+     * before the first await so concurrent returns cannot both proceed. */
     async returned(
       parameters: Readonly<
         Partial<Record<(typeof oauthReturnParameters)[number], string>>
       >,
-    ): Promise<Readonly<{ app: string; progress: ConnectProgress }> | null> {
-      const session = [...sessions.values()].find(
-        (item) =>
-          item.oauth?.launchpad === true &&
-          item.oauth.state === parameters.state,
-      );
-      if (session === undefined) return null;
+      stillOffered?: (id: string) => Promise<boolean>,
+      desktop?: Readonly<{
+        session: string;
+        attempt: DesktopAttempt;
+        request: Pick<Request, "method" | "headers" | "url">;
+      }>,
+    ): Promise<Readonly<{
+      app: string;
+      application?: string;
+      progress: ConnectProgress;
+    }> | null> {
+      const session = desktop
+        ? sessions.get(desktop.session)
+        : [...sessions.values()].find(
+            (item) =>
+              item.oauth?.target === "launchpad" &&
+              item.oauth.state === parameters.state,
+          );
+      if (!session) return null;
+      const target = session.oauth?.target;
+      if (desktop) {
+        if (
+          typeof target !== "object" ||
+          target.attempt !== desktop.attempt ||
+          session.oauth?.state !== parameters.state ||
+          !desktopAnswer(parameters) ||
+          session.returned ||
+          session.outcome.kind !== "pending"
+        )
+          return null;
+        if (now() >= session.expires) {
+          session.outcome = { kind: "ended", reason: "expired" };
+          ended(session);
+          return null;
+        }
+        parameters = { ...parameters };
+      }
       if (session.outcome.kind === "pending" && now() >= session.expires)
         session.outcome = { kind: "ended", reason: "expired" };
       // A second return of the same sign-in (a reload) is never handed on.
       if (session.outcome.kind === "pending" && session.returned !== true) {
         session.returned = true;
-        const executor = host().executor;
+        if (
+          session.application &&
+          !(await stillOffered?.(session.application.id).catch(() => false))
+        ) {
+          await this.cancel(session.id);
+          return null;
+        }
+        if (
+          typeof target === "object" &&
+          (!desktop ||
+            target.attempt.signal.aborted ||
+            !(await target.attempt
+              .verifyAdmission(desktop.request)
+              .catch(() => false)) ||
+            !(await target.verifyClient().catch(() => false)))
+        ) {
+          await this.cancel(session.id);
+          return null;
+        }
+        const executor =
+          typeof target === "object" ? target.executor : host().executor;
         // Still waiting when the request goes out: a sign-in cancelled or
         // expired while Executor's listener and token are proven is never
         // handed on (Pablo's review of #368).
-        const waiting = () =>
-          session.outcome.kind === "pending" && now() < session.expires;
+        const waiting = () => {
+          if (session.outcome.kind !== "pending" || now() >= session.expires)
+            return false;
+          if (typeof target === "object" && target.attempt.signal.aborted)
+            return false;
+          if (session.application || desktop) session.delivering = true;
+          return true;
+        };
         const delivered =
           executor === null
             ? "unavailable"
@@ -1423,11 +1850,16 @@ export function createConnectSessions(host: () => ConnectHost) {
                 oauthReturnMs,
                 waiting,
               );
+        if (desktop && delivered === "withheld") {
+          await this.cancel(session.id);
+          return null;
+        }
         if (delivered !== "delivered" && session.outcome.kind === "pending") {
           session.outcome =
             delivered === "withheld"
               ? { kind: "ended", reason: "expired" }
               : { kind: "ended", reason: "failed" };
+          if (desktop) ended(session);
           journal({
             event: "connect",
             app: session.app,
@@ -1441,7 +1873,13 @@ export function createConnectSessions(host: () => ConnectHost) {
         waited += 50
       )
         await new Promise((resolve) => setTimeout(resolve, 50));
-      return { app: session.app, progress: session.outcome };
+      return {
+        app: session.app,
+        progress: session.outcome,
+        ...(session.application
+          ? { application: session.application.name }
+          : {}),
+      };
     },
 
     /** Disconnects one account of an app, named as the reading names it. */
@@ -1449,6 +1887,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       appId: string,
       path: "direct" | "composio",
       selector: string,
+      expectedEndpoint?: string,
     ): Promise<
       | Readonly<{ kind: "disconnected" }>
       | Readonly<{
@@ -1491,6 +1930,15 @@ export function createConnectSessions(host: () => ConnectHost) {
         if (
           connection === undefined ||
           (!company && owner?.id !== appId && integration?.slug !== appId)
+        )
+          return { kind: "blocked", reason: "account-unknown" };
+        if (
+          expectedEndpoint !== undefined &&
+          !(await exactServer(
+            executor,
+            connection.integration,
+            expectedEndpoint,
+          ))
         )
           return { kind: "blocked", reason: "account-unknown" };
         const [ownerName, slug, name] = selector.split("/") as [
@@ -1561,15 +2009,32 @@ export function createConnectSessions(host: () => ConnectHost) {
      * server's Bearer token and headers. */
     async addCustom(
       server: CustomServerInput,
+      desktop?: DesktopAttempt,
     ): Promise<
       ConnectStart | Readonly<{ kind: "blocked"; reason: "name-taken" }>
     > {
       const executor = host().executor;
       if (executor === null)
         return { kind: "blocked", reason: "executor-unavailable" };
+      if (
+        desktop &&
+        (!claimDesktop(desktop) ||
+          server.type !== "http" ||
+          customProblems(server, null).length > 0 ||
+          keysMethod(server) !== null ||
+          !desktopMcpAddress(server.url) ||
+          isOrganizationApplicationMcp(server.url) ||
+          catalogAppOf(catalog(), {
+            kind: "remote",
+            target: shownEndpoint(server.url),
+          }))
+      )
+        return { kind: "blocked", reason: "path-unavailable" };
       // The server Executor holds once it is written: a step after it that
       // fails removes it again, so a save that did not go through leaves no
       // half-saved server (Lazurio/LazurioPlatform#1345).
+      const desktopEndpoint =
+        desktop && server.type === "http" ? server.url.trim() : null;
       let written: string | null = null;
       let step = "write";
       // A write whose answer was lost, or that named no server, may have
@@ -1639,6 +2104,8 @@ export function createConnectSessions(host: () => ConnectHost) {
           ),
         );
         const oauth = keys === null && probe.requiresOAuth === true;
+        if (desktop && (!oauth || desktop.signal.aborted))
+          return { kind: "blocked", reason: "path-unavailable" };
         step = "write";
         const added = await executorCall(executor, "POST", "/mcp/servers", {
           transport: "remote",
@@ -1660,6 +2127,8 @@ export function createConnectSessions(host: () => ConnectHost) {
             slug,
             endpoint,
             null,
+            undefined,
+            desktop,
           );
           const session = open(slug, { oauth });
           awaitOAuth(executor, session, oauth.state);
@@ -1689,7 +2158,14 @@ export function createConnectSessions(host: () => ConnectHost) {
           !(error instanceof ConnectBlocked) || error.detail.lost === true;
         let server = uncertain ? "unknown" : "none";
         if (written !== null && !uncertain) {
-          if (lost && step === "connection") server = "unknown";
+          if (
+            (lost && step === "connection") ||
+            (desktopEndpoint &&
+              !(await exactServer(executor, written, desktopEndpoint).catch(
+                () => false,
+              )))
+          )
+            server = "unknown";
           else {
             const removed = await executorCall(
               executor,
@@ -1741,10 +2217,18 @@ export function createConnectSessions(host: () => ConnectHost) {
      * it offered a lasting sign-in (Lazurio/LazurioPlatform#1076). The same
      * account (`default`) is signed in anew, so its tools stay where agents
      * find them; the new sign-in asks for what the server now offers. */
-    async reconnectCustom(id: string): Promise<ConnectStart> {
+    async reconnectCustom(
+      id: string,
+      desktop?: DesktopAttempt,
+    ): Promise<ConnectStart> {
+      if (desktop && !claimDesktop(desktop))
+        return { kind: "blocked", reason: "path-unavailable" };
       const executor = host().executor;
       if (executor === null)
         return { kind: "blocked", reason: "executor-unavailable" };
+      if (applicationServerId(id))
+        return { kind: "blocked", reason: "path-unavailable" };
+      let locked: string | undefined;
       try {
         const found = await customServerOf(executor, id);
         if ("reason" in found)
@@ -1766,12 +2250,26 @@ export function createConnectSessions(host: () => ConnectHost) {
           template !== "oauth2"
         )
           return { kind: "blocked", reason: "account-unknown" };
+        const origin = config.endpoint.replace(/\/mcp$/, "");
+        if (
+          applicationWrites.has(origin) ||
+          [...sessions.values()].some(
+            (session) =>
+              (session.app === id || session.application?.url === origin) &&
+              session.outcome.kind === "pending" &&
+              session.expires > now(),
+          )
+        )
+          return { kind: "blocked", reason: "path-unavailable" };
+        locked = origin;
+        applicationWrites.add(locked);
         const { url, oauth } = await startOAuth(
           executor,
           id,
           config.endpoint,
           null,
           connectionName(null),
+          desktop,
         );
         const session = open(id, { oauth });
         awaitOAuth(executor, session, oauth.state);
@@ -1787,6 +2285,8 @@ export function createConnectSessions(host: () => ConnectHost) {
           reason,
         });
         return { kind: "blocked", reason };
+      } finally {
+        if (locked !== undefined) applicationWrites.delete(locked);
       }
     },
 
@@ -2081,5 +2581,12 @@ export function createConnectSessions(host: () => ConnectHost) {
         ? { kind: "removed" }
         : { kind: "blocked", reason: "remove-failed" };
     },
+  };
+  return Object.freeze({
+    ...api,
+    disconnect: applicationWrites.track(api.disconnect),
+    addCustom: applicationWrites.track(api.addCustom),
+    updateCustom: applicationWrites.track(api.updateCustom),
+    removeCustom: applicationWrites.track(api.removeCustom),
   });
 }

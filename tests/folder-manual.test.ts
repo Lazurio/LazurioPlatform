@@ -3205,7 +3205,7 @@ test("named administrative-station route rules bind to the exception record, tar
   const checks = {
     cs: {
       agentsCarveOut:
-        "jedinou výjimku pojmenovaného správního stanoviště (platný záznam, trvající role Admina, klíč hrany, pinnutý klíč hostitele) vymezuje `manual/this-machine.md` (0247)",
+        "jedinou výjimku pojmenovaného správního stanoviště (0247) vymezuje `manual/this-machine.md`",
       manualHeading:
         "- **Pojmenované správní stanoviště (výjimka podle rozhodnutí 0247):**",
       validRecordAndScope:
@@ -3226,7 +3226,7 @@ test("named administrative-station route rules bind to the exception record, tar
     },
     en: {
       agentsCarveOut:
-        "the sole named administrative-station exception (active record, still-valid Admin role, edge key, pinned host key) is governed by `manual/this-machine.md` (0247)",
+        "the sole named administrative-station exception (0247) is governed by `manual/this-machine.md`",
       manualHeading:
         "- **Named administrative station (decision 0247 exception):**",
       validRecordAndScope:

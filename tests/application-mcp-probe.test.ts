@@ -5,7 +5,7 @@ import {
   probeApplicationMcp,
 } from "../src/launchpad/application-mcp-probe";
 
-// Apps offers "Připojit k agentům" only where the account states the
+// Integrations offers activation only where the account states the
 // Application serves MCP and this probe finds the Application's host admitting
 // MCP sign-in for that origin (plan LZD-0037, AccountApplication.mcp). The
 // probe sees the gateway, never the App behind it. Example names only.
@@ -192,4 +192,30 @@ test("a known limit: the gateway in front of an App without MCP answers the same
   expect(await probeApplicationMcp(origin, appWithoutMcp.fetcher)).toEqual({
     admits: true,
   });
+});
+
+test("transient challenge and metadata failures do not cache a refusal", async () => {
+  for (const status of [408, 429, 502, 503, 504]) {
+    for (const path of [origin + "/mcp", metadata]) {
+      let down = true;
+      const routes: Record<string, Route> = {
+        [origin + "/mcp"]: gateway,
+        [metadata]: metadataOf(good),
+      };
+      const healthy = routes[path];
+      if (!healthy) throw Error();
+      routes[path] = (init) =>
+        down ? new Response(null, { status }) : healthy(init);
+      const { fetcher } = fakeFetch(routes);
+      const probe = cachedMcpProbe((site) =>
+        probeApplicationMcp(site, fetcher),
+      );
+      expect(await probe(origin)).toEqual({
+        admits: false,
+        reason: "unreachable",
+      });
+      down = false;
+      expect(await probe(origin)).toEqual({ admits: true });
+    }
+  }
 });

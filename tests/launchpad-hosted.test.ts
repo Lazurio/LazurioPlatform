@@ -12,6 +12,10 @@ import {
 } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
 import {
+  type MachineContext,
+  parseMachineContext,
+} from "../src/machine/context";
+import {
   binding,
   bindings,
   handoverEntry,
@@ -47,8 +51,24 @@ test.skipIf(process.platform === "win32")(
         ? new Response("ok")
         : new Response("no", { status: 401 });
     };
+    const ordinary = parseMachineContext(
+      new TextEncoder().encode(
+        JSON.stringify({
+          ...organizationContext,
+          entry: handoverEntry(
+            "workspace.example.lazurio.io",
+            entry.listenPort,
+          ),
+        }),
+      ),
+    );
+    let live: MachineContext | null = ordinary;
     const app = await startLaunchpad(folder, undefined, undefined, undefined, {
       fetcher,
+      liveContext: async () => {
+        if (!live) throw new Error("unavailable");
+        return live;
+      },
     });
     try {
       expect(app.hosted).toBe(true);
@@ -167,6 +187,33 @@ test.skipIf(process.platform === "win32")(
           })
         ).status,
       ).toBe(200);
+      const policy = (headers: Record<string, string>) =>
+        fetch(`${base}/api/desktop/chat-image-actions`, { headers });
+      expect((await policy({ host })).status).toBe(401);
+      const permitted = await policy(valid);
+      expect(permitted.status).toBe(200);
+      expect(permitted.headers.get("cache-control")).toBe("no-store");
+      expect(await permitted.json()).toEqual({
+        schema: "lazurio.chat-image-actions.v1",
+        chatOrigin: entry.t3codeOrigin,
+        download: true,
+        copyAddress: true,
+      });
+      // The live handover wins even if the Folder still shows a Work Environment.
+      live = {
+        ...ordinary,
+        environment: { type: "sensitive" },
+      } as MachineContext;
+      expect(await (await policy(valid)).json()).toEqual({
+        schema: "lazurio.chat-image-actions.v1",
+        chatOrigin: entry.t3codeOrigin,
+        download: false,
+        copyAddress: false,
+      });
+      live = { ...ordinary, entry: handoverEntry("other.example.lazurio.io") };
+      expect((await policy(valid)).status).toBe(503);
+      live = null;
+      expect((await policy(valid)).status).toBe(503);
       // The endpoint was asked once per distinct cookie value; the positive answer is cached.
       expect(
         asked.filter((c) => c === "__Secure-lazurio-workspace=valid").length,
