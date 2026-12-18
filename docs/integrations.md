@@ -243,6 +243,23 @@ its view in the right panel) and in their own browser on their computer. A Remot
 without the Environment browser cannot finish such a sign-in, and says so.
 Connections are created with owner `org`: the Environment is one boundary.
 
+**Desktop return in the connection core (#1633).** No page route selects
+this mode. For a direct catalog MCP sign-in, a new custom OAuth server or a
+custom reconnect, an admitted host can supply a single-use attempt with a
+reserved localhost port. Executor must dynamically register or reuse a client
+for that exact callback and start the flow with the same address. The core
+checks the configured MCP endpoint and discovery address, the registered
+client, provider endpoints and resource before it hands out the authorization
+URL and again before forwarding the result. The URL must carry the matching
+resource, client, callback, state and S256 challenge. A refusal ends the attempt
+without switching browsers. A new port can require a new registration.
+
+This path requires HTTPS addresses without credentials, queries or fragments.
+Metadata-document-only providers and changing an existing server's configuration
+are outside this desktop path. Organization Applications keep their hosted flow.
+The authenticated app transport, live admission checks and packaged provider
+tests are still required before activation.
+
 **Which integration is an app's.** Only a remote MCP server at the catalog's
 endpoint (the same scheme, host and path; Executor shows a remote server's
 endpoint as `displayUrl`), whatever its slug. A slug is never enough: an
