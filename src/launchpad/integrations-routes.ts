@@ -49,6 +49,7 @@ import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import { messages } from "./messages";
+import { integrationsPath } from "./routes";
 import { fill } from "./update-view";
 
 // Apps → Integrace in the Launchpad (decision F42), behind the admission of
@@ -187,6 +188,7 @@ export function createIntegrationsRoutes(
     seams: () => IntegrationsSeams;
     applications?: (
       request: Request,
+      forChat?: boolean,
     ) => Promise<ReturnType<typeof applicationOffers>>;
     team?: boolean;
     admits?: (origin: string) => Promise<boolean | null>;
@@ -273,8 +275,8 @@ export function createIntegrationsRoutes(
       return readExecutor(executor, catalog ?? integrationsCatalog);
     },
     probe: input.admits ?? (async () => false),
-    context: (app, connection) =>
-      applicationContext(input.seams().executor, app, connection),
+    context: (app, connection, refresh) =>
+      applicationContext(input.seams().executor, app, connection, refresh),
     writing: sessions.applicationWrites,
     matches: async (slug, endpoint) => {
       const executor = input.seams().executor;
@@ -317,6 +319,25 @@ export function createIntegrationsRoutes(
   }
 
   return Object.freeze({
+    async guidance(
+      request: Request,
+      organization: string,
+      module: string,
+      origin: string,
+    ) {
+      const result = await applications.guidance(
+        async () =>
+          input.applications ? input.applications(request, true) : null,
+        organization,
+        module,
+      );
+      return result.state === "off" || result.state === "expired"
+        ? {
+            state: result.state,
+            link: origin + integrationsPath("all", result.id),
+          }
+        : { state: result.state };
+    },
     /** Something changed outside these routes (the Organization's settings,
      * decision F45): the next reading reads again. */
     forget: () => reader.forget(),

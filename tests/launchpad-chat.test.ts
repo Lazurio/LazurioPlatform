@@ -40,6 +40,7 @@ import {
   type ToolProcessResult,
   type ToolRunner,
 } from "../src/tools/status";
+import { accountDocument } from "./fixtures/account-document";
 import {
   binding,
   handoverEntry,
@@ -186,6 +187,7 @@ ${outputs[mode]}
 
 async function hostedLaunchpad(
   options: Readonly<{
+    account?: () => unknown;
     /** The Lazurio username the gateway's answer names. */
     username?: string;
     /** A public Environment (root decision 0204). */
@@ -228,15 +230,17 @@ async function hostedLaunchpad(
     profile: presetProfile(preset, executionOs(process.platform)),
   });
   const fetcher: AuthFetcher = async (_url, init) =>
-    new Headers(init.headers).get("cookie") ===
-    "__Secure-lazurio-workspace=valid"
-      ? new Response("ok", {
-          headers:
-            options.username === undefined
-              ? {}
-              : { "x-auth-request-preferred-username": options.username },
-        })
-      : new Response("no", { status: 401 });
+    options.account && String(_url).endsWith("/.lazurio/account/environments")
+      ? Response.json(options.account())
+      : new Headers(init.headers).get("cookie") ===
+          "__Secure-lazurio-workspace=valid"
+        ? new Response("ok", {
+            headers:
+              options.username === undefined
+                ? {}
+                : { "x-auth-request-preferred-username": options.username },
+          })
+        : new Response("no", { status: 401 });
   const runs: { command: string[]; timeoutMs: number; env: object }[] = [];
   const run: ToolRunner = (command, timeoutMs, env) => {
     runs.push({ command: [...command], timeoutMs, env: { ...env } });
@@ -247,7 +251,10 @@ async function hostedLaunchpad(
     undefined,
     undefined,
     undefined,
-    { fetcher },
+    {
+      fetcher,
+      ...(options.account ? { ownerKey: async () => "example" } : {}),
+    },
     { path: bin, home, platform: process.platform, run },
   );
   const base = `http://127.0.0.1:${entry.listenPort}`;
@@ -1159,3 +1166,72 @@ test("no Launchpad source builds an https origin or hostname from labels", async
   }
   expect(found).toEqual([]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "Chat reads one current offer on the requesting person's origin without starting sign-in",
+  async () => {
+    const subject = "https://identity.example.test/ada";
+    const app = {
+      organization: "example",
+      module: "orders",
+      name: "Orders",
+      role: "user",
+      url: "https://orders.example.lazurio.app",
+      mcp: false,
+    };
+    const fixture = accountDocument();
+    const env = fixture.environments[1];
+    if (!env) throw new Error("Missing team fixture");
+    const viewer = accountDocument({
+      identity: { subject },
+      applications: [app],
+      environments: [
+        {
+          ...env,
+          id: "workspace.example",
+          apps: {
+            ...env.apps,
+            apps: "https://launchpad.workspace.example.lazurio.io/",
+            chat: "https://t3code.workspace.example.lazurio.io/",
+          },
+        },
+      ],
+    });
+    let current: unknown = viewer;
+    const hosted = await hostedLaunchpad({
+      team: true,
+      account: () => current,
+    });
+    try {
+      const path = "/.lazurio/chat/application/example/orders";
+      const read = (
+        target = path,
+        headers: Record<string, string> = hosted.ownFetch,
+      ) => hosted.selfPair(headers, {}, target);
+      expect((await read(path, { host: hosted.host })).status).toBe(401);
+      expect((await read(path, hosted.valid)).status).toBe(403);
+      expect(
+        (await read(path, { ...hosted.ownFetch, "sec-purpose": "prefetch" }))
+          .status,
+      ).toBe(403);
+      expect((await read(path + "?action=start")).status).toBe(400);
+      const result = await read();
+      expect(result.status).toBe(200);
+      expect(result.headers.get("cache-control")).toBe("no-store");
+      expect(await result.json()).toEqual({ state: "unsupported" });
+      for (const target of [path + "2", path.replace("example", "elsewhere")])
+        expect(await (await read(target)).json()).toEqual({
+          state: "unavailable",
+        });
+      for (current of [
+        null,
+        { ...viewer, identity: undefined },
+        { ...viewer, environments: fixture.environments },
+      ])
+        expect(await (await read()).json()).toEqual({ state: "unknown" });
+      expect(hosted.runs).toEqual([]);
+    } finally {
+      await hosted.close();
+    }
+  },
+);

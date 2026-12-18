@@ -47,6 +47,33 @@ a current Application of the owning Organization. Only the server determines
 the destination. This viewer-specific list stays separate from the shared
 overview and CLI cache.
 
+#### A read for the person asking in Chat
+
+A first-party script on the hosted origin can request
+`GET /.lazurio/chat/application/<organization>/<module>`. The two segments
+are the Organization slug and Module key. The server accepts no query,
+viewer or destination. It requires the same admission and script fetch
+checks as Chat pairing. A current account subject and membership of this
+Environment in the account document are required. The local Module need
+not be present. The server checks the offer again after reading its state.
+
+Only `off` and `expired` include a `link`. It opens the viewer's card in
+this Environment, where the normal list reads the current offers again.
+Opening the card never starts a sign-in. For `active`, `pending`,
+`unsupported`, `unavailable` (no matching offer) and `unknown`, return
+only the state. No account names, connection identifiers, pending handles
+or Application endpoints leave this read. It never requests tool discovery
+or approves a paused execution.
+
+This read verifies the browser's viewer. Chat must independently bind that
+viewer to the person asking in the current turn (Lazurio/t3code#388).
+A thread, shared connection or CLI invocation cannot establish this.
+Never substitute the last browser to visit, a client-supplied result or a
+different person's offer. Without a verified binding, give no link and
+make no claim that activation is missing.
+
+#### Connection lifecycle
+
 An Application must declare MCP and pass the gateway check before sign-in.
 Reuse only an OAuth server with the exact configured endpoint and discovery
 address. A display address may omit credentials or a query string. Sign-in requires the

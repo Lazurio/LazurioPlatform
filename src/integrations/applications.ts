@@ -3,6 +3,7 @@ import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
 import {
   type AccountApplication,
   dashboardSlug,
+  environmentIdOf,
   parseShellAccount,
 } from "../shell/contract";
 import type { ConnectStart } from "./connect";
@@ -22,6 +23,8 @@ type Offer = AccountApplication & { id: string };
 export function applicationOffers(
   owner: string,
   document: unknown,
+  origin?: string,
+  forChat = false,
 ): Offer[] | null {
   const account = parseShellAccount(document);
   if (!account) return null;
@@ -32,11 +35,29 @@ export function applicationOffers(
       : "gh:" + account.identity.githubId);
   const organization = dashboardSlug(owner);
   if (!login || !organization) return null;
+  if (forChat) {
+    // The local operator or a connection owner cannot identify the person
+    // asking. Only the authenticated account relay can supply this binding.
+    if (!origin || !account.identity?.subject || !account.applications)
+      return null;
+    const id = environmentIdOf(origin);
+    if (
+      !id ||
+      !account.environments.some(
+        (env) =>
+          env.id === id &&
+          !env.offline &&
+          env.organizations.some((org) => org.toLowerCase() === organization) &&
+          (env.apps.apps === origin || env.apps.apps === origin + "/"),
+      )
+    )
+      return null;
+  }
   return (account.applications ?? [])
     .filter((app) => app.organization.toLowerCase() === organization)
     .map((app) => ({
       ...app,
-      id: key(login, organization, app.module, app.url),
+      id: key(origin ?? "", login, organization, app.module, app.url),
     }));
 }
 
@@ -92,6 +113,7 @@ type Ports = {
   context: (
     app: Offer,
     connection: ExecutorConnection,
+    refresh: boolean,
   ) => Promise<ReturnType<typeof verifiedContext> | "expired">;
   matches: (slug: string, endpoint: string) => Promise<boolean | null>;
   writing: Set<string>;
@@ -130,7 +152,7 @@ export function createApplicationIntegrations(ports: Ports) {
       ),
     };
   }
-  async function inspect(app: Offer, reading: ExecutorReading) {
+  async function inspect(app: Offer, reading: ExecutorReading, refresh = true) {
     const { id, name, module } = app;
     const base = { id, name, module };
     const linked = await matching(app, reading);
@@ -140,7 +162,7 @@ export function createApplicationIntegrations(ports: Ports) {
       (linked?.connections ?? []).map(async (connection) => {
         const proof =
           supported && connection.state !== "expired"
-            ? await ports.context(app, connection).catch(() => null)
+            ? await ports.context(app, connection, refresh).catch(() => null)
             : null;
         const identity = proof === "expired" ? null : proof;
         const state: ApplicationCard["accounts"][number]["state"] = identity
@@ -196,6 +218,31 @@ export function createApplicationIntegrations(ports: Ports) {
   }
   const blocked: ConnectStart = { kind: "blocked", reason: "path-unavailable" };
   return {
+    // Check exactly one current offer. Never refresh an integration for a
+    // hint, expose account details, or infer "off" from a failed read.
+    async guidance(
+      readOffers: () => Promise<Offer[] | null>,
+      organization: string,
+      module: string,
+    ) {
+      const unknown = { state: "unknown" } as const;
+      const offers = await readOffers();
+      if (!offers) return unknown;
+      const app = offers.find(
+        (item) =>
+          item.organization.toLowerCase() === organization &&
+          item.module === module,
+      );
+      if (!app) return { state: "unavailable" } as const;
+      if (writing.has(app.url)) return unknown;
+      const { card } = await inspect(app, await ports.read(), false);
+      const current = (await readOffers())?.find((item) => item.id === app.id);
+      if (!current || current.mcp !== app.mcp || writing.has(app.url))
+        return unknown;
+      if (card.state === "off" || card.state === "expired")
+        return { state: card.state, id: card.id };
+      return { state: card.state };
+    },
     async list(offers: readonly Offer[]): Promise<ApplicationCard[]> {
       if (offers.length === 0) return [];
       const reading = await ports.read();

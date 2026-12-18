@@ -13,6 +13,7 @@ import {
 } from "../src/integrations/executor-client";
 import type { ExecutorConnection } from "../src/integrations/model";
 import { createIntegrationsRoutes } from "../src/launchpad/integrations-routes";
+import { pageRoute } from "../src/launchpad/routes";
 import { toolsEnvironmentOf } from "../src/tools/overview";
 import { accountDocument } from "./fixtures/account-document";
 import { integrationsWorld } from "./fixtures/integrations-world";
@@ -162,6 +163,58 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 const offer = required(applicationOffers("example", account([orders]))?.[0]);
+test("guidance selects by Organization and Module and rechecks the viewer after reading", async () => {
+  const f = fixture();
+  const document = account([other, orders]);
+  const entries = required(applicationOffers("example", document));
+  const read = async () => entries;
+  const check = (load = read) => f.service.guidance(load, "example", "orders");
+  expect(await check()).toEqual({ state: "off", id: offer.id });
+  expect(await f.service.guidance(read, "elsewhere", "orders")).toEqual({
+    state: "unavailable",
+  });
+  const changed = required(
+    applicationOffers("example", {
+      ...document,
+      operator: { login: "bob", initials: "B", avatar: null },
+    }),
+  );
+  for (const next of [
+    changed,
+    [],
+    entries.map((item) => ({ ...item, mcp: false })),
+  ]) {
+    let count = 0;
+    expect(await check(async () => (count++ ? next : entries))).toEqual({
+      state: "unknown",
+    });
+  }
+  expect(
+    await f.service.guidance(async () => null, "example", "orders"),
+  ).toEqual({ state: "unknown" });
+  f.add("one");
+  f.add("two");
+  expect(await check()).toEqual({ state: "active" });
+  f.unavailable();
+  expect(await check()).toEqual({ state: "unknown" });
+  expect(f.writes).toEqual([0, 0]);
+});
+
+test("card links are scoped to the current account and Environment", () => {
+  const document = accountDocument({
+    identity: { subject: "https://identity.example.test/alena" },
+    applications: [orders],
+  });
+  const select = (origin: string) =>
+    applicationOffers("example", document, origin, true)?.[0]?.id;
+  const team = select("https://launchpad.vm-01.example.lazurio.io");
+  const work = select("https://launchpad.vm-03.example.lazurio.io");
+  expect(team).toHaveLength(64);
+  expect(work).toHaveLength(64);
+  expect(team).not.toBe(work);
+  expect(select("https://launchpad.vm-02.example.lazurio.io")).toBeUndefined();
+});
+
 test("two windows reuse a manual server and start only one sign-in", async () => {
   const f = fixture();
   await Promise.all([f.service.start(offer), f.service.start(offer)]);
@@ -299,7 +352,24 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     const list = async () =>
       (await (await post({ action: "list" })).json()).applications;
     expect((await (await post({ action: "list" })).json()).team).toBe(true);
+    const guidance = () =>
+      routes.guidance(
+        new Request("https://example.test/"),
+        "example",
+        "orders",
+        "https://launchpad.example.lazurio.io",
+      );
     const [initial] = await list();
+    const hint = await guidance();
+    expect(hint).toEqual({
+      state: "off",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${initial.id}`,
+    });
+    expect(pageRoute(new URL(required(hint.link)).pathname)).toEqual({
+      view: "integrations",
+      tab: "all",
+      app: initial.id,
+    });
     expect(initial.state).toBe("off");
     const begin = { action: "start", id: initial.id };
     expect((await post({ ...begin, url: other.url })).status).toBe(400);
@@ -346,6 +416,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     viewer = "bob";
     const [otherViewer] = await list();
     expect(otherViewer.state).toBe("pending");
+    expect(await guidance()).toEqual({ state: "pending" });
     expect(otherViewer.session).toBeUndefined();
     viewer = "alena";
     expect(
@@ -399,9 +470,15 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     missing = 3;
     expect((await list())[0].state).toBe("unknown");
     expect(calls).toBe(4);
+    expect(await guidance()).toEqual({ state: "unknown" });
+    expect(
+      world.executor.calls.filter((call) => call.path.endsWith("/refresh")),
+    ).toHaveLength(2);
     missing = 0;
+    expect(await guidance()).toEqual({ state: "active" });
     viewer = "bob";
     allowed = false;
+    expect(await guidance()).toEqual({ state: "unavailable" });
     expect(await list()).toEqual([]);
     expect(world.executor.connections).toHaveLength(1);
     allowed = true;
@@ -417,6 +494,10 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expired = true;
     const [stale] = await list();
     expect(stale.state).toBe("expired");
+    expect(await guidance()).toEqual({
+      state: "expired",
+      link: `https://launchpad.example.lazurio.io/integrations/app/${stale.id}`,
+    });
     const retry = {
       action: "start",
       id: stale.id,

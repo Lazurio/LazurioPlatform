@@ -580,9 +580,13 @@ const folderMessages = (
 // hand-over a link opens (`browserViewPath`), the contract's C12. Both under
 // `/.lazurio/`, so the gateway forwards them from the forks' origins too.
 
+const chatApplication =
+  /^\/\.lazurio\/chat\/application\/([a-z0-9][a-z0-9-]{0,62})\/([a-z0-9][a-z0-9_-]{0,127})$/;
+
 /** The Launchpad's own data under `/.lazurio/`, answered after admission
  * like every read; every other path there is the page's static asset. */
 const isLazurioDocument = (path: string) =>
+  chatApplication.test(path) ||
   path === shellDocumentPath ||
   path === offlineGuidePath ||
   path === offlineWorkerPath ||
@@ -1549,7 +1553,7 @@ export async function startLaunchpad(
   // person's choice. Null until then and where it never does.
   let codexApps: CodexAppsInput | null = integrationSeams?.codexApps ?? null;
   const integrations = createIntegrationsRoutes({
-    applications: async (request) => {
+    applications: async (request, forChat) => {
       const owner = startPreferences.machine?.owner;
       if (!trust || publicEnvironment || owner?.kind !== "organization")
         return [];
@@ -1559,7 +1563,12 @@ export async function startLaunchpad(
         ownedOrganizationSlug(await catalog.read(), owner.organization, null);
       return organization === null
         ? null
-        : applicationOffers(organization, await trust.account(request));
+        : applicationOffers(
+            organization,
+            await trust.account(request),
+            trust.entry.externalOrigin,
+            forChat,
+          );
     },
     team: startPreferences.preset.name === "hosted-organization-team",
     admits: async (origin) => {
@@ -2624,6 +2633,38 @@ export async function startLaunchpad(
           )
           .catch(() => false);
         return buddyGateAnswer(entry, open);
+      }
+      const application = chatApplication.exec(url.pathname);
+      if (application) {
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        if (
+          !entry ||
+          !trust ||
+          publicEnvironment ||
+          startPreferences.machine?.owner.kind !== "organization"
+        )
+          return response({ error: "not-found" }, 404);
+        if (closing) return response({ error: "closing" }, 503);
+        if (url.search) return response({ error: "invalid-request" }, 400);
+        if (!isOwnScriptFetch(request.headers))
+          return response({ error: "not-allowed" }, 403);
+        server.timeout(request, 60);
+        try {
+          const [, organization, module] = application;
+          if (!organization || !module)
+            return response({ error: "invalid-request" }, 400);
+          return response(
+            await integrations.guidance(
+              request,
+              organization,
+              module,
+              entry.externalOrigin,
+            ),
+          );
+        } catch {
+          return response({ state: "unknown" });
+        }
       }
       if (url.pathname === chatPairingPath) {
         // The Environment pairs its own browser (decision of 2026-10-17):

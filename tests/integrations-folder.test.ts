@@ -70,6 +70,10 @@ test("AGENTS.md says what an Integrace is, the order, the command and that agent
       agents.includes(cs ? "## Integrace" : "## Integrations"),
     ]).toEqual([name, true]);
     expect(agents).toContain("`lazurio integrations list --json`");
+    if (origin && name.startsWith("hosted-organization-")) {
+      expect(agents).toContain(cs ? "Aktivovat" : "Activate");
+      expect(agents).toContain(cs ? "odkaz na kartu" : "link to the card");
+    }
     expect(agents).toContain(
       cs
         ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu nebo příkaz `executor`), potom Composio (`composio execute`)."
