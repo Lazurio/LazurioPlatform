@@ -1449,7 +1449,11 @@ async function desktopSetup() {
   let now = Date.now();
   let registered = true;
   let company = setting();
-  const attempt = { port: 52913, signal: controller.signal };
+  const attempt = {
+    port: 52913,
+    signal: controller.signal,
+    verifyAdmission: async () => true,
+  };
   const sessions = createConnectSessions(() => ({
     executor: world.executorHost(),
     now: () => now,
@@ -1500,7 +1504,11 @@ async function startDesktop(ctx: Awaited<ReturnType<typeof desktopSetup>>) {
     "http://localhost:52913/api/oauth/callback",
   );
   return {
-    binding: { session: started.session, attempt },
+    binding: {
+      session: started.session,
+      attempt,
+      request: new Request("https://entry.example.test/"),
+    },
     parameters: {
       state: url.searchParams.get("state") ?? "",
       code: "syntheticDesktopAnswer",

@@ -32,7 +32,11 @@ async function setup() {
     executor.probes.set(endpoint, { requiresOAuth: true });
   const events: unknown[] = [];
   const controller = new AbortController();
-  const attempt = { port: 52913, signal: controller.signal };
+  const attempt = {
+    port: 52913,
+    signal: controller.signal,
+    verifyAdmission: async () => true,
+  };
   const sessions = createConnectSessions(() => ({
     executor: world.executorHost(),
     composio: async () => null,
@@ -81,7 +85,11 @@ for (const kind of ["catalog", "custom"]) {
     expect(
       executor.calls.find((c) => c.path === "/api/oauth/start")?.body,
     ).toMatchObject({ redirectUri: callback });
-    const binding = { attempt, session: started.session };
+    const binding = {
+      attempt,
+      session: started.session,
+      request: new Request("https://entry.example.test/"),
+    };
     const answer = {
       state: query.get("state") ?? "",
       code: "syntheticDesktopAnswer",
@@ -225,6 +233,7 @@ test("delivery checks the original MCP address, discovery, resource and register
     expect(
       await sessions.returned({ state, code: "synthetic" }, undefined, {
         session: started.session,
+        request: new Request("https://entry.example.test/"),
         attempt,
       }),
     ).toBeNull();
@@ -247,6 +256,7 @@ test("one attempt cannot start two registrations and abort stops a pending retur
   expect(
     await sessions.returned({ state, code: "synthetic" }, undefined, {
       session: started.session,
+      request: new Request("https://entry.example.test/"),
       attempt,
     }),
   ).toBeNull();
