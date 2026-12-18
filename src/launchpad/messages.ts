@@ -2182,7 +2182,7 @@ const en = {
     "This sign-in is no longer valid. Start connecting again in Lazurio.",
   integrationApplicationActivate: "Activate",
   integrationApplicationPending: "Signing in…",
-  integrationApplicationLine: "Application · {module}",
+  integrationApplicationLine: "Application of your Organization",
   integrationApplicationUnsupported:
     "This Application does not currently support connecting agents.",
   integrationApplicationTeamTitle: "Activate {app} in the Team Environment?",
@@ -2192,7 +2192,7 @@ const en = {
   integrationApplicationRemoveTitle:
     "Remove the connection to {app} ({account})?",
   integrationApplicationRemoveText:
-    "This removes this connection for the entire Environment. Your saved sign-in will remain. Agents may still have access to the Application through another connection.",
+    "You’re removing this connection for the entire Environment. Your saved sign-in will remain. Agents may still have access to the Application through another connection.",
   integrationApplicationUnverified:
     "Could not verify removal. Check the connection again.",
   integrationApplicationUnavailable:
@@ -4556,7 +4556,7 @@ const cs: Record<MessageKey, string> = {
     "Toto přihlášení už neplatí. Spusťte připojení znovu v Lazuriu.",
   integrationApplicationActivate: "Aktivovat",
   integrationApplicationPending: "Přihlašování…",
-  integrationApplicationLine: "Aplikace · {module}",
+  integrationApplicationLine: "Aplikace vaší Organizace",
   integrationApplicationUnsupported:
     "Tato Aplikace teď nepodporuje připojení agentů.",
   integrationApplicationTeamTitle: "Aktivovat {app} v Týmovém Prostředí?",

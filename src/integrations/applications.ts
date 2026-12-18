@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
 import { type AccountApplication, parseShellAccount } from "../shell/contract";
+import type { ConnectStart } from "./connect";
+import {
+  type ExecutorConnection,
+  type ExecutorReading,
+  isOrganizationApplicationMcp,
+} from "./model";
 
 function key(...parts: string[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
@@ -57,13 +63,6 @@ export function verifiedContext(module: string, answer: unknown) {
     return null;
   return { subject, username };
 }
-
-import type { ConnectStart } from "./connect";
-import {
-  type ExecutorConnection,
-  type ExecutorReading,
-  isOrganizationApplicationMcp,
-} from "./model";
 
 export type ApplicationCard = Readonly<{
   id: string;

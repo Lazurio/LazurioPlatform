@@ -250,7 +250,7 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 type Session = {
-  readonly applicationOrigin?: string;
+  readonly application?: Readonly<{ id: string; url: string }>;
   readonly id: string;
   readonly app: string;
   readonly expires: number;
@@ -1274,7 +1274,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       sweep();
       return [...sessions.values()].some(
         (session) =>
-          session.applicationOrigin === origin &&
+          session.application?.url === origin &&
           session.outcome.kind === "pending" &&
           session.expires > now(),
       );
@@ -1284,7 +1284,7 @@ export function createConnectSessions(host: () => ConnectHost) {
      * was cancelled. A stable slug makes an interrupted registration
      * discoverable again without deleting any shared configuration. */
     async connectApplication(
-      app: { name: string; url: string },
+      app: { id: string; name: string; url: string },
       existing?: string,
       again?: string,
     ): Promise<ConnectStart> {
@@ -1323,7 +1323,10 @@ export function createConnectSessions(host: () => ConnectHost) {
           again,
           true,
         );
-        const session = open(slug, { oauth, applicationOrigin: app.url });
+        const session = open(slug, {
+          oauth,
+          application: { id: app.id, url: app.url },
+        });
         awaitOAuth(executor, session, oauth.state);
         journal({
           event: "application-connect",
@@ -1475,6 +1478,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       parameters: Readonly<
         Partial<Record<(typeof oauthReturnParameters)[number], string>>
       >,
+      stillOffered?: (id: string) => Promise<boolean>,
     ): Promise<Readonly<{
       app: string;
       application?: boolean;
@@ -1491,6 +1495,13 @@ export function createConnectSessions(host: () => ConnectHost) {
       // A second return of the same sign-in (a reload) is never handed on.
       if (session.outcome.kind === "pending" && session.returned !== true) {
         session.returned = true;
+        if (
+          session.application &&
+          !(await stillOffered?.(session.application.id).catch(() => false))
+        ) {
+          await this.cancel(session.id);
+          return null;
+        }
         const executor = host().executor;
         // Still waiting when the request goes out: a sign-in cancelled or
         // expired while Executor's listener and token are proven is never
@@ -1527,7 +1538,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       return {
         app: session.app,
         progress: session.outcome,
-        ...(session.applicationOrigin ? { application: true } : {}),
+        ...(session.application ? { application: true } : {}),
       };
     },
 

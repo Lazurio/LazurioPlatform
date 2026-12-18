@@ -358,6 +358,7 @@ export function createIntegrationsPanel(
   let applications: ApplicationCard[] = [];
   let applicationRead = 0;
   let applicationFailed = false;
+  let checkingApplications = false;
   const changes =
     typeof BroadcastChannel === "undefined"
       ? null
@@ -365,12 +366,14 @@ export function createIntegrationsPanel(
   async function readApplications() {
     if (!active() || route?.tab === "custom") return;
     const turn = ++applicationRead;
+    checkingApplications = true;
     let cards: ApplicationCard[] | null = null;
     try {
       const answer = await options.post(applicationPath, { action: "list" });
       if (answer.ok) cards = parseApplications(answer.value);
     } catch {}
     if (turn !== applicationRead || !active()) return;
+    checkingApplications = false;
     applications = cards ?? [];
     applicationFailed = cards === null;
     render();
@@ -752,11 +755,13 @@ export function createIntegrationsPanel(
     text: string,
     ok: string,
     action: NonNullable<typeof confirmAction>,
+    style: "primary" | "destructive" = "destructive",
   ) {
     const copy = options.copy();
     confirmTitle.textContent = title;
     confirmText.textContent = text;
     confirmStatus.textContent = "";
+    confirmOk.className = style;
     confirmOk.textContent = ok;
     confirmOk.disabled = false;
     confirmCancel.textContent = copy.integrationsCancel;
@@ -1153,6 +1158,7 @@ export function createIntegrationsPanel(
         copy.integrationApplicationTeam,
         copy.integrationApplicationActivate,
         { kind: "start", run },
+        "primary",
       );
     else void run();
   }
@@ -1163,7 +1169,11 @@ export function createIntegrationsPanel(
       busy.has("application:" + app.id) || app.state === "pending";
     const article = cardHeader(
       app,
-      fill(copy.integrationApplicationLine, { module: app.module }),
+      applications.some(
+        (other) => other.id !== app.id && other.name === app.name,
+      )
+        ? copy.integrationApplicationLine + " · " + app.module
+        : copy.integrationApplicationLine,
     );
     const foot = element("div", "integration-foot");
     if (pending || app.state === "off") {
@@ -1199,15 +1209,17 @@ export function createIntegrationsPanel(
           copy.integrationApplicationUnsupported,
         ),
       );
-    else if (app.state === "unknown")
+    else if (app.state === "unknown") {
+      const retry = button(copy.integrationsRetry, "integration-action", () => {
+        if (!checkingApplications) void readApplications();
+        render();
+      });
+      retry.disabled = checkingApplications;
       foot.append(
         element("span", "integration-unknown", copy.integrationsUnknown),
-        button(
-          copy.integrationsRetry,
-          "integration-action",
-          () => void readApplications(),
-        ),
+        retry,
       );
+    }
     article.append(foot);
     if (app.accounts.length) {
       const list = element("ul", "integration-accounts");
@@ -2436,6 +2448,9 @@ export function createIntegrationsPanel(
     waitForComposio(!document.hidden);
   });
   window.addEventListener("blur", () => step("left"));
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void readApplications();
+  });
   window.addEventListener("focus", () => {
     step("back");
     void readApplications();
@@ -2451,6 +2466,7 @@ export function createIntegrationsPanel(
     show(next: PageRoute) {
       if (next.view !== "integrations") {
         applicationRead++;
+        checkingApplications = false;
         applications = [];
         applicationFailed = false;
         route = null;

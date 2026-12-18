@@ -1,9 +1,21 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   applicationOffers,
+  createApplicationIntegrations,
   verifiedContext,
 } from "../src/integrations/applications";
+import {
+  directTransport,
+  type ExecutorEndpoint,
+} from "../src/integrations/executor-client";
+import type { ExecutorConnection } from "../src/integrations/model";
+import { createIntegrationsRoutes } from "../src/launchpad/integrations-routes";
+import { toolsEnvironmentOf } from "../src/tools/overview";
 import { accountDocument } from "./fixtures/account-document";
+import { integrationsWorld } from "./fixtures/integrations-world";
 
 const orders = {
   organization: "example",
@@ -74,9 +86,6 @@ test("a connection requires a live answer for this Application, role and connect
   ).toBeNull();
   expect(verifiedContext("orders", answer({ reason: "forbidden" }))).toBeNull();
 });
-
-import { createApplicationIntegrations } from "../src/integrations/applications";
-import type { ExecutorConnection } from "../src/integrations/model";
 
 function fixture() {
   let connections: ExecutorConnection[] = [];
@@ -190,17 +199,6 @@ test("stale confirmations, unverified removal and unavailable reads never claim 
   expect(f.writes).toEqual([0, 1]);
 });
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  directTransport,
-  type ExecutorEndpoint,
-} from "../src/integrations/executor-client";
-import { createIntegrationsRoutes } from "../src/launchpad/integrations-routes";
-import { toolsEnvironmentOf } from "../src/tools/overview";
-import { integrationsWorld } from "./fixtures/integrations-world";
-
 test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and local removal", async () => {
   const folder = await mkdtemp(join(tmpdir(), "application-integration-"));
   const world = await integrationsWorld(folder, { composio: false });
@@ -294,7 +292,14 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     await send("oauth/callback?state=state2&error=access_denied");
     expect((await list())[0].state).toBe("off");
     expect((await post(begin)).status).toBe(200);
-    const returned = await send("oauth/callback?state=state3&code=example");
+    viewer = "bob";
+    expect(
+      (await send("oauth/callback?state=state3&code=changed")).status,
+    ).toBe(400);
+    expect(world.executor.connections).toHaveLength(0);
+    viewer = "alena";
+    expect((await post(begin)).status).toBe(200);
+    const returned = await send("oauth/callback?state=state4&code=example");
     expect(await returned.text()).toContain("Sign-in finished");
     expect(world.executor.integrations).toHaveLength(1);
     const [active] = await list();
@@ -317,6 +322,14 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expired = true;
     const [stale] = await list();
     expect(stale.state).toBe("expired");
+    const retry = {
+      action: "start",
+      id: stale.id,
+      account: stale.accounts[0].id,
+    };
+    expect((await post(retry)).status).toBe(200);
+    await send("oauth/callback?state=state5&code=renewed");
+    expect(world.executor.connections).toHaveLength(1);
     expired = false;
     const [shared] = await list();
     expect(shared.accounts[0].name).toBe("alena");
@@ -328,6 +341,17 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect((await list())[0].state).toBe("off");
     expect(world.executor.connections).toHaveLength(0);
     expect(world.executor.integrations).toHaveLength(1);
+    const [next] = await list();
+    const another = await (await post({ action: "start", id: next.id })).json();
+    expect(another.kind).toBe("authorize");
+    const previous = routes;
+    routes = create();
+    expect((await send("oauth/callback?state=state6&code=late")).status).toBe(
+      400,
+    );
+    expect(world.executor.connections).toHaveLength(0);
+    routes = previous;
+    await send("cancel", { session: another.session });
   } finally {
     await world.executor.stop();
     await rm(folder, { recursive: true, force: true });

@@ -223,7 +223,6 @@ export function normalize(text: string): string {
     .toLowerCase();
 }
 
-/** The labels of the tabs: Připojené and Vlastní with their counts. */
 export function parseApplications(value: unknown): ApplicationCard[] | null {
   const apps = (value as { applications?: unknown } | null)?.applications;
   const id = (key: unknown) =>
@@ -257,6 +256,7 @@ export function parseApplications(value: unknown): ApplicationCard[] | null {
     return null;
   return apps;
 }
+/** The labels of the tabs: Připojené and Vlastní with their counts. */
 export function tabLabels(
   overview: IntegrationsOverview | null,
   copy: Copy,

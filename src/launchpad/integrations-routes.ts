@@ -54,6 +54,7 @@ import { fill } from "./update-view";
 // integrations list`:
 //
 //   GET  /api/integrations[?refresh=1]      the Integrace of this Environment
+//   POST /api/integrations/applications   list, start or remove by current selection
 //   POST /api/integrations/connect          {app, name?, account?}
 //   POST /api/integrations/poll             {session}
 //   POST /api/integrations/cancel           {session}
@@ -536,7 +537,13 @@ export function createIntegrationsRoutes(
         }
         if (parameters.state === undefined) return page(null, 400);
         extend(90);
-        const outcome = await sessions.returned(parameters);
+        const outcome = await sessions.returned(parameters, async (id) => {
+          const offers = await input.applications?.(request);
+          return (
+            offers?.some((offer) => offer.id === id && offer.mcp === true) ===
+            true
+          );
+        });
         if (outcome === null) return page(null, 400);
         // As a poll that sees it: a sign-in that ended no longer waits.
         if (outcome.progress.kind === "connected") forgetNames(outcome.app);
