@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,10 +28,7 @@ import {
 } from "../src/integrations/microsoft365-executor";
 import type { IntegrationsOverview } from "../src/integrations/model";
 import { messages } from "../src/launchpad/messages";
-import {
-  forgetMicrosoftSignInOf,
-  microsoftSignInOrigins,
-} from "../src/launchpad/server";
+import { forgetMicrosoftSignInOf } from "../src/launchpad/server";
 import { type FakeIntegration, mfaRefusal } from "./fixtures/fake-executor-api";
 import {
   integrationsWorld,
@@ -170,6 +167,7 @@ async function setup(
     /** Composio allowed by the Organization (default: not). */
     composio?: boolean;
     seed?: FakeIntegration[];
+    cleanup?: () => Promise<boolean>;
   }> = {},
 ) {
   const parent = await realpath(
@@ -205,7 +203,7 @@ async function setup(
       },
       forgetMicrosoftSignIn: async () => {
         forgotten.push("forgotten");
-        return true;
+        return options.cleanup ? options.cleanup() : true;
       },
     },
   });
@@ -1079,29 +1077,57 @@ test("an expired account signs in again under its own name; an Executor that is 
   expect(refused.status).toBe(409);
 });
 
-test("the Environment browser forgets Microsoft's sign-in origin by origin, and only where it has a browser", async () => {
-  expect(forgetMicrosoftSignInOf(null, () => async () => ({}))).toBeNull();
+test("only an Environment browser needs cleanup and a failed connection is not success", async () => {
+  expect(forgetMicrosoftSignInOf(null)).toBeNull();
   const entry = bindings.organizationBrowser.entry;
   if (entry === undefined) throw new Error("fixture without entry");
-  const asked: unknown[] = [];
-  const forget = forgetMicrosoftSignInOf(
-    entry,
-    () => async (method, params) => {
-      asked.push([method, params]);
-      return {};
-    },
-  );
-  expect(await forget?.()).toBe(true);
-  expect(asked).toEqual(
-    microsoftSignInOrigins.map((origin) => [
-      "Storage.clearDataForOrigin",
-      { origin, storageTypes: "all" },
-    ]),
-  );
-  const failing = forgetMicrosoftSignInOf(entry, () => async () => {
+  const failing = forgetMicrosoftSignInOf(entry, async () => {
     throw new Error("no browser endpoint");
   });
   expect(await failing?.()).toBe(false);
+});
+
+test("unverified company browser cleanup reports an error without exposing browser details or disconnecting Executor", async () => {
+  for (const cleanup of [
+    async () => false,
+    async () => {
+      throw new Error("private browser detail");
+    },
+  ]) {
+    const { world, app } = await setup({ callbacks: [], cleanup });
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const started = (await (
+        await app.post("/api/integrations/connect", { app: card })
+      ).json()) as { session: string };
+      world.executor.finish("state1", true);
+      expect(await settled(app, started.session)).toEqual({
+        kind: "connected",
+        app: card,
+      });
+      for (
+        let tries = 0;
+        tries < 20 && error.mock.calls.length === 0;
+        tries += 1
+      )
+        await Bun.sleep(20);
+      expect(error.mock.calls).toEqual([
+        [
+          JSON.stringify({
+            scope: "integrations",
+            event: "company-app-browser-session",
+            app: card,
+            outcome: "not-cleared",
+            level: "error",
+            error: "microsoft-sign-in-cleanup-failed",
+          }),
+        ],
+      ]);
+      expect(world.executor.connections).toHaveLength(1);
+    } finally {
+      error.mockRestore();
+    }
+  }
 });
 
 test("a pinned part without Content-Length stops downloading the moment it passes the cap", async () => {
