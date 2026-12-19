@@ -14,8 +14,8 @@ export const moduleReadinessHelp = `module readiness <absolute module directory>
   tool of the Environment ("application": false). not-ready: a blocker, the
   Application cannot run from it (an app that relies on a person's
   Environment among them). ready-for-trial: it can run, but live use
-  still needs something (CI, contract tests) or Git could not list the
-  committed files. ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
+  still needs CI or contract tests. Missing runtime evidence blocks a trial.
+  ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
   API) are what the application host must support; they are listed apart
   and do not lower the Module's verdict. Portability notes (move) name what
   ties the Module to its space (its owner, an address or port written in

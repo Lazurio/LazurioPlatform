@@ -6,9 +6,12 @@ import { dirname, join } from "node:path";
 import {
   assessReadiness,
   environmentDependencies,
+  type Generation,
+  type HostCondition,
   portabilityNotes,
   readReadinessInput,
   specVersion,
+  type Verdict,
 } from "../src/modules/readiness";
 import { runModuleReadinessCommand } from "../src/modules/readiness-cli";
 import {
@@ -848,10 +851,10 @@ const staticApp = (source: string): Files => ({
 
 async function checkCommand(
   root: string,
-  generation: string,
-  verdict: string,
+  generation: Generation,
+  verdict: Verdict,
   findings: string[],
-  conditions: string[] = [],
+  conditions: HostCondition["id"][] = [],
 ) {
   const { code, text, result } = await runModuleReadinessCommand([
     "module",
@@ -918,3 +921,201 @@ for (const count of [1, 4]) {
     });
   }
 }
+
+const display = `
+  // Run gh api to try the example.
+  document.title = "gh api";
+  const labels = ["gh", "wacli"];
+  document.body.textContent = labels.join(", ");
+`;
+
+posixTest(
+  "only the committed declarations, comments and display text count",
+  async () => {
+    await fixture(staticApp(display), async (root) => {
+      await checkStatic(root);
+      await writeFile(join(root, "app/v1/main.ts"), call);
+      await writeFile(join(root, "app/v1/package.json"), "{}");
+      await writeFile(join(root, "lazurio.module.json"), manifest([]));
+      git(root, "add", "-A");
+      await checkStatic(root);
+    });
+  },
+);
+
+posixTest(
+  "a displayed command also used by the app still blocks, with its location",
+  async () => {
+    await fixture(
+      staticApp(`${display}\nexec("gh api example");`),
+      async (root) => {
+        const result = await checkStatic(root, "environment-dependency");
+        const message = result.findings[0]?.message;
+        expect(message).toContain("GitHub sign-in");
+        expect(message).toContain("app/v1/main.ts:7");
+        expect(message).not.toContain("example");
+      },
+    );
+  },
+);
+
+posixTest(
+  "a re-export pulls in a test-shaped helper before unrelated tests",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import /* local */ "./scripts/link";'),
+        "app/v1/scripts/link.ts": 'export * from "../tests/helper.spec";',
+        "app/v1/tests/helper.spec.ts": call,
+        ...Object.fromEntries(
+          [1, 2, 3, 4].map((n) => [`app/v1/a/tests/${n}.ts`, padding(MiB)]),
+        ),
+      },
+      async (root) => {
+        const result = await checkStatic(root, "environment-dependency");
+        expect(result.findings[0]?.message).toContain("tests/helper.spec.ts:1");
+      },
+    );
+  },
+);
+
+for (const source of [
+  'import "./missing";',
+  'require("../missing.js");',
+  "import(path);",
+  'import "../../../outside";',
+  'const command = "gh api"; delegate(command);',
+  'const labels = ["gh", "wacli"]; document.body.textContent = labels.join(); delegate(labels);',
+  "const broken = (",
+]) {
+  posixTest(`unknown runtime input blocks: ${source}`, async () => {
+    await fixture(staticApp(source), async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain("app/v1/main.ts");
+    });
+  });
+}
+
+posixTest("a missing Git source object is not an empty source", async () => {
+  await fixture(staticApp(call), async (root) => {
+    const hash = spawnSync("git", ["rev-parse", "HEAD:app/v1/main.ts"], {
+      cwd: root,
+      encoding: "utf8",
+    }).stdout.trim();
+    const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
+    await rename(path, `${path}.unavailable`);
+    const result = await checkStatic(root, "source-incomplete");
+    expect(result.findings[0]?.message).toContain("app/v1/main.ts");
+    expect(result.findings[0]?.message).toContain("Git");
+  });
+});
+
+posixTest("command contracts for V0, V2, V3 and V4", async () => {
+  await fixture({ "lazurio.module.json": manifest([]) }, (root) =>
+    checkCommand(root, "V0", "no-application", []),
+  );
+  const files = staticApp("export {}");
+  const pkg = JSON.parse(files["app/v1/package.json"] as string);
+  pkg.lazurio.runtime.required_module_slots = [
+    "workspace/jobs/db",
+    "workspace/stock",
+  ];
+  await fixture(
+    {
+      ...files,
+      "app/v1/package.json": JSON.stringify(pkg),
+      "data/v2/text.md": "Hello",
+    },
+    (root) =>
+      checkCommand(
+        root,
+        "V2",
+        "ready-for-live",
+        [],
+        ["static-app", "data-sibling", "api-sibling"],
+      ),
+  );
+  for (const generation of ["V3", "V4"] as const) {
+    const server = readyServer();
+    if (generation === "V4")
+      server["app/v3/package.json"] = serverPackage({
+        "@lazurio/module-kit": "0.4.0",
+        mysql2: "3.0.0",
+      });
+    await fixture(server, (root) =>
+      checkCommand(root, generation, "ready-for-live", []),
+    );
+    server["app/v3/server.ts"] = "appAccess(request);";
+    delete server["app/v3/tests/contract.test.ts"];
+    await fixture(server, (root) =>
+      checkCommand(root, generation, "not-ready", [
+        "contract-tests",
+        "writer-guard",
+      ]),
+    );
+  }
+});
+posixTest("a failed Git tree read blocks a trial", async () => {
+  const files = readyServer();
+  files["lazurio.module.json"] = JSON.stringify({
+    ...JSON.parse(files["lazurio.module.json"] as string),
+    application: "trial",
+  });
+  await fixture(files, async (root) => {
+    const hash = spawnSync("git", ["rev-parse", "HEAD:app/v3/tests"], {
+      cwd: root,
+      encoding: "utf8",
+    }).stdout.trim();
+    const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
+    await rename(path, `${path}.unavailable`);
+    await checkCommand(root, "V3", "not-ready", [
+      "git-unavailable",
+      "source-incomplete",
+    ]);
+  });
+});
+
+posixTest("a committed link cannot supply runtime evidence", async () => {
+  await fixture(staticApp('import "./scripts/link";'), async (root) => {
+    await mkdir(join(root, "app/v1/scripts"));
+    await symlink(
+      "../../../../outside.ts",
+      join(root, "app/v1/scripts/link.ts"),
+    );
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "link");
+    await checkStatic(root, "source-incomplete");
+  });
+});
+
+posixTest("comments and display-only text do not hide other uses", async () => {
+  await fixture(
+    staticApp(`/* gh api */ document.title = "gh api"; // gh api
+document.body.textContent = "wacli send";
+`),
+    (root) => checkStatic(root),
+  );
+  await fixture(
+    staticApp(`const cmd = "gh api"; document.title = cmd; exec(cmd);
+    Bun.spawn(["wacli", "send"]); const p = process.env.HOME;
+    fetch("https://app.browser.example.lazurio.io");
+  `),
+    async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain(
+        "GitHub sign-in, Integrations, files, network",
+      );
+    },
+  );
+});
+
+posixTest(
+  "an unknown source and an independent dependency are both reported",
+  async () => {
+    await fixture(
+      { ...staticApp(call), "app/v1/bad.ts": padding(MiB + 1) },
+      (root) =>
+        checkStatic(root, "environment-dependency", "source-incomplete"),
+    );
+  },
+);
