@@ -117,6 +117,11 @@ import {
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
+import {
+  CreateUsageError,
+  createHelp,
+  runOrganizationCreateCommand,
+} from "./organizations/create-cli";
 import { inspectOrganizationConversion } from "./organizations/inspect-conversion";
 import { readOrganizationApplications } from "./organizations/read-applications";
 import {
@@ -636,6 +641,17 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  if (args[0] === "organization" && args[1] === "create") {
+    try {
+      const { code, text } = await runOrganizationCreateCommand(args);
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof CreateUsageError)) throw error;
+      console.error(`${error.message}\n${createHelp}`);
+      return 2;
+    }
+  }
   if (args[0] === "organization" && args[1] === "role") {
     try {
       const { code, text } = await runOrganizationRoleCommand(
@@ -823,6 +839,7 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     console.log(roleHelp);
     console.log(routeHelp);
     console.log(checkHelp);
+    console.log(createHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
     console.log(moduleReadinessHelp);
