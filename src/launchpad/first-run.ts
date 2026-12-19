@@ -410,12 +410,11 @@ export function demoOnboarding(facts: Pick<TourFacts, "audience">): boolean {
 }
 
 /** What the demo says of the Environment's AI, from the live AI fact (F55's
- * addendum of 2026-10-20): the Organization's AI where it provides one, a
- * connected AI where a CLI is signed in, and "not connected" only while the
- * AI is missing or not known (`unknown`, or `loading` before the first
- * answer). It never names a model. */
-export function demoAi(ai: AiFact): "organization" | "connected" | "none" {
-  return ai === "organization" || ai === "connected" ? ai : "none";
+ * addendum of 2026-10-20): a connected AI where a provider is signed in, and
+ * "not connected" while the AI is missing or not known (`unknown`, or
+ * `loading` before the first answer). It never names a model. */
+export function demoAi(ai: AiFact): "connected" | "none" {
+  return ai === "connected" ? "connected" : "none";
 }
 
 /** Whether the Environment has the basics of 0201: its preset has the
@@ -495,7 +494,7 @@ export function basicState(
   if (basic === "buddy")
     return facts.buddy === undefined ? "done" : buddyState(facts.buddy);
   if (basic === "ai")
-    return facts.ai === "organization" || facts.ai === "connected"
+    return facts.ai === "connected"
       ? "done"
       : facts.ai === "missing"
         ? "missing"
@@ -865,7 +864,6 @@ export function tourStop(
           ? copy.tourChatMissingText
           : demoOnboarding(facts)
             ? {
-                organization: copy.tourChatDemoOrganizationText,
                 connected: copy.tourChatDemoConnectedText,
                 none: copy.tourChatDemoText,
               }[demoAi(facts.ai)]
@@ -1353,7 +1351,7 @@ export function shellSetup(
       ? {}
       : { buddy: buddy as "ready" | "missing" | "unknown" }),
     ...(buddyNext === undefined ? {} : { buddyNext }),
-    ...(input.ai === "organization" || input.ai === "connected"
+    ...(input.ai === "connected"
       ? { ai: "ready" as const }
       : input.ai === "missing"
         ? { ai: "missing" as const }

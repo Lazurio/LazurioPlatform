@@ -199,9 +199,25 @@ test("each answer of the login routes, only in its known shape", () => {
     aiSignInAnswer("codex", {
       kind: "blocked",
       tool: "codex",
-      reason: "organization-provided",
+      reason: "already-signed-in",
+      active: ["claude"],
     }),
-  ).toBe("organization-provided");
+  ).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "already-signed-in",
+  });
+  expect(
+    aiSignInAnswer("claude", {
+      kind: "blocked",
+      tool: "claude",
+      reason: "policy-restricted",
+    }),
+  ).toEqual({
+    kind: "failed",
+    tool: "claude",
+    reason: "policy-restricted",
+  });
   expect(
     aiSignInAnswer("codex", {
       kind: "blocked",
@@ -307,7 +323,7 @@ test("the flow: the panel on the Environment browser's tab once, the poll to sig
   ]);
 });
 
-test("the code of Claude's code page, Zrušit, an Organization's AI and a Launchpad that does not answer", async () => {
+test("the code of Claude's code page, Zrušit, already-signed-in, manual sign-out and a Launchpad that does not answer", async () => {
   const waiting = {
     kind: "pending",
     tool: "claude",
@@ -349,14 +365,15 @@ test("the code of Claude's code page, Zrušit, an Organization's AI and a Launch
     { tool: "claude", session },
   ]);
 
-  // The Organization provides the AI after all: read it again, idle.
+  // Another AI account is already signed in: fail clearly and refresh live AI.
   let reads = 0;
-  const provided = createAiSignIn({
+  const blocked = createAiSignIn({
     post: server({
       "/api/tools/login/start": () => ({
         kind: "blocked",
         tool: "codex",
-        reason: "organization-provided",
+        reason: "already-signed-in",
+        active: ["claude"],
       }),
     }).post,
     showView: () => undefined,
@@ -365,9 +382,126 @@ test("the code of Claude's code page, Zrušit, an Organization's AI and a Launch
       reads++;
     },
   });
-  await provided.start("codex");
-  expect(provided.state()).toEqual({ kind: "idle" });
+  await blocked.start("codex");
+  expect(blocked.state()).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "already-signed-in",
+  });
   expect(reads).toBe(1);
+
+  // Explicit manual sign-out posts /api/tools/logout, returns to idle and refreshes AI.
+  let logoutReads = 0;
+  const logoutFake = server({
+    "/api/tools/logout": () => ({
+      kind: "logged-out",
+      tool: "codex",
+      revocation: "local-only",
+    }),
+  });
+  const loggingOut = createAiSignIn({
+    post: logoutFake.post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => {
+      logoutReads++;
+    },
+  });
+  await loggingOut.signOut("codex");
+  expect(loggingOut.state()).toEqual({ kind: "idle" });
+  expect(logoutReads).toBe(1);
+  expect(logoutFake.requests).toEqual([
+    ["/api/tools/logout", { tool: "codex" }],
+  ]);
+
+  // Failed manual sign-out reports logout-failed and still refreshes AI.
+  let failLogoutReads = 0;
+  const failingLogout = createAiSignIn({
+    post: server({
+      "/api/tools/logout": () => ({
+        kind: "logout-failed",
+        tool: "claude",
+        reason: "still-signed-in",
+      }),
+    }).post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => {
+      failLogoutReads++;
+    },
+  });
+  await failingLogout.signOut("claude");
+  expect(failingLogout.state()).toEqual({
+    kind: "failed",
+    tool: "claude",
+    reason: "logout-failed",
+  });
+  expect(failLogoutReads).toBe(1);
+
+  // Unconfirmed post-logout probe reports logout-unconfirmed.
+  const unconfirmedLogout = createAiSignIn({
+    post: server({
+      "/api/tools/logout": () => ({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "unconfirmed",
+      }),
+    }).post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => undefined,
+  });
+  await unconfirmedLogout.signOut("codex");
+  expect(unconfirmedLogout.state()).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "logout-unconfirmed",
+  });
+
+  // Logout blocked by an in-progress sign-in reports sign-in-in-progress.
+  const busyLogout = createAiSignIn({
+    post: server({
+      "/api/tools/logout": () => ({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "sign-in-in-progress",
+      }),
+    }).post,
+    showView: () => undefined,
+    changed: () => undefined,
+    readAi: () => undefined,
+  });
+  await busyLogout.signOut("codex");
+  expect(busyLogout.state()).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "sign-in-in-progress",
+  });
+
+  // Concurrent sign-in blocked by lock maps to sign-in-in-progress.
+  expect(
+    aiSignInAnswer(
+      "claude",
+      { kind: "blocked", tool: "claude", reason: "sign-in-in-progress" },
+      false,
+    ),
+  ).toEqual({
+    kind: "failed",
+    tool: "claude",
+    reason: "sign-in-in-progress",
+  });
+  expect(
+    aiSignInAnswer(
+      "codex",
+      { kind: "blocked", tool: "codex", reason: "sign-in-in-progress" },
+      true,
+    ),
+  ).toEqual({
+    kind: "failed",
+    tool: "codex",
+    reason: "sign-in-in-progress",
+    byCode: true,
+  });
 
   // No answer within the bound: failed, and the session is not left running.
   const silent = server({

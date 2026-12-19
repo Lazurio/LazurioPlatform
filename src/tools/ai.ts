@@ -1,24 +1,20 @@
-// The AI of an Environment (root decision 0201 points 1, 3 and 6, and its
-// amendment of 2026-12-06): whether an agent can work here, as Codex, Claude
-// Code and Lazurio Chat's Antigravity provider say it themselves. No flag or
-// Organization setting says it.
+// The AI of an Environment (root decision 0201 points 1, 3 and 6): whether an
+// agent can work here, as Codex, Claude Code and Lazurio Chat's Antigravity
+// provider say it themselves. No flag or Organization setting says it.
 //
-// - Codex answers through its app-server's `account/read`: an account (a
-//   ChatGPT sign-in or an API key) is usable, and `requiresOpenaiAuth: false`
-//   means the configured model provider needs no OpenAI sign-in. That is how
-//   an Organization's AI pool (root decision 0181) configures Codex on its
-//   work Environments, so its AI is provided and the step is done without the
-//   person.
-// - Claude Code reports its login and helper through `claude auth status
-//   --json`. A helper needs corroboration from the managed pool files.
+// - Codex answers through its app-server's `account/read`: a direct ChatGPT
+//   sign-in or an API key is usable; null is signed out.
+// - Claude Code reports its direct sign-in through `claude auth status --json`.
 // - Antigravity signs in directly inside Lazurio Chat's Settings → Providers
 //   and records its live readiness in `~/.t3/userdata/settings.json` and
 //   `~/.t3/caches/<instanceId>.json`.
 //
 // The AI step of Začínáme and the shell's prompt read this. The Launchpad's
-// CLI sign-in (`lazurio tools login codex|claude`) stays on Codex and Claude
-// only and makes a reading change. Pure: the processes and files are
-// ai-probe.ts, so the page can parse the route's answer with this module.
+// CLI sign-in and manual sign-out (`lazurio tools login|logout codex|claude`)
+// stay on Codex and Claude only and enforce at most one active AI account
+// across the Environment before starting a new sign-in. Pure: the processes
+// and files are ai-probe.ts, so the page can parse the route's answer with
+// this module.
 
 /** The CLI session limits, also used by the page if polling never ends. */
 export const aiSignInMs = {
@@ -149,13 +145,12 @@ export function aiServicesReady(services: AiServices): boolean {
   );
 }
 
-/** One CLI's answer: signed in (`account` its e-mail when it names one),
- * signed out, provided by the configuration (no sign-in needed), not on the
- * operator's PATH, restricted by Chat policy, or no answer. */
+/** One provider's answer: signed in (`account` its e-mail when it names one),
+ * signed out, not on the operator's PATH, restricted by Chat policy, or no
+ * answer. */
 export type AiProviderState =
   | "signed-in"
   | "signed-out"
-  | "provided"
   | "restricted"
   | "not-installed"
   | "unknown";
@@ -163,6 +158,9 @@ export type AiProviderState =
 export type AiProviderReading = Readonly<{
   provider: AiReadingProvider;
   state: AiProviderState;
+  /** Prohibited by Chat ManagedPolicy (`/etc/t3code/policy.json`), even while
+   * an existing sign-in is still present on the Environment. */
+  restricted?: true;
   /** Codex signed out because the OpenAI sign-in it holds no longer works:
    * revoked, expired or stored without its account (`codexReading`). Only
    * with `signed-out`. */
@@ -173,9 +171,9 @@ export type AiProviderReading = Readonly<{
   account?: string;
 }>;
 
-/** The Environment's AI: provided by its Organization, connected by the
- * person, missing (every CLI answered and none can work), or not known. */
-export type AiState = "organization" | "connected" | "missing" | "unknown";
+/** The Environment's AI: connected by a direct official sign-in, missing
+ * (every provider answered and none can work), or not known. */
+export type AiState = "connected" | "missing" | "unknown";
 
 export type AiReading = Readonly<{
   state: AiState;
@@ -198,13 +196,11 @@ function email(value: unknown): string | undefined {
     : undefined;
 }
 
-// What Codex's `account/read` answers with an error when the configured
-// provider needs an OpenAI sign-in and the one Codex holds no longer works
-// (read in Codex 0.167.1: `codex-rs/login/src/auth/manager.rs`, the app-
-// server's `account_processor/workspace_routing.rs` and the model
-// provider's `account_state`). Each arises only where the provider requires
-// OpenAI auth: a provider of the Organization's AI pool never checks a
-// ChatGPT account, so these never stand for it.
+// What Codex's `account/read` answers with an error when the OpenAI sign-in
+// Codex holds no longer works (read in Codex 0.167.1:
+// `codex-rs/login/src/auth/manager.rs`, the app-server's
+// `account_processor/workspace_routing.rs` and the model provider's
+// `account_state`).
 // - The refresh of the ChatGPT tokens refused for good: "Your access token
 //   could not be refreshed because your refresh token was revoked | has
 //   expired | was already used. Please log out and sign in again.", "… could
@@ -244,8 +240,6 @@ export function codexReading(
       ? { provider: "codex", state: "signed-out", lapsed: true }
       : unknown;
   if (!isRecord(result)) return unknown;
-  if (result.requiresOpenaiAuth === false)
-    return { provider: "codex", state: "provided" };
   const account = result.account;
   if (account === null) return { provider: "codex", state: "signed-out" };
   if (!isRecord(account)) return unknown;
@@ -265,10 +259,7 @@ export function codexReading(
 
 /** `claude auth status --json` as Claude Code prints it, whatever its exit
  * code: `loggedIn` true or false, and the e-mail. */
-export function claudeReading(
-  stdout: string,
-  managed = false,
-): AiProviderReading {
+export function claudeReading(stdout: string): AiProviderReading {
   let value: unknown;
   try {
     value = JSON.parse(stdout.trim());
@@ -278,13 +269,6 @@ export function claudeReading(
   if (!isRecord(value) || typeof value.loggedIn !== "boolean")
     return { provider: "claude", state: "unknown" };
   if (!value.loggedIn) return { provider: "claude", state: "signed-out" };
-  // A personal helper uses the same auth method as a managed one.
-  if (
-    managed &&
-    (value.authMethod === "api_key_helper" ||
-      value.apiKeySource === "apiKeyHelper")
-  )
-    return { provider: "claude", state: "provided" };
   const label = email(value.email);
   return {
     provider: "claude",
@@ -363,17 +347,20 @@ export function antigravityReading(
   });
 }
 
-/** The Environment's AI from its providers: provided wins (the Organization's
- * pool), then any sign-in; missing only when every provider answered that it
- * cannot work (signed out, restricted or not installed); otherwise not known. */
+/** The Environment's AI from its providers: connected when any permitted
+ * provider is signed in; missing only when every provider is unusable
+ * (restricted by policy, signed out or not installed); otherwise not known. */
 export function aiState(providers: readonly AiProviderReading[]): AiState {
-  if (providers.some((reading) => reading.state === "provided"))
-    return "organization";
-  if (providers.some((reading) => reading.state === "signed-in"))
+  if (
+    providers.some(
+      (reading) => reading.state === "signed-in" && reading.restricted !== true,
+    )
+  )
     return "connected";
   return providers.length > 0 &&
     providers.every(
       (reading) =>
+        reading.restricted === true ||
         reading.state === "signed-out" ||
         reading.state === "not-installed" ||
         reading.state === "restricted",
@@ -382,16 +369,10 @@ export function aiState(providers: readonly AiProviderReading[]): AiState {
     : "unknown";
 }
 
-const states: readonly AiState[] = [
-  "organization",
-  "connected",
-  "missing",
-  "unknown",
-];
+const states: readonly AiState[] = ["connected", "missing", "unknown"];
 const providerStates: readonly AiProviderState[] = [
   "signed-in",
   "signed-out",
-  "provided",
   "restricted",
   "not-installed",
   "unknown",
@@ -421,11 +402,13 @@ export function parseAiAnswer(value: unknown): AiReading | null {
         ? entry.method
         : undefined;
     const account = email(entry.account);
+    const restricted = entry.restricted === true;
     const lapsed = entry.state === "signed-out" && entry.lapsed === true;
     providers.push(
       Object.freeze({
         provider: entry.provider,
         state: entry.state as AiProviderState,
+        ...(restricted ? { restricted: true as const } : {}),
         ...(lapsed ? { lapsed: true as const } : {}),
         ...(method === undefined ? {} : { method }),
         ...(account === undefined ? {} : { account }),

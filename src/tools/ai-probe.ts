@@ -216,7 +216,7 @@ export async function readClaude(
     .catch(() => "timeout" as const);
   return result === "timeout"
     ? { provider: "claude", state: "unknown" }
-    : claudeReading(result.stdout, await managedClaude(environment));
+    : claudeReading(result.stdout);
 }
 
 const absent = Symbol("absent");
@@ -257,31 +257,6 @@ async function readJson(path: string): Promise<unknown> {
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-async function managedClaude(environment: ToolsEnvironment): Promise<boolean> {
-  if (environment.platform !== "linux") return false;
-  const root = environment.systemConfigDir ?? "/etc";
-  const settings = await readJson(
-    join(root, "claude-code/managed-settings.json"),
-  );
-  if (
-    object(settings) &&
-    typeof settings.$comment === "string" &&
-    settings.$comment.startsWith(
-      "Managed by Lazurio Machines: server AI pool ",
-    ) &&
-    settings.apiKeyHelper === "/usr/local/lib/lazurio/ai-pool-token"
-  )
-    return true;
-  const client = await readJson(join(root, "lazurio/ai-pool/client.json"));
-  // v1 omits clients when both layers are present.
-  return (
-    object(client) &&
-    client.schema_version === "machines.ai-pool-client.v1" &&
-    (client.clients === undefined ||
-      (Array.isArray(client.clients) && client.clients.includes("claude")))
-  );
 }
 
 const drivers: Record<AiReadingProvider, string> = {
@@ -369,12 +344,17 @@ export async function readAi(
   const providers = Object.freeze(
     await Promise.all(
       aiReadingProviders.map(async (provider): Promise<AiProviderReading> => {
-        if (!aiProviderAllowed(allowed, provider))
-          return { provider, state: "restricted" };
-        return probes[provider]().catch(() => ({
+        const permitted = aiProviderAllowed(allowed, provider);
+        const reading = await probes[provider]().catch(() => ({
           provider,
           state: "unknown" as const,
         }));
+        if (permitted) return reading;
+        // Policy restricts usage, never hides an existing sign-in or masks an
+        // unreadable probe from the single-account gate and manual sign-out.
+        if (reading.state === "signed-in" || reading.state === "unknown")
+          return Object.freeze({ ...reading, restricted: true as const });
+        return Object.freeze({ provider, state: "restricted" as const });
       }),
     ),
   );

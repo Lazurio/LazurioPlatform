@@ -205,15 +205,11 @@ test("the Launchpad's sign-in page: its own browser on a workstation, the Enviro
 });
 
 posixTest(
-  "codex and claude only sign in through these routes; they are no catalog tools here",
+  "codex and claude only sign in and sign out through these routes; they are no catalog tools here",
   async () => {
     const opened = await launchpad();
     try {
-      for (const route of [
-        "/api/tools/install",
-        "/api/tools/upgrade",
-        "/api/tools/logout",
-      ])
+      for (const route of ["/api/tools/install", "/api/tools/upgrade"])
         for (const tool of ["codex", "claude"])
           expect(await opened.post(route, { tool })).toEqual({
             status: 409,
@@ -366,7 +362,7 @@ posixTest(
 );
 
 posixTest(
-  "nothing starts without the Environment browser, or where the Organization provides the AI",
+  "nothing starts without the Environment browser, or while an AI account is already signed in until manual logout",
   async () => {
     const none = await launchpad({ signInPage: { kind: "none" } });
     try {
@@ -383,29 +379,52 @@ posixTest(
     } finally {
       await none.close();
     }
-    // Codex itself says its provider needs no OpenAI sign-in.
-    const provided = await launchpad({ signInPage: environmentBrowser().page });
-    await writeFile(join(provided.home, "codex.provided"), "");
+    const active = await launchpad({ signInPage: environmentBrowser().page });
+    await mkdir(join(active.home, ".codex"), { recursive: true });
+    await writeFile(join(active.home, ".codex", "auth.json"), "{}");
     try {
       expect(
-        await provided.post("/api/tools/login/start", { tool: "codex" }),
+        await active.post("/api/tools/login/start", { tool: "codex" }),
       ).toEqual({
         status: 409,
         body: {
           kind: "blocked",
           tool: "codex",
-          reason: "organization-provided",
+          reason: "already-signed-in",
         },
       });
+      // A signed-in Codex does not block signing in to Claude.
+      const claudeStart = await active.post("/api/tools/login/start", {
+        tool: "claude",
+      });
+      expect(claudeStart.status).toBe(200);
+      expect(claudeStart.body.kind).toBe("pending");
+      if (typeof claudeStart.body.session === "string")
+        await active.post("/api/tools/login/cancel", {
+          tool: "claude",
+          session: claudeStart.body.session,
+        });
+      const before = active.forgotten();
+      expect(await active.post("/api/tools/logout", { tool: "codex" })).toEqual(
+        {
+          status: 200,
+          body: {
+            kind: "logged-out",
+            tool: "codex",
+            revocation: "local-only",
+          },
+        },
+      );
+      expect(active.forgotten()).toBeGreaterThan(before);
     } finally {
-      await provided.close();
+      await active.close();
     }
   },
   30_000,
 );
 
 posixTest(
-  "the AI reading kept for the page never decides: the start asks Codex afresh, after the Organization switched to its provider (Pablo's review of #441)",
+  "the AI reading kept for the page never decides: the start asks afresh if an account was signed in out of band",
   async () => {
     const browser = environmentBrowser();
     const opened = await launchpad({
@@ -418,13 +437,13 @@ posixTest(
         kind: "ai",
         state: "missing",
       });
-      // Within that minute the Organization switches Codex to its provider;
-      // the kept answer still says missing.
-      await writeFile(join(opened.home, "codex.provided"), "");
+      // Within that minute Codex signs in out of band; the kept answer still says missing.
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
       expect((await opened.get("/api/ai")).body).toMatchObject({
         state: "missing",
       });
-      // The start asks Codex itself and refuses; `codex login` never runs.
+      // The start asks afresh and refuses; `codex login` never runs.
       expect(
         await opened.post("/api/tools/login/start", { tool: "codex" }),
       ).toEqual({
@@ -432,7 +451,7 @@ posixTest(
         body: {
           kind: "blocked",
           tool: "codex",
-          reason: "organization-provided",
+          reason: "already-signed-in",
         },
       });
       expect(browser.opened).toEqual([]);
@@ -531,30 +550,29 @@ posixTest(
 );
 
 test.skipIf(process.platform !== "linux")(
-  "GET /api/ai reflects managed layers and policy, and a cached reading cannot allow a managed Claude login",
+  "GET /api/ai and login/start enforce ManagedPolicy and report pre-existing multiple accounts without auto-logout",
   async () => {
     const browser = environmentBrowser();
     const opened = await launchpad({ signInPage: browser.page, keptAi: true });
     try {
-      await writeFile(join(opened.home, "codex.provided"), "");
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
+      await mkdir(join(opened.home, ".claude"), { recursive: true });
+      await writeFile(join(opened.home, ".claude", ".credentials.json"), "{}");
       expect((await opened.get("/api/ai")).body).toEqual({
         kind: "ai",
-        state: "organization",
+        state: "connected",
         providers: [
-          { provider: "codex", state: "provided" },
-          { provider: "claude", state: "signed-out" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: fakeAi.email,
+          },
+          { provider: "claude", state: "signed-in", account: fakeAi.email },
           { provider: "antigravity", state: "signed-out" },
         ],
       });
-      await mkdir(join(opened.home, "claude-code"));
-      await writeFile(
-        join(opened.home, "claude-code/managed-settings.json"),
-        JSON.stringify({
-          $comment: "Managed by Lazurio Machines: server AI pool example.",
-          apiKeyHelper: "/usr/local/lib/lazurio/ai-pool-token",
-        }),
-      );
-      await writeFile(join(opened.home, "claude.provided"), "");
       expect(
         await opened.post("/api/tools/login/start", { tool: "claude" }),
       ).toEqual({
@@ -562,10 +580,19 @@ test.skipIf(process.platform !== "linux")(
         body: {
           kind: "blocked",
           tool: "claude",
-          reason: "organization-provided",
+          reason: "already-signed-in",
         },
       });
       expect(browser.opened).toEqual([]);
+      // Neither pre-existing account was automatically signed out.
+      expect((await opened.get("/api/ai?fresh=1")).body).toMatchObject({
+        state: "connected",
+        providers: [
+          { provider: "codex", state: "signed-in" },
+          { provider: "claude", state: "signed-in" },
+          { provider: "antigravity", state: "signed-out" },
+        ],
+      });
       await mkdir(join(opened.home, "t3code"));
       await writeFile(
         join(opened.home, "t3code/policy.json"),
@@ -575,13 +602,78 @@ test.skipIf(process.platform !== "linux")(
       );
       expect((await opened.get("/api/ai?fresh=1")).body).toEqual({
         kind: "ai",
-        state: "organization",
+        state: "connected",
         providers: [
-          { provider: "codex", state: "restricted" },
-          { provider: "claude", state: "provided" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: fakeAi.email,
+            restricted: true,
+          },
+          { provider: "claude", state: "signed-in", account: fakeAi.email },
           { provider: "antigravity", state: "restricted" },
         ],
       });
+      expect(
+        await opened.post("/api/tools/login/start", { tool: "codex" }),
+      ).toEqual({
+        status: 409,
+        body: {
+          kind: "blocked",
+          tool: "codex",
+          reason: "policy-restricted",
+        },
+      });
+      // After Claude signs out, the policy-restricted Codex sign-in stays
+      // visible (with manual sign-out available) and does NOT block signing
+      // back into the allowed Claude provider.
+      expect(
+        await opened.post("/api/tools/logout", { tool: "claude" }),
+      ).toEqual({
+        status: 200,
+        body: {
+          kind: "logged-out",
+          tool: "claude",
+          revocation: "local-only",
+        },
+      });
+      expect((await opened.get("/api/ai?fresh=1")).body).toEqual({
+        kind: "ai",
+        state: "missing",
+        providers: [
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: fakeAi.email,
+            restricted: true,
+          },
+          { provider: "claude", state: "signed-out" },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      const claudeAgain = await opened.post("/api/tools/login/start", {
+        tool: "claude",
+      });
+      expect(claudeAgain.status).toBe(200);
+      expect(claudeAgain.body.kind).toBe("pending");
+      if (typeof claudeAgain.body.session === "string")
+        await opened.post("/api/tools/login/cancel", {
+          tool: "claude",
+          session: claudeAgain.body.session,
+        });
+      // Manual sign-out of the restricted Codex also works.
+      expect(await opened.post("/api/tools/logout", { tool: "codex" })).toEqual(
+        {
+          status: 200,
+          body: {
+            kind: "logged-out",
+            tool: "codex",
+            revocation: "local-only",
+          },
+        },
+      );
     } finally {
       await opened.close();
     }

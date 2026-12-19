@@ -601,11 +601,15 @@ function loginLines(
               ]
             : []),
         ];
-      if (state.reason === "organization-provided")
+      if (state.reason === "already-signed-in")
         return [
-          state.tool === "claude"
-            ? "Your Organization provides Claude in this Environment. No sign-in is needed."
-            : "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
+          `${state.tool} is already signed in in this Environment. Sign out manually first (lazurio tools logout ${state.tool}) before signing in with another account.`,
+        ];
+      if (state.reason === "policy-restricted")
+        return [`${state.tool} is not allowed in this Environment by policy.`];
+      if (state.reason === "sign-in-in-progress")
+        return [
+          `A ${state.tool} sign-in is already running in this Environment. Finish or cancel it before starting a new one.`,
         ];
       return [teamGithubText.en];
     case "expired":
@@ -830,7 +834,8 @@ export async function runLogout(
   json: boolean,
   context: CuratedContext,
 ): Promise<CuratedOutput> {
-  const refused = refuseTool(name, json);
+  const ai = isAiProvider(name);
+  const refused = ai ? undefined : refuseTool(name, json);
   if (refused) return refused;
   if (name === "gh") {
     const pilot = await githubPilotRefusal(context.env, json, "logout");
@@ -878,7 +883,11 @@ export async function runLogout(
             ? []
             : [sshRemovalText(result.sshKey)]),
         ].join("\n")
-      : `${name}: sign-out failed (${result.reason}).`;
+      : result.reason === "unconfirmed"
+        ? `${name}: sign-out could not be confirmed (the provider status could not be read afterwards).`
+        : result.reason === "sign-in-in-progress"
+          ? `${name}: sign-out cannot run while a ${name} sign-in or sign-out is already in progress in this Environment.`
+          : `${name}: sign-out failed (${result.reason}).`;
   return {
     code: result.kind === "logged-out" ? 0 : 1,
     result,

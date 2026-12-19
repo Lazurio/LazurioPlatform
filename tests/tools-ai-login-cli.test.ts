@@ -188,7 +188,7 @@ posixTest(
 );
 
 posixTest(
-  "nothing starts without the Environment browser, where the Organization provides AI, or where the Environment cannot be read",
+  "nothing starts without the Environment browser, while an AI account is already signed in, or where the Environment cannot be read",
   async () => {
     const opened = await scratch();
     try {
@@ -211,18 +211,27 @@ posixTest(
         { kind: "blocked", tool: "claude", reason: "no-environment-browser" },
       ]);
       opened.lines.length = 0;
-      // Codex itself says the Organization's provider needs no sign-in.
-      await writeFile(join(opened.home, "codex.provided"), "");
-      const provided = await runToolsCommand(["login", "codex"], base);
-      expect(provided.code).toBe(2);
-      expect(provided.result).toEqual({
+      // An active Codex account blocks another Codex sign-in until explicit manual logout.
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
+      const active = await runToolsCommand(["login", "codex"], base);
+      expect(active.code).toBe(2);
+      expect(active.result).toEqual({
         kind: "blocked",
         tool: "codex",
-        reason: "organization-provided",
+        reason: "already-signed-in",
       });
-      expect(opened.lines).toEqual([
-        "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
-      ]);
+      expect(opened.lines[0]).toContain("codex is already signed in");
+      const signedOut = await runToolsCommand(
+        ["logout", "codex", "--json"],
+        base,
+      );
+      expect(signedOut.code).toBe(0);
+      expect(signedOut.result).toEqual({
+        kind: "logged-out",
+        tool: "codex",
+        revocation: "local-only",
+      });
       const unreadable = await runToolsCommand(["login", "codex", "--json"], {
         ...base,
         hostedFolder: async () => {
@@ -235,12 +244,12 @@ posixTest(
         tool: "codex",
         reason: "environment-unreadable",
       });
-      // `codex login` never ran; only Codex's own answer about its provider.
+      // `codex login` never ran; only status probes and explicit logout.
       const calls = (await readFile(join(opened.home, "codex.calls"), "utf8"))
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line).args);
-      expect(calls).toEqual([["app-server"]]);
+      expect(calls).toEqual([["app-server"], ["logout"], ["app-server"]]);
     } finally {
       await opened.close();
     }
@@ -391,7 +400,8 @@ posixTest(
       expect(opened.lines.at(-1)).toBe(
         "Chat (T3 Code) did NOT turn on codex: it answered without an enabled codex provider. Check the providers in Chat's Settings → Providers, then sign in again.",
       );
-      // Codex's instance still off.
+      // Codex's instance still off (sign out first so the next login runs).
+      await rm(join(opened.home, ".codex", "auth.json"), { force: true });
       opened.lines.length = 0;
       await answer([
         {
@@ -404,6 +414,7 @@ posixTest(
       ]);
       expect((await signIn()).code).toBe(1);
       // Turned on and still checking its sign-in right after: that is on.
+      await rm(join(opened.home, ".codex", "auth.json"), { force: true });
       opened.lines.length = 0;
       await answer([
         {
@@ -611,3 +622,32 @@ test("the command says whose model new threads start on, and one not set leaves 
     false,
   );
 });
+
+posixTest(
+  "tools logout codex fails closed with exit 1 when the post-logout probe cannot confirm signed-out",
+  async () => {
+    const opened = await scratch();
+    try {
+      await mkdir(join(opened.home, ".codex"), { recursive: true });
+      await writeFile(join(opened.home, ".codex", "auth.json"), "{}");
+      await writeFile(join(opened.home, "codex.no-answer"), "");
+      const out = await runToolsCommand(["logout", "codex"], {
+        env: opened.env,
+        platform: process.platform,
+        write: (line) => opened.lines.push(line),
+      });
+      expect(out.code).toBe(1);
+      expect(out.result).toEqual({
+        kind: "logout-failed",
+        tool: "codex",
+        reason: "unconfirmed",
+      });
+      expect(out.text).toBe(
+        "codex: sign-out could not be confirmed (the provider status could not be read afterwards).",
+      );
+    } finally {
+      await opened.close();
+    }
+  },
+  20_000,
+);

@@ -332,60 +332,48 @@ test.skipIf(!posix)(
   },
 );
 
-test.skipIf(!posix)(
-  "who cannot pair: Team, Organization AI, no ChatGPT sign-in",
-  async () => {
-    for (const [options, state] of [
-      [{ kind: "team" }, "team"],
-      [
-        {
-          ai: {
-            state: "organization",
-            providers: [{ provider: "codex", state: "provided" }],
-          },
+test.skipIf(!posix)("who cannot pair: Team, no ChatGPT sign-in", async () => {
+  for (const [options, state] of [
+    [{ kind: "team" }, "team"],
+    [
+      {
+        ai: {
+          state: "missing",
+          providers: [{ provider: "codex", state: "signed-out" }],
         },
-        "organization-ai",
-      ],
-      [
-        {
-          ai: {
-            state: "missing",
-            providers: [{ provider: "codex", state: "signed-out" }],
-          },
+      },
+      "no-chatgpt",
+    ],
+    [
+      {
+        ai: {
+          state: "connected",
+          providers: [
+            { provider: "codex", state: "signed-in", method: "api-key" },
+          ],
         },
-        "no-chatgpt",
-      ],
-      [
-        {
-          ai: {
-            state: "connected",
-            providers: [
-              { provider: "codex", state: "signed-in", method: "api-key" },
-            ],
-          },
-        },
-        "no-chatgpt",
-      ],
-    ] as const) {
-      const s = await setup(options as Parameters<typeof setup>[0]);
-      try {
-        expect(await s.connections.overview()).toEqual({
-          kind: "connections",
-          state,
-          devices: [],
-          restart: false,
-        });
-        expect(await s.connections.start()).toEqual({
-          kind: "blocked",
-          reason: state,
-        });
-        expect(s.pairings()).toBe(0);
-      } finally {
-        await s.close();
-      }
+      },
+      "no-chatgpt",
+    ],
+  ] as const) {
+    const s = await setup(options as Parameters<typeof setup>[0]);
+    try {
+      expect(await s.connections.overview()).toEqual({
+        kind: "connections",
+        state,
+        devices: [],
+        restart: false,
+      });
+      expect(await s.connections.start()).toEqual({
+        kind: "blocked",
+        reason: state,
+      });
+      expect(s.pairings()).toBe(0);
+    } finally {
+      await s.close();
     }
-  },
-);
+  }
+});
 
 test.skipIf(!posix)(
   "the daemon's path is a link to the socket: followed as the system does, without realpath of the socket, which fails on macOS",
