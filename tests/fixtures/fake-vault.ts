@@ -103,7 +103,7 @@ unlock)
 lock) rm -f "$store/session"; echo "Your vault is locked."; exit 0;;
 logout)
   [ -f "$store/user" ] || { echo "You are not logged in." >&2; exit 1; }
-  rm -f "$store/user" "$store/email" "$store/session" "$store/orgs.json" "$store/collections.json" "$store/items.json"
+  rm -f "$store/user" "$store/email" "$store/session" "$store/orgs.json" "$store/collections.json" "$store/items.json" "$store/lastsync"
   echo "You have logged out."; exit 0;;
 status)
   server=$(cat "$store/server" 2>/dev/null)
@@ -111,7 +111,9 @@ status)
   elif [ -n "$BW_SESSION" ] && [ -f "$store/session" ] && [ "$BW_SESSION" = "$(cat "$store/session")" ]; then state=unlocked
   else state=locked; fi
   email=$(cat "$store/email" 2>/dev/null)
-  printf '{"serverUrl":"%s","lastSync":null,"userEmail":"%s","userId":null,"status":"%s"}\n' "$server" "$email" "$state"
+  synced=$(cat "$store/lastsync" 2>/dev/null)
+  if [ -n "$synced" ]; then synced="\"$synced\""; else synced=null; fi
+  printf '{"serverUrl":"%s","lastSync":%s,"userEmail":"%s","userId":null,"status":"%s"}\n' "$server" "$synced" "$email" "$state"
   exit 0;;
 sync)
   unlocked
@@ -120,6 +122,7 @@ sync)
   for list in orgs collections items; do
     if [ -f "$world/$list.json" ]; then cp "$world/$list.json" "$store/$list.json"; else echo '[]' > "$store/$list.json"; fi
   done
+  date -u +%Y-%m-%dT%H:%M:%S.000Z > "$store/lastsync"
   echo "Syncing complete."; exit 0;;
 list)
   unlocked
