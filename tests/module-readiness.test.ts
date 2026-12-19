@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtemp, realpath, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,10 +13,12 @@ import {
   type Verdict,
 } from "../src/modules/readiness";
 import { runModuleReadinessCommand } from "../src/modules/readiness-cli";
+import { committedTree, sourceReader } from "../src/modules/readiness-git";
 import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
 } from "./fixtures/owned-files";
+import { runChild } from "./fixtures/run-child";
 
 const posixTest = test.skipIf(process.platform === "win32");
 
@@ -85,10 +86,9 @@ function readyServer(): Files {
   };
 }
 
-function git(root: string, ...args: string[]) {
-  const result = spawnSync("git", args, {
+async function git(root: string, ...args: string[]) {
+  const result = await runChild(["git", ...args], {
     cwd: root,
-    encoding: "utf8",
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       GIT_AUTHOR_NAME: "Fixture",
@@ -99,7 +99,9 @@ function git(root: string, ...args: string[]) {
       HOME: root,
     },
   });
-  if (result.status !== 0) throw new Error(`git ${args[0]}: ${result.stderr}`);
+  if (result.exitCode !== 0)
+    throw new Error(`git ${args[0]}: ${result.stderr}`);
+  return result.stdout.trim();
 }
 
 /** A Module checkout: `files` committed, `untracked` only on disk. With
@@ -124,9 +126,9 @@ async function fixture<T>(
   try {
     await write(files);
     if (options.repository !== false) {
-      git(root, "init", "-q");
-      git(root, "add", "-A");
-      git(root, "commit", "-q", "-m", "fixture");
+      await git(root, "init", "-q");
+      await git(root, "add", "-A");
+      await git(root, "commit", "-q", "-m", "fixture");
     }
     await write(options.untracked ?? {});
     await options.after?.(root);
@@ -401,8 +403,8 @@ posixTest(
     const result = await assess(files, {
       untracked: { "app/v3/bun.lock": "{}" },
       after: async (root) => {
-        git(root, "rm", "-q", "--cached", ".env.staging");
-        git(root, "add", "app/v3/bun.lock");
+        await git(root, "rm", "-q", "--cached", ".env.staging");
+        await git(root, "add", "app/v3/bun.lock");
       },
     });
     expect(ids(result)).toEqual(["env-file", "lockfile"]);
@@ -628,8 +630,8 @@ posixTest(
       'export const whoami = () => spawnSync("gh", ["api", "user"]);\n';
     const result = await fixture(files, async (root) => {
       await symlink("client.ts", join(root, "shared/link.ts"));
-      git(root, "add", "-A");
-      git(root, "commit", "-q", "-m", "link");
+      await git(root, "add", "-A");
+      await git(root, "commit", "-q", "-m", "link");
       return assessReadiness(await readReadinessInput(root));
     });
     const unknown = result.findings.find(
@@ -937,7 +939,7 @@ posixTest(
       await writeFile(join(root, "app/v1/main.ts"), call);
       await writeFile(join(root, "app/v1/package.json"), "{}");
       await writeFile(join(root, "lazurio.module.json"), manifest([]));
-      git(root, "add", "-A");
+      await git(root, "add", "-A");
       await checkStatic(root);
     });
   },
@@ -998,10 +1000,7 @@ for (const source of [
 
 posixTest("a missing Git source object is not an empty source", async () => {
   await fixture(staticApp(call), async (root) => {
-    const hash = spawnSync("git", ["rev-parse", "HEAD:app/v1/main.ts"], {
-      cwd: root,
-      encoding: "utf8",
-    }).stdout.trim();
+    const hash = await git(root, "rev-parse", "HEAD:app/v1/main.ts");
     const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
     await rename(path, `${path}.unavailable`);
     const result = await checkStatic(root, "source-incomplete");
@@ -1062,10 +1061,7 @@ posixTest("a failed Git tree read blocks a trial", async () => {
     application: "trial",
   });
   await fixture(files, async (root) => {
-    const hash = spawnSync("git", ["rev-parse", "HEAD:app/v3/tests"], {
-      cwd: root,
-      encoding: "utf8",
-    }).stdout.trim();
+    const hash = await git(root, "rev-parse", "HEAD:app/v3/tests");
     const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
     await rename(path, `${path}.unavailable`);
     await checkCommand(root, "V3", "not-ready", [
@@ -1082,8 +1078,8 @@ posixTest("a committed link cannot supply runtime evidence", async () => {
       "../../../../outside.ts",
       join(root, "app/v1/scripts/link.ts"),
     );
-    git(root, "add", "-A");
-    git(root, "commit", "-qm", "link");
+    await git(root, "add", "-A");
+    await git(root, "commit", "-qm", "link");
     await checkStatic(root, "source-incomplete");
   });
 });
@@ -1167,3 +1163,31 @@ posixTest("asset imports do not mask unresolved runtime imports", async () => {
     checkStatic(root, "source-incomplete"),
   );
 });
+
+posixTest(
+  "parallel Git batches yield to the caller and keep their original tree",
+  async () => {
+    const path = "app/v1/main.ts";
+    const original = padding(256 * 1024);
+    await fixture(staticApp(original), async (root) => {
+      const first = (await committedTree(root))?.find(
+        (entry) => entry.path === path,
+      );
+      if (!first) throw new Error("Missing first committed source");
+      await writeFile(join(root, path), call);
+      await git(root, "commit", "-qam", "change the runtime");
+      const second = (await committedTree(root))?.find(
+        (entry) => entry.path === path,
+      );
+      if (!second) throw new Error("Missing second committed source");
+
+      const readers = [sourceReader(root), sourceReader(root)] as const;
+      const pending = [readers[0].read([first]), readers[1].read([second])];
+      const completedInline = readers.some((reader) => reader.files.has(path));
+      await Promise.all(pending);
+      expect(completedInline).toBe(false);
+      expect(readers[0].files.get(path)).toBe(original);
+      expect(readers[1].files.get(path)).toBe(call);
+    });
+  },
+);

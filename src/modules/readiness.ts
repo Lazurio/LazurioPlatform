@@ -683,7 +683,7 @@ async function readSources(
   const locations = new Map<string, string>();
   let queue = [...runtime];
   while (queue.length) {
-    reader.read(queue.map((path) => sources.get(path) as TreeEntry));
+    await reader.read(queue.map((path) => sources.get(path) as TreeEntry));
     const wave = queue;
     queue = [];
     for (const path of wave) {
@@ -730,7 +730,7 @@ async function readSources(
       }
     }
   }
-  reader.read(app.filter((e) => !runtime.has(e.path)));
+  await reader.read(app.filter((e) => !runtime.has(e.path)));
   return {
     source: app.map((e) => reader.files.get(e.path) ?? "").join("\n"),
     sourceSkipped: app
@@ -759,11 +759,11 @@ export async function readReadinessInput(
   requestedPackage?: string,
 ): Promise<ReadinessInput> {
   await inspectCheckoutDirectory(moduleDirectory);
-  const tree = committedTree(moduleDirectory);
+  const tree = await committedTree(moduleDirectory);
   let manifest: unknown = null;
   try {
     manifest = tree
-      ? declaration(moduleDirectory, tree, "lazurio.module.json")
+      ? await declaration(moduleDirectory, tree, "lazurio.module.json")
       : await readCheckoutJson(join(moduleDirectory, "lazurio.module.json"));
   } catch {
     // An unreadable manifest is reported as one that does not parse.
@@ -814,7 +814,7 @@ export async function readReadinessInput(
   let pkg: Record<string, unknown>;
   try {
     if (tree) {
-      const value = declaration(moduleDirectory, tree, selected);
+      const value = await declaration(moduleDirectory, tree, selected);
       if (!value || typeof value !== "object" || Array.isArray(value))
         return refused("Declaration object required");
       pkg = value as Record<string, unknown>;

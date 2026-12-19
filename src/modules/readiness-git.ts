@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { checkoutFileBytesMax } from "../providers/owned-json";
 import { parseUniqueJson } from "../providers/unique-json";
 
@@ -9,30 +9,43 @@ export type TreeEntry = Readonly<{
   path: string;
 }>;
 
+// Keep Git off Bun 1.4.2's synchronous child wait loop (#240, #247).
+// Drain stdout while sending the batch, and close stdin so cat-file sees EOF.
 function git(moduleDirectory: string, args: string[], input?: string) {
-  const result = spawnSync("git", args, {
-    cwd: moduleDirectory,
-    input,
-    timeout: 20_000,
-    maxBuffer: 64 * 1024 * 1024,
-    env: {
-      PATH: process.env.PATH ?? "/usr/bin:/bin",
-      GIT_TERMINAL_PROMPT: "0",
-      GIT_NO_LAZY_FETCH: "1",
-      GIT_NO_REPLACE_OBJECTS: "1",
-    },
+  return new Promise<Buffer | null>((resolve) => {
+    let writeFailed = false;
+    const child = execFile(
+      "git",
+      args,
+      {
+        cwd: moduleDirectory,
+        encoding: "buffer",
+        timeout: 20_000,
+        maxBuffer: 64 * 1024 * 1024,
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          GIT_TERMINAL_PROMPT: "0",
+          GIT_NO_LAZY_FETCH: "1",
+          GIT_NO_REPLACE_OBJECTS: "1",
+        },
+      },
+      (error, stdout) => resolve(error || writeFailed ? null : stdout),
+    );
+    child.stdin?.on("error", () => {
+      writeFailed = true;
+    });
+    child.stdin?.end(input);
   });
-  return result.status === 0 && !result.error && Buffer.isBuffer(result.stdout)
-    ? result.stdout
-    : null;
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Resolve HEAD only here. Batch reads use these object IDs even if a
  * checkout changes underneath us. A partial listing is never a smaller app. */
-export function committedTree(directory: string): TreeEntry[] | null {
-  const out = git(directory, ["ls-tree", "-r", "-z", "--long", "HEAD"]);
+export async function committedTree(
+  directory: string,
+): Promise<TreeEntry[] | null> {
+  const out = await git(directory, ["ls-tree", "-r", "-z", "--long", "HEAD"]);
   if (!out) return null;
   let records: string[];
   try {
@@ -62,13 +75,13 @@ export function committedTree(directory: string): TreeEntry[] | null {
 
 /** Never send path names through Git's line protocol. Check every frame
  * before attributing bytes to a file, including its trailing newline. */
-function blobs(
+async function blobs(
   directory: string,
   entries: readonly TreeEntry[],
-): Map<string, string> {
+): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   if (!entries.length) return files;
-  const out = git(
+  const out = await git(
     directory,
     ["cat-file", "--batch"],
     entries.map((e) => `${e.oid}\n`).join(""),
@@ -91,11 +104,11 @@ function blobs(
   return files;
 }
 
-export function declaration(
+export async function declaration(
   directory: string,
   files: readonly TreeEntry[],
   path: string,
-): unknown {
+): Promise<unknown> {
   const entry = files.find((e) => e.path === path);
   if (
     !entry?.regular ||
@@ -104,7 +117,7 @@ export function declaration(
     entry.size > checkoutFileBytesMax
   )
     throw new Error("Missing or unreadable committed declaration");
-  const text = blobs(directory, [entry]).get(path);
+  const text = (await blobs(directory, [entry])).get(path);
   if (text === undefined)
     throw new Error("Git could not read the committed declaration");
   return parseUniqueJson(text);
@@ -119,7 +132,7 @@ export function sourceReader(directory: string) {
   const files = new Map<string, string>();
   const skipped = new Map<string, string>();
   let remaining = MAX_SOURCE_BYTES;
-  function read(entries: readonly TreeEntry[]) {
+  async function read(entries: readonly TreeEntry[]) {
     const picked: TreeEntry[] = [];
     for (const entry of entries) {
       const { path, size } = entry;
@@ -135,7 +148,7 @@ export function sourceReader(directory: string) {
         remaining -= size;
       }
     }
-    const batch = blobs(directory, picked);
+    const batch = await blobs(directory, picked);
     for (const { path } of picked) {
       const text = batch.get(path);
       if (text === undefined)
