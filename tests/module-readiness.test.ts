@@ -828,3 +828,93 @@ posixTest(
     ]);
   },
 );
+
+const MiB = 1024 * 1024;
+const padding = (bytes: number) => "//".padEnd(bytes, "x");
+const staticApp = (source: string): Files => ({
+  "lazurio.module.json": manifest(["app/v1/package.json"]),
+  "app/v1/package.json": JSON.stringify({
+    name: "fixture",
+    packageManager: "bun@1.4.2",
+    scripts: { dev: "vite", build: "vite build" },
+    lazurio: {
+      runtime: runtime({ build_script: "build", build_output: "dist" }),
+    },
+  }),
+  "app/v1/bun.lock": "{}",
+  "app/v1/main.ts": source,
+  ".github/workflows/ci.yml": "on: push\n",
+});
+
+async function checkCommand(
+  root: string,
+  generation: string,
+  verdict: string,
+  findings: string[],
+  conditions: string[] = [],
+) {
+  const { code, text, result } = await runModuleReadinessCommand([
+    "module",
+    "readiness",
+    root,
+    "--json",
+  ]);
+  expect(JSON.parse(text)).toEqual(result);
+  expect(result.generation).toBe(generation);
+  expect(result.hostConditions.map((item) => item.id)).toEqual(conditions);
+  expect(ids(result)).toEqual(findings);
+  expect(result.verdict).toBe(verdict);
+  expect(code).toBe(verdict === "not-ready" ? 1 : 0);
+  return result;
+}
+
+const checkStatic = (root: string, ...findings: string[]) =>
+  checkCommand(
+    root,
+    "V1",
+    findings.length ? "not-ready" : "ready-for-live",
+    findings,
+    ["static-app"],
+  );
+
+const call = 'Bun.spawn(["gh", "api", "user"]);';
+for (const order of ["a", "z"]) {
+  for (const use of [false, true]) {
+    posixTest(
+      `runtime before optional evidence: tests sort at ${order}, command use ${use}`,
+      async () => {
+        const files = staticApp(use ? call : "document.title = 'Guide';");
+        for (let n = 0; n < 4; n++)
+          files[`app/v1/${order}/tests/${n}.ts`] = padding(MiB);
+        await fixture(files, (root) =>
+          checkStatic(root, ...(use ? ["environment-dependency"] : [])),
+        );
+      },
+    );
+  }
+}
+
+for (const count of [1, 4]) {
+  for (const extra of [0, 1]) {
+    posixTest(`runtime limit: ${count} MiB + ${extra} bytes`, async () => {
+      const files = staticApp(padding(MiB + (count === 1 ? extra : 0)));
+      for (let n = 1; n < count; n++)
+        files[`app/v1/part${n}.ts`] = padding(MiB);
+      if (count === 4 && extra) files["app/v1/z.ts"] = ";";
+      await fixture(files, async (root) => {
+        const result = await checkStatic(
+          root,
+          ...(extra ? ["source-incomplete"] : []),
+        );
+        if (extra) {
+          const message = result.findings[0]?.message;
+          expect(message).toContain(
+            count === 1 ? "app/v1/main.ts" : "app/v1/z.ts",
+          );
+          expect(message).toContain(count === 1 ? "1 MiB" : "4 MiB");
+          expect(message).not.toContain(count === 1 ? "4 MiB" : "1 MiB");
+        }
+      });
+    });
+  }
+}
