@@ -2,7 +2,7 @@ import ts from "typescript";
 
 type Use = "display" | "runtime" | "unknown";
 
-function isTextAssignment(node: ts.Node): boolean {
+function isTextAssignment(node: ts.Node, reads: ReadonlySet<string>): boolean {
   const parent = node.parent;
   if (
     !ts.isBinaryExpression(parent) ||
@@ -13,15 +13,32 @@ function isTextAssignment(node: ts.Node): boolean {
   )
     return false;
   const { expression, name } = parent.left;
+  if (reads.has(parent.left.getText())) return false;
   if (name.text === "title")
     return ts.isIdentifier(expression) && expression.text === "document";
   return name.text === "textContent" || name.text === "innerText";
 }
 
-/** Only a direct text assignment or a literal list joined into one.
- * An alias, export, argument, mutation or any second use needs evidence. */
-function useOf(node: ts.Node, references: Map<string, ts.Identifier[]>): Use {
-  if (isTextAssignment(node)) return "display";
+function joinsIntoText(node: ts.Node, reads: ReadonlySet<string>): boolean {
+  const access = node.parent;
+  return (
+    ts.isPropertyAccessExpression(access) &&
+    access.expression === node &&
+    access.name.text === "join" &&
+    ts.isCallExpression(access.parent) &&
+    access.parent.expression === access &&
+    isTextAssignment(access.parent, reads)
+  );
+}
+
+/** Prove only simple display uses. Every reference to a local constant must
+ * lead to text. An alias, export, mutation or read back needs more evidence. */
+function useOf(
+  node: ts.Node,
+  references: Map<string, ts.Identifier[]>,
+  reads: ReadonlySet<string>,
+): Use {
+  if (isTextAssignment(node, reads)) return "display";
   if (ts.isJsxText(node) && ts.isJsxElement(node.parent)) {
     const tag = node.parent.openingElement.tagName;
     if (
@@ -31,7 +48,10 @@ function useOf(node: ts.Node, references: Map<string, ts.Identifier[]>): Use {
     )
       return "display";
   }
-  if (ts.isArrayLiteralExpression(node.parent)) node = node.parent;
+  if (ts.isArrayLiteralExpression(node.parent)) {
+    node = node.parent;
+    if (joinsIntoText(node, reads)) return "display";
+  }
   const decl = node.parent;
   if (
     ts.isVariableDeclaration(decl) &&
@@ -47,22 +67,23 @@ function useOf(node: ts.Node, references: Map<string, ts.Identifier[]>): Use {
     );
     const allText =
       uses.length > 0 &&
-      uses.every((ref) => {
-        if (!ts.isArrayLiteralExpression(node)) return isTextAssignment(ref);
-        const access = ref.parent;
-        return (
-          ts.isPropertyAccessExpression(access) &&
-          access.expression === ref &&
-          access.name.text === "join" &&
-          ts.isCallExpression(access.parent) &&
-          access.parent.expression === access &&
-          isTextAssignment(access.parent)
-        );
-      });
+      uses.every((ref) =>
+        ts.isArrayLiteralExpression(node)
+          ? joinsIntoText(ref, reads)
+          : isTextAssignment(ref, reads),
+      );
     if (allText) return "display";
     if (uses.some(inRuntimeCall)) return "runtime";
   }
   return inRuntimeCall(node) ? "runtime" : "unknown";
+}
+
+function callName(callee: ts.Expression): string {
+  return ts.isPropertyAccessExpression(callee)
+    ? callee.name.text
+    : ts.isIdentifier(callee)
+      ? callee.text
+      : "";
 }
 
 function inRuntimeCall(node: ts.Node): boolean {
@@ -77,11 +98,7 @@ function inRuntimeCall(node: ts.Node): boolean {
       // A receiver such as labels in labels.join() is not a path argument.
       if (ts.isPropertyAccessExpression(callee) && callee.expression === node)
         continue;
-      const name = ts.isPropertyAccessExpression(callee)
-        ? callee.name.text
-        : ts.isIdentifier(callee)
-          ? callee.text
-          : "";
+      const name = callName(callee);
       if (
         /^(?:exec(?:File)?(?:Sync)?|spawn(?:Sync)?|fetch|WebSocket|connect|request|readFile(?:Sync)?|writeFile(?:Sync)?|file|open|join|resolve|homedir)$/.test(
           name,
@@ -124,6 +141,7 @@ export function inspectSyntax(
   const literals = new Map<number, ts.Node>();
   const comments = new Set<number>();
   let cursor = 0;
+  const reads = new Set<string>();
   function collect(node: ts.Node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier))
@@ -142,7 +160,38 @@ export function inspectSyntax(
       else
         unknown.add(`unresolved import at line ${line(node.getStart(file))}`);
     }
+    if (ts.isCallExpression(node)) {
+      // A single executable argument need not be followed by a comma.
+      const callee = node.expression;
+      const name = callName(callee);
+      const arg = node.arguments[0];
+      if (
+        arg &&
+        ts.isStringLiteralLike(arg) &&
+        /^(?:exec(?:File)?|spawn)(?:Sync)?$/.test(name)
+      ) {
+        if (arg.text === "gh")
+          dependencies.set("GitHub sign-in", line(arg.getStart(file)));
+        if (/^(?:executor|composio|wacli|gogcli|neonctl)$/.test(arg.text))
+          dependencies.set("Integrations", line(arg.getStart(file)));
+      }
+    }
     if (hits.length) {
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        (node.name.text === "textContent" ||
+          node.name.text === "innerText" ||
+          (node.name.text === "title" &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === "document")) &&
+        !(
+          ts.isBinaryExpression(node.parent) &&
+          node.parent.left === node &&
+          node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        )
+      ) {
+        reads.add(node.getText(file));
+      }
       if (ts.isIdentifier(node)) {
         const refs = references.get(node.text);
         if (refs) refs.push(node);
@@ -176,7 +225,7 @@ export function inspectSyntax(
   for (const { kind, pos } of hits) {
     if (comments.has(pos)) continue;
     const value = literals.get(pos);
-    const use = value ? useOf(value, references) : "runtime";
+    const use = value ? useOf(value, references, reads) : "runtime";
     if (use === "runtime")
       dependencies.set(kind, dependencies.get(kind) ?? line(pos));
     if (use === "unknown")

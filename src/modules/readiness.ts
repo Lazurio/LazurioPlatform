@@ -410,7 +410,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     add(
       "environment-dependency",
       "blocker",
-      `The app relies on a person's Environment (${environment.join(", ")}). Check ${app.environment.map((item) => `${item.kind} at ${item.location}`).join(", ")}. The application host has no such access, so PROD is blocked. Keep personal access with the agent, use a server secret for Organization access, a sibling for another Module or a read-only copy for files.`,
+      `The app relies on a person's Environment (${environment.join(", ")}). Check ${app.environment.map((item) => `${item.kind} at ${displayPath(item.location)}`).join(", ")}. The application host has no such access, so PROD is blocked. Keep personal access with the agent, use a server secret for Organization access, a sibling for another Module or a read-only copy for files.`,
     );
   // Unknown evidence keeps the level of the requirement it stands for: an
   // unknown blocker-level marker blocks, an unknown live-only one does not.
@@ -422,7 +422,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       : "live";
     const names = unknownMarkers.map((item) => item.name).join(", ");
     const unread = [...new Set([...app.runtimeSkipped, ...app.sourceSkipped])];
-    const files = unread.slice(0, 5).join(", ");
+    const files = unread.slice(0, 5).map(displayPath).join(", ");
     add(
       "source-incomplete",
       level,
@@ -439,6 +439,9 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     portability(),
   );
 }
+
+// A committed name may contain a line break. Keep one line per CLI finding.
+const displayPath = (value: string) => JSON.stringify(value).slice(1, -1);
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -608,7 +611,7 @@ const EXTENSIONS = [
 /** The file a relative import names among the Module's committed source
  * files; `unknown` when the path leaves the Module or names a committed
  * symlink or submodule, which is never followed; null when it names no
- * source file (a stylesheet, an asset, a generated file). */
+ * source file (a stylesheet or other asset). */
 function resolveImport(
   from: string,
   specifier: string,
@@ -616,12 +619,15 @@ function resolveImport(
   irregular: ReadonlySet<string>,
 ): string | "unknown" | null {
   const parts = from.split("/").slice(0, -1);
-  for (const segment of specifier.split("/")) {
+  // A raw asset import still has to stay inside the Module and avoid links.
+  const path = specifier.replace(/\?raw$/, "");
+  for (const segment of path.split("/")) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") {
       if (parts.length === 0) return "unknown";
       parts.pop();
     } else parts.push(segment);
+    if (irregular.has(parts.join("/"))) return "unknown";
   }
   const base = parts.join("/");
   const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
@@ -633,10 +639,7 @@ function resolveImport(
     if (files.has(candidate)) return candidate;
     if (irregular.has(candidate)) return "unknown";
   }
-  // A committed link or submodule on the way to the file is never followed.
-  for (let end = parts.length - 1; end > 0; end--)
-    if (irregular.has(parts.slice(0, end).join("/"))) return "unknown";
-  return /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|ico|woff2?|json|md|html)$/i.test(
+  return /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|ico|woff2?|json|md|txt|html)$/i.test(
     base,
   )
     ? null
@@ -668,6 +671,15 @@ async function readSources(
   );
   const paths = new Set(sources.keys());
   const unknown = new Set<string>();
+  for (const path of irregular) {
+    if (
+      path.startsWith(prefix) &&
+      SOURCE.test(path) &&
+      !SKIPPED.test(path) &&
+      !NOT_RUNTIME.test(path.slice(prefix.length))
+    )
+      unknown.add(`${path} (not a regular Git file)`);
+  }
   const locations = new Map<string, string>();
   let queue = [...runtime];
   while (queue.length) {
@@ -701,11 +713,15 @@ async function readSources(
         }
       }
       for (const specifier of imports) {
+        if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
+          unknown.add(`${path} (import outside the Module)`);
+          continue;
+        }
         if (!/^\.{1,2}(?:\/|$)/.test(specifier)) continue;
         const target = resolveImport(path, specifier, paths, irregular);
         if (target === "unknown")
           unknown.add(
-            `${path} → ${specifier} (unresolved or outside the Module)`,
+            `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
           );
         else if (target !== null && !runtime.has(target)) {
           runtime.add(target);
@@ -755,8 +771,8 @@ export async function readReadinessInput(
   }
 
   // Regular files only: a symlink or a submodule is no committed file.
-  const files = tree?.filter((entry) => entry.regular) ?? null;
-  const tracked = files?.map((entry) => entry.path) ?? null;
+  const tracked =
+    tree?.filter((entry) => entry.regular).map((entry) => entry.path) ?? null;
   const workflows = (tracked ?? []).filter((file) =>
     /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file),
   );
@@ -791,8 +807,8 @@ export async function readReadinessInput(
       tracked,
       workflows,
     });
-  // Only an app the manifest declares is read, and only through the start
-  // path's reader, which refuses paths outside the Module and symlinks.
+  // Check selection before looking up any package. The committed and
+  // working-tree readers share the start path's declaration validation.
   if (!declared.includes(selected)) return refused("app-not-declared");
   let plan: Awaited<ReturnType<typeof readModuleApplication>>;
   let pkg: Record<string, unknown>;

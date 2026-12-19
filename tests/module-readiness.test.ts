@@ -1119,3 +1119,51 @@ posixTest(
     );
   },
 );
+
+posixTest("an inline label list joined into a title is text", async () => {
+  await fixture(
+    staticApp('document.title = ["executor", "Example"].join(" / ");'),
+    (root) => checkStatic(root),
+  );
+  await fixture(staticApp('execFile("gh");'), (root) =>
+    checkStatic(root, "environment-dependency"),
+  );
+});
+
+posixTest(
+  "imports of source through a cycle count once, even with a newline in a path",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import "./tests/first";'),
+        "app/v1/tests/first.ts": 'require("./second\\npart");',
+        "app/v1/tests/second\npart.ts":
+          'import "./first"; Bun.spawnSync(["executor","tools"]);',
+      },
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+  },
+);
+
+posixTest(
+  "reading a displayed value back is not display-only evidence",
+  async () => {
+    await fixture(
+      staticApp('document.title = "gh api"; delegate(document.title);'),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest("asset imports do not mask unresolved runtime imports", async () => {
+  await fixture(
+    { ...staticApp('import "./guide.txt?raw";'), "app/v1/guide.txt": "Guide" },
+    (root) => checkStatic(root),
+  );
+  await fixture(staticApp('import "./missing.ts?raw";'), (root) =>
+    checkStatic(root, "source-incomplete"),
+  );
+  await fixture(staticApp('import "/outside.ts";'), (root) =>
+    checkStatic(root, "source-incomplete"),
+  );
+});
