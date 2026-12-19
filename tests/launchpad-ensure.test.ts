@@ -27,6 +27,7 @@ import {
   writeOwnedFixture as writeFile,
 } from "./fixtures/owned-files";
 import { freePort } from "./fixtures/ports";
+import { notesWithProduction } from "./fixtures/staging";
 
 // The gateway's `ensure` (launchpad-parity B5, slice P6): a browser opens a
 // module's hostname, the Machines gateway asks the Launchpad to make the
@@ -1059,12 +1060,18 @@ posixTest(
         throw new Error("A session app has no journal");
       },
     };
+    const evidence = notesWithProduction(entry.moduleOriginTemplate);
+    let production = false;
     const app = await startLaunchpad(
       folder,
       undefined,
       undefined,
       undefined,
-      { fetcher: named, ensureWaitMs: 15_000 },
+      {
+        fetcher: named,
+        ensureWaitMs: 15_000,
+        stagingEvidence: () => (production ? evidence : null),
+      },
       undefined,
       {},
       undefined,
@@ -1124,8 +1131,7 @@ posixTest(
       });
       expect(answer.status).toBe(200);
       const html = await answer.text();
-      // No version (0249's addendum of 2026-12-06): the app itself, marked
-      // delivered for the narrowed account read.
+      // A known, healthy Module alone is no evidence of a release.
       expect(html).toContain(
         "<lazurio-buddy delivered></lazurio-buddy></body>",
       );
@@ -1142,6 +1148,14 @@ posixTest(
         path: "/reports?tab=a",
       });
       expect(seen.host).not.toBe(launchpadHost);
+      production = true;
+      const staged = await (await page("/", { cookie: session })).text();
+      expect(staged).toContain('<lazurio-buddy version="staging">');
+      expect(staged).not.toContain(evidence.target.registration);
+      production = false;
+      expect(await (await page("/", { cookie: session })).text()).not.toContain(
+        "version=",
+      );
       // An app the catalog does not know.
       expect(
         (

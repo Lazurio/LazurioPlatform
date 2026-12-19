@@ -1,3 +1,5 @@
+import type { AppVersion } from "../../shell/env-frame";
+
 /** The people's view of the Environment browser (decision F39): the messages
  * between the view page in a person's tab and the view service on the
  * Environment, over `wss://browser.<…>/t/<id>/live`. One WebSocket shows one
@@ -164,6 +166,7 @@ export type ServerMessage =
   /** Where the tab is: its address, title, icon and history. */
   | Readonly<{
       t: "info";
+      version?: AppVersion | null;
       url: string;
       title: string;
       favicon: string | null;

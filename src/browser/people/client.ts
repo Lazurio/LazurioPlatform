@@ -488,6 +488,7 @@ class Viewer {
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
       this.socket = null;
+      if (this === main) showVersion(null);
       this.uploadToken = null;
       // What the remote page had down went with the socket.
       this.down.clear();
@@ -562,6 +563,7 @@ class Viewer {
       case "browser":
         banner.hidden = message.state !== "reconnecting";
         this.browserReconnecting = message.state === "reconnecting";
+        if (this === main && this.browserReconnecting) showVersion(null);
         this.showStatus();
         return;
       case "closed":
@@ -1279,7 +1281,26 @@ const notices = new NoticeLine(renderNotice);
 
 const shown = (url: string) => (url === "about:blank" ? "" : url);
 
+const versionLabel = byId("version-label", HTMLSpanElement);
+const versionText = byId("version-text", HTMLSpanElement);
+
+function showVersion(version: Info["version"]): void {
+  if (version !== "dev" && version !== "staging") {
+    versionLabel.hidden = true;
+    delete versionLabel.dataset.version;
+    delete area.dataset.version;
+    versionText.textContent = "";
+    return;
+  }
+  if (versionLabel.dataset.version === version) return;
+  versionText.textContent = version.toUpperCase();
+  versionLabel.dataset.version = version;
+  area.dataset.version = version;
+  versionLabel.hidden = false;
+}
+
 function showInfo(info: Info): void {
+  showVersion(info.version);
   current = info.url;
   if (!edited) {
     address.value = shown(info.url);
@@ -1689,6 +1710,7 @@ function showEnd(text: string, action: string, act: () => void): HTMLElement {
 }
 
 function tabClosed(): void {
+  showVersion(null);
   closeMenu(false);
   for (const control of [back, forward, reload, address, alone])
     control.disabled = true;

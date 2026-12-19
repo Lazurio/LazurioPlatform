@@ -44,7 +44,7 @@ import {
   decodeFrame,
   type ServerMessage,
 } from "../src/browser/people/protocol";
-import { parseServeArgs } from "../src/browser/people/serve";
+import { browserAppVersion, parseServeArgs } from "../src/browser/people/serve";
 import {
   classifyRequest,
   pageHeaders,
@@ -62,6 +62,7 @@ import {
   viewIdentityElementId,
 } from "../src/shell/identity-protocol";
 import type { EnvironmentIdentity } from "../src/shell/view";
+import { notesWithProduction } from "./fixtures/staging";
 
 // The people's view of the Environment browser (decision F39) against a
 // scripted DevTools peer: no Chrome runs, every call is recorded and
@@ -108,6 +109,7 @@ class FakeBrowser {
   /** Holds the next selection read until it is opened (ordering tests). */
   gate: Promise<void> | null = null;
   pageTitle = "Stránka z dokumentu";
+  framed = false;
   /** What `Runtime.getHeapUsage` answers in each tab's session: its heap,
    * an error, or nothing ever; 1 MB of 2 MB unless named. */
   readonly heaps = new Map<
@@ -323,6 +325,7 @@ class FakeBrowser {
               ? this.selection
               : JSON.stringify({
                   title: this.pageTitle,
+                  framed: this.framed,
                   icon: "https://example.com/favicon.ico",
                 }),
           },
@@ -384,6 +387,7 @@ function holdsOf(state: HoldsState): Holds {
 async function serve(
   browser: FakeBrowser,
   options: HoldsState & {
+    appVersion?: HubSeams["appVersion"];
     graceMs?: number;
     unviewedGraceMs?: number;
     releaseGraceMs?: number;
@@ -431,6 +435,7 @@ async function serve(
     identity: options.identity,
     hub: {
       connect: browser.connect,
+      ...(options.appVersion ? { appVersion: options.appVersion } : {}),
       ...(options.sweepCookies === undefined
         ? {}
         : { sweepCookies: options.sweepCookies }),
@@ -883,10 +888,13 @@ test("the bar ends with Kvalita obrazu and, hidden until the view is framed, Ote
       "back",
       "forward",
       "reload",
+      "version-label",
       "address",
       "picture-box",
       "alone",
     ]);
+    expect(byId.get("version-label")?.hidden).toBe("");
+    expect(byId.has("version-text")).toBe(true);
     expect(byId.get("picture")).toEqual({
       id: "picture",
       class: "tool",
@@ -1055,6 +1063,77 @@ test("a viewer gets the tab's state, frames at its size, and Chrome is acked", a
       .called("Page.setInterceptFileChooserDialog")
       .map((c) => c.sessionId),
   ).toContain(`S-${id(1)}`);
+  view.socket.close();
+});
+
+test("the view reports the Module version and drops a late result after navigation", async () => {
+  const local = "http://localhost:3001/";
+  const staged = "https://notes.example.test/";
+  const browser = new FakeBrowser([tab(1, { url: local })]);
+  const late = Promise.withResolvers<"staging">();
+  let asked = false;
+  const { base } = await serve(browser, {
+    appVersion: async (origin) => {
+      if (origin === new URL(local).origin) return "dev";
+      if (origin === new URL(staged).origin) {
+        asked = true;
+        return late.promise;
+      }
+      return null;
+    },
+  });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1);
+  await until(() => latest()?.version === "dev");
+  expect(latest()?.version).toBe("dev");
+  const visit = (url: string) =>
+    browser.emit("Target.targetInfoChanged", {
+      targetInfo: { type: "page", ...tab(1, { url }) },
+    });
+  visit(staged);
+  await until(() => asked && latest()?.url === staged);
+  expect(latest()?.version).toBeNull();
+  visit("https://example.com/");
+  late.resolve("staging");
+  await until(() => latest()?.url === "https://example.com/");
+  expect(latest()?.version).toBeNull();
+  visit(staged);
+  await until(() => latest()?.version === "staging");
+  view.socket.close();
+});
+
+test("a watched Module loses and regains STAGING as production evidence changes", async () => {
+  const url = "https://notes.gamma.example/";
+  const browser = new FakeBrowser([tab(1, { url })]);
+  const evidence = notesWithProduction();
+  const { base } = await serve(browser, {
+    appVersion: (origin) => browserAppVersion(origin, () => evidence),
+  });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1);
+  try {
+    await until(() => latest()?.version === "staging");
+    expect(JSON.stringify(latest())).not.toContain(
+      evidence.target.registration,
+    );
+    evidence.production.validUntil = Date.now();
+    await until(() => latest()?.version === null, 4000);
+    evidence.production.validUntil = Date.now() + 60_000;
+    await until(() => latest()?.version === "staging", 4000);
+  } finally {
+    view.socket.close();
+  }
+}, 12000);
+
+test("a kit frame that appears after the page loads replaces the view frame", async () => {
+  const browser = new FakeBrowser([tab(1, { url: "http://localhost:3001/" })]);
+  const { base } = await serve(browser, { appVersion: async () => "dev" });
+  const view = await person(base, id(1));
+  const latest = () => view.of("info").at(-1)?.version;
+  await until(() => latest() === "dev");
+  browser.framed = true;
+  await until(() => latest() === null, 4000);
+  expect(latest()).toBeNull();
   view.socket.close();
 });
 
