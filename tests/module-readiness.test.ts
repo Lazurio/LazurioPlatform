@@ -961,6 +961,96 @@ posixTest(
   },
 );
 
+for (const generation of ["V1", "V3"] as const) {
+  posixTest(
+    `local executable in a process array blocks ${generation} at the use site`,
+    async () => {
+      const source =
+        '// gh api user\nconst tool = "gh";\nBun.spawn([tool, "api", "sample-value"]);\n';
+      const files = generation === "V1" ? staticApp(source) : readyServer();
+      if (generation === "V3")
+        files["app/v3/server.ts"] = source + files["app/v3/server.ts"];
+      await fixture(files, async (root) => {
+        const result = await checkCommand(
+          root,
+          generation,
+          "not-ready",
+          ["environment-dependency"],
+          generation === "V1" ? ["static-app"] : [],
+        );
+        const message = result.findings[0]?.message;
+        expect(message).toContain("GitHub sign-in");
+        expect(message).toContain(
+          generation === "V1" ? "app/v1/main.ts:3" : "app/v3/server.ts:3",
+        );
+        expect(message).not.toContain("sample-value");
+      });
+    },
+  );
+}
+
+for (const [tool, invocation, kind] of [
+  ["wacli", 'Bun.spawnSync([tool, "list"])', "Integrations"],
+  ["gh", 'spawn(tool, ["api"])', "GitHub sign-in"],
+  ["gh api sample-value", "exec(tool)", "GitHub sign-in"],
+] as const) {
+  posixTest(
+    `local executable displayed and used by ${invocation}`,
+    async () => {
+      await fixture(
+        staticApp(
+          `const tool = "${tool}";\ndocument.title = tool;\n${invocation};`,
+        ),
+        async (root) => {
+          const result = await checkStatic(root, "environment-dependency");
+          const message = result.findings[0]?.message;
+          expect(message).toContain(kind);
+          expect(message).toContain("app/v1/main.ts:3");
+          expect(message).not.toContain("sample-value");
+        },
+      );
+    },
+  );
+}
+
+posixTest(
+  "a displayed local executable is distinct from a shadowing constant",
+  async () => {
+    await fixture(
+      staticApp(`// gh api
+    const tool = "gh";
+    document.title = tool;
+    { const tool = "echo"; Bun.spawn([tool, "hello"]); }`),
+      (root) => checkStatic(root),
+    );
+  },
+);
+
+posixTest("a regex input is not a local executable", async () => {
+  await fixture(
+    staticApp(`function match(text) {
+      const pattern = /word/;
+      return /word/.exec(text) || pattern.exec(text);
+    }`),
+    (root) => checkStatic(root),
+  );
+});
+
+posixTest(
+  "an unresolved local executable blocks without quoting its value",
+  async () => {
+    await fixture(
+      staticApp('let tool = "gh";\nBun.spawn([tool, "sample-value"]);'),
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        const message = result.findings[0]?.message;
+        expect(message).toContain("line 2");
+        expect(message).not.toContain("sample-value");
+      },
+    );
+  },
+);
+
 posixTest(
   "a re-export pulls in a test-shaped helper before unrelated tests",
   async () => {

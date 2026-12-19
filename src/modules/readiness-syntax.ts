@@ -110,6 +110,33 @@ function inRuntimeCall(node: ts.Node): boolean {
   return false;
 }
 
+// Bind only the parsed Git blob. Never load a compiler configuration, a
+// library or another file to resolve a local name (including shadowing).
+function localBindings(file: ts.SourceFile) {
+  return ts
+    .createProgram(
+      [file.fileName],
+      {
+        allowJs: true,
+        noLib: true,
+        noResolve: true,
+        types: [],
+      },
+      {
+        getSourceFile: (name) => (name === file.fileName ? file : undefined),
+        getDefaultLibFileName: () => "",
+        getCurrentDirectory: () => "",
+        getCanonicalFileName: (name) => name,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => "\n",
+        fileExists: (name) => name === file.fileName,
+        readFile: () => undefined,
+        writeFile: () => {},
+      },
+    )
+    .getTypeChecker();
+}
+
 export function inspectSyntax(
   path: string,
   source: string,
@@ -142,6 +169,56 @@ export function inspectSyntax(
   const comments = new Set<number>();
   let cursor = 0;
   const reads = new Set<string>();
+  let bindings: ts.TypeChecker | undefined;
+  const commandUses = new Map<ts.Node, number>();
+  function initializer(ref: ts.Identifier) {
+    bindings ??= localBindings(file);
+    const declarations = bindings.getSymbolAtLocation(ref)?.declarations;
+    const decl = declarations?.length === 1 ? declarations[0] : undefined;
+    if (
+      decl &&
+      ts.isVariableDeclaration(decl) &&
+      ts.isVariableDeclarationList(decl.parent) &&
+      decl.parent.flags & ts.NodeFlags.Const
+    )
+      return decl.initializer;
+  }
+  function inspectCommand(callee: ts.Expression, arg: ts.Expression) {
+    const executable = ts.isArrayLiteralExpression(arg) ? arg.elements[0] : arg;
+    if (!executable) return;
+    const location = line(executable.getStart(file));
+    let value: ts.Expression | undefined = executable;
+    if (ts.isIdentifier(executable)) {
+      // RegExp.exec consumes text, not an executable.
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "exec"
+      ) {
+        const receiver = callee.expression;
+        const pattern = ts.isIdentifier(receiver)
+          ? initializer(receiver)
+          : receiver;
+        if (
+          pattern &&
+          (ts.isRegularExpressionLiteral(pattern) ||
+            (ts.isNewExpression(pattern) &&
+              ts.isIdentifier(pattern.expression) &&
+              pattern.expression.text === "RegExp"))
+        )
+          return;
+      }
+      value = initializer(executable);
+      if (!value || !ts.isStringLiteralLike(value)) {
+        unknown.add(`cannot determine the executable at line ${location}`);
+        return;
+      }
+      commandUses.set(value, location);
+    }
+    if (!ts.isStringLiteralLike(value)) return;
+    if (value.text === "gh") dependencies.set("GitHub sign-in", location);
+    if (/^(?:executor|composio|wacli|gogcli|neonctl)$/.test(value.text))
+      dependencies.set("Integrations", location);
+  }
   function collect(node: ts.Node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier))
@@ -161,20 +238,12 @@ export function inspectSyntax(
         unknown.add(`unresolved import at line ${line(node.getStart(file))}`);
     }
     if (ts.isCallExpression(node)) {
-      // A single executable argument need not be followed by a comma.
-      const callee = node.expression;
-      const name = callName(callee);
       const arg = node.arguments[0];
       if (
         arg &&
-        ts.isStringLiteralLike(arg) &&
-        /^(?:exec(?:File)?|spawn)(?:Sync)?$/.test(name)
-      ) {
-        if (arg.text === "gh")
-          dependencies.set("GitHub sign-in", line(arg.getStart(file)));
-        if (/^(?:executor|composio|wacli|gogcli|neonctl)$/.test(arg.text))
-          dependencies.set("Integrations", line(arg.getStart(file)));
-      }
+        /^(?:exec(?:File)?|spawn)(?:Sync)?$/.test(callName(node.expression))
+      )
+        inspectCommand(node.expression, arg);
     }
     if (hits.length) {
       if (
@@ -225,9 +294,10 @@ export function inspectSyntax(
   for (const { kind, pos } of hits) {
     if (comments.has(pos)) continue;
     const value = literals.get(pos);
-    const use = value ? useOf(value, references, reads) : "runtime";
+    const useSite = value && commandUses.get(value);
+    const use = value && !useSite ? useOf(value, references, reads) : "runtime";
     if (use === "runtime")
-      dependencies.set(kind, dependencies.get(kind) ?? line(pos));
+      dependencies.set(kind, dependencies.get(kind) ?? useSite ?? line(pos));
     if (use === "unknown")
       unknown.add(`cannot determine how ${kind} is used at line ${line(pos)}`);
   }
