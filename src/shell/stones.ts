@@ -158,31 +158,10 @@ export const stoneFiles: Readonly<Record<StoneKey, string>> = {
 
 /** The colour of each drawing (a design-system token): two keys that share a
  * file share its colour. */
-export const stoneAccents: Readonly<Record<string, string>> = {
-  "mission-control-96.png": "var(--lz-blue-500)",
-  "automations-96.png": "var(--lz-blue-500)",
-  "presentation-96.png": "var(--lz-expressive-orchid)",
-  "settings-96.png": "var(--lz-blue-500)",
-  "clients-96.png": "var(--lz-expressive-mint)",
-  "knowledgebase-96.png": "var(--lz-expressive-yellow)",
-  "wiki-96.png": "var(--lz-expressive-mint)",
-  "documentation-96.png": "var(--lz-blue-500)",
-  "guide-96.png": "var(--lz-expressive-yellow)",
-  "content-96.png": "var(--lz-expressive-orange)",
-  "lazurio-design-system-96.png": "var(--lz-expressive-orchid)",
-  "prototypes-96.png": "var(--lz-expressive-orchid)",
-  "website-lazurio-96.png": "var(--lz-blue-500)",
-  "brainstorm-96.png": "var(--lz-expressive-yellow)",
-  "deals-96.png": "var(--lz-expressive-vermilion)",
-  "pricebook-96.png": "var(--lz-expressive-vermilion)",
-  "invoices-96.png": "var(--lz-expressive-orange)",
-  "legal-96.png": "var(--lz-blue-500)",
-  "finance-96.png": "var(--lz-expressive-mint)",
-  "profitability-96.png": "var(--lz-expressive-orange)",
-  "exports-96.png": "var(--lz-expressive-mint)",
-  "warehouse-96.png": "var(--lz-expressive-yellow)",
-  "installation-96.png": "var(--lz-expressive-orange)",
-};
+export const stoneAccents: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    Object.values(stoneFiles).map((file) => [file, "var(--lz-blue-500)"]),
+  );
 
 /** Where the Launchpad serves the stones, on every origin of the
  * Environment. */

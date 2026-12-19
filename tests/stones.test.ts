@@ -72,7 +72,7 @@ test("every key has a vendored stone and a colour; keys that share a drawing sha
   for (const key of stoneKeys) {
     const file = stoneFiles[key];
     expect(vendored).toContain(file);
-    expect(stoneAccents[file]).toStartWith("var(--lz-");
+    expect(stoneAccents[file]).toBe("var(--lz-blue-500)");
     expect(stoneOf(key).src).toBe(`/.lazurio/stones/${file}`);
   }
   expect(stoneOf("dashboard").accent).toBe(stoneOf("datasheet").accent);

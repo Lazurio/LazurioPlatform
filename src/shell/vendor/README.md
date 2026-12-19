@@ -68,48 +68,36 @@ document.
 
 ## Module stones
 
-The design system's Lazurio stones (`content/brand/icons/*-96.png`, Lazurio's own
-artwork, 96 × 96 px, drawn at 48 × 48 on a tile and 20 × 20 in a list). Since
-2026-10-28 they come byte-for-byte from `HumanAndMachine-ai/design-system-lazurio`
-at commit `2d6308eaa3ada8181b86407186649d4394172d94` (#111,
-"Ikony: a Legal stone with the section sign"). The set grew from 13 stones to 23: Knowledgebase is the approved
-book on yellow, the mint book it had keeps its bytes as `wiki-96.png`,
-Documentation is the book on lazurite, Design system a palette, and finance,
-profitability, prototypes, automations, exports, warehouse, installation and
-legal (a section sign) are new. The 11 other stones keep the bytes of the
-previous copy (`190e735c9c4ad2e2910ada07768191c6c5a0e983`, 2026-10-11, "Prvky:
-Module stones on a transparent background", #76), with a transparent surrounding
-instead of a baked-in off-white square. `src/shell/stones.ts`
-picks one by a generic semantic key only (the app's declared `icon`, or the
-org-agnostic fallback that started as the root Launchpad's), never by an
-Organization or a module's name, as `content/brand/icons/icons.md` and the root
-Launchpad's `launchpad/public/app-icons/lazurio/README.md` require.
+Source revision: `ceb620eef70060c343e9f525b5d462f61a705044`. The 23 module icons use the cut lazurite artwork from the design system
+(`content/brand/icons`, 96 × 96 transparent PNG). The previous multicolour
+stones are deprecated. Keep the existing filenames and generic semantic
+selection in `src/shell/stones.ts`. The table records the exact source bytes.
 
 | File | Source path | SHA-256 |
 | --- | --- | --- |
-| `stones/automations-96.png` | `content/brand/icons/automations-96.png` | `18f6aa62bdf02a02f1560d41134dc9895f540a40f1cba670838857cc7d2ade20` |
-| `stones/brainstorm-96.png` | `content/brand/icons/brainstorm-96.png` | `81b3e063e4ba41703d1f7a3729b462bd5168126fada3a61a2d4726dcbc5dc2ab` |
-| `stones/clients-96.png` | `content/brand/icons/clients-96.png` | `ba430854d9cca2cbc966d1ae8d5d5227a276de9a507737bb13a7064e07885f4b` |
-| `stones/content-96.png` | `content/brand/icons/content-96.png` | `3abfcd00573c073aba9c6398820267977aadd9bd9a21201cf3da69b48311d66f` |
-| `stones/deals-96.png` | `content/brand/icons/deals-96.png` | `b198ecb48cff559d48bdffca9bd4ca6eb8b2a77b4db9913c1bdcc49cfc174aea` |
-| `stones/documentation-96.png` | `content/brand/icons/documentation-96.png` | `1c8f691f06105ae2bef7339d4568a582d54be1b83773b9fdc550c29e37dc7a37` |
-| `stones/exports-96.png` | `content/brand/icons/exports-96.png` | `2fc265d9f9c708bc1a672fc6ebca18fca706b59dca94dace7efae442b601bba0` |
-| `stones/finance-96.png` | `content/brand/icons/finance-96.png` | `42d25f4d803c4828cf140070351cf7635d2a0cb42f72750b0a852d332a82adf4` |
-| `stones/guide-96.png` | `content/brand/icons/guide-96.png` | `e0deb1ac7e0dd695b3ee60115844743bb8f4c55ef67e2a1081fe51c91f7ff43a` |
-| `stones/installation-96.png` | `content/brand/icons/installation-96.png` | `5968a518f17106fb3b7d9536cff1880eac678830459545a4ff92168f7e06bd5f` |
-| `stones/invoices-96.png` | `content/brand/icons/invoices-96.png` | `4ec8e212266ef58df65de0a531ac5626655064a73cfb9dea37377b682cdb79e9` |
-| `stones/knowledgebase-96.png` | `content/brand/icons/knowledgebase-96.png` | `57c265274ecc731efa0aa90026ae1898f1abc838cea5a0ba3bbbe5070e60ad2f` |
-| `stones/lazurio-design-system-96.png` | `content/brand/icons/lazurio-design-system-96.png` | `a754d089b8cbf5f17813d1d45a8b5e352ad43cf0720133ec5c562dd8d7f676bc` |
-| `stones/legal-96.png` | `content/brand/icons/legal-96.png` | `4f8f0a4d2b03d0f699cb25fabee724f83ddb11c92944692d8abc02fa3da549b4` |
-| `stones/mission-control-96.png` | `content/brand/icons/mission-control-96.png` | `e22f7a5f8cf4298884cb8b02c9972c039d666e6378d0f6319eeca162f8280bca` |
-| `stones/presentation-96.png` | `content/brand/icons/presentation-96.png` | `ebe0d2511ea30d2f84ddb6a5a0eecc3288dd165de52c61dd9b215a6f1544dc5a` |
-| `stones/pricebook-96.png` | `content/brand/icons/pricebook-96.png` | `6461b920fe470539883cf8203477d42a03dcfeddc92c1337645909e3f266ebd5` |
-| `stones/profitability-96.png` | `content/brand/icons/profitability-96.png` | `3f5c4ea4fe62ba8970ba8c17adc0c99ed935f207bb532735e5e1b1cc3ec1efd4` |
-| `stones/prototypes-96.png` | `content/brand/icons/prototypes-96.png` | `bceb7d570405b89fb2cc3a8820f1788369f3cd8f10a3113389afd06663c14d2b` |
-| `stones/settings-96.png` | `content/brand/icons/settings-96.png` | `76c4a0ed829370a4c952c0ee645a9ffd931ace8b746c3d603a40844e36171838` |
-| `stones/warehouse-96.png` | `content/brand/icons/warehouse-96.png` | `364fcfc2ac302a3f112fb18dab10cd6c4fcfbd675e582bb15a9792aab7312320` |
-| `stones/website-lazurio-96.png` | `content/brand/icons/website-lazurio-96.png` | `0507f7f7012f05164144c254729dd7db844f4f4e7fc971ed3d7a54f8194a55b0` |
-| `stones/wiki-96.png` | `content/brand/icons/wiki-96.png` | `8457375f3e8ff9c7e83c1fc317e93024b71a5f96068fdb9e3ccb5798df67a264` |
+| `stones/automations-96.png` | `content/brand/icons/automations-96.png` | `999d5049da7be2b30e7ff0d30b503b98503dee3e6a2f5f6b6e831c724dd70000` |
+| `stones/brainstorm-96.png` | `content/brand/icons/brainstorm-96.png` | `d70c889fb557e72b9d369e0357a565499d2344c0afbfcb4ccddc4bf149447b7c` |
+| `stones/clients-96.png` | `content/brand/icons/clients-96.png` | `6ef95d2801cda332d16b667cfddf6c849be46a5b6a24f6bf127abd46b0e5df5c` |
+| `stones/content-96.png` | `content/brand/icons/content-96.png` | `60191f22282d814e2015177872f803597f7035ee1b2b740919e4f2c946ec0878` |
+| `stones/deals-96.png` | `content/brand/icons/deals-96.png` | `90f06d94f99c6a978b2fa4e6456cc2d2fee9be4ad15692efe744edab5b5f8db9` |
+| `stones/documentation-96.png` | `content/brand/icons/documentation-96.png` | `19a8d79e31a4d50eba1c990bb14b011b9f0c4b1700e691c0cc9c0535107f7c37` |
+| `stones/exports-96.png` | `content/brand/icons/exports-96.png` | `93025709878cf95dff3abeb6a1b3df6f864cd29cef174d9f0cbaa6828075ef35` |
+| `stones/finance-96.png` | `content/brand/icons/finance-96.png` | `f244fe55eed9fb40be72e232a4dbaf32a478938db56da69c7f0c3f2fafd760d8` |
+| `stones/guide-96.png` | `content/brand/icons/guide-96.png` | `a74a55e23f4c5309007a105266a4e389b683b5e39a8f1821604cd3f643a52748` |
+| `stones/installation-96.png` | `content/brand/icons/installation-96.png` | `11806d21dbb046abfe79334e1c1a4bc72d92b6e2231677a6fb935033f8888a90` |
+| `stones/invoices-96.png` | `content/brand/icons/invoices-96.png` | `9d468beed6b53794dbed2cfd400a8a2987179f3bbfb53624ae53a6c15b8d7e2d` |
+| `stones/knowledgebase-96.png` | `content/brand/icons/knowledgebase-96.png` | `e6115fbf150bb629bfd12153e1d9413218c07bdfa64c5f98637306d095fca00f` |
+| `stones/lazurio-design-system-96.png` | `content/brand/icons/lazurio-design-system-96.png` | `84a415dba5f6740dfd6a4bb7420e30b5655ef7fdf71050cb98084a59ffbc5274` |
+| `stones/legal-96.png` | `content/brand/icons/legal-96.png` | `0336f9a5c0cc67d179b64614feb37e78359c8e7986d3f4fd602ec1b6baccfd88` |
+| `stones/mission-control-96.png` | `content/brand/icons/mission-control-96.png` | `ad71afdee9373bca5951721e7e7d79b6ef47cae28ee4e4017c44e840f5e50b97` |
+| `stones/presentation-96.png` | `content/brand/icons/presentation-96.png` | `c6a7e97ff8015876daf69282c28187ea1859126364f8dc023cff61ccdc74bdf0` |
+| `stones/pricebook-96.png` | `content/brand/icons/pricebook-96.png` | `2029dd8b11814d48a1a5dffc55a559b28e85a27163adbd7689e855b01f4778ba` |
+| `stones/profitability-96.png` | `content/brand/icons/profitability-96.png` | `d7540c70a6541d9cd5d3b7d6c9bc8b6c7061c82487ba53023a5c459e15de8f0e` |
+| `stones/prototypes-96.png` | `content/brand/icons/prototypes-96.png` | `227f40ec3ea0306035b1bfda050c1bed5997cdc0da7ec2098cb7090fb659d8f2` |
+| `stones/settings-96.png` | `content/brand/icons/settings-96.png` | `8e4c940aa512a134640406d822440d32adcace7270a4ae862715212030f2bdd3` |
+| `stones/warehouse-96.png` | `content/brand/icons/warehouse-96.png` | `17baa260ff10257557ae7219d69d30e11e6a1dd1ea62afecde78ea75e0adb71b` |
+| `stones/website-lazurio-96.png` | `content/brand/icons/website-lazurio-96.png` | `c2924168aa160fcd9041f28f7ed000b35ffbb4bc20c48f3b38090c35f87b94c4` |
+| `stones/wiki-96.png` | `content/brand/icons/wiki-96.png` | `c9b188af411ccbb675cec266accc05bcf372739cc4a03d24097c52bd7335237e` |
 
 ## Fonts
 
