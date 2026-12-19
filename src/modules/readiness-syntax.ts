@@ -35,7 +35,10 @@ function joinsIntoText(node: ts.Node, reads: ReadonlySet<string>): boolean {
  * lead to text. An alias, export, mutation or read back needs more evidence. */
 function useOf(
   node: ts.Node,
-  references: Map<string, ts.Identifier[]>,
+  referencesTo: (name: ts.Identifier) => {
+    uses: ts.Identifier[];
+    complete: boolean;
+  },
   reads: ReadonlySet<string>,
 ): Use {
   if (isTextAssignment(node, reads)) return "display";
@@ -62,10 +65,9 @@ function useOf(
     ts.isVariableStatement(decl.parent.parent) &&
     !decl.parent.parent.modifiers?.length
   ) {
-    const uses = (references.get(decl.name.text) ?? []).filter(
-      (ref) => ref !== decl.name,
-    );
+    const { uses, complete } = referencesTo(decl.name);
     const allText =
+      complete &&
       uses.length > 0 &&
       uses.every((ref) =>
         ts.isArrayLiteralExpression(node)
@@ -164,13 +166,39 @@ export function inspectSyntax(
       })),
     )
     .sort((a, b) => a.pos - b.pos);
-  const references = new Map<string, ts.Identifier[]>();
+  const candidates = new Map<string, ts.Identifier[]>();
   const literals = new Map<number, ts.Node>();
   const comments = new Set<number>();
   let cursor = 0;
   const reads = new Set<string>();
   let bindings: ts.TypeChecker | undefined;
   const commandUses = new Map<ts.Node, number>();
+  // Spelling narrows the search only. A nested scope may declare its own
+  // constant, while a closure can still read the outer one.
+  function referencesTo(name: ts.Identifier) {
+    bindings ??= localBindings(file);
+    const target = bindings.getSymbolAtLocation(name);
+    const uses: ts.Identifier[] = [];
+    if (target?.declarations?.length !== 1) return { uses, complete: false };
+    let complete = true;
+    for (const ref of candidates.get(name.text) ?? []) {
+      if (ref === name) continue;
+      const parent = ref.parent;
+      if (ts.isPropertyAccessExpression(parent) && parent.name === ref)
+        continue;
+      // Shorthand properties and exports have their own symbols. Follow
+      // the local value they pass on, even when the export is renamed.
+      const symbol =
+        ts.isShorthandPropertyAssignment(parent) && parent.name === ref
+          ? bindings.getShorthandAssignmentValueSymbol(parent)
+          : ts.isExportSpecifier(parent)
+            ? bindings.getExportSpecifierLocalTargetSymbol(parent)
+            : bindings.getSymbolAtLocation(ref);
+      if (!symbol) complete = false;
+      else if (symbol === target) uses.push(ref);
+    }
+    return { uses, complete };
+  }
   function initializer(ref: ts.Identifier) {
     bindings ??= localBindings(file);
     const declarations = bindings.getSymbolAtLocation(ref)?.declarations;
@@ -262,9 +290,9 @@ export function inspectSyntax(
         reads.add(node.getText(file));
       }
       if (ts.isIdentifier(node)) {
-        const refs = references.get(node.text);
+        const refs = candidates.get(node.text);
         if (refs) refs.push(node);
-        else references.set(node.text, [node]);
+        else candidates.set(node.text, [node]);
       }
       if (node.kind <= ts.SyntaxKind.LastToken) {
         const start = node.getStart(file);
@@ -295,7 +323,8 @@ export function inspectSyntax(
     if (comments.has(pos)) continue;
     const value = literals.get(pos);
     const useSite = value && commandUses.get(value);
-    const use = value && !useSite ? useOf(value, references, reads) : "runtime";
+    const use =
+      value && !useSite ? useOf(value, referencesTo, reads) : "runtime";
     if (use === "runtime")
       dependencies.set(kind, dependencies.get(kind) ?? useSite ?? line(pos));
     if (use === "unknown")

@@ -1026,6 +1026,73 @@ posixTest(
   },
 );
 
+const caption = 'const tool = "gh api user"; document.title = tool;';
+const localRun = '{ const tool = "echo"; Bun.spawn([tool, "hello"]); }';
+
+for (const generation of ["V1", "V3"] as const) {
+  for (const [label, source] of [
+    ["inner call", `${caption} ${localRun}`],
+    [
+      "renamed inner call",
+      `${caption} ${localRun.replaceAll("tool", "local")}`,
+    ],
+    [
+      "outer call first",
+      `const tool = "echo"; Bun.spawn([tool]); { ${caption} }`,
+    ],
+    [
+      "separate functions",
+      `function run() { ${localRun} } function help() { ${caption} }`,
+    ],
+    [
+      "nested list",
+      `const tool = ["gh", "wacli"]; { const tool = "Help"; document.title = tool; } document.body.innerText = tool.join();`,
+    ],
+  ] as const) {
+    posixTest(`display binding in ${generation}: ${label}`, async () => {
+      const files = generation === "V1" ? staticApp(source) : readyServer();
+      if (generation === "V3")
+        files["app/v3/server.ts"] = `${source}\n${files["app/v3/server.ts"]}`;
+      await fixture(files, (root) =>
+        checkCommand(
+          root,
+          generation,
+          "ready-for-live",
+          [],
+          generation === "V1" ? ["static-app"] : [],
+        ),
+      );
+    });
+  }
+}
+
+for (const [use, finding] of [
+  ["function run() { exec(tool); }", "environment-dependency"],
+  ["function share() { delegate(tool); }", "source-incomplete"],
+  ["delegate({ tool });", "source-incomplete"],
+  ["export { tool as label };", "source-incomplete"],
+  ["delegate(document.title);", "source-incomplete"],
+] as const) {
+  posixTest(`display binding keeps a real use: ${use}`, async () => {
+    await fixture(staticApp(`${caption} ${localRun} ${use}`), (root) =>
+      checkStatic(root, finding),
+    );
+  });
+}
+
+posixTest(
+  "an unresolved name cannot hide a real use of a display binding",
+  async () => {
+    await fixture(
+      staticApp(`const endpoint = "docs.tailnet.example";
+      document.title = endpoint;
+      function unrelated() { return options.endpoint; }
+      fetch(endpoint);`),
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+  },
+);
+
 posixTest("a regex input is not a local executable", async () => {
   await fixture(
     staticApp(`function match(text) {
