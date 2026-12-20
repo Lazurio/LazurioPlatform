@@ -2143,11 +2143,11 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
       for (const sentence of cs
         ? [
             "## Git a GitHub",
-            "samotné `reviewDecision` není důkaz",
+            "Samotné `reviewDecision` není důkaz",
             "`gh pr merge <číslo> --match-head-commit <sha headu>`",
             "Na soubor v konfliktu nikdy nepoužívej `git checkout --ours` ani `--theirs`",
             "(`--body-file <soubor>`, krátce `-F <soubor>`), nikdy v uvozovkách přímo v příkazu",
-            "`gh pr edit <číslo> --base main`",
+            "`gh pr edit <číslo> --base <base>`",
             "### Fork",
             "- **Distribuční fork** je tenká vrstva nad přesným releasem upstreamu.",
             "- **Plný fork** jde vlastním směrem",
@@ -2160,7 +2160,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
             "`gh pr merge <number> --match-head-commit <head sha>`",
             "Never run `git checkout --ours` or `--theirs` on a conflicted file",
             "(`--body-file <file>`, short `-F <file>`), never in quotes inside the command",
-            "`gh pr edit <number> --base main`",
+            "`gh pr edit <number> --base <base>`",
             "### A fork",
             "- **A distribution fork** is a thin overlay on an exact upstream release.",
             "- **A full fork** follows its own direction",
@@ -2184,27 +2184,21 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
       // The safe habits: in AGENTS.md in one line, in the manual in full.
       for (const [text, sentence] of cs
         ? ([
-            [
-              agents,
-              "- Místo na disku uvolňuj jen tím, o čem víš jistě, že se nepoužívá;",
-            ],
+            [agents, "- Po práci i přerušení a před předáním"],
             [
               agents,
               `Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock}`,
             ],
-            [workingHere, "- **Místo na disku jen s jistotou.**"],
+            [workingHere, "- **Úklid.** Po úspěchu i selhání"],
             [workingHere, "- **Čas podle hodin.**"],
           ] as const)
         : ([
-            [
-              agents,
-              "- Free disk space only with what you know for certain is unused;",
-            ],
+            [agents, "- After work or interruption and before handoff"],
             [
               agents,
               `Before you write a time into a PR, a plan or a note, run ${clock}`,
             ],
-            [workingHere, "- **Disk space only with certainty.**"],
+            [workingHere, "- **Cleanup.** Clean up after success or failure"],
             [workingHere, "- **Time from the clock.**"],
           ] as const))
         expect([...where, sentence, text.includes(sentence)]).toEqual([
@@ -2483,12 +2477,12 @@ test("threads do not coordinate, the Environment's network is never switched, an
       // with its own pull request.
       for (const sentence of locale === "cs"
         ? [
-            "Jeden worktree je jedna branch a jeden pull request; plán jich smí mít několik, každý s vlastním `<slug>`.",
-            "Rozhoduje jeho pull request, ne plán: worktree mergnutého PR ukliď hned, i když plán dál běží v jiných worktrees.",
+            "Jeden worktree je jedna větev a jeden PR. Plán jich může mít víc",
+            "Ukliď ji hned po ověřeném sloučení přesné revize nebo výslovném opuštění se zachovanou kopií práce, i když plán pokračuje.",
           ]
         : [
-            "One worktree is one branch and one pull request; a plan may own several, each with its own `<slug>`.",
-            "Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
+            "One worktree, one branch, one PR. A plan may have several",
+            "Remove it immediately after verifying that exact revision merged or after explicit abandonment with a preserved copy of the work, even if the plan continues.",
           ])
         expect([...where, sentence, working.includes(sentence)]).toEqual([
           ...where,
@@ -2560,8 +2554,8 @@ test("every pull request has an assignee and a browser check before Ready, an as
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const ready = cs
-        ? "- Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne do `main`, a požádej uživatele o kontrolu a souhlas s Publikací."
-        : "- When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who takes it to `main`, and ask the user to review it and allow Publication.";
+        ? "- Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne ke sloučení, a požádej uživatele o kontrolu a souhlas s Publikací."
+        : "- When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who sees it through to merge, and ask the user to review it and allow Publication.";
       expect([...where, agents.split("\n").includes(ready)]).toEqual([
         ...where,
         !isPublic,
@@ -2574,12 +2568,12 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Změnu, se kterou se lidé potkají (stránka, přihlášení, nasazená aplikace), před Ready sám otevři v prohlížeči",
             "vlastní účet nezakládej, jinak požádej uživatele o jedno přihlášení",
             "patří do handoffu pod „Ověřeno“ (decision 0178)",
-            "Od Ready má každý pull request assignee, který ho dotáhne do `main` (decision 0222).",
+            "Od Ready má každý pull request assignee, který ho dotáhne ke sloučení (decision 0222).",
             // The default assignee and the standing mandate (0222 amendment of 2026-12-01).
             "Výchozí je uživatel, jehož agent pull request založil: ten agent ho hlídá do sloučení",
             "nebo podle stálého mandátu, který si Organizace zapsala do svého `AGENTS.md`",
             "Pull request bez assignee je nedotažený, nemerguje se a je to chyba toho, kdo ho přepnul na Ready; žádost o review je jen kontrola.",
-            "jeho `commit.oid` se rovná SHA headu a review přišlo až po tomto commitu.",
+            "Přečti celé review a vyřeš podmínky i výhrady.",
             "- **Veřejné repozitáře.** Repozitáře produktu (`Lazurio/*`) jsou veřejné",
             "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
             // The handover's limits (root manual/pull-request-handoff.md;
@@ -2594,11 +2588,11 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Before Ready, open a change people will meet (a page, a sign-in, a deployed application) in a browser yourself",
             "never create one of your own, otherwise ask the user for one sign-in",
             "goes under “Verified” in the handoff (decision 0178)",
-            "From Ready, every pull request has an assignee who takes it to `main` (decision 0222).",
+            "From Ready, every pull request has an assignee who sees it through to merge (decision 0222).",
             "By default it is the user whose agent opened the pull request: that agent watches it until it is merged",
             "or under a standing mandate the Organization recorded in its `AGENTS.md`",
             "A pull request without an assignee is unfinished, is not merged, and is the error of whoever switched it to Ready; a review request is only a check.",
-            "its `commit.oid` equals the head SHA and it was submitted after that commit.",
+            "Read the full review and resolve all conditions and reservations.",
             "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
             "- **No terminal.** Never ask the user to open a terminal or paste commands into one",
             "only when all of this holds: the pull request is Ready; you verified the actual GitHub assignment event",
@@ -2782,8 +2776,8 @@ test("the remaining rules of the Root's inventory each have one place in the man
       // Fresh approval (root manual/pull-request-handoff.md).
       path: working,
       on: every,
-      cs: "starší schválení se podle pravidla projektu nepočítá, ani když nese `commit.oid` headu.",
-      en: "by this project's rule an earlier approval does not count, even when it carries the head's `commit.oid`.",
+      cs: "`commit.oid` rovným `headRefOid` a `submittedAt` po `committedDate` posledního commitu.",
+      en: "`commit.oid` equal to `headRefOid` and `submittedAt` later than the last commit’s `committedDate`.",
     },
     {
       // Decision 0132, its two missing sentences.
@@ -2816,8 +2810,8 @@ test("the remaining rules of the Root's inventory each have one place in the man
       // A review of someone else's pull request.
       path: working,
       on: every,
-      cs: "- Review cizího pull requestu, ve kterém nic neměníš, dělej v odpojeném checkoutu jeho přesného headu: `git fetch origin pull/<číslo>/head` a `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha headu>`. Po verdiktu ho smaž (`git worktree remove`).",
-      en: "- Review someone else's pull request in which you change nothing in a detached checkout of its exact head: `git fetch origin pull/<number>/head` and `git worktree add --detach .worktrees/review/<repo>-pr-<number> <head sha>`. Remove it after your verdict (`git worktree remove`).",
+      cs: "`git fetch origin pull/<číslo>/head`, `git worktree add --detach .worktrees/review/<repo>-pr-<číslo> <sha>`",
+      en: "`git fetch origin pull/<number>/head`, `git worktree add --detach .worktrees/review/<repo>-pr-<number> <sha>`",
     },
     {
       // A secret only by its structure.
@@ -3360,5 +3354,47 @@ test("named administrative-station route rules bind to the exception record, tar
       expect(thisMachine).toContain(expected.pinnedHostKey);
       expect(thisMachine).toContain(expected.stopOnUncertainty);
       expect(thisMachine).toContain(expected.otherRoutesUnchanged);
+    }
+});
+
+test("worktree removal depends on role and preserved PR head, even without an Organization", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const manual = renderOutputs({
+        preset: journey.preset,
+        machine: journey.machine,
+        profile: presetProfile(journey.preset, journey.os, { locale }),
+      })["manual/working-here.md"];
+      const work = manual.split("## Worktree ")[1]?.split("\n## ")[0];
+      expect(work).toBeDefined();
+      expect(work).not.toContain("origin/main");
+      expect(work).not.toMatch(/worktree (?:prune|remove --force)/);
+      for (const part of [
+        "companiesascode.worktree.v1",
+        "conversation_origin",
+        "git worktree list --porcelain",
+        "headRefOid",
+        "git status --porcelain --ignored -uall",
+        ...(locale === "cs"
+          ? [
+              "ponechá kopii po dobu otevřeného PR",
+              "i bez verdiktu, i u otevřeného PR",
+              "Od první opravy jsi autor",
+              "i po squash a smazání větve",
+              "plánovaná úloha ani záloha",
+              "doloženě obnovitelné bez odkazů ven a zopakuj kontrolu",
+              "Ověř odebrání z disku i Gitu, teprve pak smaž sidecar",
+            ]
+          : [
+              "keep their copy while the PR is open",
+              "even without a verdict and even on an open PR",
+              "The first edit makes you an author",
+              "even after squash and branch deletion",
+              "scheduled job or backup",
+              "proven reproducibility and no outward links, then recheck",
+              "Verify removal from disk and Git before deleting the sidecar",
+            ]),
+      ])
+        expect(work).toContain(part);
     }
 });

@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   applyPreparation,
   finalizePreparation,
@@ -1072,3 +1072,74 @@ test("oponentura is retired everywhere and Organization skills are absent from h
     }
   }
 });
+
+// Schema 7 owned both copies. Only historical digests authorize retirement.
+for (const edited of [false, true])
+  test.skipIf(process.platform === "win32")(
+    edited
+      ? "an edited oponentura mirror blocks retirement of both copies before any write"
+      : "two refreshes retire both oponentura copies and preserve the Organization's own skill",
+    async () => {
+      const { parent, folder } = await setup();
+      try {
+        const path = join(folder, ".lazurio/instructions.json");
+        const manifest = JSON.parse(await readFile(path, "utf8"));
+        for (const output of manifestOutputPaths[7]) {
+          if (manifest.outputs[output]) continue;
+          const file = join(folder, output);
+          await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+          const text = `Old skill: ${output.split("/")[2]}\n`;
+          await writeFile(file, text, { mode: 0o600 });
+          manifest.outputs[output] = createHash("sha256")
+            .update(text)
+            .digest("hex");
+        }
+        await writeFile(
+          path,
+          JSON.stringify({
+            ...manifest,
+            schemaVersion: 7,
+            templateRevision: "base-instructions-198",
+          }),
+        );
+        const skill = "skills/oponentura/SKILL.md";
+        const mirror = `.claude/${skill}`;
+        const org = join(folder, "organizations/example");
+        await mkdir(join(org, ".agents/skills/oponentura"), {
+          recursive: true,
+        });
+        await mkdir(join(org, ".claude"));
+        await symlink("../.agents/skills", join(org, ".claude/skills"));
+        await writeFile(join(org, ".agents", skill), "Local skill");
+        if (edited) {
+          await writeFile(join(folder, mirror), "Local edits");
+          const before = await snapshot(folder);
+          expect(await refreshMachineFolder(folder, machine)).toEqual({
+            code: 2,
+            result: { kind: "blocked", reason: "drift", path: mirror },
+          });
+          expect(await snapshot(folder)).toEqual(before);
+          expect(await readFile(join(folder, ".agents", skill), "utf8")).toBe(
+            "Old skill: oponentura\n",
+          );
+          expect(await readFile(join(folder, mirror), "utf8")).toBe(
+            "Local edits",
+          );
+        } else {
+          for (const kind of ["refreshed", "unchanged"]) {
+            expect(
+              (await refreshMachineFolder(folder, machine)).result.kind,
+            ).toBe(kind);
+            await expectCurrent(folder);
+            for (const root of [".agents", ".claude"])
+              await expect(
+                lstat(join(folder, root, skill)),
+              ).rejects.toMatchObject({ code: "ENOENT" });
+          }
+        }
+        expect(await readFile(join(org, mirror), "utf8")).toBe("Local skill");
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+  );
