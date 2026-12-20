@@ -927,6 +927,63 @@ test("with a hosted entry agents hand over the Files link; without one the full 
     }
 });
 
+const panelNavigation = {
+  cs: "Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, v ChatGPT Desktopu otevři přesnou adresu v panelu vedle chatu, v jiném klientovi pošli odkaz.",
+  en: "When the user wants the Launchpad, Tools or Files, or you send them there, open the exact URL in the side panel if you run in ChatGPT Desktop, or send the link in other clients.",
+};
+
+for (const locale of ["cs", "en"] as const) {
+  for (const preset of [
+    "hosted-organization-personal",
+    "hosted-organization-sensitive",
+  ] as const) {
+    test(`${locale} ${preset}: panel navigation requires a request or referral and excludes sensitive steps`, () => {
+      const sensitive = preset === "hosted-organization-sensitive";
+      const machine = sensitive
+        ? binding({
+            ...organization,
+            owner: { ...organization.owner, assignment: assignments.operator },
+            environment: { type: "sensitive" },
+            entry: entries.organization,
+          })
+        : bindings.organizationEntry;
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const cs = locale === "cs";
+      for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
+        const route = outputs[path]
+          .split("\n")
+          .find((line) =>
+            line.startsWith(
+              cs ? "- Launchpad tohohle" : "- This Environment's Launchpad",
+            ),
+          );
+        expect(route).toContain(panelNavigation[locale]);
+        expect(route).toContain(
+          cs
+            ? (sensitive
+                ? "Pro přihlášení a citlivé kroky"
+                : "Pro přihlášení, napojení služeb a citlivé kroky") +
+                " vždy vynech panel a pošli jen odkaz na Launchpad"
+            : (sensitive
+                ? "For sign-in or sensitive actions"
+                : "For sign-in, service connections or sensitive actions") +
+                ", always skip the panel and send only the Launchpad link",
+        );
+        expect(route).toContain(
+          cs
+            ? "Uživatel tyto kroky provede na vlastní důvěryhodné stránce mimo panel."
+            : "The user completes these steps on their own trusted page outside the panel.",
+        );
+        expect(route?.includes("/integrations")).toBe(!sensitive);
+      }
+    });
+  }
+}
+
 // Decision F19 addendum 2026-10-04: where the Folder records a hosted entry,
 // an agent sends the Operator to the Launchpad's Settings → Tools for the
 // GitHub sign-in (with the Machine's SSH key) and for Composio, and never asks
@@ -984,29 +1041,20 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
             ? `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje ${tools}, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu).`
             : `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools ${tools}, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name).`,
         );
+        expect(text).toContain(panelNavigation[locale]);
         expect(text).toContain(
           cs
-            ? "V ChatGPT Desktopu otevři přesnou adresu v panelu vedle chatu, v jiném klientovi pošli odkaz."
-            : "In ChatGPT Desktop open the exact address in the panel beside the chat. In other clients send the link.",
-        );
-        expect(text).toContain(
-          cs
-            ? "Uživatel se přihlašuje, napojuje služby a potvrzuje citlivé kroky na vlastní důvěryhodné stránce mimo panel"
-            : "The user signs in, connects services and confirms sensitive actions on their own trusted page outside the panel",
-        );
-        expect(text).toContain(
-          cs
-            ? "v Launchpadu" +
+            ? "Pro přihlášení, napojení služeb a citlivé kroky vždy vynech panel a pošli jen odkaz na Launchpad" +
                 (github === "brokered" ? "" : " (AI v Začínáme)") +
-                ". O heslo, token ani kód nežádej."
-            : "in the Launchpad" +
+                ". Uživatel tyto kroky provede na vlastní důvěryhodné stránce mimo panel. O heslo, token ani kód nežádej."
+            : "For sign-in, service connections or sensitive actions, always skip the panel and send only the Launchpad link" +
                 (github === "brokered" ? "" : " (AI in Začínáme)") +
-                ". Never ask for a password, token or code.",
+                ". The user completes these steps on their own trusted page outside the panel. Never ask for a password, token or code.",
         );
         expect(text).toContain(
           cs
             ? "jinou neskládej a nikdy místo nich nedávej `localhost` ani `127.0.0.1`"
-            : "never compose another one and never give `localhost` or `127.0.0.1` instead",
+            : "Use only these handover URLs. Never invent one or substitute `localhost` or `127.0.0.1`",
         );
         // An app is connected on its Integrace card, by the person (decision
         // F42): the routing names the page, and the agent no longer walks
