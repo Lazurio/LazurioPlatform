@@ -1441,13 +1441,21 @@ const active = cards.find(row => row.selected);
 document.title = active?.title ?? "Tools";
 `;
 function catalogApp(extra = ""): Files {
-  return { ...staticApp(panel + extra), "app/v1/catalog.ts": catalog };
+  const labels = `
+document.body.textContent = cards[0].id;
+document.body.innerText = cards[1].id;
+document.title = cards[1].title;`;
+  return { ...staticApp(panel + extra + labels), "app/v1/catalog.ts": catalog };
 }
 
 posixTest(
   "catalog: text and a local picker across a named import",
   async () => {
     await fixture(catalogApp(), (root) => checkStatic(root));
+    await fixture(
+      { ...staticApp(panel), "app/v1/catalog.ts": catalog },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
     await fixture(
       catalogApp(
         'button.onclick = () => { document.body.hidden = active?.id !== "example"; };',
@@ -1540,12 +1548,21 @@ posixTest(
   "catalog: a click can select a row locally, but cannot export its value",
   async () => {
     const local = `import { choices } from "./catalog";
+    const selectedId = "wacli";
+    document.title = choices[0].title;
     button.onclick = () => {
       const row = choices.find(item => item.id === selectedId);
       document.body.textContent = row?.title ?? "Tools";
     };`;
     const files = { ...catalogApp(), "app/v1/main.ts": local };
     await fixture(files, (root) => checkStatic(root));
+    await fixture(
+      {
+        ...files,
+        "app/v1/main.ts": local.replace('const selectedId = "wacli";', ""),
+      },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
     for (const other of [
       "forward(document.body.textContent);",
       'forward(document.body["textContent"]);',
@@ -1632,3 +1649,193 @@ posixTest(
     }
   },
 );
+
+const menuImport = 'import { menu } from "./menu";\n';
+function menuApp(data: string, use: string): Files {
+  return {
+    ...staticApp(menuImport + use),
+    "app/v1/menu.ts": `export const menu = [\n${data}\n];`,
+  };
+}
+
+posixTest("catalog: every marked literal needs its own reader", async () => {
+  for (const data of [
+    '{ title: "gh api sample",\n note: "~/note" }',
+    '{ title: "gh api sample" },\n{ title: "gh api sample" }',
+  ]) {
+    await fixture(
+      menuApp(data, "document.title = menu[0].title;"),
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain("app/v1/menu.ts:3");
+      },
+    );
+  }
+  await fixture(
+    menuApp(
+      '{ url: "https://demo.tailnet.invalid",\n note: "~/note" }',
+      "fetch(menu[0].url);",
+    ),
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[1]?.message).toContain("app/v1/menu.ts:3");
+    },
+  );
+});
+
+posixTest(
+  "catalog: a nested unknown call is not a direct network use",
+  async () => {
+    for (const direct of [false, true]) {
+      const files = menuApp(
+        '{ url: "https://demo.tailnet.invalid" }',
+        `${direct ? "fetch(menu[0].url);" : ""}
+button.onclick = () => fetch(choose(menu[0].url));`,
+      );
+      await fixture(files, async (root) => {
+        const result = await checkStatic(
+          root,
+          ...(direct ? ["environment-dependency"] : []),
+          "source-incomplete",
+        );
+        expect(result.findings.at(-1)?.message).toContain("app/v1/main.ts:3");
+      });
+    }
+  },
+);
+
+const options = '{ tag: "gh" }, { tag: "wacli" }';
+posixTest(
+  "catalog: clicking a button highlights one card or hides a row",
+  async () => {
+    for (const action of ["highlight", "filter"]) {
+      const update = (element: string, index: number, key: string) =>
+        action === "highlight"
+          ? `${element}.classList.toggle("current", menu[${index}].tag === "${key}");`
+          : `${element}.hidden = menu[${index}].tag !== "${key}";`;
+      const click = (key: string) =>
+        `() => { ${update("a", 0, key)} ${update("b", 1, key)} }`;
+      const element = action === "highlight" ? "button" : "li";
+      const source = `const a=document.createElement("${element}"), b=document.createElement("${element}");
+document.body.append(a,b);
+a.onclick = ${click("gh")};
+b.onclick = ${click("wacli")};`;
+      await fixture(menuApp(options, source), (root) => checkStatic(root));
+      for (const extra of [
+        "share(a);",
+        "a.onclick=()=>forward(menu[0].tag);",
+        "send(b.hidden);",
+        "const document = other;",
+      ])
+        await fixture(menuApp(options, source + extra), (root) =>
+          checkStatic(root, "source-incomplete"),
+        );
+    }
+  },
+);
+
+posixTest(
+  "catalog: a filter visits both keys and preserves row identity",
+  async () => {
+    const local =
+      'const list = menu.filter(x => x.tag === "wacli");\ndocument.title = list[0].tag;';
+    await fixture(menuApp(options, local), (root) => checkStatic(root));
+    for (const select of [
+      'menu.filter(x => x.tag === "gh")[0]',
+      'menu.find(x => x.tag === "gh")',
+      "menu[0]",
+    ]) {
+      await fixture(
+        menuApp(options, `const hit = ${select};\nexecFile(hit.tag);`),
+        async (root) => {
+          const result = await checkStatic(
+            root,
+            "environment-dependency",
+            "source-incomplete",
+          );
+          expect(result.findings[0]?.message).toContain(
+            "GitHub sign-in at app/v1/main.ts:3",
+          );
+          expect(result.findings[0]?.message).not.toContain("Integrations");
+        },
+      );
+    }
+  },
+);
+
+posixTest(
+  "catalog: local and imported helpers forward a field directly",
+  async () => {
+    for (const imported of [false, true]) {
+      const fn = "function load(url: string) {\nreturn fetch(url);\n}";
+      const files = menuApp(
+        '{ url: "https://demo.tailnet.invalid" }',
+        `document.title = menu[0].url;
+${imported ? 'import { openCard as load } from "./tests/helper";' : fn}
+button.onclick = () => load(menu[0].url);`,
+      );
+      if (imported)
+        files["app/v1/tests/helper.ts"] =
+          `export ${fn.replace("load", "openCard")}`;
+      await fixture(files, async (root) => {
+        const result = await checkStatic(root, "environment-dependency");
+        expect(result.findings[0]?.message).toContain(
+          imported
+            ? "network at app/v1/tests/helper.ts:2"
+            : "network at app/v1/main.ts:4",
+        );
+      });
+    }
+  },
+);
+
+posixTest(
+  "catalog: both labels and both controls have local readers",
+  async () => {
+    const panel = `const a = document.createElement("button");
+const b = document.createElement("button");
+a.textContent = menu[0].title;
+b.textContent = menu[1].title;
+document.body.append(a,b);
+a.onclick = () => {
+  a.classList.toggle("selected", menu[0].id === "gh");
+  b.classList.toggle("selected", menu[1].id === "gh");
+};
+b.onclick = () => {
+  a.classList.toggle("selected", menu[0].id === "wacli");
+  b.classList.toggle("selected", menu[1].id === "wacli");
+};`;
+    const data = '{id:"gh", title:"gh"}, {id:"wacli", title:"wacli"}';
+    await fixture(menuApp(data, panel), (root) => checkStatic(root));
+    await fixture(
+      menuApp(data, panel.replace("menu[1].title", "menu[0].title")),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+    await fixture(
+      menuApp(data, `${panel}\nBun.spawn([menu[0].id, "list"]);`),
+      (root) =>
+        checkStatic(root, "environment-dependency", "source-incomplete"),
+    );
+  },
+);
+
+posixTest("catalog: an opaque helper still needs evidence", async () => {
+  for (const body of [
+    "function load(url) { return fetch(choose(url)); }",
+    "function load(url) { forward(url); return fetch(url); }",
+    "function load(url) { return other(url); }",
+    "function load(url) { return fetch(url); } const fetch = other;",
+  ]) {
+    await fixture(
+      menuApp(
+        '{url:"https://demo.tailnet.invalid"}',
+        `${body}\nload(menu[0].url);`,
+      ),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  }
+});

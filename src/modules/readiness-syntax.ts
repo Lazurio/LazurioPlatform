@@ -50,7 +50,8 @@ export function constant(node: ts.Node) {
 // No spreads, getters, computed keys or calls that could change the rows.
 export type Catalog = {
   name: ts.Identifier;
-  fields: Map<string, { all: Set<string>; rows: Map<ts.Expression, string[]> }>;
+  rows: Map<string, ts.Expression>[];
+  markers: Map<ts.Expression, string[]>;
 };
 
 function plainCatalog(
@@ -67,19 +68,21 @@ function plainCatalog(
     )
   )
     return;
-  const fields: Catalog["fields"] = new Map();
+  const rows: Catalog["rows"] = [];
+  const marked: Catalog["markers"] = new Map();
   for (const row of array.elements) {
     if (!ts.isObjectLiteralExpression(row)) return;
-    const keys = new Set<string>();
+    const fields = new Map<string, ts.Expression>();
+    rows.push(fields);
     for (const prop of row.properties) {
       if (
         !ts.isPropertyAssignment(prop) ||
         !ts.isIdentifier(prop.name) ||
-        keys.has(prop.name.text) ||
+        fields.has(prop.name.text) ||
         prop.name.text === "__proto__"
       )
         return;
-      keys.add(prop.name.text);
+      fields.set(prop.name.text, prop.initializer);
       const value = prop.initializer;
       if (
         !ts.isStringLiteralLike(value) &&
@@ -95,17 +98,10 @@ function plainCatalog(
       const kinds = markers
         .filter(([, pattern]) => pattern.test(text))
         .map(([kind]) => kind);
-      if (!kinds.length) continue;
-      const field = fields.get(prop.name.text) ?? {
-        all: new Set<string>(),
-        rows: new Map(),
-      };
-      field.rows.set(row, kinds);
-      for (const kind of kinds) field.all.add(kind);
-      fields.set(prop.name.text, field);
+      if (kinds.length) marked.set(value, kinds);
     }
   }
-  if (fields.size) return { name: decl.name, fields };
+  if (marked.size) return { name: decl.name, rows, markers: marked };
 }
 
 /** Prove only simple display uses. Every reference to a local constant must
@@ -157,7 +153,13 @@ function callName(callee: ts.Expression): string {
       : "";
 }
 
-export function inRuntimeCall(node: ts.Node): boolean {
+export function runtimeCallee(callee: ts.Expression) {
+  return /^(?:exec(?:File)?(?:Sync)?|spawn(?:Sync)?|fetch|WebSocket|connect|request|readFile(?:Sync)?|writeFile(?:Sync)?|file|open|join|resolve|homedir)$/.test(
+    callName(callee),
+  );
+}
+
+function inRuntimeCall(node: ts.Node): boolean {
   for (
     let parent = node.parent;
     parent && !ts.isStatement(parent);
@@ -169,13 +171,7 @@ export function inRuntimeCall(node: ts.Node): boolean {
       // A receiver such as labels in labels.join() is not a path argument.
       if (ts.isPropertyAccessExpression(callee) && callee.expression === node)
         continue;
-      const name = callName(callee);
-      if (
-        /^(?:exec(?:File)?(?:Sync)?|spawn(?:Sync)?|fetch|WebSocket|connect|request|readFile(?:Sync)?|writeFile(?:Sync)?|file|open|join|resolve|homedir)$/.test(
-          name,
-        )
-      )
-        return true;
+      if (runtimeCallee(callee)) return true;
     }
   }
   return false;
@@ -285,10 +281,13 @@ export function inspectSyntax(
     }
     return { uses, complete };
   }
-  function initializer(ref: ts.Identifier) {
+  function declaration(ref: ts.Identifier) {
     bindings ??= localBindings(file);
     const declarations = bindings.getSymbolAtLocation(ref)?.declarations;
-    const decl = declarations?.length === 1 ? declarations[0] : undefined;
+    return declarations?.length === 1 ? declarations[0] : undefined;
+  }
+  function initializer(ref: ts.Identifier) {
+    const decl = declaration(ref);
     if (
       decl &&
       ts.isVariableDeclaration(decl) &&
@@ -426,14 +425,14 @@ export function inspectSyntax(
     // elsewhere on that line must retain its independent finding.
     if (
       value &&
+      ts.isStringLiteralLike(value) &&
       ts.isPropertyAssignment(value.parent) &&
       value.parent.initializer === value &&
       ts.isIdentifier(value.parent.name) &&
       ts.isArrayLiteralExpression(value.parent.parent.parent)
     ) {
       const array = value.parent.parent.parent;
-      const field = catalogs.get(array)?.fields.get(value.parent.name.text);
-      if (field?.rows.get(value.parent.parent)?.includes(kind)) continue;
+      if (catalogs.get(array)?.markers.get(value)?.includes(kind)) continue;
     }
     unknown.add(`cannot determine how ${kind} is used at line ${line(pos)}`);
   }
@@ -442,6 +441,9 @@ export function inspectSyntax(
     unknown,
     catalogs,
     importSites,
+    file,
+    declaration,
+    initializer,
     referencesTo,
     reads,
     isGlobal(name: ts.Identifier) {

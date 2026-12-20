@@ -2,9 +2,9 @@ import ts from "typescript";
 import {
   type Catalog,
   constant,
-  inRuntimeCall,
   type inspectSyntax,
   isTextAssignment,
+  runtimeCallee,
 } from "./readiness-syntax";
 
 type Scan = ReturnType<typeof inspectSyntax>;
@@ -12,7 +12,86 @@ type Reader = { site: ts.Node; scan: Scan };
 
 function at(node: ts.Node) {
   const file = node.getSourceFile();
-  return `${file.fileName}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+  const { line, character } = file.getLineAndCharacterOfPosition(
+    node.getStart(),
+  );
+  return `${file.fileName}:${line + 1}:${character + 1}`;
+}
+
+function documentRoot(node: ts.Node, scan: Scan) {
+  return (
+    ts.isIdentifier(node) && node.text === "document" && scan.isGlobal(node)
+  );
+}
+
+function toggle(node: ts.Node) {
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== "classList")
+    return;
+  const method = node.parent;
+  if (!ts.isPropertyAccessExpression(method) || method.name.text !== "toggle")
+    return;
+  const call = method.parent;
+  if (
+    ts.isCallExpression(call) &&
+    call.expression === method &&
+    ts.isExpressionStatement(call.parent) &&
+    call.arguments.length === 2 &&
+    call.arguments[0] &&
+    ts.isStringLiteralLike(call.arguments[0])
+  )
+    return call;
+}
+
+// A property named "hidden" on an arbitrary object is not proof of a DOM
+// update. Only accept a locally created element with no escaping references.
+function localElement(node: ts.Node, scan: Scan) {
+  if (!ts.isIdentifier(node)) return false;
+  const init = scan.initializer(node);
+  if (
+    !init ||
+    !ts.isCallExpression(init) ||
+    !ts.isPropertyAccessExpression(init.expression) ||
+    init.expression.name.text !== "createElement" ||
+    !documentRoot(init.expression.expression, scan) ||
+    init.arguments.length !== 1 ||
+    !init.arguments[0] ||
+    !ts.isStringLiteralLike(init.arguments[0]) ||
+    !/^[a-z]+$/.test(init.arguments[0].text) ||
+    /^(script|style)$/.test(init.arguments[0].text)
+  )
+    return false;
+  const decl = constant(init);
+  if (!decl || decl.statement.modifiers) return false;
+  const refs = scan.referencesTo(decl.name);
+  return (
+    refs.complete &&
+    refs.uses.every((ref) => {
+      const access = ref.parent;
+      if (
+        ts.isCallExpression(access) &&
+        ts.isPropertyAccessExpression(access.expression)
+      ) {
+        const body = access.expression.expression;
+        return (
+          access.expression.name.text === "append" &&
+          ts.isPropertyAccessExpression(body) &&
+          body.name.text === "body" &&
+          documentRoot(body.expression, scan)
+        );
+      }
+      if (!ts.isPropertyAccessExpression(access) || access.expression !== ref)
+        return false;
+      if (toggle(access)) return true;
+      const write = access.parent;
+      return (
+        /^(hidden|textContent|innerText|onclick)$/.test(access.name.text) &&
+        ts.isBinaryExpression(write) &&
+        write.left === access &&
+        write.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isExpressionStatement(write.parent)
+      );
+    })
+  );
 }
 
 function display(node: ts.Node, scan: Scan, reads: Set<string>) {
@@ -31,6 +110,22 @@ function display(node: ts.Node, scan: Scan, reads: Set<string>) {
       !/^(script|style)$/.test(tag.text)
     );
   }
+  const comparison =
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken;
+  if (
+    comparison &&
+    ts.isCallExpression(parent) &&
+    parent.arguments[1] === node &&
+    ts.isPropertyAccessExpression(parent.expression)
+  ) {
+    const list = parent.expression.expression;
+    return (
+      ts.isPropertyAccessExpression(list) &&
+      toggle(list) === parent &&
+      localElement(list.expression, scan)
+    );
+  }
   if (
     !ts.isBinaryExpression(parent) ||
     parent.right !== node ||
@@ -40,27 +135,24 @@ function display(node: ts.Node, scan: Scan, reads: Set<string>) {
   )
     return false;
   const { name, expression } = parent.left;
-  const root =
-    ts.isPropertyAccessExpression(expression) && expression.name.text === "body"
-      ? expression.expression
-      : expression;
+  const body =
+    ts.isPropertyAccessExpression(expression) &&
+    expression.name.text === "body" &&
+    documentRoot(expression.expression, scan);
   if (
-    !ts.isIdentifier(root) ||
-    root.text !== "document" ||
-    !scan.isGlobal(root)
+    !body &&
+    !documentRoot(expression, scan) &&
+    !localElement(expression, scan)
   )
     return false;
-  if (
-    ts.isBinaryExpression(node) &&
-    node.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken
-  )
+  if (comparison)
     return name.text === "hidden" && !reads.has(parent.left.getText());
   return isTextAssignment(node, reads);
 }
 
 // Only a direct field test may select the row. A callback with statements,
 // extra parameters or another destination needs independent evidence.
-function localFind(call: ts.CallExpression) {
+function selection(call: ts.CallExpression, scan: Scan) {
   const fn = call.arguments[0];
   if (
     call.arguments.length !== 1 ||
@@ -69,7 +161,7 @@ function localFind(call: ts.CallExpression) {
     fn.parameters.length !== 1 ||
     fn.modifiers
   )
-    return false;
+    return;
   const param = fn.parameters[0];
   if (
     !param ||
@@ -77,36 +169,128 @@ function localFind(call: ts.CallExpression) {
     param.initializer ||
     param.dotDotDotToken
   )
-    return false;
-  const body = fn.body;
-  const test =
-    ts.isBinaryExpression(body) &&
-    body.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
-    (ts.isStringLiteralLike(body.right) || ts.isIdentifier(body.right))
-      ? body.left
-      : body;
-  return ts.isPropertyAccessExpression(test) &&
+    return;
+  let test = fn.body;
+  let key: string | undefined;
+  if (
+    ts.isBinaryExpression(test) &&
+    test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+  ) {
+    const value = ts.isIdentifier(test.right)
+      ? scan.initializer(test.right)
+      : test.right;
+    if (!value || !ts.isStringLiteralLike(value)) return;
+    key = value.text;
+    test = test.left;
+  }
+  if (
+    ts.isPropertyAccessExpression(test) &&
     ts.isIdentifier(test.expression) &&
     test.expression.text === param.name.text
-    ? test.name.text
-    : undefined;
+  )
+    return { field: test.name.text, key };
 }
+
+// Inspect only the immediate argument. An enclosing operation cannot tell
+// us what an intervening function does with the value it receives.
+function directCall(node: ts.Expression, source: Scan) {
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const array = node.parent;
+  if (
+    ts.isArrayLiteralExpression(array) &&
+    array.elements[0] === node &&
+    ts.isCallExpression(array.parent) &&
+    ts.isPropertyAccessExpression(array.parent.expression) &&
+    /^(spawn|spawnSync)$/.test(array.parent.expression.name.text)
+  )
+    node = array;
+  const parent = node.parent;
+  if (
+    (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+    parent.arguments?.[0] === node &&
+    runtimeCallee(parent.expression)
+  ) {
+    const callee = parent.expression;
+    if (ts.isIdentifier(callee) && !source.isGlobal(callee)) {
+      const binding = source.declaration(callee);
+      if (!binding || !ts.isImportSpecifier(binding) || binding.propertyName)
+        return;
+    }
+    return parent;
+  }
+}
+
+type Helper = (callee: ts.Identifier, source: Scan) => ts.Node | undefined;
 
 // Index the import edges already resolved by the Git reader. A second
 // importer can invalidate a display proof, even if it is visited last.
 export function catalogReader() {
   const readers = new Map<string, Reader[]>();
   const sources = new Map<string, Scan>();
+  const targets = new Map<ts.Node, string>();
+  // One named function, one plain parameter, one direct operation.
+  const forwarded: Helper = (callee, source) => {
+    let decl = source.declaration(callee);
+    if (decl && ts.isImportSpecifier(decl)) {
+      const target = targets.get(decl.parent.parent.parent);
+      const imported = target && sources.get(target);
+      if (!imported) return;
+      const name = (decl.propertyName ?? decl.name).text;
+      const matches = imported.file.statements.filter(
+        (s) =>
+          ts.isFunctionDeclaration(s) &&
+          s.name?.text === name &&
+          s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) &&
+          !s.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword),
+      );
+      if (
+        matches.length !== 1 ||
+        !matches[0] ||
+        !ts.isFunctionDeclaration(matches[0])
+      )
+        return;
+      decl = matches[0];
+      source = imported;
+    }
+    if (
+      !decl ||
+      !ts.isFunctionDeclaration(decl) ||
+      !decl.name ||
+      source.declaration(decl.name) !== decl ||
+      decl.asteriskToken ||
+      decl.parameters.length !== 1 ||
+      decl.body?.statements.length !== 1
+    )
+      return;
+    const param = decl.parameters[0];
+    const stmt = decl.body.statements[0];
+    if (
+      !param ||
+      !ts.isIdentifier(param.name) ||
+      param.initializer ||
+      param.dotDotDotToken ||
+      !stmt ||
+      !(ts.isReturnStatement(stmt) || ts.isExpressionStatement(stmt))
+    )
+      return;
+    const refs = source.referencesTo(param.name);
+    const ref = refs.uses[0];
+    if (!refs.complete || refs.uses.length !== 1 || !ref) return;
+    const op = directCall(ref, source);
+    if (op && op === stmt.expression) return op;
+  };
   const reads = new Set<string>();
   function add(path: string, scan: Scan) {
-    if (scan.catalogs.size) sources.set(path, scan);
+    sources.set(path, scan);
     for (const key of scan.reads) reads.add(key);
   }
 
   function connect(target: string, scan: Scan, specifier: string) {
     const list = readers.get(target) ?? [];
-    for (const site of scan.importSites.get(specifier) ?? [])
+    for (const site of scan.importSites.get(specifier) ?? []) {
+      targets.set(site, target);
       list.push({ site, scan });
+    }
     readers.set(target, list);
   }
 
@@ -120,6 +304,7 @@ export function catalogReader() {
             scan,
             readers.get(path) ?? [],
             reads,
+            forwarded,
             locations,
             unknown,
           );
@@ -138,21 +323,28 @@ function inspect(
   scan: Scan,
   readers: Reader[],
   reads: Set<string>,
+  forwarded: Helper,
   locations: Map<string, string>,
   unknown: Set<string>,
 ) {
-  const { name, fields } = catalog;
-  const kinds = [
-    ...new Set([...fields.values()].flatMap((field) => [...field.all])),
-  ].join(", ");
-  let seen = false;
-  function stop(site: ts.Node, reason: string) {
-    unknown.add(`${at(array)} (${kinds}: ${reason} at ${at(site)})`);
+  const { name, rows, markers } = catalog;
+  const unread = new Set(markers.keys());
+  function stop(site: ts.Node, reason: string, origin?: ts.Expression) {
+    const start = origin && markers.has(origin) ? origin : array;
+    const kinds = origin && markers.get(origin);
+    unknown.add(
+      `${at(start)} (${kinds ? kinds.join(", ") + ": " : ""}${reason} at ${at(site)})`,
+    );
   }
-  function row(node: ts.Node, source: Scan, item?: ts.Expression) {
+  type Row = Catalog["rows"][number];
+  function row(node: ts.Node, source: Scan, item: Row | undefined) {
+    if (!item) return stop(node, "no matching catalog row");
     const field = node.parent;
     if (!ts.isPropertyAccessExpression(field) || field.expression !== node)
       return stop(node, "cannot trace the selected row");
+    const origin = item.get(field.name.text);
+    if (!origin) return stop(field, "field missing from selected row");
+    unread.delete(origin);
     let value: ts.Node = field;
     const parent = field.parent;
     if (
@@ -166,22 +358,48 @@ function inspect(
       ].includes(parent.operatorToken.kind)
     )
       value = parent;
-    const origins = fields.get(field.name.text);
-    const markers =
-      item === undefined
-        ? [...(origins?.all ?? [])]
-        : (origins?.rows.get(item) ?? []);
-    if (display(value, source, reads)) {
-      seen ||= markers.length > 0;
-      return;
+    if (display(value, source, reads)) return;
+    const kinds = markers.get(origin);
+    let op: ts.Node | undefined = directCall(field, source);
+    if (
+      !op &&
+      ts.isCallExpression(parent) &&
+      parent.arguments.length === 1 &&
+      parent.arguments[0] === field &&
+      ts.isIdentifier(parent.expression)
+    )
+      op = forwarded(parent.expression, source);
+    if (op && kinds) {
+      for (const kind of kinds)
+        if (!locations.has(kind)) locations.set(kind, at(op));
+    } else stop(field, "cannot prove local use of this field", origin);
+  }
+  function selectionUses(node: ts.Node, source: Scan) {
+    const decl = constant(node);
+    const refs =
+      decl && !decl.statement.modifiers
+        ? source.referencesTo(decl.name)
+        : { complete: true, uses: [node] };
+    if (!refs.complete || !refs.uses.length)
+      stop(node, "cannot trace the selection");
+    return refs.uses;
+  }
+  function selected(node: ts.Node, source: Scan, item?: Row) {
+    for (const ref of selectionUses(node, source)) row(ref, source, item);
+  }
+  function filtered(node: ts.Node, source: Scan, items: Row[]) {
+    for (const ref of selectionUses(node, source)) {
+      const access = ref.parent;
+      if (
+        !ts.isElementAccessExpression(access) ||
+        access.expression !== ref ||
+        !ts.isNumericLiteral(access.argumentExpression)
+      ) {
+        stop(ref, "cannot trace filtered rows");
+        continue;
+      }
+      selected(access, source, items[Number(access.argumentExpression.text)]);
     }
-    if (markers.length && inRuntimeCall(field)) {
-      for (const kind of markers)
-        if (!locations.has(kind)) locations.set(kind, at(field));
-      seen = true;
-      if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return;
-    }
-    stop(field, "cannot prove local use of this field");
   }
   function visit(binding: ts.Identifier, source: Scan) {
     const refs = source.referencesTo(binding);
@@ -193,31 +411,48 @@ function inspect(
         access.expression === ref &&
         ts.isNumericLiteral(access.argumentExpression)
       ) {
-        const index = Number(access.argumentExpression.text);
-        if (!array.elements[index]) stop(access, "row outside the catalog");
-        else row(access, source, array.elements[index]);
+        const item = rows[Number(access.argumentExpression.text)];
+        selected(access, source, item);
         continue;
       }
       const call = access.parent;
-      const key =
+      const test =
         ts.isPropertyAccessExpression(access) &&
         access.expression === ref &&
-        access.name.text === "find" &&
+        (access.name.text === "find" || access.name.text === "filter") &&
         ts.isCallExpression(call) &&
         call.expression === access &&
-        localFind(call);
-      if (!key) {
+        selection(call, source);
+      if (!test) {
         stop(ref, "cannot trace this catalog use");
         continue;
       }
-      seen ||= fields.has(key);
-      const decl = constant(call);
-      if (decl && !decl.statement.modifiers) {
-        const selected = source.referencesTo(decl.name);
-        if (!selected.complete || !selected.uses.length)
-          stop(decl.name, "cannot trace the selection");
-        for (const use of selected.uses) row(use, source);
-      } else row(call, source);
+      const list = access.name.text === "filter";
+      const items: Row[] = [];
+      for (const item of rows) {
+        const value = item.get(test.field);
+        if (!value) {
+          stop(access, "missing selection field");
+          break;
+        }
+        unread.delete(value);
+        if (
+          test.key !== undefined
+            ? ts.isStringLiteralLike(value) && value.text === test.key
+            : value.kind === ts.SyntaxKind.TrueKeyword
+        ) {
+          items.push(item);
+          if (!list) break;
+        } else if (
+          test.key === undefined &&
+          value.kind !== ts.SyntaxKind.FalseKeyword
+        ) {
+          stop(access, "selection is not a literal boolean", value);
+          break;
+        }
+      }
+      if (list) filtered(call, source, items);
+      else selected(call, source, items[0]);
     }
   }
   visit(name, scan);
@@ -234,5 +469,8 @@ function inspect(
       if ((item.propertyName ?? item.name).text === name.text)
         visit(item.name, reader.scan);
   }
-  if (!seen) stop(array, "no proven reader for the marked fields");
+  for (const origin of unread)
+    unknown.add(
+      `${at(origin)} (${markers.get(origin)?.join(", ")}: no proven reader for this value)`,
+    );
 }

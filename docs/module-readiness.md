@@ -401,34 +401,48 @@ document.body.textContent = labels.join(", ");
 Adding `Bun.spawn(["gh", "api", "user"])` still reports the dependency and
 its source location. Passing the list to an unknown function leaves its use
 unresolved. Quotes alone do not prove that a value is only displayed.
-A named import can also supply a small catalog of literal rows. For example,
-a click can select a row and display its title without connecting a tool:
+A named import can supply a small list of literal rows. Here both labels
+are displayed. Clicking either button highlights the corresponding choice.
 
 ```ts
 // catalog.ts
 export const choices = [
-  { id: "gh", title: "gh", selected: true },
-  { id: "wacli", title: "wacli", selected: false },
+  { id: "gh", title: "gh" },
+  { id: "wacli", title: "wacli" },
 ] as const;
 ```
 
 ```ts
 // panel.ts
 import { choices } from "./catalog";
-button.onclick = () => {
-  const active = choices.find(row => row.selected);
-  document.title = active?.title ?? "Tools";
+const a = document.createElement("button");
+const b = document.createElement("button");
+a.textContent = choices[0].title;
+b.textContent = choices[1].title;
+document.body.append(a, b);
+a.onclick = () => {
+  a.classList.toggle("selected", choices[0].id === "gh");
+  b.classList.toggle("selected", choices[1].id === "gh");
+};
+b.onclick = () => {
+  a.classList.toggle("selected", choices[0].id === "wacli");
+  b.classList.toggle("selected", choices[1].id === "wacli");
 };
 ```
 
-The check follows direct numeric indexes and simple `find` selections. It
-checks every reference, including other importers and click handlers. A
-title, plain JSX text, an accessible label or a comparison that only hides
-a row can stay local. If a handler passes a field to an unknown function,
-look for the catalog and the unresolved read in `source-incomplete`. Passing
-the same field to a recognized operation can also report
-`environment-dependency`. Re-exports, mutations and lists with no proven
-reader do not establish display-only use.
+Each marked value needs a reader, even if another row has the same text.
+The check follows numeric indexes and simple `find` or `filter` predicates
+with a literal key or boolean field. A local comparison can also hide a row.
+For each read, the check follows the value through other importers and
+click handlers. Plain JSX text and accessible labels can stay local.
+
+Passing the same field to a recognized operation can report
+`environment-dependency`, including through a local or named imported
+function that passes its only parameter directly to that operation.
+An unread value, unknown recipient, mutation or unresolved selection still
+reports `source-incomplete`. Look for the source position of the value and,
+when available, the read where the check stopped. Both findings block trial
+and release.
 
 The reader does not evaluate arbitrary expressions or bundler configuration.
 Review the actual distribution and its network use separately. The check
