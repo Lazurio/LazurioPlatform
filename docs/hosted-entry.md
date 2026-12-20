@@ -283,33 +283,30 @@ whole-Environment admission: an app-only session
 ([decision 0245](environment-access.md#platform-consumer-qualification)) must be refused
 here. T3 Code's own pairing page and its sessions stay T3's.
 
-**Buddy's own T3 Code pairs itself the same way ([F61's addendum of
-2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).**
-On an Osobní Prostředí whose entry records `buddyOrigin`, the gateway forwards the same
-path of Buddy's origin here, again with the Launchpad's own `Host`. What tells the two
-apart is the host the browser addressed, which the gateway's Caddy names in
-`X-Forwarded-Host` and its scheme in `X-Forwarded-Proto`. Caddy sets both from the
-request itself and never takes a browser's value, since the gateway trusts no proxy in
-front of it; Machines already count on every request behind the gateway carrying them
-(Lazurio MausBot, Machines `workloads/workspace-vm/README.md`). Only a request whose two
-values are exactly the recorded `buddyOrigin`'s is paired with Buddy's T3 Code; every
-other request pairs the Chat as before. This is not the request sniffing rejected
-above: no origin, admission or adapter comes from a header. The recorded entry names
-the origin, and the header only says which recorded origin a request came through.
-After admission it chooses which of the admitted person's two T3 Codes the credential
-is for, and a shell on the Machine can mint either.
+**Buddy GEN4 (0210).** On a Personal Environment with a recorded
+`buddyOrigin`, Buddy's window opens a separate thread in the same Chat
+service. The [pairing handler](../src/launchpad/server.ts) uses the same
+[`mintChatPairing`](../src/launchpad/chat.ts) and `~/.t3` for both origins.
+The separate runtime selected by forwarded host and scheme in
+[F61](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)
+belonged to Buddy GEN3.
+
+This browser flow is separate from [native client pairing](native-chat-pairing.md)
+and [server links](t3-links.md). See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+before changing an origin or return address.
 
 **Buddy's gate ([F60's addendum of
 2026-11-09](decisions.md#f60-addendum-of-2026-11-09-buddys-bubble-only-once-he-runs-his-address-leads-to-začínáme)).**
-`GET /.lazurio/buddy/gate` answers `204` while Buddy is open (his gateway runs and he is
-signed in, the person confirmed his names, and his T3 Code's unit is active) and `303` to
+[`GET /.lazurio/buddy/gate`](../src/launchpad/buddy-gate.ts) answers `204` for
+Buddy GEN4 when the person has confirmed the names and the shared Chat
+service is active. Buddy needs no separate sign-in. Otherwise it sends `303` to
 `<Launchpad origin>/settings/start#lazurio-start=meet-buddy` otherwise, with
 `Cache-Control: no-store`; where the entry names no Buddy, `404`. It sits behind the
 whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
 `buddy.<login>` the gateway asks it with Caddy's `forward_auth` for a top-level navigation
-(`Sec-Fetch-Dest: document`) before the request reaches Buddy's T3 Code, and Caddy hands its
-`303` to the browser as it is; a navigation whose T3 Code does not answer goes to the same
-Začínáme. That is the gateway's part, Machines'.
+(`Sec-Fetch-Dest: document`) before the request reaches the shared Chat service, and Caddy hands its
+`303` to the browser unchanged. If Chat does not answer, the gateway redirects
+the navigation to Getting started.
 
 **MausBot pairs itself the same way (addendum of 2026-10-22,
 [contract](launchpad-development.md#lazurio-mausbot-entry)).** MausBot's web client asks

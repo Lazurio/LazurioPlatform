@@ -7574,6 +7574,9 @@ dependency tree (#124). Keeping the output of the preparation's processes (#125)
 
 ## F35 — Files: the Operator's Documents through the Launchpad
 
+For opening a document and attaching it to a draft,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
+
 **Decided by Matěj 2026-10-02 for milestone M3 of plan DEV-6637; implemented in this
 revision.** Operators of a Remote Environment who are not developers could not get
 finished files back to their computer. An office team working in Codex Desktop over SSH
@@ -7702,7 +7705,7 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
 
 **Security.** File links ride the gateway session cookie: there is no token in a link,
 no public, anonymous or time-limited link, and a link opens only for someone who may sign
-in to the Environment ([hosted entry](hosted-entry.md#files-links-decision-f34)). An
+in to the Environment ([hosted entry](hosted-entry.md#files-links-decision-f35)). An
 upload is a state-changing request: the session and the same origin behind a gateway, the
 session token locally. Content goes out only as a sandboxed attachment, never sniffed.
 The rules and the realpath containment bound what the Launchpad hands to a browser; they
@@ -7785,6 +7788,12 @@ unknown or doubled place) and `tests/files-link-cli.test.ts` (a link in `~/Downl
 hidden one refused).
 
 ## F36 — The Lazurio shell: one library in the Platform, served at `/.lazurio/shell.js` with `/.lazurio/shell.json`; the Launchpad is its first consumer
+
+**Scope across Chat distributions.** Read the rail and picker below with
+0179, 0185 and 0237 and the amendments to 0200, 0241 and 0248. The original
+branding and layout describe their time. See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+for the existing shell, the single panel in the planned client and the
+return to the same draft. The v1 interface remains unchanged.
 
 **Decided by Matěj 2026-10-03 (plan DEV-6639, the Lazurio shell decisions, root
 decisions 0179–0180); implemented in this revision as a first cut.** It implements the
@@ -9565,8 +9574,9 @@ stood under `<lazurio-column-head>` in a row of its own.
    its band showing the lockup alone. The column's divider and the sheet's button name
    the same panel ("Šířka levého panelu", "Zobrazit levý panel").
 2. **The band is the Launchpad's, not the shell's.** Every app draws its own band with
-   its own name: Chat T3 Code's wordmark with the Lazurio badge (the T3 Code fork's
-   `SidebarChromeHeader`), Automate MausBot's (the MausBot fork), the Dashboard the
+   its own name. The original Chat band used T3 Code's wordmark with the Lazurio
+   badge (`SidebarChromeHeader`). The rebranding amendment of 0200 supersedes
+   that example for both distributions. Automate uses MausBot's mark and the Dashboard the
    Lazurio lockup from its own vendored design system. The toggle drives the host's own
    column, which the shell does not own, so a shell element would carry only markup and
    styles while every behaviour stayed the host's, and it would be one more promise of
@@ -11776,6 +11786,9 @@ agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
+For the boundary between remote tabs and the person’s browser,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
+
 **Decided by Matěj 2026-10-06 after the pilot (root decision 0191 points 11–18, plan
 DEV-6646); implemented in this revision.** On the pilot Environment the view of F38
 point 5, agent-browser's dashboard, was "velmi zabugované" for the Organization Admin:
@@ -13272,6 +13285,9 @@ with its next update check. Tests: `tests/shell-offline-guide.test.ts`,
 `tests/launchpad-offline-guide.test.ts` and `scripts/smoke-offline-guide.ts`.
 
 ## F42 — Integrace: one catalog for the Environment, one path per app, Executor's API behind the Launchpad
+
+For opening an Integration and confirming a connection,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
 
 **Decided by Matěj 2026-10-09 (root decision 0162, addendum of 2026-10-09; root
 decision 0194 for who allows Composio; plan DEV-6626 tasks 675, 683 and the Folder
@@ -15877,6 +15893,9 @@ start's answer, not by a journal line.
 
 ## F47 — Nová karta: one shell element for every app's right panel, the places that hold a remote tab, and the Environment's overview
 
+For the scope of the New Tab frame and return to the thread,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views).
+
 **Decided by Matěj 2026-10-11 (root decision 0195 points 5 and 9–12, HumanAndMachines/Lazurio#523;
 the final wireframe `HumanAndMachine-ai/prototypes-lazurio` #27; plans DEV-6656 task 917 and
 DEV-6646 task 2026-10-11-501); this revision designs it, the steps at the end implement it.**
@@ -18014,6 +18033,10 @@ tools read it. The vectors' file is
 [The Environment browser](environment-browser.md) gains the row C20.
 
 ## F51 — Managed Chat starts in the Folder; Platform owns the model recommendation
+
+For [the first task in Chat](launchpad-development.md#first-run-of-an-environment),
+distinguish the managed project and model below from provider CLI sign-in
+(0181, 0201) and from the member's entry and repository rights (0245, 0254).
 
 A new hosted Chat must already have its Lazurio project. The Folder is the
 agent's entry context, not a filesystem sandbox: work continues in the
@@ -23781,6 +23804,9 @@ command and no Osobní Prostředí ran; the first acceptance is on Bob's Osobní
 reference Organization (root decision 0204), once T1 to T4 and M1′ exist.
 
 ### F61 addendum of 2026-10-22: the pairing on Buddy's origin, his own runtime, a final wake refusal
+
+This pairing procedure belongs to Buddy GEN3. For Buddy GEN4 under 0210,
+see [the shared Chat service](hosted-entry.md#the-t3-code-link-chat).
 
 **Follows Lazurio/LazurioPlatform#597 under Matěj's mandate for Buddy on the web (2026-10-21,
 plan DEV-6676); the details below are proposed by the agent and implemented in this

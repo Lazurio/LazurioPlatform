@@ -1,5 +1,12 @@
 # Launchpad parity: the Platform Launchpad replaces the resident Launchpad
 
+> **Chat scope.** B8, the recovery table and M6 record a historical switch.
+> The token URL, pairing over SSH and long session lifetimes below are not
+> current admission or recovery instructions. See [Chat entry](launchpad-development.md#chat-entry),
+> [native pairing](native-chat-pairing.md) and [server links](t3-links.md).
+> One hosted OS distribution here says nothing about the choice of
+> [Chat distribution or return to Alpha](update.md#chat-distributions).
+
 > **Preview direction changed 2026-10-20.** [Stable applications and development previews](development-previews.md) supersedes B14, P9, H3 and their temporary-hostname/lease references throughout this historical parity report. Normal module URLs stay on `main`; worktree previews use a separate loopback port through the Environment browser. The implementation observations below remain dated evidence, not current preview instructions.
 
 Status: **shaping, accepted as
@@ -718,7 +725,7 @@ The evidence file goes into Machines' evidence ledger and this repository's
 | A product update after the switch is bad | F21's pre-switch probe, then Recovery mode | F21 slice 4 |
 | The switch release has a gateway defect | The deny reason names it (`host-mismatch`, `cookie-missing`); fixed in a Machines patch release that re-enters at the first ring ([recovery mode](recovery-mode.md), G.5); the static page answers | M2 tests, C.5 |
 | The apply fails before the point of no return | The apply stops with the resident untouched and returns complete evidence to the agent that drives the rollout, which repairs forward by a new Plan or files an issue for a fix release; nothing is undone | [Recovery mode](recovery-mode.md), G.4 |
-| The user loses the Launchpad and T3 needs a new pairing | T3's existing sessions (365-day TTL, `M:workloads/workspace-vm/tool-services.mjs:10-30`) keep working; a new device pairs through `t3 … pairing create` over SSH | T3 baseline (F17); Recovery mode's T3 link |
+| Historical failure case only — the user loses the Launchpad and T3 needs a new pairing | T3's existing sessions (365-day TTL, `M:workloads/workspace-vm/tool-services.mjs:10-30`) keep working; a new device pairs through `t3 … pairing create` over SSH | T3 baseline (F17); Recovery mode's T3 link |
 
 Nothing in this program restores the resident Launchpad, a previous Platform version or
 an earlier Folder. Machines follows the same rule (Matěj, 2026-09-28; a separate

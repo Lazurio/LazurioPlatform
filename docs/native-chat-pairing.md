@@ -1,15 +1,35 @@
 # Native Lazurio Chat Pairing & Target-Enforced Revocation
 
-Status: implemented in `src/launchpad/native-chat-pairing.ts` and wired in
-`src/launchpad/server.ts` and `src/machine/cli.ts`. It carries out root
-decisions 0157 (amended 2026-12-05/06), 0214, and 0252 (see
-`docs/decision-register.md`).
+## Which entry applies
+
+- For [web Chat](hosted-entry.md#the-t3-code-link-chat), including a web page
+  opened in the [existing Lazurio App](launchpad-development.md#chat-and-shared-views),
+  follow browser admission and same-origin self-pairing. The user needs no
+  T3 pairing code. Opening that page is separate from requesting a native session.
+- A native client needs a gateway that supports the dedicated
+  `POST /.lazurio/native/chat/pairing` route and a short-lived Lazurio Auth
+  bearer with the exact `lazurio-native-chat-pairing` audience and scope
+  ([0157](decision-register.md#0157--entry-to-a-personal-environment-uses-the-same-gateway-with-a-narrow-exception-for-native-t3-pairing),
+  [0214](decision-register.md#0214--personal-environments-at-scale-assignment-in-lazurio-auth-and-a-sign-in-client-per-environment)).
+  The internal loopback routes below are for the helper alone. A token from
+  Settings → Connections cannot replace admission. Never fall back to the
+  browser cookie endpoint for a native session.
+- A system Tailscale node needs approval in the correct network. Offer
+  unmodified upstream desktop or phone clients only after verifying that
+  specific path (0241, 0246). Network access alone grants no session.
+  [Server links](t3-links.md) have their own source checks and leases.
+
+The [handler](../src/launchpad/native-chat-pairing.ts) and
+[server wiring](../src/launchpad/server.ts) describe Platform's side.
+Verify the actual gateway, authority and client before relying on it for
+either [Chat distribution](update.md#chat-distributions). See the
+[access model](environment-access.md#session-refresh-at-every-gateway-decision-0247-and-t3-code-revocation-decision-0252)
+and [decision 0252](decision-register.md#0252--access-that-really-ends-one-passport-decisions-at-each-organization-and-only-short-credentials-for-people).
 
 ## Overview
 
-Native clients (Lazurio App and native Chat clients) never use browser cookie
-self-pairing (`GET /.lazurio/chat/pairing`). Instead, the Environment's local
-gateway helper authenticates the client against Lazurio Auth, maintains a
+For a native session the local gateway helper authenticates the client
+against Lazurio Auth, maintains a
 short-lived lease (`<= 300 s`, hard session wall `<= 8 h`), and exchanges
 loopback HTTP calls with Launchpad on the same Environment:
 
@@ -27,6 +47,12 @@ loopback HTTP calls with Launchpad on the same Environment:
 3. **Gateway helper → Launchpad:** `POST /api/internal/native-chat/revoke`
    actively revokes matching pairings and sessions on removal/logout and records
    bounded revocation tombstones under the state lock.
+
+The commands above show the baseline. Trusted server configuration can opt
+new leases into `nativeLeaseAuthorizationV1` (off by default). Those leases
+keep `--native-lease-authorization-v1` on extension even if the option is
+later turned off. HTTP input cannot select it. This option alone does not
+establish authorization continuity across clients or restarts.
 
 Every T3 session minted through this path carries the exact subject
 `lazurio-native-lease:<leaseId>`. Browser sessions (`one-time-token`) and
@@ -362,6 +388,12 @@ Strict JSON object (`<= 4096` bytes, no unknown keys):
 ---
 
 ## End-to-End `<= 300 s` Revocation Budget & Target-Side Fail-Closed Proof
+
+The calculation below depends on the consuming server enforcing the stated
+deadlines. It is not a measurement of a deployed gateway. For 0252, verify
+the last byte across all paths and termination of affected running work
+within 300 seconds of removal, including after an outage or wake. Check
+that pending results are withheld even after a new grant.
 
 To keep total session and stream closure strictly within decision 0252's
 300-second limit — even if a push-revoke is lost immediately after renewal,

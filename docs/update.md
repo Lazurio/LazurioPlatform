@@ -15,9 +15,34 @@ candidate proves itself before the switch, the switch is final, and a Launchpad
 that cannot start normally serves Recovery mode instead of exiting. The update
 **to** the first release without rollback is still performed by the old updater
 (see *Migration from releases with rollback*).
-Nothing is deployed to real clients on this codebase yet, so it is written
-without a compatibility burden. After the first client deployment every change
-to it must be compatible.
+The original design predated client deployments. Changes must preserve
+compatibility with installed clients.
+
+## Chat distributions
+
+The no-rollback rule above applies to the Platform executable. It does not
+remove the return to Chat Alpha required by
+[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand).
+The current [Chat release channel](environment-browser.md#updating-the-forks)
+belongs to `Lazurio/t3code`. The planned `Lazurio/lazurio-chat` distribution
+will start from stable upstream with its history. No Platform update selects it.
+
+- For installation, update and return, select the distribution first. Check
+  its repository, release workflow and signer, tag, package, channel and
+  effective mirror, including any managed override. Compare
+  versions only within that distribution. Verify the digest and attestation
+  and reject substituted or older packages on update. A newer Alpha
+  stays on Alpha. Test equal version numbers and reject swapped artifacts or
+  signers. A shared version threshold or wildcard signer cannot distinguish them.
+- Qualify each consumer separately. Deliver required shell tokens before the
+  consuming Chat release (F36). Verify [entry and return](launchpad-development.md#chat-and-shared-views),
+  [one-way links](t3-links.md) and [pairing](native-chat-pairing.md) before
+  and after each switch. Demonstrate the next update and a return with work and data intact.
+- Keep the installed Lazurio App and its own update channel (0241, 0248).
+  The `Lazurio/lazurio-app-v2` installer is no longer the target. Neither
+  trying Beta nor returning authorizes a profile import or device key transfer. Keep Alpha maintained through the transition.
+  Archiving requires separate approval after the last verified move and
+  resolution of the return path.
 
 ## What Matěj asked for
 
