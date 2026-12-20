@@ -2122,6 +2122,14 @@ posixTest(
         { [page]: '<script>import "@/tools"</script>' },
         "unresolved page import",
       ],
+      [
+        {
+          [page]: heading,
+          [greeting]: 'export { greeting } from "../bridge";',
+          "app/v1/src/bridge.ts": 'export { greeting } from "@/messages";',
+        },
+        "bridge.ts (unresolved page import at line 1)",
+      ],
       [{ [page]: '<script>document.title = "Hello";' }, "missing script end"],
     ] as const) {
       await fixture({ ...staticApp(""), ...files }, async (root) => {
@@ -2177,6 +2185,33 @@ posixTest(
         [greeting]: 'export const greeting = "Welcome";',
       },
       (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "a large template cannot displace an existing runtime dependency",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import "./scripts/client";'),
+        "app/v1/scripts/client.ts": call + padding(MiB - call.length),
+        "app/v1/a.ts": padding(MiB),
+        "app/v1/b.ts": padding(MiB),
+        "app/v1/c.ts": padding(MiB - 100),
+        [page]: "<p>Welcome</p>".repeat(100),
+      },
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain("scripts/client.ts:1");
+        expect(result.findings[1]?.message).toContain(
+          "index.astro (exceeds the 4 MiB",
+        );
+      },
     );
   },
 );

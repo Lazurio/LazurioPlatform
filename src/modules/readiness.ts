@@ -667,11 +667,18 @@ async function readSources(
   const app = [...sources.values()].filter(
     (e) => e.path.startsWith(prefix) && !SKIPPED.test(e.path),
   );
-  const runtime = new Set(
-    app
-      .filter((e) => !NOT_RUNTIME.test(e.path.slice(prefix.length)))
-      .map((e) => e.path),
-  );
+  const roots = app
+    .filter((e) => !NOT_RUNTIME.test(e.path.slice(prefix.length)))
+    .map((e) => e.path);
+  // Preserve the existing runtime traversal, including imported helpers.
+  // Additional page roots still take priority over supplementary files.
+  const runtime = new Set(roots.filter((path) => !path.endsWith(".astro")));
+  const pages = roots.filter((path) => path.endsWith(".astro"));
+  // A page may reach an already scanned helper. Retain its local edges
+  // so an unresolved alias there is independent of traversal order.
+  const pageInputs = new Set<string>();
+  const edges = new Map<string, string[]>();
+  const aliases = new Map<string, number>();
   const paths = new Set(sources.keys());
   const unknown = new Set<string>();
   for (const path of irregular) {
@@ -685,7 +692,15 @@ async function readSources(
   }
   const locations = new Map<string, string>();
   let queue = [...runtime];
-  while (queue.length) {
+  while (queue.length || pages.length) {
+    if (!queue.length) {
+      for (const page of pages) {
+        if (runtime.has(page)) continue;
+        runtime.add(page);
+        queue.push(page);
+      }
+      pages.length = 0;
+    }
     await reader.read(queue.map((path) => sources.get(path) as TreeEntry));
     const wave = queue;
     queue = [];
@@ -695,6 +710,8 @@ async function readSources(
         unknown.add(`${path} (${reader.skipped.get(path)})`);
         continue;
       }
+      const local: string[] = [];
+      if (path.endsWith(".astro")) pageInputs.add(path);
       function follow(
         imports: Iterable<string>,
         scan?: ReturnType<typeof inspectSyntax>,
@@ -715,11 +732,10 @@ async function readSources(
             continue;
           }
           if (!/^\.{1,2}(?:\/|$)/.test(specifier)) {
-            if (
-              kind === "processed" ||
-              (kind === "frontmatter" && /^[@~#]\//.test(specifier))
-            )
+            const alias = /^[@~#]\//.test(specifier);
+            if (kind === "processed" || (kind === "frontmatter" && alias))
               unknown.add(`${path} (unresolved page import at line ${line})`);
+            else if (alias) aliases.set(path, line);
             continue;
           }
           const target = resolveImport(path, specifier, paths, irregular);
@@ -728,6 +744,8 @@ async function readSources(
               `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
             );
           else if (target !== null) {
+            local.push(target);
+            edges.set(path, local);
             if (scan) catalogs.connect(target, scan, specifier);
             if (runtime.has(target)) continue;
             runtime.add(target);
@@ -770,6 +788,13 @@ async function readSources(
       } catch {
         unknown.add(`${path} (cannot parse source)`);
       }
+    }
+  }
+  if (aliases.size) {
+    for (const path of pageInputs) {
+      const line = aliases.get(path);
+      if (line) unknown.add(`${path} (unresolved page import at line ${line})`);
+      for (const target of edges.get(path) ?? []) pageInputs.add(target);
     }
   }
   catalogs.finish(locations, unknown);
