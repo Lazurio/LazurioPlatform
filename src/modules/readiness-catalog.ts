@@ -312,9 +312,11 @@ export function catalogReader() {
     return { read: ref, operation: op === stmt.expression ? op : undefined };
   };
   const reads = new Set<string>();
+  const captures = new Map<string, ts.Node>();
   function add(path: string, scan: Scan) {
     sources.set(path, scan);
     for (const key of scan.reads) reads.add(key);
+    for (const [key, site] of scan.captures) captures.set(key, site);
   }
 
   function connect(target: string, scan: Scan, specifier: string) {
@@ -336,6 +338,7 @@ export function catalogReader() {
             scan,
             readers.get(path) ?? [],
             reads,
+            captures,
             forwarded,
             locations,
             unknown,
@@ -355,6 +358,7 @@ function inspect(
   scan: Scan,
   readers: Reader[],
   reads: Set<string>,
+  captures: Map<string, ts.Node>,
   forwarded: Helper,
   locations: Map<string, string>,
   unknown: Set<string>,
@@ -391,7 +395,25 @@ function inspect(
           localString(parent.right, source))
     )
       value = parent;
-    if (display(value, source, reads)) return;
+    if (display(value, source, reads)) {
+      // Check the property and its owners, including document for a write
+      // to document.body. A copied owner can expose any of its properties.
+      if (ts.isBinaryExpression(value.parent)) {
+        let target: ts.Expression = value.parent.left;
+        while (true) {
+          const site = captures.get(displayKey(target));
+          if (site)
+            return stop(
+              site,
+              "cannot trace further use of the display object",
+              origin,
+            );
+          if (!ts.isPropertyAccessExpression(target)) break;
+          target = target.expression;
+        }
+      }
+      return;
+    }
     const kinds = markers.get(origin);
     let op: ts.Node | undefined = directCall(field, source);
     if (

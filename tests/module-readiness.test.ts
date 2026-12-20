@@ -1975,3 +1975,67 @@ b.onclick = () => {
     }
   },
 );
+
+posixTest(
+  "catalog: a second binding of the display owner leaves its use unresolved",
+  async () => {
+    for (const use of [
+      "const page = document;\nbutton.onclick = () => deliver(page.title);",
+      "button.onclick = () => { const { title } = document; fetch(title); };",
+      "const { title: label } = (document); deliver(label);",
+      "let copy; copy = document; deliver(copy.title);",
+      "deliver(document);",
+    ]) {
+      await fixture(menuApp(addressRow, showAddress + use), async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain("app/v1/menu.ts:2");
+        expect(result.findings[0]?.message).toContain("app/v1/main.ts:3");
+        expect(JSON.stringify(result)).not.toContain("demo.tailnet");
+      });
+    }
+  },
+);
+
+posixTest(
+  "catalog: copying the display owner in another file preserves both findings",
+  async () => {
+    await fixture(
+      {
+        ...menuApp(addressRow, `${showAddress}fetch(menu[0].url);`),
+        "app/v1/other.ts":
+          "const view = document; button.onclick = () => send(view.title);",
+      },
+      async (root) => {
+        const report = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(report.findings[0]?.message).toContain("app/v1/main.ts:3");
+        expect(report.findings[1]?.message).toContain("app/v1/other.ts:1");
+      },
+    );
+    await fixture(
+      menuApp(
+        addressRow,
+        'document.body.textContent = menu[0].url;\nconst { textContent: label } = document["body"]; deliver(label);',
+      ),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "catalog: a different receiver or property leaves a local title alone",
+  async () => {
+    for (const use of [
+      "",
+      "const {lang} = document;",
+      "const other = document.body; deliver(other.textContent);",
+      "function unrelated(document) { const other = document; deliver(other.title); }",
+    ])
+      await fixture(menuApp(addressRow, showAddress + use), (root) =>
+        checkStatic(root),
+      );
+  },
+);

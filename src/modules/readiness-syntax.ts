@@ -11,12 +11,20 @@ function propertyName(
   return ts.isStringLiteralLike(key) ? key.text : undefined;
 }
 
+function wrapsExpression(node: ts.Node) {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node)
+  );
+}
+
 // A read can observe the same property through grouping, optional access
 // or a literal subscript. Compare the same sequence of names on both sides.
-export function displayKey(node: ts.Expression): string {
-  const parts: string[] = [];
+export function displayKey(node: ts.Expression, field?: string): string {
+  const parts = field === undefined ? [] : [field];
   while (true) {
-    if (ts.isParenthesizedExpression(node)) node = node.expression;
+    if (wrapsExpression(node)) node = node.expression;
     else if (
       ts.isPropertyAccessExpression(node) ||
       ts.isElementAccessExpression(node)
@@ -364,7 +372,52 @@ export function inspectSyntax(
       dependencies.set("Integrations", location);
   }
   const catalogs = new Map<ts.ArrayLiteralExpression, Catalog>();
+  // A second binding can read a displayed property without another
+  // property access on the original receiver. Keep the point of escape.
+  const captures = new Map<string, ts.Node>();
+  function capture(root: ts.Identifier) {
+    let owner: ts.Expression = root;
+    while (true) {
+      const use = owner.parent;
+      if (wrapsExpression(use)) owner = use;
+      else if (
+        (ts.isPropertyAccessExpression(use) ||
+          ts.isElementAccessExpression(use)) &&
+        use.expression === owner
+      ) {
+        const field = propertyName(use);
+        if (field === undefined) break;
+        if (field !== "body") return; // Direct reads are recorded below.
+        owner = use;
+      } else break;
+    }
+    bindings ??= localBindings(file);
+    if (bindings.getSymbolAtLocation(root)) return;
+    const parent = owner.parent;
+    if (
+      ts.isVariableDeclaration(parent) &&
+      ts.isObjectBindingPattern(parent.name)
+    ) {
+      for (const binding of parent.name.elements) {
+        const name = binding.propertyName ?? binding.name;
+        if (
+          binding.dotDotDotToken ||
+          !(ts.isIdentifier(name) || ts.isStringLiteralLike(name))
+        ) {
+          captures.set(displayKey(owner), binding);
+          return;
+        }
+        captures.set(displayKey(owner, name.text), binding);
+      }
+    } else captures.set(displayKey(owner), owner);
+  }
   function collect(node: ts.Node) {
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "document" &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+    )
+      capture(node);
     if (ts.isArrayLiteralExpression(node)) {
       const catalog = plainCatalog(node, markers);
       if (catalog) catalogs.set(node, catalog);
@@ -470,6 +523,7 @@ export function inspectSyntax(
     initializer,
     referencesTo,
     reads,
+    captures,
     isGlobal(name: ts.Identifier) {
       bindings ??= localBindings(file);
       return !bindings.getSymbolAtLocation(name);

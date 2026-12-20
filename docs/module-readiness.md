@@ -437,8 +437,10 @@ a class can use a string literal or a local constant initialized with one.
 For each read, the check follows the value through other importers and
 click handlers. Plain JSX text and accessible labels can stay local.
 Reading a displayed value back, for example through `document?.title` or
-`(document).title`, leaves its use unresolved. Check aliases and destructured
-properties separately. The reader can miss reads through those forms.
+`(document).title`, leaves its use unresolved. The same applies if another
+variable receives the document or a handler extracts the title through
+destructuring. The check points to the binding where it loses track of
+the displayed value. Extracting a different property leaves the title alone.
 
 Passing the same field to a recognized operation can report
 `environment-dependency`, including through a local or named imported
