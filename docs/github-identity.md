@@ -8,7 +8,7 @@ boundary (0172).
 The decision removes the linked GitHub account requirement for entry to Work,
 Autonomous, Team and Sensitive Environments. Ordinary chat and work with an
 agent need no GitHub account. GitHub is needed for direct work with source
-code. The current sign-in path still uses GitHub (section 7).
+code. The [default sign-in path](#7-entry-today-and-under-decision-0254) still uses GitHub.
 
 ## 1. What GitHub identifies
 
@@ -144,18 +144,28 @@ Record the version, steps, expected and actual results, with no customer data.
 
 ## 7. Entry today and under decision 0254
 
-**Today.** GitHub is still the sign-in provider. The earlier Lazurio Auth contract
-requires a linked account with at least read access to the Organization's
-root repository for Work assignments. The current assignment code checks
-Organization membership for Work Environments and requires a linked account
-only for Personal Environments.
-A Work assignment alone does not let a member sign in without GitHub.
+**During the transition.** The default Lazurio sign-in uses GitHub. The
+earlier assignment contract requires a linked account with at least read access
+to the Organization's root repository. The current stock assignment path
+requires the GitHub provider to be enabled. It can assign a Work Environment
+to an eligible Organization member without a linked account. It still checks
+the link for a Personal Environment. A Work assignment alone does not establish that the member can sign in without GitHub.
+Check the actual sign-in and entry path, including GitHub Team membership
+where the [Team entry check](environment-access.md#identity-network-and-entry-are-distinct) still uses it.
 
-**Under 0254.** The [amendment to 0245](decision-register.md#0245--who-is-who-in-an-organization-its-deployment-repo-holds-the-boundaries-of-trust-and-lazurio-auth-holds-their-use)
-limits the linked-account condition to Personal Environments in a
-Conglomerate's tailnet. Entry to a Personal Environment outside all
-Conglomerates' tailnets with a Lazurio account alone is still planned.
-The onboarding description in 0207 reflects the earlier requirement.
+**Under 0254, point 15.** The [amendment to 0245](decision-register.md#0245--who-is-who-in-an-organization-its-deployment-repo-holds-the-boundaries-of-trust-and-lazurio-auth-holds-their-use)
+removes the linked-account condition for assignment and entry to Work,
+Autonomous, Team and Sensitive Environments. It remains for Personal
+Environments. The exception for Personal Environments outside all
+Conglomerates' tailnets (entry with a Lazurio account alone) is still planned. The onboarding description in [0207](decision-register.md#0207--people-see-three-kinds-of-environment-buddy-names-the-personal-product)
+reflects the earlier requirement.
+
+**First task in Chat.** An admitted member can [start a task under 0201](decision-register.md#0201--environment-onboarding-the-basics-first-ai-first-cli-sign-in-in-the-environment-browser-and-a-lasting-lazurio-sign-in)
+in an assigned Work Environment once AI is connected and Chat is available,
+even before signing in to the local GitHub CLI. Linking GitHub to a Lazurio
+account and signing in to the CLI are separate steps. Direct work with source
+code requires the [acting identity's repository permissions](#4-access-authority-and-removal).
+Opening Chat grants no such permissions or consent to publish.
 
 ### Related decisions and implementation checks
 
