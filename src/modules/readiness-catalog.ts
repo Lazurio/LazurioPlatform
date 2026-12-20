@@ -1,7 +1,9 @@
+import { isBuiltin } from "node:module";
 import ts from "typescript";
 import {
   type Catalog,
   constant,
+  displayKey,
   type inspectSyntax,
   isTextAssignment,
   runtimeCallee,
@@ -146,8 +148,13 @@ function display(node: ts.Node, scan: Scan, reads: Set<string>) {
   )
     return false;
   if (comparison)
-    return name.text === "hidden" && !reads.has(parent.left.getText());
+    return name.text === "hidden" && !reads.has(displayKey(parent.left));
   return isTextAssignment(node, reads);
+}
+
+function localString(node: ts.Expression, scan: Scan) {
+  const value = ts.isIdentifier(node) ? scan.initializer(node) : node;
+  return value && ts.isStringLiteralLike(value) ? value : undefined;
 }
 
 // Only a direct field test may select the row. A callback with statements,
@@ -176,10 +183,8 @@ function selection(call: ts.CallExpression, scan: Scan) {
     ts.isBinaryExpression(test) &&
     test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
   ) {
-    const value = ts.isIdentifier(test.right)
-      ? scan.initializer(test.right)
-      : test.right;
-    if (!value || !ts.isStringLiteralLike(value)) return;
+    const value = localString(test.right, scan);
+    if (!value) return;
     key = value.text;
     test = test.left;
   }
@@ -211,16 +216,42 @@ function directCall(node: ts.Expression, source: Scan) {
     runtimeCallee(parent.expression)
   ) {
     const callee = parent.expression;
-    if (ts.isIdentifier(callee) && !source.isGlobal(callee)) {
-      const binding = source.declaration(callee);
-      if (!binding || !ts.isImportSpecifier(binding) || binding.propertyName)
-        return;
+    // A local helper may have the same name as a runtime operation.
+    // Only the runtime itself or a built-in import establishes that identity.
+    const receiver = ts.isPropertyAccessExpression(callee)
+      ? callee.expression
+      : callee;
+    if (!ts.isIdentifier(receiver)) return;
+    if (source.isGlobal(receiver)) {
+      if (
+        receiver === callee ||
+        /^(Bun|window|globalThis)$/.test(receiver.text)
+      )
+        return parent;
+      return;
     }
-    return parent;
+    const binding = source.declaration(receiver);
+    if (!binding) return;
+    let clause: ts.ImportClause | undefined;
+    if (receiver === callee) {
+      if (
+        ts.isImportSpecifier(binding) &&
+        !binding.isTypeOnly &&
+        !binding.propertyName
+      )
+        clause = binding.parent.parent;
+    } else if (ts.isNamespaceImport(binding)) clause = binding.parent;
+    else if (ts.isImportClause(binding)) clause = binding;
+    if (!clause || clause.isTypeOnly) return;
+    const spec = clause.parent.moduleSpecifier;
+    if (ts.isStringLiteralLike(spec) && isBuiltin(spec.text)) return parent;
   }
 }
 
-type Helper = (callee: ts.Identifier, source: Scan) => ts.Node | undefined;
+type Helper = (
+  callee: ts.Identifier,
+  source: Scan,
+) => { operation: ts.Node | undefined; read: ts.Node } | undefined;
 
 // Index the import edges already resolved by the Git reader. A second
 // importer can invalidate a display proof, even if it is visited last.
@@ -232,6 +263,7 @@ export function catalogReader() {
   const forwarded: Helper = (callee, source) => {
     let decl = source.declaration(callee);
     if (decl && ts.isImportSpecifier(decl)) {
+      if (decl.isTypeOnly || decl.parent.parent.isTypeOnly) return;
       const target = targets.get(decl.parent.parent.parent);
       const imported = target && sources.get(target);
       if (!imported) return;
@@ -277,7 +309,7 @@ export function catalogReader() {
     const ref = refs.uses[0];
     if (!refs.complete || refs.uses.length !== 1 || !ref) return;
     const op = directCall(ref, source);
-    if (op && op === stmt.expression) return op;
+    return { read: ref, operation: op === stmt.expression ? op : undefined };
   };
   const reads = new Set<string>();
   function add(path: string, scan: Scan) {
@@ -350,12 +382,13 @@ function inspect(
     if (
       ts.isBinaryExpression(parent) &&
       parent.left === field &&
-      ts.isStringLiteralLike(parent.right) &&
-      [
-        ts.SyntaxKind.QuestionQuestionToken,
-        ts.SyntaxKind.EqualsEqualsEqualsToken,
-        ts.SyntaxKind.ExclamationEqualsEqualsToken,
-      ].includes(parent.operatorToken.kind)
+      (parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+        ? ts.isStringLiteralLike(parent.right)
+        : (parent.operatorToken.kind ===
+            ts.SyntaxKind.EqualsEqualsEqualsToken ||
+            parent.operatorToken.kind ===
+              ts.SyntaxKind.ExclamationEqualsEqualsToken) &&
+          localString(parent.right, source))
     )
       value = parent;
     if (display(value, source, reads)) return;
@@ -367,8 +400,16 @@ function inspect(
       parent.arguments.length === 1 &&
       parent.arguments[0] === field &&
       ts.isIdentifier(parent.expression)
-    )
-      op = forwarded(parent.expression, source);
+    ) {
+      const helper = forwarded(parent.expression, source);
+      if (helper && !helper.operation)
+        return stop(
+          helper.read,
+          `cannot trace helper argument from ${at(field)}`,
+          origin,
+        );
+      op = helper?.operation;
+    }
     if (op && kinds) {
       for (const kind of kinds)
         if (!locations.has(kind)) locations.set(kind, at(op));

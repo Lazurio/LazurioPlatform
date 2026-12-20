@@ -2,6 +2,35 @@ import ts from "typescript";
 
 type Use = "display" | "runtime" | "unknown";
 
+function propertyName(
+  access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+) {
+  if (ts.isPropertyAccessExpression(access)) return access.name.text;
+  let key = access.argumentExpression;
+  while (ts.isParenthesizedExpression(key)) key = key.expression;
+  return ts.isStringLiteralLike(key) ? key.text : undefined;
+}
+
+// A read can observe the same property through grouping, optional access
+// or a literal subscript. Compare the same sequence of names on both sides.
+export function displayKey(node: ts.Expression): string {
+  const parts: string[] = [];
+  while (true) {
+    if (ts.isParenthesizedExpression(node)) node = node.expression;
+    else if (
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)
+    ) {
+      const field = propertyName(node);
+      if (field === undefined) break;
+      parts.push(field);
+      node = node.expression;
+    } else break;
+  }
+  parts.push(ts.isIdentifier(node) ? node.text : node.getText());
+  return JSON.stringify(parts);
+}
+
 export function isTextAssignment(
   node: ts.Node,
   reads: ReadonlySet<string>,
@@ -16,7 +45,7 @@ export function isTextAssignment(
   )
     return false;
   const { expression, name } = parent.left;
-  if (reads.has(parent.left.getText())) return false;
+  if (reads.has(displayKey(parent.left))) return false;
   if (name.text === "title")
     return ts.isIdentifier(expression) && expression.text === "document";
   return name.text === "textContent" || name.text === "innerText";
@@ -340,13 +369,6 @@ export function inspectSyntax(
       const catalog = plainCatalog(node, markers);
       if (catalog) catalogs.set(node, catalog);
     }
-    if (
-      ts.isElementAccessExpression(node) &&
-      ts.isStringLiteralLike(node.argumentExpression)
-    )
-      reads.add(
-        `${node.expression.getText(file)}.${node.argumentExpression.text}`,
-      );
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier))
         imported(node.moduleSpecifier.text, node);
@@ -373,20 +395,22 @@ export function inspectSyntax(
         inspectCommand(node.expression, arg);
     }
     if (
-      ts.isPropertyAccessExpression(node) &&
-      (node.name.text === "textContent" ||
-        node.name.text === "innerText" ||
-        node.name.text === "hidden" ||
-        (node.name.text === "title" &&
-          ts.isIdentifier(node.expression) &&
-          node.expression.text === "document")) &&
-      !(
-        ts.isBinaryExpression(node.parent) &&
-        node.parent.left === node &&
-        node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      )
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)
     ) {
-      reads.add(node.getText(file));
+      const field = propertyName(node);
+      if (
+        field &&
+        /^(title|textContent|innerText|hidden)$/.test(field) &&
+        !(
+          ts.isPropertyAccessExpression(node) &&
+          ts.isBinaryExpression(node.parent) &&
+          node.parent.left === node &&
+          node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        )
+      ) {
+        reads.add(displayKey(node));
+      }
     }
     if (hits.length && node.kind <= ts.SyntaxKind.LastToken) {
       const start = node.getStart(file);

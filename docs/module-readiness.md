@@ -432,13 +432,19 @@ b.onclick = () => {
 
 Each marked value needs a reader, even if another row has the same text.
 The check follows numeric indexes and simple `find` or `filter` predicates
-with a literal key or boolean field. A local comparison can also hide a row.
+with a literal key or boolean field. A comparison that hides a row or toggles
+a class can use a string literal or a local constant initialized with one.
 For each read, the check follows the value through other importers and
 click handlers. Plain JSX text and accessible labels can stay local.
+Reading a displayed value back, for example through `document?.title` or
+`(document).title`, leaves its use unresolved. Check aliases and destructured
+properties separately. The reader can miss reads through those forms.
 
 Passing the same field to a recognized operation can report
 `environment-dependency`, including through a local or named imported
 function that passes its only parameter directly to that operation.
+For a helper named `open`, the check looks inside the function to find
+the operation or the point where it loses track of the argument.
 An unread value, unknown recipient, mutation or unresolved selection still
 reports `source-incomplete`. Look for the source position of the value and,
 when available, the read where the check stopped. Both findings block trial

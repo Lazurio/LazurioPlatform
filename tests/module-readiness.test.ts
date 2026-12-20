@@ -1839,3 +1839,139 @@ posixTest("catalog: an opaque helper still needs evidence", async () => {
     );
   }
 });
+
+const addressRow = '{ url: "https://demo.tailnet.invalid" }';
+const showAddress = "document.title = menu[0].url;\n";
+
+posixTest(
+  "catalog: direct reads of the displayed property agree across spellings",
+  async () => {
+    for (const read of [
+      "document.title",
+      'document["title"]',
+      "document?.title",
+      "(document).title",
+      '((document))?.["title"]',
+      '(document)?.[("title")]',
+    ]) {
+      await fixture(
+        menuApp(
+          addressRow,
+          `${showAddress}button.onclick = () => fetch(${read});`,
+        ),
+        (root) => checkStatic(root, "source-incomplete"),
+      );
+    }
+    await fixture(
+      {
+        ...menuApp(addressRow, "document.body.textContent = menu[0].url;"),
+        "app/v1/other.ts": "deliver((document?.body)?.textContent);",
+      },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "catalog: optional readback remains uncertain beside a known call",
+  async () => {
+    await fixture(
+      menuApp(
+        addressRow,
+        `${showAddress}fetch(menu[0].url);\nbutton.onclick = () => deliver(document?.title);`,
+      ),
+      async (root) => {
+        const report = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(report.findings[0]?.message).toContain("app/v1/main.ts:3");
+        expect(report.findings[1]?.message).toContain("app/v1/main.ts:2");
+        expect(JSON.stringify(report)).not.toContain("demo.tailnet");
+      },
+    );
+  },
+);
+
+posixTest(
+  "catalog: a named helper is defined by its operation, even when named open",
+  async () => {
+    for (const name of ["open", "send"]) {
+      for (const action of ["fetch", "deliver"]) {
+        const files = {
+          ...menuApp(
+            addressRow,
+            `${showAddress}import { ${name} } from "./helper";
+button.onclick = () => ${name}(menu[0].url);`,
+          ),
+          "app/v1/helper.ts": `export function ${name}(value: string) {
+  return ${action}(value);
+}`,
+        };
+        await fixture(files, async (root) => {
+          const report = await checkStatic(
+            root,
+            action === "fetch" ? "environment-dependency" : "source-incomplete",
+          );
+          expect(report.findings[0]?.message).toContain("app/v1/helper.ts:2");
+          expect(JSON.stringify(report)).not.toContain("demo.tailnet");
+        });
+      }
+    }
+  },
+);
+
+posixTest(
+  "catalog: a name alone cannot establish a second operation",
+  async () => {
+    for (const call of [
+      'import {open} from "./helper"; open(menu[0].url);',
+      "plugin.open(menu[0].url);",
+    ]) {
+      await fixture(
+        {
+          ...menuApp(addressRow, `${showAddress}fetch(menu[0].url);\n${call}`),
+          "app/v1/helper.ts": "export function open(x) { return deliver(x); }",
+        },
+        (root) =>
+          checkStatic(root, "environment-dependency", "source-incomplete"),
+      );
+    }
+    await fixture(
+      menuApp(
+        '{path:"~/sample"}',
+        'import {open} from "node:fs/promises"; open(menu[0].path);',
+      ),
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+  },
+);
+
+posixTest(
+  "catalog: local comparisons accept only a literal or a proven constant",
+  async () => {
+    for (const [decl, target, local] of [
+      ['const key = "gh";', "key", true],
+      ["", '"gh"', true],
+      ['let key = "gh";', "key", false],
+      ["const key = choose();", "key", false],
+      ["", "key", false],
+    ] as const) {
+      await fixture(
+        menuApp(
+          options,
+          `const b=document.createElement("button");
+${decl}
+document.body.append(b);
+b.onclick = () => {
+ b.hidden = menu[0].tag !== ${target};
+ document.title = menu[1].tag;
+};`,
+        ),
+        (root) =>
+          local ? checkStatic(root) : checkStatic(root, "source-incomplete"),
+      );
+    }
+  },
+);
