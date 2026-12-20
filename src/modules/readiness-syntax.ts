@@ -222,6 +222,7 @@ function localBindings(file: ts.SourceFile) {
       [file.fileName],
       {
         allowJs: true,
+        allowNonTsExtensions: true,
         noLib: true,
         noResolve: true,
         types: [],
@@ -241,12 +242,27 @@ function localBindings(file: ts.SourceFile) {
     .getTypeChecker();
 }
 
+const pageOffsets = new WeakMap<ts.SourceFile, number>();
+
+export function sourceLine(file: ts.SourceFile, pos: number) {
+  const offset = pageOffsets.get(file) ?? 0;
+  return file.getLineAndCharacterOfPosition(pos).line + 1 + offset;
+}
+
 export function inspectSyntax(
   path: string,
   source: string,
   markers: ReadonlyArray<readonly [string, RegExp]>,
+  firstLine = 1,
 ) {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile(
+    path,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    path.endsWith(".astro") ? ts.ScriptKind.TS : undefined,
+  );
+  if (firstLine !== 1) pageOffsets.set(file, firstLine - 1);
   const importSites = new Map<string, ts.Node[]>();
   function imported(specifier: string, site: ts.Node) {
     const sites = importSites.get(specifier) ?? [];
@@ -255,8 +271,7 @@ export function inspectSyntax(
   }
   const dependencies = new Map<string, number>();
   const unknown = new Set<string>();
-  const line = (pos: number) =>
-    file.getLineAndCharacterOfPosition(pos).line + 1;
+  const line = (pos: number) => sourceLine(file, pos);
   // createSourceFile recovers a partial tree after a syntax error.
   const diagnostics = (
     file as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] }

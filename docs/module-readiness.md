@@ -389,6 +389,38 @@ unresolved source import or undecidable use is `source-incomplete`. It blocks
 a trial when runtime evidence is missing, even alongside a known dependency.
 Missing evidence for contract tests alone still affects only live use.
 
+### Client scripts in static Astro pages
+
+A helper under `src/scripts` can reach the browser through a page or component.
+For example, export `const greeting = "Welcome"` from `src/scripts/greeting.ts`
+and use it in `src/pages/index.astro`:
+
+```html
+<h1 id="greeting"></h1>
+<script>
+  import { greeting } from "../scripts/greeting";
+  const heading = document.getElementById("greeting");
+  if (heading) heading.textContent = greeting;
+</script>
+```
+
+The check follows this import whether the build puts the code in HTML or a
+separate bundle. It reads ordinary `.astro` frontmatter and script bodies
+separately, follows relative imports and a processed script's literal relative
+`src`, and counts shared files once. Each template consumes its full Git size
+within the same limits. An unrelated development helper can stay supplementary.
+Passing an Environment marker to an unknown handler still blocks the check.
+
+Use relative source paths for processed client imports. A dynamic script
+source, a client alias the reader cannot resolve or an import in an
+`is:inline` script whose URL depends on the page needs more evidence.
+The reader does not run Astro, a build or project plugins. It cannot certify
+generated markup or other template languages. Compare the browser inputs and
+the complete output of a separate build against the same commit when checking
+coverage. An output manifest alone cannot establish that coverage.
+
+### Display and use
+
 For JavaScript and TypeScript the reader distinguishes comments and simple
 display uses from executable markers. For example, these names are text:
 

@@ -7,6 +7,7 @@ import {
   type inspectSyntax,
   isTextAssignment,
   runtimeCallee,
+  sourceLine,
 } from "./readiness-syntax";
 
 type Scan = ReturnType<typeof inspectSyntax>;
@@ -14,10 +15,8 @@ type Reader = { site: ts.Node; scan: Scan };
 
 function at(node: ts.Node) {
   const file = node.getSourceFile();
-  const { line, character } = file.getLineAndCharacterOfPosition(
-    node.getStart(),
-  );
-  return `${file.fileName}:${line + 1}:${character + 1}`;
+  const { character } = file.getLineAndCharacterOfPosition(node.getStart());
+  return `${file.fileName}:${sourceLine(file, node.getStart())}:${character + 1}`;
 }
 
 function documentRoot(node: ts.Node, scan: Scan) {

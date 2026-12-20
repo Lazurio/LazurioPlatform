@@ -2039,3 +2039,144 @@ posixTest(
       );
   },
 );
+
+const page = "app/v1/src/pages/index.astro";
+const greeting = "app/v1/src/scripts/greeting.ts";
+const heading = `<h1 id="greeting"></h1>
+<script>
+  import { greeting } from "../scripts/greeting";
+  const heading = document.getElementById("greeting");
+  if (heading) heading.textContent = greeting;
+</script>`;
+
+posixTest(
+  "a page script brings its local helper into the runtime",
+  async () => {
+    const files = {
+      ...staticApp(""),
+      [page]: heading,
+      [greeting]: 'export const greeting = "Welcome";',
+      "app/v1/src/scripts/dev.ts": call,
+    };
+    await fixture(files, (root) => checkStatic(root));
+    await fixture(
+      {
+        ...files,
+        [greeting]: `${files[greeting]}\nforward("gh api example");`,
+      },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(greeting);
+        expect(result.findings[0]?.message).toContain("line 2");
+      },
+    );
+  },
+);
+
+posixTest("a script in a shared component keeps both findings", async () => {
+  const component =
+    '---\nimport Heading from "../components/Heading.astro";\n---\n<Heading />';
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: component,
+      "app/v1/src/pages/about.astro": component,
+      "app/v1/src/components/Heading.astro": heading.replace(
+        "</script>",
+        '  forward("gh api example");\n</script>',
+      ),
+      [greeting]: 'export { greeting } from "./nested";',
+      "app/v1/src/scripts/nested.ts": `export const greeting = "Hello";\n${call}`,
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("nested.ts:2");
+      expect(result.findings[1]?.message).toContain("Heading.astro");
+      expect(result.findings[1]?.message).toContain("line 6");
+    },
+  );
+});
+
+posixTest(
+  "page inputs keep the source limits and explain missing evidence",
+  async () => {
+    for (const [files, reason] of [
+      [{ [page]: heading }, "unresolved"],
+      [{ [page]: heading, [greeting]: padding(MiB + 1) }, "1 MiB"],
+      [
+        {
+          [page]: heading,
+          ...Object.fromEntries(
+            [1, 2, 3, 4].map((n) => [`app/v1/lib${n}.ts`, padding(MiB)]),
+          ),
+        },
+        "4 MiB",
+      ],
+      [{ [page]: "<script src={target}></script>" }, "page script"],
+      [{ [page]: "<script>import(name)</script>" }, "unresolved import"],
+      [
+        { [page]: '<script>import "@/tools"</script>' },
+        "unresolved page import",
+      ],
+      [{ [page]: '<script>document.title = "Hello";' }, "missing script end"],
+    ] as const) {
+      await fixture({ ...staticApp(""), ...files }, async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(reason);
+      });
+    }
+  },
+);
+posixTest(
+  "literal script sources, inline code and unrelated page text",
+  async () => {
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]:
+          '<p>gh api</p><script is:inline>document.title="gh api"</script>',
+      },
+      (root) => checkStatic(root),
+    );
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: '<script src="../scripts/greeting.ts"></script>',
+        [greeting]: call,
+      },
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: `<script is:inline>\n${call}</script><script>forward("gh api")</script>`,
+      },
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain("index.astro:2");
+      },
+    );
+  },
+);
+
+posixTest(
+  "a browser-relative inline import cannot be proved from the component path",
+  async () => {
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: heading.replace("<script>", "<script is:inline>"),
+        [greeting]: 'export const greeting = "Welcome";',
+      },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);

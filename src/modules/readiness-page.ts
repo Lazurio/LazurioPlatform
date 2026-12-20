@@ -1,0 +1,74 @@
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
+
+type Block = {
+  code: string;
+  line: number;
+  kind: "frontmatter" | "processed" | "inline" | "src";
+};
+
+/** Read the ordinary script elements of an Astro template as source, without
+ * compiling the page. A block has its own bindings and its original lines.
+ * The frontmatter can import a component outside the normal runtime roots. */
+export function pageScripts(text: string, refuse: (why: string) => void) {
+  const blocks: Block[] = [];
+  let markup = text;
+  if (/^---[ \t]*\r?\n/.test(text)) {
+    const header = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(text);
+    if (!header) refuse("unterminated page frontmatter");
+    else {
+      blocks.push({ code: header[1] ?? "", line: 2, kind: "frontmatter" });
+      markup =
+        header[0].replace(/[^\r\n]/g, " ") + text.slice(header[0].length);
+    }
+  }
+
+  // HTML recovery may swallow a tag in unfamiliar template syntax. Do not
+  // silently pass a page if we cannot account for every script opening.
+  const openings = new Set<number>();
+  for (const match of markup.matchAll(/<script(?=[\s/>]|$)/gi))
+    openings.add(match.index);
+  if (!openings.size) return blocks;
+  const nodes: DefaultTreeAdapterTypes.ChildNode[] = parseFragment(markup, {
+    sourceCodeLocationInfo: true,
+  }).childNodes;
+  for (const node of nodes) {
+    if (!("tagName" in node)) continue;
+    if (node.tagName !== "script") {
+      for (const child of node.childNodes) nodes.push(child);
+      continue;
+    }
+    const { startTag, endTag } = node.sourceCodeLocation ?? {};
+    if (!startTag) continue;
+    openings.delete(startTag.startOffset);
+    const line = startTag.startLine;
+    const type = node.attrs.find((a) => a.name === "type")?.value;
+    if (type === "application/json" || type === "application/ld+json") continue;
+    const src = node.attrs.find((a) => a.name === "src");
+    if (src && node.attrs.length === 1 && /^\.{1,2}\//.test(src.value)) {
+      blocks.push({
+        code: src.value,
+        line,
+        kind: "src",
+      });
+    } else if (
+      node.attrs.some((a) => a.name !== "is:inline" && a.name !== "type")
+    ) {
+      refuse(`cannot determine page script at line ${line}`);
+    }
+    if (!endTag) {
+      refuse(`missing script end at line ${line}`);
+      continue;
+    }
+    const code = text.slice(startTag.endOffset, endTag.startOffset);
+    if (code.trim()) {
+      if (src) refuse(`both src and script body at line ${line}`);
+      blocks.push({
+        code,
+        line: startTag.endLine,
+        kind: node.attrs.length ? "inline" : "processed",
+      });
+    }
+  }
+  if (openings.size) refuse("cannot locate every page script");
+  return blocks;
+}

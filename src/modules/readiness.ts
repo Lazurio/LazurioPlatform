@@ -562,7 +562,7 @@ function finish(
 
 // --- Reading the checkout -------------------------------------------------
 
-const SOURCE = /\.(?:[cm]?[jt]sx?|py)$/;
+const SOURCE = /\.(?:[cm]?[jt]sx?|py|astro)$/;
 /** Files that do not run in the App: tests, fixtures, scripts, skills, docs. */
 const NOT_RUNTIME =
   /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?|test-support|testing|scripts|skills|docs?|seed|migrations)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.ts$/;
@@ -653,9 +653,10 @@ async function readSources(
   tree: readonly TreeEntry[],
   prefix: string,
 ) {
-  const { inspectSyntax } = await import("./readiness-syntax");
+  const { inspectSyntax, sourceLine } = await import("./readiness-syntax");
   const { catalogReader } = await import("./readiness-catalog");
   const catalogs = catalogReader();
+  const pageCode = new Map<string, string>();
   const reader = sourceReader(directory);
   const sources = new Map(
     tree
@@ -694,57 +695,95 @@ async function readSources(
         unknown.add(`${path} (${reader.skipped.get(path)})`);
         continue;
       }
-      let imports: Iterable<string>;
-      let scan: ReturnType<typeof inspectSyntax> | undefined;
+      function follow(
+        imports: Iterable<string>,
+        scan?: ReturnType<typeof inspectSyntax>,
+        kind = "source",
+        firstLine = 1,
+      ) {
+        for (const specifier of imports) {
+          const site = scan?.importSites.get(specifier)?.[0];
+          const line =
+            site && scan ? sourceLine(scan.file, site.getStart()) : firstLine;
+          if (kind === "inline") {
+            // Unprocessed imports resolve against the browser URL, not this component.
+            unknown.add(`${path} (unresolved inline import at line ${line})`);
+            continue;
+          }
+          if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
+            unknown.add(`${path} (import outside the Module)`);
+            continue;
+          }
+          if (!/^\.{1,2}(?:\/|$)/.test(specifier)) {
+            if (
+              kind === "processed" ||
+              (kind === "frontmatter" && /^[@~#]\//.test(specifier))
+            )
+              unknown.add(`${path} (unresolved page import at line ${line})`);
+            continue;
+          }
+          const target = resolveImport(path, specifier, paths, irregular);
+          if (target === "unknown" || (kind === "src" && target === null))
+            unknown.add(
+              `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
+            );
+          else if (target !== null) {
+            if (scan) catalogs.connect(target, scan, specifier);
+            if (runtime.has(target)) continue;
+            runtime.add(target);
+            queue.push(target);
+          }
+        }
+      }
       if (path.endsWith(".py")) {
-        // Keep the existing conservative markers for non-JavaScript input.
         for (const kind of environmentDependencies(text))
           locations.set(kind, path);
-        imports = new Set(
-          [...text.matchAll(IMPORT)].map((m) => m[1] as string),
-        );
-      } else {
-        try {
-          scan = inspectSyntax(path, text, ENVIRONMENT_MARKERS);
+        follow(new Set([...text.matchAll(IMPORT)].map((m) => m[1] as string)));
+        continue;
+      }
+      try {
+        const page = path.endsWith(".astro");
+        const blocks = page
+          ? (await import("./readiness-page")).pageScripts(text, (reason) =>
+              unknown.add(`${path} (${reason})`),
+            )
+          : [{ code: text, line: 1, kind: "source" }];
+        if (page) pageCode.set(path, blocks.map((b) => b.code).join("\n"));
+        for (const [index, block] of blocks.entries()) {
+          if (block.kind === "src") {
+            follow([block.code], undefined, block.kind, block.line);
+            continue;
+          }
+          const scan = inspectSyntax(
+            path,
+            block.code,
+            ENVIRONMENT_MARKERS,
+            block.line,
+          );
           for (const [kind, line] of scan.dependencies)
             if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
           for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
-          catalogs.add(path, scan);
-          imports = scan.importSites.keys();
-        } catch {
-          unknown.add(`${path} (cannot parse source)`);
-          continue;
+          // Blocks have distinct scopes. A Git path cannot contain a NUL.
+          catalogs.add(page ? `${path}\0${index}` : path, scan);
+          follow(scan.importSites.keys(), scan, block.kind, block.line);
         }
-      }
-      for (const specifier of imports) {
-        if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
-          unknown.add(`${path} (import outside the Module)`);
-          continue;
-        }
-        if (!/^\.{1,2}(?:\/|$)/.test(specifier)) continue;
-        const target = resolveImport(path, specifier, paths, irregular);
-        if (target === "unknown")
-          unknown.add(
-            `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
-          );
-        else if (target !== null) {
-          if (scan) catalogs.connect(target, scan, specifier);
-          if (runtime.has(target)) continue;
-          runtime.add(target);
-          queue.push(target);
-        }
+      } catch {
+        unknown.add(`${path} (cannot parse source)`);
       }
     }
   }
   catalogs.finish(locations, unknown);
   await reader.read(app.filter((e) => !runtime.has(e.path)));
   return {
-    source: app.map((e) => reader.files.get(e.path) ?? "").join("\n"),
+    source: app
+      .filter((e) => !e.path.endsWith(".astro"))
+      .map((e) => reader.files.get(e.path) ?? "")
+      .join("\n"),
     sourceSkipped: app
       .filter((e) => reader.skipped.has(e.path))
       .map((e) => `${e.path} (${reader.skipped.get(e.path)})`),
     runtimeSource: [...runtime]
-      .map((path) => reader.files.get(path) ?? "")
+      .map((path) => pageCode.get(path) ?? reader.files.get(path) ?? "")
       .join("\n"),
     runtimeSkipped: [...unknown],
     environment: ENVIRONMENT_MARKERS.map(([kind]) => kind)
