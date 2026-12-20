@@ -8790,6 +8790,11 @@ release, without one of theirs. The Platform release with the tokens reaches the
 Environments before the fork release that uses them. MausBot does not change (0200
 point 5).
 
+*(Scope note of 2026-12-20: the amendment of 0200 of that day plans a second chat
+distribution beside `Lazurio/t3code` instead of renaming it. Where a distribution maps these
+tokens, the same order holds for it: the Platform release with the tokens before that
+distribution's release. This note changes no token and no interface.)*
+
 1. **What the shell declares.** `defineShellElements`, which `/.lazurio/shell.js` calls
    when it loads, declares the design system's tokens beside the brand fonts it has always
    declared (`installShellTokens`, `src/shell/tokens.ts`): one `<style
@@ -27343,6 +27348,11 @@ verified. One person and one headless page were used; two people at once and a r
 Computer Use during a hold were not run.
 
 ## F75 — People's computers for agents through Agent Desktop in Lazurio App
+
+*(Scope note of 2026-12-20: Lazurio App here is the existing app from `Lazurio/lazurio-app`,
+called Lazurio App (Alpha) in agent texts, which carries Agent Desktop on contract v3. The
+amendments of 0241 and 0248 of that day keep it as the one desktop app and end the
+`Lazurio/lazurio-app-v2` direction; the procedure below does not change.)*
 
 ### F75 addendum of 2026-12-16 — current connection procedure
 
