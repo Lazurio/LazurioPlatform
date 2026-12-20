@@ -466,6 +466,23 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
         ? "Přidělení zaznamenal handover, takže ho s uživatelem nepotvrzuješ."
         : "The handover records the assignment, so you do not confirm it with the user.",
     );
+    expect(section).toContain("`t3_environment_links`");
+    expect(section).toContain(
+      locale === "cs" ? "nečekej na další pokus" : "do not wait for a retry",
+    );
+    expect(section).toContain(
+      locale === "cs"
+        ? "Po odmítnutí Lazurio čeká 15 minut, po dočasném výpadku zkouší propojení znovu dřív"
+        : "Lazurio waits 15 minutes after a hard refusal and retries sooner after a temporary outage",
+    );
+    expect(section).toContain(
+      locale === "cs" ? "po půl hodině" : "after half an hour",
+    );
+    expect(section).toContain(
+      locale === "cs"
+        ? "o párovací kód nežádej"
+        : "never ask for a pairing code",
+    );
     expect(section).toContain("`ssh-keyscan`");
     // The section after Boundaries, the Boundaries' and the manual's lines on
     // Organization work, the manual's line with its exception, and nothing

@@ -662,6 +662,41 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+for (const locale of ["cs", "en"] as const) {
+  test(`${locale}: web Chat and verified native clients have separate entry requirements`, () => {
+    const cs = locale === "cs";
+    for (const machine of [bindings.organizationBrowser, bindings.related]) {
+      const output = renderOutputs({
+        preset: "hosted-organization-personal",
+        machine,
+        profile: presetProfile("hosted-organization-personal", "linux", {
+          locale,
+        }),
+      });
+      const manual = output["manual/this-machine.md"];
+      expect(manual).toContain(
+        cs ? "bez ručního párování T3" : "without manual T3 pairing",
+      );
+      expect(manual).toContain(
+        cs ? "jen pokud Lazurio ověřilo" : "only if Lazurio has verified",
+      );
+      expect(manual).toContain(
+        cs
+          ? "Páruje se zvlášť přes systémový Tailscale na schváleném zařízení"
+          : "It pairs separately over system Tailscale on an approved device",
+      );
+      expect(manual).toContain(
+        cs
+          ? "Párovací kód ani připojení k síti"
+          : "Neither a pairing code nor network access",
+      );
+      expect(output["manual/mechanisms.md"]).toContain(
+        cs ? "jen vlastní provoz" : "only its own traffic",
+      );
+    }
+  });
+}
+
 // How the user sees work in progress (F22 addendum of 2026-10-20): it runs
 // beside the stable application, never in its place, and the Environment
 // browser shows it where the entry routes one. Without that browser the
@@ -718,7 +753,7 @@ test("previews run beside the stable application: in the Environment browser whe
   const machine = overSsh["manual/this-machine.md"];
   for (const sentence of [
     "Per the handover, the user connects here over SSH.",
-    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, T3 Code on the web or in its desktop app, and Lazurio MausBot.",
+    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, Lazurio Chat on the web and Lazurio MausBot.",
     "the user may be working in another one meanwhile.",
     // Plan LZD-0025 B9: the client is told per message, never inferred.
     "T3 Code tells you with a `<message_origin>` line at its start. Without it (ChatGPT Desktop, an older T3 Code, a message from an unknown client), never infer the client from this manual or from the user connecting here over SSH, never write it into a record, and ask when something depends on it.",
@@ -951,12 +986,22 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
         );
         expect(text).toContain(
           cs
-            ? "a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu" +
+            ? "V ChatGPT Desktopu otevři přesnou adresu v panelu vedle chatu, v jiném klientovi pošli odkaz."
+            : "In ChatGPT Desktop open the exact address in the panel beside the chat. In other clients send the link.",
+        );
+        expect(text).toContain(
+          cs
+            ? "Uživatel se přihlašuje, napojuje služby a potvrzuje citlivé kroky na vlastní důvěryhodné stránce mimo panel"
+            : "The user signs in, connects services and confirms sensitive actions on their own trusted page outside the panel",
+        );
+        expect(text).toContain(
+          cs
+            ? "v Launchpadu" +
                 (github === "brokered" ? "" : " (AI v Začínáme)") +
-                "; o heslo, token ani kód nežádej."
-            : "and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves" +
+                ". O heslo, token ani kód nežádej."
+            : "in the Launchpad" +
                 (github === "brokered" ? "" : " (AI in Začínáme)") +
-                "; never ask for a password, token or code.",
+                ". Never ask for a password, token or code.",
         );
         expect(text).toContain(
           cs
