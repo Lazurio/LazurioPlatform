@@ -605,6 +605,33 @@ for (const locale of ["cs", "en"] as const) {
     locale,
   });
 
+  test(`${locale}: setup, recovery and live rules keep sign-in on the user's trusted page`, async () => {
+    const kit = await runDeviceCommand(["kit", "--alias", "example"], device);
+    const live = await runDeviceCommand(["context"], device);
+    const trusted = cs
+      ? "na vlastní důvěryhodné stránce"
+      : "on their own trusted page";
+    const setup = deviceAgentKit(locale)["ZACNETE.md"];
+    expect(setup.split("## 2. ")[0]).toContain(trusted);
+    expect(setup.split("## 2. ")[1]?.split("## 3. ")[0]).toContain(trusted);
+    for (const { stdout } of [kit, live]) {
+      const recovery = stdout?.split("## 2. ")[1]?.split("## 3. ")[0] ?? "";
+      const panel = stdout?.split("## 5. ")[1]?.split("## 6. ")[0] ?? "";
+      expect(recovery).toContain(trusted);
+      expect(recovery).not.toContain(
+        cs ? "v panelu přihlásí" : "signs in there",
+      );
+      expect(panel).toContain(trusted);
+      expect(panel).toContain(cs ? "mimo panel" : "outside the panel");
+      expect(panel).toContain("lazurio integrations list --json");
+      expect(stdout).not.toContain(
+        cs
+          ? "odpovídá pravému panelu"
+          : "corresponds to the ChatGPT Desktop side panel",
+      );
+    }
+  });
+
   test(`${locale}: GitHub reply warning and notification settings reach new and existing projects`, async () => {
     const kit = await runDeviceCommand(["kit", "--alias", "example"], device);
     const live = await runDeviceCommand(["context"], device);
@@ -650,6 +677,6 @@ for (const locale of ["cs", "en"] as const) {
     );
     expect(stdout).toContain("lazurio device kit --alias ALIAS --file");
     expect(stdout).toContain(cs ? "nižší revizi" : "lower revision");
-    expect(deviceAgentKitRevision).toBeGreaterThan(5);
+    expect(deviceAgentKitRevision).toBeGreaterThan(6);
   });
 }

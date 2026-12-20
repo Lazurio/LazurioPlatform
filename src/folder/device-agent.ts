@@ -37,7 +37,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 6;
+export const deviceAgentKitRevision = 7;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -119,8 +119,8 @@ export const deviceAgentRules: readonly Text[] = [
   same("```"),
   blank,
   t(
-    "Vzdálená pravidla jsou psaná pro agenta, který běží přímo v Prostředí. „Tady“, domovská složka, cesty, `localhost` a příkazy z nich proto znamenají Linux v Prostředí. Spouštíš je přes `ssh ALIAS`. Prohlížeč Prostředí v nich odpovídá pravému panelu ChatGPT Desktopu (viz oddíl 5). Pro konkrétní práci dočti pravidla Organizace, modulu a odkazované manuály stejným způsobem.",
-    "The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, `localhost` and the commands in them therefore mean Linux in the Environment. You run them through `ssh ALIAS`. The Environment browser in them corresponds to the ChatGPT Desktop side panel (see part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.",
+    "Vzdálená pravidla jsou psaná pro agenta, který běží přímo v Prostředí. „Tady“, domovská složka, cesty, `localhost` a příkazy z nich proto znamenají Linux v Prostředí. Spouštíš je přes `ssh ALIAS`. Pravý panel ChatGPT Desktopu běží na počítači uživatele. Může zobrazit odkaz na záložku prohlížeče Prostředí, oba prohlížeče ale zůstávají oddělené (oddíl 5). Pro konkrétní práci dočti pravidla Organizace, modulu a odkazované manuály stejným způsobem.",
+    "The remote rules are written for an agent running in the Environment itself. “Here”, the home folder, paths, `localhost` and the commands in them therefore mean Linux in the Environment. You run them through `ssh ALIAS`. The ChatGPT Desktop side panel runs on the user's computer. It can show a linked Environment browser tab, but the browsers remain separate (part 5). For specific work, read the rules of the Organization, the module and the referenced manuals the same way.",
   ),
   blank,
   t(
@@ -154,8 +154,8 @@ export const deviceAgentRules: readonly Text[] = [
     "- If the actual hostname fails to resolve or you see “Connection timed out”, check internet access and the connection and active network in Tailscale (`tailscale status` or the app). If disconnected, show the user and let them reconnect to the approved network. Never change Tailscale or switch profiles yourself.",
   ),
   t(
-    "- Nastavení porovnej se stránkou Nastavení → SSH ze zařízení tohoto Prostředí. Pokud odkaz nemáš, požádej o něj uživatele. Adresu nehádej. Otevři ji vedle chatu a počkej, až se v panelu přihlásí uživatel. Nikdy nežádej o heslo, kód ani token.",
-    "- Compare settings with this Environment’s Settings → SSH from your devices page. Ask the user for the link if needed. Never guess the address. Open it beside the chat and wait while the user signs in there. Never ask for a password, code or token.",
+    "- Nastavení porovnej se stránkou Nastavení → SSH ze zařízení tohoto Prostředí. Pokud odkaz nemáš, požádej o něj uživatele. Adresu nehádej. Do Lazuria se přihlásí uživatel na vlastní důvěryhodné stránce mimo panel chatu. Nikdy nežádej o heslo, kód ani token.",
+    "- Compare settings with this Environment’s Settings → SSH from your devices page. Ask the user for the link if needed. Never guess the address. The user signs in to Lazurio on their own trusted page outside the chat panel. Never ask for a password, code or token.",
   ),
   t(
     "- Při „Permission denied (publickey)“ ověř účet, existenci souboru `IdentityFile` a otisk veřejného klíče `.pub` proti registraci na stránce. Soukromý klíč nikdy nevypisuj ani neposílej.",
@@ -166,8 +166,8 @@ export const deviceAgentRules: readonly Text[] = [
     "- For “Host key verification failed”, compare the pin in `~/.ssh/known_hosts_lazurio` with the page. Never accept a key on first connection or disable `StrictHostKeyChecking`. If the key or alias entry conflicts, stop trying, overwrite nothing and refer the user to the Organization Admin.",
   ),
   t(
-    "- Jen se souhlasem uživatele doplň podle stránky chybějící záznam pro tento alias nebo vytvoř chybějící klíč ed25519. Každý zápis do `~/.ssh` v sandboxu nech zvlášť schválit pro běh mimo něj. K registraci připrav jen veřejný klíč a název zařízení, odeslání nech potvrdit uživatele.",
-    "- Only with the user's approval, follow the page to add a missing entry for this alias or create a missing ed25519 key. In the sandbox get separate approval to run each write to `~/.ssh` outside it. Prepare only the public key and device name for registration and let the user confirm submission.",
+    "- Jen se souhlasem uživatele doplň podle stránky chybějící záznam pro tento alias nebo vytvoř chybějící klíč ed25519. Každý zápis do `~/.ssh` v sandboxu nech zvlášť schválit pro běh mimo něj. K registraci připrav jen veřejný klíč a název zařízení, odeslání potvrdí uživatel na stejné důvěryhodné stránce.",
+    "- Only with the user's approval, follow the page to add a missing entry for this alias or create a missing ed25519 key. In the sandbox get separate approval to run each write to `~/.ssh` outside it. Prepare only the public key and device name for registration and let the user confirm submission on the same trusted page.",
   ),
   t(
     "- Řekni uživateli, co přesně selhalo. Po opravě ověř `ssh -n ALIAS true` a znovu načti živá pravidla podle oddílu 1. Když chybí schválení zařízení, přihlášení se nedaří nebo přístup dál selhává, připrav uživateli pro Admina Organizace stručný popis chyby, ověřenou příčinu nebo co zbývá ověřit a výsledky kontrol. Vynech osobní údaje, klíče a celé výpisy.",
@@ -236,8 +236,8 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   t(
-    "Když uživatel napojuje službu, připravuje automatizaci, prochází aplikaci nebo nastavuje Prostředí, otevři odpovídající stránku ve viditelném pravém panelu vestavěného prohlížeče ChatGPT Desktopu, i když o to výslovně nežádal. Přesnou adresu ber ze živých pravidel Prostředí nebo z výstupu jeho příkazů, nikdy ji neskládej z názvu. Přihlášení a souhlasy nech uživateli.",
-    "When the user connects a service, prepares an automation, browses an application or sets up the Environment, open the matching page in the visible side panel of the ChatGPT Desktop built-in browser, even if they did not ask for it. Take the exact address from the Environment's live rules or from the output of its commands; never build it from a name. Leave sign-ins and consents to the user.",
+    "Když uživatel napojuje službu, připravuje automatizaci, prochází aplikaci nebo nastavuje Prostředí, otevři odpovídající stránku ve viditelném pravém panelu vestavěného prohlížeče ChatGPT Desktopu, i když o to výslovně nežádal. Přesnou adresu ber ze živých pravidel Prostředí nebo z výstupu jeho příkazů, nikdy ji neskládej z názvu. Veškeré souhlasy nech uživateli. Přihlášení a citlivá potvrzení (přístupy, napojení služby, tajné údaje, mazání) provádí uživatel na vlastní důvěryhodné stránce mimo panel a mimo prohlížeč Prostředí. Pošli mu přesný odkaz. Nepřenášej přihlášení mezi prohlížeči.",
+    "When the user connects a service, prepares an automation, browses an application or sets up the Environment, open the matching page in the visible side panel of the ChatGPT Desktop built-in browser, even if they did not ask for it. Take the exact address from the Environment's live rules or from the output of its commands; never build it from a name. Leave all consents to the user. The user signs in and confirms sensitive actions (access, connecting a service, secrets, deletion) on their own trusted page outside the panel and the Environment browser. Send them the exact link. Never transfer a session between browsers.",
   ),
   blank,
   t(
@@ -381,8 +381,8 @@ const setup: readonly Text[] = [
   t("## 1. Které Prostředí", "## 1. Which Environment"),
   blank,
   t(
-    "Zeptej se uživatele, které Prostředí připojuje, a nech si dát odkaz na jeho stránku Nastavení → SSH ze zařízení. Dostal ho od toho, kdo mu Prostředí předává. Otevři ho ve viditelném pravém panelu ChatGPT Desktopu. Přihlášení do Lazuria udělá uživatel sám.",
-    "Ask the user which Environment they are connecting and ask for the link to its page Settings → SSH from your devices. They got it from whoever hands the Environment over. Open it in the visible ChatGPT Desktop side panel. The user signs in to Lazurio themselves.",
+    "Zeptej se uživatele, které Prostředí připojuje, a nech si dát odkaz na jeho stránku Nastavení → SSH ze zařízení. Dostal ho od toho, kdo mu Prostředí předává. Pokyny zobraz v pravém panelu ChatGPT Desktopu. Uživatel se do Lazuria přihlásí na vlastní důvěryhodné stránce mimo panel.",
+    "Ask the user which Environment they are connecting and ask for the link to its page Settings → SSH from your devices. They got it from whoever hands the Environment over. Show the instructions in the ChatGPT Desktop side panel. The user signs in to Lazurio on their own trusted page outside the panel.",
   ),
   blank,
   t(
@@ -396,8 +396,8 @@ const setup: readonly Text[] = [
   ),
   blank,
   t(
-    "Registraci veřejného klíče nech před odesláním potvrdit uživatele. Klíč hostu ber jen ze stránky, nikdy z prvního spojení. Když test SSH selže, postupuj podle oddílu 2 v `AGENTS.md` této sady s aliasem ze stránky. Na krok 3 přejdi až po úspěšném testu.",
-    "Have the user confirm public key registration before submission. Take the host key only from the page, never from the first connection. If the SSH test fails, follow part 2 of this kit’s `AGENTS.md` using the alias from the page. Go to step 3 only after the test succeeds.",
+    "Registraci veřejného klíče nech uživatele před odesláním potvrdit na vlastní důvěryhodné stránce mimo panel. Klíč hostu ber jen ze stránky, nikdy z prvního spojení. Když test SSH selže, postupuj podle oddílu 2 v `AGENTS.md` této sady s aliasem ze stránky. Na krok 3 přejdi až po úspěšném testu.",
+    "Have the user confirm public key registration on their own trusted page outside the panel before submission. Take the host key only from the page, never from the first connection. If the SSH test fails, follow part 2 of this kit’s `AGENTS.md` using the alias from the page. Go to step 3 only after the test succeeds.",
   ),
   blank,
   t(

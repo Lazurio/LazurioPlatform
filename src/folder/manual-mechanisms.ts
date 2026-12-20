@@ -338,8 +338,8 @@ export const mechanisms: readonly Text[] = [
     `- In a Team Environment the page says “${uen.phoneStateTeam}”`,
   ),
   t(
-    "- **V osobním tailnetu Lazuria** (Osobní Prostředí mimo Conglomerate, `manual/lazurio.md`) se telefon i počítač připojí aplikací Lazurio App s vestavěným tailnetem, telefon s iOS 17 a novějším nebo s Androidem, a do jejího vydání aplikací Tailscale a webovým rozhraním Prostředí. Kdo má starší telefon nebo chce jen telefon, spáruje ho přes vlastní účet ChatGPT jako výš. Plný zážitek je na počítači.",
-    "- **In Lazurio's personal tailnet** (a Personal Environment outside a Conglomerate, `manual/lazurio.md`) a phone and a computer connect with Lazurio App and its built-in tailnet, a phone on iOS 17 or later or on Android, and until its release with the Tailscale app and the Environment's web interface. Whoever has an older phone or wants only a phone pairs it through their own ChatGPT account as above. The full experience is on a computer.",
+    "- **V osobním tailnetu Lazuria** (Osobní Prostředí mimo Conglomerate, `manual/lazurio.md`) může uživatel na schváleném telefonu i počítači otevřít webový Chat přes systémový Tailscale bez párování T3. Lazurio App tam, kde je dostupná (na telefonu od iOS 17 nebo na Androidu), přenáší přes svůj uzel jen vlastní provoz. I se starším telefonem nebo bez počítače může uživatel telefon samostatně spárovat přes vlastní účet ChatGPT jako výš.",
+    "- **In Lazurio's personal tailnet** (a Personal Environment outside a Conglomerate, `manual/lazurio.md`) the user can open web Chat through system Tailscale on an approved phone or computer without T3 pairing. Where available, Lazurio App (on phones, iOS 17 or later or Android) carries only its own traffic through its node. Even with an older phone or without a computer, the user can separately pair the phone through their own ChatGPT account as described above.",
   ),
   t(
     `- **Počítač** s ChatGPT Desktopem připojí člověk v ${computerPath.cs} → ${ucs.computerConnect}: dostane prompt pro agenta na svém počítači. ${ucs.sshTitle} je pokročilá možnost.`,

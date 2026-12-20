@@ -662,6 +662,41 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+for (const locale of ["cs", "en"] as const) {
+  test(`${locale}: web Chat and verified native clients have separate entry requirements`, () => {
+    const cs = locale === "cs";
+    for (const machine of [bindings.organizationBrowser, bindings.related]) {
+      const output = renderOutputs({
+        preset: "hosted-organization-personal",
+        machine,
+        profile: presetProfile("hosted-organization-personal", "linux", {
+          locale,
+        }),
+      });
+      const manual = output["manual/this-machine.md"];
+      expect(manual).toContain(
+        cs ? "bez ručního párování T3" : "without manual T3 pairing",
+      );
+      expect(manual).toContain(
+        cs ? "jen pokud Lazurio ověřilo" : "only if Lazurio has verified",
+      );
+      expect(manual).toContain(
+        cs
+          ? "Páruje se zvlášť přes systémový Tailscale na schváleném zařízení"
+          : "It pairs separately over system Tailscale on an approved device",
+      );
+      expect(manual).toContain(
+        cs
+          ? "Párovací kód ani připojení k síti"
+          : "Neither a pairing code nor network access",
+      );
+      expect(output["manual/mechanisms.md"]).toContain(
+        cs ? "jen vlastní provoz" : "only its own traffic",
+      );
+    }
+  });
+}
+
 // How the user sees work in progress (F22 addendum of 2026-10-20): it runs
 // beside the stable application, never in its place, and the Environment
 // browser shows it where the entry routes one. Without that browser the
@@ -718,7 +753,7 @@ test("previews run beside the stable application: in the Environment browser whe
   const machine = overSsh["manual/this-machine.md"];
   for (const sentence of [
     "Per the handover, the user connects here over SSH.",
-    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, T3 Code on the web or in its desktop app, and Lazurio MausBot.",
+    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, Lazurio Chat on the web and Lazurio MausBot.",
     "the user may be working in another one meanwhile.",
     // Plan LZD-0025 B9: the client is told per message, never inferred.
     "T3 Code tells you with a `<message_origin>` line at its start. Without it (ChatGPT Desktop, an older T3 Code, a message from an unknown client), never infer the client from this manual or from the user connecting here over SSH, never write it into a record, and ask when something depends on it.",
@@ -892,6 +927,63 @@ test("with a hosted entry agents hand over the Files link; without one the full 
     }
 });
 
+const panelNavigation = {
+  cs: "Když uživatel chce Launchpad, Nástroje nebo Soubory, nebo ho tam posíláš ty, v ChatGPT Desktopu otevři přesnou adresu v panelu vedle chatu, v jiném klientovi pošli odkaz.",
+  en: "When the user wants the Launchpad, Tools or Files, or you send them there, open the exact URL in the side panel if you run in ChatGPT Desktop, or send the link in other clients.",
+};
+
+for (const locale of ["cs", "en"] as const) {
+  for (const preset of [
+    "hosted-organization-personal",
+    "hosted-organization-sensitive",
+  ] as const) {
+    test(`${locale} ${preset}: panel navigation requires a request or referral and excludes sensitive steps`, () => {
+      const sensitive = preset === "hosted-organization-sensitive";
+      const machine = sensitive
+        ? binding({
+            ...organization,
+            owner: { ...organization.owner, assignment: assignments.operator },
+            environment: { type: "sensitive" },
+            entry: entries.organization,
+          })
+        : bindings.organizationEntry;
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const cs = locale === "cs";
+      for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
+        const route = outputs[path]
+          .split("\n")
+          .find((line) =>
+            line.startsWith(
+              cs ? "- Launchpad tohohle" : "- This Environment's Launchpad",
+            ),
+          );
+        expect(route).toContain(panelNavigation[locale]);
+        expect(route).toContain(
+          cs
+            ? (sensitive
+                ? "Pro přihlášení a citlivé kroky"
+                : "Pro přihlášení, napojení služeb a citlivé kroky") +
+                " vždy vynech panel a pošli jen odkaz na Launchpad"
+            : (sensitive
+                ? "For sign-in or sensitive actions"
+                : "For sign-in, service connections or sensitive actions") +
+                ", always skip the panel and send only the Launchpad link",
+        );
+        expect(route).toContain(
+          cs
+            ? "Uživatel tyto kroky provede na vlastní důvěryhodné stránce mimo panel."
+            : "The user completes these steps on their own trusted page outside the panel.",
+        );
+        expect(route?.includes("/integrations")).toBe(!sensitive);
+      }
+    });
+  }
+}
+
 // Decision F19 addendum 2026-10-04: where the Folder records a hosted entry,
 // an agent sends the Operator to the Launchpad's Settings → Tools for the
 // GitHub sign-in (with the Machine's SSH key) and for Composio, and never asks
@@ -949,19 +1041,20 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
             ? `- Launchpad tohohle Environmentu (uživatelům mu říkej Lazurio; „Lazurio“ i „Launchpad“ od uživatele znamená tuhle stránku) je na \`${origin}\` (Nástroje ${tools}, Soubory \`${origin}/files\`, Integrace \`${origin}/integrations\`): uživatel v něm otevírá aplikace, Soubory, Integrace a Nastavení (ozubené kolo vedle názvu Environmentu).`
             : `- This Environment's Launchpad (call it Lazurio towards users; „Lazurio“ and „Launchpad“ from the user both mean this page) is at \`${origin}\` (Tools ${tools}, Files \`${origin}/files\`, Integrations \`${origin}/integrations\`): there the user opens applications, Files, Integrations and Settings (the gear beside the Environment's name).`,
         );
+        expect(text).toContain(panelNavigation[locale]);
         expect(text).toContain(
           cs
-            ? "a běžíš v ChatGPT Desktopu, otevři mu přesnou adresu v integrovaném prohlížeči ChatGPT Desktopu v panelu vedle chatu; v jiném klientovi mu pošli odkaz. Přihlášení a napojení dělá uživatel sám v Launchpadu" +
+            ? "Pro přihlášení, napojení služeb a citlivé kroky vždy vynech panel a pošli jen odkaz na Launchpad" +
                 (github === "brokered" ? "" : " (AI v Začínáme)") +
-                "; o heslo, token ani kód nežádej."
-            : "and you run in ChatGPT Desktop, open the exact address for them in ChatGPT Desktop's built-in browser in the panel beside the chat; in another client, send them the link. The user makes sign-ins and connections in the Launchpad themselves" +
+                ". Uživatel tyto kroky provede na vlastní důvěryhodné stránce mimo panel. O heslo, token ani kód nežádej."
+            : "For sign-in, service connections or sensitive actions, always skip the panel and send only the Launchpad link" +
                 (github === "brokered" ? "" : " (AI in Začínáme)") +
-                "; never ask for a password, token or code.",
+                ". The user completes these steps on their own trusted page outside the panel. Never ask for a password, token or code.",
         );
         expect(text).toContain(
           cs
             ? "jinou neskládej a nikdy místo nich nedávej `localhost` ani `127.0.0.1`"
-            : "never compose another one and never give `localhost` or `127.0.0.1` instead",
+            : "Use only these handover URLs. Never invent one or substitute `localhost` or `127.0.0.1`",
         );
         // An app is connected on its Integrace card, by the person (decision
         // F42): the routing names the page, and the agent no longer walks
