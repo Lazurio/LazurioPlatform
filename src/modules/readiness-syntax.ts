@@ -2,7 +2,47 @@ import ts from "typescript";
 
 type Use = "display" | "runtime" | "unknown";
 
-function isTextAssignment(node: ts.Node, reads: ReadonlySet<string>): boolean {
+function propertyName(
+  access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+) {
+  if (ts.isPropertyAccessExpression(access)) return access.name.text;
+  let key = access.argumentExpression;
+  while (ts.isParenthesizedExpression(key)) key = key.expression;
+  return ts.isStringLiteralLike(key) ? key.text : undefined;
+}
+
+function wrapsExpression(node: ts.Node) {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node)
+  );
+}
+
+// A read can observe the same property through grouping, optional access
+// or a literal subscript. Compare the same sequence of names on both sides.
+export function displayKey(node: ts.Expression, field?: string): string {
+  const parts = field === undefined ? [] : [field];
+  while (true) {
+    if (wrapsExpression(node)) node = node.expression;
+    else if (
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)
+    ) {
+      const field = propertyName(node);
+      if (field === undefined) break;
+      parts.push(field);
+      node = node.expression;
+    } else break;
+  }
+  parts.push(ts.isIdentifier(node) ? node.text : node.getText());
+  return JSON.stringify(parts);
+}
+
+export function isTextAssignment(
+  node: ts.Node,
+  reads: ReadonlySet<string>,
+): boolean {
   const parent = node.parent;
   if (
     !ts.isBinaryExpression(parent) ||
@@ -13,7 +53,7 @@ function isTextAssignment(node: ts.Node, reads: ReadonlySet<string>): boolean {
   )
     return false;
   const { expression, name } = parent.left;
-  if (reads.has(parent.left.getText())) return false;
+  if (reads.has(displayKey(parent.left))) return false;
   if (name.text === "title")
     return ts.isIdentifier(expression) && expression.text === "document";
   return name.text === "textContent" || name.text === "innerText";
@@ -29,6 +69,76 @@ function joinsIntoText(node: ts.Node, reads: ReadonlySet<string>): boolean {
     access.parent.expression === access &&
     isTextAssignment(access.parent, reads)
   );
+}
+
+export function constant(node: ts.Node) {
+  const decl = node.parent;
+  if (
+    ts.isVariableDeclaration(decl) &&
+    decl.initializer === node &&
+    ts.isIdentifier(decl.name) &&
+    ts.isVariableDeclarationList(decl.parent) &&
+    decl.parent.flags & ts.NodeFlags.Const &&
+    ts.isVariableStatement(decl.parent.parent)
+  )
+    return { name: decl.name, statement: decl.parent.parent };
+}
+
+// No spreads, getters, computed keys or calls that could change the rows.
+export type Catalog = {
+  name: ts.Identifier;
+  rows: Map<string, ts.Expression>[];
+  markers: Map<ts.Expression, string[]>;
+};
+
+function plainCatalog(
+  array: ts.ArrayLiteralExpression,
+  markers: ReadonlyArray<readonly [string, RegExp]>,
+): Catalog | undefined {
+  const init = ts.isAsExpression(array.parent) ? array.parent : array;
+  const decl = constant(init);
+  if (
+    !decl ||
+    !ts.isSourceFile(decl.statement.parent) ||
+    !decl.statement.modifiers?.some(
+      (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+    )
+  )
+    return;
+  const rows: Catalog["rows"] = [];
+  const marked: Catalog["markers"] = new Map();
+  for (const row of array.elements) {
+    if (!ts.isObjectLiteralExpression(row)) return;
+    const fields = new Map<string, ts.Expression>();
+    rows.push(fields);
+    for (const prop of row.properties) {
+      if (
+        !ts.isPropertyAssignment(prop) ||
+        !ts.isIdentifier(prop.name) ||
+        fields.has(prop.name.text) ||
+        prop.name.text === "__proto__"
+      )
+        return;
+      fields.set(prop.name.text, prop.initializer);
+      const value = prop.initializer;
+      if (
+        !ts.isStringLiteralLike(value) &&
+        !ts.isNumericLiteral(value) &&
+        value.kind !== ts.SyntaxKind.TrueKeyword &&
+        value.kind !== ts.SyntaxKind.FalseKeyword
+      )
+        return;
+      if (!ts.isStringLiteralLike(value)) continue;
+      // Use the same literal markers for every field, including the last
+      // property when the author leaves off the trailing comma.
+      const text = `${JSON.stringify(value.text)},`;
+      const kinds = markers
+        .filter(([, pattern]) => pattern.test(text))
+        .map(([kind]) => kind);
+      if (kinds.length) marked.set(value, kinds);
+    }
+  }
+  if (marked.size) return { name: decl.name, rows, markers: marked };
 }
 
 /** Prove only simple display uses. Every reference to a local constant must
@@ -55,16 +165,8 @@ function useOf(
     node = node.parent;
     if (joinsIntoText(node, reads)) return "display";
   }
-  const decl = node.parent;
-  if (
-    ts.isVariableDeclaration(decl) &&
-    decl.initializer === node &&
-    ts.isIdentifier(decl.name) &&
-    ts.isVariableDeclarationList(decl.parent) &&
-    decl.parent.flags & ts.NodeFlags.Const &&
-    ts.isVariableStatement(decl.parent.parent) &&
-    !decl.parent.parent.modifiers?.length
-  ) {
+  const decl = constant(node);
+  if (decl && !decl.statement.modifiers?.length) {
     const { uses, complete } = referencesTo(decl.name);
     const allText =
       complete &&
@@ -88,6 +190,12 @@ function callName(callee: ts.Expression): string {
       : "";
 }
 
+export function runtimeCallee(callee: ts.Expression) {
+  return /^(?:exec(?:File)?(?:Sync)?|spawn(?:Sync)?|fetch|WebSocket|connect|request|readFile(?:Sync)?|writeFile(?:Sync)?|file|open|join|resolve|homedir)$/.test(
+    callName(callee),
+  );
+}
+
 function inRuntimeCall(node: ts.Node): boolean {
   for (
     let parent = node.parent;
@@ -100,13 +208,7 @@ function inRuntimeCall(node: ts.Node): boolean {
       // A receiver such as labels in labels.join() is not a path argument.
       if (ts.isPropertyAccessExpression(callee) && callee.expression === node)
         continue;
-      const name = callName(callee);
-      if (
-        /^(?:exec(?:File)?(?:Sync)?|spawn(?:Sync)?|fetch|WebSocket|connect|request|readFile(?:Sync)?|writeFile(?:Sync)?|file|open|join|resolve|homedir)$/.test(
-          name,
-        )
-      )
-        return true;
+      if (runtimeCallee(callee)) return true;
     }
   }
   return false;
@@ -145,7 +247,12 @@ export function inspectSyntax(
   markers: ReadonlyArray<readonly [string, RegExp]>,
 ) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const imports = new Set<string>();
+  const importSites = new Map<string, ts.Node[]>();
+  function imported(specifier: string, site: ts.Node) {
+    const sites = importSites.get(specifier) ?? [];
+    sites.push(site);
+    importSites.set(specifier, sites);
+  }
   const dependencies = new Map<string, number>();
   const unknown = new Set<string>();
   const line = (pos: number) =>
@@ -166,7 +273,15 @@ export function inspectSyntax(
       })),
     )
     .sort((a, b) => a.pos - b.pos);
-  const candidates = new Map<string, ts.Identifier[]>();
+  let candidates: Map<string, ts.Identifier[]> | undefined;
+  function index(node: ts.Node) {
+    if (ts.isIdentifier(node) && candidates) {
+      const refs = candidates.get(node.text) ?? [];
+      refs.push(node);
+      candidates.set(node.text, refs);
+    }
+    ts.forEachChild(node, index);
+  }
   const literals = new Map<number, ts.Node>();
   const comments = new Set<number>();
   let cursor = 0;
@@ -181,6 +296,10 @@ export function inspectSyntax(
     const uses: ts.Identifier[] = [];
     if (target?.declarations?.length !== 1) return { uses, complete: false };
     let complete = true;
+    if (!candidates) {
+      candidates = new Map();
+      index(file);
+    }
     for (const ref of candidates.get(name.text) ?? []) {
       if (ref === name) continue;
       const parent = ref.parent;
@@ -199,10 +318,13 @@ export function inspectSyntax(
     }
     return { uses, complete };
   }
-  function initializer(ref: ts.Identifier) {
+  function declaration(ref: ts.Identifier) {
     bindings ??= localBindings(file);
     const declarations = bindings.getSymbolAtLocation(ref)?.declarations;
-    const decl = declarations?.length === 1 ? declarations[0] : undefined;
+    return declarations?.length === 1 ? declarations[0] : undefined;
+  }
+  function initializer(ref: ts.Identifier) {
+    const decl = declaration(ref);
     if (
       decl &&
       ts.isVariableDeclaration(decl) &&
@@ -249,10 +371,60 @@ export function inspectSyntax(
     if (/^(?:executor|composio|wacli|gogcli|neonctl)$/.test(value.text))
       dependencies.set("Integrations", location);
   }
+  const catalogs = new Map<ts.ArrayLiteralExpression, Catalog>();
+  // A second binding can read a displayed property without another
+  // property access on the original receiver. Keep the point of escape.
+  const captures = new Map<string, ts.Node>();
+  function capture(root: ts.Identifier) {
+    let owner: ts.Expression = root;
+    while (true) {
+      const use = owner.parent;
+      if (wrapsExpression(use)) owner = use;
+      else if (
+        (ts.isPropertyAccessExpression(use) ||
+          ts.isElementAccessExpression(use)) &&
+        use.expression === owner
+      ) {
+        const field = propertyName(use);
+        if (field === undefined) break;
+        if (field !== "body") return; // Direct reads are recorded below.
+        owner = use;
+      } else break;
+    }
+    bindings ??= localBindings(file);
+    if (bindings.getSymbolAtLocation(root)) return;
+    const parent = owner.parent;
+    if (
+      ts.isVariableDeclaration(parent) &&
+      ts.isObjectBindingPattern(parent.name)
+    ) {
+      for (const binding of parent.name.elements) {
+        const name = binding.propertyName ?? binding.name;
+        if (
+          binding.dotDotDotToken ||
+          !(ts.isIdentifier(name) || ts.isStringLiteralLike(name))
+        ) {
+          captures.set(displayKey(owner), binding);
+          return;
+        }
+        captures.set(displayKey(owner, name.text), binding);
+      }
+    } else captures.set(displayKey(owner), owner);
+  }
   function collect(node: ts.Node) {
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "document" &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+    )
+      capture(node);
+    if (ts.isArrayLiteralExpression(node)) {
+      const catalog = plainCatalog(node, markers);
+      if (catalog) catalogs.set(node, catalog);
+    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier))
-        imports.add(node.moduleSpecifier.text);
+        imported(node.moduleSpecifier.text, node);
     } else if (
       ts.isExternalModuleReference(node) ||
       (ts.isCallExpression(node) &&
@@ -263,7 +435,7 @@ export function inspectSyntax(
       const arg = ts.isExternalModuleReference(node)
         ? node.expression
         : node.arguments[0];
-      if (arg && ts.isStringLiteralLike(arg)) imports.add(arg.text);
+      if (arg && ts.isStringLiteralLike(arg)) imported(arg.text, node);
       else
         unknown.add(`unresolved import at line ${line(node.getStart(file))}`);
     }
@@ -275,42 +447,38 @@ export function inspectSyntax(
       )
         inspectCommand(node.expression, arg);
     }
-    if (hits.length) {
+    if (
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)
+    ) {
+      const field = propertyName(node);
       if (
-        ts.isPropertyAccessExpression(node) &&
-        (node.name.text === "textContent" ||
-          node.name.text === "innerText" ||
-          (node.name.text === "title" &&
-            ts.isIdentifier(node.expression) &&
-            node.expression.text === "document")) &&
+        field &&
+        /^(title|textContent|innerText|hidden)$/.test(field) &&
         !(
+          ts.isPropertyAccessExpression(node) &&
           ts.isBinaryExpression(node.parent) &&
           node.parent.left === node &&
           node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
         )
       ) {
-        reads.add(node.getText(file));
+        reads.add(displayKey(node));
       }
-      if (ts.isIdentifier(node)) {
-        const refs = candidates.get(node.text);
-        if (refs) refs.push(node);
-        else candidates.set(node.text, [node]);
-      }
-      if (node.kind <= ts.SyntaxKind.LastToken) {
-        const start = node.getStart(file);
-        while (cursor < hits.length) {
-          const hit = hits[cursor];
-          if (!hit || hit.pos >= node.end) break;
-          if (hit.pos >= node.pos && hit.pos < start) comments.add(hit.pos);
-          else if (
-            hit.pos >= start &&
-            (ts.isStringLiteralLike(node) ||
-              ts.isTemplateLiteralToken(node) ||
-              ts.isJsxText(node))
-          )
-            literals.set(hit.pos, node);
-          cursor++;
-        }
+    }
+    if (hits.length && node.kind <= ts.SyntaxKind.LastToken) {
+      const start = node.getStart(file);
+      while (cursor < hits.length) {
+        const hit = hits[cursor];
+        if (!hit || hit.pos >= node.end) break;
+        if (hit.pos >= node.pos && hit.pos < start) comments.add(hit.pos);
+        else if (
+          hit.pos >= start &&
+          (ts.isStringLiteralLike(node) ||
+            ts.isTemplateLiteralToken(node) ||
+            ts.isJsxText(node))
+        )
+          literals.set(hit.pos, node);
+        cursor++;
       }
     }
     // Include punctuation and keywords when locating a marker in trivia.
@@ -329,8 +497,36 @@ export function inspectSyntax(
       value && !useSite ? useOf(value, referencesTo, reads) : "runtime";
     if (use === "runtime")
       dependencies.set(kind, dependencies.get(kind) ?? useSite ?? line(pos));
-    if (use === "unknown")
-      unknown.add(`cannot determine how ${kind} is used at line ${line(pos)}`);
+    if (use !== "unknown") continue;
+    // Defer only marked literals identified in the closed shape. A marker
+    // elsewhere on that line must retain its independent finding.
+    if (
+      value &&
+      ts.isStringLiteralLike(value) &&
+      ts.isPropertyAssignment(value.parent) &&
+      value.parent.initializer === value &&
+      ts.isIdentifier(value.parent.name) &&
+      ts.isArrayLiteralExpression(value.parent.parent.parent)
+    ) {
+      const array = value.parent.parent.parent;
+      if (catalogs.get(array)?.markers.get(value)?.includes(kind)) continue;
+    }
+    unknown.add(`cannot determine how ${kind} is used at line ${line(pos)}`);
   }
-  return { imports, dependencies, unknown };
+  return {
+    dependencies,
+    unknown,
+    catalogs,
+    importSites,
+    file,
+    declaration,
+    initializer,
+    referencesTo,
+    reads,
+    captures,
+    isGlobal(name: ts.Identifier) {
+      bindings ??= localBindings(file);
+      return !bindings.getSymbolAtLocation(name);
+    },
+  };
 }

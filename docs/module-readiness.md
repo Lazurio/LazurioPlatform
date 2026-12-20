@@ -401,6 +401,57 @@ document.body.textContent = labels.join(", ");
 Adding `Bun.spawn(["gh", "api", "user"])` still reports the dependency and
 its source location. Passing the list to an unknown function leaves its use
 unresolved. Quotes alone do not prove that a value is only displayed.
+A named import can supply a small list of literal rows. Here both labels
+are displayed. Clicking either button highlights the corresponding choice.
+
+```ts
+// catalog.ts
+export const choices = [
+  { id: "gh", title: "gh" },
+  { id: "wacli", title: "wacli" },
+] as const;
+```
+
+```ts
+// panel.ts
+import { choices } from "./catalog";
+const a = document.createElement("button");
+const b = document.createElement("button");
+a.textContent = choices[0].title;
+b.textContent = choices[1].title;
+document.body.append(a, b);
+a.onclick = () => {
+  a.classList.toggle("selected", choices[0].id === "gh");
+  b.classList.toggle("selected", choices[1].id === "gh");
+};
+b.onclick = () => {
+  a.classList.toggle("selected", choices[0].id === "wacli");
+  b.classList.toggle("selected", choices[1].id === "wacli");
+};
+```
+
+Each marked value needs a reader, even if another row has the same text.
+The check follows numeric indexes and simple `find` or `filter` predicates
+with a literal key or boolean field. A comparison that hides a row or toggles
+a class can use a string literal or a local constant initialized with one.
+For each read, the check follows the value through other importers and
+click handlers. Plain JSX text and accessible labels can stay local.
+Reading a displayed value back, for example through `document?.title` or
+`(document).title`, leaves its use unresolved. The same applies if another
+variable receives the document or a handler extracts the title through
+destructuring. The check points to the binding where it loses track of
+the displayed value. Extracting a different property leaves the title alone.
+
+Passing the same field to a recognized operation can report
+`environment-dependency`, including through a local or named imported
+function that passes its only parameter directly to that operation.
+For a helper named `open`, the check looks inside the function to find
+the operation or the point where it loses track of the argument.
+An unread value, unknown recipient, mutation or unresolved selection still
+reports `source-incomplete`. Look for the source position of the value and,
+when available, the read where the check stopped. Both findings block trial
+and release.
+
 The reader does not evaluate arbitrary expressions or bundler configuration.
 Review the actual distribution and its network use separately. The check
 does not read the vault, deployed hosts or GitHub.
