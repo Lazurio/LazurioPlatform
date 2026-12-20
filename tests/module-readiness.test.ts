@@ -2215,3 +2215,96 @@ posixTest(
     );
   },
 );
+
+posixTest(
+  "ambiguous page imports do not pick an extension by order",
+  async () => {
+    const files = {
+      ...staticApp(""),
+      [page]: heading,
+      [greeting]: 'export const greeting = "Welcome";',
+      "app/v1/src/scripts/greeting.js":
+        'export const greeting = "Hello";\nforward("gh api example");',
+    };
+    await fixture(files, async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(page);
+      expect(result.findings[0]?.message).toContain(
+        "ambiguous relative import at line 3",
+      );
+    });
+    await fixture(
+      { ...files, [page]: heading.replace('/greeting"', '/greeting.js"') },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(
+          "greeting.js (cannot determine",
+        );
+      },
+    );
+    await fixture(
+      { ...files, [page]: heading.replace('/greeting"', '/greeting.ts"') },
+      (root) => checkStatic(root),
+    );
+  },
+);
+
+posixTest("a nested collision keeps a separate known dependency", async () => {
+  await fixture(
+    {
+      ...staticApp(call),
+      [page]: heading,
+      [greeting]: 'export { greeting } from "./message";',
+      "app/v1/src/scripts/message.ts": 'export const greeting = "Hello";',
+      "app/v1/src/scripts/message.js": 'export const greeting = "Welcome";',
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("main.ts:1");
+      expect(result.findings[1]?.message).toContain(greeting);
+      expect(result.findings[1]?.message).toContain(
+        "ambiguous relative import at line 1",
+      );
+    },
+  );
+});
+
+posixTest("route segments are not development directories", async () => {
+  const files = {
+    ...staticApp(""),
+    "app/v1/docs/example.astro": `<script>${call}</script>`,
+    "app/v1/tests/fixture/src/pages/index.astro": `<script>${call}</script>`,
+    "app/v1/src/pages/docs/develop.ts": call,
+  };
+  const docs = "app/v1/src/pages/docs/index.astro";
+  await fixture(
+    {
+      ...files,
+      [docs]:
+        '<h1>Welcome</h1>\n<script>\nforward("gh api example");\n</script>',
+    },
+    async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(docs);
+      expect(result.findings[0]?.message).toContain("line 3");
+    },
+  );
+  await fixture(
+    {
+      ...files,
+      "app/v1/site/src/pages/scripts/index.astro": heading.replace(
+        "../scripts",
+        "../../../../src/scripts",
+      ),
+      [greeting]: 'export const greeting="Hello";\nforward("gh api example");',
+    },
+    async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(greeting);
+    },
+  );
+});

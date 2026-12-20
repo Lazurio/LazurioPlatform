@@ -567,6 +567,14 @@ const SOURCE = /\.(?:[cm]?[jt]sx?|py|astro)$/;
 const NOT_RUNTIME =
   /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?|test-support|testing|scripts|skills|docs?|seed|migrations)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
+// Within an Astro pages tree, folders describe the public route. Keep
+// applying the usual exclusions to the package containing that tree.
+function sourceContext(path: string) {
+  if (!path.endsWith(".astro")) return path;
+  const pages = /(?:^|\/)src\/pages\//.exec(path);
+  return pages ? path.slice(0, pages.index + pages[0].length) : path;
+}
+
 /** What only a person's Environment has, by kind, as markers in code that
  * runs: the person's GitHub sign-in, the Environment's Integrations, the
  * person's files and Folder, and the Organization's network. */
@@ -609,7 +617,8 @@ const EXTENSIONS = [
 ];
 
 /** The file a relative import names among the Module's committed source
- * files; `unknown` when the path leaves the Module or names a committed
+ * files; `ambiguous` for several inferred targets, `unknown` for a path
+ * that leaves the Module or names a committed
  * symlink or submodule, which is never followed; null when it names no
  * source file (a stylesheet or other asset). */
 function resolveImport(
@@ -617,7 +626,7 @@ function resolveImport(
   specifier: string,
   files: ReadonlySet<string>,
   irregular: ReadonlySet<string>,
-): string | "unknown" | null {
+): string | "unknown" | "ambiguous" | null {
   const parts = from.split("/").slice(0, -1);
   // A raw asset import still has to stay inside the Module and avoid links.
   const path = specifier.replace(/\?raw$/, "");
@@ -630,15 +639,21 @@ function resolveImport(
     if (irregular.has(parts.join("/"))) return "unknown";
   }
   const base = parts.join("/");
+  // An exact filename needs no inference. Otherwise more than one
+  // possible source requires the bundler's resolution policy.
+  if (files.has(base)) return base;
+  let match: string | undefined;
   const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
   for (const candidate of [
-    base,
     ...EXTENSIONS.map((extension) => `${stem}${extension}`),
     ...EXTENSIONS.map((extension) => `${base}/index${extension}`),
   ]) {
-    if (files.has(candidate)) return candidate;
     if (irregular.has(candidate)) return "unknown";
+    if (!files.has(candidate)) continue;
+    if (match) return "ambiguous";
+    match = candidate;
   }
+  if (match) return match;
   return /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|ico|woff2?|json|md|txt|html)$/i.test(
     base,
   )
@@ -665,10 +680,12 @@ async function readSources(
   );
   const irregular = new Set(tree.filter((e) => !e.regular).map((e) => e.path));
   const app = [...sources.values()].filter(
-    (e) => e.path.startsWith(prefix) && !SKIPPED.test(e.path),
+    (e) => e.path.startsWith(prefix) && !SKIPPED.test(sourceContext(e.path)),
   );
   const roots = app
-    .filter((e) => !NOT_RUNTIME.test(e.path.slice(prefix.length)))
+    .filter(
+      (e) => !NOT_RUNTIME.test(sourceContext(e.path.slice(prefix.length))),
+    )
     .map((e) => e.path);
   // Preserve the existing runtime traversal, including imported helpers.
   // Additional page roots still take priority over supplementary files.
@@ -685,8 +702,8 @@ async function readSources(
     if (
       path.startsWith(prefix) &&
       SOURCE.test(path) &&
-      !SKIPPED.test(path) &&
-      !NOT_RUNTIME.test(path.slice(prefix.length))
+      !SKIPPED.test(sourceContext(path)) &&
+      !NOT_RUNTIME.test(sourceContext(path.slice(prefix.length)))
     )
       unknown.add(`${path} (not a regular Git file)`);
   }
@@ -739,7 +756,11 @@ async function readSources(
             continue;
           }
           const target = resolveImport(path, specifier, paths, irregular);
-          if (target === "unknown" || (kind === "src" && target === null))
+          if (target === "ambiguous")
+            unknown.add(
+              `${path} (ambiguous relative import at line ${line}: multiple source files match)`,
+            );
+          else if (target === "unknown" || (kind === "src" && target === null))
             unknown.add(
               `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
             );

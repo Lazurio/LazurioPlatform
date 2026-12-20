@@ -409,6 +409,10 @@ separate bundle. It reads ordinary `.astro` frontmatter and script bodies
 separately, follows relative imports and a processed script's literal relative
 `src`, and counts shared files once. Each template consumes its full Git size
 within the same limits. An unrelated development helper can stay supplementary.
+A route like `src/pages/docs/index.astro` is a page even when its URL includes
+a directory name normally used for development files. If both `greeting.ts`
+and `greeting.js` match an import, the check reports the ambiguous import and
+its line. Use an explicit filename to identify the intended source.
 Passing an Environment marker to an unknown handler still blocks the check.
 
 Use relative source paths for processed client imports. A dynamic script
