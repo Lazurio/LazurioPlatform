@@ -2359,3 +2359,82 @@ posixTest("page comments require complete HTML comment syntax", async () => {
       expect(result.findings[0]?.message).toContain("cannot locate");
     });
 });
+
+posixTest(
+  "template comments have the same effect as ordinary comments",
+  async () => {
+    const note = "<!-- <script> old example </script> -->";
+    for (const markup of [
+      `<template>${note}<p>Hello</p></template><h1>Hello</h1>`,
+      `<template id="card"><section><template>${note}</template></section></template>`,
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+        checkStatic(root),
+      );
+    for (const markup of [
+      `<template>${note}`,
+      `<template><p title="${note}"></p></template>`,
+      "<template><!-- <script>old example</script></template>",
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+        checkStatic(root, "source-incomplete"),
+      );
+  },
+);
+
+posixTest(
+  "template content keeps script locations and relative imports",
+  async () => {
+    const start = "<template><template><!-- <script>old</script> -->";
+    const end = "</template></template>";
+    const script = '<script is:inline>\nforward("gh api example");\n</script>';
+    for (const markup of [
+      `${start}\n${script}${end}`,
+      `${start}${end}\n${script}`,
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain("at line 3");
+        expect(result.findings[0]?.message).not.toContain("cannot locate");
+      });
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: start + end + heading,
+        [greeting]:
+          'export const greeting = "Hello";\nforward("gh api example");',
+      },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(
+          "greeting.ts (cannot determine",
+        );
+        expect(result.findings[0]?.message).toContain("at line 2");
+      },
+    );
+  },
+);
+
+posixTest(
+  "Astro leaves imports inside template content unprocessed",
+  async () => {
+    for (const [markup, reason] of [
+      [heading, "unresolved inline import at line 3"],
+      [
+        '<script src="../scripts/greeting.ts"></script>',
+        "cannot determine page script at line 1",
+      ],
+    ] as const)
+      await fixture(
+        {
+          ...staticApp(""),
+          [page]: `<template><section>${markup}</section></template>`,
+          [greeting]: 'export const greeting = "Welcome";',
+        },
+        async (root) => {
+          const result = await checkStatic(root, "source-incomplete");
+          expect(result.findings[0]?.message).toContain(reason);
+        },
+      );
+  },
+);

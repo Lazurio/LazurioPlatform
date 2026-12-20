@@ -1,4 +1,4 @@
-import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
+import { parseFragment } from "parse5";
 
 type Block = {
   code: string;
@@ -28,10 +28,10 @@ export function pageScripts(text: string, refuse: (why: string) => void) {
   const openings = new Set<number>();
   for (const match of markup.matchAll(opening)) openings.add(match.index);
   if (!openings.size) return blocks;
-  const nodes: DefaultTreeAdapterTypes.ChildNode[] = parseFragment(markup, {
+  const nodes = parseFragment(markup, {
     sourceCodeLocationInfo: true,
-  }).childNodes;
-  for (const node of nodes) {
+  }).childNodes.map((node) => ({ node, inTemplate: false }));
+  for (const { node, inTemplate } of nodes) {
     // The parser also recovers malformed and unterminated comments. Only
     // account for openings inside an explicitly delimited comment node.
     if (node.nodeName === "#comment" && node.sourceCodeLocation) {
@@ -48,7 +48,13 @@ export function pageScripts(text: string, refuse: (why: string) => void) {
     }
     if (!("tagName" in node)) continue;
     if (node.tagName !== "script") {
-      for (const child of node.childNodes) nodes.push(child);
+      // parse5 stores template children in a fragment. Astro leaves their
+      // scripts unprocessed, so imports there depend on the browser URL.
+      const template = "content" in node;
+      if (template && !node.sourceCodeLocation?.endTag) continue;
+      const parent = template ? node.content : node;
+      for (const child of parent.childNodes)
+        nodes.push({ node: child, inTemplate: inTemplate || template });
       continue;
     }
     const { startTag, endTag } = node.sourceCodeLocation ?? {};
@@ -58,7 +64,12 @@ export function pageScripts(text: string, refuse: (why: string) => void) {
     const type = node.attrs.find((a) => a.name === "type")?.value;
     if (type === "application/json" || type === "application/ld+json") continue;
     const src = node.attrs.find((a) => a.name === "src");
-    if (src && node.attrs.length === 1 && /^\.{1,2}\//.test(src.value)) {
+    if (
+      src &&
+      !inTemplate &&
+      node.attrs.length === 1 &&
+      /^\.{1,2}\//.test(src.value)
+    ) {
       blocks.push({
         code: src.value,
         line,
@@ -79,7 +90,7 @@ export function pageScripts(text: string, refuse: (why: string) => void) {
       blocks.push({
         code,
         line: startTag.endLine,
-        kind: node.attrs.length ? "inline" : "processed",
+        kind: inTemplate || node.attrs.length ? "inline" : "processed",
       });
     }
   }
