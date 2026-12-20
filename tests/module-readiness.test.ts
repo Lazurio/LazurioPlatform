@@ -2308,3 +2308,54 @@ posixTest("route segments are not development directories", async () => {
     },
   );
 });
+
+posixTest("page comments can contain script examples", async () => {
+  for (const markup of [
+    "<!-- <script> old example </script> --><h1>Hello</h1>",
+    "<div>🌲<!--\r\n<script src='old'></script>\r\n--><!-- <SCRIPT> --></div>",
+  ])
+    await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+      checkStatic(root),
+    );
+});
+
+posixTest("page comments preserve real script locations", async () => {
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: [
+        '<script src="../scripts/greeting.ts"></script>',
+        "<!--",
+        "<script>old example</script>",
+        "--><script is:inline>",
+        'forward("gh api example");',
+        "</script>",
+      ].join("\r\n"),
+      [greeting]: call,
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("greeting.ts:1");
+      expect(result.findings[1]?.message).toContain("at line 5");
+      expect(result.findings[1]?.message).not.toContain("cannot locate");
+    },
+  );
+});
+
+posixTest("page comments require complete HTML comment syntax", async () => {
+  for (const markup of [
+    "<!-- <script>old example</script>",
+    "<!-- <script>old example</script> <!-- another comment -->",
+    "<!-- <script>old example</script> --!>",
+    '<div title="<!-- <script> -->"></div>',
+    "<textarea><!-- <script> --></textarea>",
+  ])
+    await fixture({ ...staticApp(""), [page]: markup }, async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain("cannot locate");
+    });
+});

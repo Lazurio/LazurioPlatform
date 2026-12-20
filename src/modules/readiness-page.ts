@@ -24,14 +24,28 @@ export function pageScripts(text: string, refuse: (why: string) => void) {
 
   // HTML recovery may swallow a tag in unfamiliar template syntax. Do not
   // silently pass a page if we cannot account for every script opening.
+  const opening = /<script(?=[\s/>]|$)/gi;
   const openings = new Set<number>();
-  for (const match of markup.matchAll(/<script(?=[\s/>]|$)/gi))
-    openings.add(match.index);
+  for (const match of markup.matchAll(opening)) openings.add(match.index);
   if (!openings.size) return blocks;
   const nodes: DefaultTreeAdapterTypes.ChildNode[] = parseFragment(markup, {
     sourceCodeLocationInfo: true,
   }).childNodes;
   for (const node of nodes) {
+    // The parser also recovers malformed and unterminated comments. Only
+    // account for openings inside an explicitly delimited comment node.
+    if (node.nodeName === "#comment" && node.sourceCodeLocation) {
+      const { startOffset, endOffset } = node.sourceCodeLocation;
+      const raw = markup.slice(startOffset, endOffset);
+      if (
+        raw.startsWith("<!--") &&
+        raw.endsWith("-->") &&
+        !raw.includes("<!--", 4)
+      )
+        for (const match of raw.matchAll(opening))
+          openings.delete(startOffset + match.index);
+      continue;
+    }
     if (!("tagName" in node)) continue;
     if (node.tagName !== "script") {
       for (const child of node.childNodes) nodes.push(child);
