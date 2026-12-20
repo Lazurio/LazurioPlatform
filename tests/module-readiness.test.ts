@@ -1431,3 +1431,107 @@ posixTest(
     });
   },
 );
+
+const catalog = `export const choices = [
+  { id: "gh", title: "gh", selected: true },
+  { id: "wacli", title: "wacli", selected: false },
+] as const;`;
+const panel = `import { choices as cards } from "./catalog";
+const active = cards.find(row => row.selected);
+document.title = active?.title ?? "Tools";
+`;
+function catalogApp(extra = ""): Files {
+  return { ...staticApp(panel + extra), "app/v1/catalog.ts": catalog };
+}
+
+posixTest(
+  "catalog: text and a local picker across a named import",
+  async () => {
+    await fixture(catalogApp(), (root) => checkStatic(root));
+    await fixture(
+      catalogApp(
+        'button.onclick = () => { document.body.hidden = active?.id !== "example"; };',
+      ),
+      (root) => checkStatic(root),
+    );
+    await fixture(
+      {
+        ...catalogApp(),
+        "app/v1/catalog.ts": catalog.replace(
+          'title: "gh"',
+          'title: "gh api example"',
+        ),
+        "app/v1/label.tsx": `import { choices } from "./catalog";
+      const label = <button aria-label={choices[0].title}>{choices[1].title}</button>;`,
+      },
+      (root) => checkStatic(root),
+    );
+  },
+);
+
+posixTest(
+  "catalog: a second reader can call a service and still leave a handler unresolved",
+  async () => {
+    await fixture(
+      {
+        ...catalogApp('import "./tests/helper";'),
+        "app/v1/tests/helper.ts": `import { choices } from "../catalog";
+execFile(choices[0].id);
+button.onclick = () => forward(choices[1].title);`,
+      },
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain(
+          "GitHub sign-in at app/v1/tests/helper.ts:2",
+        );
+        expect(result.findings[1]?.message).toContain(
+          "app/v1/tests/helper.ts:3",
+        );
+        expect(result.findings[1]?.message).toContain("app/v1/catalog.ts");
+        expect(JSON.stringify(result)).not.toContain("wacli");
+      },
+    );
+  },
+);
+
+posixTest(
+  "catalog: an unknown click destination names the read, without its value",
+  async () => {
+    await fixture(
+      catalogApp("button.onclick = () => forward(active?.id);"),
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain("app/v1/main.ts:4");
+        expect(result.findings[0]?.message).not.toContain("wacli");
+      },
+    );
+  },
+);
+
+posixTest(
+  "catalog: no reader, opaque access or a second escape cannot prove display",
+  async () => {
+    for (const extra of [
+      "export { cards as other };",
+      "cards[0].id = next;",
+      "button.onclick = () => share({ active });",
+      "forward(active[key]);",
+      "forward(document.title);",
+      "import * as other from './catalog'; forward(other);",
+      "import('./catalog').then(share);",
+      "cards.find(row => share(row.id));",
+      "const alias = active; forward(alias);",
+    ])
+      await fixture(catalogApp(extra), (root) =>
+        checkStatic(root, "source-incomplete"),
+      );
+    await fixture(
+      { ...catalogApp(), "app/v1/main.ts": 'import "./catalog";' },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
