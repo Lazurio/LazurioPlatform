@@ -1093,6 +1093,89 @@ posixTest(
   },
 );
 
+for (const generation of ["V1", "V3"] as const) {
+  for (const invocation of [
+    'Bun.spawn([tool + "", "api", "user"]);',
+    'Bun.spawn([getTool(), "api"]);',
+    'Bun.spawnSync([getTool(), "list"]);',
+    'spawn(tool + "", ["api"]);',
+    'spawnSync(getTool(), ["list"]);',
+    "exec(getTool());",
+    'execSync(tool + "");',
+    'execFile(getTool(), ["list"]);',
+    'execFileSync(tool + "", ["list"]);',
+  ]) {
+    posixTest(
+      `computed executable in ${generation}: ${invocation}`,
+      async () => {
+        const source = `const tool = "gh";\n${invocation}\n`;
+        const files = generation === "V1" ? staticApp(source) : readyServer();
+        if (generation === "V3")
+          files["app/v3/server.ts"] = source + files["app/v3/server.ts"];
+        await fixture(files, async (root) => {
+          const result = await checkCommand(
+            root,
+            generation,
+            "not-ready",
+            ["source-incomplete"],
+            generation === "V1" ? ["static-app"] : [],
+          );
+          const message = result.findings[0]?.message;
+          expect(message).toContain(
+            generation === "V1" ? "app/v1/main.ts" : "app/v3/server.ts",
+          );
+          expect(message).toContain(
+            "cannot determine the executable at line 2",
+          );
+          expect(message).not.toContain("getTool");
+        });
+      },
+    );
+  }
+}
+
+posixTest(
+  "a computed executable and a known dependency are both reported",
+  async () => {
+    await fixture(
+      staticApp(
+        'const tool = "gh";\nBun.spawn([getTool(), "api"]);\nBun.spawn([tool, "api"]);',
+      ),
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain(
+          "GitHub sign-in at app/v1/main.ts:3",
+        );
+        expect(result.findings[1]?.message).toContain("executable at line 2");
+      },
+    );
+  },
+);
+
+posixTest("regex text is not a computed executable", async () => {
+  await fixture(
+    staticApp(`const pattern = /ok/;
+    pattern.exec(getText());
+    /ok/.exec("gh");
+    new RegExp("ok").exec(text.trim());`),
+    (root) => checkStatic(root),
+  );
+});
+
+posixTest(
+  "a local constructor cannot exempt a computed executable",
+  async () => {
+    await fixture(
+      staticApp('function run(RegExp) { new RegExp("ok").exec(getTool()); }'),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
 posixTest("a regex input is not a local executable", async () => {
   await fixture(
     staticApp(`function match(text) {

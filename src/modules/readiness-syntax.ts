@@ -211,38 +211,40 @@ export function inspectSyntax(
     )
       return decl.initializer;
   }
+  function isRegExpExec(callee: ts.Expression) {
+    if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== "exec")
+      return false;
+    const receiver = callee.expression;
+    const pattern = ts.isIdentifier(receiver)
+      ? initializer(receiver)
+      : receiver;
+    if (!pattern) return false;
+    if (ts.isRegularExpressionLiteral(pattern)) return true;
+    if (
+      !ts.isNewExpression(pattern) ||
+      !ts.isIdentifier(pattern.expression) ||
+      pattern.expression.text !== "RegExp"
+    )
+      return false;
+    // The isolated checker has no library declarations. A local binding
+    // named RegExp may be a different constructor.
+    bindings ??= localBindings(file);
+    return !bindings.getSymbolAtLocation(pattern.expression);
+  }
   function inspectCommand(callee: ts.Expression, arg: ts.Expression) {
+    // RegExp.exec consumes text regardless of how that text was computed.
+    if (isRegExpExec(callee)) return;
     const executable = ts.isArrayLiteralExpression(arg) ? arg.elements[0] : arg;
-    if (!executable) return;
-    const location = line(executable.getStart(file));
-    let value: ts.Expression | undefined = executable;
-    if (ts.isIdentifier(executable)) {
-      // RegExp.exec consumes text, not an executable.
-      if (
-        ts.isPropertyAccessExpression(callee) &&
-        callee.name.text === "exec"
-      ) {
-        const receiver = callee.expression;
-        const pattern = ts.isIdentifier(receiver)
-          ? initializer(receiver)
-          : receiver;
-        if (
-          pattern &&
-          (ts.isRegularExpressionLiteral(pattern) ||
-            (ts.isNewExpression(pattern) &&
-              ts.isIdentifier(pattern.expression) &&
-              pattern.expression.text === "RegExp"))
-        )
-          return;
-      }
-      value = initializer(executable);
-      if (!value || !ts.isStringLiteralLike(value)) {
-        unknown.add(`cannot determine the executable at line ${location}`);
-        return;
-      }
-      commandUses.set(value, location);
+    const location = line((executable ?? arg).getStart(file));
+    const value =
+      executable && ts.isIdentifier(executable)
+        ? initializer(executable)
+        : executable;
+    if (!value || !ts.isStringLiteralLike(value)) {
+      unknown.add(`cannot determine the executable at line ${location}`);
+      return;
     }
-    if (!ts.isStringLiteralLike(value)) return;
+    if (value !== executable) commandUses.set(value, location);
     if (value.text === "gh") dependencies.set("GitHub sign-in", location);
     if (/^(?:executor|composio|wacli|gogcli|neonctl)$/.test(value.text))
       dependencies.set("Integrations", location);
