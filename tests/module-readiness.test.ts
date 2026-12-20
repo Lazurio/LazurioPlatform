@@ -2039,3 +2039,402 @@ posixTest(
       );
   },
 );
+
+const page = "app/v1/src/pages/index.astro";
+const greeting = "app/v1/src/scripts/greeting.ts";
+const heading = `<h1 id="greeting"></h1>
+<script>
+  import { greeting } from "../scripts/greeting";
+  const heading = document.getElementById("greeting");
+  if (heading) heading.textContent = greeting;
+</script>`;
+
+posixTest(
+  "a page script brings its local helper into the runtime",
+  async () => {
+    const files = {
+      ...staticApp(""),
+      [page]: heading,
+      [greeting]: 'export const greeting = "Welcome";',
+      "app/v1/src/scripts/dev.ts": call,
+    };
+    await fixture(files, (root) => checkStatic(root));
+    await fixture(
+      {
+        ...files,
+        [greeting]: `${files[greeting]}\nforward("gh api example");`,
+      },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(greeting);
+        expect(result.findings[0]?.message).toContain("line 2");
+      },
+    );
+  },
+);
+
+posixTest("a script in a shared component keeps both findings", async () => {
+  const component =
+    '---\nimport Heading from "../components/Heading.astro";\n---\n<Heading />';
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: component,
+      "app/v1/src/pages/about.astro": component,
+      "app/v1/src/components/Heading.astro": heading.replace(
+        "</script>",
+        '  forward("gh api example");\n</script>',
+      ),
+      [greeting]: 'export { greeting } from "./nested";',
+      "app/v1/src/scripts/nested.ts": `export const greeting = "Hello";\n${call}`,
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("nested.ts:2");
+      expect(result.findings[1]?.message).toContain("Heading.astro");
+      expect(result.findings[1]?.message).toContain("line 6");
+    },
+  );
+});
+
+posixTest(
+  "page inputs keep the source limits and explain missing evidence",
+  async () => {
+    for (const [files, reason] of [
+      [{ [page]: heading }, "unresolved"],
+      [{ [page]: heading, [greeting]: padding(MiB + 1) }, "1 MiB"],
+      [
+        {
+          [page]: heading,
+          ...Object.fromEntries(
+            [1, 2, 3, 4].map((n) => [`app/v1/lib${n}.ts`, padding(MiB)]),
+          ),
+        },
+        "4 MiB",
+      ],
+      [{ [page]: "<script src={target}></script>" }, "page script"],
+      [{ [page]: "<script>import(name)</script>" }, "unresolved import"],
+      [
+        { [page]: '<script>import "@/tools"</script>' },
+        "unresolved page import",
+      ],
+      [
+        {
+          [page]: heading,
+          [greeting]: 'export { greeting } from "../bridge";',
+          "app/v1/src/bridge.ts": 'export { greeting } from "@/messages";',
+        },
+        "bridge.ts (unresolved page import at line 1)",
+      ],
+      [{ [page]: '<script>document.title = "Hello";' }, "missing script end"],
+    ] as const) {
+      await fixture({ ...staticApp(""), ...files }, async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(reason);
+      });
+    }
+  },
+);
+posixTest(
+  "literal script sources, inline code and unrelated page text",
+  async () => {
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]:
+          '<p>gh api</p><script is:inline>document.title="gh api"</script>',
+      },
+      (root) => checkStatic(root),
+    );
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: '<script src="../scripts/greeting.ts"></script>',
+        [greeting]: call,
+      },
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: `<script is:inline>\n${call}</script><script>forward("gh api")</script>`,
+      },
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain("index.astro:2");
+      },
+    );
+  },
+);
+
+posixTest(
+  "a browser-relative inline import cannot be proved from the component path",
+  async () => {
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: heading.replace("<script>", "<script is:inline>"),
+        [greeting]: 'export const greeting = "Welcome";',
+      },
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "a large template cannot displace an existing runtime dependency",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import "./scripts/client";'),
+        "app/v1/scripts/client.ts": call + padding(MiB - call.length),
+        "app/v1/a.ts": padding(MiB),
+        "app/v1/b.ts": padding(MiB),
+        "app/v1/c.ts": padding(MiB - 100),
+        [page]: "<p>Welcome</p>".repeat(100),
+      },
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain("scripts/client.ts:1");
+        expect(result.findings[1]?.message).toContain(
+          "index.astro (exceeds the 4 MiB",
+        );
+      },
+    );
+  },
+);
+
+posixTest(
+  "ambiguous page imports do not pick an extension by order",
+  async () => {
+    const files = {
+      ...staticApp(""),
+      [page]: heading,
+      [greeting]: 'export const greeting = "Welcome";',
+      "app/v1/src/scripts/greeting.js":
+        'export const greeting = "Hello";\nforward("gh api example");',
+    };
+    await fixture(files, async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(page);
+      expect(result.findings[0]?.message).toContain(
+        "ambiguous relative import at line 3",
+      );
+    });
+    await fixture(
+      { ...files, [page]: heading.replace('/greeting"', '/greeting.js"') },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(
+          "greeting.js (cannot determine",
+        );
+      },
+    );
+    await fixture(
+      { ...files, [page]: heading.replace('/greeting"', '/greeting.ts"') },
+      (root) => checkStatic(root),
+    );
+  },
+);
+
+posixTest("a nested collision keeps a separate known dependency", async () => {
+  await fixture(
+    {
+      ...staticApp(call),
+      [page]: heading,
+      [greeting]: 'export { greeting } from "./message";',
+      "app/v1/src/scripts/message.ts": 'export const greeting = "Hello";',
+      "app/v1/src/scripts/message.js": 'export const greeting = "Welcome";',
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("main.ts:1");
+      expect(result.findings[1]?.message).toContain(greeting);
+      expect(result.findings[1]?.message).toContain(
+        "ambiguous relative import at line 1",
+      );
+    },
+  );
+});
+
+posixTest("route segments are not development directories", async () => {
+  const files = {
+    ...staticApp(""),
+    "app/v1/docs/example.astro": `<script>${call}</script>`,
+    "app/v1/tests/fixture/src/pages/index.astro": `<script>${call}</script>`,
+    "app/v1/src/pages/docs/develop.ts": call,
+  };
+  const docs = "app/v1/src/pages/docs/index.astro";
+  await fixture(
+    {
+      ...files,
+      [docs]:
+        '<h1>Welcome</h1>\n<script>\nforward("gh api example");\n</script>',
+    },
+    async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(docs);
+      expect(result.findings[0]?.message).toContain("line 3");
+    },
+  );
+  await fixture(
+    {
+      ...files,
+      "app/v1/site/src/pages/scripts/index.astro": heading.replace(
+        "../scripts",
+        "../../../../src/scripts",
+      ),
+      [greeting]: 'export const greeting="Hello";\nforward("gh api example");',
+    },
+    async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain(greeting);
+    },
+  );
+});
+
+posixTest("page comments can contain script examples", async () => {
+  for (const markup of [
+    "<!-- <script> old example </script> --><h1>Hello</h1>",
+    "<div>🌲<!--\r\n<script src='old'></script>\r\n--><!-- <SCRIPT> --></div>",
+  ])
+    await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+      checkStatic(root),
+    );
+});
+
+posixTest("page comments preserve real script locations", async () => {
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: [
+        '<script src="../scripts/greeting.ts"></script>',
+        "<!--",
+        "<script>old example</script>",
+        "--><script is:inline>",
+        'forward("gh api example");',
+        "</script>",
+      ].join("\r\n"),
+      [greeting]: call,
+    },
+    async (root) => {
+      const result = await checkStatic(
+        root,
+        "environment-dependency",
+        "source-incomplete",
+      );
+      expect(result.findings[0]?.message).toContain("greeting.ts:1");
+      expect(result.findings[1]?.message).toContain("at line 5");
+      expect(result.findings[1]?.message).not.toContain("cannot locate");
+    },
+  );
+});
+
+posixTest("page comments require complete HTML comment syntax", async () => {
+  for (const markup of [
+    "<!-- <script>old example</script>",
+    "<!-- <script>old example</script> <!-- another comment -->",
+    "<!-- <script>old example</script> --!>",
+    '<div title="<!-- <script> -->"></div>',
+    "<textarea><!-- <script> --></textarea>",
+  ])
+    await fixture({ ...staticApp(""), [page]: markup }, async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain("cannot locate");
+    });
+});
+
+posixTest(
+  "template comments have the same effect as ordinary comments",
+  async () => {
+    const note = "<!-- <script> old example </script> -->";
+    for (const markup of [
+      `<template>${note}<p>Hello</p></template><h1>Hello</h1>`,
+      `<template id="card"><section><template>${note}</template></section></template>`,
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+        checkStatic(root),
+      );
+    for (const markup of [
+      `<template>${note}`,
+      `<template><p title="${note}"></p></template>`,
+      "<template><!-- <script>old example</script></template>",
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, (root) =>
+        checkStatic(root, "source-incomplete"),
+      );
+  },
+);
+
+posixTest(
+  "template content keeps script locations and relative imports",
+  async () => {
+    const start = "<template><template><!-- <script>old</script> -->";
+    const end = "</template></template>";
+    const script = '<script is:inline>\nforward("gh api example");\n</script>';
+    for (const markup of [
+      `${start}\n${script}${end}`,
+      `${start}${end}\n${script}`,
+    ])
+      await fixture({ ...staticApp(""), [page]: markup }, async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain("at line 3");
+        expect(result.findings[0]?.message).not.toContain("cannot locate");
+      });
+    await fixture(
+      {
+        ...staticApp(""),
+        [page]: start + end + heading,
+        [greeting]:
+          'export const greeting = "Hello";\nforward("gh api example");',
+      },
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        expect(result.findings[0]?.message).toContain(
+          "greeting.ts (cannot determine",
+        );
+        expect(result.findings[0]?.message).toContain("at line 2");
+      },
+    );
+  },
+);
+
+posixTest(
+  "Astro leaves imports inside template content unprocessed",
+  async () => {
+    for (const [markup, reason] of [
+      [heading, "unresolved inline import at line 3"],
+      [
+        '<script src="../scripts/greeting.ts"></script>',
+        "cannot determine page script at line 1",
+      ],
+    ] as const)
+      await fixture(
+        {
+          ...staticApp(""),
+          [page]: `<template><section>${markup}</section></template>`,
+          [greeting]: 'export const greeting = "Welcome";',
+        },
+        async (root) => {
+          const result = await checkStatic(root, "source-incomplete");
+          expect(result.findings[0]?.message).toContain(reason);
+        },
+      );
+  },
+);

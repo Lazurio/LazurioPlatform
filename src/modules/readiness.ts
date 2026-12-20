@@ -562,10 +562,18 @@ function finish(
 
 // --- Reading the checkout -------------------------------------------------
 
-const SOURCE = /\.(?:[cm]?[jt]sx?|py)$/;
+const SOURCE = /\.(?:[cm]?[jt]sx?|py|astro)$/;
 /** Files that do not run in the App: tests, fixtures, scripts, skills, docs. */
 const NOT_RUNTIME =
   /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?|test-support|testing|scripts|skills|docs?|seed|migrations)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.ts$/;
+
+// Within an Astro pages tree, folders describe the public route. Keep
+// applying the usual exclusions to the package containing that tree.
+function sourceContext(path: string) {
+  if (!path.endsWith(".astro")) return path;
+  const pages = /(?:^|\/)src\/pages\//.exec(path);
+  return pages ? path.slice(0, pages.index + pages[0].length) : path;
+}
 
 /** What only a person's Environment has, by kind, as markers in code that
  * runs: the person's GitHub sign-in, the Environment's Integrations, the
@@ -609,7 +617,8 @@ const EXTENSIONS = [
 ];
 
 /** The file a relative import names among the Module's committed source
- * files; `unknown` when the path leaves the Module or names a committed
+ * files; `ambiguous` for several inferred targets, `unknown` for a path
+ * that leaves the Module or names a committed
  * symlink or submodule, which is never followed; null when it names no
  * source file (a stylesheet or other asset). */
 function resolveImport(
@@ -617,7 +626,7 @@ function resolveImport(
   specifier: string,
   files: ReadonlySet<string>,
   irregular: ReadonlySet<string>,
-): string | "unknown" | null {
+): string | "unknown" | "ambiguous" | null {
   const parts = from.split("/").slice(0, -1);
   // A raw asset import still has to stay inside the Module and avoid links.
   const path = specifier.replace(/\?raw$/, "");
@@ -630,15 +639,21 @@ function resolveImport(
     if (irregular.has(parts.join("/"))) return "unknown";
   }
   const base = parts.join("/");
+  // An exact filename needs no inference. Otherwise more than one
+  // possible source requires the bundler's resolution policy.
+  if (files.has(base)) return base;
+  let match: string | undefined;
   const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
   for (const candidate of [
-    base,
     ...EXTENSIONS.map((extension) => `${stem}${extension}`),
     ...EXTENSIONS.map((extension) => `${base}/index${extension}`),
   ]) {
-    if (files.has(candidate)) return candidate;
     if (irregular.has(candidate)) return "unknown";
+    if (!files.has(candidate)) continue;
+    if (match) return "ambiguous";
+    match = candidate;
   }
+  if (match) return match;
   return /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|ico|woff2?|json|md|txt|html)$/i.test(
     base,
   )
@@ -653,9 +668,10 @@ async function readSources(
   tree: readonly TreeEntry[],
   prefix: string,
 ) {
-  const { inspectSyntax } = await import("./readiness-syntax");
+  const { inspectSyntax, sourceLine } = await import("./readiness-syntax");
   const { catalogReader } = await import("./readiness-catalog");
   const catalogs = catalogReader();
+  const pageCode = new Map<string, string>();
   const reader = sourceReader(directory);
   const sources = new Map(
     tree
@@ -664,27 +680,44 @@ async function readSources(
   );
   const irregular = new Set(tree.filter((e) => !e.regular).map((e) => e.path));
   const app = [...sources.values()].filter(
-    (e) => e.path.startsWith(prefix) && !SKIPPED.test(e.path),
+    (e) => e.path.startsWith(prefix) && !SKIPPED.test(sourceContext(e.path)),
   );
-  const runtime = new Set(
-    app
-      .filter((e) => !NOT_RUNTIME.test(e.path.slice(prefix.length)))
-      .map((e) => e.path),
-  );
+  const roots = app
+    .filter(
+      (e) => !NOT_RUNTIME.test(sourceContext(e.path.slice(prefix.length))),
+    )
+    .map((e) => e.path);
+  // Preserve the existing runtime traversal, including imported helpers.
+  // Additional page roots still take priority over supplementary files.
+  const runtime = new Set(roots.filter((path) => !path.endsWith(".astro")));
+  const pages = roots.filter((path) => path.endsWith(".astro"));
+  // A page may reach an already scanned helper. Retain its local edges
+  // so an unresolved alias there is independent of traversal order.
+  const pageInputs = new Set<string>();
+  const edges = new Map<string, string[]>();
+  const aliases = new Map<string, number>();
   const paths = new Set(sources.keys());
   const unknown = new Set<string>();
   for (const path of irregular) {
     if (
       path.startsWith(prefix) &&
       SOURCE.test(path) &&
-      !SKIPPED.test(path) &&
-      !NOT_RUNTIME.test(path.slice(prefix.length))
+      !SKIPPED.test(sourceContext(path)) &&
+      !NOT_RUNTIME.test(sourceContext(path.slice(prefix.length)))
     )
       unknown.add(`${path} (not a regular Git file)`);
   }
   const locations = new Map<string, string>();
   let queue = [...runtime];
-  while (queue.length) {
+  while (queue.length || pages.length) {
+    if (!queue.length) {
+      for (const page of pages) {
+        if (runtime.has(page)) continue;
+        runtime.add(page);
+        queue.push(page);
+      }
+      pages.length = 0;
+    }
     await reader.read(queue.map((path) => sources.get(path) as TreeEntry));
     const wave = queue;
     queue = [];
@@ -694,57 +727,109 @@ async function readSources(
         unknown.add(`${path} (${reader.skipped.get(path)})`);
         continue;
       }
-      let imports: Iterable<string>;
-      let scan: ReturnType<typeof inspectSyntax> | undefined;
+      const local: string[] = [];
+      if (path.endsWith(".astro")) pageInputs.add(path);
+      function follow(
+        imports: Iterable<string>,
+        scan?: ReturnType<typeof inspectSyntax>,
+        kind = "source",
+        firstLine = 1,
+      ) {
+        for (const specifier of imports) {
+          const site = scan?.importSites.get(specifier)?.[0];
+          const line =
+            site && scan ? sourceLine(scan.file, site.getStart()) : firstLine;
+          if (kind === "inline") {
+            // Unprocessed imports resolve against the browser URL, not this component.
+            unknown.add(`${path} (unresolved inline import at line ${line})`);
+            continue;
+          }
+          if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
+            unknown.add(`${path} (import outside the Module)`);
+            continue;
+          }
+          if (!/^\.{1,2}(?:\/|$)/.test(specifier)) {
+            const alias = /^[@~#]\//.test(specifier);
+            if (kind === "processed" || (kind === "frontmatter" && alias))
+              unknown.add(`${path} (unresolved page import at line ${line})`);
+            else if (alias) aliases.set(path, line);
+            continue;
+          }
+          const target = resolveImport(path, specifier, paths, irregular);
+          if (target === "ambiguous")
+            unknown.add(
+              `${path} (ambiguous relative import at line ${line}: multiple source files match)`,
+            );
+          else if (target === "unknown" || (kind === "src" && target === null))
+            unknown.add(
+              `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
+            );
+          else if (target !== null) {
+            local.push(target);
+            edges.set(path, local);
+            if (scan) catalogs.connect(target, scan, specifier);
+            if (runtime.has(target)) continue;
+            runtime.add(target);
+            queue.push(target);
+          }
+        }
+      }
       if (path.endsWith(".py")) {
-        // Keep the existing conservative markers for non-JavaScript input.
         for (const kind of environmentDependencies(text))
           locations.set(kind, path);
-        imports = new Set(
-          [...text.matchAll(IMPORT)].map((m) => m[1] as string),
-        );
-      } else {
-        try {
-          scan = inspectSyntax(path, text, ENVIRONMENT_MARKERS);
+        follow(new Set([...text.matchAll(IMPORT)].map((m) => m[1] as string)));
+        continue;
+      }
+      try {
+        const page = path.endsWith(".astro");
+        const blocks = page
+          ? (await import("./readiness-page")).pageScripts(text, (reason) =>
+              unknown.add(`${path} (${reason})`),
+            )
+          : [{ code: text, line: 1, kind: "source" }];
+        if (page) pageCode.set(path, blocks.map((b) => b.code).join("\n"));
+        for (const [index, block] of blocks.entries()) {
+          if (block.kind === "src") {
+            follow([block.code], undefined, block.kind, block.line);
+            continue;
+          }
+          const scan = inspectSyntax(
+            path,
+            block.code,
+            ENVIRONMENT_MARKERS,
+            block.line,
+          );
           for (const [kind, line] of scan.dependencies)
             if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
           for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
-          catalogs.add(path, scan);
-          imports = scan.importSites.keys();
-        } catch {
-          unknown.add(`${path} (cannot parse source)`);
-          continue;
+          // Blocks have distinct scopes. A Git path cannot contain a NUL.
+          catalogs.add(page ? `${path}\0${index}` : path, scan);
+          follow(scan.importSites.keys(), scan, block.kind, block.line);
         }
+      } catch {
+        unknown.add(`${path} (cannot parse source)`);
       }
-      for (const specifier of imports) {
-        if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
-          unknown.add(`${path} (import outside the Module)`);
-          continue;
-        }
-        if (!/^\.{1,2}(?:\/|$)/.test(specifier)) continue;
-        const target = resolveImport(path, specifier, paths, irregular);
-        if (target === "unknown")
-          unknown.add(
-            `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
-          );
-        else if (target !== null) {
-          if (scan) catalogs.connect(target, scan, specifier);
-          if (runtime.has(target)) continue;
-          runtime.add(target);
-          queue.push(target);
-        }
-      }
+    }
+  }
+  if (aliases.size) {
+    for (const path of pageInputs) {
+      const line = aliases.get(path);
+      if (line) unknown.add(`${path} (unresolved page import at line ${line})`);
+      for (const target of edges.get(path) ?? []) pageInputs.add(target);
     }
   }
   catalogs.finish(locations, unknown);
   await reader.read(app.filter((e) => !runtime.has(e.path)));
   return {
-    source: app.map((e) => reader.files.get(e.path) ?? "").join("\n"),
+    source: app
+      .filter((e) => !e.path.endsWith(".astro"))
+      .map((e) => reader.files.get(e.path) ?? "")
+      .join("\n"),
     sourceSkipped: app
       .filter((e) => reader.skipped.has(e.path))
       .map((e) => `${e.path} (${reader.skipped.get(e.path)})`),
     runtimeSource: [...runtime]
-      .map((path) => reader.files.get(path) ?? "")
+      .map((path) => pageCode.get(path) ?? reader.files.get(path) ?? "")
       .join("\n"),
     runtimeSkipped: [...unknown],
     environment: ENVIRONMENT_MARKERS.map(([kind]) => kind)
