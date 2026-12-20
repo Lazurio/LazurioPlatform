@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   mkdirSync,
@@ -24,6 +23,7 @@ import {
   scaffoldReadinessStacks,
 } from "../src/modules/scaffold";
 import { moduleTemplates } from "../src/modules/scaffold-templates";
+import { runChild } from "./fixtures/run-child";
 
 // The check run `lazurio-readiness` the application host requires on the
 // commit of main it deploys (HumanAndMachine-ai/Machines APPS_READINESS_CHECK,
@@ -69,11 +69,11 @@ function workflow(stack: ModuleStack, data = false): Workflow | null {
 
 /** The generated Module written and committed, as `lazurio module create`
  * leaves it: its lockfile is what `bun install` writes, here a stand-in. */
-function generated(
+async function generated(
   stack: ModuleStack,
   data: boolean,
   change: (manifest: Record<string, unknown>) => void = () => {},
-): string {
+): Promise<string> {
   // The real path: `module readiness` never reads a Module through a
   // symlink (F23), and the temporary directory is reached through one on
   // macOS (/var -> /private/var).
@@ -95,14 +95,15 @@ function generated(
     join(dir, "lazurio.module.json"),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  execFileSync(
-    "sh",
+  const commit = await runChild(
     [
+      "sh",
       "-c",
       "git init -q && git add -A && git -c user.email=t@example.com -c user.name=t commit -qm generated",
     ],
     { cwd: dir },
   );
+  if (commit.exitCode !== 0) throw new Error(commit.stderr);
   return dir;
 }
 
@@ -133,7 +134,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
     for (const [stack, data] of variants) {
       const yml = checkYml(stack, data);
       if (yml === null) continue;
-      const dir = generated(stack, data);
+      const dir = await generated(stack, data);
       try {
         const verdict = JSON.parse(await readinessOf(dir)).verdict;
         const job = (Bun.YAML.parse(yml) as Workflow).jobs["lazurio-readiness"];
@@ -197,7 +198,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
     (step) => step.name === "Readiness",
   )?.run as string;
 
-  function run(event: "push" | "pull_request", output: string | null) {
+  async function run(event: "push" | "pull_request", output: string | null) {
     const dir = mkdtempSync(join(tmpdir(), "lazurio-readiness-"));
     try {
       const stub = join(dir, "lazurio");
@@ -211,7 +212,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
       chmodSync(stub, 0o755);
       const summary = join(dir, "summary.md");
       writeFileSync(summary, "");
-      const result = spawnSync("bash", ["-e", "-c", script], {
+      const result = await runChild(["bash", "-e", "-c", script], {
         env: {
           PATH: process.env.PATH,
           RUNNER_TEMP: dir,
@@ -219,10 +220,9 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
           GITHUB_EVENT_NAME: event,
           GITHUB_STEP_SUMMARY: summary,
         },
-        encoding: "utf8",
       });
       return {
-        code: result.status,
+        code: result.exitCode,
         out: result.stdout,
         summary: readFileSync(summary, "utf8"),
       };
@@ -254,15 +254,15 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
     ["not-ready", "pull_request", 1],
   ];
   for (const [verdict, event, code] of cases)
-    test(`${verdict} on ${event} ends ${code === 0 ? "success" : "failure"}`, () => {
-      const result = run(event, readiness(verdict));
+    test(`${verdict} on ${event} ends ${code === 0 ? "success" : "failure"}`, async () => {
+      const result = await run(event, readiness(verdict));
       expect(result.code).toBe(code);
       expect(result.summary).toContain(`Verdict: ${verdict}`);
       expect(result.summary).toContain("- host static-app: A static build.");
     });
 
   test("a Module without an app passes on main and on a pull request", async () => {
-    const dir = generated("none", false);
+    const dir = await generated("none", false);
     try {
       const output = await readinessOf(dir);
       expect(JSON.parse(output)).toMatchObject({
@@ -270,7 +270,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
         generation: "V0",
       });
       for (const event of ["push", "pull_request"] as const) {
-        const result = run(event, output);
+        const result = await run(event, output);
         expect(result.code, event).toBe(0);
         expect(result.out).toContain(
           "No app: nothing for the application host",
@@ -282,7 +282,7 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
   });
 
   test('an app marked "application": false fails closed on main, since the host still lists a nonempty apps', async () => {
-    const dir = generated("vite-react", false, (manifest) => {
+    const dir = await generated("vite-react", false, (manifest) => {
       manifest.application = false;
     });
     try {
@@ -291,18 +291,18 @@ describe("the check run lazurio-readiness in a new Module's CI", () => {
         verdict: "no-application",
         generation: "V1",
       });
-      const main = run("push", output);
+      const main = await run("push", output);
       expect(main.code).toBe(1);
       expect(main.out).toContain('marked "application": false');
-      expect(run("pull_request", output).code).toBe(0);
+      expect((await run("pull_request", output)).code).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("a run without a verdict fails on main and on a pull request", () => {
+  test("a run without a verdict fails on main and on a pull request", async () => {
     for (const event of ["push", "pull_request"] as const) {
-      const result = run(event, null);
+      const result = await run(event, null);
       expect(result.code).toBe(1);
       expect(result.out).toContain("gave no verdict (exit 2)");
     }

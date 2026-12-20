@@ -1,20 +1,24 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtemp, realpath, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   assessReadiness,
   environmentDependencies,
+  type Generation,
+  type HostCondition,
   portabilityNotes,
   readReadinessInput,
   specVersion,
+  type Verdict,
 } from "../src/modules/readiness";
 import { runModuleReadinessCommand } from "../src/modules/readiness-cli";
+import { committedTree, sourceReader } from "../src/modules/readiness-git";
 import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
 } from "./fixtures/owned-files";
+import { runChild } from "./fixtures/run-child";
 
 const posixTest = test.skipIf(process.platform === "win32");
 
@@ -82,10 +86,9 @@ function readyServer(): Files {
   };
 }
 
-function git(root: string, ...args: string[]) {
-  const result = spawnSync("git", args, {
+async function git(root: string, ...args: string[]) {
+  const result = await runChild(["git", ...args], {
     cwd: root,
-    encoding: "utf8",
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       GIT_AUTHOR_NAME: "Fixture",
@@ -96,7 +99,9 @@ function git(root: string, ...args: string[]) {
       HOME: root,
     },
   });
-  if (result.status !== 0) throw new Error(`git ${args[0]}: ${result.stderr}`);
+  if (result.exitCode !== 0)
+    throw new Error(`git ${args[0]}: ${result.stderr}`);
+  return result.stdout.trim();
 }
 
 /** A Module checkout: `files` committed, `untracked` only on disk. With
@@ -121,9 +126,9 @@ async function fixture<T>(
   try {
     await write(files);
     if (options.repository !== false) {
-      git(root, "init", "-q");
-      git(root, "add", "-A");
-      git(root, "commit", "-q", "-m", "fixture");
+      await git(root, "init", "-q");
+      await git(root, "add", "-A");
+      await git(root, "commit", "-q", "-m", "fixture");
     }
     await write(options.untracked ?? {});
     await options.after?.(root);
@@ -398,8 +403,8 @@ posixTest(
     const result = await assess(files, {
       untracked: { "app/v3/bun.lock": "{}" },
       after: async (root) => {
-        git(root, "rm", "-q", "--cached", ".env.staging");
-        git(root, "add", "app/v3/bun.lock");
+        await git(root, "rm", "-q", "--cached", ".env.staging");
+        await git(root, "add", "app/v3/bun.lock");
       },
     });
     expect(ids(result)).toEqual(["env-file", "lockfile"]);
@@ -625,8 +630,8 @@ posixTest(
       'export const whoami = () => spawnSync("gh", ["api", "user"]);\n';
     const result = await fixture(files, async (root) => {
       await symlink("client.ts", join(root, "shared/link.ts"));
-      git(root, "add", "-A");
-      git(root, "commit", "-q", "-m", "link");
+      await git(root, "add", "-A");
+      await git(root, "commit", "-q", "-m", "link");
       return assessReadiness(await readReadinessInput(root));
     });
     const unknown = result.findings.find(
@@ -826,5 +831,603 @@ posixTest(
     expect(result.portability.map((note) => note.id)).toEqual([
       "portability-address",
     ]);
+  },
+);
+
+const MiB = 1024 * 1024;
+const padding = (bytes: number) => "//".padEnd(bytes, "x");
+const staticApp = (source: string): Files => ({
+  "lazurio.module.json": manifest(["app/v1/package.json"]),
+  "app/v1/package.json": JSON.stringify({
+    name: "fixture",
+    packageManager: "bun@1.4.2",
+    scripts: { dev: "vite", build: "vite build" },
+    lazurio: {
+      runtime: runtime({ build_script: "build", build_output: "dist" }),
+    },
+  }),
+  "app/v1/bun.lock": "{}",
+  "app/v1/main.ts": source,
+  ".github/workflows/ci.yml": "on: push\n",
+});
+
+async function checkCommand(
+  root: string,
+  generation: Generation,
+  verdict: Verdict,
+  findings: string[],
+  conditions: HostCondition["id"][] = [],
+) {
+  const { code, text, result } = await runModuleReadinessCommand([
+    "module",
+    "readiness",
+    root,
+    "--json",
+  ]);
+  expect(JSON.parse(text)).toEqual(result);
+  expect(result.generation).toBe(generation);
+  expect(result.hostConditions.map((item) => item.id)).toEqual(conditions);
+  expect(ids(result)).toEqual(findings);
+  expect(result.verdict).toBe(verdict);
+  expect(code).toBe(verdict === "not-ready" ? 1 : 0);
+  return result;
+}
+
+const checkStatic = (root: string, ...findings: string[]) =>
+  checkCommand(
+    root,
+    "V1",
+    findings.length ? "not-ready" : "ready-for-live",
+    findings,
+    ["static-app"],
+  );
+
+const call = 'Bun.spawn(["gh", "api", "user"]);';
+for (const order of ["a", "z"]) {
+  for (const use of [false, true]) {
+    posixTest(
+      `runtime before optional evidence: tests sort at ${order}, command use ${use}`,
+      async () => {
+        const files = staticApp(use ? call : "document.title = 'Guide';");
+        for (let n = 0; n < 4; n++)
+          files[`app/v1/${order}/tests/${n}.ts`] = padding(MiB);
+        await fixture(files, (root) =>
+          checkStatic(root, ...(use ? ["environment-dependency"] : [])),
+        );
+      },
+    );
+  }
+}
+
+for (const count of [1, 4]) {
+  for (const extra of [0, 1]) {
+    posixTest(`runtime limit: ${count} MiB + ${extra} bytes`, async () => {
+      const files = staticApp(padding(MiB + (count === 1 ? extra : 0)));
+      for (let n = 1; n < count; n++)
+        files[`app/v1/part${n}.ts`] = padding(MiB);
+      if (count === 4 && extra) files["app/v1/z.ts"] = ";";
+      await fixture(files, async (root) => {
+        const result = await checkStatic(
+          root,
+          ...(extra ? ["source-incomplete"] : []),
+        );
+        if (extra) {
+          const message = result.findings[0]?.message;
+          expect(message).toContain(
+            count === 1 ? "app/v1/main.ts" : "app/v1/z.ts",
+          );
+          expect(message).toContain(count === 1 ? "1 MiB" : "4 MiB");
+          expect(message).not.toContain(count === 1 ? "4 MiB" : "1 MiB");
+        }
+      });
+    });
+  }
+}
+
+const display = `
+  // Run gh api to try the example.
+  document.title = "gh api";
+  const labels = ["gh", "wacli"];
+  document.body.textContent = labels.join(", ");
+`;
+
+posixTest(
+  "only the committed declarations, comments and display text count",
+  async () => {
+    await fixture(staticApp(display), async (root) => {
+      await checkStatic(root);
+      await writeFile(join(root, "app/v1/main.ts"), call);
+      await writeFile(join(root, "app/v1/package.json"), "{}");
+      await writeFile(join(root, "lazurio.module.json"), manifest([]));
+      await git(root, "add", "-A");
+      await checkStatic(root);
+    });
+  },
+);
+
+posixTest(
+  "a displayed command also used by the app still blocks, with its location",
+  async () => {
+    await fixture(
+      staticApp(`${display}\nexec("gh api example");`),
+      async (root) => {
+        const result = await checkStatic(root, "environment-dependency");
+        const message = result.findings[0]?.message;
+        expect(message).toContain("GitHub sign-in");
+        expect(message).toContain("app/v1/main.ts:7");
+        expect(message).not.toContain("example");
+      },
+    );
+  },
+);
+
+for (const generation of ["V1", "V3"] as const) {
+  posixTest(
+    `local executable in a process array blocks ${generation} at the use site`,
+    async () => {
+      const source =
+        '// gh api user\nconst tool = "gh";\nBun.spawn([tool, "api", "sample-value"]);\n';
+      const files = generation === "V1" ? staticApp(source) : readyServer();
+      if (generation === "V3")
+        files["app/v3/server.ts"] = source + files["app/v3/server.ts"];
+      await fixture(files, async (root) => {
+        const result = await checkCommand(
+          root,
+          generation,
+          "not-ready",
+          ["environment-dependency"],
+          generation === "V1" ? ["static-app"] : [],
+        );
+        const message = result.findings[0]?.message;
+        expect(message).toContain("GitHub sign-in");
+        expect(message).toContain(
+          generation === "V1" ? "app/v1/main.ts:3" : "app/v3/server.ts:3",
+        );
+        expect(message).not.toContain("sample-value");
+      });
+    },
+  );
+}
+
+for (const [tool, invocation, kind] of [
+  ["wacli", 'Bun.spawnSync([tool, "list"])', "Integrations"],
+  ["gh", 'spawn(tool, ["api"])', "GitHub sign-in"],
+  ["gh api sample-value", "exec(tool)", "GitHub sign-in"],
+] as const) {
+  posixTest(
+    `local executable displayed and used by ${invocation}`,
+    async () => {
+      await fixture(
+        staticApp(
+          `const tool = "${tool}";\ndocument.title = tool;\n${invocation};`,
+        ),
+        async (root) => {
+          const result = await checkStatic(root, "environment-dependency");
+          const message = result.findings[0]?.message;
+          expect(message).toContain(kind);
+          expect(message).toContain("app/v1/main.ts:3");
+          expect(message).not.toContain("sample-value");
+        },
+      );
+    },
+  );
+}
+
+posixTest(
+  "a displayed local executable is distinct from a shadowing constant",
+  async () => {
+    await fixture(
+      staticApp(`// gh api
+    const tool = "gh";
+    document.title = tool;
+    { const tool = "echo"; Bun.spawn([tool, "hello"]); }`),
+      (root) => checkStatic(root),
+    );
+  },
+);
+
+const caption = 'const tool = "gh api user"; document.title = tool;';
+const localRun = '{ const tool = "echo"; Bun.spawn([tool, "hello"]); }';
+
+for (const generation of ["V1", "V3"] as const) {
+  for (const [label, source] of [
+    ["inner call", `${caption} ${localRun}`],
+    [
+      "renamed inner call",
+      `${caption} ${localRun.replaceAll("tool", "local")}`,
+    ],
+    [
+      "outer call first",
+      `const tool = "echo"; Bun.spawn([tool]); { ${caption} }`,
+    ],
+    [
+      "separate functions",
+      `function run() { ${localRun} } function help() { ${caption} }`,
+    ],
+    [
+      "nested list",
+      `const tool = ["gh", "wacli"]; { const tool = "Help"; document.title = tool; } document.body.innerText = tool.join();`,
+    ],
+  ] as const) {
+    posixTest(`display binding in ${generation}: ${label}`, async () => {
+      const files = generation === "V1" ? staticApp(source) : readyServer();
+      if (generation === "V3")
+        files["app/v3/server.ts"] = `${source}\n${files["app/v3/server.ts"]}`;
+      await fixture(files, (root) =>
+        checkCommand(
+          root,
+          generation,
+          "ready-for-live",
+          [],
+          generation === "V1" ? ["static-app"] : [],
+        ),
+      );
+    });
+  }
+}
+
+for (const [use, finding] of [
+  ["function run() { exec(tool); }", "environment-dependency"],
+  ["function share() { delegate(tool); }", "source-incomplete"],
+  ["delegate({ tool });", "source-incomplete"],
+  ["export { tool as label };", "source-incomplete"],
+  ["delegate(document.title);", "source-incomplete"],
+] as const) {
+  posixTest(`display binding keeps a real use: ${use}`, async () => {
+    await fixture(staticApp(`${caption} ${localRun} ${use}`), (root) =>
+      checkStatic(root, finding),
+    );
+  });
+}
+
+posixTest(
+  "an unresolved name cannot hide a real use of a display binding",
+  async () => {
+    await fixture(
+      staticApp(`const endpoint = "docs.tailnet.example";
+      document.title = endpoint;
+      function unrelated() { return options.endpoint; }
+      fetch(endpoint);`),
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+  },
+);
+
+for (const generation of ["V1", "V3"] as const) {
+  for (const invocation of [
+    'Bun.spawn([tool + "", "api", "user"]);',
+    'Bun.spawn([getTool(), "api"]);',
+    'Bun.spawnSync([getTool(), "list"]);',
+    'spawn(tool + "", ["api"]);',
+    'spawnSync(getTool(), ["list"]);',
+    "exec(getTool());",
+    'execSync(tool + "");',
+    'execFile(getTool(), ["list"]);',
+    'execFileSync(tool + "", ["list"]);',
+  ]) {
+    posixTest(
+      `computed executable in ${generation}: ${invocation}`,
+      async () => {
+        const source = `const tool = "gh";\n${invocation}\n`;
+        const files = generation === "V1" ? staticApp(source) : readyServer();
+        if (generation === "V3")
+          files["app/v3/server.ts"] = source + files["app/v3/server.ts"];
+        await fixture(files, async (root) => {
+          const result = await checkCommand(
+            root,
+            generation,
+            "not-ready",
+            ["source-incomplete"],
+            generation === "V1" ? ["static-app"] : [],
+          );
+          const message = result.findings[0]?.message;
+          expect(message).toContain(
+            generation === "V1" ? "app/v1/main.ts" : "app/v3/server.ts",
+          );
+          expect(message).toContain(
+            "cannot determine the executable at line 2",
+          );
+          expect(message).not.toContain("getTool");
+        });
+      },
+    );
+  }
+}
+
+posixTest(
+  "a computed executable and a known dependency are both reported",
+  async () => {
+    await fixture(
+      staticApp(
+        'const tool = "gh";\nBun.spawn([getTool(), "api"]);\nBun.spawn([tool, "api"]);',
+      ),
+      async (root) => {
+        const result = await checkStatic(
+          root,
+          "environment-dependency",
+          "source-incomplete",
+        );
+        expect(result.findings[0]?.message).toContain(
+          "GitHub sign-in at app/v1/main.ts:3",
+        );
+        expect(result.findings[1]?.message).toContain("executable at line 2");
+      },
+    );
+  },
+);
+
+posixTest("regex text is not a computed executable", async () => {
+  await fixture(
+    staticApp(`const pattern = /ok/;
+    pattern.exec(getText());
+    /ok/.exec("gh");
+    new RegExp("ok").exec(text.trim());`),
+    (root) => checkStatic(root),
+  );
+});
+
+posixTest(
+  "a local constructor cannot exempt a computed executable",
+  async () => {
+    await fixture(
+      staticApp('function run(RegExp) { new RegExp("ok").exec(getTool()); }'),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest("a regex input is not a local executable", async () => {
+  await fixture(
+    staticApp(`function match(text) {
+      const pattern = /word/;
+      return /word/.exec(text) || pattern.exec(text);
+    }`),
+    (root) => checkStatic(root),
+  );
+});
+
+posixTest(
+  "an unresolved local executable blocks without quoting its value",
+  async () => {
+    await fixture(
+      staticApp('let tool = "gh";\nBun.spawn([tool, "sample-value"]);'),
+      async (root) => {
+        const result = await checkStatic(root, "source-incomplete");
+        const message = result.findings[0]?.message;
+        expect(message).toContain("line 2");
+        expect(message).not.toContain("sample-value");
+      },
+    );
+  },
+);
+
+posixTest(
+  "a re-export pulls in a test-shaped helper before unrelated tests",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import /* local */ "./scripts/link";'),
+        "app/v1/scripts/link.ts": 'export * from "../tests/helper.spec";',
+        "app/v1/tests/helper.spec.ts": call,
+        ...Object.fromEntries(
+          [1, 2, 3, 4].map((n) => [`app/v1/a/tests/${n}.ts`, padding(MiB)]),
+        ),
+      },
+      async (root) => {
+        const result = await checkStatic(root, "environment-dependency");
+        expect(result.findings[0]?.message).toContain("tests/helper.spec.ts:1");
+      },
+    );
+  },
+);
+
+for (const source of [
+  'import "./missing";',
+  'require("../missing.js");',
+  "import(path);",
+  'import "../../../outside";',
+  'const command = "gh api"; delegate(command);',
+  'const labels = ["gh", "wacli"]; document.body.textContent = labels.join(); delegate(labels);',
+  "const broken = (",
+]) {
+  posixTest(`unknown runtime input blocks: ${source}`, async () => {
+    await fixture(staticApp(source), async (root) => {
+      const result = await checkStatic(root, "source-incomplete");
+      expect(result.findings[0]?.message).toContain("app/v1/main.ts");
+    });
+  });
+}
+
+posixTest("a missing Git source object is not an empty source", async () => {
+  await fixture(staticApp(call), async (root) => {
+    const hash = await git(root, "rev-parse", "HEAD:app/v1/main.ts");
+    const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
+    await rename(path, `${path}.unavailable`);
+    const result = await checkStatic(root, "source-incomplete");
+    expect(result.findings[0]?.message).toContain("app/v1/main.ts");
+    expect(result.findings[0]?.message).toContain("Git");
+  });
+});
+
+posixTest("command contracts for V0, V2, V3 and V4", async () => {
+  await fixture({ "lazurio.module.json": manifest([]) }, (root) =>
+    checkCommand(root, "V0", "no-application", []),
+  );
+  const files = staticApp("export {}");
+  const pkg = JSON.parse(files["app/v1/package.json"] as string);
+  pkg.lazurio.runtime.required_module_slots = [
+    "workspace/jobs/db",
+    "workspace/stock",
+  ];
+  await fixture(
+    {
+      ...files,
+      "app/v1/package.json": JSON.stringify(pkg),
+      "data/v2/text.md": "Hello",
+    },
+    (root) =>
+      checkCommand(
+        root,
+        "V2",
+        "ready-for-live",
+        [],
+        ["static-app", "data-sibling", "api-sibling"],
+      ),
+  );
+  for (const generation of ["V3", "V4"] as const) {
+    const server = readyServer();
+    if (generation === "V4")
+      server["app/v3/package.json"] = serverPackage({
+        "@lazurio/module-kit": "0.4.0",
+        mysql2: "3.0.0",
+      });
+    await fixture(server, (root) =>
+      checkCommand(root, generation, "ready-for-live", []),
+    );
+    server["app/v3/server.ts"] = "appAccess(request);";
+    delete server["app/v3/tests/contract.test.ts"];
+    await fixture(server, (root) =>
+      checkCommand(root, generation, "not-ready", [
+        "contract-tests",
+        "writer-guard",
+      ]),
+    );
+  }
+});
+posixTest("a failed Git tree read blocks a trial", async () => {
+  const files = readyServer();
+  files["lazurio.module.json"] = JSON.stringify({
+    ...JSON.parse(files["lazurio.module.json"] as string),
+    application: "trial",
+  });
+  await fixture(files, async (root) => {
+    const hash = await git(root, "rev-parse", "HEAD:app/v3/tests");
+    const path = join(root, ".git", "objects", hash.slice(0, 2), hash.slice(2));
+    await rename(path, `${path}.unavailable`);
+    await checkCommand(root, "V3", "not-ready", [
+      "git-unavailable",
+      "source-incomplete",
+    ]);
+  });
+});
+
+posixTest("a committed link cannot supply runtime evidence", async () => {
+  await fixture(staticApp('import "./scripts/link";'), async (root) => {
+    await mkdir(join(root, "app/v1/scripts"));
+    await symlink(
+      "../../../../outside.ts",
+      join(root, "app/v1/scripts/link.ts"),
+    );
+    await git(root, "add", "-A");
+    await git(root, "commit", "-qm", "link");
+    await checkStatic(root, "source-incomplete");
+  });
+});
+
+posixTest("comments and display-only text do not hide other uses", async () => {
+  await fixture(
+    staticApp(`/* gh api */ document.title = "gh api"; // gh api
+document.body.textContent = "wacli send";
+`),
+    (root) => checkStatic(root),
+  );
+  await fixture(
+    staticApp(`const cmd = "gh api"; document.title = cmd; exec(cmd);
+    Bun.spawn(["wacli", "send"]); const p = process.env.HOME;
+    fetch("https://app.browser.example.lazurio.io");
+  `),
+    async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain(
+        "GitHub sign-in, Integrations, files, network",
+      );
+    },
+  );
+});
+
+posixTest(
+  "an unknown source and an independent dependency are both reported",
+  async () => {
+    await fixture(
+      { ...staticApp(call), "app/v1/bad.ts": padding(MiB + 1) },
+      (root) =>
+        checkStatic(root, "environment-dependency", "source-incomplete"),
+    );
+  },
+);
+
+posixTest("an inline label list joined into a title is text", async () => {
+  await fixture(
+    staticApp('document.title = ["executor", "Example"].join(" / ");'),
+    (root) => checkStatic(root),
+  );
+  await fixture(staticApp('execFile("gh");'), (root) =>
+    checkStatic(root, "environment-dependency"),
+  );
+});
+
+posixTest(
+  "imports of source through a cycle count once, even with a newline in a path",
+  async () => {
+    await fixture(
+      {
+        ...staticApp('import "./tests/first";'),
+        "app/v1/tests/first.ts": 'require("./second\\npart");',
+        "app/v1/tests/second\npart.ts":
+          'import "./first"; Bun.spawnSync(["executor","tools"]);',
+      },
+      (root) => checkStatic(root, "environment-dependency"),
+    );
+  },
+);
+
+posixTest(
+  "reading a displayed value back is not display-only evidence",
+  async () => {
+    await fixture(
+      staticApp('document.title = "gh api"; delegate(document.title);'),
+      (root) => checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest("asset imports do not mask unresolved runtime imports", async () => {
+  await fixture(
+    { ...staticApp('import "./guide.txt?raw";'), "app/v1/guide.txt": "Guide" },
+    (root) => checkStatic(root),
+  );
+  await fixture(staticApp('import "./missing.ts?raw";'), (root) =>
+    checkStatic(root, "source-incomplete"),
+  );
+  await fixture(staticApp('import "/outside.ts";'), (root) =>
+    checkStatic(root, "source-incomplete"),
+  );
+});
+
+posixTest(
+  "parallel Git batches yield to the caller and keep their original tree",
+  async () => {
+    const path = "app/v1/main.ts";
+    const original = padding(256 * 1024);
+    await fixture(staticApp(original), async (root) => {
+      const first = (await committedTree(root))?.find(
+        (entry) => entry.path === path,
+      );
+      if (!first) throw new Error("Missing first committed source");
+      await writeFile(join(root, path), call);
+      await git(root, "commit", "-qam", "change the runtime");
+      const second = (await committedTree(root))?.find(
+        (entry) => entry.path === path,
+      );
+      if (!second) throw new Error("Missing second committed source");
+
+      const readers = [sourceReader(root), sourceReader(root)] as const;
+      const pending = [readers[0].read([first]), readers[1].read([second])];
+      const completedInline = readers.some((reader) => reader.files.has(path));
+      await Promise.all(pending);
+      expect(completedInline).toBe(false);
+      expect(readers[0].files.get(path)).toBe(original);
+      expect(readers[1].files.get(path)).toBe(call);
+    });
   },
 );

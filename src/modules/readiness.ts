@@ -1,8 +1,17 @@
-import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { inspectCheckoutDirectory } from "../folder/owned-directory";
 import { readCheckoutJson } from "../providers/owned-json";
 import { parseModuleManifest } from "./manifest";
-import { readModuleApplication } from "./read-application";
+import {
+  planDeclaredApplication,
+  readModuleApplication,
+} from "./read-application";
+import {
+  committedTree,
+  declaration,
+  sourceReader,
+  type TreeEntry,
+} from "./readiness-git";
 import { hostRuntimeRefusals } from "./readiness-host";
 
 /** Whether a Module is ready as an Application (decision 0249, issue #423):
@@ -76,6 +85,7 @@ export type ReadinessInput = Readonly<{
     /** The same, without tests, fixtures, scripts, skills and docs: only what
      * runs, for markers whose presence in a test would be no evidence. */
     runtimeSource: string;
+    environment: readonly { kind: string; location: string }[];
     /** Files of the code that runs that were not read: over the limits, or
      * Git could not read them. */
     runtimeSkipped: readonly string[];
@@ -382,7 +392,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
   // Application until it is changed (decision 0249, addendum of 2026-11-22).
   // Found markers count; none found counts as none only when all of the
   // code that runs was read.
-  const environment = environmentDependencies(app.runtimeSource);
+  const environment = app.environment.map((item) => item.kind);
   if (environment.length === 0 && input.tracked === null)
     // Without Git nothing of the source was read: the dependency is unknown,
     // and an unknown dependency keeps the app from PROD, a trial included.
@@ -391,7 +401,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       "blocker",
       "Git could not list the Module's committed files, so whether the app relies on a person's Environment is unknown.",
     );
-  else if (environment.length === 0 && app.runtimeSkipped.length > 0)
+  else if (app.runtimeSkipped.length > 0)
     unknownMarkers.push({
       name: "a dependency on a person's Environment",
       level: "blocker",
@@ -400,7 +410,7 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     add(
       "environment-dependency",
       "blocker",
-      `The app's code relies on a person's Environment (${environment.join(", ")}), which the application host does not have. Until it is changed it has no PROD and its tile opens STAGING: the Organization's access goes to the Application's server as a secret from the Organization's vault, a person's own access stays with their agent, which writes the result through the Application's MCP server, another Module is a sibling on the host, and the Organization's files reach the server as a read-only copy. A Module that is only a tool of the Environment declares "application": false in lazurio.module.json.`,
+      `The app relies on a person's Environment (${environment.join(", ")}). Check ${app.environment.map((item) => `${item.kind} at ${displayPath(item.location)}`).join(", ")}. The application host has no such access, so PROD is blocked. Keep personal access with the agent, use a server secret for Organization access, a sibling for another Module or a read-only copy for files.`,
     );
   // Unknown evidence keeps the level of the requirement it stands for: an
   // unknown blocker-level marker blocks, an unknown live-only one does not.
@@ -411,12 +421,12 @@ export function assessReadiness(input: ReadinessInput): Readiness {
       ? "blocker"
       : "live";
     const names = unknownMarkers.map((item) => item.name).join(", ");
-    const unread = [...new Set([...app.sourceSkipped, ...app.runtimeSkipped])];
-    const files = unread.slice(0, 5).join(", ");
+    const unread = [...new Set([...app.runtimeSkipped, ...app.sourceSkipped])];
+    const files = unread.slice(0, 5).map(displayPath).join(", ");
     add(
       "source-incomplete",
       level,
-      `Not all committed source of the app was read (${files}${unread.length > 5 ? ", …" : ""}: over ${MAX_BLOB_BYTES / 1024 / 1024} MiB per file or ${MAX_SOURCE_BYTES / 1024 / 1024} MiB in total, Git could not read it, or an import leaves the Module), so whether it has ${names} is unknown. Split oversized source files.`,
+      `Cannot verify ${names}. Check ${files}${unread.length > 5 ? ", …" : ""}.`,
     );
   }
   return finish(
@@ -429,6 +439,9 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     portability(),
   );
 }
+
+// A committed name may contain a line break. Keep one line per CLI finding.
+const displayPath = (value: string) => JSON.stringify(value).slice(1, -1);
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -598,7 +611,7 @@ const EXTENSIONS = [
 /** The file a relative import names among the Module's committed source
  * files; `unknown` when the path leaves the Module or names a committed
  * symlink or submodule, which is never followed; null when it names no
- * source file (a stylesheet, an asset, a generated file). */
+ * source file (a stylesheet or other asset). */
 function resolveImport(
   from: string,
   specifier: string,
@@ -606,12 +619,15 @@ function resolveImport(
   irregular: ReadonlySet<string>,
 ): string | "unknown" | null {
   const parts = from.split("/").slice(0, -1);
-  for (const segment of specifier.split("/")) {
+  // A raw asset import still has to stay inside the Module and avoid links.
+  const path = specifier.replace(/\?raw$/, "");
+  for (const segment of path.split("/")) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") {
       if (parts.length === 0) return "unknown";
       parts.pop();
     } else parts.push(segment);
+    if (irregular.has(parts.join("/"))) return "unknown";
   }
   const base = parts.join("/");
   const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
@@ -623,59 +639,111 @@ function resolveImport(
     if (files.has(candidate)) return candidate;
     if (irregular.has(candidate)) return "unknown";
   }
-  // A committed link or submodule on the way to the file is never followed.
-  for (let end = parts.length - 1; end > 0; end--)
-    if (irregular.has(parts.slice(0, end).join("/"))) return "unknown";
-  return null;
+  return /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|ico|woff2?|json|md|txt|html)$/i.test(
+    base,
+  )
+    ? null
+    : "unknown";
 }
 
-/** The code that runs: the app's files `runs` names, and every source file
- * of the Module they import by a relative path, transitively, inside the app
- * directory or outside it. A file outside the app is read when it is first
- * imported. A file of it that was not read, and an import that leaves the
- * Module, are returned as unknown. */
-function codeThatRuns(input: {
-  app: readonly string[];
-  module: ReadonlySet<string>;
-  /** Committed paths that are no regular file: symlinks and submodules. */
-  irregular: ReadonlySet<string>;
-  read: Map<string, string>;
-  skipped: readonly string[];
-  runs: (path: string) => boolean;
-  fetch: (path: string) => string | null;
-}): { runtime: string[]; unknown: string[] } {
-  const runtime = new Set(input.app.filter(input.runs));
-  const skipped = new Set(input.skipped);
+/** Read runtime roots and each wave of imports before spending the rest
+ * of the same budget on optional evidence such as contract tests. */
+async function readSources(
+  directory: string,
+  tree: readonly TreeEntry[],
+  prefix: string,
+) {
+  const { inspectSyntax } = await import("./readiness-syntax");
+  const reader = sourceReader(directory);
+  const sources = new Map(
+    tree
+      .filter((e) => e.regular && SOURCE.test(e.path))
+      .map((e) => [e.path, e]),
+  );
+  const irregular = new Set(tree.filter((e) => !e.regular).map((e) => e.path));
+  const app = [...sources.values()].filter(
+    (e) => e.path.startsWith(prefix) && !SKIPPED.test(e.path),
+  );
+  const runtime = new Set(
+    app
+      .filter((e) => !NOT_RUNTIME.test(e.path.slice(prefix.length)))
+      .map((e) => e.path),
+  );
+  const paths = new Set(sources.keys());
   const unknown = new Set<string>();
-  const queue = [...runtime];
-  while (queue.length > 0) {
-    const from = queue.pop() as string;
-    let text = input.read.get(from);
-    if (text === undefined && !skipped.has(from)) {
-      const fetched = input.fetch(from);
-      if (fetched === null) skipped.add(from);
-      else {
-        text = fetched;
-        input.read.set(from, fetched);
+  for (const path of irregular) {
+    if (
+      path.startsWith(prefix) &&
+      SOURCE.test(path) &&
+      !SKIPPED.test(path) &&
+      !NOT_RUNTIME.test(path.slice(prefix.length))
+    )
+      unknown.add(`${path} (not a regular Git file)`);
+  }
+  const locations = new Map<string, string>();
+  let queue = [...runtime];
+  while (queue.length) {
+    await reader.read(queue.map((path) => sources.get(path) as TreeEntry));
+    const wave = queue;
+    queue = [];
+    for (const path of wave) {
+      const text = reader.files.get(path);
+      if (text === undefined) {
+        unknown.add(`${path} (${reader.skipped.get(path)})`);
+        continue;
       }
-    }
-    if (text === undefined) continue;
-    for (const match of text.matchAll(IMPORT)) {
-      const target = resolveImport(
-        from,
-        match[1] as string,
-        input.module,
-        input.irregular,
-      );
-      if (target === "unknown") unknown.add(`${from} → ${match[1]}`);
-      else if (target !== null && !runtime.has(target)) {
-        runtime.add(target);
-        queue.push(target);
+      let imports: Set<string>;
+      if (path.endsWith(".py")) {
+        // Keep the existing conservative markers for non-JavaScript input.
+        for (const kind of environmentDependencies(text))
+          locations.set(kind, path);
+        imports = new Set(
+          [...text.matchAll(IMPORT)].map((m) => m[1] as string),
+        );
+      } else {
+        try {
+          const scan = inspectSyntax(path, text, ENVIRONMENT_MARKERS);
+          for (const [kind, line] of scan.dependencies)
+            if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
+          for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
+          imports = scan.imports;
+        } catch {
+          unknown.add(`${path} (cannot parse source)`);
+          continue;
+        }
+      }
+      for (const specifier of imports) {
+        if (/^(?:\/|file:|[a-z]:[\\/]|\.{1,2}\\)/i.test(specifier)) {
+          unknown.add(`${path} (import outside the Module)`);
+          continue;
+        }
+        if (!/^\.{1,2}(?:\/|$)/.test(specifier)) continue;
+        const target = resolveImport(path, specifier, paths, irregular);
+        if (target === "unknown")
+          unknown.add(
+            `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
+          );
+        else if (target !== null && !runtime.has(target)) {
+          runtime.add(target);
+          queue.push(target);
+        }
       }
     }
   }
-  for (const path of skipped) if (runtime.has(path)) unknown.add(path);
-  return { runtime: [...runtime], unknown: [...unknown] };
+  await reader.read(app.filter((e) => !runtime.has(e.path)));
+  return {
+    source: app.map((e) => reader.files.get(e.path) ?? "").join("\n"),
+    sourceSkipped: app
+      .filter((e) => reader.skipped.has(e.path))
+      .map((e) => `${e.path} (${reader.skipped.get(e.path)})`),
+    runtimeSource: [...runtime]
+      .map((path) => reader.files.get(path) ?? "")
+      .join("\n"),
+    runtimeSkipped: [...unknown],
+    environment: ENVIRONMENT_MARKERS.map(([kind]) => kind)
+      .filter((kind) => locations.has(kind))
+      .map((kind) => ({ kind, location: locations.get(kind) as string })),
+  };
 }
 
 /** The kinds of a person's Environment an app's running code relies on. */
@@ -686,119 +754,25 @@ export function environmentDependencies(source: string): string[] {
 }
 const SKIPPED =
   /(^|\/)(node_modules|dist|build|\.astro|\.next|\.turbo|coverage|\.venv|__pycache__)\//;
-const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
-
-const MAX_BLOB_BYTES = 1024 * 1024;
-
-type TreeEntry = Readonly<{ mode: string; size: number; path: string }>;
-
-function git(moduleDirectory: string, args: string[], input?: string) {
-  return spawnSync("git", args, {
-    cwd: moduleDirectory,
-    input,
-    timeout: 20_000,
-    maxBuffer: 64 * 1024 * 1024,
-    env: {
-      PATH: process.env.PATH ?? "/usr/bin:/bin",
-      GIT_TERMINAL_PROMPT: "0",
-    },
-  });
-}
-
-/** The committed tree at HEAD (never the index or the working directory),
- * relative to the Module's root; null when Git could not say. */
-function committedTree(moduleDirectory: string): TreeEntry[] | null {
-  const result = git(moduleDirectory, [
-    "ls-tree",
-    "-r",
-    "-z",
-    "--long",
-    "HEAD",
-  ]);
-  if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return null;
-  const entries: TreeEntry[] = [];
-  for (const record of result.stdout.toString("utf8").split("\0")) {
-    const match = /^(\d{6}) (\w+) [0-9a-f]+ +(-|\d+)\t(.+)$/s.exec(record);
-    if (!match) continue;
-    entries.push({
-      mode: match[1] as string,
-      size: match[3] === "-" ? -1 : Number(match[3]),
-      path: match[4] as string,
-    });
-  }
-  return entries;
-}
-
-/** The committed content of regular files at HEAD, read from Git's objects,
- * so a symlink anywhere in the working directory cannot redirect it; bounded
- * per file and in total. */
-function committedSource(
-  moduleDirectory: string,
-  entries: readonly TreeEntry[],
-): { files: Map<string, string>; skipped: string[] } {
-  const picked: string[] = [];
-  const skipped: string[] = [];
-  let total = 0;
-  for (const entry of entries) {
-    if (
-      entry.size < 0 ||
-      entry.size > MAX_BLOB_BYTES ||
-      total + entry.size > MAX_SOURCE_BYTES
-    ) {
-      skipped.push(entry.path);
-      continue;
-    }
-    picked.push(entry.path);
-    total += entry.size;
-  }
-  if (picked.length === 0) return { files: new Map(), skipped };
-  const result = git(
-    moduleDirectory,
-    ["cat-file", "--batch"],
-    picked.map((path) => `HEAD:./${path}\n`).join(""),
-  );
-  if (result.status !== 0 || !Buffer.isBuffer(result.stdout))
-    return { files: new Map(), skipped: [...skipped, ...picked] };
-  const out = result.stdout;
-  const files = new Map<string, string>();
-  let offset = 0;
-  for (const path of picked) {
-    const newline = out.indexOf(10, offset);
-    if (newline < 0) {
-      skipped.push(path);
-      continue;
-    }
-    const header = out.subarray(offset, newline).toString("utf8").split(" ");
-    offset = newline + 1;
-    if (header[1] !== "blob") {
-      skipped.push(path);
-      continue;
-    }
-    const size = Number(header[2]);
-    files.set(path, out.subarray(offset, offset + size).toString("utf8"));
-    offset += size + 1;
-  }
-  return { files, skipped };
-}
-
 export async function readReadinessInput(
   moduleDirectory: string,
   requestedPackage?: string,
 ): Promise<ReadinessInput> {
+  await inspectCheckoutDirectory(moduleDirectory);
+  const tree = await committedTree(moduleDirectory);
   let manifest: unknown = null;
   try {
-    manifest = await readCheckoutJson(
-      join(moduleDirectory, "lazurio.module.json"),
-    );
+    manifest = tree
+      ? await declaration(moduleDirectory, tree, "lazurio.module.json")
+      : await readCheckoutJson(join(moduleDirectory, "lazurio.module.json"));
   } catch {
     // An unreadable manifest is reported as one that does not parse.
     manifest = null;
   }
-  const tree = committedTree(moduleDirectory);
+
   // Regular files only: a symlink or a submodule is no committed file.
-  const files =
-    tree?.filter((entry) => /^100(644|755)$/.test(entry.mode)) ?? null;
-  const tracked = files?.map((entry) => entry.path) ?? null;
+  const tracked =
+    tree?.filter((entry) => entry.regular).map((entry) => entry.path) ?? null;
   const workflows = (tracked ?? []).filter((file) =>
     /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file),
   );
@@ -822,6 +796,7 @@ export async function readReadinessInput(
         pkg: null,
         source: "",
         runtimeSource: "",
+        environment: [],
         runtimeSkipped: [],
         sourceSkipped: [],
         server: false,
@@ -832,90 +807,43 @@ export async function readReadinessInput(
       tracked,
       workflows,
     });
-  // Only an app the manifest declares is read, and only through the start
-  // path's reader, which refuses paths outside the Module and symlinks.
+  // Check selection before looking up any package. The committed and
+  // working-tree readers share the start path's declaration validation.
   if (!declared.includes(selected)) return refused("app-not-declared");
   let plan: Awaited<ReturnType<typeof readModuleApplication>>;
+  let pkg: Record<string, unknown>;
   try {
-    plan = await readModuleApplication(moduleDirectory, selected);
-  } catch (error) {
-    return refused(error instanceof Error ? error.message : String(error));
-  }
-  if (plan.kind !== "declared-runtime-plan")
-    return refused(`app selection ${plan.kind}`);
-  const declaredSlots = plan.runtime.optional.required_module_slots;
-  let pkg: Record<string, unknown> | null = null;
-  try {
-    const value = await readCheckoutJson(join(moduleDirectory, selected));
-    if (value && typeof value === "object" && !Array.isArray(value))
+    if (tree) {
+      const value = await declaration(moduleDirectory, tree, selected);
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        return refused("Declaration object required");
       pkg = value as Record<string, unknown>;
+      plan = planDeclaredApplication(manifest, selected, pkg);
+    } else {
+      // Preserve declaration diagnostics without Git. No runtime can pass.
+      plan = await readModuleApplication(moduleDirectory, selected);
+      pkg = (await readCheckoutJson(join(moduleDirectory, selected))) as Record<
+        string,
+        unknown
+      >;
+    }
   } catch (error) {
     return refused(error instanceof Error ? error.message : String(error));
   }
-  // Source markers come only from committed regular files, read from Git's
-  // objects at HEAD: the app's own directory, and for the code that runs also
-  // what it imports from elsewhere in the Module.
-  const prefix = appPrefix(selected);
-  const appFiles = (files ?? []).filter(
-    (entry) =>
-      entry.path.startsWith(prefix) &&
-      SOURCE.test(entry.path) &&
-      !SKIPPED.test(entry.path),
-  );
-  // One read of the source. The code that runs is every file outside tests,
-  // fixtures, scripts, skills and docs, and every file such code imports by a
-  // relative path, wherever it lies: a directory's name does not keep an
-  // imported file from running.
-  const { files: sourceFiles, skipped: sourceSkipped } = committedSource(
+  if (plan.kind !== "declared-runtime-plan") return refused("App not selected");
+  const declaredSlots = plan.runtime.optional.required_module_slots;
+  const evidence = await readSources(
     moduleDirectory,
-    appFiles,
+    tree ?? [],
+    appPrefix(selected),
   );
-  const source = [...sourceFiles.values()].join("\n");
-  const moduleSource = new Map(
-    (files ?? [])
-      .filter((entry) => SOURCE.test(entry.path) && !SKIPPED.test(entry.path))
-      .map((entry) => [entry.path, entry] as const),
-  );
-  const runtimeFiles = new Map(sourceFiles);
-  // Files outside the app directory share the app's read budget: what is
-  // over it stays unread, and unread code that runs is unknown.
-  let budget =
-    MAX_SOURCE_BYTES -
-    appFiles
-      .filter((entry) => sourceFiles.has(entry.path))
-      .reduce((sum, entry) => sum + entry.size, 0);
-  const { runtime, unknown: runtimeSkipped } = codeThatRuns({
-    app: appFiles.map((entry) => entry.path),
-    module: new Set(moduleSource.keys()),
-    irregular: new Set(
-      (tree ?? [])
-        .filter((entry) => !/^100(644|755)$/.test(entry.mode))
-        .map((entry) => entry.path),
-    ),
-    read: runtimeFiles,
-    skipped: sourceSkipped,
-    runs: (path) => !NOT_RUNTIME.test(path.slice(prefix.length)),
-    fetch: (path) => {
-      const entry = moduleSource.get(path);
-      if (entry === undefined || entry.size > budget) return null;
-      const read = committedSource(moduleDirectory, [entry]).files.get(path);
-      if (read !== undefined) budget -= entry.size;
-      return read ?? null;
-    },
-  });
-  const runtimeSource = runtime
-    .map((path) => runtimeFiles.get(path) ?? "")
-    .join("\n");
   return Object.freeze({
     manifest,
     app: Object.freeze({
       package: selected,
       declarationError: null,
       pkg,
-      source,
-      runtimeSource,
-      runtimeSkipped,
-      sourceSkipped,
+      ...evidence,
       server: plan.runtime.server !== null,
       staticBuild: plan.runtime.static !== null,
       healthPaths: plan.listeners.flatMap((listener) =>

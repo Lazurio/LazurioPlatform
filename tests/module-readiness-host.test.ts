@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -19,6 +18,7 @@ import {
   scaffoldBunVersion,
 } from "../src/modules/scaffold";
 import { moduleTemplates } from "../src/modules/scaffold-templates";
+import { runChild } from "./fixtures/run-child";
 
 // The application host's own refusals of an app's `lazurio.runtime`
 // (HumanAndMachine-ai/Machines v0.12.298, apps-runtime.py `runtime()` and
@@ -31,11 +31,11 @@ type Package = {
 
 /** A Module as `lazurio module create` generates it, changed by `change`,
  * written and committed; its lockfile is a stand-in for `bun install`. */
-function generated(
+async function generated(
   stack: ModuleStack,
   data: boolean,
   change: (pkg: Package) => void,
-): string {
+): Promise<string> {
   const plan = planModuleScaffold({
     owner: {
       kind: "organization",
@@ -68,14 +68,15 @@ function generated(
   const pkg = JSON.parse(readFileSync(path, "utf8")) as Package;
   change(pkg);
   writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`);
-  execFileSync(
-    "sh",
+  const commit = await runChild(
     [
+      "sh",
       "-c",
       "git init -q && git add -A && git -c user.email=t@example.com -c user.name=t commit -qm generated",
     ],
     { cwd: dir },
   );
+  if (commit.exitCode !== 0) throw new Error(commit.stderr);
   return dir;
 }
 
@@ -96,7 +97,9 @@ const ids = (result: { findings: { id: string }[] }) =>
 describe("the application host's refusals in lazurio module readiness", () => {
   test("a Module with records and only a development script, as release-probe was, is not-ready", async () => {
     // bun-service with data: `lazurio.runtime` names only `dev_script`.
-    const result = await readiness(generated("bun-service", true, () => {}));
+    const result = await readiness(
+      await generated("bun-service", true, () => {}),
+    );
     expect(result.verdict).toBe("not-ready");
     expect(ids(result)).toContain("built-version-missing");
     expect(ids(result)).toContain("data-without-server");
@@ -104,7 +107,7 @@ describe("the application host's refusals in lazurio module readiness", () => {
 
   test("the same Module with its own server the host accepts has no refusal of the host", async () => {
     const result = await readiness(
-      generated("bun-service", true, (pkg) => {
+      await generated("bun-service", true, (pkg) => {
         pkg.scripts.start = "bun --no-env-file run src/server.ts";
         pkg.lazurio.runtime.start_script = "start";
       }),
@@ -147,7 +150,9 @@ describe("the application host's refusals in lazurio module readiness", () => {
   for (const [name, change, code] of broken)
     test(`${name} is not-ready, as the host refuses it`, async () => {
       // vite-react with data: an own server, ready-for-live as generated.
-      const result = await readiness(generated("vite-react", true, change));
+      const result = await readiness(
+        await generated("vite-react", true, change),
+      );
       expect(result.verdict).toBe("not-ready");
       expect(
         result.findings.find((item) => item.id === "host-refuses")?.message,
@@ -161,7 +166,7 @@ describe("the application host's refusals in lazurio module readiness", () => {
       ["astro", false],
       ["astro-starlight", false],
     ] as const) {
-      const result = await readiness(generated(stack, data, () => {}));
+      const result = await readiness(await generated(stack, data, () => {}));
       expect(result.verdict, `${stack} ${data}`).toBe("ready-for-live");
     }
   });

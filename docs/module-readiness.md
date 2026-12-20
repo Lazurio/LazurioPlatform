@@ -9,8 +9,8 @@ does not add a second standard, it names which of its rules decide readiness.
 ## Three parts of the check
 
 1. **Static, from the checkout:** `lazurio module readiness <absolute module
-   directory> [--app <package>] [--json]`. It reads the manifests, the app's
-   package, and from the tree committed at `HEAD` the files, the CI workflows
+   directory> [--app <package>] [--json]`. From one committed tree at `HEAD` it reads the
+   manifest, the app's package, the files, the CI workflows
    and the app's source for markers (read from Git's objects, never through a
    symlink), without running anything and without the network, so
    an agent runs it anywhere. It reads only an app the manifest declares,
@@ -38,7 +38,7 @@ does not add a second standard, it names which of its rules decide readiness.
 | --- | --- |
 | `no-application` | There is no Application: a Module without an app (V0), or a Module whose app is only a tool of the Environment (`"application": false` in `lazurio.module.json`); its tile opens STAGING. A Module with `"application": "trial"` is an Application and is judged as one; its tile opens STAGING until the field goes. Outside V3 that value is the blocker `trial-not-v3`. |
 | `not-ready` | A blocker: the Application cannot run from this Module. |
-| `ready-for-trial` | It can run as an Application, but live use still needs something (CI, contract tests), or the evidence could not be read (Git did not list the committed files). |
+| `ready-for-trial` | It can run as an Application, but live use still needs something (CI or contract tests). |
 | `ready-for-live` | Nothing found: people may do their real work in it. |
 
 **Host conditions** are listed apart: what the application host must support
@@ -377,11 +377,30 @@ It reads markers, not behaviour: a source that names `appAccess` or the writer
 variable is not proof that every route uses them, which the contract tests and
 review hold. The generation comes from the data layer the app depends on and
 otherwise from its directory `app/v<N>/`. Without Git the committed files and
-the source markers are unknown, which it reports instead of passing them. Source is read up to 1 MiB per file
-and 4 MiB in total; a marker found counts, and a marker missing while some
-committed source was not read is reported as `source-incomplete`, never as
-absent. It keeps the level of what is unknown: a blocker when `appAccess`, the
-writer rule or a dependency on a person's Environment is unknown (the last one
-when a file of the code that runs was not read), live evidence when only the
-contract tests are. It
-does not read secrets, the vault, deployed hosts or GitHub.
+the source markers are unknown. This blocks an Application even for a trial.
+The reader takes regular files from one Git tree by object ID. Changes in the
+index or working tree do not change that tree. It never follows committed links.
+
+The reader checks runtime roots and their relative imports first. Each source
+counts once, up to 1 MiB per file and 4 MiB in total. Only then can unrelated
+tests and other evidence use the remaining bytes. A file over 1 MiB needs to
+be smaller. Splitting a file cannot fix a total over 4 MiB. A read error,
+unresolved source import or undecidable use is `source-incomplete`. It blocks
+a trial when runtime evidence is missing, even alongside a known dependency.
+Missing evidence for contract tests alone still affects only live use.
+
+For JavaScript and TypeScript the reader distinguishes comments and simple
+display uses from executable markers. For example, these names are text:
+
+```ts
+document.title = "gh api";
+const labels = ["gh", "wacli"];
+document.body.textContent = labels.join(", ");
+```
+
+Adding `Bun.spawn(["gh", "api", "user"])` still reports the dependency and
+its source location. Passing the list to an unknown function leaves its use
+unresolved. Quotes alone do not prove that a value is only displayed.
+The reader does not evaluate arbitrary expressions or bundler configuration.
+Review the actual distribution and its network use separately. The check
+does not read the vault, deployed hosts or GitHub.
