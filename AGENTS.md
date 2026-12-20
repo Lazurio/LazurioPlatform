@@ -33,6 +33,13 @@ direction. This foundation is a proposal and bounded
 proof, not authorization to migrate an installation, transfer a repository, publish
 a release or change access. Distinguish proposed contracts from executable evidence.
 
+For Chat, read [entry and shared views](docs/launchpad-development.md#chat-and-shared-views)
+with the amendments to 0200, 0241 and 0248. Check the actual client, handover
+and gateway before giving installation or pairing instructions. The generated
+Folder guidance describes several clients, including ChatGPT Desktop over SSH.
+It does not establish support for an upstream native T3 client or authorize
+a panel to handle sign-in or sensitive confirmations.
+
 Use strict TypeScript and the exact `packageManager` toolchain. CLI and Launchpad
 call one application core; platform adapters own filesystem/process/provider effects.
 Keep product state, profile preferences and generated instructions separately owned.

@@ -1,8 +1,29 @@
 # Links between T3 Code servers
 
-Status: implemented in `src/t3-links/`, not yet released or tried live. It
-carries out root decision 0157 as amended on 2026-11-17 and 2026-12-05/06,
-with 0246, 0247, 0252 and 0091 (see `docs/decision-register.md`).
+The [Platform implementation](../src/t3-links/) includes Personal → Work
+and Work → Team links. [Version 0.1.39](https://github.com/Lazurio/LazurioPlatform/releases/tag/v0.1.39)
+includes the [Work → Team and lease changes](evidence/release-v0.1.39.md).
+A release alone establishes neither a deployed edge nor a successful live trial.
+
+Under [0157](decision-register.md#0157--entry-to-a-personal-environment-uses-the-same-gateway-with-a-narrow-exception-for-native-t3-pairing),
+[0246](decision-register.md#0246--the-network-every-environment-in-one-tailnet-conglomerates-lazurios-personal-tailnet-and-one-way-edges),
+[0247](decision-register.md#0247--entry-into-an-environment-and-its-record-normal-service-and-break-glass-entries-and-what-is-not-guaranteed) and
+[0252](decision-register.md#0252--access-that-really-ends-one-passport-decisions-at-each-organization-and-only-short-credentials-for-people),
+each ordinary link requires its own authorized direction. The two edges below
+do not create a Personal → Team link or a right to forward access. Temporary
+audited service entry under 0247 is separate. Neither the [web client](launchpad-development.md#chat-entry)
+nor [native pairing](native-chat-pairing.md) establishes a server link.
+When checking a [distribution change or return](update.md#chat-distributions),
+verify the declared source, target, recorded origin and access in each case.
+On removal, verify that affected work and streams end within the same 300 s
+and that a pending result stays withheld even after access is granted again.
+A successful unlink alone cannot demonstrate that outcome.
+
+The [link code](../src/t3-links/links.ts) currently constructs a peer URL
+from a validated Environment ID and recognizes the `t3code` host pattern.
+This is specific to the link protocol. For interactive entry, use the
+[recorded origin](hosted-entry.md#the-t3-code-link-chat). A change of host
+would need both ends checked, including discovery, saved links and return.
 
 ## What the Platform does
 
@@ -168,7 +189,7 @@ enforcement:
 | `linkedEnvironmentsEnabled` | on while it has an edge, through its running server | on while it has an edge, through its running server |
 | Pairing | asks the target over `ssh <Environment id>` for a code (`lazurio machine t3-link-pair --source <its node>`), links to `https://t3code.<Environment id>.lazurio.io` with `full-access` through its server (`peerLinks.link`) and asks the target to settle it (`lazurio machine t3-link-settle --source <its node>`) | issues one code at a time, only for a source its handover names: records the source, the time and the sessions of linked T3 Code that exist already, turns its switch on, then issues a code that lives two minutes (`t3 auth pairing create`); once the code is spent or gone, the new session is that source's, by id |
 | Renewal | the same steps once fewer than seven days are left of the 30-day token, or when T3 Code reports the link expired or failing | settling the new code revokes the source's earlier sessions, by id |
-| Failure | a refusal T3 Code answered: the next attempt no sooner than 15 minutes later, the unspent code revoked on the target; an outcome that is not certain (a lost answer, a timeout) holds the Environment until its code has certainly expired and is never taken as Lazurio's | a code nobody spent is let go once it has certainly expired |
+| Failure | a hard refusal waits 15 minutes, transient failures use the shorter backoff above, the unspent code revoked on the target; an outcome that is not certain (a lost answer, a timeout) holds the Environment until its code has certainly expired and is never taken as Lazurio's | a code nobody spent is let go once it has certainly expired |
 | Edge removed | forgets only its own links (`peerLinks.unlink`), recognised by the peer id and `linkedAt` of T3 Code's answer to its own request | revokes a code still out, settles it, then revokes exactly the sessions that source owns |
 | Switch off | with the last link, only where Lazurio turned it on | with the last edge, only where Lazurio turned it on |
 
@@ -301,9 +322,9 @@ linked Environments listed by `t3_environment_links` with their
   Environment in exactly that window may lose that session; nothing stays
   open. Lazurio waits while any other code is out, and without the gateway's
   sign-in only an edge's source can reach the link's four `POST` paths, which
-  pair and use a link, so the window is short and narrow. (The description
-  `GET /.well-known/t3/environment` is also reachable by native T3 clients
-  under 0157's separate pairing exception; it issues no session.) Telling
+  pair and use a link, so the window is short and narrow. The description
+  `GET /.well-known/t3/environment` issues no session. Its use on a declared
+  edge establishes no general native pass-through. Telling
   the sessions apart for certain would need T3 Code to record which code a
   session came from. The label is not used to narrow it: it can change, and a
   wrong filter would leave the session of Lazurio's code owned by nobody.

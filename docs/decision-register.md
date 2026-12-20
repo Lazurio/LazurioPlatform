@@ -11,6 +11,11 @@ This repository's own implementation decisions, `F<n>`, are in
 [decisions.md](decisions.md). They implement the numbered decisions here; where
 the two disagree, the numbered decision wins and the F decision is rewritten.
 
+For the implementation context of 0179, 0185, 0200, 0237, 0241 and 0248,
+see [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+and [distribution updates and return](update.md#chat-distributions).
+The dated amendments below govern earlier names and designs.
+
 ## How to read an entry
 
 - **Status:** `in force`; `in force for GEN3 only` for the Root's own mechanics,

@@ -535,11 +535,13 @@ Read from the release tags of this repository.
 
 ## Updating the forks
 
-Three forks meet in the Environment browser:
+These are the current consumers. For the planned second Chat distribution,
+see [updates and return](update.md#chat-distributions) and the
+[boundary between browsers](launchpad-development.md#chat-and-shared-views).
 
 | Fork | Moves by | Its release procedure |
 | --- | --- | --- |
-| [`Lazurio/t3code`](https://github.com/Lazurio/t3code), Lazurio T3 Code (decision 0200) | Each person's Update through the fork's update channel, above the minimum that Machines pins | `docs/operations/lazurio-fork-release.md` in the fork |
+| [`Lazurio/t3code`](https://github.com/Lazurio/t3code), Lazurio Chat (Alpha, decision 0200) | Each person's Update through the fork's update channel, above the minimum that Machines pins | `docs/operations/lazurio-fork-release.md` in the fork |
 | [`Lazurio/OpenMausBot`](https://github.com/Lazurio/OpenMausBot), Lazurio MausBot | Machines' pin | `LAZURIO.md` in the fork |
 | [`Lazurio/agent-browser`](https://github.com/Lazurio/agent-browser) | Machines' pin | `docs/operations/lazurio-fork-release.md` in the fork |
 

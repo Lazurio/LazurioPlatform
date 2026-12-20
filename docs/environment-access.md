@@ -250,9 +250,10 @@ establish full support for this model or show what has been deployed
 - **Gateway.** The gateway still requires the Owner's sign-in through the
   Environment's own sign-in client (decisions 0157 and 0214), a second layer inside
   the tailnet.
-- **Entry.** Lazurio App with its built-in tailnet node (decision 0241); until it is
-  released, the Tailscale app and the Environment's web interface. A phone without
-  Lazurio App pairs through the person's AI account (decision 0215).
+- **Entry.** The [Lazurio App target](launchpad-development.md#chat-and-shared-views)
+  uses its own node. The web interface remains available through an approved
+  system Tailscale connection (0241, 0246). Phone pairing through an AI
+  account (0215) is separate from web access and native Chat pairing.
 - **Not decided here.** What self-approval requires, how the tailnet is split for
   scale, key expiry, the steps of Machines' move of a Personal Environment into a
   Conglomerate and back, certificate rate limits and
@@ -261,9 +262,17 @@ establish full support for this model or show what has been deployed
 
 ## Session refresh at every gateway (decision 0247) and T3 Code revocation (decision 0252)
 
-Every gateway refreshes the session at least every two minutes (extending session refresh to plain Team Environment gateways within the combined five-minute bound is planned under decision 0252, amended 2026-12-05 and 2026-12-06; decided, not yet deployed — today plain Team Environment gateways do not refresh their session), so a removed member
-is refused any new request or connection within two minutes (decision 0247). Today the five-minute
-`stream_timeout` on upgraded connections applies only to native entry and the applications host (up to seven minutes combined; note that `stream_timeout` alone does not close SSE streams), while other existing gateway paths do not cap connections opened before removal and can leave them alive until the browser or application closes them; decision 0252 sets the planned universal bound at five minutes end-to-end measured to the last transferred byte across every path, including SSE. For native T3 Code clients and
+Measure from removal to the last transferred byte across every path, including
+SSE. Decision 0252 sets one five-minute bound for detection and closure
+together. The earlier gateway design allowed two minutes for refresh plus
+five for upgraded connections and left some connections uncapped. The
+workspace gateway now budgets two minutes for refresh and three for open
+connections. Check the actual gateway revision and route before relying on
+that budget. A stream timeout alone does not prove SSE closure.
+
+See [browser admission](hosted-entry.md#the-t3-code-link-chat),
+[native pairing](native-chat-pairing.md) and [server links](t3-links.md)
+for the distinct paths. For native sessions of T3 Code clients and
 Lazurio App (decisions 0157, 0214, 0241 and 0252, amended 2026-12-05 and 2026-12-06; decided, not yet deployed),
 T3 Code's own DPoP and `PreviewTunnel` protocol stays unmodified: native pairing uses a dedicated narrow native pairing route on the Environment's gateway helper (separate from browser cookie self-pairing on `GET /.lazurio/chat/pairing`, requiring a short-lived Lazurio Auth Bearer token with an exact audience and scope), records issuance externally and binds every minted T3 `session-id` (and peer/derived sessions) locally on the target Environment to `(subject, Organization, grant, absolute lease expiry ≤ 5 min)`. Because removing a single Headscale ACL grant does not by itself sever an already-established stateful TCP/WebSocket flow in Tailscale's packet filter, five-minute revocation is enforced on the target Environment itself — revoking matching T3 `session-id` values (`t3 auth session revoke`, closing open WebSocket and `PreviewTunnel` flows, plus any narrow target-side hook needed for SSE) on removal notification or local lease expiry even during an authority outage or after offline wake — with per-Environment Headscale ACL leases (`≤ 5 min`) as defense in depth.
 
