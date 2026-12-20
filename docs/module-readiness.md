@@ -401,6 +401,35 @@ document.body.textContent = labels.join(", ");
 Adding `Bun.spawn(["gh", "api", "user"])` still reports the dependency and
 its source location. Passing the list to an unknown function leaves its use
 unresolved. Quotes alone do not prove that a value is only displayed.
+A named import can also supply a small catalog of literal rows. For example,
+a click can select a row and display its title without connecting a tool:
+
+```ts
+// catalog.ts
+export const choices = [
+  { id: "gh", title: "gh", selected: true },
+  { id: "wacli", title: "wacli", selected: false },
+] as const;
+```
+
+```ts
+// panel.ts
+import { choices } from "./catalog";
+button.onclick = () => {
+  const active = choices.find(row => row.selected);
+  document.title = active?.title ?? "Tools";
+};
+```
+
+The check follows direct numeric indexes and simple `find` selections. It
+checks every reference, including other importers and click handlers. A
+title, plain JSX text, an accessible label or a comparison that only hides
+a row can stay local. If a handler passes a field to an unknown function,
+look for the catalog and the unresolved read in `source-incomplete`. Passing
+the same field to a recognized operation can also report
+`environment-dependency`. Re-exports, mutations and lists with no proven
+reader do not establish display-only use.
+
 The reader does not evaluate arbitrary expressions or bundler configuration.
 Review the actual distribution and its network use separately. The check
 does not read the vault, deployed hosts or GitHub.

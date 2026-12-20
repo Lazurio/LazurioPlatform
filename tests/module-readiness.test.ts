@@ -1535,3 +1535,100 @@ posixTest(
     );
   },
 );
+
+posixTest(
+  "catalog: a click can select a row locally, but cannot export its value",
+  async () => {
+    const local = `import { choices } from "./catalog";
+    button.onclick = () => {
+      const row = choices.find(item => item.id === selectedId);
+      document.body.textContent = row?.title ?? "Tools";
+    };`;
+    const files = { ...catalogApp(), "app/v1/main.ts": local };
+    await fixture(files, (root) => checkStatic(root));
+    for (const other of [
+      "forward(document.body.textContent);",
+      'forward(document.body["textContent"]);',
+      'export * from "./catalog";',
+      'const { choices } = require("./catalog");',
+      'import {choices} from "./catalog"; choices[0].title = "changed";',
+    ])
+      await fixture({ ...files, "app/v1/other.ts": other }, (root) =>
+        checkStatic(root, "source-incomplete"),
+      );
+  },
+);
+
+posixTest(
+  "catalog: a displayed address used by another reader is a network dependency",
+  async () => {
+    const files = {
+      ...staticApp(
+        'import { rows } from "./data"; document.title = rows[0].label;',
+      ),
+      "app/v1/data.ts":
+        'export const rows = [{ label: "https://demo.tailnet.invalid" }];',
+      "app/v1/send.ts":
+        'import { rows as copy } from "./data";\nfetch(copy[0].label);',
+    };
+    await fixture(files, async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain(
+        "network at app/v1/send.ts:2",
+      );
+      expect(JSON.stringify(result)).not.toContain("demo.tailnet");
+    });
+    await fixture(
+      { ...files, "app/v1/extra.ts": "import './missing';" },
+      (root) =>
+        checkStatic(root, "environment-dependency", "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "catalog: an unsupported row or a shadowed destination stays unknown",
+  async () => {
+    for (const data of [
+      catalog.replace("selected: true", "...extra"),
+      catalog.replace("selected: true", "get selected() { return true; }"),
+      catalog.replace("selected: true", 'title: "another"'),
+      catalog.replace("const choices", "let choices"),
+    ])
+      await fixture({ ...catalogApp(), "app/v1/catalog.ts": data }, (root) =>
+        checkStatic(root, "source-incomplete"),
+      );
+    await fixture(catalogApp("const document = custom;"), (root) =>
+      checkStatic(root, "source-incomplete"),
+    );
+  },
+);
+
+posixTest(
+  "catalog: the last property needs evidence with or without a comma",
+  async () => {
+    for (const tail of ["", ","]) {
+      const data = `export const rows = [{ enabled: true, option: "gh"${tail} }];`;
+      const files = {
+        ...staticApp(
+          'import { rows } from "./data"; button.onclick = () => share(rows[0].option);',
+        ),
+        "app/v1/data.ts": data,
+      };
+      await fixture(files, (root) => checkStatic(root, "source-incomplete"));
+      await fixture(
+        {
+          ...files,
+          "app/v1/main.ts":
+            'import { rows } from "./data"; const chosen = rows.find(row => row.enabled);',
+        },
+        async (root) => {
+          const result = await checkStatic(root, "source-incomplete");
+          expect(result.findings[0]?.message).toContain(
+            "cannot trace the selection",
+          );
+        },
+      );
+    }
+  },
+);

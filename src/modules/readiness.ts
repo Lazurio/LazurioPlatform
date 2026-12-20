@@ -654,6 +654,8 @@ async function readSources(
   prefix: string,
 ) {
   const { inspectSyntax } = await import("./readiness-syntax");
+  const { catalogReader } = await import("./readiness-catalog");
+  const catalogs = catalogReader();
   const reader = sourceReader(directory);
   const sources = new Map(
     tree
@@ -692,7 +694,8 @@ async function readSources(
         unknown.add(`${path} (${reader.skipped.get(path)})`);
         continue;
       }
-      let imports: Set<string>;
+      let imports: Iterable<string>;
+      let scan: ReturnType<typeof inspectSyntax> | undefined;
       if (path.endsWith(".py")) {
         // Keep the existing conservative markers for non-JavaScript input.
         for (const kind of environmentDependencies(text))
@@ -702,11 +705,12 @@ async function readSources(
         );
       } else {
         try {
-          const scan = inspectSyntax(path, text, ENVIRONMENT_MARKERS);
+          scan = inspectSyntax(path, text, ENVIRONMENT_MARKERS);
           for (const [kind, line] of scan.dependencies)
             if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
           for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
-          imports = scan.imports;
+          catalogs.add(path, scan);
+          imports = scan.importSites.keys();
         } catch {
           unknown.add(`${path} (cannot parse source)`);
           continue;
@@ -723,13 +727,16 @@ async function readSources(
           unknown.add(
             `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
           );
-        else if (target !== null && !runtime.has(target)) {
+        else if (target !== null) {
+          if (scan) catalogs.connect(target, scan, specifier);
+          if (runtime.has(target)) continue;
           runtime.add(target);
           queue.push(target);
         }
       }
     }
   }
+  catalogs.finish(locations, unknown);
   await reader.read(app.filter((e) => !runtime.has(e.path)));
   return {
     source: app.map((e) => reader.files.get(e.path) ?? "").join("\n"),
