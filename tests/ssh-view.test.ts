@@ -303,3 +303,45 @@ test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outsid
     }
   }
 });
+
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  test(`${locale}: both SSH prompts check the mode, network and effective permissions before setup`, () => {
+    for (const localProject of [true, false]) {
+      const text = sshPrompt(
+        {
+          url: "https://work.example/settings/ssh",
+          alias: "project",
+          keyPath: "~/.ssh/project",
+          localProject,
+        },
+        messages(locale),
+      );
+      const mode = text.indexOf(
+        cs
+          ? "Vlevo nahoře v aplikaci ChatGPT přepněte na režim Codex."
+          : "Switch to Codex at the top left of the ChatGPT app.",
+      );
+      expect(mode).toBeGreaterThan(-1);
+      expect(text).toContain("sandbox_approval");
+      const network = text.indexOf("Tailscale");
+      const access = text.indexOf(cs ? "Plný přístup" : "Full access");
+      expect(network).toBeGreaterThan(mode);
+      expect(access).toBeGreaterThan(network);
+      expect(access).toBeLessThan(text.indexOf("~/.ssh/project"));
+      expect(text).toContain(cs ? "pokud ji vidíte" : "if you see it");
+      expect(text).toContain(cs ? "mimo panel" : "outside the panel");
+      expect(text).toContain(
+        cs ? "heslo, kód ani token" : "password, code or token",
+      );
+      expect(text).toContain(cs ? "samostatný profil" : "separate profile");
+      if (localProject) {
+        expect(text).toContain("sha256sum");
+        expect(text).toContain(cs ? "místní úpravy" : "local edits");
+        expect(text).not.toMatch(
+          /scp project:[^\n]*? (?:<folder>|<složka>)\/AGENTS\.md/,
+        );
+      }
+    }
+  });
+}

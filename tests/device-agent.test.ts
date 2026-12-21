@@ -680,3 +680,42 @@ for (const locale of ["cs", "en"] as const) {
     expect(deviceAgentKitRevision).toBeGreaterThan(6);
   });
 }
+
+for (const locale of ["cs", "en"] as const) {
+  const cs = locale === "cs";
+  test(`${locale}: setup, offline kit and live context guard SSH and preserve edited projects`, async () => {
+    const device = context({
+      ...folder(machineManual("hosted-organization-personal", locale)),
+      locale,
+    });
+    const kit = await runDeviceCommand(["kit", "--alias", "example"], device);
+    const live = await runDeviceCommand(["context"], device);
+    for (const text of [
+      kit.stdout ?? "",
+      live.stdout ?? "",
+      deviceAgentKit(locale)["ZACNETE.md"],
+    ]) {
+      const mode = text.indexOf(
+        cs
+          ? "Vlevo nahoře v aplikaci ChatGPT přepněte na režim Codex."
+          : "Switch to Codex at the top left of the ChatGPT app.",
+      );
+      expect(mode).toBeGreaterThan(-1);
+      expect(text.indexOf("Tailscale")).toBeGreaterThan(mode);
+      expect(text.indexOf(cs ? "Plný přístup" : "Full access")).toBeGreaterThan(
+        text.indexOf("Tailscale"),
+      );
+      expect(text).toContain("sandbox_approval");
+      expect(text).toContain("sha256sum");
+      expect(text).toContain(cs ? "místní úpravy" : "local edits");
+      expect(text).toContain(cs ? "zálohu" : "backup");
+      expect(text).toContain(cs ? "atomicky" : "atomically");
+      expect(text).not.toMatch(/scp [^\n]*? (?:<folder>|<složka>)\/AGENTS\.md/);
+    }
+    for (const text of [kit.stdout, live.stdout]) {
+      expect(text).toContain("lazurio update");
+      expect(text).toContain("lazurio device version");
+    }
+    expect(deviceAgentKitRevision).toBeGreaterThan(7);
+  });
+}
