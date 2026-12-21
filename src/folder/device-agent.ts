@@ -1,3 +1,4 @@
+import { desktopAccess, kitCopy, loginPath } from "../device/instructions";
 import type { Text } from "./render";
 
 // An agent on the person's own computer (LZD-0067, first milestone): ChatGPT
@@ -37,7 +38,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 7;
+export const deviceAgentKitRevision = 8;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -49,11 +50,13 @@ const headingText = (locale: "cs" | "en") =>
 // `device` itself reaches the agent unhidden (reviews of #1411).
 export const lastReleaseWithoutDevice = "0.1.35";
 const olderRelease = "'^lazurio 0[.]1[.]([0-9]|[12][0-9]|3[0-5])[ -]'";
+
 // SSH runs a command without a login shell, and a hosted Environment puts
 // ~/.local/bin (lazurio, gh, executor) on PATH only in ~/.profile. Every
 // remote line therefore reads it first; the prefix has no `$`, so Windows
 // PowerShell passes it unchanged (found on a real Work Environment, 0.1.36-rc.1).
-export const loginPath = ". ~/.profile >/dev/null 2>&1;";
+export { loginPath };
+
 const viaDevice = (device: string, plain: string) =>
   `ssh -n ALIAS "${loginPath} if lazurio device version >/dev/null 2>&1; then lazurio device ${device}; elif lazurio --version 2>/dev/null | grep -qE ${olderRelease}; then ${plain}; else echo 'lazurio device: Lazurio here cannot be run; stop and report this error.' >&2; exit 69; fi"`;
 const plainIndex =
@@ -78,16 +81,7 @@ export const deviceAgentRules: readonly Text[] = [
     "ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.",
   ),
   blank,
-  // ChatGPT Desktop's sandbox never reaches the Environment: on Windows it
-  // runs commands as CodexSandboxOffline, which may not read ~/.ssh and has
-  // no network, so ssh reports the alias itself as an unknown host; on a Mac
-  // it has no network. Escalating up front makes the kit work in the sandbox;
-  // Full access is recommended, never required (found on a customer Windows
-  // laptop, 2026-12-15).
-  t(
-    '**Plný přístup doporučujeme, ale všechno musí fungovat i v sandboxu ChatGPT Desktopu.** S Plným přístupem uživatel méně schvaluje a pracuješ i se soubory mimo složku projektu. V sandboxu se ale do Prostředí sám nedostaneš: ve Windows nečte `~/.ssh` (nastavení ani klíč) a nemá síť, na Macu nemá síť. Proto každý příkaz `ssh` a `scp` spusť rovnou mimo sandbox, se schválením uživatele, ne až po chybě: v Codexu `sandbox_permissions: "require_escalated"` s krátkým odůvodněním, třeba „Spojení s Prostředím Lazuria přes SSH“, Každý takový příkaz nech schválit zvlášť. Trvalé schválení předpony `ssh` ani `scp` nenavrhuj a uživateli ho nedoporučuj: pustilo by mimo sandbox bez dalšího dotazu i `ssh -o ProxyCommand=…`, které spustí program na počítači. U prvního dotazu uživateli jednou nabídni Plný přístup: „Pro pohodlnější práci doporučuji přepnout tento chat dole u pole pro zprávu na Plný přístup. Funguje to ale i takhle, jen budete schvalovat každý příkaz ssh a scp.“ Když ho uživatel nechce, pracuj dál v sandboxu a znovu ho nenabízej. Když chat Plný přístup má, dotaz se neobjeví.',
-    '**Full access is recommended, but everything must work inside the ChatGPT Desktop sandbox too.** With Full access the user approves less and you can work with files outside the project folder. Inside the sandbox, however, you cannot reach the Environment on your own: on Windows it cannot read `~/.ssh` (settings or key) and has no network, on a Mac it has no network. So run every `ssh` and `scp` command outside the sandbox right away, with the user\'s approval, not only after it fails: in Codex `sandbox_permissions: "require_escalated"` with a short justification, such as “Connect to the Lazurio Environment over SSH”, Have each such command approved on its own. Do not propose or recommend a lasting approval of the `ssh` or `scp` prefix: it would also let `ssh -o ProxyCommand=…`, which runs a program on the computer, out of the sandbox without another request. At the first request offer the user Full access once: “For smoother work I recommend switching this chat to Full access below the message box. It also works as it is; you will just approve each ssh and scp command.” When the user does not want it, keep working in the sandbox and do not offer it again. When the chat has Full access, no request appears.',
-  ),
+  desktopAccess,
   blank,
   t(
     "### 1. Začátek každého nového chatu",
@@ -124,9 +118,10 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   t(
-    `Pro příští výpadek zkontroluj místní \`AGENTS.md\`. Má-li pro stejný alias a kořen nižší revizi než \`lazurio-pripojeni revize ${deviceAgentKitRevision}\`, nabídni uživateli obnovu. Po souhlasu spusť \`ssh -n ALIAS "${loginPath} lazurio device kit --alias ALIAS --file"\` a přes \`scp\` zkopíruj soubor z vypsané cesty do nového dočasného souboru vedle místního. Ověř otisk (oddíl 4), alias, kořen a vyšší revizi. Teprve pak nahraď dosud nezměněný místní soubor. Při chybě nebo místních úpravách ho zachovej.`,
-    `For the next outage, check the local \`AGENTS.md\`. If it has the same alias and root and a lower revision than \`lazurio-pripojeni revize ${deviceAgentKitRevision}\`, offer to refresh it. With approval, run \`ssh -n ALIAS "${loginPath} lazurio device kit --alias ALIAS --file"\` and use \`scp\` to copy the file at the printed path to a new temporary file beside the local one. Verify the digest (part 4), alias, root and higher revision. Only then replace the local file if still unchanged. Keep it on error or if locally edited.`,
+    `Při načtení živých pokynů (lazurio-pripojeni revize ${deviceAgentKitRevision}) zkontroluj na počítači místní AGENTS.md pro případ výpadku. Po dokončení lazurio update v Prostředí znovu načti živé pokyny a kontrolu zopakuj. Aktualizace Prostředí soubor na počítači nemění. Odmítnutou obnovu v tomto chatu znovu nenabízej.`,
+    `When loading live instructions (lazurio-pripojeni revize ${deviceAgentKitRevision}), check the computer’s local AGENTS.md for offline use. After lazurio update finishes in the Environment, reload the live instructions and check again. Updating the Environment leaves the computer’s file untouched. Do not repeat a declined refresh offer in this chat.`,
   ),
+  kitCopy("ALIAS"),
   blank,
   tt((locale) =>
     locale === "cs"
@@ -142,8 +137,8 @@ export const deviceAgentRules: readonly Text[] = [
   ),
   blank,
   t(
-    "- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem, odepřené čtení `~/.ssh` nebo nedostupná síť v sandboxu ještě nevypovídají o spojení. Pokud příkaz běžel v sandboxu, vyžádej si schválení téhož příkazu mimo něj podle úvodu. Když ho uživatel odmítne, řekni, co nemůžeš ověřit, a oprávnění neobcházej.",
-    "- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself, a denied read of `~/.ssh` or no network inside the sandbox tells you little about the connection. If the command ran in the sandbox, request approval to repeat it outside as described above. If the user declines, explain what you cannot verify and respect that choice.",
+    "- Nejdřív vylouč sandbox. „Could not resolve hostname ALIAS“ se samotným aliasem, odepřené čtení `~/.ssh` nebo nedostupná síť v sandboxu ještě nevypovídají o spojení. Pokud příkaz běžel v sandboxu a chat dovoluje schválení, vyžádej si schválení téhož příkazu mimo něj podle úvodu. Když ho uživatel odmítne, řekni, co nemůžeš ověřit, a oprávnění neobcházej.",
+    "- First rule out the sandbox. “Could not resolve hostname ALIAS” with the alias itself, a denied read of `~/.ssh` or no network inside the sandbox tells you little about the connection. If the command ran in the sandbox and the chat allows approvals, request approval to repeat it outside as described above. If the user declines, explain what you cannot verify and respect that choice.",
   ),
   t(
     "- Sám ověř, že máš klienta OpenSSH. Když ve Windows chybí, proveď uživatele zapnutím volitelné funkce Klient OpenSSH. Přes `ssh -G ALIAS` zkontroluj bez připojení `HostName`, `User`, `IdentityFile` a `UserKnownHostsFile`. Když se alias nerozvine, zkontroluj jeho záznam v `~/.ssh/config`.",
@@ -378,6 +373,8 @@ const setup: readonly Text[] = [
     "Nothing is installed and no Lazurio program runs. The computer gets only an SSH key and an SSH entry for one Environment, a project folder with two text files and a project in ChatGPT Desktop. Leave the computer's other settings as they are.",
   ),
   blank,
+  desktopAccess,
+  blank,
   t("## 1. Které Prostředí", "## 1. Which Environment"),
   blank,
   t(
@@ -431,25 +428,18 @@ const setup: readonly Text[] = [
     "- Folder: on Windows `%USERPROFILE%\\Lazurio-<alias>`, on a Mac `~/Lazurio-<alias>`.",
   ),
   t(
-    "- Když složka neexistuje, vytvoř ji a zkopíruj do ní `AGENTS.md` a `ZACNETE.md` z této sady.",
-    "- If the folder does not exist, create it and copy `AGENTS.md` and `ZACNETE.md` from this kit into it.",
-  ),
-  t(
-    "- Když už existuje a v jejím `AGENTS.md` je stejný alias, jde o opakované nastavení. Nech v ní všechno, co tam je. `AGENTS.md` nahraď verzí ze sady, jen když má sada vyšší číslo v řádku `lazurio-pripojeni revize`.",
-    "- If it exists and its `AGENTS.md` has the same alias, this is a repeated setup. Keep everything in it. Replace `AGENTS.md` with the kit's version only when the kit has a higher number in the line `lazurio-pripojeni revize`.",
+    "- Když složka neexistuje, vytvoř ji a zkopíruj do ní ZACNETE.md. U existujícího projektu se stejným aliasem a kořenem jde o opakované nastavení. Nech v ní všechno, co tam je. Obnovu nabídni, jen když má sada vyšší číslo v řádku `lazurio-pripojeni revize`.",
+    "- If the folder does not exist, create it and copy ZACNETE.md into it. An existing project with the same alias and root is a repeated setup. Keep everything in it. Offer a refresh only if the kit has a higher number in the `lazurio-pripojeni revize` line.",
   ),
   t(
     "- Když složka existuje a patří k něčemu jinému, nic v ní neměň a stejně posuď `Lazurio-<alias>-2`, pak `-3` a tak dál. Použij první složku, která neexistuje, nebo jde o opakované nastavení se stejným aliasem.",
     "- If the folder exists and belongs to something else, change nothing in it and judge `Lazurio-<alias>-2` the same way, then `-3` and so on. Use the first folder that does not exist or holds a repeated setup with the same alias.",
   ),
   t(
-    "- V `AGENTS.md` nahraď každé slovo `ALIAS` aliasem z kroku 2 a každé slovo `KOREN` cestou z kroku 3. Jiný text neměň. Soubor ulož v UTF-8.",
-    "- In `AGENTS.md`, replace every word `ALIAS` with the alias from step 2 and every word `KOREN` with the path from step 3. Change no other text. Save the file as UTF-8.",
+    "- Pokud Prostředí podporuje kopírování sady jako souboru, postupuj podle následujícího návodu. Jen u ověřené starší verze bez této možnosti a pouze v novém projektu použij AGENTS.md z této sady. Nahraď ALIAS a KOREN hodnotami z kroků 2 a 3 a ulož soubor v UTF-8 nástrojem pro zápis souborů. Obsah nevkládej do PowerShellu.",
+    "- If the Environment supports copying the kit as a file, follow the instructions below. Only for a verified older release without that feature and a new project, use this kit’s AGENTS.md. Substitute the values from steps 2 and 3 for ALIAS and KOREN and save as UTF-8 using a file tool. Never paste the contents into PowerShell.",
   ),
-  t(
-    "- **Text nepřepisuj, když to jde jinak.** Ve Windows ho do PowerShellu nevkládej vůbec: řádek začínající `'@` by here-string ukončil. Když Prostředí zná `lazurio device kit --file`, vezmi z něj hotový `AGENTS.md` s aliasem i kořenem a zkopíruj ho po bajtech. Řiď se přitom stejným pravidlem jako výše: kopíruj, jen když `AGENTS.md` ve složce chybí, nebo když má sada vyšší revizi (vypíše ji `lazurio device version`); jinak soubor nech, jak je. Nejdřív `ssh -n <alias> '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias <alias> --file'`, které vypíše cestu k souboru vytvořenému jen pro toto volání, pak `scp <alias>:<vypsaná cesta> <složka>/AGENTS.md`. Jinak ulož text svým nástrojem pro zápis souborů, ne příkazem shellu.",
-    "- **Do not retype the text when you can avoid it.** On Windows never paste it into PowerShell: a line starting with `'@` would end the here-string. When the Environment knows `lazurio device kit --file`, take the finished `AGENTS.md` with alias and root from it and copy its bytes. Follow the same rule as above: copy only when the folder has no `AGENTS.md`, or when the kit has a higher revision (`lazurio device version` prints it); otherwise leave the file as it is. First `ssh -n <alias> '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias <alias> --file'`, which prints the path of a file made for this call only, then `scp <alias>:<printed path> <folder>/AGENTS.md`. Otherwise save the text with your file-writing tool, not a shell command.",
-  ),
+  kitCopy("<alias>"),
   blank,
   t("## 5. Projekt v ChatGPT Desktopu", "## 5. The project in ChatGPT Desktop"),
   blank,

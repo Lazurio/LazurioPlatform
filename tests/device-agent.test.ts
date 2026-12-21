@@ -192,7 +192,7 @@ test("lazurio device refuses what it does not know and says when the Folder cann
   );
 });
 
-test("the kit's revision is above 1, so a repeated setup replaces the kit of 0.1.36-rc.1, whose first line stopped on a hosted Environment", () => {
+test("a repeated setup can offer to refresh the kit of 0.1.36-rc.1", () => {
   // Revision 1 (0.1.36-rc.1) ran lazurio without ~/.profile; setup replaces a
   // local AGENTS.md only when the kit's revision is higher (review of #1414).
   expect(deviceAgentKitRevision).toBeGreaterThanOrEqual(2);
@@ -507,10 +507,15 @@ test("the kit copies its AGENTS.md with scp only by the revision rule of a repea
     const copy =
       start.split("\n").find((line) => line.includes("--file")) ?? "";
     expect(copy).toContain("lazurio device version");
-    expect(copy).toMatch(
+    expect(copy).toContain(
       locale === "cs"
-        ? /jen když `AGENTS\.md` ve složce chybí, nebo když má sada vyšší revizi/
-        : /only when the folder has no `AGENTS\.md`, or when the kit has a higher revision/,
+        ? "Jen pro stejné spojení a nižší revizi"
+        : "Only for the same connection and a lower revision",
+    );
+    expect(copy).toContain(
+      locale === "cs"
+        ? "Pro novou instalaci nebo schválenou obnovu"
+        : "For a new installation or approved refresh",
     );
     expect(copy).toContain(
       locale === "cs" ? "<vypsaná cesta>" : "<printed path>",
@@ -592,8 +597,8 @@ test("the kit runs ssh and scp outside ChatGPT Desktop's sandbox before the firs
     );
     expect(kit).toContain(
       locale === "cs"
-        ? "Funguje to ale i takhle, jen budete schvalovat každý příkaz ssh a scp."
-        : "It also works as it is; you will just approve each ssh and scp command.",
+        ? "Bez něj pokračuj s jednotlivým schvalováním, pokud je povolené."
+        : "Without it, continue with individual approvals where allowed.",
     );
   }
 });
@@ -707,6 +712,17 @@ for (const locale of ["cs", "en"] as const) {
       );
       expect(text).toContain("sandbox_approval");
       expect(text).toContain("sha256sum");
+      expect(text).toContain(
+        cs ? "alias, kořen a přesnou revizi" : "alias, root and exact revision",
+      );
+      expect(text).toContain(cs ? "od prvního čtení" : "since the first read");
+      expect(text).toContain(
+        cs ? "Neznáš-li původní znění" : "If the original text is unknown",
+      );
+      expect(text).toContain(
+        cs ? "po schválení výsledku" : "after the user approves the result",
+      );
+      expect(text).toContain(cs ? "symbolickém odkazu" : "a symlink");
       expect(text).toContain(cs ? "místní úpravy" : "local edits");
       expect(text).toContain(cs ? "zálohu" : "backup");
       expect(text).toContain(cs ? "atomicky" : "atomically");

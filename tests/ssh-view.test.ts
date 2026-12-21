@@ -63,7 +63,7 @@ test("the laptop handoff carries the Environment recipe without inventing connec
       expect(local).toContain(`~/Lazurio-${alias}`);
       expect(local).toContain(`%USERPROFILE%\\Lazurio-${alias}`);
       expect(local).toContain(
-        `ssh -n ${alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias ${alias} --file'`,
+        `ssh -n ${alias} ". ~/.profile >/dev/null 2>&1; lazurio device kit --alias ${alias} --file"`,
       );
       expect(local).toContain(`scp ${alias}:<`);
       expect(local).toContain("lazurio device version");
@@ -284,8 +284,8 @@ test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outsid
       );
       const rule = prompt.indexOf(
         locale === "cs"
-          ? "spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením"
-          : "outside the ChatGPT Desktop sandbox right away, with my approval",
+          ? "schválit zvlášť před spuštěním mimo sandbox"
+          : "get separate approval up front",
       );
       expect(rule).toBeGreaterThan(-1);
       // Each command is approved on its own: a lasting approval of the bare
@@ -297,8 +297,8 @@ test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outsid
       expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
       expect(prompt).toContain(
         locale === "cs"
-          ? "připojení na něm nesmí záviset: bez něj pokračuj se schvalováním"
-          : "the setup must not depend on it: without it, continue with approvals",
+          ? "Bez něj pokračuj s jednotlivým schvalováním, pokud je povolené"
+          : "Without it, continue with individual approvals where allowed",
       );
     }
   }
@@ -306,6 +306,14 @@ test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outsid
 
 for (const locale of ["cs", "en"] as const) {
   const cs = locale === "cs";
+  test(`${locale}: the person can check the mode before copying the prompt`, () => {
+    const hint = page.indexOf('data-message="sshBeforeCopy"');
+    expect(hint).toBeGreaterThan(-1);
+    const copy = page.indexOf('id="ssh-prompt-copy"');
+    expect(hint).toBeLessThan(copy);
+    expect(copy).toBeLessThan(page.indexOf('<pre id="ssh-prompt"'));
+    expect(messages(locale).sshBeforeCopy).toMatch(/Codex.*Tailscale/);
+  });
   test(`${locale}: both SSH prompts check the mode, network and effective permissions before setup`, () => {
     for (const localProject of [true, false]) {
       const text = sshPrompt(
@@ -323,13 +331,28 @@ for (const locale of ["cs", "en"] as const) {
           : "Switch to Codex at the top left of the ChatGPT app.",
       );
       expect(mode).toBeGreaterThan(-1);
-      expect(text).toContain("sandbox_approval");
+      expect(text).toContain("sandbox_approval: false");
+      expect(text).toContain(cs ? "režim nepoznáš" : "cannot infer the mode");
+      expect(text).toContain(
+        cs ? "odpověz jen touto větou" : "reply with just this sentence",
+      );
+      expect(text).toContain(
+        cs ? "schválení nelze získat" : "approval is unavailable or refused",
+      );
+      expect(text).toContain(
+        cs ? "Počkej na potvrzení" : "Wait for confirmation",
+      );
+      expect(text).toContain(
+        cs ? "nikdy z prvního spojení" : "never from the first connection",
+      );
       const network = text.indexOf("Tailscale");
       const access = text.indexOf(cs ? "Plný přístup" : "Full access");
       expect(network).toBeGreaterThan(mode);
       expect(access).toBeGreaterThan(network);
       expect(access).toBeLessThan(text.indexOf("~/.ssh/project"));
-      expect(text).toContain(cs ? "pokud ji vidíte" : "if you see it");
+      expect(text).toContain(
+        cs ? "Pokud u pole zprávy vidíte volbu" : "if you see it",
+      );
       expect(text).toContain(cs ? "mimo panel" : "outside the panel");
       expect(text).toContain(
         cs ? "heslo, kód ani token" : "password, code or token",

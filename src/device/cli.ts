@@ -41,7 +41,8 @@ device kit [--alias <alias>] [--file]
   that computer uses for this Environment. With --file it is written to a
   new folder of its own under ~/.local/share/lazurio/device-kit/ and only its
   path is printed, so the computer copies the exact bytes with scp instead of
-  retyping text: scp <alias>:<printed path> <its folder>/AGENTS.md
+  retyping text: scp <alias>:<printed path> <new temporary file>
+  Verify the copy and preserve local edits before replacing AGENTS.md.
 device version
   The Lazurio version and the revision of the computer's setup kit.`;
 

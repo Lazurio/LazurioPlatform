@@ -2481,9 +2481,10 @@ button.buddy-fix { font-size: 13px; }
 <section class="group" aria-labelledby="ssh-prompt-heading">
 <div class="group-head"><h2 id="ssh-prompt-heading" data-message="sshPromptTitle">Prompt for your agent</h2></div>
 <div class="card" data-guide="ssh-prompt"><div class="row ssh-block-row">
+<p id="ssh-before-copy" class="row-desc" hidden data-message="sshBeforeCopy">Select Codex at the top left of the ChatGPT app. Check that your SSH network client (Tailscale) is connected, then paste the prompt into the chat.</p>
+<div class="ssh-block-actions"><span class="row-status" data-copy-status role="status" aria-live="polite"></span><button type="button" class="primary" id="ssh-prompt-copy" data-copy="ssh-prompt" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-message="sshPromptCopy">Copy prompt</span></button></div>
 <pre id="ssh-prompt" class="ssh-block" data-ssh-block="prompt" hidden></pre>
 <p id="ssh-prompt-missing" class="row-desc" hidden></p>
-<div class="ssh-block-actions"><span class="row-status" data-copy-status role="status" aria-live="polite"></span><button type="button" class="primary" id="ssh-prompt-copy" data-copy="ssh-prompt" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span data-message="sshPromptCopy">Copy prompt</span></button></div>
 </div></div>
 </section>
 <section class="group" aria-labelledby="ssh-devices-heading">
