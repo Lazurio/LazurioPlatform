@@ -121,7 +121,11 @@ export function watchPageReturn(
     last = now;
     reread();
   };
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", () => {
+    // Even a short visit to another tab can change the signed-in person.
+    if (document.hidden) last = Number.NEGATIVE_INFINITY;
+    else refresh();
+  });
   window.addEventListener("focus", refresh);
   window.addEventListener("pagehide", () => {
     away = true;

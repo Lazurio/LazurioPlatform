@@ -507,3 +507,43 @@ test("a 403 body that keeps arriving past the limit ends the read at once and st
   expect(cancelled).toBe(true);
   expect(store.getItem(accountCacheKey)).toBeNull();
 });
+
+test("the latest return decides the frame even across a late first read, failure and sign-in", async () => {
+  if (local === null) throw new Error("Invalid local fixture");
+  const owner = { subject: "https://auth.example/realms/example/1" };
+  const guest = { subject: "https://auth.example/realms/example/2" };
+  const first = Promise.withResolvers<unknown>();
+  const older = Promise.withResolvers<unknown>();
+  const state = createShellState({
+    source: () => "origin",
+    read: () => first.promise,
+    report: quiet,
+    store: null,
+  });
+  state.provideShell(local);
+  state.requestAccount();
+  const slow = state.refreshFrame(() => older.promise);
+  const viewer = () => state.frame().viewer?.identity;
+  expect(viewer()).toBeUndefined();
+  await state.refreshFrame(async (language) => {
+    expect(language).toBe("en");
+    return accountDocument({ identity: guest });
+  });
+  expect(viewer()).toEqual(guest);
+  older.resolve(accountDocument({ identity: owner }));
+  await slow;
+  first.resolve(accountDocument({ identity: owner }));
+  await Bun.sleep(0);
+  expect(viewer()).toEqual(guest);
+
+  const pending = Promise.withResolvers<unknown>();
+  const refused = state.refreshFrame(() => pending.promise);
+  expect(viewer()).toBeUndefined();
+  pending.resolve(null);
+  await refused;
+  expect(viewer()).toBeUndefined();
+  await state.refreshFrame(async () => accountDocument({ identity: owner }));
+  expect(viewer()).toEqual(owner);
+  await state.refreshFrame(async () => accountDocument());
+  expect(viewer()).toBeUndefined();
+});
