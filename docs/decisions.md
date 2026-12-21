@@ -5434,39 +5434,39 @@ interface change lands in the Platform.
      Chat's runtime without requiring `agy` on `PATH`).
    Process or HTTP availability of Chat never proves provider sign-in: provider sign-in is
    always determined from the providers' own live probes.
-4. **Transitional handling of legacy AI `tools login` / `tools logout` and Launchpad routes
-   (only after transition to Beta; no dual management, no silent breakage).** Verified
-   consumer audit across the Platform, Chat, automation engines, hosting and documentation
-   found no active external caller of `tools login codex|claude` or
-   `POST /api/tools/login/code` outside Lazurio Platform's own UI, CLI and tests. Request
-   validation on every route and command stays intact, and non-AI Integrations stay
-   unchanged. **Before an Environment transitions to a compatible Lazurio Chat (Beta)**,
-   these refusals do **not** apply and today's direct AI sign-in and sign-out stay working.
-   **After an Environment explicitly transitions to a compatible Lazurio Chat (Beta)** (one-way,
-   0200 point 4), for AI (`codex`, `claude`) only:
-   - `lazurio tools login codex` (with or without `--device-code`), `lazurio tools login
-     claude` and `lazurio tools logout codex|claude` never launch a provider sign-in,
-     sign-out or installation process and never launch or open the Environment browser; they
-     exit `1` with deterministic JSON `kind: "blocked", reason: "managed-by-chat"`. Only the
-     read-only transition, compatibility and reachability checks of point 3 (`t3 lazurio
+4. **Legacy AI `tools login` / `tools logout` and Launchpad routes (only after transition to
+   Beta; no dual management, no temporary transition debt).** Verified consumer audit across
+   the Platform, Chat, automation engines, hosting and documentation found no active external
+   caller of `tools login codex|claude` or `POST /api/tools/login/code` outside Lazurio
+   Platform's own UI, CLI and tests. Request validation on every active route and command
+   stays intact, and non-AI Integrations stay unchanged. **Before a specific Environment
+   transitions to a compatible Lazurio Chat (Beta)**, today's direct AI sign-in, sign-out
+   and Getting started (Začínáme) stay working, and existing Alpha code still needed by
+   other Environments is kept intact. **After a specific Environment explicitly transitions
+   to a compatible Lazurio Chat (Beta)** (one-way, 0200 point 4), for AI (`codex`, `claude`)
+   only:
+   - Legacy CLI invocations (`lazurio tools login codex` with or without `--device-code`,
+     `lazurio tools login claude` and `lazurio tools logout codex|claude`) must fail closed
+     and never launch a provider sign-in, sign-out or installation process and never launch
+     or open the Environment browser. If the CLI prints a direct link
+     `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent>` at all, only
+     the read-only transition, compatibility and reachability checks of point 3 (`t3 lazurio
      capabilities`, `t3code.service` status, read-only `GET /api/auth/session` and
-     read-only policy/availability checks) are permitted to decide whether to print the
-     direct link `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent>`:
-     the legacy CLI prints that link only when every condition in point 3 holds, and
-     otherwise prints no direct link and explains the exact blocker (waiting for compatible
-     Beta, Chat stopped or unreachable, disallowed or missing provider, or local workstation
-     where the user runs the official CLI directly).
-   - `POST /api/tools/login/start` (`codex` or `claude`, with or without `deviceCode`),
-     `POST /api/tools/logout` (`codex` or `claude`) and `POST /api/tools/login/code` (for AI
-     tools `codex` or `claude` only, after normal request validation) return HTTP `409` with
-     `kind: "blocked", reason: "managed-by-chat"` without accepting, storing, logging or
-     echoing any code and without launching any child process or Environment browser.
-   - **Retirement of the transition:** only after deployed Environments have completed their
-     verified transition off Alpha to Beta and upgraded past older Launchpad clients and
-     cached web bundles, remove the retired Alpha AI login layer and the transitional
-     `managed-by-chat` handlers for `POST /api/tools/login/code`, `/api/tools/login/*`,
-     `/api/tools/logout` and CLI `tools login`/`logout` for AI in a dedicated follow-up
-     cleanup release.
+     read-only policy/availability checks) are permitted to gate it; whenever any condition
+     in point 3 fails, no direct link is printed and the blocker is explained instead (or on
+     a local workstation, the user runs the official CLI directly).
+   - Legacy Launchpad HTTP requests (`POST /api/tools/login/start` for `codex`/`claude` with
+     or without `deviceCode`, `POST /api/tools/logout` for `codex`/`claude`, and
+     `POST /api/tools/login/code` for AI) must fail closed (keeping normal request
+     validation on active routes), must never start a second sign-in or sign-out, must
+     never accept, store, log or echo any code, and must never launch any child process or
+     Environment browser.
+   - **No temporary transition handlers or deferred cleanup release:** do not build new
+     temporary compatibility handlers solely for retired AI endpoints and do not require a
+     separate future cleanup release. Anything needed only for a transition step is removed
+     in the same round once that step completes; existing Alpha code still required by
+     non-transitioned Environments stays in place only while those Environments still need
+     it.
 5. **Required verification checks (Alpha, both gradual-upgrade orders, and post-transition
    Beta outages — before merging any interface change for general rollout, once this
    revision is approved and Beta compatibility is confirmed; iterative development on a
@@ -5474,15 +5474,15 @@ interface change lands in the Platform.
    matrix, and that exception never extends to other Environments):**
    - `M0a` **Alpha preservation — gradual upgrade order 1 (Platform updated before Chat):**
      an Environment on **Lazurio Chat (Alpha)** (not transitioned to Beta) keeps today's
-     working direct AI sign-in, sign-out and Getting started (Začínáme), with zero
-     `managed-by-chat` refusals, no redirection to Beta's wizard, and accepting exclusively
-     direct official sign-in for each permitted provider (with no fallback account or
-     intermediary and without counting a Chat-only connection as a CLI sign-in);
+     working direct AI sign-in, sign-out and Getting started (Začínáme), with zero Beta-only
+     AI blocking, no redirection to Beta's wizard, and accepting exclusively direct official
+     sign-in for each permitted provider (with no fallback account or intermediary and
+     without counting a Chat-only connection as a CLI sign-in);
    - `M0b` **Capability flag alone never triggers transition — gradual upgrade order 2
      (compatible Chat binary present without Beta transition):** even if installed `t3`
      reports `"nativeCliProviderAuth": true`, an Environment not explicitly transitioned to
      **Lazurio Chat (Beta)** by channel identity (0200 point 3) stays on Alpha's working
-     direct sign-in and does not activate point 4 refusals or Beta wizard routing;
+     direct sign-in and does not activate point 4 AI blocking or Beta wizard routing;
    - `M1` **Post-transition gradual upgrade mismatch (transitioned Environment with
      incompatible Beta lacking `nativeCliProviderAuth: true` or wrong capabilities
      version):** wizard is not opened, no second sign-in controller or Environment-browser
@@ -5516,14 +5516,16 @@ interface change lands in the Platform.
      permitted provider; changing an active account requires manual sign-out first);
    - `M11` **Public demo Environment (`audience: "public"`)** (demo onboarding unchanged
      without the AI step);
-   - `M12` **Legacy client against the new API and legacy CLI after transition to Beta**
+   - `M12` **Legacy client and legacy CLI after transition to Beta**
      (`POST /api/tools/login/start`, `POST /api/tools/logout` and
-     `POST /api/tools/login/code` for `codex`/`claude` proving request validation stays
-     active, no code is accepted, stored, logged or echoed, and no child process or browser
-     is launched; plus legacy CLI `tools login`/`logout` for AI proving no provider sign-in,
-     sign-out or installation process or browser is launched and only the read-only point 3
-     checks gate the direct link under M1–M4/M7/M8, printing no direct link when any check
-     fails);
+     `POST /api/tools/login/code` for `codex`/`claude` proving fail-closed rejection with
+     normal request validation intact on active routes, no second sign-in or sign-out
+     started, no code accepted, stored, logged or echoed, and zero child processes or
+     browsers launched; plus legacy CLI `tools login`/`logout` for AI proving no provider
+     sign-in, sign-out or installation process or browser is launched and, if a direct link
+     is offered at all, only the read-only point 3 checks gate it under M1–M4/M7/M8,
+     printing no direct link when any check fails — without requiring new temporary
+     transition handlers or a separate later cleanup release);
    - `M13` **Non-AI Integrations regression** (`gh` with `--ssh-key` and Team refusal,
      `composio` with auto-enable, `wacli`, and Environment-browser sign-in for ordinary
      Integrations unchanged on both Alpha and Beta).
