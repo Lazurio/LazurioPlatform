@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { launchpadBoot, withBoot } from "../src/launchpad/boot-document";
+import { accountDocument } from "./fixtures/account-document";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
 
@@ -358,4 +359,84 @@ test.skipIf(chrome === null)(
     }
   },
   120_000,
+);
+
+test.skipIf(chrome === null)(
+  "returning to the same Environment refreshes the hidden launcher's frame in both directions",
+  async () => {
+    const owner = { subject: "https://auth.example/realms/example/1" };
+    const account = accountDocument({ identity: owner });
+    const work = account.environments[2];
+    if (!work) throw new Error("Missing work fixture");
+    const target = { ...work, ownerIdentity: owner };
+    const shell = {
+      schema: "lazurio.shell.v1",
+      locale: "en",
+      current: target.id,
+      environments: [target],
+      operator: account.operator,
+      organizations: account.organizations,
+      dashboard: "/",
+      account: "/",
+      addOrganization: null,
+    };
+    const { server } = await served(`
+      <lazurio-buddy hidden></lazurio-buddy>
+      <script>
+        const local = ${JSON.stringify(shell)}, owner = ${JSON.stringify(account)};
+        const guest = {...owner, identity:{subject:"https://auth.example/realms/example/2"}};
+        let viewer = owner, targets = 0, accounts = 0;
+        window.fetch = async path => {
+          if (path === "/.lazurio/shell.json") {
+            targets++;
+            return {ok:true, json:async () => local};
+          }
+          if (path === "/.lazurio/account/environments") {
+            accounts++;
+            if (viewer === null) return new Response(null, {status:401});
+            return {ok:true, json:async () => viewer};
+          }
+          return new Response(null, {status:404});
+        };
+      </script>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      const result = await browser.visit(
+        `http://127.0.0.1:${server.port}/`,
+        `(async () => {
+          const snapshots = [];
+          const capture = async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const frame = document.querySelector("[data-lazurio-page-frame]");
+            snapshots.push([targets, accounts, frame?.shadowRoot.querySelector(".frame").dataset.tone ?? null, frame?.ariaLabel ?? null]);
+          };
+          let hidden = false;
+          Object.defineProperty(document, "hidden", {get: () => hidden});
+          await capture();
+          for (const next of [guest, owner, guest, null, guest]) {
+            hidden = true;
+            document.dispatchEvent(new Event("visibilitychange"));
+            viewer = next;
+            hidden = false;
+            document.dispatchEvent(new Event("visibilitychange"));
+            dispatchEvent(new Event("focus"));
+            await capture();
+          }
+          return snapshots;
+        })()`,
+      );
+      expect(result).toEqual([
+        [1, 1, null, null],
+        [2, 2, "red", "ada · Work Environment"],
+        [3, 3, null, null],
+        [4, 4, "red", "ada · Work Environment"],
+        [5, 5, null, null],
+        [6, 6, "red", "ada · Work Environment"],
+      ]);
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  60_000,
 );

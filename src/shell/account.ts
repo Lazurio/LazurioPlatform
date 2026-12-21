@@ -396,6 +396,22 @@ export function readPageAccount(
   );
 }
 
+/** The frame checks the viewer again on return. This read only informs
+ * the frame: even a late refusal must not clear the rail's memory or
+ * navigate the page. Keep the same language and delivery boundary. */
+export function readFrameAccount(language: AccountLanguage | null) {
+  return readAccountJson(
+    fetch,
+    accountDocumentReadMs,
+    debug,
+    null,
+    accountRetryDelaysMs,
+    { refused: () => false },
+    language,
+    accountReadPath(document),
+  );
+}
+
 let pageRead: Promise<unknown> | null = null;
 /** Whether this page's read ended without an account for a transient cause
  * (`AccountReadFailure`), so a later read may answer (`retryPageAccount`). */
