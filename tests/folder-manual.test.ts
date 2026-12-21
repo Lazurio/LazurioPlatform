@@ -3383,7 +3383,8 @@ test("worktree removal depends on role and preserved PR head, even without an Or
               "i po squash a smazání větve",
               "plánovaná úloha ani záloha",
               "doloženě obnovitelné bez odkazů ven a zopakuj kontrolu",
-              "Ověř odebrání z disku i Gitu, teprve pak smaž sidecar",
+              "Při odkazu ven, chybě, neshodě či pochybnosti zastav mazání a ponech sidecar i zbývající kopii.",
+              "Po úspěchu ověř, že cesta nezůstala na disku ani jako neplatný odkaz a chybí v úplném, úspěšně načteném seznamu worktrees. Až obě kontroly projdou, smaž sidecar v samostatném dalším volání.",
             ]
           : [
               "keep their copy while the PR is open",
@@ -3392,7 +3393,8 @@ test("worktree removal depends on role and preserved PR head, even without an Or
               "even after squash and branch deletion",
               "scheduled job or backup",
               "proven reproducibility and no outward links, then recheck",
-              "Verify removal from disk and Git before deleting the sidecar",
+              "On outward links, errors, mismatch or doubt, stop and keep the sidecar and any remaining copy.",
+              "After success, verify the path is gone from disk (even as a dangling link) and from the complete, successfully read worktree list. Only if both checks pass, delete the sidecar in a separate follow-up call.",
             ]),
       ])
         expect(work).toContain(part);
