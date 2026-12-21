@@ -26,7 +26,7 @@ exports[`golden: lazurio-bob's Work Environment renders, derives, offers and is 
       "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
       "manual/this-machine.md": "5578b0b80c73b92c55b0742203f964a6e9ed9e5bb484c25498eb59e239cd28e2",
       "manual/troubleshooting.md": "719235d977307cbe82910f0e89899f816ede87d44520138276c4478566d66aa6",
-      "manual/working-here.md": "d53abd0264a426fa7ce04fd27457d721a77a213b63b5b851f7c1c75a7ee3c78e",
+      "manual/working-here.md": "5b204563a198fc6b8877f7bd7679906c010edde5ddff4bdc083595f0ba84ae14",
     },
     "en": {
       ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -45,7 +45,7 @@ exports[`golden: lazurio-bob's Work Environment renders, derives, offers and is 
       "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
       "manual/this-machine.md": "c5dd0b4412ecad37f9d89df30f45f2a1dc7b0bb64eaca6bdf2335e3fab23a755",
       "manual/troubleshooting.md": "9161d7c37e8f275aed98ee52a1cd0443f79cf27de010d85a8c46a9738fa28909",
-      "manual/working-here.md": "56a9555c31453020cad61b7b9747b2f51679285dea38db214901b44c23aee73e",
+      "manual/working-here.md": "8462bcb59a450f08b6354c520e7b9f7d584a113050766c3b0132fdeecfb6edc0",
     },
   },
   "githubIdentity": "own-sign-in",
@@ -166,7 +166,7 @@ exports[`golden: team-01, a Team Environment with the broker renders, derives, o
       "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
       "manual/this-machine.md": "89a4849bff0f3ba0b7d2a2e3af3c00f1646fede14e25f5536b7430711165a6f2",
       "manual/troubleshooting.md": "6779a82c6805b8afc01385c7bb70668189144f86eb714d2a100c3663cbf19446",
-      "manual/working-here.md": "ee5b8aa0e27a3db47397fb42a0c8c9345e09a2de897a1be271c8c3521538da35",
+      "manual/working-here.md": "fb61c100484d2eaec21249b15f778bf304486f34c43ee44c1365261a46922c2a",
     },
     "en": {
       ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -185,7 +185,7 @@ exports[`golden: team-01, a Team Environment with the broker renders, derives, o
       "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
       "manual/this-machine.md": "3238eecdbc0aee6cdfc86654771b30866c315c2ffd59557dba5971e822a724d4",
       "manual/troubleshooting.md": "2e5e180734d8bf771d5d1cfee6225f210522ae91c226b2531bb30e7f38fa9693",
-      "manual/working-here.md": "154b518e0d20efd0ab2fcddfa4db6d44c0f73d1137112de611af0ec0c205fda7",
+      "manual/working-here.md": "8fa5e8db13330d3eaeebf05a95834e098bdac2d3e7fb2f613e0ba318b50e018f",
     },
   },
   "githubIdentity": "brokered-organization",
@@ -300,7 +300,7 @@ exports[`golden: containers-01, the services Environment of a server renders, de
       "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
       "manual/this-machine.md": "9d41eed5a9030810ad23d1c69a755469ab06358d4eb0a012e6a0bd5d39eb3f58",
       "manual/troubleshooting.md": "6779a82c6805b8afc01385c7bb70668189144f86eb714d2a100c3663cbf19446",
-      "manual/working-here.md": "ee5b8aa0e27a3db47397fb42a0c8c9345e09a2de897a1be271c8c3521538da35",
+      "manual/working-here.md": "fb61c100484d2eaec21249b15f778bf304486f34c43ee44c1365261a46922c2a",
     },
     "en": {
       ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -319,7 +319,7 @@ exports[`golden: containers-01, the services Environment of a server renders, de
       "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
       "manual/this-machine.md": "25c485bfffd266a4daef35b5fee8392f655343d1eded0b61be107cf6d5833c24",
       "manual/troubleshooting.md": "2e5e180734d8bf771d5d1cfee6225f210522ae91c226b2531bb30e7f38fa9693",
-      "manual/working-here.md": "154b518e0d20efd0ab2fcddfa4db6d44c0f73d1137112de611af0ec0c205fda7",
+      "manual/working-here.md": "8fa5e8db13330d3eaeebf05a95834e098bdac2d3e7fb2f613e0ba318b50e018f",
     },
   },
   "githubIdentity": "brokered-organization",
@@ -436,7 +436,7 @@ exports[`golden: henry-01, a Steward Environment renders, derives, offers and is
       "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
       "manual/this-machine.md": "c0c899435e9a527c842a9658934487534789e06808c7ff3bc4b95ae1f221c26b",
       "manual/troubleshooting.md": "719235d977307cbe82910f0e89899f816ede87d44520138276c4478566d66aa6",
-      "manual/working-here.md": "b3c8f4a51909b7bdfcc746ac92b69666d7c51b4fcc5950ea41d51d0a5d0481f4",
+      "manual/working-here.md": "57a4796cbcba04d9372be64bcfe5b1a42f6d4b4d139510fe2b2d69565e49f631",
     },
     "en": {
       ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -455,7 +455,7 @@ exports[`golden: henry-01, a Steward Environment renders, derives, offers and is
       "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
       "manual/this-machine.md": "a960568536d833b48db7053e79e2d509c2bd4e41626dddcbbe6375d27908c1c8",
       "manual/troubleshooting.md": "9161d7c37e8f275aed98ee52a1cd0443f79cf27de010d85a8c46a9738fa28909",
-      "manual/working-here.md": "e03b75297723763cfc39e3c67c354739b867400350346c0a3dd951993f7af530",
+      "manual/working-here.md": "c2f8cd47c25e9f4e39517d7a0ff9c697fdc2ea55440e44eb5b7221d3c8f750da",
     },
   },
   "githubIdentity": "persona-account",
@@ -563,7 +563,7 @@ exports[`golden: try-01 recorded hosted-organization-personal renders as before 
     "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
     "manual/this-machine.md": "6632131980f88cdd7f8f6b936ecb953de07baf3f0a43299751a596174074938c",
     "manual/troubleshooting.md": "719235d977307cbe82910f0e89899f816ede87d44520138276c4478566d66aa6",
-    "manual/working-here.md": "6196597da409dc092238f357ea907939c7f0ff18ff9b3e35899d784f2ea78f5c",
+    "manual/working-here.md": "fe2c34798f6aec943ab8c9ae302b093b668e0c4d3b3b9e1c70f38dafa25ca5fa",
   },
   "en": {
     ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -582,7 +582,7 @@ exports[`golden: try-01 recorded hosted-organization-personal renders as before 
     "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
     "manual/this-machine.md": "8272803f9d5822e48d7d412aeb6c750d3c881407fd8b592467a5c874cd410c0e",
     "manual/troubleshooting.md": "9161d7c37e8f275aed98ee52a1cd0443f79cf27de010d85a8c46a9738fa28909",
-    "manual/working-here.md": "1c9510d687e8d43a06f8884f833f54fcb4080671fc38c26b991baa45c197a303",
+    "manual/working-here.md": "936975f4b671845bc36ed4985ab55cc765fc847c4ffe8ff5c22f8d16c0c71ab2",
   },
 }
 `;
@@ -606,7 +606,7 @@ exports[`golden: try-01 recorded hosted-organization-personal with vault renders
     "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
     "manual/this-machine.md": "6632131980f88cdd7f8f6b936ecb953de07baf3f0a43299751a596174074938c",
     "manual/troubleshooting.md": "719235d977307cbe82910f0e89899f816ede87d44520138276c4478566d66aa6",
-    "manual/working-here.md": "6196597da409dc092238f357ea907939c7f0ff18ff9b3e35899d784f2ea78f5c",
+    "manual/working-here.md": "fe2c34798f6aec943ab8c9ae302b093b668e0c4d3b3b9e1c70f38dafa25ca5fa",
   },
   "en": {
     ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -625,7 +625,7 @@ exports[`golden: try-01 recorded hosted-organization-personal with vault renders
     "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
     "manual/this-machine.md": "8272803f9d5822e48d7d412aeb6c750d3c881407fd8b592467a5c874cd410c0e",
     "manual/troubleshooting.md": "9161d7c37e8f275aed98ee52a1cd0443f79cf27de010d85a8c46a9738fa28909",
-    "manual/working-here.md": "1c9510d687e8d43a06f8884f833f54fcb4080671fc38c26b991baa45c197a303",
+    "manual/working-here.md": "936975f4b671845bc36ed4985ab55cc765fc847c4ffe8ff5c22f8d16c0c71ab2",
   },
 }
 `;
@@ -649,7 +649,7 @@ exports[`golden: try-01 recorded hosted-organization-team renders as before 1`] 
     "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
     "manual/this-machine.md": "ca0efc279e037bfa1ba47e57d286aa404a839658d00f63c4fdcfe3ca0afde148",
     "manual/troubleshooting.md": "6779a82c6805b8afc01385c7bb70668189144f86eb714d2a100c3663cbf19446",
-    "manual/working-here.md": "b14aef43096d52e398e06ce0c82fea1751420f1aeb19d0508ab472a5ac23d09c",
+    "manual/working-here.md": "f8567a46ecd73e4c876e5074b89f66fe9c6c8976880a73c4b352ad1df45d0a25",
   },
   "en": {
     ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -668,7 +668,7 @@ exports[`golden: try-01 recorded hosted-organization-team renders as before 1`] 
     "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
     "manual/this-machine.md": "0e3630447a02c577b91f95daef527ab2a2a442065a80bbf67232be443f2e87d0",
     "manual/troubleshooting.md": "2e5e180734d8bf771d5d1cfee6225f210522ae91c226b2531bb30e7f38fa9693",
-    "manual/working-here.md": "12cac77ef90aa84540a0b440ef2a8ceed4a41b6bbcb29fc436f5b70d6ef6c712",
+    "manual/working-here.md": "c151c8047715bdb6a066fd419a51a80042bb3d76dc2fb862b9a4f57dd7a04bbe",
   },
 }
 `;
@@ -692,7 +692,7 @@ exports[`golden: try-01 recorded hosted-organization-team with vault renders as 
     "manual/roles.md": "ef674da5b61a0421c58cb401be0ae9eea643d6597c8c279f77e305f1f4dd758f",
     "manual/this-machine.md": "ca0efc279e037bfa1ba47e57d286aa404a839658d00f63c4fdcfe3ca0afde148",
     "manual/troubleshooting.md": "6779a82c6805b8afc01385c7bb70668189144f86eb714d2a100c3663cbf19446",
-    "manual/working-here.md": "b14aef43096d52e398e06ce0c82fea1751420f1aeb19d0508ab472a5ac23d09c",
+    "manual/working-here.md": "f8567a46ecd73e4c876e5074b89f66fe9c6c8976880a73c4b352ad1df45d0a25",
   },
   "en": {
     ".agents/skills/admin-request/SKILL.md": "fa81634b0bf88d310ac5e8145c424bdb1d88da546e379c6ed954f4d103901d65",
@@ -711,7 +711,7 @@ exports[`golden: try-01 recorded hosted-organization-team with vault renders as 
     "manual/roles.md": "24edb57ac72bff40cadfc3653b422aab7cc098434a701f1b79080e2637f31c68",
     "manual/this-machine.md": "0e3630447a02c577b91f95daef527ab2a2a442065a80bbf67232be443f2e87d0",
     "manual/troubleshooting.md": "2e5e180734d8bf771d5d1cfee6225f210522ae91c226b2531bb30e7f38fa9693",
-    "manual/working-here.md": "12cac77ef90aa84540a0b440ef2a8ceed4a41b6bbcb29fc436f5b70d6ef6c712",
+    "manual/working-here.md": "c151c8047715bdb6a066fd419a51a80042bb3d76dc2fb862b9a4f57dd7a04bbe",
   },
 }
 `;

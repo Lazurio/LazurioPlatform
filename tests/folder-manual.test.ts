@@ -2190,6 +2190,20 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
               `Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock}`,
             ],
             [workingHere, "- **Úklid.** Po úspěchu i selhání"],
+            [workingHere, "pracovní adresáře procesů a otevřené soubory"],
+            [
+              workingHere,
+              "Neznáš-li vlastníka, položku ponech a uveď, kdo a kdy ho dohledá.",
+            ],
+            [workingHere, "Cizí ani nejasné položky nepřesouvej."],
+            [
+              workingHere,
+              "Před návrhem smazání bezpečně ulož jedinečné podklady mimo mazanou cestu a ověř shodu kopií s originály.",
+            ],
+            [
+              workingHere,
+              "Souhlas platí jen pro soupis a nenahrazuje uložení ani ověření.",
+            ],
             [workingHere, "- **Čas podle hodin.**"],
           ] as const)
         : ([
@@ -2199,6 +2213,20 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
               `Before you write a time into a PR, a plan or a note, run ${clock}`,
             ],
             [workingHere, "- **Cleanup.** Clean up after success or failure"],
+            [workingHere, "process working directories and open files"],
+            [
+              workingHere,
+              "If the owner is unknown, keep the item and say who will identify the owner and when.",
+            ],
+            [workingHere, "Leave others’ work and uncertain items in place."],
+            [
+              workingHere,
+              "Before proposing deletion, safely copy unique material outside the target path and verify the copies match the originals.",
+            ],
+            [
+              workingHere,
+              "Approval covers only that list and cannot replace copying or verification.",
+            ],
             [workingHere, "- **Time from the clock.**"],
           ] as const))
         expect([...where, sentence, text.includes(sentence)]).toEqual([
@@ -2578,10 +2606,23 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "- **Žádný terminál.** Nikdy uživatele nežádej, aby otevřel terminál nebo do něj kopíroval příkazy",
             // The handover's limits (root manual/pull-request-handoff.md;
             // Pablo's review of #761).
-            "jen když platí všechno: pull request je v Ready; ověřil jsi skutečnou GitHub událost přiřazení",
+            "- **Předáváš PR.**",
+            "Jen mimo Týmové Prostředí",
+            "Přiřaď mu PR a @zmínkou předej odpovědnost. Žádost o review znamená jen „zkontroluj“.",
+            "- **Přebíráš PR.**",
+            "Přiřazení nepřidává práva.",
+            "V Týmovém Prostředí nikdy neslučuj.",
+            "jen při splnění všech podmínek",
+            "PR je Ready",
+            "**skutečnou událost přiřazení na GitHubu**",
+            "kdo komu PR přiřadil",
+            "**Těsně před sloučením** znovu ověř, že přiřazení platí.",
+            "Přiřazující má živé Write, Maintain nebo Admin",
             "podle pravidel repozitáře smí tuto Publikaci předat (role Triage ani samopřiřazení nestačí)",
-            "nejde o přiřazení z doby, než toto pravidlo dorazilo do Folderu, které se samo souhlasem nestane",
-            "když původ přiřazení nebo živá práva nejde doložit, je to viditelný blokátor, ne odhad",
+            "Přiřazení starší než toto pravidlo ve Folderu není souhlas. Je nutná nová událost přiřazení.",
+            "Odebráním přiřazení mandát končí.",
+            "Nedoložíš-li původ přiřazení nebo živá práva, nahlas blokátor.",
+            "Neobchází branch rules ani review (root `manual/pull-request-handoff.md`).",
             "Přiřazení nikdy nepokrývá Release, apply infrastruktury (ani ten, který by merge spustil), změnu přístupů, secrets ani jinou operaci mimo dotažení pull requestu",
           ]
         : [
@@ -2595,10 +2636,23 @@ test("every pull request has an assignee and a browser check before Ready, an as
             "Read the full review and resolve all conditions and reservations.",
             "- **Public repositories.** The product's repositories (`Lazurio/*`) are public",
             "- **No terminal.** Never ask the user to open a terminal or paste commands into one",
-            "only when all of this holds: the pull request is Ready; you verified the actual GitHub assignment event",
+            "- **Handing over a PR.**",
+            "Only outside a Team Environment",
+            "Assign them the PR and hand over responsibility with an @mention. A review request only means “check”.",
+            "- **Taking over a PR.**",
+            "Assignment grants no rights.",
+            "Never merge in a Team Environment.",
+            "only if all conditions hold",
+            "The PR is Ready",
+            "**actual GitHub assignment event**",
+            "who assigned the PR to whom",
+            "**Immediately before merging**, verify the assignment still stands.",
+            "The assigner has live Write, Maintain or Admin",
             "may hand over this Publication under the repository's rules (Triage or a self-assignment is not enough)",
-            "it is not an assignment from before this rule reached the Folder, which never becomes consent by itself",
-            "when the assignment's origin or the live rights cannot be shown, that is a visible blocker, not a guess",
+            "An assignment predating this rule in the Folder is never consent. It needs a new assignment event.",
+            "Removing the assignment ends the mandate.",
+            "If you cannot verify the assignment’s origin or live rights, report the blocker.",
+            "It bypasses no branch rules or reviews (root `manual/pull-request-handoff.md`).",
             "An assignment never covers a Release, an infrastructure apply (not even one the merge would start), access changes, secrets or any other operation beyond finishing the pull request",
           ];
       for (const part of manual)
