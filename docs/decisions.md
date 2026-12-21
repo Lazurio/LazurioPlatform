@@ -5414,18 +5414,22 @@ Platform.
    UI, CLI and tests. Request validation on every route and command stays intact, and non-AI
    Integrations stay unchanged. For AI (`codex`, `claude`) only:
    - `lazurio tools login codex` (with or without `--device-code`), `lazurio tools login
-     claude` and `lazurio tools logout codex|claude` launch no CLI process and no
-     Environment browser; they exit `1` with deterministic JSON
-     `kind: "blocked", reason: "managed-by-chat"`. The legacy CLI may print the direct link
-     `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent>` only when
-     every condition in point 3 holds; otherwise it explains the exact blocker (waiting for
-     Chat update, Chat stopped or unreachable, disallowed or missing provider, or local
-     workstation where the user runs the official CLI directly).
+     claude` and `lazurio tools logout codex|claude` never launch a provider sign-in,
+     sign-out or installation process and never launch or open the Environment browser; they
+     exit `1` with deterministic JSON `kind: "blocked", reason: "managed-by-chat"`. Only the
+     read-only compatibility and reachability checks of point 3 (`t3 lazurio capabilities`,
+     `t3code.service` status, read-only `GET /api/auth/session` and read-only
+     policy/availability checks) are permitted to decide whether to print the direct link
+     `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent>`: the legacy
+     CLI prints that link only when every condition in point 3 holds, and otherwise prints
+     no direct link and explains the exact blocker (waiting for Chat update, Chat stopped or
+     unreachable, disallowed or missing provider, or local workstation where the user runs
+     the official CLI directly).
    - `POST /api/tools/login/start` (`codex` or `claude`, with or without `deviceCode`),
      `POST /api/tools/logout` (`codex` or `claude`) and `POST /api/tools/login/code` (for AI
      tools `codex` or `claude` only, after normal request validation) return HTTP `409` with
      `kind: "blocked", reason: "managed-by-chat"` without accepting, storing, logging or
-     echoing any code and without launching any CLI process or Environment browser.
+     echoing any code and without launching any child process or Environment browser.
    - **Retirement of the transition:** once deployed Environments have upgraded past older
      Launchpad clients and cached web bundles, remove the transitional `managed-by-chat`
      handlers for `POST /api/tools/login/code` and the retired AI branches of
@@ -5459,10 +5463,13 @@ Platform.
      first);
    - `M11` public demo Environment (`audience: "public"`, demo onboarding unchanged without
      the AI step);
-   - `M12` legacy client against the new API (`POST /api/tools/login/start` for
-     `codex`/`claude`, `POST /api/tools/login/code` proving request validation stays active
-     and no code is accepted, stored, logged or echoed, `POST /api/tools/logout` for
-     `codex`/`claude`, and legacy CLI link gating under M1–M4/M7/M8);
+   - `M12` legacy client against the new API and legacy CLI (`POST /api/tools/login/start`,
+     `POST /api/tools/logout` and `POST /api/tools/login/code` for `codex`/`claude` proving
+     request validation stays active, no code is accepted, stored, logged or echoed, and no
+     child process or browser is launched; plus legacy CLI `tools login`/`logout` for AI
+     proving no provider sign-in, sign-out or installation process or browser is launched
+     and only the read-only point 3 checks gate the direct link under M1–M4/M7/M8, printing
+     no direct link when any check fails);
    - `M13` non-AI Integrations regression (`gh` with `--ssh-key` and Team refusal,
      `composio` with auto-enable, `wacli`, and Environment-browser sign-in for ordinary
      Integrations unchanged).
