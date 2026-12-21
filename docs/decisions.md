@@ -5363,6 +5363,110 @@ Not in this addendum:
   they answer GitHub as unavailable, never signed out.
 - A limit that a signed-out gh meets is not seen: gh checks no token then.
 
+### F19: AI CLI sign-in moves to Chat's standard wizard; legacy tools login for AI retires cleanly (addendum of 2026-12-20, pending delivery)
+
+Root decision 0201 (amended 2026-12-20; recorded in the development Organization's Mission
+Control). This addendum aligns F19 before any runtime or interface change lands in the
+Platform.
+
+1. **Scope and superseded AI addenda.** This addendum supersedes the AI-specific parts of
+   the F19 addenda of 2026-10-15 and 2026-10-21 and the note of 2026-10-22 (`codex` and
+   `claude` sessions under `tools login` and `tools logout`, `--device-code`, the `$BROWSER`
+   stand-in capturing AI sign-in into the Environment browser, and Claude's
+   `POST /api/tools/login/code` flow). Curated installation, sign-in, sign-out, SSH-key
+   linking, Team GitHub refusal, Environment-browser sign-in and auto-enabling "Používají
+   agenti" for non-AI tools (`gh`, `composio`, `wacli`) stay unchanged.
+   `restartCodexAppServer` (`src/update/codex-app-server.ts`) stays for
+   `src/connections/host.ts`.
+2. **One entry point in Lazurio and canonical Chat wizard links.** Settings → Getting
+   started (Začínáme) → Připojit AI reads each provider's live status (`codex`, `claude`,
+   `antigravity`) through `readAi` with retired Organization AI pool detection removed and
+   `/etc/t3code/policy.json` (`allowedDrivers`) enforced fail-closed; an unreadable or
+   unknown probe never counts as signed in. Every human link to Chat's wizard is built
+   exclusively from the recorded hosted Chat origin (`entry.t3codeOrigin`):
+   `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent|antigravity>`
+   (overview `${entry.t3codeOrigin}/settings/providers`). Lazurio runs no second sign-in
+   controller and stores neither AI credentials nor conversations.
+3. **Compatibility and live Chat reachability gate.** Připojit AI may open Chat's wizard
+   only when all of the following hold simultaneously:
+   - a recorded `entry.t3codeOrigin` is present (absent on a local workstation, where no
+     hosted link or loopback URL is composed for the user);
+   - installed `t3` answers `t3 lazurio capabilities` (`version: 1`) with explicit
+     `"nativeCliProviderAuth": true` (fail closed on missing `t3`, an older Chat version,
+     a non-1 contract version, timeout or error);
+   - on Linux, `t3code.service` is active **and** Chat is locally reachable through
+     `chatT3Origin` (`~/.t3/userdata/server-runtime.json`, validated loopback origin) via a
+     read-only `GET <loopbackOrigin>/api/auth/session` with no credentials, no redirects
+     (`redirect: "error"`), and a short timeout (2–3 s), requiring HTTP 200, JSON
+     `content-type` (`application/json`) and the expected JSON schema (boolean
+     `authenticated` and object `auth`), including when signed out (paths such as `/health`
+     and `/api/health` return the web client's SPA HTML fallback and are not backend health
+     probes);
+   - the target provider is permitted by policy and its runtime is available (`codex` or
+     `claude` on `PATH`; `antigravity` managed by Chat's runtime without requiring `agy` on
+     `PATH`).
+   Process or HTTP availability of Chat never proves provider sign-in: provider sign-in is
+   always determined from the providers' own live probes.
+4. **Transitional handling of legacy AI `tools login` / `tools logout` and Launchpad routes
+   (no dual management, no silent breakage).** Verified consumer audit across the Platform,
+   Chat, automation engines, hosting and documentation found no active external caller of
+   `tools login codex|claude` or `POST /api/tools/login/code` outside Lazurio Platform's own
+   UI, CLI and tests. Request validation on every route and command stays intact, and non-AI
+   Integrations stay unchanged. For AI (`codex`, `claude`) only:
+   - `lazurio tools login codex` (with or without `--device-code`), `lazurio tools login
+     claude` and `lazurio tools logout codex|claude` launch no CLI process and no
+     Environment browser; they exit `1` with deterministic JSON
+     `kind: "blocked", reason: "managed-by-chat"`. The legacy CLI may print the direct link
+     `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent>` only when
+     every condition in point 3 holds; otherwise it explains the exact blocker (waiting for
+     Chat update, Chat stopped or unreachable, disallowed or missing provider, or local
+     workstation where the user runs the official CLI directly).
+   - `POST /api/tools/login/start` (`codex` or `claude`, with or without `deviceCode`),
+     `POST /api/tools/logout` (`codex` or `claude`) and `POST /api/tools/login/code` (for AI
+     tools `codex` or `claude` only, after normal request validation) return HTTP `409` with
+     `kind: "blocked", reason: "managed-by-chat"` without accepting, storing, logging or
+     echoing any code and without launching any CLI process or Environment browser.
+   - **Retirement of the transition:** once deployed Environments have upgraded past older
+     Launchpad clients and cached web bundles, remove the transitional `managed-by-chat`
+     handlers for `POST /api/tools/login/code` and the retired AI branches of
+     `/api/tools/login/*`, `/api/tools/logout` and CLI `tools login`/`logout` in a dedicated
+     follow-up cleanup release.
+5. **Required intermediate-state and regression tests (before merging the interface change,
+   once this amendment is approved and Chat compatibility is confirmed):**
+   - `M1` gradual upgrade (older Chat without `nativeCliProviderAuth: true` or wrong
+     capabilities version: wizard not opened, no Environment-browser fallback, clear
+     waiting-for-Chat-update state, read-only CLI status intact);
+   - `M2` missing or failing/timing-out `t3` binary (fail closed);
+   - `M3` inactive `t3code.service` even with `nativeCliProviderAuth: true` (clear
+     Chat-not-running state, no wizard opened);
+   - `M4` active `t3code.service` with unreachable Chat (missing/invalid
+     `server-runtime.json`, non-loopback origin, connection refused/timeout on
+     `/api/auth/session`, HTTP 500/503, redirect, or `200 text/html` instead of the expected
+     JSON schema → clear Chat-unreachable state, no wizard opened);
+   - `M5` local workstation (`entry === null`, no hostname composed, no hosted link);
+   - `M6` compatible reachable Chat with permitted available provider → opens exact
+     `${entry.t3codeOrigin}/settings/providers?instanceId=<codex|claudeAgent|antigravity>`
+     with zero `/api/tools/login/*` requests;
+   - `M7` missing CLI binary (`codex`/`claude` `not-installed`, while `antigravity` stays
+     managed by Chat's runtime without requiring `agy` on `PATH`);
+   - `M8` policy-disallowed provider (`/etc/t3code/policy.json` `allowedDrivers`, including
+     fail-closed `[]` on unreadable/invalid policy: wizard not offered, excluded from
+     readiness and chat defaults, clear unavailable explanation when none permitted);
+   - `M9` unreadable/unknown provider probe (never counted as signed in, no automatic
+     sign-out or switch);
+   - `M10` single active account per provider (signed-in provider does not block another
+     permitted provider; changing an active account directs to manual sign-out in Chat
+     first);
+   - `M11` public demo Environment (`audience: "public"`, demo onboarding unchanged without
+     the AI step);
+   - `M12` legacy client against the new API (`POST /api/tools/login/start` for
+     `codex`/`claude`, `POST /api/tools/login/code` proving request validation stays active
+     and no code is accepted, stored, logged or echoed, `POST /api/tools/logout` for
+     `codex`/`claude`, and legacy CLI link gating under M1–M4/M7/M8);
+   - `M13` non-AI Integrations regression (`gh` with `--ssh-key` and Team refusal,
+     `composio` with auto-enable, `wacli`, and Environment-browser sign-in for ordinary
+     Integrations unchanged).
+
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
 **Matěj's decision 2026-09-28, implemented in this revision for Linux and macOS.**
