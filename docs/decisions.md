@@ -5372,9 +5372,8 @@ interface change lands in the Platform.
 1. **Alpha vs. Beta boundary, CLI ownership, and non-AI scope.** This addendum follows the
    two-distribution boundary of 0200 (**Lazurio Chat (Alpha)** vs. **Lazurio Chat (Beta)**):
    - **Before an Environment transitions to a compatible Lazurio Chat (Beta)** — including
-     while it runs **Lazurio Chat (Alpha)**, even if Lazurio Platform updates before Chat,
-     or after it returns to a verified original Alpha version under 0200 point 4 — the
-     Environment keeps today's working direct AI sign-in, sign-out and Getting started
+     while it runs **Lazurio Chat (Alpha)**, even if Lazurio Platform updates before Chat —
+     the Environment keeps today's working direct AI sign-in, sign-out and Getting started
      (Začínáme) flow (direct official CLI sign-in only for each permitted provider under
      the earlier F19 addenda, with no fallback account and no intermediary). The mere
      presence of a technical capability flag (`nativeCliProviderAuth`) never enables or
@@ -5385,7 +5384,9 @@ interface change lands in the Platform.
      2026-10-21 and the note of 2026-10-22 (`codex` and `claude` sessions under `tools
      login` and `tools logout`, `--device-code`, the `$BROWSER` stand-in capturing AI
      sign-in into the Environment browser, and Claude's `POST /api/tools/login/code` flow)
-     for that Environment.
+     for that Environment. The transition is **one-way** (0200 point 4): once transitioned,
+     the Environment stays on Beta even during an outage, with no second sign-in controller,
+     no coexistence with Alpha, no return path back to Alpha and no extra transition layer.
    - **Direct-only recognition, target Chat requirements and CLI ownership:** Getting
      started (Začínáme) and Lazurio recognize exclusively direct official sign-in for each
      permitted provider, with no fallback account and no intermediary; a standalone
@@ -5439,10 +5440,10 @@ interface change lands in the Platform.
    found no active external caller of `tools login codex|claude` or
    `POST /api/tools/login/code` outside Lazurio Platform's own UI, CLI and tests. Request
    validation on every route and command stays intact, and non-AI Integrations stay
-   unchanged. **Before an Environment transitions to a compatible Lazurio Chat (Beta)** (on
-   Alpha, or after returning to a verified original Alpha version), these refusals do **not**
-   apply and today's direct AI sign-in and sign-out stay working. **After an Environment
-   transitions to a compatible Lazurio Chat (Beta)**, for AI (`codex`, `claude`) only:
+   unchanged. **Before an Environment transitions to a compatible Lazurio Chat (Beta)**,
+   these refusals do **not** apply and today's direct AI sign-in and sign-out stay working.
+   **After an Environment explicitly transitions to a compatible Lazurio Chat (Beta)** (one-way,
+   0200 point 4), for AI (`codex`, `claude`) only:
    - `lazurio tools login codex` (with or without `--device-code`), `lazurio tools login
      claude` and `lazurio tools logout codex|claude` never launch a provider sign-in,
      sign-out or installation process and never launch or open the Environment browser; they
@@ -5466,9 +5467,11 @@ interface change lands in the Platform.
      `managed-by-chat` handlers for `POST /api/tools/login/code`, `/api/tools/login/*`,
      `/api/tools/logout` and CLI `tools login`/`logout` for AI in a dedicated follow-up
      cleanup release.
-5. **Required verification matrix (Alpha, both gradual-upgrade orders, post-transition Beta
-   outages, and rollback to verified Alpha — before merging any interface change, once this
-   revision is approved and Beta compatibility is confirmed):**
+5. **Required verification checks (Alpha, both gradual-upgrade orders, and post-transition
+   Beta outages — before merging any interface change for general rollout, once this
+   revision is approved and Beta compatibility is confirmed; iterative development on a
+   single designated test Environment is not burdened with human acceptance or an extensive
+   matrix, and that exception never extends to other Environments):**
    - `M0a` **Alpha preservation — gradual upgrade order 1 (Platform updated before Chat):**
      an Environment on **Lazurio Chat (Alpha)** (not transitioned to Beta) keeps today's
      working direct AI sign-in, sign-out and Getting started (Začínáme), with zero
@@ -5523,14 +5526,7 @@ interface change lands in the Platform.
      fails);
    - `M13` **Non-AI Integrations regression** (`gh` with `--ssh-key` and Team refusal,
      `composio` with auto-enable, `wacli`, and Environment-browser sign-in for ordinary
-     Integrations unchanged on both Alpha and Beta);
-   - `M14` **Verified return to original Alpha version (0200 point 4):** an Environment that
-     transitioned to Beta and returns to its verified original **Lazurio Chat (Alpha)**
-     restores working direct AI sign-in, sign-out and Getting started (Začínáme) without
-     remaining stuck in `managed-by-chat` refusals, accepting exclusively direct official
-     sign-in for each permitted provider (with no fallback account or intermediary and
-     without counting a Chat-only connection as a CLI sign-in), and without altering
-     Antigravity management or non-AI Integrations.
+     Integrations unchanged on both Alpha and Beta).
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
