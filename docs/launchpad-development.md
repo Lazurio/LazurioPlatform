@@ -74,8 +74,8 @@ frames for additional views is open.
 
 **Client boundary.** Under [0241](decision-register.md#0241--lazurio-app-the-chat-with-agents-on-desktop-and-phone-built-on-t3-code-with-lazurio-and-mausbot-around-it) and [0248](decision-register.md#0248--lazurio-app-alpha-and-unified-lazurio-app-originally-framed-as-gen4-and-gen5-amended-2026-12-05-2026-12-06-2026-12-10-and-2026-12-20) the existing Lazurio App (Alpha)
 opens the same web Chat as the browser. The target keeps that app installed
-for both distributions and the return to Alpha. Its native frames identify
-the Environment and version. Page permissions remain limited by the app's
+for both distributions and the return to Alpha. Both clients use the web
+Environment frame. Page permissions remain limited by the app's
 [ADR 0001](https://github.com/Lazurio/lazurio-app/blob/main/docs/adr/0001-technological-foundation.md)
 and [#340](https://github.com/Lazurio/lazurio-app/issues/340), which grants
 no permission on its own. The app's node carries only its traffic.
@@ -91,7 +91,9 @@ devices before release.
 **Before changing an origin**, verify routing, DNS, TLS, allowed origins,
 sign-in callbacks and returns, stored links and session isolation in both
 directions. Check the [Environment browser](environment-browser.md#updating-the-forks)
-and the native trust frame. Test the transition and return with isolated
+and the web Environment frame in both clients. In the app, check the tab
+identity, owner badge and native version frame separately.
+Test the transition and return with isolated
 profiles and test data on the recorded origin first. Keep the independent
 [recovery path](recovery-mode.md) subject to its own admission. A new
 distribution name changes no address, grant or running service.
