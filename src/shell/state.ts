@@ -155,6 +155,11 @@ export function createShellState(options: ShellStateOptions) {
     frameChanged();
   }
 
+  // Until the first return the frame shares the initial account read.
+  // Afterwards only the latest return can verify the viewer, even if the
+  // initial read is still running. A null answer means unknown.
+  let frameAccount: ShellAccount | null | undefined;
+  let frameGeneration = 0;
   let requested = false;
   let reading = false;
   /** The page's first read of its document ended without one. */
@@ -234,9 +239,19 @@ export function createShellState(options: ShellStateOptions) {
      * origin's fresh answer, or the one a host's page provided. Never the
      * account this origin remembered: that is the Environment operator's,
      * and someone else may be viewing (review of #1244). Its `identity`
-     * decides whose Environment a page is (env-frame.ts). */
+     * is also the frame's initial viewer, until a return. */
     viewer: (): ShellAccount | null =>
       sourceNow() === "host" ? account : freshRead === "account" ? fresh : null,
+    /** Always take the frame's label and identity from the same answer.
+     * A later local document still decides the target and its assignment. */
+    frame(): { shell: Shell | null; viewer: ShellAccount | null } {
+      if (frameAccount === undefined)
+        return { shell: drawn, viewer: this.viewer() };
+      return {
+        shell: local === null ? null : mergeAccount(local, frameAccount),
+        viewer: frameAccount,
+      };
+    },
     /** True when this page reads its own document and that read ended
      * without one: the page is an Environment's whose owner is not known,
      * which is framed, never left out (env-frame.ts). */
@@ -302,13 +317,34 @@ export function createShellState(options: ShellStateOptions) {
      * read once more (F37's addendum of 2026-12-07), so a page open for
      * hours recovers its rail without a reload. Nothing while a read runs,
      * after an account or a final refusal, or on a host's page. */
-    retryAccount(): void {
-      if (!requested || !reading || freshRead !== "none") return;
-      if (sourceNow() === "host") return;
-      if (!(options.retry?.() ?? false)) return;
+    retryAccount(): boolean {
+      if (!requested || !reading || freshRead !== "none") return false;
+      if (sourceNow() === "host") return false;
+      if (!(options.retry?.() ?? false)) return false;
+      frameGeneration++;
+      if (frameAccount !== undefined) {
+        frameAccount = undefined;
+        frameChanged();
+      }
       reading = false;
       freshRead = "pending";
       startRead();
+      return true;
+    },
+    /** A return with no rail retry gets its own bounded viewer check.
+     * Never replace the shared page read or trigger a last-visit report. */
+    async refreshFrame(read: ShellStateOptions["read"]): Promise<void> {
+      if (!reading || sourceNow() === "host") return;
+      const generation = ++frameGeneration;
+      frameAccount = null;
+      frameChanged();
+      const answer = await readShellAccount(
+        () => read(local?.locale ?? null),
+        log,
+      );
+      if (generation !== frameGeneration) return;
+      frameAccount = answer;
+      frameChanged();
     },
     /** The page's own read of its document ended without one (a refusal,
      * an invalid answer, the retries spent) while it has none: the account

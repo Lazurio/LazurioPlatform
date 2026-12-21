@@ -1,6 +1,7 @@
 import {
   browserStore,
   pageAccountJson,
+  readFrameAccount,
   retryPageAccount,
   type Store,
 } from "./account";
@@ -398,7 +399,13 @@ function readDocument(): void {
 // The rail can retry a transient account failure even where the host
 // provides the shell document (the Launchpad, F37).
 function rereadDocument(): void {
-  state.retryAccount();
+  if (
+    !state.retryAccount() &&
+    bubbleHost !== null &&
+    !onBuddysOwnPage() &&
+    bubbleHost.getAttribute("version") !== "production"
+  )
+    void state.refreshFrame(readFrameAccount);
   if (!requested || document.documentElement.dataset.lazurioShell === "host")
     return;
   readDocument();
@@ -1547,7 +1554,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
    * page's document, the viewer from the account; a Module's app is framed
    * even before the document arrives, with its version alone. */
   private drawFrame(): void {
-    const shell = state.drawn();
+    const { shell, viewer } = state.frame();
     const here = shell?.environments.find(
       (environment) => environment.id === shell.current,
     );
@@ -1557,7 +1564,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       pageFrame(
         onBuddysOwnPage(),
         here,
-        state.viewer()?.identity ?? null,
+        viewer?.identity ?? null,
         appVersionOf(this.getAttribute("version")),
         locale,
         state.documentMissing(),
