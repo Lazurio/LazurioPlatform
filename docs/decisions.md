@@ -5375,10 +5375,10 @@ interface change lands in the Platform.
      while it runs **Lazurio Chat (Alpha)**, even if Lazurio Platform updates before Chat,
      or after it returns to a verified original Alpha version under 0200 point 4 — the
      Environment keeps today's working direct AI sign-in, sign-out and Getting started
-     (Začínáme) flow (`codex` and `claude` direct CLI sign-in under the earlier F19
-     addenda, without reviving the retired Organization AI pool). The mere presence of a
-     technical capability flag (`nativeCliProviderAuth`) never enables or authorizes the
-     transition by itself.
+     (Začínáme) flow (direct official CLI sign-in only for each permitted provider under
+     the earlier F19 addenda, with no fallback account and no intermediary). The mere
+     presence of a technical capability flag (`nativeCliProviderAuth`) never enables or
+     authorizes the transition by itself.
    - **Only after a specific Environment explicitly transitions to a compatible Lazurio
      Chat (Beta)** (selected by its distribution/channel identity under 0200 point 3) does
      this addendum supersede the AI-specific parts of the F19 addenda of 2026-10-15 and
@@ -5386,18 +5386,24 @@ interface change lands in the Platform.
      login` and `tools logout`, `--device-code`, the `$BROWSER` stand-in capturing AI
      sign-in into the Environment browser, and Claude's `POST /api/tools/login/code` flow)
      for that Environment.
-   - **CLI installation, Antigravity and retired shared AI pool (both Alpha and Beta):**
-     installing and updating Codex CLI and Claude Code on managed Environments remains
-     exclusively Lazurio's responsibility (never Chat's). Antigravity management stays
-     unchanged. No retired Organization AI pool path is revived.
+   - **Direct-only recognition, target Chat requirements and CLI ownership:** Getting
+     started (Začínáme) and Lazurio recognize exclusively direct official sign-in for each
+     permitted provider, with no fallback account and no intermediary; a standalone
+     Chat-only connection never counts as a CLI sign-in. As the target requirement for
+     managed Environments (enforced in Lazurio Chat (Beta), without attributing that
+     enforcement to already-deployed Alpha or introducing a new sign-in path into Alpha):
+     standalone Chat-only ChatGPT sign-in (`setupMode: "managed"`) is excluded, installing
+     and updating Codex CLI and Claude Code belongs exclusively to Lazurio (never Chat),
+     and Antigravity management stays unchanged.
    - **Non-AI tools (`gh`, `composio`, `wacli`):** curated installation, sign-in, sign-out,
      SSH-key linking, Team GitHub refusal, Environment-browser sign-in and auto-enabling
      "Používají agenti" stay unchanged across both Alpha and Beta. `restartCodexAppServer`
      (`src/update/codex-app-server.ts`) stays for `src/connections/host.ts`.
 2. **One entry point in Lazurio and canonical Beta wizard links.** Settings → Getting
    started (Začínáme) → Připojit AI reads each provider's live status (`codex`, `claude`,
-   `antigravity`) through `readAi` with retired Organization AI pool detection removed and
-   `/etc/t3code/policy.json` (`allowedDrivers`) enforced fail-closed; an unreadable or
+   `antigravity`) through `readAi` using only direct official provider probes (with no
+   fallback account or intermediary; a Chat-only connection never counts as a CLI sign-in)
+   and `/etc/t3code/policy.json` (`allowedDrivers`) enforced fail-closed; an unreadable or
    unknown probe never counts as signed in. Once an Environment has transitioned to a
    compatible Lazurio Chat (Beta), every human link to Beta's wizard is built exclusively
    from the recorded hosted Chat origin (`entry.t3codeOrigin`):
@@ -5466,8 +5472,9 @@ interface change lands in the Platform.
    - `M0a` **Alpha preservation — gradual upgrade order 1 (Platform updated before Chat):**
      an Environment on **Lazurio Chat (Alpha)** (not transitioned to Beta) keeps today's
      working direct AI sign-in, sign-out and Getting started (Začínáme), with zero
-     `managed-by-chat` refusals, no redirection to Beta's wizard, and no revival of the
-     retired Organization AI pool;
+     `managed-by-chat` refusals, no redirection to Beta's wizard, and accepting exclusively
+     direct official sign-in for each permitted provider (with no fallback account or
+     intermediary and without counting a Chat-only connection as a CLI sign-in);
    - `M0b` **Capability flag alone never triggers transition — gradual upgrade order 2
      (compatible Chat binary present without Beta transition):** even if installed `t3`
      reports `"nativeCliProviderAuth": true`, an Environment not explicitly transitioned to
@@ -5520,9 +5527,10 @@ interface change lands in the Platform.
    - `M14` **Verified return to original Alpha version (0200 point 4):** an Environment that
      transitioned to Beta and returns to its verified original **Lazurio Chat (Alpha)**
      restores working direct AI sign-in, sign-out and Getting started (Začínáme) without
-     remaining stuck in `managed-by-chat` refusals, without reviving the retired
-     Organization AI pool, and without altering Antigravity management or non-AI
-     Integrations.
+     remaining stuck in `managed-by-chat` refusals, accepting exclusively direct official
+     sign-in for each permitted provider (with no fallback account or intermediary and
+     without counting a Chat-only connection as a CLI sign-in), and without altering
+     Antigravity management or non-AI Integrations.
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
