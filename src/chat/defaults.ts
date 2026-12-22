@@ -254,9 +254,14 @@ export async function chatDefaults(
     if (
       body.version !== 1 ||
       !(body.current === null || selection(body.current)) ||
-      !(body.lastManaged === null || selection(body.lastManaged))
+      !(body.lastManaged === null || selection(body.lastManaged)) ||
+      (body.manual !== undefined && typeof body.manual !== "boolean")
     )
       return known;
+    // A person can clear the model or explicitly choose the recommendation.
+    // Only T3 can distinguish those choices from an unset or managed value.
+    if (body.manual === true)
+      return { kind: "chat-defaults", ai, state: "custom" };
     const current = body.current as Selection | null;
     const managed = body.lastManaged as Selection | null;
     return {
