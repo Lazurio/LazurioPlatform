@@ -86,6 +86,19 @@ test("both locales have the same structure", () => {
   }
 });
 
+test("Buddy checks the link and leaves pairing to Lazurio", () => {
+  const cs = renderBuddyAgents(source("cs"), "buddy", persona);
+  const en = renderBuddyAgents(source("en"), "buddy", persona);
+  for (const instructions of [cs, en]) {
+    expect(instructions).toContain("`t3_environment_links`");
+    expect(instructions).toContain("`~/Lazurio/manual/this-machine.md`");
+  }
+  expect(cs).toContain("Lazurio propojí přidělené Pracovní Prostředí automaticky");
+  expect(cs).toContain("Uživatele neposílej do Labs ani po něm nechtěj párovací kód");
+  expect(en).toContain("Lazurio links an assigned Work Environment automatically");
+  expect(en).toContain("Do not send the user to Labs or ask for a pairing code");
+});
+
 test("Buddy's profile takes over from coordinating threads; the employee's acts within recorded mandates", () => {
   for (const locale of locales) {
     const buddy = renderBuddyAgents(source(locale), "buddy", persona);
