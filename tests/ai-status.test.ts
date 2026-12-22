@@ -35,13 +35,13 @@ import { runTool, type ToolRunner } from "../src/tools/status";
 
 // The Environment's AI (root decision 0201 points 1, 3 and 6): Codex says it
 // through its app-server's `account/read`, Claude Code through `claude auth
-// status --json`; an Organization's AI pool is a Codex provider that needs
-// no OpenAI sign-in. The pure rules, the probe over fake processes and over
-// fake CLIs, and `GET /api/ai`.
+// status --json`, and Antigravity through Lazurio Chat's settings and caches.
+// The pure rules, the probe over fake processes and over fake CLIs, and
+// `GET /api/ai`.
 
 const posixTest = test.skipIf(process.platform === "win32");
 
-test("Codex's account/read: an account works, a provider without OpenAI sign-in is the Organization's", () => {
+test("Codex's account/read: only a direct account counts as signed in", () => {
   expect(
     codexReading({
       account: { type: "chatgpt", email: "a@example.com", planType: "plus" },
@@ -60,13 +60,23 @@ test("Codex's account/read: an account works, a provider without OpenAI sign-in 
     provider: "codex",
     state: "signed-out",
   });
-  // The AI pool's provider (`requires_openai_auth = false`): provided,
-  // whatever account Codex also holds.
-  for (const account of [null, { type: "chatgpt", email: "a@example.com" }])
-    expect(codexReading({ account, requiresOpenaiAuth: false })).toEqual({
-      provider: "codex",
-      state: "provided",
-    });
+  // requiresOpenaiAuth: false no longer creates a special "provided" state;
+  // only a direct account counts as signed in.
+  expect(codexReading({ account: null, requiresOpenaiAuth: false })).toEqual({
+    provider: "codex",
+    state: "signed-out",
+  });
+  expect(
+    codexReading({
+      account: { type: "chatgpt", email: "a@example.com" },
+      requiresOpenaiAuth: false,
+    }),
+  ).toEqual({
+    provider: "codex",
+    state: "signed-in",
+    method: "chatgpt",
+    account: "a@example.com",
+  });
   // An e-mail is a label only when it is one line and looks like one.
   expect(
     codexReading({
@@ -200,12 +210,7 @@ test("the Environment's AI: the Organization's first, then any sign-in; missing 
     provider: "claude",
     state,
   });
-  expect(aiState([codex("provided"), claude("signed-out")])).toBe(
-    "organization",
-  );
-  expect(aiState([codex("signed-in"), claude("provided")])).toBe(
-    "organization",
-  );
+  expect(aiState([codex("signed-in"), claude("signed-out")])).toBe("connected");
   expect(aiState([codex("signed-out"), claude("signed-in")])).toBe("connected");
   expect(aiState([codex("unknown"), claude("signed-in")])).toBe("connected");
   expect(aiState([codex("signed-out"), claude("not-installed")])).toBe(
@@ -297,7 +302,10 @@ posixTest(
         asked.push({ command, env, input });
         const answer = JSON.stringify({
           id: 1,
-          result: { account: null, requiresOpenaiAuth: false },
+          result: {
+            account: { type: "chatgpt", email: "a@example.com" },
+            requiresOpenaiAuth: true,
+          },
         });
         expect(until('{"id":0,"result":{}}')).toBe(false);
         expect(until(answer)).toBe(true);
@@ -319,9 +327,14 @@ posixTest(
         { converse: talk },
       );
       expect(reading).toEqual({
-        state: "organization",
+        state: "connected",
         providers: [
-          { provider: "codex", state: "provided" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: "a@example.com",
+          },
           { provider: "claude", state: "not-installed" },
           { provider: "antigravity", state: "signed-out" },
         ],
@@ -533,8 +546,11 @@ posixTest(
     );
     await fakeClis(
       bin,
-      { account: null, requiresOpenaiAuth: false },
-      { loggedIn: true, email: "a@example.com" },
+      {
+        account: { type: "chatgpt", email: "a@example.com" },
+        requiresOpenaiAuth: true,
+      },
+      { loggedIn: false },
     );
     const app = await startLaunchpad(
       folder,
@@ -567,15 +583,20 @@ posixTest(
       expect(answer.headers.get("cache-control")).toBe("no-store");
       expect(await answer.json()).toEqual({
         kind: "ai",
-        state: "organization",
+        state: "connected",
         providers: [
-          { provider: "codex", state: "provided" },
-          { provider: "claude", state: "signed-in", account: "a@example.com" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: "a@example.com",
+          },
+          { provider: "claude", state: "signed-out" },
           { provider: "antigravity", state: "signed-out" },
         ],
       });
-      // The Organization's pool ends; within the minute the answer stays,
-      // "Zkontrolovat znovu" asks now.
+      // After sign-out, within the minute the cached answer stays;
+      // "Zkontrolovat znovu" asks afresh.
       await fakeClis(
         bin,
         { account: null, requiresOpenaiAuth: true },
@@ -583,7 +604,7 @@ posixTest(
       );
       expect(
         ((await (await get("/api/ai")).json()) as { state: string }).state,
-      ).toBe("organization");
+      ).toBe("connected");
       expect(
         ((await (await get("/api/ai?fresh=1")).json()) as { state: string })
           .state,
@@ -951,10 +972,10 @@ posixTest(
 );
 
 for (const [scenario, codex, claude, antigravity] of [
-  ["own accounts", "signed-out", "signed-out", "signed-out"],
-  ["Codex pool", "provided", "signed-out", "signed-out"],
-  ["both pooled", "provided", "provided", "signed-out"],
-  ["restricted", "provided", "restricted", "restricted"],
+  ["own accounts signed out", "signed-out", "signed-out", "signed-out"],
+  ["Codex signed in", "signed-in", "signed-out", "signed-out"],
+  ["restricted signed out", "signed-out", "restricted", "restricted"],
+  ["restricted Codex signed in", "signed-in", "restricted", "restricted"],
 ] as const) {
   posixTest(
     `Getting started and the AI reading agree: ${scenario}`,
@@ -970,19 +991,15 @@ for (const [scenario, codex, claude, antigravity] of [
       try {
         await fakeClis(
           bin,
-          { account: null, requiresOpenaiAuth: codex !== "provided" },
-          { loggedIn: claude !== "signed-out", authMethod: "api_key_helper" },
+          {
+            account:
+              codex === "signed-in"
+                ? { type: "chatgpt", email: "a@example.com" }
+                : null,
+            requiresOpenaiAuth: true,
+          },
+          { loggedIn: false },
         );
-        if (codex === "provided") {
-          await mkdir(join(parent, "lazurio/ai-pool"), { recursive: true });
-          await writeFile(
-            join(parent, "lazurio/ai-pool/client.json"),
-            JSON.stringify({
-              schema_version: "machines.ai-pool-client.v1",
-              ...(claude === "provided" ? {} : { clients: ["codex"] }),
-            }),
-          );
-        }
         if (claude === "restricted") {
           await mkdir(join(parent, "t3code"));
           await writeFile(
@@ -998,9 +1015,8 @@ for (const [scenario, codex, claude, antigravity] of [
           claude,
           antigravity,
         ]);
-        expect(reading.state).toBe(
-          codex === "provided" ? "organization" : "missing",
-        );
+        const connected = codex === "signed-in";
+        expect(reading.state).toBe(connected ? "connected" : "missing");
         expect(parseAiAnswer({ kind: "ai", ...reading })).toEqual(reading);
         for (const locale of ["cs", "en"] as const) {
           const copy = messages(locale);
@@ -1016,16 +1032,16 @@ for (const [scenario, codex, claude, antigravity] of [
             },
             copy,
           );
-          expect(view?.steps[0]?.mark).toBe(
-            codex === "provided" ? "done" : "now",
-          );
-          expect(view?.github?.enabled).toBe(codex === "provided");
+          expect(view?.steps[0]?.mark).toBe(connected ? "done" : "now");
+          expect(view?.github?.enabled).toBe(connected);
           expect(view?.ai).toMatchObject({
             kind: "choose",
             rows: [
               {
                 provider: "codex",
-                label: codex === "provided" ? null : copy.startAiSignInChatgpt,
+                label: connected
+                  ? copy.startAiSignOut
+                  : copy.startAiSignInChatgpt,
               },
               {
                 provider: "claude",
@@ -1050,7 +1066,7 @@ for (const [scenario, codex, claude, antigravity] of [
 }
 
 posixTest(
-  "Claude helper needs evidence of the managed Claude layer, and a policy can exclude a working CLI",
+  "a Chat policy can exclude a working CLI and fails closed when unreadable or empty",
   async () => {
     const { parent, home, bin } = await scratch();
     const environment = {
@@ -1063,49 +1079,12 @@ posixTest(
     try {
       await fakeClis(
         bin,
-        { account: null, requiresOpenaiAuth: false },
-        { loggedIn: true, apiKeySource: "apiKeyHelper" },
-      );
-      const state = async () => (await readAi(environment)).providers[1]?.state;
-      expect(await state()).toBe("signed-in");
-      await mkdir(join(parent, "lazurio/ai-pool"), { recursive: true });
-      const client = join(parent, "lazurio/ai-pool/client.json");
-      await writeFile(
-        client,
-        JSON.stringify({
-          schema_version: "machines.ai-pool-client.v1",
-          clients: ["codex"],
-        }),
-      );
-      expect(await state()).toBe("signed-in");
-      await writeFile(
-        client,
-        JSON.stringify({
-          schema_version: "machines.ai-pool-client.v1",
-          clients: ["claude"],
-        }),
-      );
-      expect(await state()).toBe("provided");
-      await rm(client);
-      await mkdir(join(parent, "claude-code"));
-      const managed = join(parent, "claude-code/managed-settings.json");
-      const apiKeyHelper = "/usr/local/lib/lazurio/ai-pool-token";
-      await writeFile(managed, JSON.stringify({ apiKeyHelper }));
-      expect(await state()).toBe("signed-in");
-      await writeFile(
-        managed,
-        JSON.stringify({
-          apiKeyHelper,
-          $comment: "Managed by Lazurio Machines: server AI pool example.",
-        }),
-      );
-      expect(await state()).toBe("provided");
-      await fakeClis(
-        bin,
-        { account: null, requiresOpenaiAuth: false },
+        {
+          account: { type: "chatgpt", email: "a@example.com" },
+          requiresOpenaiAuth: true,
+        },
         { loggedIn: true, authMethod: "claude.ai" },
       );
-      expect(await state()).toBe("signed-in");
       await mkdir(join(parent, "t3code"));
       const policy = join(parent, "t3code/policy.json");
       await writeFile(
@@ -1117,7 +1096,13 @@ posixTest(
       expect(await readAi(environment)).toEqual({
         state: "connected",
         providers: [
-          { provider: "codex", state: "restricted" },
+          {
+            provider: "codex",
+            state: "signed-in",
+            method: "chatgpt",
+            account: "a@example.com",
+            restricted: true,
+          },
           { provider: "claude", state: "signed-in" },
           { provider: "antigravity", state: "restricted" },
         ],
@@ -1129,6 +1114,54 @@ posixTest(
         await writeFile(policy, data);
         expect((await readAi(environment)).state).toBe("missing");
       }
+      // Restricted provider that is signed in keeps state: "signed-in" with
+      // restricted: true while aggregate state stays "missing" if allowed
+      // providers are signed out, and parseAiAnswer preserves restricted: true.
+      await writeFile(
+        policy,
+        JSON.stringify({
+          limits: { providers: { allowedDrivers: ["codex"] } },
+        }),
+      );
+      await fakeClis(
+        bin,
+        { account: null, requiresOpenaiAuth: true },
+        { loggedIn: true, authMethod: "claude.ai", email: "c@example.com" },
+      );
+      const restrictedSignedIn = await readAi(environment);
+      expect(restrictedSignedIn).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out" },
+          {
+            provider: "claude",
+            state: "signed-in",
+            account: "c@example.com",
+            restricted: true,
+          },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      expect(parseAiAnswer({ kind: "ai", ...restrictedSignedIn })).toEqual(
+        restrictedSignedIn,
+      );
+      // Restricted provider whose live probe fails still reports unknown with
+      // restricted: true so sign-in fails closed.
+      await writeFile(join(bin, "claude"), "#!/bin/sh\nexit 1\n", {
+        mode: 0o755,
+      });
+      const restrictedUnknown = await readAi(environment);
+      expect(restrictedUnknown).toEqual({
+        state: "missing",
+        providers: [
+          { provider: "codex", state: "signed-out" },
+          { provider: "claude", state: "unknown", restricted: true },
+          { provider: "antigravity", state: "restricted" },
+        ],
+      });
+      expect(parseAiAnswer({ kind: "ai", ...restrictedUnknown })).toEqual(
+        restrictedUnknown,
+      );
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

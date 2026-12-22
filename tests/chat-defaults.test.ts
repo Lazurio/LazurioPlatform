@@ -419,11 +419,10 @@ const reading = (codex: string, claude: string): AiReading => ({
 
 test("only where Codex cannot work and Claude is signed in does Chat run on Claude", () => {
   for (const codex of ["signed-out", "not-installed", "restricted"])
-    for (const claude of ["signed-in", "provided"])
-      expect(claudeOnly(reading(codex, claude))).toBe(true);
-  for (const codex of ["signed-in", "provided", "unknown"])
+    expect(claudeOnly(reading(codex, "signed-in"))).toBe(true);
+  for (const codex of ["signed-in", "unknown"])
     expect(claudeOnly(reading(codex, "signed-in"))).toBe(false);
-  for (const claude of ["signed-out", "not-installed", "unknown"])
+  for (const claude of ["signed-out", "not-installed", "restricted", "unknown"])
     expect(claudeOnly(reading("signed-out", claude))).toBe(false);
   expect(claudeOnly({ state: "unknown", providers: [] })).toBe(false);
   expect(recommendedClaudeModel).toEqual({
@@ -621,4 +620,37 @@ test("without a reading, policy restricting Codex recommends Claude when signed 
       await env.done();
     }
   }
+});
+
+test("claudeOnly ignores restricted signed-in providers", () => {
+  expect(
+    claudeOnly({
+      state: "connected",
+      providers: [
+        {
+          provider: "codex",
+          state: "signed-in",
+          account: "a@example.com",
+          restricted: true,
+        },
+        { provider: "claude", state: "signed-in", account: "b@example.com" },
+        { provider: "antigravity", state: "restricted" },
+      ],
+    }),
+  ).toBe(true);
+  expect(
+    claudeOnly({
+      state: "missing",
+      providers: [
+        { provider: "codex", state: "signed-out" },
+        {
+          provider: "claude",
+          state: "signed-in",
+          account: "b@example.com",
+          restricted: true,
+        },
+        { provider: "antigravity", state: "restricted" },
+      ],
+    }),
+  ).toBe(false);
 });

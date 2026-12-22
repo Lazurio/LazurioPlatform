@@ -426,9 +426,18 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   `config-unreadable`, `viewer-unavailable`, `write-failed`). A later sign-in adds only
   what is still missing. It does not change the exit code.
 - `tools logout <tool> [--json]` runs the tool's own sign-out (`gh auth logout
-  --hostname github.com`, `composio logout`, `wacli auth logout`) and checks it with
-  the probe. gh and composio forget the sign-in on this Machine only: revoke it at the
-  provider as well if it must end there. wacli unlinks the device from the account.
+  --hostname github.com`, `composio logout`, `wacli auth logout`, `codex logout`,
+  `claude auth logout`) and checks it with the probe. gh, composio, codex and claude
+  forget the sign-in on this Machine only: revoke it at the provider as well if it must
+  end there. wacli unlinks the device from the account. For `codex` and `claude`, sign-out
+  acquires the same per-provider cross-process lock
+  (`~/.local/state/lazurio/ai-login-<tool>.lock`) as `tools login <tool>` so sign-out and
+  sign-in for the same provider never race across processes (`logout-failed` with
+  `sign-in-in-progress` if another sign-in or sign-out for `<tool>` is already running).
+  The probe must confirm `signed-out` after the CLI exits 0; if the provider still reads
+  `signed-in` the command fails with `still-signed-in`, and if the post-logout probe
+  returns `unknown` (or fails) it fails closed with `unconfirmed` rather than reporting
+  `logged-out`.
   gh first removes this Machine's SSH key from the account (`gh ssh-key delete <id>
   --yes`) when the token has `admin:public_key` and the key's title starts with
   `Lazurio: `, so that sign-out ends the Machine's access; a key the user
@@ -442,9 +451,11 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
 - **`tools login codex` and `tools login claude`** (root decision 0201 points 3-6, F19's
   addendum of 2026-10-15) run the CLI's own browser sign-in by default, `codex login`
   and `claude auth login`, as the current user with the minimal
-  environment and the account's name (`USER`, `LOGNAME`). They are no catalog tools of
-  agents: `tools list` does not show them and `install` and `logout` refuse them as
-  before. Where the sign-in page opens:
+  environment and the account's name (`USER`, `LOGNAME`). They are not catalog tools of
+  agents: `tools list` does not show them and `install` refuses them, while explicit
+  manual sign-out runs via `tools logout codex` and `tools logout claude`. Antigravity
+  is not signed in or out through `tools login`/`tools logout`; its sign-in and manual
+  sign-out live in Chat (`Settings → Providers`). Where the sign-in page opens:
   - On a Remote Environment whose entry routes the Environment browser, the CLI's
     `BROWSER` is a private stand-in (`$TMPDIR/lazurio-sign-in-*/browser`, 0700) that
     hands the address the CLI opens to the sign-in; both CLIs run `$BROWSER <page>`
@@ -479,13 +490,38 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
     same way (below). Claude has no sign-in by code.
   - Nothing starts on a Remote Environment without the Environment browser (`blocked`,
     `no-environment-browser`, exit 2; the browser sign-in only, whose line points to
-    `--device-code` for codex). The [guard in ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts)
-    also blocks Codex sign-in when the existing configuration needs no OpenAI
-    login. The direct sign-in rule in 0181 is pending. A fresh `account/read` that cannot be read starts
-    nothing (`failed`, `provider-unknown`, exit 1); one whose error says the OpenAI
-    sign-in no longer works (revoked, expired or stored without its account) reads
-    signed out and starts the sign-in (F36's addendum of 2026-11-11). A hosted context that cannot be read
-    fails as `environment-unreadable`.
+    `--device-code` for codex). Direct official sign-in enforces **at most one active
+    account per provider** (`codex`, `claude`, and `antigravity` may each have one active
+    account in the same Environment simultaneously, with no automatic sign-out of
+    existing credentials):
+    - Before reading provider state, `tools login <tool>` acquires an exclusive
+      cross-process per-provider kernel `flock` on
+      `~/.local/state/lazurio/ai-login-<tool>.lock` (derived from canonical `HOME`,
+      independent of per-process `XDG_STATE_HOME` and requiring no write permission
+      inside the lock directory). The parent descriptor carries `O_CLOEXEC` so probes
+      and helpers never inherit it, while the detached AI login wrapper explicitly
+      inherits it as fd 3 (`"$@" 3<&-; s=$?; exit "$s"`) so mutual exclusion is held
+      atomically from spawn until the login CLI actually exits — even if the parent
+      process is killed with `SIGKILL` — without leaking fd 3 to the login CLI or any
+      browser it launches. While a sign-in or sign-out for `<tool>` is already running in
+      this or another process, a second `tools login <tool>` stops with `blocked`,
+      `sign-in-in-progress`, exit 2 (and `tools logout <tool>` stops with `logout-failed`,
+      `sign-in-in-progress`, exit 1), while another provider may run independently.
+    - All three providers (`codex`, `claude`, `antigravity`) are always probed even when
+      a provider is disallowed by `t3code/policy.json` (`restricted: true`), so `GET
+      /api/ai` and `Začínáme` never hide an existing signed-in disallowed provider.
+    - If the requested provider is disallowed by `t3code/policy.json`, `tools login`
+      stops with `blocked`, `policy-restricted`, exit 2.
+    - If the requested provider already reads `signed-in`, `tools login` stops with
+      `blocked`, `already-signed-in`, exit 2, and requires explicit manual sign-out of
+      that provider (`lazurio tools logout <tool>`) before signing in with another
+      account. Another provider being signed in does not block `<tool>`.
+    - If the requested provider's live probe reads `unknown` (for example `account/read`
+      failing to answer for `codex`), `tools login` fails closed (`failed`,
+      `provider-unknown`, exit 1); an OpenAI sign-in error saying the stored account is
+      revoked, expired or stored without its account reads signed out (`lapsed`) and
+      allows sign-in (F36's addendum of 2026-11-11). A hosted context that cannot be
+      read fails as `environment-unreadable`.
   - Signed in is what `codex login status` and `claude auth status --json` (the
     catalog's `signInProbe`) say after the CLI exited 0; otherwise `tool-exit` or
     `not-confirmed`. Then, pending with `step: "services"`, the running services read
@@ -506,7 +542,8 @@ The Launchpad offers the same over `POST /api/tools/install {tool}`,
 `/api/tools/login/cancel {tool, session}`, `/api/tools/login/code {tool, session,
 code}`, `/api/tools/logout {tool}`, `/api/tools/composio/organizations {}` and
 `/api/tools/composio/organization {id}`, with the admission, exact-field JSON and
-`Cache-Control: no-store` of every route. codex and claude take only the login routes;
+`Cache-Control: no-store` of every route. codex and claude take the login and logout
+routes (not `install`);
 `code` hands a code of Claude's code page to the waiting CLI (`{kind:
 "code-accepted"}`, `400` for anything but a whole `<code>#<state>`, `409` where no
 sign-in waits for one), and a refused start (`blocked`) answers `409`.

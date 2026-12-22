@@ -50,14 +50,11 @@ import { type ControlRpc, ControlSocketError } from "./control-socket";
  *   on by the first pairing);
  * - `no-remote-control`: the daemon's remote control is not usable now
  *   (`reason`);
- * - `organization-ai`: Codex runs on AI the Organization provides, without
- *   the person's own ChatGPT sign-in;
  * - `no-chatgpt`: Codex is not signed in with a ChatGPT account;
  * - `team`: a Team Environment has no pairing. */
 export type ConnectionsState =
   | "ready"
   | "no-remote-control"
-  | "organization-ai"
   | "no-chatgpt"
   | "team";
 
@@ -108,7 +105,6 @@ export type PairingPoll =
 
 export type ConnectionsRefusal =
   | "team"
-  | "organization-ai"
   | "no-chatgpt"
   | "no-remote-control"
   | "too-many-starts"
@@ -372,15 +368,12 @@ export function createConnections(
         );
 
   /** Who may pair here at all, before Codex is asked. */
-  async function gate(): Promise<
-    "team" | "organization-ai" | "no-chatgpt" | null
-  > {
+  async function gate(): Promise<"team" | "no-chatgpt" | null> {
     if ((await host.kind().catch(() => null)) === "team") return "team";
     const reading = await host
       .ai()
       .catch((): AiReading => ({ state: "unknown", providers: [] }));
     const codex = reading.providers.find((entry) => entry.provider === "codex");
-    if (codex?.state === "provided") return "organization-ai";
     if (
       codex?.state === "signed-out" ||
       (codex?.state === "signed-in" && codex.method === "api-key")

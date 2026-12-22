@@ -24,19 +24,18 @@ import { join } from "node:path";
 //   in once the person entered the code on that page: here, once
 //   `$HOME/codex.approve` exists (removed then). Never approved, it waits.
 // Switches are files in `$HOME`: `codex.fail` and `claude.fail` exit at once
-// with 1; `codex.unconfirmed` ends 0 without storing a sign-in;
+// with 1; `codex.logout-fail`/`claude.logout-fail` fail logout with 1;
+// `codex.logout-stuck`/`claude.logout-stuck` exit 0 from logout without
+// removing credentials; `codex.unconfirmed` ends 0 without storing a sign-in;
 // `codex.page`/`claude.page` replace the page's origin; `claude.no-browser`
-// never runs `$BROWSER` (a CLI that ignores it); `codex.provided` makes
-// `codex app-server` answer that the configured provider needs no sign-in,
-// which otherwise answers the stored ChatGPT account (`account/read`),
-// `codex.no-answer` makes it end without an answer, and `codex.revoked`
-// makes it answer a stored sign-in with Codex 0.167.1's error for a revoked
-// refresh token (`codex login status` still says signed in, as it did in a
-// pilot Organization); a new sign-in replaces the tokens and ends that. For a
-// walkthrough in a browser: `codex.auto` and `claude.auto` return from the
-// page by themselves after a few seconds (no person signs in to a fake), and
-// `claude.show-code` writes the code its code page would show to
-// `$HOME/claude.code`.
+// never runs `$BROWSER` (a CLI that ignores it); `codex.no-answer` makes
+// `codex app-server` end without an answer, and `codex.revoked` makes it
+// answer a stored sign-in with Codex 0.167.1's error for a revoked refresh
+// token (`codex login status` still says signed in); a new sign-in replaces
+// the tokens and ends that. For a walkthrough in a browser: `codex.auto` and
+// `claude.auto` return from the page by themselves after a few seconds (no
+// person signs in to a fake), and `claude.show-code` writes the code its code
+// page would show to `$HOME/claude.code`.
 // Every call appends its arguments and `BROWSER` to `$HOME/<cli>.calls`, its
 // pid to `$HOME/<cli>.pid`. Nothing here reaches a vendor or the network.
 
@@ -96,7 +95,7 @@ if (args[0] === "app-server") {
     else if (message.method === "account/read")
       console.log(JSON.stringify({ id: message.id, result: {
         account: existsSync(authFile) ? { type: "chatgpt", email: ${JSON.stringify(fakeAi.email)}, planType: "plus" } : null,
-        requiresOpenaiAuth: !flag("codex.provided"),
+        requiresOpenaiAuth: true,
       } }));
   });
   lines.on("close", () => process.exit(0));
@@ -145,6 +144,18 @@ if (args[0] === "app-server") {
     console.error("Successfully logged in");
     process.exit(0);
   }, 50);
+} else if (args.join(" ") === "logout") {
+  if (flag("codex.logout-fail")) { console.error("Error: logout failed"); process.exit(1); }
+  if (flag("codex.logout-wait")) {
+    writeFileSync(home + "/codex.logout-started", String(process.pid));
+    while (flag("codex.logout-wait")) await new Promise((r) => setTimeout(r, 25));
+  }
+  if (!flag("codex.logout-stuck")) {
+    rmSync(authFile, { force: true });
+    rmSync(home + "/codex.revoked", { force: true });
+  }
+  console.log("Successfully logged out");
+  process.exit(0);
 } else {
   console.error("unexpected arguments: " + args.join(" "));
   process.exit(2);
@@ -156,7 +167,7 @@ ${common}
 const credentials = home + "/.claude/.credentials.json";
 if (args[0] === "--version") { console.log("2.1.301 (Claude Code)"); process.exit(0); }
 if (args.join(" ") === "auth status --json") {
-  if (flag("claude.provided")) { console.log(JSON.stringify({ loggedIn: true, authMethod: "api_key_helper" })); process.exit(0); }
+  if (flag("claude.no-answer")) process.exit(1);
   if (existsSync(credentials)) {
     console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: ${JSON.stringify(fakeAi.email)}, orgId: "00000000-0000-0000-0000-000000000000", orgName: ${JSON.stringify(fakeAi.organization)}, subscriptionType: "max" }, null, 2));
     process.exit(0);
@@ -196,6 +207,12 @@ if (args.join(" ") === "auth login") {
   process.stdout.write("Paste code here if prompted > ");
   if (process.env.BROWSER && !flag("claude.no-browser"))
     spawnSync(process.env.BROWSER, [automatic], { stdio: "ignore" });
+} else if (args.join(" ") === "auth logout") {
+  if (flag("claude.logout-fail")) { console.error("Logout failed"); process.exit(1); }
+  if (!flag("claude.logout-stuck"))
+    rmSync(credentials, { force: true });
+  process.stdout.write("Logged out.\\n");
+  process.exit(0);
 } else {
   console.error("unexpected arguments: " + args.join(" "));
   process.exit(2);

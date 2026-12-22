@@ -3138,24 +3138,21 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   user, and the content (the Organization, on the personal Environment the
   Personalspace). They are read live, never stored, in the order AI → GitHub → content
   (`nextBasic` in `first-run.ts`):
-  - the AI from `GET /api/ai` (`src/tools/ai.ts`, `src/tools/ai-probe.ts`): Codex's own
-    app-server answers `account/read`. In [ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts),
-    `organization` and `connected` both complete the step and enable the demo.
-    Either Codex or Claude can set the aggregate state to `organization`.
-    The [login check](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts#L1422-L1431)
-    reads the requested provider separately. Only Codex's own `provided`
-    reading triggers that refusal for Codex. If only Claude reports `provided`,
-    a signed-out Codex can still start sign-in.
-    Direct sign-in alone is the pending target under 0181.
-    An error that says the OpenAI
-    sign-in no longer works reads signed out with `lapsed`, and the step offers the
-    sign-in again. Claude Code answers
-    `claude auth status --json`. `missing` only
-    when every CLI answered (signed out or not installed); `unknown` (no answer) is
-    never claimed missing and holds nothing back. The server keeps an answer a minute;
-    `?fresh=1` (Začínáme's "Zkontrolovat znovu") asks now. The sign-in itself
-    (`lazurio tools login codex|claude`, F19's addendum of 2026-10-15) only makes this
-    reading change: when one ends, the server drops the answer it keeps;
+  - the AI from `GET /api/ai` (`src/tools/ai.ts`, `src/tools/ai-probe.ts`): direct
+    official sign-in only, across `codex`, `claude`, and `antigravity`. Codex's own
+    app-server answers `account/read` (an error that says the OpenAI sign-in no longer
+    works reads signed out with `lapsed`, and the step offers the sign-in again), Claude
+    Code answers `claude auth status --json`, and Antigravity is read from its local
+    session/ACP state. All three providers are always probed even when `t3code/policy.json`
+    disallows a provider (`restricted: true`), so an active or `unknown` disallowed
+    sign-in is still detected and never hidden; only an allowed `signed-in` provider
+    marks the aggregate AI state `connected`. `missing` only when every CLI answered
+    (signed out, not installed, or restricted without an allowed signed-in account);
+    `unknown` (no answer) is never claimed missing and holds nothing back. The server
+    keeps an answer a minute; `?fresh=1` (Začínáme's "Zkontrolovat znovu") asks now. The
+    sign-in (`lazurio tools login codex|claude`, F19's addendum of 2026-10-15) and manual
+    sign-out (`lazurio tools logout codex|claude`) only make this reading change: when
+    one ends, the server drops the answer it keeps;
   - GitHub from Settings → Nástroje's own reading of the profile shown (`githubFact`: an
     unknown, unprobed, stale or Team reading says nothing; gh not installed is missing;
     connected only when gh is signed in and this Environment reaches GitHub over SSH as
@@ -3169,12 +3166,14 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   {n} ze 3 kroků." (all there: "Prostředí je připravené."), then "Povinné kroky". Each
   row is its title, its action and its state, with at most one short line where the
   title alone does not say what it is for (F36's addendum of 2026-10-16):
-  1. **Připojit AI** (`ai-sign-in.ts` holds the sign-in in the page): "Zajišťuje vaše
-     Organizace." (done, nothing runs); otherwise only the title and "Přihlásit ChatGPT"
-     and "Přihlásit Claude" (only the one whose CLI is installed when the reading says
-     the other is not, with "Přihlásit kódem" only beside ChatGPT's; both while neither is
-     installed, so that a click says which one is missing; F36's addendum of 2026-10-16
-     describes the two choices of an Environment with both CLIs), each with its mark before its name (OpenAI's Blossom from
+  1. **Připojit AI** (`ai-sign-in.ts` holds the sign-in and manual sign-out in the page):
+     shows one row per provider (`Codex (ChatGPT)`, `Claude`, `Antigravity`). Each
+     provider may have at most one active account in an Environment at a time (Codex,
+     Claude and Antigravity may each be signed in simultaneously; there is no automatic
+     sign-out). For each allowed installed provider that is not signed in, its row offers
+     "Přihlásit ChatGPT" / "Přihlásit Claude" (with ChatGPT's quieter "Přihlásit
+     kódem" underneath) and Antigravity directs to Chat (`Settings → Providers`); each
+     sign-in button carries its mark before its name (OpenAI's Blossom from
      its brand kit, the sprite's `i-openai`, in OpenAI's white or black only; Claude's
      simple-icons mark, `i-claude`; [licensing](licensing.md#bundled-third-party-assets)),
      nothing said before them (where the AI could not be checked, that line); beneath
@@ -3191,10 +3190,14 @@ Organization's app, its basics are the Organization's, and it gets none of it.
      right panel opens on the Environment browser's tab, as for Integrace) or "… v okně
      prohlížeče." (a workstation, whose CLI opens the computer's browser), with
      "Otevřít přihlášení" and "Zrušit", and for Claude's code page one field for its
-     code (`POST /api/tools/login/code`); "Připojeno: ChatGPT, <e-mail>; Claude,
-     <e-mail>" with "Přihlásit jiný účet", which offers both again (except a CLI that is
-     not installed); a sign-in that did not finish ("Přihlášení se nepovedlo…", expired,
-     the Environment browser did not open it) with "Zkusit znovu"; a click that finds its
+     code (`POST /api/tools/login/code`); for any provider that is signed in (including
+     one disallowed by `t3code/policy.json`), its row shows "Připojeno: <e-mail>" with an
+     explicit manual "Odhlásit" button (`POST /api/tools/logout`, or "Otevřít Chat" for
+     Antigravity), while signing in to a second account for the same provider requires
+     signing out first and other signed-out allowed providers stay available to sign in;
+     a sign-in that did not finish ("Přihlášení se nepovedlo…", expired,
+     the Environment browser did not open it, another sign-in for that provider already
+     running, or unverified sign-out) with "Zkusit znovu"; a click that finds its
      CLI not installed (`reason: "not-installed"`) instead says "{Claude|ChatGPT} zatím
      není nainstalovaný v tomto Prostředí, proto se tu přihlásit nedá." and offers the
      other sign-in, never "Zkusit znovu", until a fresh reading (`?fresh=1`, "Zkontrolovat

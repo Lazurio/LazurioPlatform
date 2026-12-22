@@ -33,19 +33,19 @@ export const recommendedClaudeModel = Object.freeze({
 });
 
 /** Whether the AI as read says Chat should run on Claude: Codex answered
- * that it cannot work (signed out or not installed) and Claude Code is
- * signed in or provided. Codex provided by the Organization, signed in, or not known
- * keeps Codex, as before. */
+ * that it cannot work (signed out, restricted or not installed) and Claude Code
+ * is signed in. Codex signed in or not known keeps Codex, as before. */
 export function claudeOnly(ai: AiReading): boolean {
-  const state = (provider: string) =>
-    ai.providers.find((reading) => reading.provider === provider)?.state;
-  const codex = state("codex");
-  return (
-    (codex === "signed-out" ||
-      codex === "not-installed" ||
-      codex === "restricted") &&
-    (state("claude") === "signed-in" || state("claude") === "provided")
-  );
+  const codex = ai.providers.find((reading) => reading.provider === "codex");
+  const claude = ai.providers.find((reading) => reading.provider === "claude");
+  const codexUnusable =
+    codex?.restricted === true ||
+    codex?.state === "signed-out" ||
+    codex?.state === "not-installed" ||
+    codex?.state === "restricted";
+  const claudeUsable =
+    claude?.state === "signed-in" && claude.restricted !== true;
+  return codexUnusable && claudeUsable;
 }
 
 type Selection = Readonly<{
@@ -113,7 +113,7 @@ export function configuredCodexModel(
 
 /** The AI as Chat's model needs it: applies the same ManagedPolicy reading as
  * `readAi`, then asks Claude Code first and Codex's sign-in only where Claude
- * is signed in or provided, so the usual reading starts Codex once, for its
+ * is signed in, so the usual reading starts Codex once, for its
  * configuration. */
 async function aiForChat(
   tools: ToolsEnvironment,
@@ -126,7 +126,7 @@ async function aiForChat(
     : await readClaude(tools, 10_000).catch(
         () => ({ provider: "claude", state: "unknown" }) as const,
       );
-  if (claude.state !== "signed-in" && claude.state !== "provided") {
+  if (claude.state !== "signed-in") {
     const providers: readonly AiProviderReading[] = codexRestricted
       ? [{ provider: "codex", state: "restricted" }, claude]
       : [claude];
@@ -146,11 +146,10 @@ async function aiForChat(
  * reading its files and never from an Organization setting; the Platform's
  * own when Codex answers that it pins none. Same effort either way.
  * Undefined when Codex could not be asked, is restricted by ManagedPolicy, or
- * gave no usable answer: the model is then not known, and a gateway that admits
- * only the pinned model would refuse the Platform's own, so nothing may be
- * written. Where Codex cannot work and Claude Code is signed in or provided
- * (`claudeOnly`), the model is Claude's (F51's addendum of 2026-11-24): a Chat
- * on Codex would not answer there. */
+ * gave no usable answer: the model is then not known, so nothing may be
+ * written. Where Codex cannot work and Claude Code is signed in (`claudeOnly`),
+ * the model is Claude's (F51's addendum of 2026-11-24): a Chat on Codex would
+ * not answer there. */
 export async function recommendedChatSelection(
   tools: ToolsEnvironment,
   talk: Converse = converse,
@@ -160,7 +159,9 @@ export async function recommendedChatSelection(
   if (claudeOnly(ai)) return recommendedClaudeModel;
   if (
     ai.providers.some(
-      (entry) => entry.provider === "codex" && entry.state === "restricted",
+      (entry) =>
+        entry.provider === "codex" &&
+        (entry.state === "restricted" || entry.restricted === true),
     )
   )
     return undefined;
