@@ -1,4 +1,5 @@
 import { browserUnit } from "../../browser/units";
+import { t3codeUnit } from "../../chat/service-home";
 import type { ServiceManagerProcess } from "../../modules/service-manager-process";
 import { launchpadUnit } from "../../update/service-control";
 
@@ -14,9 +15,7 @@ import { launchpadUnit } from "../../update/service-control";
 // or null where it is unknown: off Linux, a unit that does not run (`[not
 // set]`), a failed read.
 
-/** T3 Code's unit: its launcher's, which Machines installs and owns
- * (decision F29). */
-export const t3codeUnit = "t3code.service";
+export { t3codeUnit };
 
 export type EnvironmentMemory = Readonly<{
   total: number | null;
