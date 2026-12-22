@@ -138,6 +138,7 @@ const pairingCall = (
   home: string,
   kind: "operator" | "standard",
   label: string,
+  base = join(home, ".t3"),
 ) => ({
   command: [
     join(bin, "t3"),
@@ -145,7 +146,7 @@ const pairingCall = (
       ? ["lazurio", "pairing"]
       : ["auth", "pairing", "create"]),
     "--base-dir",
-    join(home, ".t3"),
+    base,
     "--ttl",
     "60s",
     "--label",
@@ -830,6 +831,91 @@ test.skipIf(process.platform === "win32")(
     } finally {
       await app.server.stop(true);
       await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "web pairing uses the installed Chat unit's home and stops before running t3 on a mismatch",
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "chat-home-")));
+    try {
+      const entry = organizationWithEntry().entry;
+      if (!entry) throw new Error("The fixture has an entry");
+      const units = join(home, ".config", "systemd", "user");
+      await mkdir(units, { recursive: true });
+      const unit = join(units, "t3code.service");
+      const install = (base: string, runtime = base) =>
+        writeFile(
+          unit,
+          `[Service]\nEnvironment=T3CODE_HOME=${base}\nExecStart=${runtime}/runtime/versions/1.2.3/t3 __service-launcher\n`,
+        );
+      const calls: string[][] = [];
+      const environment: ToolsEnvironment = {
+        home,
+        path: home,
+        platform: "linux",
+        run: (command, timeout, env) => {
+          calls.push([...command]);
+          return runTool(command, timeout, env);
+        },
+      };
+      const original = join(home, ".t3");
+      const separate = join(home, ".chat");
+      for (const base of [original, separate]) {
+        await install(base);
+        for (const operator of [false, true]) {
+          await fakeLauncher(home, "ok", operator);
+          calls.length = 0;
+          expect((await mintChatPairing(entry, environment)).kind).toBe(
+            "chat-pairing",
+          );
+          expect(calls).toEqual([
+            capabilitiesCall(home, home).command,
+            pairingCall(
+              home,
+              home,
+              operator ? "operator" : "standard",
+              "Lazurio",
+              base,
+            ).command,
+          ]);
+        }
+      }
+      // The two path lines as renderBootServiceUnit writes them.
+      const quotedUnit = (dir: string) =>
+        writeFile(
+          unit,
+          `[Service]\nEnvironment=T3CODE_HOME="${dir}"\nExecStart="${dir}/runtime/versions/1.2.3/t3" __service-launcher\n`,
+        );
+      await quotedUnit(join(home, "T3 Data 100%%$x"));
+      calls.length = 0;
+      expect((await mintChatPairing(entry, environment)).kind).toBe(
+        "chat-pairing",
+      );
+      expect(calls[1]).toContain(join(home, "T3 Data 100%$x"));
+
+      // A hand-written unit could otherwise send a doubled backslash to t3.
+      await quotedUnit(join(home, "T3 Data\\\\chat"));
+      calls.length = 0;
+      expect((await mintChatPairing(entry, environment)).kind).toBe("blocked");
+      expect(calls).toEqual([]);
+
+      await install(separate, original);
+      calls.length = 0;
+      expect(await mintChatPairing(entry, environment)).toEqual({
+        kind: "blocked",
+        reason: "t3-pairing-failed",
+      });
+      expect(calls).toEqual([]);
+      await install(separate);
+      await writeFile(unit, `Environment=T3CODE_HOME=${original}\n`, {
+        flag: "a",
+      });
+      expect((await mintChatPairing(entry, environment)).kind).toBe("blocked");
+      expect(calls).toEqual([]);
+    } finally {
+      await rm(home, { recursive: true, force: true });
     }
   },
 );

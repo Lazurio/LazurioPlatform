@@ -2199,8 +2199,12 @@ launcher is first asked `t3 lazurio capabilities`, through the reader the provid
 refresh uses (`t3Offers` in `src/tools/ai-services.ts`); on a public Environment it is
 not asked. Only `operatorPairing: true` selects `t3 lazurio pairing`; anything else, a
 T3 Code without the command included, selects `t3 auth pairing create`. Both take
-`--base-dir ~/.t3 --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
-the admission names no Lazurio username. The standard call
+`--base-dir <home> --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
+the admission names no Lazurio username. On Linux the installed `t3code.service`
+user unit supplies the Chat home. Its `T3CODE_HOME` and the runtime in `ExecStart`
+must name the same directory under the user's home or pairing stops before running
+the CLI. Without this unit and on other platforms the default stays `~/.t3`.
+The standard call
 adds `--json`; `t3 lazurio pairing` always prints the same JSON and takes no `--json`,
 which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). The
 standard call adds one `--scope` for each of `standardPairingScopes`, which replaces
