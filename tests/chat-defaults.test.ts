@@ -622,3 +622,45 @@ test("without a reading, policy restricting Codex recommends Claude when signed 
     }
   }
 });
+
+test("an explicit manual choice can clear the model or confirm the recommendation", async () => {
+  const env = await environment({ current: null, lastManaged: null });
+  try {
+    const { converse } = codexAnswering(configRead(null));
+    const ai = reading("signed-in", "signed-out");
+    const empty = { version: 1, current: null, lastManaged: null };
+    const matching = {
+      version: 1,
+      current: recommendedChatModel,
+      lastManaged: recommendedChatModel,
+    };
+    for (const apply of [false, true]) {
+      const options = { ai, converse, apply, folder: env.home };
+      const state = async (reply: unknown) => {
+        const run = async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify(reply),
+          stderr: "",
+        });
+        return (await chatDefaults({ ...env.tools, run }, options)).state;
+      };
+      expect(await state(empty)).toBe("outdated");
+      expect(await state(matching)).toBe("managed");
+      expect(await state({ ...empty, manual: true })).toBe("custom");
+      expect(await state({ ...matching, manual: true })).toBe("custom");
+      expect(await state({ ...empty, manual: false })).toBe("outdated");
+      for (const invalid of [
+        { ...empty, manual: "true" },
+        { ...empty, manual: 1 },
+        { ...empty, manual: null },
+        { ...empty, manual: true, version: 2 },
+        { version: 1, manual: true },
+        { ...empty, manual: true, current: {} },
+        { ...empty, manual: true, lastManaged: {} },
+      ])
+        expect(await state(invalid)).toBe("unavailable");
+    }
+  } finally {
+    await env.done();
+  }
+});
