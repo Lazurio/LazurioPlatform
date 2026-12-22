@@ -7795,6 +7795,30 @@ branding and layout describe their time. See [Chat and shared views](launchpad-d
 for the existing shell, the single panel in the planned client and the
 return to the same draft. The v1 interface remains unchanged.
 
+**Proposed addendum, 2026-12-22 (pending approval).** The amendments to [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar) and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment)
+would keep Platform as the sole source of the shell under [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy).
+Platform would extend [v1](../src/shell/interface.ts)
+with optional tools and account elements and a shared readiness signal.
+Existing names and behaviour would stay intact. An incompatible change would
+require a new version announced to consumers in advance.
+
+Web Chat (Beta) would use only the public interface of `/.lazurio/shell.js`
+on its own origin. Only the shell would read `/.lazurio/shell.json`, combine
+Environment and account data and offer permitted routes to Apps, Automate,
+Environment Files (F35) and Integrations (F42). Project files stay separate.
+Chat would neither construct URLs nor define its own directory, access or pairing rules.
+Loss of access would invalidate pending selections. Returning from Apps
+would resume the same thread and draft after a fresh access check.
+
+The layout would switch as a unit only when explicitly enabled and both sides
+are ready. Where present, Chat would unmount `lazurio-rail` and
+`lazurio-column-head`, remove their spacing and stop moving the column into
+a mobile dialog. Disabling the mode, partial loading or an older client or
+shell would keep or restore the previous layout without adding the pair where
+it never existed. Without the shell, only standalone Chat with verified access
+could run. Language, theme and the `lazurio-buddy` frame would stay in place
+even without a personal assistant.
+
 **Decided by Matěj 2026-10-03 (plan DEV-6639, the Lazurio shell decisions, root
 decisions 0179–0180); implemented in this revision as a first cut.** It implements the
 [target shell](launchpad-development.md#target-shell) recorded in PR #138 and the
