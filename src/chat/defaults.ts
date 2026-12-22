@@ -1,5 +1,4 @@
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
 import { type AiProviderReading, type AiReading, aiState } from "../tools/ai";
 import {
   aiProviderAllowed,
@@ -12,6 +11,7 @@ import {
 } from "../tools/ai-probe";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
+import { chatServiceBaseDir } from "./service-home";
 
 // Product choice belongs here. T3 owns its settings and records its last
 // managed write; neither Machines nor this reader edits settings.json.
@@ -219,6 +219,8 @@ export async function chatDefaults(
     return { ...unavailable, reason: "t3-launcher-missing" };
   if (!tools.home || (options.apply && !options.folder)) return unavailable;
   try {
+    const base = await chatServiceBaseDir(tools.home, tools);
+    if (!base) return unavailable;
     // Without Codex's answer T3 is neither asked nor changed.
     const recommended = await recommendedChatSelection(
       tools,
@@ -232,13 +234,7 @@ export async function chatDefaults(
         ? ("claude" as const)
         : ("codex" as const);
     const known = { ...unavailable, ai };
-    const command = [
-      executable,
-      "lazurio",
-      "model",
-      "--base-dir",
-      join(tools.home, ".t3"),
-    ];
+    const command = [executable, "lazurio", "model", "--base-dir", base];
     if (options.apply && options.folder)
       command.push(
         JSON.stringify({
@@ -258,9 +254,14 @@ export async function chatDefaults(
     if (
       body.version !== 1 ||
       !(body.current === null || selection(body.current)) ||
-      !(body.lastManaged === null || selection(body.lastManaged))
+      !(body.lastManaged === null || selection(body.lastManaged)) ||
+      (body.manual !== undefined && typeof body.manual !== "boolean")
     )
       return known;
+    // A person can clear the model or explicitly choose the recommendation.
+    // Only T3 can distinguish those choices from an unset or managed value.
+    if (body.manual === true)
+      return { kind: "chat-defaults", ai, state: "custom" };
     const current = body.current as Selection | null;
     const managed = body.lastManaged as Selection | null;
     return {

@@ -115,13 +115,13 @@ async function environment(start: {
   let current = start.current;
   let managed = start.lastManaged;
   const written: unknown[] = [];
-  const t3 = { calls: 0 };
+  const t3: string[][] = [];
   const tools: ToolsEnvironment = {
     home,
     path: home,
     platform: "linux",
     run: async (argv) => {
-      t3.calls += 1;
+      t3.push([...argv]);
       if (argv.length === 6) {
         const { selection } = JSON.parse(argv[5] ?? "");
         written.push(selection);
@@ -171,6 +171,43 @@ const configRead = (model: string | null) => ({
     origins: {},
     layers: null,
   },
+});
+
+test("Chat defaults read and apply in the installed service home and stop on disagreement", async () => {
+  const env = await environment({ current: null, lastManaged: null });
+  try {
+    const units = join(env.home, ".config", "systemd", "user");
+    await mkdir(units, { recursive: true });
+    const base = join(env.home, ".chat");
+    const install = (runtime: string) =>
+      writeFile(
+        join(units, "t3code.service"),
+        `[Service]\nEnvironment=T3CODE_HOME=${base}\nExecStart=${runtime}/runtime/versions/1.2.3/t3 __service-launcher\n`,
+      );
+    const { converse } = codexAnswering(configRead(null));
+    const apply = { apply: true, folder: env.home, converse };
+    await install(base);
+    expect((await chatDefaults(env.tools, { converse })).state).toBe(
+      "outdated",
+    );
+    expect((await chatDefaults(env.tools, apply)).state).toBe("managed");
+    const command = [
+      join(env.home, "t3"),
+      "lazurio",
+      "model",
+      "--base-dir",
+      base,
+    ];
+    expect(env.t3[0]).toEqual(command);
+    expect(env.t3[1]?.slice(0, 5)).toEqual(command);
+
+    await install(join(env.home, ".t3"));
+    expect((await chatDefaults(env.tools, apply)).state).toBe("unavailable");
+    expect(env.t3).toHaveLength(2);
+    expect(env.written).toEqual([recommendedChatModel]);
+  } finally {
+    await env.done();
+  }
 });
 
 test("a model the Environment's Codex configuration pins is Chat's model, over the Platform's own", async () => {
@@ -312,7 +349,7 @@ test("without Codex's answer, apply writes nothing and says why; a managed pinne
       expect(await chatDefaults(env.tools, { converse: talk })).toEqual(
         unreadable,
       );
-      expect(env.t3.calls).toBe(0);
+      expect(env.t3).toHaveLength(0);
       expect(env.written).toEqual([]);
       // Once Codex answers again, the pinned model is still Chat's.
       expect(
@@ -343,7 +380,7 @@ test("without Codex's answer, apply writes nothing and says why; a managed pinne
       }),
     ).toEqual(unreadable);
     expect(asked).toBe(false);
-    expect(env.t3.calls).toBe(0);
+    expect(env.t3).toHaveLength(0);
     expect(env.written).toEqual([]);
   } finally {
     await env.done();
@@ -620,5 +657,47 @@ test("without a reading, policy restricting Codex recommends Claude when signed 
     } finally {
       await env.done();
     }
+  }
+});
+
+test("an explicit manual choice can clear the model or confirm the recommendation", async () => {
+  const env = await environment({ current: null, lastManaged: null });
+  try {
+    const { converse } = codexAnswering(configRead(null));
+    const ai = reading("signed-in", "signed-out");
+    const empty = { version: 1, current: null, lastManaged: null };
+    const matching = {
+      version: 1,
+      current: recommendedChatModel,
+      lastManaged: recommendedChatModel,
+    };
+    for (const apply of [false, true]) {
+      const options = { ai, converse, apply, folder: env.home };
+      const state = async (reply: unknown) => {
+        const run = async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify(reply),
+          stderr: "",
+        });
+        return (await chatDefaults({ ...env.tools, run }, options)).state;
+      };
+      expect(await state(empty)).toBe("outdated");
+      expect(await state(matching)).toBe("managed");
+      expect(await state({ ...empty, manual: true })).toBe("custom");
+      expect(await state({ ...matching, manual: true })).toBe("custom");
+      expect(await state({ ...empty, manual: false })).toBe("outdated");
+      for (const invalid of [
+        { ...empty, manual: "true" },
+        { ...empty, manual: 1 },
+        { ...empty, manual: null },
+        { ...empty, manual: true, version: 2 },
+        { version: 1, manual: true },
+        { ...empty, manual: true, current: {} },
+        { ...empty, manual: true, lastManaged: {} },
+      ])
+        expect(await state(invalid)).toBe("unavailable");
+    }
+  } finally {
+    await env.done();
   }
 });

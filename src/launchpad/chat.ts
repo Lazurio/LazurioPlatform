@@ -1,12 +1,9 @@
-import { lstat, readFile } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path";
+import { chatServiceBaseDir } from "../chat/service-home";
 import type { MachineEntry } from "../folder/machine-binding";
 import { t3Offers } from "../tools/ai-services";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
-import { userUnitDirectory } from "../update/service-control";
 import { type AdmittedPerson, isLazurioUsername, nobody } from "./hosted-trust";
-import { t3codeUnit } from "./new-tab/memory";
 import { ownerAnswerMs } from "./owner-answer";
 import { isPublicEnvironment } from "./public-environment";
 
@@ -161,53 +158,6 @@ export function isOwnScriptFetch(headers: Headers): boolean {
   );
 }
 
-/** Use only the installed Chat unit (F29). Its T3CODE_HOME and the
- * runtime it starts must agree before the CLI can write a pairing. Older
- * installations without this unit keep the original default. */
-async function pairingBaseDir(
-  home: string,
-  environment: ToolsEnvironment,
-): Promise<string | undefined> {
-  const standard = join(home, ".t3");
-  if (environment.platform !== "linux") return standard;
-  const units = userUnitDirectory({
-    HOME: home,
-    XDG_CONFIG_HOME: environment.xdg?.XDG_CONFIG_HOME,
-  });
-  if (!units) return undefined;
-  const unit = join(units, t3codeUnit);
-  const info = await lstat(unit).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  });
-  if (!info) return standard;
-  if (!info.isFile() || info.size > 64 * 1024) return undefined;
-
-  const text = await readFile(unit, "utf8");
-  const homes = [...text.matchAll(/^Environment=T3CODE_HOME=(.*)$/gm)];
-  const starts = [...text.matchAll(/^ExecStart=(.*)$/gm)];
-  if (homes.length !== 1 || starts.length !== 1) return undefined;
-
-  // Match the launcher's unit format. Like T3's systemdUnsafeValue,
-  // reject quotes, backslashes and control characters in the executable.
-  const runtime =
-    /^("?)([^"]+)\/runtime\/versions\/[\w.+-]+\/t3\1 __service-launcher$/.exec(
-      starts[0]?.[1] ?? "",
-    );
-  const encoded = runtime?.[2];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the installer rejects these characters
-  if (!encoded || /[\x00-\x1f\x7f"'\\]/.test(encoded)) return undefined;
-  const quote = /\s/.test(encoded) ? '"' : "";
-  const base = encoded.replaceAll("%%", "%");
-  if (
-    runtime?.[1] !== quote ||
-    homes[0]?.[1] !== `${quote}${encoded}${quote}` ||
-    base.replaceAll("%", "%%") !== encoded
-  )
-    return undefined;
-  return dirname(base) === home && normalize(base) === base ? base : undefined;
-}
-
 /** A fresh pairing of one browser with this Machine's T3 Code, for `person`
  * (the label). `t3` is the launcher on this process's PATH (Machines
  * DEV-6624, `~/.local/bin/t3`); without it the answer is
@@ -243,7 +193,7 @@ export async function mintChatPairing(
   const env: Record<string, string> = { HOME: environment.home };
   if (environment.path) env.PATH = environment.path;
   try {
-    const base = await pairingBaseDir(environment.home, environment);
+    const base = await chatServiceBaseDir(environment.home, environment);
     if (!base) return failed;
     const operator =
       !isPublicEnvironment(entry) &&
