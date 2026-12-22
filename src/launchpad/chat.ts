@@ -188,15 +188,23 @@ async function pairingBaseDir(
   const starts = [...text.matchAll(/^ExecStart=(.*)$/gm)];
   if (homes.length !== 1 || starts.length !== 1) return undefined;
 
-  // Match the launcher's unit format, including quoted paths. The
-  // version is immaterial and the command in the unit is never run here.
-  const declared = homes[0]?.[1]?.replace(/^"([^"]+)"$/, "$1");
-  const runtimeHome =
+  // Match the launcher's unit format. Like T3's systemdUnsafeValue,
+  // reject quotes, backslashes and control characters in the executable.
+  const runtime =
     /^("?)([^"]+)\/runtime\/versions\/[\w.+-]+\/t3\1 __service-launcher$/.exec(
       starts[0]?.[1] ?? "",
-    )?.[2];
-  if (!declared || declared !== runtimeHome) return undefined;
-  const base = declared.replaceAll("%%", "%");
+    );
+  const encoded = runtime?.[2];
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the installer rejects these characters
+  if (!encoded || /[\x00-\x1f\x7f"'\\]/.test(encoded)) return undefined;
+  const quote = /\s/.test(encoded) ? '"' : "";
+  const base = encoded.replaceAll("%%", "%");
+  if (
+    runtime?.[1] !== quote ||
+    homes[0]?.[1] !== `${quote}${encoded}${quote}` ||
+    base.replaceAll("%", "%%") !== encoded
+  )
+    return undefined;
   return dirname(base) === home && normalize(base) === base ? base : undefined;
 }
 

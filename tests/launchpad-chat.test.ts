@@ -882,6 +882,25 @@ test.skipIf(process.platform === "win32")(
           ]);
         }
       }
+      // The two path lines as renderBootServiceUnit writes them.
+      const quotedUnit = (dir: string) =>
+        writeFile(
+          unit,
+          `[Service]\nEnvironment=T3CODE_HOME="${dir}"\nExecStart="${dir}/runtime/versions/1.2.3/t3" __service-launcher\n`,
+        );
+      await quotedUnit(join(home, "T3 Data 100%%$x"));
+      calls.length = 0;
+      expect((await mintChatPairing(entry, environment)).kind).toBe(
+        "chat-pairing",
+      );
+      expect(calls[1]).toContain(join(home, "T3 Data 100%$x"));
+
+      // A hand-written unit could otherwise send a doubled backslash to t3.
+      await quotedUnit(join(home, "T3 Data\\\\chat"));
+      calls.length = 0;
+      expect((await mintChatPairing(entry, environment)).kind).toBe("blocked");
+      expect(calls).toEqual([]);
+
       await install(separate, original);
       calls.length = 0;
       expect(await mintChatPairing(entry, environment)).toEqual({
