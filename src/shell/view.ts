@@ -1318,6 +1318,42 @@ export function environmentSettingsHref(environment: ShellEnvironment): string {
   return apps.startsWith("/") ? "/settings" : new URL("settings", apps).href;
 }
 
+/** A tool of the current Environment in Chat's panel (`<lazurio-tools>`). */
+export type PanelTool = Readonly<{
+  icon: "apps" | "folder" | "integrations" | "automate";
+  label: string;
+  href: string;
+}>;
+
+/** The tools of the current Environment, in the order `<lazurio-tools>` draws
+ * them (F36's addendum of 2026-12-23): Apps, its Files and Integrations, and
+ * Automate where the Environment has it. A public Environment (`audience`)
+ * offers its visitors no Integrations, as its Launchpad does not. None on a
+ * page that is no Environment's. */
+export function panelTools(shell: Shell, copy: ShellCopy): PanelTool[] {
+  const environment = currentEnvironment(shell);
+  if (environment === null) return [];
+  const { apps, automate } = environment.apps;
+  const page = (path: string) =>
+    apps.startsWith("/") ? `/${path}` : new URL(path, apps).href;
+  return [
+    { icon: "apps", label: copy.apps, href: apps },
+    { icon: "folder", label: copy.files, href: page("files") },
+    ...(shell.audience === "public"
+      ? []
+      : [
+          {
+            icon: "integrations" as const,
+            label: copy.integrations,
+            href: page("integrations"),
+          },
+        ]),
+    ...(automate === null
+      ? []
+      : [{ icon: "automate" as const, label: copy.automate, href: automate }]),
+  ];
+}
+
 /** The Organization Settings, the gear's address on an Organization's
  * Dashboard: `<its Dashboard page>/settings`, the base "Přístup k modulu"
  * builds on (`moduleAccessUrl` in the Launchpad's `apps-view.ts`). A page on

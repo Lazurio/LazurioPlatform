@@ -31,7 +31,7 @@ export const railWidth = "64px";
  * the name and, quieter beside it, who it is for; the current one has the
  * quiet surface and the check. The jump's Organization heads are
  * `lz-menu__head`. */
-const switcherCss = `
+export const switcherCss = `
 dialog.switcher-dialog, .switcher-box {
   --shell-host-muted: color-mix(in oklab, var(--shell-overlay-ink) 62%, var(--lazurio-overlay));
   --shell-host-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--lazurio-overlay));

@@ -22,6 +22,13 @@ export type ShellCopy = Readonly<{
    * sign-out (F36's addendum of 2026-10-16). */
   accountSettings: string;
   signOut: string;
+  /** Chat's own panel (F36's addendum of 2026-12-23): its tools, named as
+   * the Launchpad names those pages, the profile and its entries. */
+  tools: string;
+  files: string;
+  integrations: string;
+  profile: string;
+  environments: string;
   /** The name of an Environment without its own name, by kind: an
    * automated one is Pracovní, your own computer Váš počítač. */
   names: Readonly<Record<ShellEnvironmentKind, string>>;
@@ -144,6 +151,11 @@ const en: ShellCopy = {
   account: "Lazurio account",
   accountSettings: "Account settings",
   signOut: "Sign out",
+  tools: "Tools",
+  files: "Files",
+  integrations: "Integrations",
+  profile: "Profile",
+  environments: "Organizations and Environments",
   names: byKind((kind) => kindShort(kind, "en")),
   kinds: byKind((kind) => kindShort(kind, "en")),
   kindLabels: byKind((kind) => kindLabel(kind, "en")),
@@ -216,6 +228,11 @@ const cs: ShellCopy = {
   account: "Lazurio účet",
   accountSettings: "Nastavení účtu",
   signOut: "Odhlásit",
+  tools: "Nástroje",
+  files: "Soubory",
+  integrations: "Napojení",
+  profile: "Profil",
+  environments: "Organizace a Prostředí",
   // The personal Environment is Buddy in the rail and the picker (root
   // decision 0207 point 1); in a sentence its kind stays Osobní.
   names: byKind((kind) =>

@@ -57,7 +57,14 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-buddy": ["lang", "version"],
       "lazurio-new-tab": ["strip", "tools", "focus-address", "lang"],
       "lazurio-environment": ["environment", "lang", "space"],
+      "lazurio-tools": ["layout", "lang"],
+      "lazurio-profile": ["layout", "lang"],
     },
+    layouts: {
+      "lazurio-tools": ["rows", "tiles"],
+      "lazurio-profile": ["row", "icon", "none"],
+    },
+    methods: { "lazurio-profile": ["show", "showEnvironments"] },
     active: ["chat", "apps", "automate", "settings"],
     events: [
       "lazurio-navigate",
@@ -114,6 +121,7 @@ test("the promised interface v1 is exactly this", () => {
       "parseShellSignedOut",
       "provideGuides",
       "subscribeAppsLocale",
+      "subscribePanel",
     ],
     properties: [
       "--lazurio-rail-width",
@@ -162,12 +170,20 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioEnvironment", environment)).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-buddy"])
     expect(observed("LazurioBuddy")).toContain(attribute);
+  for (const attribute of shellElementInterface.elements["lazurio-tools"])
+    expect(observed("LazurioTools")).toContain(attribute);
+  for (const attribute of shellElementInterface.elements["lazurio-profile"])
+    expect(observed("LazurioProfile")).toContain(attribute);
+  for (const method of shellElementInterface.methods["lazurio-profile"])
+    expect(source).toMatch(new RegExp(`^  ${method}\\(\\): `, "m"));
   for (const name of [
     "lazurio-rail",
     "lazurio-column-head",
     "lazurio-new-tab",
     "lazurio-environment",
     "lazurio-buddy",
+    "lazurio-tools",
+    "lazurio-profile",
   ])
     expect(source).toMatch(
       new RegExp(`customElements\\.define\\(\\s*"${name}",`),
