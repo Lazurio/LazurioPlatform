@@ -129,6 +129,24 @@ async function headlessChrome(executable: string) {
   };
 }
 
+// Chrome reports the window's own focus whenever the system delivers it, on a
+// slow host only after the shell has loaded. To the shell that is a return to
+// the page: one more read than the test's steps answer, and every later answer
+// would settle the read before it. Only the returns a test sends pass; an
+// element's focus is left alone. Runs before the page's deferred module.
+const ownReturns = `
+      const returns = new WeakSet();
+      const comeBack = () => {
+        const event = new Event("focus");
+        returns.add(event);
+        dispatchEvent(event);
+      };
+      for (const name of ["focus", "visibilitychange", "online"])
+        addEventListener(name, event => {
+          if ((event.target === window || event.target === document) && !returns.has(event))
+            event.stopImmediatePropagation();
+        }, true);`;
+
 const accountPaths = (asked: readonly string[]) =>
   asked.filter((path) => path.startsWith("/.lazurio/account/"));
 
@@ -486,7 +504,8 @@ test.skipIf(chrome === null)(
         const viewer = value => answer("/.lazurio/account/environments", value);
         let clock = Date.now();
         Date.now = () => clock;
-        const refresh = () => { clock += 1100; dispatchEvent(new Event("focus")); };
+        ${ownReturns}
+        const refresh = () => { clock += 1100; comeBack(); };
         const heard = [];
         document.addEventListener("keydown", event => heard.push(event.key));
         const press = (key, target = document.body, init = {}) => {
@@ -510,6 +529,8 @@ test.skipIf(chrome === null)(
           const offered = () => profile.shadowRoot.querySelectorAll(".switcher-row[href^='https://t3code.'], .switcher-dialog .switcher-row").length;
           const seen = [], out = {};
           const stop = api.subscribePanel(value => seen.push(value));
+          // The browser's own focus, at the moment that used to break this test.
+          dispatchEvent(new Event("focus"));
           await shell(off); await viewer(account);
           out.off = [drawn(), jump(), profile.showEnvironments(), profile.show(), open().length, [...seen]];
 
@@ -544,10 +565,22 @@ test.skipIf(chrome === null)(
           dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
           out.returned = [seen.at(-1), drawn(), jump()];
           await shell(on);
-          jump();
-          out.unverified = [seen.at(-1), offered()];
+          const reopened = open().length, jumped = jump();
+          out.unverified = [seen.at(-1), reopened, offered(), jumped, open().length];
           await viewer(account);
-          out.verified = offered();
+          out.verified = [offered(), open().length];
+          open()[0].close();
+
+          // Left with a read unanswered: its answer is not this visit's.
+          refresh();
+          dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+          clock += 500;
+          dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+          await shell(on);
+          out.stale = [seen.at(-1), drawn(), jump(), open().length];
+          await shell(on);
+          out.current = [seen.at(-1), drawn(), jump(), open().length];
+          await viewer(account);
           open()[0].close();
 
           const announced = [];
@@ -598,8 +631,10 @@ test.skipIf(chrome === null)(
         proved: all,
         left: [false, none, 0],
         returned: [false, none, false],
-        unverified: [true, 1],
-        verified: offered[0],
+        unverified: [true, 0, 1, true, 1],
+        verified: [offered[0], 1],
+        stale: [false, none, false, 0],
+        current: [true, all, true, 1],
         signOut: [1, "/gateway/sign-out"],
         afterSignOut: [0, []],
         noSignOut: null,
@@ -609,7 +644,7 @@ test.skipIf(chrome === null)(
           ...(own.apps.automate === null ? [] : ["Automatizace"]),
         ],
         turnedOff: none,
-        seen: [false, true, false, true, false, true],
+        seen: [false, true, false, true, false, true, false, true],
       });
     } finally {
       await browser.close();
@@ -664,7 +699,8 @@ test.skipIf(chrome === null)(
       const viewer = value => answer("/.lazurio/account/environments", value);
       let clock = Date.now();
       Date.now = () => clock;
-      const refresh = () => { clock += 1100; dispatchEvent(new Event("focus")); };
+      ${ownReturns}
+      const refresh = () => { clock += 1100; comeBack(); };
       const place = html => document.body.insertAdjacentHTML("beforeend", html);
       const panel = "<lazurio-tools></lazurio-tools><lazurio-profile></lazurio-profile><lazurio-profile layout=icon></lazurio-profile><lazurio-profile layout=none></lazurio-profile>";
     </script>`);
@@ -673,7 +709,8 @@ test.skipIf(chrome === null)(
     const load = (steps: string) =>
       browser.visit(
         `http://127.0.0.1:${server.port}/`,
-        `(async () => { await import("/.lazurio/shell.js"); ${steps} })()`,
+        // With the browser's own focus before the first answer.
+        `(async () => { await import("/.lazurio/shell.js"); dispatchEvent(new Event("focus")); ${steps} })()`,
       );
     const visit = (app: string) => [
       "/.lazurio/account/last",
