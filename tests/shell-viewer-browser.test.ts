@@ -440,3 +440,181 @@ test.skipIf(chrome === null)(
   },
   60_000,
 );
+
+// F36's addendum of 2026-12-23: Chat's own panel, off until the document
+// permits it, and never offering what the page has not just been told.
+test.skipIf(chrome === null)(
+  "Chat's panel draws only what this visit's document and account allow",
+  async () => {
+    const account = accountDocument();
+    const own = account.environments[2];
+    if (!own) throw new Error("Missing work fixture");
+    const off = {
+      schema: "lazurio.shell.v1",
+      locale: "en",
+      current: own.id,
+      environments: [own],
+      operator: account.operator,
+      organizations: account.organizations,
+      dashboard: "https://dashboard.lazurio.ai/",
+      account: "https://dashboard.lazurio.ai/settings",
+      addOrganization: null,
+      signOut: "/gateway/sign-out",
+    };
+    const { server } = await served(`
+      <button id="header">Environment</button>
+      <lazurio-tools></lazurio-tools>
+      <lazurio-profile></lazurio-profile>
+      <div style="display:none"><lazurio-profile layout="icon"></lazurio-profile></div>
+      <script>
+        const off = ${JSON.stringify(off)}, account = ${JSON.stringify(account)};
+        localStorage.setItem("lazurio.account.v1", JSON.stringify(account));
+        let answers = {};
+        const asked = [];
+        window.fetch = path => {
+          asked.push(path);
+          if (!path.startsWith("/.lazurio/")) return Promise.resolve(new Response(null, {status:404}));
+          return new Promise(resolve => { answers[path] = resolve; });
+        };
+        const answer = async (path, value) => {
+          if (!answers[path]) throw new Error("Nothing asked for " + path);
+          answers[path](typeof value === "number" ? new Response(null, {status:value}) : {ok:true, json:async () => value});
+          delete answers[path];
+          await new Promise(resolve => setTimeout(resolve, 0));
+        };
+        const shell = value => answer("/.lazurio/shell.json", value);
+        const viewer = value => answer("/.lazurio/account/environments", value);
+        let clock = Date.now();
+        Date.now = () => clock;
+        const refresh = () => { clock += 1100; dispatchEvent(new Event("focus")); };
+        const heard = [];
+        document.addEventListener("keydown", event => heard.push(event.key));
+        const press = (key, target = document.body, init = {}) => {
+          const event = new KeyboardEvent("keydown", {key, bubbles:true, composed:true, cancelable:true, ...init});
+          target.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        const jump = () => press("E", document.body, {ctrlKey:true, shiftKey:true});
+      </script>`);
+    const browser = await headlessChrome(chrome as string);
+    try {
+      const result = (await browser.visit(
+        `http://127.0.0.1:${server.port}/`,
+        `(async () => {
+          const api = await import("/.lazurio/shell.js");
+          const on = {...off, chatPanel:true};
+          const [profile, hidden] = document.querySelectorAll("lazurio-profile");
+          const tools = document.querySelector("lazurio-tools");
+          const drawn = () => [tools, profile, hidden].map(e => e.shadowRoot.childElementCount > 0);
+          const open = () => [profile, hidden].flatMap(e => [...e.shadowRoot.querySelectorAll("dialog[open]")]);
+          const offered = () => profile.shadowRoot.querySelectorAll(".switcher-row[href^='https://t3code.'], .switcher-dialog .switcher-row").length;
+          const seen = [], out = {};
+          const stop = api.subscribePanel(value => seen.push(value));
+          await shell(off); await viewer(account);
+          out.off = [drawn(), jump(), profile.showEnvironments(), profile.show(), open().length, [...seen]];
+
+          refresh(); await shell(on);
+          out.on = drawn();
+          out.tools = [...tools.shadowRoot.querySelectorAll("a")].map(a => [a.textContent, a.href]);
+          heard.length = 0;
+          header.focus();
+          out.jump = [jump(), open().length, heard.length, profile.shadowRoot.activeElement?.localName];
+          const field = profile.shadowRoot.querySelector("input");
+          press("a", field);
+          out.leaked = heard.length;
+          out.beforeAccount = offered();
+          await viewer(account);
+          out.withAccount = [offered(), open().length];
+          out.again = [jump(), open().length];
+          press("Escape", field);
+          out.closed = [open().length, document.activeElement.id];
+
+          out.header = [profile.showEnvironments(), open().length];
+          refresh(); await viewer(401); await shell(on);
+          out.accountLost = [offered(), open().length];
+          refresh(); await shell(403);
+          out.refused = [drawn(), open().length, jump()];
+          refresh(); await shell(on); await viewer(account);
+          out.proved = drawn();
+
+          profile.showEnvironments();
+          dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+          out.left = [seen.at(-1), drawn(), open().length];
+          clock += 500;
+          dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+          out.returned = [seen.at(-1), drawn(), jump()];
+          await shell(on);
+          jump();
+          out.unverified = [seen.at(-1), offered()];
+          await viewer(account);
+          out.verified = offered();
+          open()[0].close();
+
+          const announced = [];
+          document.addEventListener("lazurio-navigate", event => announced.push(event.detail.href));
+          document.addEventListener("click", event => event.preventDefault());
+          profile.shadowRoot.querySelector("button.profile").click();
+          const leave = profile.shadowRoot.querySelector("[data-entry=sign-out]");
+          leave.addEventListener("click", event => event.preventDefault());
+          out.signOut = [open().length, leave.getAttribute("href")];
+          leave.click();
+          out.afterSignOut = [open().length, announced];
+          stop();
+          const {signOut, ...without} = on;
+          refresh(); await shell({...without, locale:"cs", audience:"public"}); await viewer(account);
+          out.noSignOut = profile.shadowRoot.querySelector("[data-entry=sign-out]");
+          out.czech = [...tools.shadowRoot.querySelectorAll("a")].map(a => a.textContent);
+          refresh(); await shell(off);
+          out.turnedOff = drawn();
+          out.seen = seen;
+          return out;
+        })()`,
+      )) as Record<string, unknown>;
+      const none = [false, false, false];
+      const all = [true, true, true];
+      const apps = own.apps.apps;
+      const offered = result.withAccount as number[];
+      expect(offered[0]).toBeGreaterThan(1);
+      expect(result).toEqual({
+        off: [none, false, false, null, 0, [false]],
+        on: all,
+        tools: [
+          ["Apps", apps],
+          ["Files", `${apps}files`],
+          ["Integrations", `${apps}integrations`],
+          ...(own.apps.automate === null
+            ? []
+            : [["Automate", own.apps.automate]]),
+        ],
+        jump: [true, 1, 0, "input"],
+        leaked: 0,
+        beforeAccount: 1,
+        withAccount: [offered[0], 1],
+        again: [true, 1],
+        closed: [0, "header"],
+        header: [true, 1],
+        accountLost: [1, 1],
+        refused: [none, 0, false],
+        proved: all,
+        left: [false, none, 0],
+        returned: [false, none, false],
+        unverified: [true, 1],
+        verified: offered[0],
+        signOut: [1, "/gateway/sign-out"],
+        afterSignOut: [0, []],
+        noSignOut: null,
+        czech: [
+          "Aplikace",
+          "Soubory",
+          ...(own.apps.automate === null ? [] : ["Automatizace"]),
+        ],
+        turnedOff: none,
+        seen: [false, true, false, true, false, true],
+      });
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  60_000,
+);

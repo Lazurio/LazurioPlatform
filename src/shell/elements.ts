@@ -64,7 +64,7 @@ import {
   type GuideLayer,
 } from "./guide";
 import { createGuideLayer } from "./guide-layer";
-import { icon } from "./icons";
+import { icon, type ShellIcon } from "./icons";
 import {
   drawIdentity,
   environmentElement,
@@ -77,6 +77,7 @@ import { appOf, keptVisit, reportLast } from "./last";
 import { fillShell, type ShellCopy, shellMessages } from "./messages";
 import { newTabElement } from "./new-tab-element";
 import { registerGuide } from "./offline-guide";
+import { profileCss, toolsCss } from "./panel-styles";
 import { accountSourceOf, createShellState } from "./state";
 import { columnHeadCss, railCss, railWidth } from "./styles";
 import { applyTabIcon } from "./tab-icon";
@@ -92,13 +93,17 @@ import {
   type ColumnSetupPrompt,
   columnHead,
   elementIdentity,
+  environmentName,
+  environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
+  panelTools,
   personalSpace,
   personalStandIn,
   type RailAccount,
+  type RailAccountEntry,
   railAccount,
   railHome,
   railSpaces,
@@ -178,6 +183,10 @@ import {
 // Environment is named (identity-protocol.ts), on every page that defines
 // the elements, so the view's bar says what the switcher says.
 //
+// `<lazurio-tools>` and `<lazurio-profile>` (F36's addendum of 2026-12-23)
+// are what a Chat with one left panel of its own places there instead of the
+// rail, off until the page's document permits them (`subscribePanel`).
+//
 // In the page's own document the shell declares only what interface v1
 // promises there (F36's addendum of 2026-10-13): the brand fonts' faces
 // (fonts.ts) and the design system's tokens on the root with the mark
@@ -236,6 +245,44 @@ function publishAppsLocale(shell: Shell | ShellSignedOut | null): void {
   languageChanges.dispatchEvent(new Event("change"));
 }
 
+// Chat's own left panel (F36's addendum of 2026-12-23): ready only while the
+// local document permits it (`chatPanel`), by the same reads and losses as
+// the language of Apps. A departing page is not ready before the browser
+// keeps it, so what it restores shows nothing of the panel until its document
+// is read again.
+let panelReady = false;
+const panelChanges = new EventTarget();
+const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
+  shell?.schema === shellSchema &&
+  shell.chatPanel === true &&
+  !onBuddysOwnPage();
+
+function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  const next = !pageAway && permitsPanel(shell);
+  if (next === panelReady) return;
+  panelReady = next;
+  panelChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: whether `<lazurio-tools>` and `<lazurio-profile>` may draw,
+ * immediately and then on each change until unsubscribed. */
+export function subscribePanel(listener: (ready: boolean) => void): () => void {
+  const notify = () => listener(panelReady);
+  notify();
+  panelChanges.addEventListener("change", notify);
+  return () => panelChanges.removeEventListener("change", notify);
+}
+
+/** What the panel draws: the page's document merged with the account of
+ * whoever views the page now, and alone while that is not known. Never the
+ * account this origin remembered or the one from before the page was left:
+ * their Environments may no longer be this person's. */
+function panelShell(): Shell | null {
+  if (!panelReady) return null;
+  const { shell, viewer } = state.frame();
+  return viewer === null ? personsDocument() : shell;
+}
+
 /** Interface v1: the current value immediately, then each change until
  * unsubscribed. A missing or no longer valid language is null. */
 export function subscribeAppsLocale(
@@ -259,6 +306,7 @@ export function provideShell(shell: Shell | ShellSignedOut): void {
   documentGeneration++;
   state.provideShell(shell);
   publishAppsLocale(state.local());
+  publishPanel(state.local());
 }
 
 /** Gives the elements the person's account on a host's page (`<html
@@ -389,23 +437,37 @@ const documentReads = createDocumentReads(async () => {
   if (shell !== null && JSON.stringify(shell) !== JSON.stringify(state.local()))
     state.provideShell(shell);
   // Recovery may return exactly the document the rail still shows.
-  if (generation === documentGeneration) publishAppsLocale(shell);
+  if (generation !== documentGeneration) return;
+  publishAppsLocale(shell);
+  // The panel offers only what the account answered since this return.
+  if (permitsPanel(shell) && !viewerAsked) askViewer();
+  publishPanel(shell);
 });
 function readDocument(): void {
   requestedGeneration = documentGeneration;
   documentReads.request();
 }
 
+// Whether the account was asked who views the page since it was last shown;
+// the page's first read asks by itself.
+let viewerAsked = true;
+function askViewer(): void {
+  viewerAsked = true;
+  void state.refreshFrame(readFrameAccount);
+}
+
 // The rail can retry a transient account failure even where the host
 // provides the shell document (the Launchpad, F37).
 function rereadDocument(): void {
+  viewerAsked = state.retryAccount();
   if (
-    !state.retryAccount() &&
-    bubbleHost !== null &&
-    !onBuddysOwnPage() &&
-    bubbleHost.getAttribute("version") !== "production"
+    !viewerAsked &&
+    (permitsPanel(state.local()) ||
+      (bubbleHost !== null &&
+        !onBuddysOwnPage() &&
+        bubbleHost.getAttribute("version") !== "production"))
   )
-    void state.refreshFrame(readFrameAccount);
+    askViewer();
   if (!requested || document.documentElement.dataset.lazurioShell === "host")
     return;
   readDocument();
@@ -424,6 +486,7 @@ function watchEnvironmentTheme(): void {
     pageAway = true;
     documentGeneration++;
     publishAppsLocale(null);
+    publishPanel(null);
   });
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
@@ -502,7 +565,7 @@ abstract class ShellElement extends HTMLElement {
     this.root.adoptedStyleSheets = [sheet];
   }
   connectedCallback() {
-    this.unlisten ??= state.listen(() => this.render());
+    this.unlisten ??= this.follow(() => this.render());
     requestShell();
     this.render();
   }
@@ -512,6 +575,10 @@ abstract class ShellElement extends HTMLElement {
   }
   attributeChangedCallback() {
     if (this.isConnected) this.render();
+  }
+  /** What the element redraws on; returns the end of it. */
+  protected follow(changed: () => void): () => void {
+    return state.listen(changed);
   }
   /** The words in the `lang` attribute's language, else the document's. */
   protected copy(shell: Readonly<{ locale: Shell["locale"] }>): ShellCopy {
@@ -585,7 +652,7 @@ class Switcher {
   private widen: HTMLButtonElement | null = null;
   constructor(
     private readonly host: ShellElement,
-    private readonly shell: Shell,
+    private shell: Shell,
     private readonly copy: ShellCopy,
     private readonly options: {
       kind: SwitcherKind;
@@ -621,6 +688,12 @@ class Switcher {
     this.mark();
     if (this.field()) this.input.focus();
     else (this.links[this.cursor] ?? this.widen ?? this.box).focus();
+  }
+  /** The same list over another document, what was searched for kept. */
+  update(shell: Shell) {
+    this.shell = shell;
+    this.fill();
+    this.focus();
   }
   private field(): boolean {
     return this.search.parentNode === this.box;
@@ -782,6 +855,12 @@ class Switcher {
   }
 }
 
+const isJumpKey = (event: KeyboardEvent): boolean =>
+  event.shiftKey &&
+  !event.altKey &&
+  (event.metaKey || event.ctrlKey) &&
+  event.key.toLowerCase() === "e";
+
 // One rail at a time answers ⌘⇧E / Ctrl+Shift+E: the last one connected.
 // The keys are taken only when the jump opens: with nobody signed in, or
 // before the document arrives, there is none, and they stay the browser's.
@@ -791,17 +870,87 @@ function installShortcut() {
   if (shortcutInstalled) return;
   shortcutInstalled = true;
   document.addEventListener("keydown", (event) => {
-    if (
-      event.defaultPrevented ||
-      !event.shiftKey ||
-      event.altKey ||
-      !(event.metaKey || event.ctrlKey) ||
-      event.key.toLowerCase() !== "e"
-    )
-      return;
+    if (event.defaultPrevented || !isJumpKey(event)) return;
     if (jumpTarget === null || !jumpTarget.isConnected) return;
     if (jumpTarget.openJump()) event.preventDefault();
   });
+}
+
+/** Shows the list of every Environment in `dialog`, the focus in it. */
+function openSwitcher(
+  dialog: HTMLDialogElement,
+  host: ShellElement,
+  shell: Shell,
+  copy: ShellCopy,
+  at: Readonly<{ here: string | null; app: ShellApp }>,
+): Switcher {
+  const switcher = new Switcher(host, shell, copy, {
+    kind: "jump",
+    ...at,
+    close: () => dialog.close(),
+  });
+  dialog.replaceChildren(switcher.box);
+  if (!dialog.open) dialog.showModal();
+  switcher.focus();
+  return switcher;
+}
+
+/** The person's picture; their initials or the person icon where there is
+ * none or it does not load. */
+function accountPhoto(shell: Shell): HTMLElement {
+  const { avatar, initials } = shell.operator;
+  const standIn = () => {
+    const mark = element("span", "avatar");
+    if (initials !== null) mark.textContent = initials;
+    else mark.append(icon("user", 16));
+    return mark;
+  };
+  if (avatar === null) return standIn();
+  const picture = element("img", "avatar");
+  picture.alt = "";
+  picture.referrerPolicy = "no-referrer";
+  picture.src = avatar;
+  picture.addEventListener("error", () => picture.replaceWith(standIn()), {
+    once: true,
+  });
+  return picture;
+}
+
+/** An entry of the account (`railAccount`) as a line of a menu. The
+ * sign-out is a plain link, never announced, so the browser navigates to it
+ * whatever the host routes. */
+function accountRow(
+  host: ShellElement,
+  entry: RailAccountEntry,
+  settings: ShellIcon,
+  close: () => void,
+): HTMLAnchorElement {
+  const link = entry.announce
+    ? host.link(entry.href, "switcher-row")
+    : element("a", "switcher-row");
+  if (!entry.announce) link.href = entry.href;
+  link.dataset.entry = entry.kind;
+  link.append(
+    ...rowWords(entry.kind === "settings" ? settings : "logout", entry.label),
+  );
+  link.addEventListener("click", close);
+  return link;
+}
+
+/** A line of a menu: its glyph and its name. */
+function rowWords(glyph: ShellIcon, name: string): HTMLElement[] {
+  const mark = element("span", "switcher-glyph");
+  mark.append(icon(glyph, 16));
+  return [mark, element("span", "switcher-name", name)];
+}
+
+/** The dialog that list opens in; a click beside it closes it. */
+function switcherDialog(): HTMLDialogElement {
+  const dialog = element("dialog", "switcher-dialog");
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  return dialog;
 }
 
 export class LazurioRail extends ShellElement {
@@ -834,16 +983,10 @@ export class LazurioRail extends ShellElement {
   openJump(): boolean {
     const shell = state.drawn();
     if (shell === null || this.jump === null) return false;
-    const dialog = this.jump;
-    const switcher = new Switcher(this, shell, this.copy(shell), {
-      kind: "jump",
+    openSwitcher(this.jump, this, shell, this.copy(shell), {
       here: this.here(shell),
       app: this.stayIn(shell) ?? "apps",
-      close: () => dialog.close(),
     });
-    dialog.replaceChildren(switcher.box);
-    if (!dialog.open) dialog.showModal();
-    switcher.focus();
     return true;
   }
 
@@ -934,23 +1077,7 @@ export class LazurioRail extends ShellElement {
         : element("button", "item account");
     this.withTip(account, model.label);
     account.setAttribute("aria-label", model.label);
-    const photo = () => {
-      const mark = element("span", "avatar");
-      if (shell.operator.initials !== null)
-        mark.textContent = shell.operator.initials;
-      else mark.append(icon("user", 16));
-      return mark;
-    };
-    if (shell.operator.avatar !== null) {
-      const picture = element("img", "avatar");
-      picture.alt = "";
-      picture.referrerPolicy = "no-referrer";
-      picture.src = shell.operator.avatar;
-      picture.addEventListener("error", () => picture.replaceWith(photo()), {
-        once: true,
-      });
-      account.append(picture);
-    } else account.append(photo());
+    account.append(accountPhoto(shell));
     if (model.kind === "link") return { item: account, menu: null };
 
     const button = account as HTMLButtonElement;
@@ -960,18 +1087,10 @@ export class LazurioRail extends ShellElement {
     menu.popover = "auto";
     menu.setAttribute("aria-label", model.label);
     const list = element("div", "switcher-list");
-    for (const entry of model.entries) {
-      const link = entry.announce
-        ? this.link(entry.href, "switcher-row")
-        : element("a", "switcher-row");
-      if (!entry.announce) link.href = entry.href;
-      link.dataset.entry = entry.kind;
-      const glyph = element("span", "switcher-glyph");
-      glyph.append(icon(entry.kind === "settings" ? "settings" : "logout", 16));
-      link.append(glyph, element("span", "switcher-name", entry.label));
-      link.addEventListener("click", () => menu.hidePopover());
-      list.append(link);
-    }
+    for (const entry of model.entries)
+      list.append(
+        accountRow(this, entry, "settings", () => menu.hidePopover()),
+      );
     menu.append(list);
     button.popoverTargetElement = menu;
     // Beside the account, its foot level with the account's, never below
@@ -1113,15 +1232,252 @@ export class LazurioRail extends ShellElement {
       railAccount(shell, copy),
     );
 
-    const jump = element("dialog", "switcher-dialog");
-    jump.addEventListener("click", (event) => {
-      if (event.target === jump) jump.close();
-    });
+    const jump = switcherDialog();
     this.jump = jump;
 
     nav.append(home, search, element("div", "divider"), scroll, account);
     this.labelled(nav);
     this.root.replaceChildren(nav, jump, ...(menu === null ? [] : [menu]));
+  }
+}
+
+// Chat's own left panel (F36's addendum of 2026-12-23): the tools and the
+// profile a Chat places where it would otherwise keep the rail. Both draw
+// `panelShell` and nothing else, so nothing of theirs outlives the panel.
+abstract class PanelElement extends ShellElement {
+  protected override follow(changed: () => void): () => void {
+    const stop = state.listenFrame(changed);
+    panelChanges.addEventListener("change", changed);
+    return () => {
+      stop();
+      panelChanges.removeEventListener("change", changed);
+    };
+  }
+}
+
+export class LazurioTools extends PanelElement {
+  static observedAttributes = ["layout", "lang"];
+  private drawn = "";
+  constructor() {
+    super(toolsCss);
+  }
+  protected render() {
+    const shell = panelShell();
+    const copy = shell === null ? null : this.copy(shell);
+    const tools =
+      shell === null || copy === null ? [] : panelTools(shell, copy);
+    // Links that did not change stay, and with them the focus.
+    const next = JSON.stringify(tools);
+    if (next === this.drawn) return;
+    this.drawn = next;
+    if (copy === null || tools.length === 0) {
+      this.root.replaceChildren();
+      return;
+    }
+    const nav = element("nav");
+    nav.setAttribute("aria-label", copy.tools);
+    for (const tool of tools) {
+      const link = this.link(tool.href, "tool");
+      link.append(icon(tool.icon), element("span", undefined, tool.label));
+      nav.append(link);
+    }
+    this.root.replaceChildren(nav);
+  }
+}
+
+// The connected profiles, the last connected last. ⌘⇧E / Ctrl+Shift+E opens
+// the list in one of them: the one that has it open, else the last one the
+// page shows, since a dialog inside a hidden part of the page would not show.
+// Taken before the app sees the keys, and only when the list opens.
+const profiles = new Set<LazurioProfile>();
+let panelShortcutInstalled = false;
+function installPanelShortcut() {
+  if (panelShortcutInstalled) return;
+  panelShortcutInstalled = true;
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!panelReady || !isJumpKey(event)) return;
+      const connected = [...profiles].reverse();
+      const profile =
+        connected.find((entry) => entry.choosing) ??
+        connected.find((entry) => entry.checkVisibility());
+      if (!profile?.showEnvironments()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
+}
+
+/** The person and what is theirs: the Environment's Settings, the list of
+ * Environments, the account and the sign-out the gateway supplies. The menu
+ * and the list are modal dialogs, in the top layer above whatever drawer the
+ * host placed the element in, and keep their keys and clicks from it. */
+export class LazurioProfile extends PanelElement {
+  static observedAttributes = ["layout", "lang"];
+  private readonly button = element("button", "profile");
+  private readonly menu = element("dialog", "profile-menu");
+  private readonly picker = switcherDialog();
+  private switcher: Switcher | null = null;
+  private drawn = "";
+  constructor() {
+    super(profileCss);
+    this.button.type = "button";
+    this.button.setAttribute("aria-haspopup", "dialog");
+    this.button.setAttribute("aria-expanded", "false");
+    this.button.addEventListener("click", () => this.show());
+    this.menu.addEventListener("click", (event) => {
+      if (event.target === this.menu) this.menu.close();
+    });
+    // `close` arrives after the dialog may be open again.
+    this.menu.addEventListener("close", () =>
+      this.button.setAttribute("aria-expanded", String(this.menu.open)),
+    );
+    for (const dialog of [this.menu, this.picker])
+      for (const type of ["keydown", "keyup", "pointerdown", "click"])
+        dialog.addEventListener(type, (event) => event.stopPropagation());
+  }
+  override connectedCallback() {
+    profiles.add(this);
+    installPanelShortcut();
+    super.connectedCallback();
+  }
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    profiles.delete(this);
+    this.clear();
+  }
+
+  /** Whether this profile's list of Environments is open. */
+  get choosing(): boolean {
+    return this.picker.open;
+  }
+
+  /** Interface v1: opens the menu, beside the button where there is one. */
+  show(): void {
+    if (!this.isConnected || panelShell() === null || this.menu.open) return;
+    const { top, right, bottom, left, width } =
+      this.button.getBoundingClientRect();
+    if (width === 0) this.menu.removeAttribute("style");
+    else {
+      const above = top > window.innerHeight / 2;
+      const over = `${window.innerHeight - top + 6}px`;
+      const under = `${bottom + 6}px`;
+      // Its edge level with the button's, on the side with more room.
+      const side =
+        left + right > window.innerWidth
+          ? `${window.innerWidth - right}px`
+          : null;
+      this.menu.style.setProperty(
+        "--menu-inset",
+        `${above ? "auto" : under} ${side ?? "auto"} ${above ? over : "auto"} ${side === null ? `${left}px` : "auto"}`,
+      );
+      this.menu.style.setProperty(
+        "--menu-room",
+        `calc(100dvh - ${above ? over : under} - 12px)`,
+      );
+    }
+    this.menu.showModal();
+    this.button.setAttribute("aria-expanded", "true");
+  }
+
+  /** Interface v1: opens the list of every Environment, as ⌘⇧E does; false
+   * while there is none to open. */
+  showEnvironments(): boolean {
+    const shell = panelShell();
+    if (!this.isConnected || shell === null) return false;
+    if (this.picker.open) return true;
+    // The menu gives the focus back first, so the list returns it there.
+    this.menu.close();
+    this.switcher = openSwitcher(this.picker, this, shell, this.copy(shell), {
+      here: this.here(shell),
+      app: "chat",
+    });
+    return true;
+  }
+
+  private clear() {
+    this.drawn = "";
+    this.menu.close();
+    this.picker.close();
+    this.menu.replaceChildren();
+    this.picker.replaceChildren();
+    this.root.replaceChildren();
+  }
+
+  protected render() {
+    const shell = panelShell();
+    if (shell === null) {
+      this.clear();
+      return;
+    }
+    const next = JSON.stringify([shell, this.getAttribute("lang")]);
+    if (next === this.drawn) return;
+    this.drawn = next;
+    const copy = this.copy(shell);
+    const environment = currentEnvironment(shell);
+    const person = shell.operator.login ?? copy.account;
+    const words = () => {
+      const text = element("span", "profile-words");
+      text.append(element("span", "profile-name", person));
+      if (environment !== null)
+        text.append(
+          element("span", "profile-where", environmentName(environment, copy)),
+        );
+      return text;
+    };
+    this.button.setAttribute("aria-label", `${copy.profile}: ${person}`);
+    this.button.replaceChildren(accountPhoto(shell), words());
+
+    const close = () => this.menu.close();
+    const account = railAccount(shell, copy);
+    const rows: HTMLElement[] = [];
+    if (environment !== null) {
+      const settings = this.link(
+        environmentSettingsHref(environment),
+        "switcher-row",
+      );
+      settings.append(...rowWords("settings", copy.settings[environment.kind]));
+      settings.addEventListener("click", close);
+      rows.push(settings);
+    }
+    const environments = element("button", "switcher-row");
+    environments.type = "button";
+    environments.setAttribute("aria-haspopup", "dialog");
+    environments.setAttribute(
+      "aria-keyshortcuts",
+      "Meta+Shift+E Control+Shift+E",
+    );
+    environments.append(...rowWords("building", copy.environments));
+    environments.addEventListener("click", () => this.showEnvironments());
+    rows.push(environments);
+    const theirs: readonly RailAccountEntry[] =
+      account.kind === "menu"
+        ? account.entries
+        : [
+            {
+              kind: "settings",
+              href: account.href,
+              label: copy.accountSettings,
+              announce: true,
+            },
+          ];
+    const own = theirs.map((entry) => accountRow(this, entry, "user", close));
+    const head = element("div", "profile-head");
+    head.append(accountPhoto(shell), words());
+    const list = element("div", "switcher-list");
+    list.append(head, ...rows, element("hr"), ...own);
+    // The account may answer while the menu or the list is open.
+    const at = [...this.menu.querySelectorAll("a, button")].indexOf(
+      this.root.activeElement as Element,
+    );
+    this.menu.setAttribute("aria-label", copy.profile);
+    this.menu.replaceChildren(list);
+    if (at >= 0) [...rows, ...own][at]?.focus();
+    if (this.picker.open) this.switcher?.update(shell);
+    if (this.button.parentNode === null)
+      this.root.replaceChildren(this.button, this.menu, this.picker);
   }
 }
 
@@ -2175,5 +2531,9 @@ export function defineShellElements(scriptUrl?: string): void {
         request: requestShell,
       }),
     );
+  if (!customElements.get("lazurio-tools"))
+    customElements.define("lazurio-tools", LazurioTools);
+  if (!customElements.get("lazurio-profile"))
+    customElements.define("lazurio-profile", LazurioProfile);
   answerFramedViews();
 }

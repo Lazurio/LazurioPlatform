@@ -434,7 +434,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   (tokens, logo, fonts and stones with their hashes). Tests: `tests/shell.test.ts`,
   `tests/shell-last.test.ts`, `tests/shell-account.test.ts`,
   `tests/shell-host.test.ts`, `tests/shell-signed-out.test.ts`,
-  `tests/shell-picker.test.ts`, `tests/shell-interface.test.ts`,
+  `tests/shell-picker.test.ts`, `tests/shell-interface.test.ts`, `tests/shell-panel.test.ts`,
   `tests/shell-identity.test.ts`, `tests/shell-tokens.test.ts`,
   `tests/shell-theme.test.ts`, `tests/shell-guide.test.ts`,
   `tests/shell-guide-protocol.test.ts`, `tests/launchpad-shell-routes.test.ts`,
@@ -639,7 +639,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
   with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
   of 2026-12-09, [Buddy's
-  bubble](#buddys-bubble-decision-f60)); `tests/shell-interface.test.ts` keeps every
+  bubble](#buddys-bubble-decision-f60), and by the addendum of 2026-12-23 with
+  `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
   On a page that already loads the shell, use the same module URL to subscribe.
@@ -671,6 +672,20 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   script, the export or the value is unavailable. Run
   `bun test tests/shell-viewer-browser.test.ts` with `LAZURIO_TEST_CHROME`
   set to a Chrome executable to exercise both early and late subscriptions.
+- **Chat's own left panel** ([F36's addendum of
+  2026-12-23](decisions.md#f36-addendum-of-2026-12-23-a-chat-with-its-own-left-panel-draws-the-shells-tools-and-profile-in-it)),
+  built and off: no Launchpad sends `chatPanel` yet. A Chat that keeps one panel places
+  `<lazurio-tools>` and `<lazurio-profile>` (`panel-styles.ts`) in it instead of the rail,
+  and only while `subscribePanel` says `true`:
+
+  ```js
+  const shell = await import("/.lazurio/shell.js");
+  const stop = shell.subscribePanel?.((ready) => showPanel(ready));
+  ```
+
+  The elements draw nothing while it is `false`, so a host that keeps them placed offers
+  nothing either. A button of the host opens the list of Environments with
+  `profile.showEnvironments()` and the profile's menu with `profile.show()`.
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail

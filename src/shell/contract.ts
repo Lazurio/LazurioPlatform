@@ -316,6 +316,12 @@ export type Shell = Readonly<{
    * worker's address then retires. Absent otherwise, and always absent on a
    * page that belongs to no Environment. */
   offlineGuide?: true;
+  /** True where the current Environment lets its Chat draw Lazurio's tools
+   * and the profile in its own left panel instead of the rail (F36's addendum
+   * of 2026-12-23, additive in v1): `subscribePanel` says so to the page and
+   * `<lazurio-tools>` and `<lazurio-profile>` draw. Absent, the panel is off
+   * and the elements draw nothing. No Launchpad sends it yet. */
+  chatPanel?: true;
   operator: ShellOperator;
   environments: readonly ShellEnvironment[];
   organizations: readonly ShellOrganization[];
@@ -768,7 +774,8 @@ export function parseShellTheme(
  * shape beside a current Environment, which it describes, and absent (not
  * even null) on a page that belongs to no Environment. So is the optional
  * `offlineGuide` (decision F41): absent, false or true beside a current
- * Environment, kept only when true. The optional `signOut` (F36's addendum
+ * Environment, kept only when true. So is the optional `chatPanel` (F36's
+ * addendum of 2026-12-23). The optional `signOut` (F36's addendum
  * of 2026-10-16) is absent, null or an address as the Dashboard's; kept only
  * when it is one. The optional `audience` (decision F55) is absent, null or
  * `public` beside a current Environment, kept only when `public`. The
@@ -805,6 +812,12 @@ export function parseShell(input: unknown): Shell | null {
     (current === null && offlineGuide !== undefined)
   )
     return null;
+  const chatPanel = input.chatPanel;
+  if (
+    !(chatPanel === undefined || typeof chatPanel === "boolean") ||
+    (current === null && chatPanel !== undefined)
+  )
+    return null;
   // A public Environment's audience describes the current Environment too.
   const audience = input.audience;
   if (
@@ -837,6 +850,7 @@ export function parseShell(input: unknown): Shell | null {
     current: current as string | null,
     ...(setup === undefined ? {} : { setup }),
     ...(offlineGuide === true ? { offlineGuide } : {}),
+    ...(chatPanel === true ? { chatPanel } : {}),
     operator: shared.operator,
     environments: shared.environments,
     organizations: shared.organizations,

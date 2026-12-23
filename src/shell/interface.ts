@@ -56,6 +56,11 @@
 // Since F60's addendum of 2026-12-09 (#1016) it is never written: no page
 // makes room for Buddy, the person moves him. It stays declared, since
 // interface v1 only grows, and a page that reads it reads nothing (unset).
+// F36's addendum of 2026-12-23 added, in version 1, what a Chat that keeps
+// one left panel of its own draws there instead of the rail: the elements
+// `<lazurio-tools>` and `<lazurio-profile>` with their attributes, their
+// `layouts`, the profile's `methods` and the export `subscribePanel`. They
+// are off until the Environment's document permits them (`chatPanel`).
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -92,6 +97,24 @@ export const shellElementInterface = Object.freeze({
     // One Environment named as the shell names it (F39's addendum of
     // 2026-10-12): its id (absent: the page's own) and the language.
     "lazurio-environment": Object.freeze(["environment", "lang", "space"]),
+    // Chat's own panel (F36's addendum of 2026-12-23).
+    "lazurio-tools": Object.freeze(["layout", "lang"]),
+    "lazurio-profile": Object.freeze(["layout", "lang"]),
+  }),
+  /** Values of `layout`, the first where it is absent or another: the tools
+   * as rows of a wide panel or tiles of a phone's page; the profile as a row
+   * with the person's name, as their picture alone, or nothing but the menu
+   * and the list of Environments its `methods` open. */
+  layouts: Object.freeze({
+    "lazurio-tools": Object.freeze(["rows", "tiles"]),
+    "lazurio-profile": Object.freeze(["row", "icon", "none"]),
+  }),
+  /** Methods a host calls from its own controls: `show` opens the profile's
+   * menu, `showEnvironments` the list of Environments (the one ⌘⇧E opens).
+   * Neither does anything while the panel is not ready (`subscribePanel`).
+   * Closed, the focus returns to the control that had it. */
+  methods: Object.freeze({
+    "lazurio-profile": Object.freeze(["show", "showEnvironments"]),
   }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
    * in, or `settings` inside the Settings its gear opens. */
@@ -191,7 +214,10 @@ export const shellElementInterface = Object.freeze({
   }),
   /** What the script exports to a host. subscribeAppsLocale(listener)
    * immediately gives the listener only "cs", "en" or null for unknown,
-   * then each change, and returns a function that ends the subscription. */
+   * then each change, and returns a function that ends the subscription.
+   * subscribePanel(listener) does the same with a boolean: true only while
+   * this page's own document, read since the page was last shown, permits
+   * `<lazurio-tools>` and `<lazurio-profile>`; otherwise they draw nothing. */
   exports: Object.freeze([
     "provideShell",
     "provideAccount",
@@ -200,6 +226,7 @@ export const shellElementInterface = Object.freeze({
     "parseShellSignedOut",
     "provideGuides",
     "subscribeAppsLocale",
+    "subscribePanel",
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move

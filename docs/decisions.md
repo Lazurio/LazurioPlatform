@@ -10405,6 +10405,49 @@ until each is merged the shell keeps saying what it says today:
 Each of these pull requests says which personal branch of the code it removes or joins to
 the Organization's, as 0261 requires.
 
+### F36 addendum of 2026-12-23: a Chat with its own left panel draws the shell's tools and profile in it
+
+The planned web Chat keeps one left panel of its own (root decisions 0179 and 0185;
+[Chat and shared views](launchpad-development.md#chat-and-shared-views)), so it has no
+place for the rail. The shell still decides what is offered, where it leads and who may
+see it; Chat only places it. This is an addition to interface v1, **built and off**: no
+Launchpad sends the permission below, so no page changes with it.
+
+1. **One optional member permits it.** `chatPanel: true` in `lazurio.shell.v1`, beside a
+   current Environment, kept only when true. Absent or false, the panel is off. Turning it
+   on is a separate change of the Launchpad's document.
+2. **`subscribePanel(listener)`** calls the listener with a boolean at once and on each
+   change, and returns the end of the subscription, as `subscribeAppsLocale` does. It is
+   true only while the page's own document, read since the page was last shown, permits
+   the panel. A refused or failed read, the permission withdrawn, nobody signed in and a
+   departing page make it false. It is false already at `pagehide`, so a page restored
+   from the back/forward cache offers nothing until its document is read again.
+3. **`<lazurio-tools layout="rows|tiles" lang>`** links Apps, Files and Integrations of the
+   current Environment, and Automate where it has it. A public Environment shows no
+   Integrations, as its Launchpad does not.
+4. **`<lazurio-profile layout="row|icon|none" lang>`** opens the Environment's Settings, the
+   list of every Environment, the account settings and, only where the gateway supplies
+   `signOut`, the sign-out as a plain link. `show()` opens its menu and
+   `showEnvironments()` that list, for a control of the host such as a button in its
+   header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
+   before the app sees the keys.
+5. **Only what is verified now.** Both elements draw the document merged with the account
+   the page was just answered, never the account this origin remembers. After every
+   return the account is asked again (`refreshFrame`); until it answers, and when it
+   refuses, the list holds only what the page's own document names. An open menu or list
+   follows, and closes when the panel stops being ready.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| On wherever the script has the export | A release of the Platform would then change Chat by itself; rejected for an explicit permission |
+| Chat draws the links and the list from the documents | A second source of routes, access and words in a fork; rejected (point 5 of F36) |
+| Drawing from the remembered account at once, as the rail does | Faster by one read, and could offer an Environment the person has just lost; rejected for the panel, the rail is unchanged |
+
+**Honest limits.** The panel does not report the last Environment used, which the rail
+does; that is to be decided before the panel is turned on. Verified in a real browser
+(`tests/shell-viewer-browser.test.ts`), by unit tests (`tests/shell-panel.test.ts`) and with
+a local build of the consumer (Lazurio/lazurio-chat#22) over synthetic data.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction

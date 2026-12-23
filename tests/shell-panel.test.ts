@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import { launchpadBoot } from "../src/launchpad/boot-document";
+import {
+  parseShell,
+  parseShellAccount,
+  type Shell,
+} from "../src/shell/contract";
+import { mergeAccount } from "../src/shell/merge";
+import { shellMessages } from "../src/shell/messages";
+import { panelTools } from "../src/shell/view";
+import { accountDocument } from "./fixtures/account-document";
+import { organizationWithEntry } from "./fixtures/machine-bindings";
+
+// F36's addendum of 2026-12-23: the member of `lazurio.shell.v1` that lets
+// Chat's own panel draw, and the tools it draws. What the elements do with
+// them runs in a real browser (tests/shell-viewer-browser.test.ts).
+
+const account = parseShellAccount(accountDocument());
+const own = account?.environments[2];
+if (account === null || own === undefined)
+  throw new Error("Missing work fixture");
+const input = {
+  schema: "lazurio.shell.v1",
+  locale: "en",
+  current: own.id as string | null,
+  operator: account.operator,
+  environments: [own],
+  organizations: account.organizations,
+  dashboard: "https://dashboard.lazurio.ai/",
+  account: "https://dashboard.lazurio.ai/settings",
+  addOrganization: null,
+};
+const parsed = (extra: object = {}): Shell => {
+  const shell = parseShell({ ...input, ...extra });
+  if (shell === null) throw new Error("The fixture is a valid document");
+  return shell;
+};
+
+test("`chatPanel` in lazurio.shell.v1: optional and additive, kept only when true, refused in another shape or without a current Environment", () => {
+  expect(parsed()).not.toHaveProperty("chatPanel");
+  expect(parsed({ chatPanel: false })).toEqual(parsed());
+  expect(parsed({ chatPanel: true })).toEqual({ ...parsed(), chatPanel: true });
+  for (const wrong of [null, "true", 1, {}])
+    expect(parseShell({ ...input, chatPanel: wrong })).toBeNull();
+  for (const value of [true, false])
+    expect(
+      parseShell({ ...input, current: null, chatPanel: value }),
+    ).toBeNull();
+});
+
+test("the account neither turns the panel on nor off", () => {
+  expect(mergeAccount(parsed(), account)).not.toHaveProperty("chatPanel");
+  expect(mergeAccount(parsed({ chatPanel: true }), account).chatPanel).toBe(
+    true,
+  );
+});
+
+test("a Launchpad does not permit the panel yet", () => {
+  const machine = organizationWithEntry(20000, "work.example.lazurio.io");
+  const { shell } = launchpadBoot({
+    preset: "hosted-organization-personal",
+    machine,
+    locale: "en",
+    entry: machine.entry ?? null,
+    catalog: { kind: "catalog", organizations: [] },
+    tailnet: null,
+  });
+  expect(shell?.current).toBeString();
+  expect(shell).not.toHaveProperty("chatPanel");
+});
+
+test("the panel's tools are the current Environment's own pages", () => {
+  const at = (apps: object, extra: object = {}) =>
+    panelTools(
+      parsed({
+        environments: [{ ...own, apps: { ...own.apps, ...apps } }],
+        ...extra,
+      }),
+      shellMessages("en"),
+    ).map(({ label, href }) => [label, href]);
+  const { apps } = own.apps;
+  expect(at({ automate: null })).toEqual([
+    ["Apps", apps],
+    ["Files", `${apps}files`],
+    ["Integrations", `${apps}integrations`],
+  ]);
+  const automate = apps.replace("launchpad.", "mausbot.");
+  expect(at({ automate }).at(-1)).toEqual(["Automate", automate]);
+  // A public Environment offers its visitors no Integrations.
+  expect(at({ automate: null }, { audience: "public" })).toEqual([
+    ["Apps", apps],
+    ["Files", `${apps}files`],
+  ]);
+  expect(panelTools(parsed({ current: null }), shellMessages("en"))).toEqual(
+    [],
+  );
+});
