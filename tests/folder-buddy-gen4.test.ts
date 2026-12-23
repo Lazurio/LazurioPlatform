@@ -1013,6 +1013,34 @@ test("Buddy GEN4 renders the person's own voice and own instructions, and none w
   // the Folder and Buddy alike: the one gate, `ownInstructionsAllowed`.
 });
 
+test("Buddy checks that a running thread acted on a changed brief, immediately and on rounds", () => {
+  for (const locale of locales) {
+    const files = renderBuddyFolder(source(locale), "buddy", persona);
+    for (const text of [
+      files["AGENTS.md"],
+      files[".agents/skills/buddy-vlakna/SKILL.md"],
+      files[".claude/skills/buddy-vlakna/SKILL.md"],
+    ]) {
+      expect(text).toContain("`delivery: queued`");
+      expect(text).toContain("`mode: steer`");
+      for (const rule of locale === "cs"
+        ? [
+            "rušíš předchozí zadání",
+            "kolik otázek čeká",
+            "krok podle zprávy",
+            "od minulé obchůzky",
+          ]
+        : [
+            "cancel the previous brief",
+            "how many questions are pending",
+            "acted on the message",
+            "since your last round",
+          ])
+        expect(text).toContain(rule);
+    }
+  }
+});
+
 test("buddy-vlakna: no question tool on a round, and a status file's first sentence checked at its source", () => {
   const skill = (locale: "cs" | "en") =>
     renderBuddyFolder(source(locale), "buddy", persona)[

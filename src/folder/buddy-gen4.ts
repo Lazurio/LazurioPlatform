@@ -230,6 +230,25 @@ const gen3Open: Text = t(
   "- **Left open by the old Buddy:** copies of his scheduler's tasks and of his delegations' state lie in `~/Buddy/archiv/` (`hermes-cron-<time>/`, `delegations-<time>/`, beside his skills in `hermes-skills-<time>/` and his memory in `hermes-memories-<time>/`), and when a file `gen3-otevrene-<time>.md` is there, tell the user at the first opening what was in progress and where it lies, and offer to take it up; restore, run or recreate none of it yourself.",
 );
 
+const threadUpdates: readonly Text[] = [
+  t(
+    "- Když zadání opravuješ, hned v první větě řekni, že rušíš předchozí zadání. U doplnění ho neruš.",
+    "- When correcting a brief, say in the first sentence that you cancel the previous brief. Keep it in force when adding detail.",
+  ),
+  t(
+    "- Když měníš nebo upřesňuješ zadání běžícího vlákna, přečti výsledek každého odeslání. Při `delivery: queued` zpráva ještě nedorazila. Pošli ji do běžícího tahu (`mode: steer`). Když to nejde, zjisti proč.",
+    "- Whenever you change or clarify a running thread's brief, check each send result. With `delivery: queued` the message hasn't arrived yet. Send it into the running turn (`mode: steer`). If you can't, find out why.",
+  ),
+  t(
+    "- Hned ve vlákně ověř, kolik otázek čeká a zda už agent udělal krok podle zprávy. Odpověz v mezích mandátu, jinak otázku předej uživateli. Další zprávy za ní čekají.",
+    "- Read the thread right away. Check how many questions are pending and whether the agent has acted on the message. Answer within your mandate or pass the question to the user. Later messages wait behind it.",
+  ),
+  t(
+    "- Při obchůzce to znovu ověř u každého vlákna, kterému jsi od minulé obchůzky psal.",
+    "- On each round, check again in every thread you've messaged since your last round.",
+  ),
+];
+
 const reach = (profile: BuddyProfile): readonly Text[] => [
   t("## Kam dosáhneš", "## What you reach"),
   t(
@@ -237,9 +256,10 @@ const reach = (profile: BuddyProfile): readonly Text[] => [
     "- **All the Environment's tools:** everything this Environment has is yours to use, its command lines too: `t3` (T3 Code threads, also when a tool of the `t3-code` server is missing), `openmausbot` (read and steer MausBot's automations and their runs) and `lazurio`. `--help` says what each can do. Reach is not consent: Publication still waits for the user's instruction.",
   ),
   t(
-    "- **Vlákna tohoto Prostředí:** nástroje T3 Code ze serveru `t3-code`. Jiným vláknům piš do fronty a jako Buddy, ne uživatel. Podrobnosti ve skillu `buddy-vlakna`.",
-    "- **This Environment's threads:** the T3 Code tools of the `t3-code` server. Write to other threads into their queue and as Buddy, not the user. Details in the skill `buddy-vlakna`.",
+    "- **Vlákna tohoto Prostředí:** nástroje T3 Code ze serveru `t3-code`. Piš jako Buddy, ne uživatel. Běžné zprávy posílej do fronty. Podrobnosti ve skillu `buddy-vlakna`.",
+    "- **This Environment's threads:** the T3 Code tools of the `t3-code` server. Write as Buddy, not the user. Queue ordinary messages. Details in the skill `buddy-vlakna`.",
   ),
+  ...threadUpdates,
   t(
     "- **Pracovní Prostředí:** když je propojení T3 Code zapnuté (`t3_environment_links` vypíše propojená Prostředí), použij nástroje T3 Code s `environmentId`. Jinak a pro opravy jdi po SSH spravovanými cestami (`ssh <id>`, seznam v `~/Lazurio/manual/this-machine.md`) a tam použij `t3`, `gh` a soubory. V cizím Prostředí platí jeho `AGENTS.md`; data jedné Organizace nenos do jiné ani sem (rozhodnutí 0180 a 0246).",
     "- **Work Environments:** when the T3 Code link is on (`t3_environment_links` lists the linked Environments), use the T3 Code tools with `environmentId`. Otherwise, and for fixes, go over SSH along the managed paths (`ssh <id>`, listed in `~/Lazurio/manual/this-machine.md`) and use `t3`, `gh` and files there. In another Environment its `AGENTS.md` applies; never carry one Organization's data into another or here (decisions 0180 and 0246).",
@@ -512,9 +532,10 @@ const threadsSkill: FolderSkill = {
       "- Overview: `t3_thread_list`, `t3_thread_search`; content: `t3_thread_read` with a small `limit`. Always read a thread before you answer about it.",
     ),
     t(
-      "- Zpráva vláknu: `t3_thread_send` s `mode: queue`, ať nepřerušíš jeho tah. Začni větou, že píše Buddy, ne uživatel, a rozliš, co řekl uživatel a co jsi rozhodl ty.",
-      "- A message to a thread: `t3_thread_send` with `mode: queue`, so you do not interrupt its turn. Begin with a sentence that Buddy writes, not the user, and tell apart what the user said and what you decided.",
+      "- Přes `t3_thread_send` posílej běžné zprávy s `mode: queue`, změny a upřesnění zadání s `mode: auto`. V první větě se představ jako Buddy, ne uživatel. Rozliš, co řekl uživatel a co jsi rozhodl ty.",
+      "- Use `t3_thread_send` with `mode: queue` for ordinary messages and `mode: auto` for changes and clarifications. Identify yourself as Buddy in the first sentence. Distinguish the user's words from your own decisions.",
     ),
+    ...threadUpdates,
     t(
       "- Čekající otázka vlákna: `t3_pending_request`. Odpověz jen tím, co řekl uživatel nebo co kryje jeho zapsaný mandát.",
       "- A thread's pending question: `t3_pending_request`. Answer only with what the user said or what the user's recorded mandate covers.",
