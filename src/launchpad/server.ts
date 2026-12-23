@@ -361,6 +361,7 @@ import {
   shellDocument,
 } from "./shell-document";
 import { createSshRoutes } from "./ssh-routes";
+import type { StagingEvidence } from "./staging-version";
 import {
   checkBundledPage,
   LaunchpadStartRefused,
@@ -378,6 +379,8 @@ import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
 // HTTP input; the browser cannot supply a filesystem root or executable.
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
+  /** Trusted display evidence for the catalog app. Never supplied by HTTP. */
+  stagingEvidence?: StagingEvidence;
   /** Live, root-custodied handover for hosted policy checks. Never supplied by a page. */
   liveContext?: () => Promise<MachineContext>;
   fetcher?: AuthFetcher;
@@ -2086,7 +2089,8 @@ export async function startLaunchpad(
     if (entry === null) return response({ error: "not-found" }, 404);
     return deliverModulePage({
       request,
-      target: page,
+      target: { ...page, organization: status.organization },
+      stagingEvidence: hostedOptions.stagingEvidence,
       origin: new URL(status.runtime.url).origin,
       entry,
       cookieName: trust.entry.authCookieName,

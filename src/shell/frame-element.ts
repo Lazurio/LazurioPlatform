@@ -1,5 +1,6 @@
 import type { VersionFrame } from "./env-frame";
 import { frameCss } from "./frame-styles";
+import { placeVersionLabel } from "./version-label";
 
 // The frame that `<lazurio-buddy>` draws (decision 0248's addendum of
 // 2026-11-15 and 0249's of 2026-11-22): one element carries Buddy and the
@@ -45,11 +46,14 @@ export function createFrameLayer(target: Document) {
   let host: HTMLElement | null = null;
   let root: ShadowRoot | null = null;
   let drawn: string | undefined;
+  let stopPlacement: (() => void) | undefined;
   return {
     draw(frame: VersionFrame | null): void {
       const key = JSON.stringify(frame);
       if (key === drawn) return;
       drawn = key;
+      stopPlacement?.();
+      stopPlacement = undefined;
       if (frame === null) {
         host?.remove();
         host = null;
@@ -72,6 +76,9 @@ export function createFrameLayer(target: Document) {
         [frame.version, frame.environment].filter(Boolean).join(" · "),
       );
       root.replaceChildren(...frameNodes(frame));
+      const label = root.querySelector<HTMLElement>(".label");
+      if (frame.version && label && target.body)
+        stopPlacement = placeVersionLabel(target, label);
     },
   };
 }

@@ -1,5 +1,6 @@
 import { basename, dirname, join } from "node:path";
 import { downloadName } from "../../files/rules";
+import type { AppVersion } from "../../shell/env-frame";
 import { type Hold, type Holds, noHolds } from "../contract/node";
 import type {
   AwakeReason,
@@ -102,6 +103,8 @@ export type Viewer = {
 };
 
 export type HubSeams = Readonly<{
+  /** Receives only a top-level origin, never a path, query or fragment. */
+  appVersion?: (origin: string) => Promise<AppVersion | null>;
   /** Opens a DevTools connection to the browser target on loopback. */
   connect: () => Promise<CdpConnection>;
   /** Who holds which tab right now: the holder files and the agents that
@@ -202,6 +205,7 @@ export type OpenedTab = Readonly<{ id: string; reused: boolean }>;
 // (src/browser/contract/platform.ts), which the hub and its client share.
 
 type Info = {
+  version: AppVersion | null;
   url: string;
   title: string;
   favicon: string | null;
@@ -237,6 +241,8 @@ type Tab = {
   canAccessOpener: boolean;
   mainFrameId: string | null;
   info: Info;
+  versionRead: number;
+  versionPending: boolean;
   viewers: Set<Viewer>;
   screencast: Screencast | null;
   /** Chrome's screencast session, whose frames are acked with its number,
@@ -396,7 +402,8 @@ const metaScript = `(() => {
   const link = document.querySelector('link[rel~="icon"]');
   let icon = "";
   try { icon = link ? link.href : new URL("/favicon.ico", location.href).href; } catch {}
-  return JSON.stringify({ title: String(document.title ?? ""), icon });
+  const framed = !!document.querySelector("[data-lazurio-page-frame]")?.shadowRoot?.querySelector(".frame .version");
+  return JSON.stringify({ title: String(document.title ?? ""), icon, framed });
 })()`;
 const metaEveryMs = 2_000;
 /** How long the list waits for one tab's heap (F47 point 7). */
@@ -1838,6 +1845,7 @@ export class BrowserHub {
       tab.screencast = null;
       this.forgetAcks(tab);
       tab.watched = false;
+      this.clearVersion(tab);
       tab.attaching = false;
       tab.world = null;
       if (tab.metaTimer !== null) clearInterval(tab.metaTimer);
@@ -1947,7 +1955,10 @@ export class BrowserHub {
         openerId,
         canAccessOpener: info.canAccessOpener === true,
         mainFrameId: null,
+        versionRead: 0,
+        versionPending: false,
         info: {
+          version: null,
           url,
           title,
           favicon: null,
@@ -2009,8 +2020,10 @@ export class BrowserHub {
       if (url !== tab.info.url) {
         tab.info.title = title;
         tab.usedAt = Date.now();
+        this.clearVersion(tab);
+        tab.info.url = url;
+        if (tab.watched) void this.meta(tab);
       }
-      tab.info.url = url;
       this.queueInfo(tab);
       if (tab.pendingOpen !== null && url !== "" && url !== "about:blank")
         this.announce(tab, tab.pendingOpen.openerId);
@@ -2133,6 +2146,7 @@ export class BrowserHub {
     const cdp = this.cdp;
     const session = tab.sessionId;
     tab.watched = false;
+    this.clearVersion(tab);
     if (tab.metaTimer !== null) clearInterval(tab.metaTimer);
     tab.metaTimer = null;
     // A frame of a tab nobody views is not kept: the next viewer gets a
@@ -2196,16 +2210,66 @@ export class BrowserHub {
     }, 40);
   }
 
-  private async meta(tab: Tab): Promise<void> {
-    const document = tab.document;
-    const value = await this.inWorld(tab, metaScript);
-    if (tab.document !== document || typeof value !== "string") return;
-    let read: { title?: unknown; icon?: unknown };
-    try {
-      read = JSON.parse(value) as { title?: unknown; icon?: unknown };
-    } catch {
+  private clearVersion(tab: Tab): void {
+    tab.versionRead++;
+    tab.versionPending = false;
+    tab.info.version = null;
+  }
+
+  // Classify only while viewed. A reload, a navigation back to the same
+  // origin or a later read must win even if an earlier lookup finishes last.
+  private async readVersion(
+    tab: Tab,
+    read: number,
+    framed: boolean,
+  ): Promise<void> {
+    if (!this.seams.appVersion || tab.versionRead !== read || !tab.watched)
+      return;
+    if (framed) {
+      const shown = tab.info.version !== null;
+      this.clearVersion(tab);
+      if (shown) this.queueInfo(tab);
       return;
     }
+    if (tab.versionPending) return;
+    tab.versionPending = true;
+    let version: AppVersion | null = null;
+    try {
+      const url = new URL(tab.info.url);
+      if (
+        !url.username &&
+        !url.password &&
+        (url.protocol === "http:" || url.protocol === "https:")
+      )
+        version = await this.seams.appVersion(url.origin);
+    } catch {
+      // Unknown evidence must not leave the previous label behind.
+    }
+    if (read !== tab.versionRead) return;
+    tab.versionPending = false;
+    if (!tab.watched || tab.info.version === version) return;
+    tab.info.version = version;
+    this.queueInfo(tab);
+  }
+
+  private async meta(tab: Tab): Promise<void> {
+    const readId = tab.versionRead;
+    const document = tab.document;
+    const value = await this.inWorld(tab, metaScript);
+    if (tab.document !== document || tab.versionRead !== readId) return;
+    let read: { title?: unknown; icon?: unknown; framed?: boolean };
+    try {
+      if (typeof value !== "string") throw new Error("Missing page metadata");
+      read = JSON.parse(value);
+      if (!read || typeof read !== "object")
+        throw new Error("Invalid page metadata");
+    } catch {
+      const shown = tab.info.version !== null;
+      this.clearVersion(tab);
+      if (shown) this.queueInfo(tab);
+      return;
+    }
+    void this.readVersion(tab, readId, read.framed === true);
     const title =
       typeof read.title === "string" ? read.title.slice(0, 500) : "";
     const icon =
@@ -2528,6 +2592,8 @@ export class BrowserHub {
         }
         tab.world = null;
         tab.document += 1;
+        this.clearVersion(tab);
+        this.queueInfo(tab);
         this.closePickers(tab, false);
         // A navigation is use (decision F57), unless the page made it itself
         // (a refresh by its meta tag or header, or its script), and the new

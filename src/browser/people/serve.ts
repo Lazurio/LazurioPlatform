@@ -4,6 +4,10 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { processDocumentsHost } from "../../files/documents";
 import { readShellInputs, shellDocument } from "../../launchpad/shell-document";
+import {
+  type StagingEvidence,
+  stagingVersion,
+} from "../../launchpad/staging-version";
 import { readMachineContext } from "../../machine/context";
 import { hostedOperatorFolder } from "../../machine/operator";
 import { shellMessages } from "../../shell/messages";
@@ -24,6 +28,7 @@ import {
 } from "../contract/node";
 import { browserCdpPort, browserScreenSize } from "../units";
 import { sweepCookies } from "./cookies";
+import { isDevPreview } from "./dev-preview";
 import { accountDownloads } from "./downloads";
 import { pressureSource } from "./pressure";
 import { rememberedPath } from "./remembered";
@@ -102,6 +107,14 @@ export async function readViewPublic(
   }
 }
 
+export async function browserAppVersion(
+  origin: string,
+  read?: StagingEvidence,
+) {
+  if (origin.startsWith("https://")) return stagingVersion(origin, read);
+  return (await isDevPreview(origin)) ? ("dev" as const) : null;
+}
+
 export async function runViewService(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
@@ -165,6 +178,7 @@ export async function runViewService(
     identity: () => readViewIdentity(),
     hub: {
       connect: loopbackBrowser(browserCdpPort),
+      appVersion: browserAppVersion,
       sweepCookies: async (cdp) => sweepCookies(cdp, await readViewPublic()),
       holds: holdsReader({ holders, sockets }, { log }),
       watchHolds: (changed) => watchHolds([holders, sockets], changed),
