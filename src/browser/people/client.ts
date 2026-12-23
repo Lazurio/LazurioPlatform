@@ -1,4 +1,5 @@
 import { environmentIdOf } from "../../shell/contract";
+import { versionHelpLabel, versionHelpUrl } from "../../shell/env-frame";
 import { environmentElement } from "../../shell/identity-element";
 import {
   acceptIdentityReply,
@@ -1283,6 +1284,8 @@ const shown = (url: string) => (url === "about:blank" ? "" : url);
 
 const versionLabel = byId("version-label", HTMLSpanElement);
 const versionText = byId("version-text", HTMLSpanElement);
+const versionHelp = byId("version-help", HTMLAnchorElement);
+versionHelp.href = versionHelpUrl(language);
 
 function showVersion(version: Info["version"]): void {
   if (version !== "dev" && version !== "staging") {
@@ -1293,7 +1296,9 @@ function showVersion(version: Info["version"]): void {
     return;
   }
   if (versionLabel.dataset.version === version) return;
-  versionText.textContent = version.toUpperCase();
+  const name = version === "dev" ? "DEV" : "STAGING";
+  versionText.textContent = name;
+  label(versionHelp, versionHelpLabel(name, language));
   versionLabel.dataset.version = version;
   area.dataset.version = version;
   versionLabel.hidden = false;

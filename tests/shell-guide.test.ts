@@ -46,7 +46,7 @@ const kinds: readonly (ShellEnvironmentKind | null)[] = [
   null,
   ...shellEnvironmentKinds,
 ];
-test("the principles, in the tour's order, with the prototype's ids, Moduly last", () => {
+test("the principles, in the tour's order, with the prototype's ids, Moduly and then its versions last", () => {
   expect(principleIds).toEqual([
     "environment",
     "buddy",
@@ -55,6 +55,9 @@ test("the principles, in the tour's order, with the prototype's ids, Moduly last
     "integrations",
     "vault",
     "modules",
+    // The three versions of a Module's app, which the "?" of a DEV or
+    // STAGING label plays (Matěj, 2026-12-07).
+    "versions",
   ]);
   for (const id of principleIds) expect(isExplanationId(id)).toBe(true);
   expect(principleIn("billing", "cs", null)).toBeNull();
@@ -283,10 +286,15 @@ test("an explanation's documentation: Integrace's principle carries it in each l
     );
     expect(new URL(docs).protocol).toBe("https:");
   }
-  // The other principles have none.
+  // Verze aplikace leads on to the page that explains DEV, STAGING and PROD
+  // in more detail (Matěj, 2026-12-07); the other principles have none.
+  for (const locale of locales)
+    expect(principleIn("versions", locale, "work")?.docs).toStartWith(
+      `https://documentation.lazurio.ai/${locale}/guide/app-versions/`,
+    );
   expect(
     principleIds.filter((id) => principleIn(id, "cs", null)?.docs !== null),
-  ).toEqual(["integrations"]);
+  ).toEqual(["integrations", "versions"]);
   const own = {
     id: "integrations-custom",
     title: "Vlastní MCP servery",

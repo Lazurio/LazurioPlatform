@@ -69,6 +69,7 @@ test("an Environment's page whose document could not be read is framed red, with
     dashed: false,
     version: null,
     environment: null,
+    help: null,
   });
   expect(versionFrame(undefined, null, "dev", "cs", true)?.version).toBe("DEV");
   // A page that is no Environment's (a production Application) stays unframed.
