@@ -151,6 +151,16 @@ export function withAudience<T extends object>(
   return { ...entry, audience };
 }
 
+// Machines #2120 (F36's addendum of 2026-12-23): the entry of a work VM whose
+// Deployment Repo permits Chat's own left panel, as Machines writes
+// `entry.chat_panel`.
+export function withChatPanel<T extends object>(
+  entry: T,
+  chatPanel: unknown = true,
+) {
+  return { ...entry, chat_panel: chatPanel };
+}
+
 // Root decision 0210 (Machines #811, v0.12.191): the entry of a personal VM
 // that declares Buddy, as Machines writes `entry.buddy`, last: his own T3
 // Code's origin on the Machine hostname `host` and its loopback port.

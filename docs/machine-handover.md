@@ -11,6 +11,10 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
+Machines **#2120**, merge commit `7ab4b36e26f3e51a56d8bcff79749a3cf13beb25`
+(SHA-256 `45bf0d2a67b369c377d5fd1dfbdd210d05d4ed7c0ff544c46633bc376b539658`), which
+added only the optional `entry.chat_panel` ([below](#the-hosted-entry-decision-f16)) and
+forbids it on a personal VM; before that, the pin was
 Machines **#2070**, merge commit `00f6d6de5fdf741e2bb7219c0718d2085b465ee9`
 (SHA-256 `19a87f46e75f91f88274a8c40142a40bad8a15310d6e8abb033b6bfd9235abda`).
 Only the Organization branch can list services. Machines #2015 added the optional Organization root binding to the schema of #1897.
@@ -647,7 +651,8 @@ reads it: a Platform vendoring the earlier schema refuses the whole handover.
                  "listen_port": 4848 },
   "environment_relay": { "socket": "/run/lazurio-environment/relay.sock" },
   "sign_out":  { "path": "/.lazurio/sign-out" },
-  "audience":  "public"
+  "audience":  "public",
+  "chat_panel": true
 }
 ```
 
@@ -707,6 +712,18 @@ Environment is entered only through a tailnet, so `audience` lives only until th
 reference Organization's shared visitors' Environment is retired (root decision 0204)
 and goes with it (issue #944).
 
+`chat_panel` is optional and present only on an Organization work VM whose Deployment
+Repo permits Chat's own left panel: exactly `true`. The Launchpad then says
+`chatPanel: true` in the shell document ([F36's addendum of
+2026-12-23](decisions.md#f36-addendum-of-2026-12-23-a-chat-with-its-own-left-panel-draws-the-shells-tools-and-profile-in-it)).
+Unlike the other members it is not recorded in the binding: every read of the shell
+document takes it from the handover itself, and only while that handover names the
+Launchpad and T3 Code origins the Folder records. Withdrawn, or with a handover that is
+missing or refused, the panel is off at the next read. It grants no access and is never
+inferred from anything else. Machines writes it only for a pinned Platform at least its
+`PLATFORM_ENTRY_CHAT_PANEL_MINIMUM`, the first release that reads it. Absent, the panel
+is off.
+
 `buddy` is optional and present only on a personal VM that declares Buddy (root
 decision 0210, Machines #811), as its last member. Buddy is a thread of the shared
 T3 Code (plan LZD-0033, Machines#1398): `{"generation": 4, "folder": …, "profile":
@@ -757,6 +774,7 @@ The binding records `entry` alongside the relationships.
 | `environment_relay.socket` | `environmentRelaySocket` (optional) | `/run/<directory>/<name>.sock`, lowercase letters, digits and `-`, at most 100 characters |
 | `sign_out.path` | `signOutPath` (optional) | exactly `/.lazurio/sign-out` |
 | `audience` | `audience` (optional) | exactly `public` |
+| `chat_panel` | not recorded | exactly `true`; read live for the shell document |
 | `buddy.external_origin` | `buddyOrigin` (optional, a personal VM only) | [Only `https://buddy.<slug>.lazurio.io`](../src/shell/contract.ts), with the same base host as the Launchpad |
 
 The relay's socket and the sign-out's path are recorded only when the handover

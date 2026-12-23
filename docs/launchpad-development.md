@@ -674,7 +674,10 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   set to a Chrome executable to exercise both early and late subscriptions.
 - **Chat's own left panel** ([F36's addendum of
   2026-12-23](decisions.md#f36-addendum-of-2026-12-23-a-chat-with-its-own-left-panel-draws-the-shells-tools-and-profile-in-it)),
-  built and off: no Launchpad sends `chatPanel` yet. A Chat that keeps one panel places
+  off unless the Machine handover permits it: the Launchpad sends `chatPanel` only while
+  the handover it reads at that moment carries
+  [`entry.chat_panel`](machine-handover.md#the-hosted-entry-decision-f16). A Chat that
+  keeps one panel places
   `<lazurio-tools>` and `<lazurio-profile>` (`panel-styles.ts`) in it instead of the rail,
   and only while `subscribePanel` says `true`:
 

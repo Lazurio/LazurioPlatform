@@ -51,6 +51,8 @@ test("the vendored schema is Machines #500's: the member with a work and a perso
   // (tests/access-service-handover.test.ts).
   // Then to the auth-sourced handover of a free Environment
   // (tests/free-environment-handover.test.ts).
+  // Then to Machines #2120, which adds only `entry.chat_panel`
+  // (tests/shell-panel-permission.test.ts).
   expect(provenance.source_pull_request).toBe(vendoredSchemaPullRequest);
   const defs = (
     schema as unknown as {

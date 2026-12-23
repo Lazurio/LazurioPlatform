@@ -113,7 +113,10 @@ export type MachineService = Readonly<{
 // decision 0210, Machines #811, F61's addendum of 2026-10-22) only on a
 // personal VM that declares Buddy: the origin and loopback port of his own T3
 // Code, of the same base host as the Launchpad's origin; the work branch of
-// the schema forbids it.
+// the schema forbids it. `chat_panel` (Machines #2120, F36's addendum of
+// 2026-12-23) only on a work VM whose Deployment Repo permits Chat's own left
+// panel; the personal branch forbids it. The binding does not record it: the
+// shell document reads it here on every read (`readShellInputs`).
 export type MachineEntry = Readonly<{
   launchpad: Readonly<{
     external_origin: string;
@@ -132,6 +135,7 @@ export type MachineEntry = Readonly<{
   environment_relay?: Readonly<{ socket: string }>;
   sign_out?: Readonly<{ path: string }>;
   audience?: "public";
+  chat_panel?: true;
   // Buddy GEN4 (plan LZD-0033, Machines#1398): `generation: 4`, his folder
   // and profile, and his window's origin where kept, served by the shared
   // T3 Code; no port of his own.

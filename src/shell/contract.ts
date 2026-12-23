@@ -320,7 +320,8 @@ export type Shell = Readonly<{
    * and the profile in its own left panel instead of the rail (F36's addendum
    * of 2026-12-23, additive in v1): `subscribePanel` says so to the page and
    * `<lazurio-tools>` and `<lazurio-profile>` draw. Absent, the panel is off
-   * and the elements draw nothing. No Launchpad sends it yet. */
+   * and the elements draw nothing. A Launchpad sends it only while its Machine
+   * handover permits it (`entry.chat_panel`). */
   chatPanel?: true;
   operator: ShellOperator;
   environments: readonly ShellEnvironment[];
