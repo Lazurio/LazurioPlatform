@@ -1021,18 +1021,32 @@ test("Buddy checks that a running thread acted on a changed brief, immediately a
       files[".agents/skills/buddy-vlakna/SKILL.md"],
       files[".claude/skills/buddy-vlakna/SKILL.md"],
     ]) {
-      expect(text).toContain("`delivery: queued`");
-      expect(text).toContain("`mode: steer`");
+      for (const tool of [
+        "t3_thread_send",
+        "mode: auto",
+        "mode: queue",
+        "delivery",
+        "delivery: queued",
+        "t3_pending_request",
+        "t3_queue",
+        "promote_to_steer",
+        "t3_thread_wait",
+        "untilQuestion",
+        "pendingRequestCount",
+      ])
+        expect(text).toContain(`\`${tool}\``);
       for (const rule of locale === "cs"
         ? [
+            "jen pro práci po skončení tahu",
             "rušíš předchozí zadání",
-            "kolik otázek čeká",
+            "Znovu pošli jen odmítnutou zprávu",
             "krok podle zprávy",
             "od minulé obchůzky",
           ]
         : [
+            "only for work after the turn ends",
             "cancel the previous brief",
-            "how many questions are pending",
+            "Resend only a refused message",
             "acted on the message",
             "since your last round",
           ])

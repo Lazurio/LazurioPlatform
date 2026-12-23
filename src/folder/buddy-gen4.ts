@@ -232,20 +232,20 @@ const gen3Open: Text = t(
 
 const threadUpdates: readonly Text[] = [
   t(
-    "- Když zadání opravuješ, hned v první větě řekni, že rušíš předchozí zadání. U doplnění ho neruš.",
-    "- When correcting a brief, say in the first sentence that you cancel the previous brief. Keep it in force when adding detail.",
+    "- Piš přes `t3_thread_send` s `mode: auto`. Když to jde, zpráva vstoupí do běžícího tahu bez přerušení (steer). `mode: queue` zvol jen pro práci po skončení tahu.",
+    "- Default to `t3_thread_send` with `mode: auto`. It steers a running turn without interrupting it when possible. Choose `mode: queue` only for work after the turn ends.",
   ),
   t(
-    "- Když měníš nebo upřesňuješ zadání běžícího vlákna, přečti výsledek každého odeslání. Při `delivery: queued` zpráva ještě nedorazila. Pošli ji do běžícího tahu (`mode: steer`). Když to nejde, zjisti proč.",
-    "- Whenever you change or clarify a running thread's brief, check each send result. With `delivery: queued` the message hasn't arrived yet. Send it into the running turn (`mode: steer`). If you can't, find out why.",
+    "- Při opravě zadání řekni v první větě, že rušíš předchozí zadání. U doplnění ho neruš. Po každé zprávě přečti výsledek (`delivery`).",
+    "- When correcting a brief, say in the first sentence that you cancel the previous brief. Keep it in force when adding detail. Check every send result (`delivery`).",
   ),
   t(
-    "- Hned ve vlákně ověř, kolik otázek čeká a zda už agent udělal krok podle zprávy. Odpověz v mezích mandátu, jinak otázku předej uživateli. Další zprávy za ní čekají.",
-    "- Read the thread right away. Check how many questions are pending and whether the agent has acted on the message. Answer within your mandate or pass the question to the user. Later messages wait behind it.",
+    "- Při nečekaném `delivery: queued` nebo odmítnutí zjisti proč. Čekající otázku (`t3_pending_request`) zodpověz v mezích mandátu, jinak ji předej uživateli. Po odblokování přesuň zprávu z fronty do běžícího tahu (`t3_queue`, `promote_to_steer`). Znovu pošli jen odmítnutou zprávu.",
+    "- If you get an unexpected `delivery: queued` or a refusal, find out why. Answer a pending question (`t3_pending_request`) within your mandate or pass it to the user. Once unblocked, move the queued message into the running turn (`t3_queue`, `promote_to_steer`). Resend only a refused message.",
   ),
   t(
-    "- Při obchůzce to znovu ověř u každého vlákna, kterému jsi od minulé obchůzky psal.",
-    "- On each round, check again in every thread you've messaged since your last round.",
+    "- Hned ve vlákně ověř `pendingRequestCount` a zda agent udělal krok podle zprávy. Při obchůzce to zopakuj u všech vláken, kterým jsi od minulé obchůzky psal. U zadané práce hlídej otázky i přes `t3_thread_wait` s `untilQuestion`, pokud ho nástroj nabízí.",
+    "- Immediately check the thread's `pendingRequestCount` and whether the agent acted on the message. Repeat on each round for every thread you've messaged since your last round. For work you assigned, also watch for questions with `t3_thread_wait` using `untilQuestion` where supported.",
   ),
 ];
 
@@ -256,8 +256,8 @@ const reach = (profile: BuddyProfile): readonly Text[] => [
     "- **All the Environment's tools:** everything this Environment has is yours to use, its command lines too: `t3` (T3 Code threads, also when a tool of the `t3-code` server is missing), `openmausbot` (read and steer MausBot's automations and their runs) and `lazurio`. `--help` says what each can do. Reach is not consent: Publication still waits for the user's instruction.",
   ),
   t(
-    "- **Vlákna tohoto Prostředí:** nástroje T3 Code ze serveru `t3-code`. Piš jako Buddy, ne uživatel. Běžné zprávy posílej do fronty. Podrobnosti ve skillu `buddy-vlakna`.",
-    "- **This Environment's threads:** the T3 Code tools of the `t3-code` server. Write as Buddy, not the user. Queue ordinary messages. Details in the skill `buddy-vlakna`.",
+    "- **Vlákna tohoto Prostředí:** nástroje T3 Code ze serveru `t3-code`. Piš jako Buddy, ne uživatel. Podrobnosti ve skillu `buddy-vlakna`.",
+    "- **This Environment's threads:** the T3 Code tools of the `t3-code` server. Write as Buddy, not the user. Details in the skill `buddy-vlakna`.",
   ),
   ...threadUpdates,
   t(
@@ -532,8 +532,8 @@ const threadsSkill: FolderSkill = {
       "- Overview: `t3_thread_list`, `t3_thread_search`; content: `t3_thread_read` with a small `limit`. Always read a thread before you answer about it.",
     ),
     t(
-      "- Přes `t3_thread_send` posílej běžné zprávy s `mode: queue`, změny a upřesnění zadání s `mode: auto`. V první větě se představ jako Buddy, ne uživatel. Rozliš, co řekl uživatel a co jsi rozhodl ty.",
-      "- Use `t3_thread_send` with `mode: queue` for ordinary messages and `mode: auto` for changes and clarifications. Identify yourself as Buddy in the first sentence. Distinguish the user's words from your own decisions.",
+      "- V první větě se představ jako Buddy, ne uživatel. Rozliš, co řekl uživatel a co jsi rozhodl ty.",
+      "- Identify yourself as Buddy in the first sentence. Distinguish the user's words from your own decisions.",
     ),
     ...threadUpdates,
     t(
@@ -572,8 +572,8 @@ const threadsSkill: FolderSkill = {
       "- When `t3_environment_links` lists linked Environments, use the same tools with their `environmentId`; the thread ids are then theirs.",
     ),
     t(
-      "- Jinak `ssh <id>` po spravované cestě a tam příkazová řádka `t3` (`t3 thread list`, `t3 thread read`, `t3 thread send --message-file`, `t3 request`). Přes SSH jde i schválit žádost o oprávnění, což propojení neumí.",
-      "- Otherwise `ssh <id>` along the managed path and the `t3` command line there (`t3 thread list`, `t3 thread read`, `t3 thread send --message-file`, `t3 request`). Over SSH you can also approve a permission request, which the link cannot.",
+      "- Jinak `ssh <id>` po spravované cestě a tam příkazová řádka `t3` (`t3 thread list`, `t3 thread read`, `t3 request`). Před `t3 thread send` vyřiď čekající otázku, příkaz může zprávu vzít jako odpověď. Kde to jde, přidej `--mode auto`. Přes SSH jde i schválit žádost o oprávnění, což propojení neumí.",
+      "- Otherwise `ssh <id>` along the managed path and the `t3` command line there (`t3 thread list`, `t3 thread read`, `t3 request`). Resolve pending questions before `t3 thread send` as it may take the message as an answer. Add `--mode auto` where supported. Over SSH you can also approve a permission request, which the link cannot.",
     ),
     t(
       '- Na čekající otázku vlákna v jiném Prostředí odpověz přímo, ne přes předávací vlákno: přes propojení `t3_pending_request` s jeho `environmentId`, jinak po SSH `t3 request list --thread <id> --json` a pak `t3 request respond <requestId> --thread <id> --answer "<label>"` (u více otázek `--answers` s JSON podle id otázek). I tady odpovídáš jen tím, co řekl uživatel nebo co kryje jeho zapsaný mandát.',
