@@ -685,7 +685,9 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
 
   The elements draw nothing while it is `false`, so a host that keeps them placed offers
   nothing either. A button of the host opens the list of Environments with
-  `profile.showEnvironments()` and the profile's menu with `profile.show()`.
+  `profile.showEnvironments()` and the profile's menu with `profile.show()`. The host
+  names the current Environment with `<lazurio-environment lang>` and no `environment`,
+  as anywhere else. The panel reports the last Environment used as the rail does (S8).
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail

@@ -618,3 +618,118 @@ test.skipIf(chrome === null)(
   },
   60_000,
 );
+
+// Root decision 0185 S8 in Chat's panel, which stands where the rail and the
+// column head would report: the last Environment, once per full page load.
+test.skipIf(chrome === null)(
+  "Chat's panel reports the last Environment once, and only while it is on and the account just answered",
+  async () => {
+    const account = accountDocument();
+    const own = account.environments[2];
+    const slug = own?.organizations[0];
+    if (!own || slug === undefined) throw new Error("Missing work fixture");
+    const local = {
+      schema: "lazurio.shell.v1",
+      locale: "en",
+      current: own.id,
+      environments: [own],
+      operator: account.operator,
+      organizations: account.organizations,
+      dashboard: "https://dashboard.lazurio.ai/",
+      account: "https://dashboard.lazurio.ai/settings",
+      addOrganization: null,
+    };
+    const { server } = await served(`<script>
+      const account = ${JSON.stringify(account)}, off = ${JSON.stringify(local)};
+      const on = {...off, chatPanel:true};
+      // A refused session would load the page again; this one already did.
+      sessionStorage.setItem("lazurio.account.reentry", String(Date.now()));
+      localStorage.setItem("lazurio.account.v1", JSON.stringify(account));
+      const answers = {}, writes = [];
+      window.fetch = (path, init) => {
+        if (init?.method === "PUT") {
+          writes.push([path, JSON.parse(init.body)]);
+          return Promise.resolve(new Response(null, {status:204}));
+        }
+        if (!path.startsWith("/.lazurio/")) return Promise.resolve(new Response(null, {status:404}));
+        return new Promise(resolve => { answers[path] = resolve; });
+      };
+      const answer = async (path, value) => {
+        if (!answers[path]) throw new Error("Nothing asked for " + path);
+        answers[path](typeof value === "number" ? new Response(null, {status:value}) : {ok:true, json:async () => value});
+        delete answers[path];
+        await new Promise(resolve => setTimeout(resolve, 0));
+      };
+      const shell = value => answer("/.lazurio/shell.json", value);
+      const viewer = value => answer("/.lazurio/account/environments", value);
+      let clock = Date.now();
+      Date.now = () => clock;
+      const refresh = () => { clock += 1100; dispatchEvent(new Event("focus")); };
+      const place = html => document.body.insertAdjacentHTML("beforeend", html);
+      const panel = "<lazurio-tools></lazurio-tools><lazurio-profile></lazurio-profile><lazurio-profile layout=icon></lazurio-profile><lazurio-profile layout=none></lazurio-profile>";
+    </script>`);
+    const browser = await headlessChrome(chrome as string);
+    // Each on a full page load of its own.
+    const load = (steps: string) =>
+      browser.visit(
+        `http://127.0.0.1:${server.port}/`,
+        `(async () => { await import("/.lazurio/shell.js"); ${steps} })()`,
+      );
+    const visit = (app: string) => [
+      "/.lazurio/account/last",
+      { environment: own.id, app, organization: slug },
+    ];
+    try {
+      const on = await load(`
+        place(panel);
+        await shell(on);
+        const before = writes.length;
+        await viewer(account);
+        const after = [...writes];
+        place(panel);
+        refresh(); await shell(on); await viewer(account);
+        return {before, after, later: writes.length};`);
+      expect(on).toEqual({ before: 0, after: [visit("chat")], later: 1 });
+      // A refusal or no relay, whatever this origin remembers.
+      for (const status of [401, 403, 404])
+        expect([
+          status,
+          await load(
+            `place(panel); await shell(on); await viewer(${status}); place(panel); return writes;`,
+          ),
+        ]).toEqual([status, []]);
+      expect(
+        await load(
+          "place(panel); await shell(off); await viewer(account); return writes;",
+        ),
+      ).toEqual([]);
+      // Turned off or left while the account was still being asked.
+      expect(
+        await load(`
+          place(panel); await shell(on);
+          refresh(); await shell(off);
+          await viewer(account);
+          return writes;`),
+      ).toEqual([]);
+      expect(
+        await load(`
+          place(panel); await shell(on);
+          dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+          await viewer(account);
+          return writes;`),
+      ).toEqual([]);
+      // The rail and the column head report as before, with the panel off
+      // or on.
+      for (const document of ["off", "on"])
+        expect(
+          await load(`
+            place('<lazurio-rail app="chat"></lazurio-rail><lazurio-column-head active="chat"></lazurio-column-head>');
+            await shell(${document}); await viewer(account); return writes;`),
+        ).toEqual([visit("chat")]);
+    } finally {
+      await browser.close();
+      server.stop(true);
+    }
+  },
+  60_000,
+);

@@ -1253,6 +1253,16 @@ abstract class PanelElement extends ShellElement {
       panelChanges.removeEventListener("change", changed);
     };
   }
+  /** What to draw now (`panelShell`). The panel stands where the rail and
+   * the column head report the last Environment used (S8, last.ts), so it
+   * does, as Chat. It asks only once the account answered: a report left
+   * waiting for the answer would be sent even if the panel went off first. */
+  protected panel(): Shell | null {
+    const shell = panelShell();
+    if (shell !== null && state.frame().viewer !== null)
+      state.report("chat", this.here(shell));
+    return shell;
+  }
 }
 
 export class LazurioTools extends PanelElement {
@@ -1262,7 +1272,7 @@ export class LazurioTools extends PanelElement {
     super(toolsCss);
   }
   protected render() {
-    const shell = panelShell();
+    const shell = this.panel();
     const copy = shell === null ? null : this.copy(shell);
     const tools =
       shell === null || copy === null ? [] : panelTools(shell, copy);
@@ -1407,7 +1417,7 @@ export class LazurioProfile extends PanelElement {
   }
 
   protected render() {
-    const shell = panelShell();
+    const shell = this.panel();
     if (shell === null) {
       this.clear();
       return;

@@ -10409,7 +10409,10 @@ the Organization's, as 0261 requires.
 
 The planned web Chat keeps one left panel of its own (root decisions 0179 and 0185;
 [Chat and shared views](launchpad-development.md#chat-and-shared-views)), so it has no
-place for the rail. The shell still decides what is offered, where it leads and who may
+place for the rail. This is the shell's part of the target design approved on 2026-12-23
+(the amendments of [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar)
+and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment),
+#1695). The shell still decides what is offered, where it leads and who may
 see it; Chat only places it. This is an addition to interface v1, **built and off**: no
 Launchpad sends the permission below, so no page changes with it.
 
@@ -10436,6 +10439,12 @@ Launchpad sends the permission below, so no page changes with it.
    return the account is asked again (`refreshFrame`); until it answers, and when it
    refuses, the list holds only what the page's own document names. An open menu or list
    follows, and closes when the panel stops being ready.
+6. **The last Environment used stays reported.** The panel replaces the rail and the
+   column head, which carry root decision 0185 S8 ("The last Environment" above). It
+   reports through the same path and only once per full page load
+   (`src/shell/last.ts`, `state.ts`), as `chat`: after the page's account read answered
+   with an account, never without one and never while the panel is off. Nothing else is
+   sent or stored.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -10443,8 +10452,7 @@ Launchpad sends the permission below, so no page changes with it.
 | Chat draws the links and the list from the documents | A second source of routes, access and words in a fork; rejected (point 5 of F36) |
 | Drawing from the remembered account at once, as the rail does | Faster by one read, and could offer an Environment the person has just lost; rejected for the panel, the rail is unchanged |
 
-**Honest limits.** The panel does not report the last Environment used, which the rail
-does; that is to be decided before the panel is turned on. Verified in a real browser
+Verified in a real browser
 (`tests/shell-viewer-browser.test.ts`), by unit tests (`tests/shell-panel.test.ts`) and with
 a local build of the consumer (Lazurio/lazurio-chat#22) over synthetic data.
 
