@@ -44,6 +44,7 @@ export function createSshPanel(
   };
   const status = find<HTMLParagraphElement>("#ssh-status");
   const unsupported = find<HTMLParagraphElement>("#ssh-unsupported");
+  const beforeCopy = find<HTMLParagraphElement>("#ssh-before-copy");
   const prompt = find<HTMLPreElement>("#ssh-prompt");
   const promptMissing = find<HTMLParagraphElement>("#ssh-prompt-missing");
   const promptCopy = find<HTMLButtonElement>("#ssh-prompt-copy");
@@ -130,6 +131,7 @@ export function createSshPanel(
             },
             copy,
           );
+    beforeCopy.hidden = settings === null;
     prompt.hidden = settings === null;
     promptCopy.hidden = settings === null;
     promptMissing.hidden = settings !== null || overview === null;
