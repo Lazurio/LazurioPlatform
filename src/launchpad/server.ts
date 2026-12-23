@@ -1964,6 +1964,7 @@ export async function startLaunchpad(
       const [inputs, tailnet, theme, vaultInApps] = await Promise.all([
         readShellInputs(folder, {
           ownerKey: hostedOptions.ownerKey,
+          liveContext,
           lockWaitMs: bootLockWaitMs,
           catalog: guardedCatalog,
         }),
@@ -2340,6 +2341,7 @@ export async function startLaunchpad(
           const [inputs, tailnet, theme] = await Promise.all([
             readShellInputs(folder, {
               ownerKey: hostedOptions.ownerKey,
+              liveContext,
               catalog: catalog.read,
             }),
             (hostedOptions.offlineTailnet ?? machineTailnet)(),
@@ -2394,6 +2396,7 @@ export async function startLaunchpad(
               shellDocument(
                 await readShellInputs(folder, {
                   ownerKey: hostedOptions.ownerKey,
+                  liveContext,
                   catalog: catalog.read,
                 }),
               ),

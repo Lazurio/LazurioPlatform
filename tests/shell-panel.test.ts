@@ -55,18 +55,24 @@ test("the account neither turns the panel on nor off", () => {
   );
 });
 
-test("a Launchpad does not permit the panel yet", () => {
+test("a Launchpad permits the panel only when told so (tests/shell-panel-permission.test.ts)", () => {
   const machine = organizationWithEntry(20000, "work.example.lazurio.io");
-  const { shell } = launchpadBoot({
+  const boot = {
     preset: "hosted-organization-personal",
     machine,
     locale: "en",
     entry: machine.entry ?? null,
     catalog: { kind: "catalog", organizations: [] },
     tailnet: null,
-  });
+  } as const;
+  const { shell } = launchpadBoot(boot);
   expect(shell?.current).toBeString();
   expect(shell).not.toHaveProperty("chatPanel");
+  expect(launchpadBoot({ ...boot, chatPanel: false }).shell).toEqual(shell);
+  expect(launchpadBoot({ ...boot, chatPanel: true }).shell).toEqual({
+    ...shell,
+    chatPanel: true,
+  } as Shell);
 });
 
 test("the panel's tools are the current Environment's own pages", () => {

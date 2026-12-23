@@ -10413,12 +10413,17 @@ place for the rail. This is the shell's part of the target design approved on 20
 (the amendments of [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar)
 and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment),
 #1695). The shell still decides what is offered, where it leads and who may
-see it; Chat only places it. This is an addition to interface v1, **built and off**: no
-Launchpad sends the permission below, so no page changes with it.
+see it; Chat only places it. This is an addition to interface v1, **off unless the Machine
+handover permits it** (point 1), so no page changes without that permission.
 
 1. **One optional member permits it.** `chatPanel: true` in `lazurio.shell.v1`, beside a
-   current Environment, kept only when true. Absent or false, the panel is off. Turning it
-   on is a separate change of the Launchpad's document.
+   current Environment, kept only when true. Absent or false, the panel is off. A
+   Launchpad sends it only while the Machine handover carries `entry.chat_panel: true`
+   (Machines #2120, [the hosted entry](machine-handover.md#the-hosted-entry-decision-f16))
+   for the Launchpad and Chat its Folder records. It reads the handover on every read of
+   the document and the Folder records no copy, so a withdrawn permission, or a handover
+   that is missing or refused, is off at the next read. The permission is never inferred
+   from a version, a name, a folder or an address.
 2. **`subscribePanel(listener)`** calls the listener with a boolean at once and on each
    change, and returns the end of the subscription, as `subscribeAppsLocale` does. It is
    true only while the page's own document, read since the page was last shown, permits

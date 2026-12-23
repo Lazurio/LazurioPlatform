@@ -132,7 +132,9 @@ function environment(input: HandoverEnvironment): MachineEnvironment {
 // projection that would not read back refuses the handover instead of being
 // recorded. Of Buddy's member only the origin is recorded: the shell document
 // names it and the Launchpad pairs his T3 Code on it; his T3 Code's loopback
-// port is the gateway's and nothing here talks to it.
+// port is the gateway's and nothing here talks to it. `chat_panel` is not
+// recorded: a recorded copy would outlive its withdrawal, so the shell
+// document reads it from the handover itself (`readShellInputs`).
 function entry(input: HandoverEntry): MachineEntry {
   try {
     return parseMachineEntry({

@@ -9,7 +9,7 @@ import {
 } from "../folder/machine-binding";
 import { type PresetName, visitorPreset } from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
-import { readMachineContext } from "../machine/context";
+import { type MachineContext, readMachineContext } from "../machine/context";
 import { type Catalog, readFolderCatalog } from "../organizations/catalog";
 import type { PersonalspaceHolderRead } from "../organizations/personalspace";
 import type { BuddySignal } from "../shell/buddy-signal";
@@ -368,7 +368,9 @@ export function ownedOrganizationSlug(
  * which `/.lazurio/shell.json` and the page's boot document always carry.
  * `buddyOpen` whether Buddy runs and the person has his persona (F60's
  * addendum of 2026-11-09, `buddyOpen` in buddy-gate.ts): his bubble only
- * then, and never where the caller does not say so. */
+ * then, and never where the caller does not say so. `chatPanel` whether the
+ * handover read just now permits Chat's own left panel (`permitsChatPanel`);
+ * never where the caller does not say so. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -383,6 +385,7 @@ export function shellDocument(
     /** Buddy GEN4's sign as the Launchpad follows it (signal.ts); absent
      * for Buddy GEN3. */
     buddySignal?: BuddySignal;
+    chatPanel?: boolean;
   }>,
 ): Shell {
   const { machine } = input;
@@ -482,6 +485,8 @@ export function shellDocument(
     // shell offers none.
     ...(entry?.signOutPath === undefined ? {} : { signOut: entry.signOutPath }),
     ...(visitors ? { audience: "public" as const } : {}),
+    // Chat's own left panel (F36's addendum of 2026-12-23), off unless said.
+    ...(input.chatPanel === true ? { chatPanel: true as const } : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
     // Buddy's bubble on the person's own Osobní Prostředí, where the gateway
     // routes his frame (decision F60), only once he runs and the person has
@@ -520,6 +525,25 @@ export async function handoverOwnerKey(): Promise<string | null> {
   }
 }
 
+/** Whether the handover, as read just now, permits Chat's own left panel here
+ * (`entry.chat_panel`, F36's addendum of 2026-12-23): only the handover of
+ * the Launchpad and Chat this Folder records. The Folder keeps no copy, so a
+ * withdrawn permission, or a handover that is missing or refused (null), is
+ * off at the next read. */
+export function permitsChatPanel(
+  machine: MachineBinding | null,
+  live: MachineContext | null,
+): boolean {
+  const recorded = machine?.entry;
+  const entry = live?.entry;
+  return (
+    recorded !== undefined &&
+    entry?.chat_panel === true &&
+    entry.launchpad.external_origin === recorded.externalOrigin &&
+    entry.t3code.external_origin === recorded.t3codeOrigin
+  );
+}
+
 /** What `shellDocument` takes from the Folder, this computer and the Machine
  * handover; `setup` stays the Launchpad's own. */
 export type ShellInputs = Readonly<{
@@ -529,13 +553,15 @@ export type ShellInputs = Readonly<{
   catalog: Catalog;
   computer: string;
   ownerKey: string | null;
+  chatPanel: boolean;
 }>;
 
 /** This Environment's inputs of `shellDocument`, read as every producer of
  * its document reads them: the Folder's preset, Machine binding and language
  * under one read of its state (waiting at most `lockWaitMs` for the Folder's
- * lock), its catalog, this computer's name and the owner's own slug the
- * handover names (`ownerKey`, by default `handoverOwnerKey`), all side by
+ * lock), its catalog, this computer's name, the owner's own slug the
+ * handover names (`ownerKey`, by default `handoverOwnerKey`) and whether the
+ * handover permits Chat's own left panel (`liveContext`), all side by
  * side. The Launchpad's `/.lazurio/shell.json`, its page's boot document and
  * its offline guide read them here, with the catalog as the Launchpad keeps
  * it (`catalog`, catalog-reading.ts), and so does the Environment browser's
@@ -545,6 +571,9 @@ export async function readShellInputs(
   folder: string,
   options: Readonly<{
     ownerKey?: (() => Promise<string | null>) | undefined;
+    /** The Machine's context, read now: by default the root-custodied
+     * handover. */
+    liveContext?: (() => Promise<MachineContext>) | undefined;
     lockWaitMs?: number | undefined;
     /** Whose Personalspace this Environment holds (#186), for the
      * catalog's Personalspace group: the page's boot document gives the
@@ -555,10 +584,13 @@ export async function readShellInputs(
   }> = {},
 ): Promise<ShellInputs> {
   const state = join(folder, ".lazurio");
-  const [current, catalog, ownerKey] = await Promise.all([
+  const [current, catalog, ownerKey, live] = await Promise.all([
     withFolderReadLock(state, () => readFolderState(state), options.lockWaitMs),
     options.catalog?.() ?? readFolderCatalog(folder, options.personalspace),
     (options.ownerKey ?? handoverOwnerKey)(),
+    (
+      options.liveContext ?? (async () => (await readMachineContext()).context)
+    )().catch(() => null),
   ]);
   return Object.freeze({
     preset: current.preferences.preset.name,
@@ -567,5 +599,6 @@ export async function readShellInputs(
     catalog,
     computer: hostname(),
     ownerKey,
+    chatPanel: permitsChatPanel(current.preferences.machine, live),
   });
 }
