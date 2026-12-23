@@ -7795,7 +7795,7 @@ branding and layout describe their time. See [Chat and shared views](launchpad-d
 for the existing shell, the single panel in the planned client and the
 return to the same draft. The v1 interface remains unchanged.
 
-**Proposed addendum, 2026-12-22 (pending approval).** The amendments to [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar) and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment)
+**Addendum approved for the target design on 2026-12-23.** The amendments to [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar) and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment)
 would keep Platform as the sole source of the shell under [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy).
 Platform would extend [v1](../src/shell/interface.ts)
 with optional tools and account elements and a shared readiness signal.
