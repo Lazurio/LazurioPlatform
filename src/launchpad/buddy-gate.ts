@@ -1,6 +1,10 @@
 import type { BuddyFacts } from "../buddy/status";
 import { buddyStatus } from "../buddy/status";
-import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import {
+  buddyGeneration,
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { buddyMeetHref } from "../shell/view";
 import { type ServiceRun, systemctl } from "../update/systemctl-user";
 import { t3codeUnit } from "./new-tab/memory";
@@ -72,7 +76,7 @@ export function buddyGateAnswer(
   open: boolean,
 ): Response {
   const headers = { "Cache-Control": "no-store" };
-  if (entry?.buddyOrigin === undefined)
+  if (entry === null || buddyWindowOrigin(entry) === undefined)
     return Response.json({ error: "buddy-absent" }, { status: 404, headers });
   if (open) return new Response(null, { status: 204, headers });
   return new Response(null, {

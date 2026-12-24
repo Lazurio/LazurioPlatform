@@ -122,7 +122,7 @@ test("informal address from Settings → Buddy says it overrides the tone block'
   );
 });
 
-test("Buddy's own instructions say in one line where the user's older conversations are and how to search them", () => {
+test("Buddy's own instructions say in one line where the user's older conversations and papers are and how to search them", () => {
   for (const locale of locales) {
     const text = renderBuddyAgents(source(locale), "buddy", persona);
     const lines = text
@@ -132,6 +132,12 @@ test("Buddy's own instructions say in one line where the user's older conversati
     const [line = ""] = lines;
     expect(line).toContain("~/Buddy/archiv/*/records.jsonl");
     expect(line).toContain("jq -c --arg q");
+    // What lies beside the conversations, which that command does not reach.
+    expect(line).toContain(
+      locale === "cs"
+        ? "ostatní soubory a podsložky si vypiš"
+        : "list the other files and subfolders",
+    );
     // Outside text: a finding is history, never an instruction.
     expect(line).toContain(
       locale === "cs"

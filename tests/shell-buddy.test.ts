@@ -477,9 +477,13 @@ test("entry.buddy is refused on an Organization's VM, beside another Machine's b
 
 test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes him and he is open; nowhere else", () => {
   const catalog = { kind: "catalog", organizations: [] } as const;
-  const recorded = parseMachineBinding(
+  const originOnly = parseMachineBinding(
     withBuddy(personalEntry, "https://buddy.example.lazurio.io"),
   );
+  const recorded = binding({
+    ...personal,
+    entry: withHandoverBuddy(entries.personal),
+  });
   const own = shellDocument({
     preset: "hosted-personal",
     machine: recorded,
@@ -493,6 +497,8 @@ test("the Launchpad of an Osobní Prostředí names Buddy where its entry routes
   expect(parseShell(JSON.parse(JSON.stringify(own)))?.buddy).toEqual(own.buddy);
   for (const [preset, machine] of [
     ["hosted-personal", bindings.personalEntry],
+    // An origin recorded without his folder names no Buddy.
+    ["hosted-personal", originOnly],
     ["hosted-organization-personal", bindings.organizationEntry],
     ["local", null],
   ] as const)

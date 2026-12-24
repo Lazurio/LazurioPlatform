@@ -52,8 +52,8 @@ export type BuddyFolderWriteFailure = Readonly<{
 // Buddy's instructions after every change of the Folder (plan LZD-0033, R2):
 // where the handover names Buddy (`entry.buddy.generation: 4`, the binding's
 // `buddyFolder`) he gets his folder with the persona of Nastavení → Buddy.
-// In every other Folder the files an older Lazurio kept in `.agents/buddy/`
-// are removed (`buddy-layer.ts`). An absent or unreadable persona renders the
+// In every Folder the files an older Lazurio kept in `.agents/buddy/` are
+// removed (`buddy-layer.ts`). An absent or unreadable persona renders the
 // generic, formal text.
 //
 // The home is the Folder's parent: a hosted Folder is `<home>/Lazurio` of
@@ -68,10 +68,9 @@ export async function writeBuddyLocked(
 ): Promise<BuddyFolderWriteFailure | undefined> {
   const { preferences } = await readFolderState(join(folder, ".lazurio"));
   const entry = preferences.machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined) {
-    await removeBuddyLayerLocked(folder, assertHeld);
+  await removeBuddyLayerLocked(folder, assertHeld);
+  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
     return undefined;
-  }
   // After the change everything about Buddy's folder is reported, never
   // thrown: the same check as before it (a CLAUDE.md that appeared since, a
   // caller outside a change such as the persona's), then the write.

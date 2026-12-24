@@ -32,10 +32,17 @@ const recorded = parseMachineBinding(
   JSON.parse(
     JSON.stringify({
       ...personalEntry,
-      entry: { ...personalEntry.entry, buddyOrigin },
+      entry: {
+        ...personalEntry.entry,
+        buddyOrigin,
+        buddyFolder: "/home/person/Buddy",
+        buddyProfile: "buddy",
+      },
     }),
   ),
 ) as MachineBinding & { entry: NonNullable<MachineBinding["entry"]> };
+// An origin recorded without his folder names no Buddy (`buddyGeneration`).
+const originOnly = { ...personalEntry.entry, buddyOrigin };
 
 const signedIn: BuddyFacts = { runtime: "shared-t3", active: true };
 
@@ -88,7 +95,7 @@ test("Buddy GEN4 counts as running only when systemd says the shared T3 Code's u
   for (const answer of ["inactive", "timeout", "throws"] as const)
     expect(await buddyT3Active(service(answer), gen4)).toBe(false);
   const asked = calls.length;
-  expect(await buddyT3Active(service("active"), recorded.entry)).toBe(false);
+  expect(await buddyT3Active(service("active"), originOnly)).toBe(false);
   expect(await buddyT3Active(service("active"))).toBe(false);
   expect(calls.length).toBe(asked);
 });
@@ -113,7 +120,7 @@ test("the gate lets a navigation through while Buddy is open, and sends it to Za
   );
 
   // An entry that names no Buddy, or none at all: he is not here.
-  for (const entry of [personalEntry.entry, null]) {
+  for (const entry of [personalEntry.entry, originOnly, null]) {
     const absent = buddyGateAnswer(entry, true);
     expect(absent.status).toBe(404);
     expect(await absent.json()).toEqual({ error: "buddy-absent" });
@@ -125,9 +132,10 @@ test("the page knows Buddy is here from the entry's public parts, which carry on
   expect(entry?.buddyOrigin).toBe(buddyOrigin);
   expect(parseEntryAnswer({ kind: "entry", entry })).toEqual(entry);
   // Without Buddy the public parts are as before.
-  expect(
-    Object.hasOwn(publicEntry(personalEntry.entry) ?? {}, "buddyOrigin"),
-  ).toBe(false);
+  for (const without of [personalEntry.entry, originOnly])
+    expect(Object.hasOwn(publicEntry(without) ?? {}, "buddyOrigin")).toBe(
+      false,
+    );
   // Another shape refuses the whole answer, as for every origin.
   for (const other of [
     "http://buddy.example.lazurio.io",

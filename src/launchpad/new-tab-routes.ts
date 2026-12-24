@@ -12,7 +12,10 @@ import {
   targetIdOf,
 } from "../browser/contract/pure";
 import type { BrowserEntry } from "../browser/units";
-import type { MachineEntry } from "../folder/machine-binding";
+import {
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { ownDataValue, stateFields } from "../folder/state-fields";
 import {
   createServiceManagerProcess,
@@ -172,14 +175,12 @@ export function newTabPageHeaders(
     | "buddyFolder"
   >,
 ): Readonly<Record<string, string>> {
+  const buddyOrigin = buddyWindowOrigin(entry);
   const origins = [
     entry.externalOrigin,
     entry.t3codeOrigin,
     ...(entry.mausbotOrigin === undefined ? [] : [entry.mausbotOrigin]),
-    // Buddy GEN4 records his folder (`buddyGeneration`).
-    ...(entry.buddyFolder !== undefined && entry.buddyOrigin !== undefined
-      ? [entry.buddyOrigin]
-      : []),
+    ...(buddyOrigin === undefined ? [] : [buddyOrigin]),
   ];
   return Object.freeze({
     "Content-Security-Policy": `frame-ancestors ${newTabFrameAncestors(origins)}`,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { withFolderReadLock } from "../folder/lock";
 import {
   assignedPerson,
+  buddyWindowOrigin,
   isServerServices,
   type MachineBinding,
   unknownAssignment,
@@ -392,6 +393,7 @@ export function shellDocument(
   // A public Environment (root decision 0204, decision F55): its column head
   // says so, and it has no first run to count.
   const visitors = isPublicEnvironment(entry);
+  const buddyOrigin = buddyWindowOrigin(entry);
   const kind = environmentKind(input.preset, machine);
   const held = shellOrganizations(input.catalog);
   // The owning Organization first.
@@ -494,13 +496,13 @@ export function shellDocument(
     // Everywhere else the account says.
     // Buddy GEN4's sign rides with his origin where the Launchpad follows it.
     ...(kind === "personal" &&
-    entry?.buddyOrigin !== undefined &&
+    buddyOrigin !== undefined &&
     input.buddyOpen === true
       ? {
           buddy:
             input.buddySignal === undefined
-              ? { origin: entry.buddyOrigin }
-              : { origin: entry.buddyOrigin, signal: input.buddySignal },
+              ? { origin: buddyOrigin }
+              : { origin: buddyOrigin, signal: input.buddySignal },
         }
       : {}),
   };

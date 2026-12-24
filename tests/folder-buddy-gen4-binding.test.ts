@@ -20,6 +20,7 @@ import {
   writeBuddyGen4Locked,
 } from "../src/folder/buddy-folder";
 import { buddyFolderPaths, renderBuddyFolder } from "../src/folder/buddy-gen4";
+import { buddyLayerNotes } from "../src/folder/buddy-layer";
 import { inspectOutput } from "../src/folder/inventory";
 import {
   buddyGeneration,
@@ -389,7 +390,7 @@ posix(
 );
 
 posix(
-  "a conversion by refresh writes ~/Buddy for the profile and leaves what an older Lazurio wrote into .agents/buddy byte for byte",
+  "a conversion by refresh writes ~/Buddy for the profile and removes what an older Lazurio wrote into .agents/buddy, nothing beside it",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -398,21 +399,22 @@ posix(
         (await initializeMachineFolder(folder, plain, noChoices)).code,
       ).toBe(0);
       expect(await exists(join(parent, "Buddy"))).toBe(false);
-      // What an older Lazurio wrote there stays while Buddy has his folder.
-      const layer = buddyLayerPaths.map((path) => `older layer: ${path}\n`);
-      for (const [index, path] of buddyLayerPaths.entries()) {
+      for (const path of buddyLayerPaths) {
         await mkdir(dirname(join(folder, path)), { recursive: true });
-        await writeFile(join(folder, path), layer[index] ?? "");
+        await writeFile(
+          join(folder, path),
+          `<!-- base-instructions-200; ${buddyLayerNotes[0]} -->\n\n${path}\n`,
+        );
       }
+      const own = join(folder, ".agents", "buddy", "notes.md");
+      await writeFile(own, "The person's own file\n");
       expect(
         (await refreshMachineFolder(folder, convertedAt(parent, "employee")))
           .code,
       ).toBe(0);
-      expect(
-        await Promise.all(
-          buddyLayerPaths.map((path) => readFile(join(folder, path), "utf8")),
-        ),
-      ).toEqual(layer);
+      for (const path of buddyLayerPaths)
+        expect(await exists(join(folder, path))).toBe(false);
+      expect(await readFile(own, "utf8")).toBe("The person's own file\n");
       const agents = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
       expect(agents).toContain("0220");
       expect(agents).not.toMatch(/## (Převzetí|Taking over)/);

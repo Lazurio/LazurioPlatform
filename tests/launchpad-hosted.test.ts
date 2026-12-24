@@ -263,6 +263,10 @@ test("frame-ancestors of /new-tab: the entry's app origins as present, each once
   ).toBe(
     "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io https://buddy.example.lazurio.io",
   );
+  // An origin recorded without his folder names no Buddy.
+  expect(newTabPageHeaders(personal)["Content-Security-Policy"]).toBe(
+    "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io",
+  );
 });
 
 test.skipIf(process.platform === "win32")(

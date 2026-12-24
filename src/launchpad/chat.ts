@@ -1,5 +1,8 @@
 import { chatServiceBaseDir } from "../chat/service-home";
-import type { MachineEntry } from "../folder/machine-binding";
+import {
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { t3Offers } from "../tools/ai-services";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
@@ -54,6 +57,7 @@ export type PublicEntry = Readonly<{
 
 export function publicEntry(entry: MachineEntry | null): PublicEntry | null {
   if (entry === null) return null;
+  const buddyOrigin = buddyWindowOrigin(entry);
   return Object.freeze({
     launchpadOrigin: entry.externalOrigin,
     t3codeOrigin: entry.t3codeOrigin,
@@ -65,9 +69,7 @@ export function publicEntry(entry: MachineEntry | null): PublicEntry | null {
       ? {}
       : { browserOrigin: entry.browserOrigin }),
     ...(entry.audience === undefined ? {} : { audience: entry.audience }),
-    ...(entry.buddyOrigin === undefined
-      ? {}
-      : { buddyOrigin: entry.buddyOrigin }),
+    ...(buddyOrigin === undefined ? {} : { buddyOrigin }),
   });
 }
 

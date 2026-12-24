@@ -284,10 +284,17 @@ export type MachineEntry = HostedEntry &
  * and undefined where it names no Buddy. The one rule every reader branches on: the gate,
  * onboarding, the persona's apply and the brain's idle check. */
 export function buddyGeneration(
-  entry: MachineEntry | undefined,
+  entry: Pick<MachineEntry, "buddyFolder"> | undefined,
 ): 4 | undefined {
   return entry?.buddyFolder === undefined ? undefined : 4;
 }
+
+/** The origin of Buddy's window, where the entry names Buddy and the gateway
+ * routes it; an origin recorded without Buddy names nobody. */
+export const buddyWindowOrigin = (
+  entry: Pick<MachineEntry, "buddyFolder" | "buddyOrigin"> | undefined,
+): string | undefined =>
+  buddyGeneration(entry) === 4 ? entry?.buddyOrigin : undefined;
 
 /** Buddy GEN4's folder as the binding records it: an absolute, normalized
  * path ending in `/Buddy`. The handover's schema holds it to

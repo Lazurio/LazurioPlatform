@@ -113,7 +113,7 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
   ),
 );
 
-// The files Lazurio before 0.1.39 wrote into `.agents/buddy/`. Nobody but
+// The files Lazurio up to 0.1.39 wrote into `.agents/buddy/`. Nobody but
 // Lazurio owned them and they are no output of the digest manifest; every
 // change of the Folder removes them (`buddy-layer.ts`), the only reader of
 // this list.
