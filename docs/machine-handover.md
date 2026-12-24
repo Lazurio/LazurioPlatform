@@ -11,7 +11,7 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines **#1899**, commit `293258fb4c91bd46eafc6e7efbf87689f8feba04`
+Machines **#1899**, merge commit `74ca689840864e908f81d54191702caec254b764`
 (SHA-256 `a321c9f76607078e90c56745e7d877aa46c4b7a58525aeabbb6e3589440587c9`), which
 gives `entry.buddy` one form ([below](#the-hosted-entry-decision-f16)) and changed
 descriptions only otherwise; before that, the pin was
