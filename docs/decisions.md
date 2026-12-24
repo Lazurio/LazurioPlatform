@@ -2562,6 +2562,34 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   Buddy GEN3's layer renders neither the custom voice nor the own instructions. Buddy GEN4's
   `AGENTS.md` renders both, the same section after the same voice (`src/folder/buddy-gen4.ts`;
   decision 0233's addendum of 2026-11-25).
+- **One text for both roles, and one for each (2026-12-24, #1710).** A harness gives a thread the
+  `AGENTS.md` of the folder it starts in, so that file names the role: the Folder's says that a
+  thread there is a Lazurio Chat thread, an agent, the user's worker; Buddy's says that a thread
+  there is Buddy, the user's partner. The Folder's sentence is left out on an Environment with
+  automations and on a public one for visitors, where its agents are no person's workers.
+  `customInstructions` stays the shared text of both. Beside it `preferences.json` may hold
+  `roleInstructions`, with `chat` and `buddy`, each a `text` and the lines `undone` in it.
+  - **Rendering.** The section of own instructions holds the shared text and then that of the
+    file's role, in one fence; the other role's text is in no output of that folder. In Buddy's
+    file the voice and the section moved right behind the first sentences, because Gemini reads
+    about 24 kB of the file and the section stood past that.
+  - **Bounds.** The shared text and a role's text take 4,096 bytes together, for each role, and
+    the budget shared with the custom voice counts the same joined text. A save after which a
+    role would be over is refused as `role-instructions-too-large`, whichever text changed.
+  - **Where.** Only where a person has own instructions and the entry names Buddy's folder
+    (`roleInstructionsAllowed`); elsewhere there is one role and a save is refused as
+    `role-instructions-unavailable`. A text recorded before that changed can still be removed.
+  - **Surfaces.** `lazurio folder instructions show | add | set | clear` take `--for chat|buddy`;
+    without it they speak about the shared text, as before. Settings draws two more forms under
+    the shared one, „Jen pro Buddyho“ and „Jen pro vlákna Lazurio Chatu“. An agent's `add`
+    refuses a line that left any of the texts, so an undone line does not return through another.
+  - **Stored state.** The key is absent until a first text for a role is saved, so an update
+    changes no byte of what a person saved before, and a Folder without such a text stays
+    readable by an older release as far as this key goes. An older release refuses a state that
+    holds the key as `unknown-field`, also after both texts were removed when a line
+    stays in `undone`. The product has no command that returns to an older release (F21).
+  - **Personal files of the harnesses** (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) stay the
+    person's; Buddy's file no longer says that they are loaded beside it.
 
 ### F14: rejected alternatives
 
@@ -2590,6 +2618,7 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 | Edit the generated `AGENTS.md` by hand and keep the edit by a three-way merge | A second truth, with a conflict on every release (F3) |
 | The harness's personal instructions as Lazurio's advice | One harness each, outside the Folder, invisible to the Organization and Lazurio |
 | Own instructions as the last section of `AGENTS.md` | The agent meets its person last |
+| A file of instructions per role, or a list of roles a person defines (#1710) | A second place for the same text; there are two roles, each with its folder |
 | The person's instruction winning over the Organization's rules for working habits | Leaves the line between a habit and a process to the agent |
 | Only the person sees a Work Environment's own instructions | Lazurio could not guarantee it on the Organization's computer |
 | Make room in `AGENTS.md` (#758) before the own instructions ship | About 4 KiB of rule text would have to leave `AGENTS.md` first, and the feature would wait for it |

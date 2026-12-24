@@ -5,6 +5,10 @@ import { FolderAdoptionError } from "./handover-layout";
 import { readFolderOwnInstructions } from "./inspect-own-instructions";
 import { FolderOperationBusyError } from "./lock";
 import {
+  type InstructionRole,
+  instructionRoles,
+  isInstructionRole,
+  joinedInstructions,
   maxOwnInstructionsBytes,
   type OwnInstructionsProblem,
   ownInstructionsNotice,
@@ -16,29 +20,36 @@ import { updateOwnInstructions } from "./update-profile";
  * instructions for agents (root decision 0233, decision F14's addendum of
  * 2026-11-06). An agent uses it on the person's word, or on its own with a
  * notice and an undo (0233's addendum of 2026-12-06). */
-export const folderInstructionsHelp = `folder instructions show [--folder <absolute Folder>] [--json]
+export const folderInstructionsHelp = `folder instructions show [--for chat|buddy] [--folder <absolute Folder>] [--json]
   The user's own instructions for agents in this Environment's Folder: the
   text (or that there is none), its size in UTF-8 bytes and the bound (${maxOwnInstructionsBytes}),
   the Folder's revision and whether this Environment has own instructions at
   all. The user's own computer, a Personal Environment and a Work Environment
   assigned to one person have them; a Team Environment, an Environment with
   automations and a public Environment have none. Read-only.
-folder instructions add <line> [--on-users-word] [--folder <absolute Folder>] [--expected-revision <n>] [--json]
+  Without --for every command speaks about the shared text, which every agent
+  gets. --for chat is the text only for the threads of Lazurio Chat, the
+  agents who work for the user in the Lazurio Folder; --for buddy the text
+  only for Buddy, the user's partner, who works in his own Folder. Each
+  AGENTS.md holds the shared text and the text of its own role, never that of
+  the other. A text for one role can be saved where Buddy has his Folder; the
+  shared text and a role's text together take the ${maxOwnInstructionsBytes} bytes.
+folder instructions add <line> [--for chat|buddy] [--on-users-word] [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Appends one line to the own instructions (after -- when it starts with a
   dash). On the user's word, or on the agent's own with a notice and an
   undo (manual/working-here.md, The user's own instructions). A line that
-  left the text before (undone, deleted or rewritten) is refused as
+  left any of the texts before (undone, deleted or rewritten) is refused as
   line-undone, so an agent does not save it again on its own; with
   --on-users-word, only when the user asked for that line, it is saved.
   A line the user writes back by set or in Settings leaves that list; show
   --json lists such lines as "undone" when there are any.
-folder instructions set (--file <path> [--exact] | --text <text>) [--folder <absolute Folder>] [--expected-revision <n>] [--json]
+folder instructions set (--file <path> [--exact] | --text <text>) [--for chat|buddy] [--folder <absolute Folder>] [--expected-revision <n>] [--json]
   Replaces the whole text; a file is UTF-8 and its final line end is not part
   of the text. With --exact the file is the text byte for byte, its final
   line end included: the way to restore a text saved from the "text" field
   of show --json, whatever it ends with.
-folder instructions clear [--folder <absolute Folder>] [--expected-revision <n>] [--json]
-  Removes the own instructions.
+folder instructions clear [--for chat|buddy] [--folder <absolute Folder>] [--expected-revision <n>] [--json]
+  Removes the own instructions: the shared text, or with --for that role's.
   The text is plain: no control characters but tab and line ends, at most
   ${maxOwnInstructionsBytes} UTF-8 bytes. The Folder renders it in AGENTS.md right after the
   communication voice, through the profile transaction (recovery:
@@ -55,7 +66,7 @@ folder instructions clear [--folder <absolute Folder>] [--expected-revision <n>]
   Exit status: 0 read, saved or unchanged, 2 blocked or usage, 1 failure.`;
 
 const usage =
-  "Usage: folder instructions show [--folder <Folder>] [--json] | folder instructions add <line> [--on-users-word] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--folder <Folder>] [--expected-revision <n>] [--json]";
+  "Usage: folder instructions show [--for chat|buddy] [--folder <Folder>] [--json] | folder instructions add <line> [--for chat|buddy] [--on-users-word] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json]";
 
 export type FolderInstructionsOutput = Readonly<{
   code: number;
@@ -80,6 +91,16 @@ const maxFileBytes = 64 * 1024;
 const none: Words = {
   cs: "Toto Prostředí vlastní pokyny uživatele nemá: mají je jen vlastní počítač uživatele, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku.",
   en: "This Environment has no own instructions of a user: only the user's own computer, a Personal Environment and a Work Environment assigned to one person have them.",
+};
+
+// Whom a text is for, as a sentence of the answers names it.
+const roleNames: Readonly<Record<InstructionRole, Words>> = {
+  chat: { cs: "vlákna Lazurio Chatu", en: "Lazurio Chat threads" },
+  buddy: { cs: "Buddyho", en: "Buddy" },
+};
+const noRoles: Words = {
+  cs: "Zvláštní pokyny jen pro Buddyho nebo jen pro vlákna Lazurio Chatu tu nejsou, protože Buddy v tomto Prostředí nemá vlastní složku. Společné pokyny uložíš bez --for.",
+  en: "There are no separate instructions only for Buddy or only for Lazurio Chat threads here, because Buddy has no folder of his own in this Environment. Without --for you save the shared instructions.",
 };
 
 const invalid: Readonly<
@@ -110,6 +131,11 @@ const invalid: Readonly<
 // A blocked reason in one clear sentence; any other is named as it is.
 const blocked: Readonly<Record<string, Words>> = {
   "own-instructions-unavailable": none,
+  "role-instructions-unavailable": noRoles,
+  "role-instructions-too-large": {
+    cs: "Společné pokyny a pokyny jen pro {roleName} mají dohromady {bytes} bajtů a smí mít nejvýš {maxBytes}. Jeden z těch textů musí být kratší.",
+    en: "The shared instructions and those only for {roleName} take {bytes} bytes together and may take {maxBytes} at most. One of the two texts has to be shorter.",
+  },
   "person-text-too-large": {
     cs: "Vlastní pokyny se nevejdou vedle tónu komunikace: tón má {voiceBytes} bajtů a oddíl vlastních pokynů {instructionsBytes}, dohromady smí mít nejvýš {maxBytes}. Kratší musí být pokyny, nebo vlastní tón.",
     en: "The own instructions do not fit next to the communication voice: the voice takes {voiceBytes} bytes and the section of own instructions {instructionsBytes}, and together they may take {maxBytes} at most. Either the instructions or the custom voice has to be shorter.",
@@ -142,6 +168,7 @@ function usageError(message?: string): FolderInstructionsOutput {
 
 type Options = {
   folder?: string | undefined;
+  for?: string | undefined;
   json?: boolean | undefined;
   file?: string | undefined;
   exact?: boolean | undefined;
@@ -164,6 +191,7 @@ export async function runFolderInstructionsCommand(
       allowPositionals: true,
       options: {
         folder: { type: "string" },
+        for: { type: "string" },
         json: { type: "boolean" },
         file: { type: "string" },
         exact: { type: "boolean" },
@@ -184,6 +212,7 @@ export async function runFolderInstructionsCommand(
   }
   const [group, command, ...rest] = positionals;
   const expected = values["expected-revision"];
+  const role = values.for;
   if (
     group !== "instructions" ||
     (command !== "show" &&
@@ -196,6 +225,7 @@ export async function runFolderInstructionsCommand(
       command !== "set") ||
     (command === "set" &&
       (values.file === undefined) === (values.text === undefined)) ||
+    (role !== undefined && !isInstructionRole(role)) ||
     // --on-users-word belongs to add only.
     (values["on-users-word"] === true && command !== "add") ||
     // --exact says how a file is read: with --file only.
@@ -241,6 +271,20 @@ export async function runFolderInstructionsCommand(
     };
   }
   const locale: Locale = recorded.locale;
+  // What the command speaks about: the shared text, or one role's.
+  const own =
+    role === undefined
+      ? recorded
+      : (recorded.roles?.[role] ?? {
+          text: "",
+          bytes: 0,
+          totalBytes: recorded.bytes,
+        });
+  const allowed = role === undefined ? recorded.allowed : recorded.rolesAllowed;
+  const totalOf = (text: string) =>
+    role === undefined
+      ? {}
+      : { totalBytes: bytesOf(joinedInstructions(recorded.text, text)) };
   // Whose they are, with every answer on a Work Environment.
   const notice =
     recorded.allowed && recorded.ofOrganization
@@ -262,41 +306,47 @@ export async function runFolderInstructionsCommand(
     const result = {
       kind: "own-instructions",
       revision: recorded.revision,
-      allowed: recorded.allowed,
-      text: recorded.text,
-      bytes: recorded.bytes,
+      ...(role === undefined ? {} : { for: role }),
+      allowed,
+      text: own.text,
+      bytes: own.bytes,
+      ...totalOf(own.text),
       maxBytes: recorded.maxBytes,
-      ...("undone" in recorded ? { undone: recorded.undone } : {}),
+      ...("undone" in own ? { undone: own.undone } : {}),
+      ...(role === undefined && recorded.roles !== undefined
+        ? { rolesAllowed: recorded.rolesAllowed, roles: recorded.roles }
+        : {}),
     };
-    if (!recorded.allowed)
-      return answer(
-        0,
-        result,
-        recorded.text === ""
-          ? none[locale]
-          : `${none[locale]} ${
-              locale === "cs"
-                ? "Uložený text se nevykresluje; odstraní ho `lazurio folder instructions clear`."
-                : "The recorded text is not rendered; `lazurio folder instructions clear` removes it."
-            }`,
-      );
-    return answer(
-      0,
-      result,
-      recorded.text === ""
-        ? fill(
-            locale === "cs"
-              ? "Vlastní pokyny: žádné (0 z {maxBytes} bajtů). Revize Folderu {revision}."
-              : "Own instructions: none (0 of {maxBytes} bytes). Folder revision {revision}.",
-            result,
-          )
-        : `${fill(
-            locale === "cs"
-              ? "Vlastní pokyny ({bytes} z {maxBytes} bajtů), revize Folderu {revision}:"
-              : "Own instructions ({bytes} of {maxBytes} bytes), Folder revision {revision}:",
-            result,
-          )}\n${recorded.text}`,
-    );
+    const unavailable = (recorded.allowed ? noRoles : none)[locale];
+    const notRendered = (name: InstructionRole | undefined) => {
+      const suffix = name === undefined ? "" : ` --for ${name}`;
+      return locale === "cs"
+        ? `Uložený text se nevykresluje; odstraní ho \`lazurio folder instructions clear${suffix}\`.`
+        : `The recorded text is not rendered; \`lazurio folder instructions clear${suffix}\` removes it.`;
+    };
+    const shown = allowed
+      ? sizeLine(locale, role, { ...result, text: own.text })
+      : own.text === ""
+        ? unavailable
+        : `${unavailable} ${notRendered(role)}`;
+    // The shared text comes with the recorded texts of the roles, so nobody
+    // takes it for all there is; one that no AGENTS.md holds says so.
+    const others =
+      role === undefined && recorded.allowed
+        ? instructionRoles.flatMap((name) => {
+            const text = recorded.roles?.[name];
+            if (text === undefined || text.text === "") return [];
+            const line = sizeLine(locale, name, {
+              ...text,
+              maxBytes: recorded.maxBytes,
+              revision: recorded.revision,
+            });
+            return [
+              recorded.rolesAllowed ? line : `${line}\n${notRendered(name)}`,
+            ];
+          })
+        : [];
+    return answer(0, result, [shown, ...others].join("\n\n"));
   }
   const refused = (
     reason: string,
@@ -335,7 +385,10 @@ export async function runFolderInstructionsCommand(
     // passes, through set or Settings.
     if (
       values["on-users-word"] !== true &&
-      (recorded.undone ?? []).includes(line)
+      [
+        recorded.undone,
+        ...instructionRoles.map((name) => recorded.roles?.[name].undone),
+      ].some((undone) => undone?.includes(line))
     )
       return refused(
         "line-undone",
@@ -345,9 +398,9 @@ export async function runFolderInstructionsCommand(
           : "this line already left the own instructions once (undone or edited by the user), so do not save it again on your own. When the user asked for it, add --on-users-word.",
       );
     next =
-      recorded.text === ""
+      own.text === ""
         ? line
-        : `${recorded.text}${recorded.text.endsWith("\n") ? "" : "\n"}${line}`;
+        : `${own.text}${own.text.endsWith("\n") ? "" : "\n"}${line}`;
   } else if (command === "set") {
     if (values.file === undefined) next = values.text ?? "";
     else {
@@ -391,11 +444,17 @@ export async function runFolderInstructionsCommand(
       {},
       blocked["stale-revision"]?.[locale] ?? "",
     );
-  const size = { bytes: bytesOf(next), maxBytes: maxOwnInstructionsBytes };
+  const size = {
+    ...(role === undefined ? {} : { for: role }),
+    bytes: bytesOf(next),
+    ...totalOf(next),
+    maxBytes: maxOwnInstructionsBytes,
+  };
   let result: Awaited<ReturnType<typeof updateOwnInstructions>>;
   try {
     result = await updateOwnInstructions(folder, recorded.revision, {
       text: next === "" ? null : next,
+      ...(role === undefined ? {} : { for: role }),
     });
   } catch (error) {
     if (error instanceof FolderOperationBusyError)
@@ -423,44 +482,123 @@ export async function runFolderInstructionsCommand(
       ),
       sentence === undefined
         ? `${result.reason}${"path" in result ? ` (${result.path})` : ""}`
-        : fill(sentence, result),
+        : fill(sentence, {
+            ...result,
+            ...("role" in result
+              ? { roleName: roleNames[result.role][locale] }
+              : {}),
+          }),
     );
   }
-  const words: Readonly<Record<Command, Readonly<Record<string, Words>>>> = {
-    add: {
-      updated: {
-        cs: "Řádek je uložený ({bytes} z {maxBytes} bajtů); revize Folderu {revision}.",
-        en: "The line is saved ({bytes} of {maxBytes} bytes); Folder revision {revision}.",
-      },
-    },
-    set: {
-      updated: {
-        cs: "Vlastní pokyny jsou uložené ({bytes} z {maxBytes} bajtů); revize Folderu {revision}.",
-        en: "The own instructions are saved ({bytes} of {maxBytes} bytes); Folder revision {revision}.",
-      },
-      unchanged: {
-        cs: "Beze změny: vlastní pokyny už takto znějí.",
-        en: "Unchanged: the own instructions already read this way.",
-      },
-    },
-    clear: {
-      updated: {
-        cs: "Vlastní pokyny jsou odstraněné; revize Folderu {revision}.",
-        en: "The own instructions are removed; Folder revision {revision}.",
-      },
-      unchanged: {
-        cs: "Beze změny: žádné vlastní pokyny tu nejsou.",
-        en: "Unchanged: there are no own instructions here.",
-      },
-    },
-  };
   const outcome = { ...result, ...size };
+  const words = (role === undefined ? sharedWords : roleWords)[command];
   return answer(
     0,
     outcome,
-    fill(
-      (words[command][result.kind] ?? words.set.unchanged ?? none)[locale],
-      outcome,
-    ),
+    fill((words[result.kind] ?? words.updated)[locale], {
+      ...outcome,
+      roleName: role === undefined ? "" : roleNames[role][locale],
+    }),
   );
+}
+
+type Outcomes = Readonly<
+  Record<Command, Readonly<{ updated: Words; unchanged?: Words }>>
+>;
+
+const sharedWords: Outcomes = {
+  add: {
+    updated: {
+      cs: "Řádek je uložený ({bytes} z {maxBytes} bajtů); revize Folderu {revision}.",
+      en: "The line is saved ({bytes} of {maxBytes} bytes); Folder revision {revision}.",
+    },
+  },
+  set: {
+    updated: {
+      cs: "Vlastní pokyny jsou uložené ({bytes} z {maxBytes} bajtů); revize Folderu {revision}.",
+      en: "The own instructions are saved ({bytes} of {maxBytes} bytes); Folder revision {revision}.",
+    },
+    unchanged: {
+      cs: "Beze změny: vlastní pokyny už takto znějí.",
+      en: "Unchanged: the own instructions already read this way.",
+    },
+  },
+  clear: {
+    updated: {
+      cs: "Vlastní pokyny jsou odstraněné; revize Folderu {revision}.",
+      en: "The own instructions are removed; Folder revision {revision}.",
+    },
+    unchanged: {
+      cs: "Beze změny: žádné vlastní pokyny tu nejsou.",
+      en: "Unchanged: there are no own instructions here.",
+    },
+  },
+};
+
+const roleWords: Outcomes = {
+  add: {
+    updated: {
+      cs: "Řádek jen pro {roleName} je uložený (se společnými pokyny {totalBytes} z {maxBytes} bajtů); revize Folderu {revision}.",
+      en: "The line only for {roleName} is saved ({totalBytes} of {maxBytes} bytes with the shared instructions); Folder revision {revision}.",
+    },
+  },
+  set: {
+    updated: {
+      cs: "Pokyny jen pro {roleName} jsou uložené (se společnými pokyny {totalBytes} z {maxBytes} bajtů); revize Folderu {revision}.",
+      en: "The instructions only for {roleName} are saved ({totalBytes} of {maxBytes} bytes with the shared instructions); Folder revision {revision}.",
+    },
+    unchanged: {
+      cs: "Beze změny: pokyny jen pro {roleName} už takto znějí.",
+      en: "Unchanged: the instructions only for {roleName} already read this way.",
+    },
+  },
+  clear: {
+    updated: {
+      cs: "Pokyny jen pro {roleName} jsou odstraněné; revize Folderu {revision}.",
+      en: "The instructions only for {roleName} are removed; Folder revision {revision}.",
+    },
+    unchanged: {
+      cs: "Beze změny: žádné pokyny jen pro {roleName} tu nejsou.",
+      en: "Unchanged: there are no instructions only for {roleName} here.",
+    },
+  },
+};
+
+// One text of `show`: how large it is, and the text itself.
+function sizeLine(
+  locale: Locale,
+  role: InstructionRole | undefined,
+  own: Readonly<{
+    text: string;
+    bytes: number;
+    totalBytes?: number;
+    maxBytes: number;
+    revision: number;
+  }>,
+): string {
+  const words: Words =
+    role === undefined
+      ? own.text === ""
+        ? {
+            cs: "Vlastní pokyny: žádné (0 z {maxBytes} bajtů). Revize Folderu {revision}.",
+            en: "Own instructions: none (0 of {maxBytes} bytes). Folder revision {revision}.",
+          }
+        : {
+            cs: "Vlastní pokyny ({bytes} z {maxBytes} bajtů), revize Folderu {revision}:",
+            en: "Own instructions ({bytes} of {maxBytes} bytes), Folder revision {revision}:",
+          }
+      : own.text === ""
+        ? {
+            cs: "Pokyny jen pro {roleName}: žádné. Revize Folderu {revision}.",
+            en: "Instructions only for {roleName}: none. Folder revision {revision}.",
+          }
+        : {
+            cs: "Pokyny jen pro {roleName} ({bytes} bajtů, se společnými pokyny {totalBytes} z {maxBytes}), revize Folderu {revision}:",
+            en: "Instructions only for {roleName} ({bytes} bytes, {totalBytes} of {maxBytes} with the shared instructions), Folder revision {revision}:",
+          };
+  const line = fill(words[locale], {
+    ...own,
+    roleName: role === undefined ? "" : roleNames[role][locale],
+  });
+  return own.text === "" ? line : `${line}\n${own.text}`;
 }

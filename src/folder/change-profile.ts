@@ -20,13 +20,21 @@ import {
 } from "./machine-binding";
 import type { OutputPath } from "./outputs";
 import {
+  type InstructionRole,
+  instructionRoles,
+  maxOwnInstructionsBytes,
   nextUndoneOwnInstructionLines,
   type OwnInstructionsEdit,
+  oversizedRole,
   ownInstructionsAllowed,
   ownInstructionsSection,
   parseOwnInstructions,
   parseOwnInstructionsEdit,
   personTextBudget,
+  type RoleInstructions,
+  renderedInstructions,
+  roleInstructionsAllowed,
+  withRoleInstructions,
 } from "./own-instructions";
 import {
   derivePreset,
@@ -45,6 +53,7 @@ import {
   instructionTemplateRevision,
   isOlderTemplateRevision,
   renderInstructionsResult,
+  sourceRoleInstructions,
   toolEnvironmentOf,
 } from "./render";
 import {
@@ -144,7 +153,7 @@ export async function planProfileChange(
         : { agentVoice: editVoice(current.agentVoice, requested.voice) }),
       ...(requested.ownInstructions === undefined
         ? {}
-        : { ownInstructions: requested.ownInstructions.text ?? "" }),
+        : ownInstructionsChange(requested.ownInstructions)),
       machine: current.machine,
       tools: enabledTools(current),
       notes: toolNotes(current),
@@ -298,7 +307,10 @@ export async function planChatgptAppsChange(
 
 // The person's own instructions for agents (root decision 0233, decision
 // F14's addendum of 2026-11-06) at the expected revision, everything else
-// carried forward: the whole next text, or null to remove them. The one
+// carried forward: the whole next text, or null to remove them; with `for`,
+// the text of that role alone (#1710), which is refused where there is no
+// second role (`role-instructions-unavailable`) and where it does not fit
+// next to the shared text (`role-instructions-too-large`). The one
 // request an agent's command makes, so saving a line can change nothing
 // else. Refused where a person has none (`own-instructions-unavailable`) and
 // where the text does not fit next to the voice (`person-text-too-large`);
@@ -317,7 +329,7 @@ export async function planOwnInstructionsChange(
     currentManifestInput,
     expectedRevision,
     {
-      ownInstructions: edit.text ?? "",
+      ...ownInstructionsChange(edit),
       preset: current.preset.name,
       profile: current.profile,
       machine: current.machine,
@@ -330,8 +342,22 @@ export async function planOwnInstructionsChange(
   );
 }
 
-// The person-written text of AGENTS.md as one composition renders it: the
-// active voice text and the section of own instructions.
+// What an edit of the own instructions changes: the shared text, or one
+// role's.
+function ownInstructionsChange(
+  edit: OwnInstructionsEdit,
+): Pick<FolderChange, "ownInstructions" | "roleInstructions"> {
+  const text = edit.text ?? "";
+  return edit.for === undefined
+    ? { ownInstructions: text }
+    : { roleInstructions: { [edit.for]: text } };
+}
+
+const roleText = (roles: RoleInstructions | undefined, role: InstructionRole) =>
+  roles?.[role]?.text ?? "";
+
+// The person-written text of one role's AGENTS.md as one composition renders
+// it: the active voice text and the section of own instructions.
 function personText(
   locale: FolderProfile["locale"],
   voice: AgentVoice | undefined,
@@ -383,6 +409,9 @@ export type FolderChange = Readonly<{
    * undefined keeps the recorded text, a text replaces it and `""` removes
    * it. */
   ownInstructions?: string;
+  /** The next text of a role alone (#1710): a role that is not named keeps
+   * its recorded text, and `""` removes it. */
+  roleInstructions?: Readonly<Partial<Record<InstructionRole, string>>>;
   preset: PresetName | undefined;
   profile: FolderProfile;
   machine: MachineBinding | null;
@@ -432,6 +461,12 @@ export async function planFolderChange(
     change.ownInstructions === undefined
       ? current.customInstructions
       : parseOwnInstructions(change.ownInstructions);
+  const nextRoles = instructionRoles.reduce((roles, role) => {
+    const next = change.roleInstructions?.[role];
+    return next === undefined || next === roleText(roles, role)
+      ? roles
+      : withRoleInstructions(roles, role, parseOwnInstructions(next));
+  }, current.roleInstructions);
   const nextVoice =
     change.agentVoice === undefined
       ? current.agentVoice
@@ -490,6 +525,31 @@ export async function planFolderChange(
     !ownInstructionsAllowed(preset.name, machine)
   )
     return { kind: "blocked", reason: "own-instructions-unavailable" } as const;
+  // A role's text the same way: new or changed only where there are two roles.
+  if (
+    !roleInstructionsAllowed(preset.name, machine) &&
+    instructionRoles.some((role) => {
+      const next = roleText(nextRoles, role);
+      return next !== "" && next !== roleText(current.roleInstructions, role);
+    })
+  )
+    return {
+      kind: "blocked",
+      reason: ownInstructionsAllowed(preset.name, machine)
+        ? "role-instructions-unavailable"
+        : "own-instructions-unavailable",
+    } as const;
+  // Each role reads the shared text and its own, so the two together keep the
+  // bound of the shared text alone, whichever of them changed.
+  const oversized = oversizedRole(nextInstructions, nextRoles);
+  if (oversized !== null)
+    return {
+      kind: "blocked",
+      reason: "role-instructions-too-large",
+      role: oversized.role,
+      bytes: oversized.bytes,
+      maxBytes: maxOwnInstructionsBytes,
+    } as const;
   // One budget for the person-written text of AGENTS.md (decision F14's
   // implementation note of 2026-11-15): the active voice text and the whole
   // rendered section of own instructions together take at most what the
@@ -498,31 +558,44 @@ export async function planFolderChange(
   // section, whatever it changed (the text, the voice, the locale, the
   // preset), so a Folder this planner recorded stays within it; a change
   // that renders the same person-written text is never refused by it.
-  const nextPersonText = personText(
-    change.profile.locale,
-    nextVoice,
-    preset.name,
-    machine,
-    nextInstructions,
-  );
-  if (
-    !nextPersonText.budget.fits &&
-    nextPersonText.rendered !==
-      personText(
-        current.profile.locale,
-        current.agentVoice,
-        current.preset.name,
-        current.machine,
-        current.customInstructions,
-      ).rendered
-  )
-    return {
-      kind: "blocked",
-      reason: "person-text-too-large",
-      voiceBytes: nextPersonText.budget.voiceBytes,
-      instructionsBytes: nextPersonText.budget.instructionsBytes,
-      maxBytes: nextPersonText.budget.maxBytes,
-    } as const;
+  // Each role's AGENTS.md has this budget for the text it renders.
+  for (const role of instructionRoles) {
+    const nextPersonText = personText(
+      change.profile.locale,
+      nextVoice,
+      preset.name,
+      machine,
+      renderedInstructions(
+        preset.name,
+        machine,
+        nextInstructions,
+        roleText(nextRoles, role),
+      ),
+    );
+    if (
+      !nextPersonText.budget.fits &&
+      nextPersonText.rendered !==
+        personText(
+          current.profile.locale,
+          current.agentVoice,
+          current.preset.name,
+          current.machine,
+          renderedInstructions(
+            current.preset.name,
+            current.machine,
+            current.customInstructions,
+            roleText(current.roleInstructions, role),
+          ),
+        ).rendered
+    )
+      return {
+        kind: "blocked",
+        reason: "person-text-too-large",
+        voiceBytes: nextPersonText.budget.voiceBytes,
+        instructionsBytes: nextPersonText.budget.instructionsBytes,
+        maxBytes: nextPersonText.budget.maxBytes,
+      } as const;
+  }
   // The person's choice of ChatGPT's apps holds where they decide; an
   // Organization's Environment follows its Organization.
   const chatgptApps =
@@ -539,10 +612,12 @@ export async function planFolderChange(
       return { kind: "blocked", reason: "incomplete-state" } as const;
   }
 
+  const sourceRoles = sourceRoleInstructions(nextRoles);
   const preview = await previewFolder(
     {
       ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
       ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
+      ...sourceRoles,
       preset: preset.name,
       machine,
       profile: change.profile,
@@ -565,6 +640,7 @@ export async function planFolderChange(
   const personTextWithheld = renderInstructionsResult({
     ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
     ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
+    ...sourceRoles,
     preset: preset.name,
     machine,
     profile: change.profile,
@@ -576,7 +652,9 @@ export async function planFolderChange(
   if (
     personTextWithheld &&
     (JSON.stringify(nextVoice) !== JSON.stringify(current.agentVoice) ||
-      nextInstructions !== current.customInstructions)
+      nextInstructions !== current.customInstructions ||
+      roleText(nextRoles, "chat") !==
+        roleText(current.roleInstructions, "chat"))
   )
     return { kind: "blocked", reason: "voice-context-too-large" } as const;
   // The entry is the one part of the binding the product acts on, not only
@@ -598,6 +676,8 @@ export async function planFolderChange(
     bindingCorrected === null &&
     JSON.stringify(nextVoice) === JSON.stringify(current.agentVoice) &&
     nextInstructions === current.customInstructions &&
+    // Buddy's text renders in his folder alone, never in these outputs.
+    JSON.stringify(nextRoles) === JSON.stringify(current.roleInstructions) &&
     JSON.stringify(machine?.entry) === JSON.stringify(current.machine?.entry) &&
     JSON.stringify(machine?.relationships) ===
       JSON.stringify(current.machine?.relationships) &&
@@ -621,6 +701,7 @@ export async function planFolderChange(
   const {
     agentVoice: _previousVoice,
     undoneOwnInstructions: currentUndone,
+    roleInstructions: _previousRoles,
     ...currentFields
   } = current;
   // What left the own instructions is kept so that an agent does not save it
@@ -650,6 +731,7 @@ export async function planFolderChange(
             ...(nextUndone.length === 0
               ? {}
               : { undoneOwnInstructions: nextUndone }),
+            ...(nextRoles === undefined ? {} : { roleInstructions: nextRoles }),
           },
           tools,
           notes,

@@ -9,6 +9,7 @@ import {
   instructionTemplateRevision,
   parseInstructionSource,
   personalspaceRules,
+  roleOwnInstructions,
   type Text,
 } from "./render";
 import { skillDocument } from "./skills";
@@ -28,7 +29,10 @@ import { voiceSection } from "./voice";
 // Claude Code in `.claude/skills/`, so each skill is written to both, byte
 // for byte, as in the Folder. The Folder's own `AGENTS.md` does not reach
 // this folder, so the rules Buddy needs from it are composed here from the
-// same fragments; the user's personal instructions do reach it.
+// same fragments, with the user's own instructions: the shared text and the
+// one for Buddy alone (Lazurio/LazurioPlatform#1710). A harness's personal
+// file in the home is the user's own choice, so this text neither counts on
+// it nor forbids it.
 //
 // One mechanism in two profiles (Matěj 2026-11-17): `buddy`, the personal
 // representative of one person (0089), and `employee`, the agent of an
@@ -116,8 +120,8 @@ function who(profile: BuddyProfile, names: Names): readonly Text[] {
   return [
     t("## Kdo jsi", "## Who you are"),
     t(
-      `Jsi ${names.buddy.cs}, Buddy: osobní zástupce a koordinátor svého uživatele${names.named ? ` (${names.user.cs})` : ""}. Běžíš jako jedno dlouhé vlákno T3 Code v projektu Buddy jeho Osobního Prostředí, ve stejném serveru T3 Code jako jeho Chat. Jednáš v jeho právech a mandátech (rozhodnutí 0089 a 0180). Tvoje práce je mít přehled o tom, co se děje v celém jeho Lazuriu, a držet to v pohybu.`,
-      `You are ${names.buddy.en}, a Buddy: the personal representative and coordinator of your user${names.named ? ` (${names.user.en})` : ""}. You run as one long T3 Code thread in the Buddy project of the user's Personal Environment, in the same T3 Code server as the user's Chat. You act within the user's rights and mandates (decisions 0089 and 0180). Your work is to keep an overview of everything happening across the user's Lazurio and keep it moving.`,
+      `Vlákno v této složce je Buddy, parťák uživatele. Jsi ${names.buddy.cs}, Buddy: osobní zástupce a koordinátor svého uživatele${names.named ? ` (${names.user.cs})` : ""}. Běžíš jako jedno dlouhé vlákno T3 Code v projektu Buddy jeho Osobního Prostředí, ve stejném serveru T3 Code jako jeho Chat. Jednáš v jeho právech a mandátech (rozhodnutí 0089 a 0180). Tvoje práce je mít přehled o tom, co se děje v celém jeho Lazuriu, a držet to v pohybu.`,
+      `A thread in this folder is Buddy, the user's partner. You are ${names.buddy.en}, a Buddy: the personal representative and coordinator of your user${names.named ? ` (${names.user.en})` : ""}. You run as one long T3 Code thread in the Buddy project of the user's Personal Environment, in the same T3 Code server as the user's Chat. You act within the user's rights and mandates (decisions 0089 and 0180). Your work is to keep an overview of everything happening across the user's Lazurio and keep it moving.`,
     ),
     blank,
     t(
@@ -129,8 +133,8 @@ function who(profile: BuddyProfile, names: Names): readonly Text[] {
 
 const loaded: readonly Text[] = [
   t(
-    "Vedle těchto pokynů se ti načítají osobní pokyny uživatele (`~/.claude/CLAUDE.md` nebo `~/.codex/AGENTS.md`); platí celé. Pokyny složky Lazurio (`~/Lazurio/AGENTS.md` a `~/Lazurio/manual/`) se ti nenačítají: co z nich potřebuješ, je níže. Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v `~/Lazurio/manual/`; neodhaduj. Co tam není, řekni jako neznámé, ověř u zdroje a mezeru řekni uživateli.",
-    "Beside these instructions the user's personal instructions load (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`); they apply in full. The Lazurio Folder's instructions (`~/Lazurio/AGENTS.md` and `~/Lazurio/manual/`) do not load here: what you need from them is below. Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in `~/Lazurio/manual/`; do not guess. What is not there, say is unknown, check it at the source and tell the user about the gap.",
+    "Pokyny složky Lazurio (`~/Lazurio/AGENTS.md` a `~/Lazurio/manual/`) se ti nenačítají: co z nich potřebuješ, je níže. Než řekneš, jak nějaký mechanismus Lazuria funguje, nebo podle něj navrhneš krok, přečti si ho v `~/Lazurio/manual/`; neodhaduj. Co tam není, řekni jako neznámé, ověř u zdroje a mezeru řekni uživateli.",
+    "The Lazurio Folder's instructions (`~/Lazurio/AGENTS.md` and `~/Lazurio/manual/`) do not load here: what you need from them is below. Before you say how a Lazurio mechanism works, or propose a step that relies on it, read it in `~/Lazurio/manual/`; do not guess. What is not there, say is unknown, check it at the source and tell the user about the gap.",
   ),
 ];
 
@@ -479,6 +483,18 @@ export function renderBuddyAgents(
     "",
     ...who(profile, names).map(pick),
     "",
+    // The person's voice and own instructions, as the Folder renders them
+    // (root decision 0233's addendum of 2026-11-25), with the text for Buddy
+    // alone. Right after who he is, not at the end: a harness that loads only
+    // the beginning of a long file (Gemini, about 24 kB) must not lose them.
+    ...voiceSection(locale, source.agentVoice),
+    ...ownInstructionsSection(
+      locale,
+      source.preset,
+      source.machine,
+      roleOwnInstructions(source, "buddy"),
+    ),
+    "",
     ...loaded.map(pick),
     "",
     ...work(profile).map(pick),
@@ -493,18 +509,6 @@ export function renderBuddyAgents(
     ...always(profile).map(pick),
     "",
     ...(context.gen3 === true ? [...gen3Beside.map(pick), ""] : []),
-    // The person's voice and own instructions, as the Folder renders them
-    // (root decision 0233's addendum of 2026-11-25). Buddy GEN3's layer
-    // renders neither because Hermes blocks a whole context file its
-    // injection scan objects to; Buddy GEN4 runs on Claude Code or Codex,
-    // which read this file as they read the Folder's `AGENTS.md`.
-    ...voiceSection(locale, source.agentVoice),
-    ...ownInstructionsSection(
-      locale,
-      source.preset,
-      source.machine,
-      source.ownInstructions ?? "",
-    ),
     ...speech(names).map(pick),
     "",
   ].join("\n");

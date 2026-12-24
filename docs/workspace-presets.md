@@ -77,7 +77,9 @@ The person's own instructions for agents (root decision 0233, decision F14's add
 one person works: the Folder renders them in `AGENTS.md` after the communication style, and
 Settings → Komunikace agentů and `lazurio folder instructions` read and save them.
 `hosted-organization-team`, `hosted-organization-steward` and a public Environment, whatever
-preset its Folder records, have none (`ownInstructionsAllowed` in `src/folder/own-instructions.ts`). On
+preset its Folder records, have none (`ownInstructionsAllowed` in `src/folder/own-instructions.ts`).
+Where the handover also names Buddy's folder, a person may write a text only for Buddy and one only
+for Lazurio Chat threads beside them (`roleInstructionsAllowed`, #1710). On
 `hosted-organization-personal` they belong to the Organization with the Environment.
 
 ## Derived from the handover, confirmed or explicitly overridden

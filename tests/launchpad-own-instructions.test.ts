@@ -17,7 +17,11 @@ import { refreshFolder } from "../src/folder/update-profile";
 import { maxVoiceBytes } from "../src/folder/voice";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
-import { bindings, organizationWithEntry } from "./fixtures/machine-bindings";
+import {
+  bindings,
+  organizationWithEntry,
+  personalWithEntry,
+} from "./fixtures/machine-bindings";
 import { freePort } from "./fixtures/ports";
 
 // Settings → Komunikace agentů → „Vlastní pokyny pro agenty“ over HTTP (root
@@ -113,6 +117,7 @@ const none = {
   text: "",
   bytes: 0,
   maxBytes: maxOwnInstructionsBytes,
+  rolesAllowed: false,
 };
 
 test("on the person's own computer the profile carries the own instructions, a save renders them and a removal takes the section away, and nothing else of the Folder changes", async () => {
@@ -504,6 +509,7 @@ posixTest(
           text: "",
           bytes: 0,
           maxBytes: maxOwnInstructionsBytes,
+          rolesAllowed: false,
         });
         // The Folder keeps the text and renders none; no visitor reads it.
         expect(JSON.stringify(shown)).not.toContain(secret);
@@ -534,4 +540,116 @@ posixTest(
     }
   },
   60_000,
+);
+
+// Lazurio/LazurioPlatform#1710: where Buddy has his folder, the profile
+// carries the text of each role beside the shared one and `for` names whose
+// text a save changes.
+posixTest(
+  "with Buddy's folder the page saves a text for one role alone; an unknown role and a text over the joint bound are refused",
+  async () => {
+    const parent = await realpath(
+      await mkdtemp(join(tmpdir(), "launchpad-own-instructions-")),
+    );
+    const folder = join(parent, "Lazurio");
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o755 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    const host = "example.lazurio.io";
+    const port = freePort();
+    const machine = personalWithEntry(port);
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-personal",
+      machine: {
+        ...machine,
+        entry: {
+          ...(machine.entry as NonNullable<typeof machine.entry>),
+          buddyFolder: join(parent, "Buddy"),
+          buddyProfile: "buddy",
+        },
+      },
+      profile: presetProfile("hosted-personal", executionOs(process.platform), {
+        locale: "cs",
+      }),
+    });
+    const cookie = `${machine.entry?.authCookieName}=valid`;
+    const fetcher: AuthFetcher = async (_url, init) =>
+      new Headers(init.headers).get("cookie") === cookie
+        ? new Response("ok")
+        : new Response("no", { status: 401 });
+    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+      fetcher,
+    });
+    const post = (path: string, body: unknown) =>
+      fetch(`http://127.0.0.1:${port}${path}`, {
+        method: "POST",
+        headers: {
+          host: `launchpad.${host}`,
+          cookie,
+          origin: `https://launchpad.${host}`,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const save = async (body: Record<string, unknown>) => {
+      const { revision } = await (await post("/api/profile", {})).json();
+      const answer = await post("/api/own-instructions/update", {
+        expectedRevision: revision,
+        ...body,
+      });
+      return [answer.status, await answer.json()];
+    };
+    const own = async () =>
+      (await (await post("/api/profile", {})).json()).ownInstructions;
+    try {
+      expect(await own()).toEqual({
+        ...none,
+        rolesAllowed: true,
+        roles: {
+          chat: { text: "", bytes: 0, totalBytes: 0 },
+          buddy: { text: "", bytes: 0, totalBytes: 0 },
+        },
+      });
+      expect((await save({ text: "Společně." }))[0]).toBe(200);
+      expect((await save({ text: "Jen Buddy.", for: "buddy" }))[0]).toBe(200);
+      expect(await own()).toMatchObject({
+        text: "Společně.",
+        roles: {
+          chat: { text: "", totalBytes: bytes("Společně.") },
+          buddy: {
+            text: "Jen Buddy.",
+            totalBytes: bytes("Společně.\nJen Buddy."),
+          },
+        },
+      });
+      const chat = await readFile(join(folder, "AGENTS.md"), "utf8");
+      const buddy = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
+      expect(chat).toContain("Společně.");
+      expect(chat).not.toContain("Jen Buddy.");
+      expect(buddy).toContain("Společně.\nJen Buddy.");
+      expect(await save({ text: "x", for: "agent" })).toEqual([
+        400,
+        { error: "invalid-instruction-role" },
+      ]);
+      expect(await save({ text: "x".repeat(4090), for: "buddy" })).toEqual([
+        409,
+        {
+          kind: "blocked",
+          reason: "role-instructions-too-large",
+          role: "buddy",
+          bytes: bytes("Společně.") + 1 + 4090,
+          maxBytes: maxOwnInstructionsBytes,
+        },
+      ]);
+      expect((await save({ text: null, for: "buddy" }))[0]).toBe(200);
+      expect(
+        await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
+      ).not.toContain("Jen Buddy.");
+    } finally {
+      await app.server.stop(true);
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+  30_000,
 );

@@ -1128,8 +1128,8 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
   // The rule that agents never message Buddy stays beside it (root decision
   // 0210, its night addendum of 2026-10-20, point 4).
   const noChannel = {
-    cs: "nehledáš cestu, jak mu poslat zprávu nebo ho upozornit",
-    en: "do not look for a way to send Buddy a message or notify Buddy",
+    cs: "S Buddym nekomunikuješ ani ho neupozorňuješ",
+    en: "Do not message or notify Buddy",
   } as const;
   for (const locale of ["cs", "en"] as const) {
     const outputs = renderOutputs({

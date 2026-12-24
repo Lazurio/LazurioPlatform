@@ -201,10 +201,14 @@ export async function updateChatgptApps(
 // decision F14's addendum of 2026-11-06) and re-renders the generated Folder
 // with their section: the same planner, transaction, archive and recovery
 // (`profile-resume`) as a profile change, never `drift`. `edit` is
-// `{ text }`, the whole next text or null to remove them; nothing else of
-// the Folder can change through it. Refused where a person has none
+// `{ text }`, the whole next text or null to remove them, and with
+// `for: "chat" | "buddy"` the text of that role alone (#1710); nothing else
+// of the Folder can change through it. Refused where a person has none
 // (`own-instructions-unavailable`) and where the text does not fit next to
 // the voice (`person-text-too-large`); the same text is `unchanged`.
+// A role's text is also refused where Buddy has no folder
+// (`role-instructions-unavailable`), and either text where the shared and a
+// role's no longer fit together (`role-instructions-too-large`).
 export async function updateOwnInstructions(
   folder: string,
   expectedRevision: number,

@@ -261,6 +261,7 @@ test.skipIf(process.platform === "win32")(
           text: "",
           bytes: 0,
           maxBytes: 4096,
+          rolesAllowed: false,
         },
         profile,
         tools: [
@@ -389,6 +390,7 @@ test.skipIf(process.platform === "win32")(
           text: "",
           bytes: 0,
           maxBytes: 4096,
+          rolesAllowed: false,
         },
         tools: toolSelection([]),
       });

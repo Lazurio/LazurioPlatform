@@ -127,6 +127,7 @@ export async function resumeInitialization(
     if (
       preferences.revision !== 1 ||
       preferences.customInstructions !== "" ||
+      preferences.roleInstructions !== undefined ||
       preferences.profile.os !== executionOs(process.platform)
     )
       throw new Error("Unsupported initialization preferences");

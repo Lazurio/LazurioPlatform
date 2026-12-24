@@ -19,6 +19,7 @@ import type { ManualPath } from "./outputs";
 import {
   ownInstructionsAllowed,
   ownInstructionsOfOrganization,
+  roleInstructionsAllowed,
 } from "./own-instructions";
 import {
   githubIdentity,
@@ -745,6 +746,14 @@ function ownInstructionsPassage(
       "- **Jak a s oznámením.** Napiš samostatně srozumitelný řádek bez citace generovaných pokynů (aktualizace je mění) a ulož ho s `--expected-revision` podle revize ze `show --json`. Ve stejném tahu řekni uživateli přesný řádek, že platí od dalšího vlákna, a jak ho vrátit: napsat „vrať to“, nebo řádek smazat v Nastavení → Komunikace agentů. Odpověď na „vrať to“ nečekej otázkou.",
       "- **How, with a notice.** Write a line that stands on its own without quoting the generated instructions (updates change them) and save it with `--expected-revision` from the revision in `show --json`. In the same turn tell the user the exact line, that it holds from the next thread, and how to undo it: say “undo it”, or delete the line in Settings → Komunikace agentů. Do not wait for an answer with a question.",
     ),
+    ...(roleInstructionsAllowed(preset, machine)
+      ? [
+          t(
+            "- **Pro koho pokyn je.** Bez `--for` platí pokyn pro Buddyho i vlákna Lazurio Chatu, agenty, kteří pro uživatele pracují. Když ho uživatel chce jen pro jednoho z nich, přidej ke `show`, `add`, `set` i `clear` `--for buddy`, nebo `--for chat`; bez jeho slova ukládej společný. Pokyn jen pro jednu roli je v `AGENTS.md` její složky za společnými a v druhé složce není. Společné pokyny a pokyny jedné role mají dohromady nejvýš 4 096 bajtů (`role-instructions-too-large`). Vrácení dělej se stejným `--for`, se kterým byl řádek uložený.",
+            "- **Whom an instruction is for.** Without `--for`, an instruction holds for Buddy and for Lazurio Chat threads, the agents who work for the user. When the user wants it only for one of them, add `--for buddy` or `--for chat` to `show`, `add`, `set` and `clear`; without their word, save the shared one. An instruction for one role stands in the `AGENTS.md` of its folder after the shared ones and is not in the other folder. The shared instructions and those of one role take 4,096 bytes together at most (`role-instructions-too-large`). Undo with the same `--for` the line was saved with.",
+          ),
+        ]
+      : []),
     t(
       "- **Vrácení.** Na „vrať to“ odeber přesně ten řádek a nic jiného: vezmi text ze `show --json`, odstraň řádek, který se s ním shoduje celý a jednou, a ulož `set --file <soubor> --exact --expected-revision <revize>`; byl-li to jediný řádek, ověř, že text je přesně on, a použij `clear --expected-revision <revize>`. Když řádek chybí, je víckrát nebo se revize změnila, nic neměň a řekni to. Ruční úprava uživatele má vždy přednost: co změnil nebo smazal, sám nevracej. Vrácený řádek ani jeho obměnu už sám nezapisuj, jen na jeho slovo.",
       "- **Undo.** On “undo it”, remove exactly that line and nothing else: take the text from `show --json`, remove the line that matches it whole and once, and save with `set --file <file> --exact --expected-revision <revision>`; when it was the only line, check that the text is exactly that line and use `clear --expected-revision <revision>`. When the line is missing, appears more than once or the revision changed, change nothing and say so. The user's own edit always wins: never restore what they changed or deleted. Never write an undone line or a variant of it again on your own, only on their word.",
@@ -1612,8 +1621,8 @@ const roles: readonly Text[] = [
   blank,
   same("## Buddy"),
   t(
-    "Důvěryhodný osobní zástupce uživatele, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy není Task Agent ani bot (decision 0180).",
-    "A user's trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is not a Task Agent or a bot (decision 0180).",
+    "Parťák uživatele a jeho důvěryhodný osobní zástupce, který jedná s jeho právy: morální kontrakt plus trvalé, scoped a odvolatelné mandáty (decision 0089). Transakčně specifické kroky (billing a vlastnictví, obnova, secrets, destruktivní operace, změny přístupů, merge, publish nebo release mimo výslovný mandát) vždy potřebují souhlas toho uživatele s přesnou operací a Buddy si mandát nikdy sám nevydává, nerozšiřuje ani neobnovuje. Buddyho má jen uživatel, a to každý; žije na jeho jediném osobním Remote Environmentu (decision 0153). Buddy není Task Agent ani bot (decision 0180).",
+    "A user's partner and trusted personal representative, acting with that user's rights: a moral contract plus standing, scoped and revocable mandates (decision 0089). Transaction-specific steps (billing and ownership, recovery, secrets, destructive operations, access changes, merge, publish or release outside an explicit mandate) always need that user's consent for the exact operation, and a Buddy never issues, extends or renews its own mandate. Only a user has a Buddy, and every user has one; it lives in their one personal Remote Environment (decision 0153). A Buddy is not a Task Agent or a bot (decision 0180).",
   ),
   blank,
   t(
@@ -1623,8 +1632,8 @@ const roles: readonly Text[] = [
   blank,
   same("## Task Agent"),
   t(
-    "Ty: nástrojová pracovní relace (Claude Code, Codex, Cursor a podobně), která pro svého uživatele připravuje práci k Publikaci, třeba pull requesty. Nemá žádné vlastní pravomoce a promptem žádné nezíská. „Agent“ je přípustná zkratka.",
-    "You: a tool working session (Claude Code, Codex, Cursor and the like) that prepares work for its user to Publish, such as pull requests. It has no authority of its own and gains none through a prompt. “Agent” is the accepted short form.",
+    "Ty: pracovník uživatele, nástrojová pracovní relace (vlákno Lazurio Chatu, Claude Code, Codex, Cursor a podobně), která pro něj připravuje práci k Publikaci, třeba pull requesty. Nemá žádné vlastní pravomoce a promptem žádné nezíská. „Agent“ je přípustná zkratka.",
+    "You: the user's worker, a tool working session (a Lazurio Chat thread, Claude Code, Codex, Cursor and the like) that prepares work for its user to Publish, such as pull requests. It has no authority of its own and gains none through a prompt. “Agent” is the accepted short form.",
   ),
   blank,
   t(
@@ -1753,12 +1762,12 @@ const glossary: readonly Text[] = [
     "| Service entry (`environment-service-entry`) | A kind of entry, not a role: entry to an Environment for someone other than its Assigned User; the Organization Admin has it to the Work and Team Environments of their Organization, as the target only through the recording entry point and with a reason, until that is deployed only from an administrative station declared as a named exception; a break-glass entry belongs to the holder of the host alone (decisions 0247, 0234). |",
   ),
   t(
-    "| Task Agent (Agent) | Nástrojová pracovní relace, která pro svého uživatele připravuje práci k Publikaci; bez vlastních pravomocí. |",
-    "| Task Agent (Agent) | A tool working session preparing work for its user to Publish; no authority of its own. |",
+    "| Task Agent (Agent) | Pracovník uživatele: nástrojová pracovní relace, třeba vlákno Lazurio Chatu, která pro něj připravuje práci k Publikaci; bez vlastních pravomocí. |",
+    "| Task Agent (Agent) | The user's worker: a tool working session, such as a Lazurio Chat thread, preparing work for its user to Publish; no authority of its own. |",
   ),
   t(
-    "| Buddy | Osobní zástupce uživatele s trvalými, scoped a odvolatelnými mandáty (decision 0089). Má ho každý uživatel v Osobním Prostředí. V Buddy GEN4 je to vlákno v okně v Lazuriu toho Prostředí (postavička vpravo dole), v projektu Buddy téhož T3 Code jako Chat, se složkou `~/Buddy`; znak na postavičce: bez znaku klid, „?“ čekající otázka, tečka odpověděl, „!“ selhání, šedá s přeškrtnutým odznakem teď není k zastižení. Používá nástroje a zdroj AI Prostředí, bez vlastního přihlášení; jméno a oslovení v Nastavení → Buddy. |",
-    "| Buddy | A user's personal representative with standing, scoped, revocable mandates (decision 0089). Every user has one in their Personal Environment. In Buddy GEN4 it is a thread in a window in that Environment's Lazurio (the figure at the bottom right), in the Buddy project of the same T3 Code as Chat, with the folder `~/Buddy`; the sign on the figure: no mark quiet, “?” a waiting question, a dot he answered, “!” a failure, grey with a struck-through badge he cannot be reached right now. Uses the Environment's tools and AI source, with no sign-in of his own; name and address in Settings → Buddy. |",
+    "| Buddy | Parťák a osobní zástupce uživatele s trvalými, scoped a odvolatelnými mandáty (decision 0089). Má ho každý uživatel v Osobním Prostředí. V Buddy GEN4 je to vlákno v okně v Lazuriu toho Prostředí (postavička vpravo dole), v projektu Buddy téhož T3 Code jako Chat, se složkou `~/Buddy`; znak na postavičce: bez znaku klid, „?“ čekající otázka, tečka odpověděl, „!“ selhání, šedá s přeškrtnutým odznakem teď není k zastižení. Používá nástroje a zdroj AI Prostředí, bez vlastního přihlášení; jméno a oslovení v Nastavení → Buddy. |",
+    "| Buddy | A user's partner and personal representative with standing, scoped, revocable mandates (decision 0089). Every user has one in their Personal Environment. In Buddy GEN4 it is a thread in a window in that Environment's Lazurio (the figure at the bottom right), in the Buddy project of the same T3 Code as Chat, with the folder `~/Buddy`; the sign on the figure: no mark quiet, “?” a waiting question, a dot he answered, “!” a failure, grey with a struck-through badge he cannot be reached right now. Uses the Environment's tools and AI source, with no sign-in of his own; name and address in Settings → Buddy. |",
   ),
   t(
     "| Persona | Jméno a charakter agentů na Environmentu; jen popis, nikdy identita ani autorita (decision 0156). |",
@@ -2776,8 +2785,8 @@ function troubleshooting(preset: PresetName): readonly Text[] {
     // The person's own instructions (root decision 0233): where there are
     // none, and the one budget they share with a custom voice.
     t(
-      "- `own-instructions-unavailable`: toto Prostředí vlastní pokyny uživatele nemá (Týmové Prostředí, Prostředí s automatizacemi). `person-text-too-large`: vlastní pokyny se nevejdou vedle tónu komunikace; text, který píše uživatel, má v `AGENTS.md` jeden společný rozpočet (`voiceBytes`, `instructionsBytes`, `maxBytes`), takže se zkrátí pokyny nebo vlastní tón.",
-      "- `own-instructions-unavailable`: this Environment has no own instructions of a user (a Team Environment, an Environment with automations). `person-text-too-large`: the own instructions do not fit next to the communication voice; the text a user writes has one shared budget in `AGENTS.md` (`voiceBytes`, `instructionsBytes`, `maxBytes`), so the instructions or the custom voice get shorter.",
+      "- `own-instructions-unavailable`: toto Prostředí vlastní pokyny uživatele nemá (Týmové Prostředí, Prostředí s automatizacemi). `person-text-too-large`: vlastní pokyny se nevejdou vedle tónu komunikace; text, který píše uživatel, má v `AGENTS.md` jeden společný rozpočet (`voiceBytes`, `instructionsBytes`, `maxBytes`), takže se zkrátí pokyny nebo vlastní tón. `role-instructions-unavailable`: pokyny jen pro jednu roli tu nejsou, protože Buddy tu nemá vlastní složku. `role-instructions-too-large`: společné pokyny a pokyny jedné role (`role`) mají dohromady víc než `maxBytes`; zkrátí se jeden z obou textů.",
+      "- `own-instructions-unavailable`: this Environment has no own instructions of a user (a Team Environment, an Environment with automations). `person-text-too-large`: the own instructions do not fit next to the communication voice; the text a user writes has one shared budget in `AGENTS.md` (`voiceBytes`, `instructionsBytes`, `maxBytes`), so the instructions or the custom voice get shorter. `role-instructions-unavailable`: there are no instructions for one role here, because Buddy has no folder of his own. `role-instructions-too-large`: the shared instructions and those of one role (`role`) take more than `maxBytes` together; one of the two texts gets shorter.",
     ),
     t(
       "- `drift` s `path`: pojmenovaný generovaný soubor byl upraven nebo smazán (viz níže). `unowned-file`, `unsafe-path`: cestu Folder nevlastní nebo je to link.",

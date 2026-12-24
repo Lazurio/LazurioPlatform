@@ -1,6 +1,6 @@
 import type { MachineBinding } from "./machine-binding";
 import { type PresetName, visitorPreset } from "./presets";
-import { stateFields } from "./state-fields";
+import { ownDataValue, stateFields } from "./state-fields";
 import {
   type AgentVoice,
   maxVoiceBytes,
@@ -108,17 +108,130 @@ export function parseUndoneOwnInstructionLines(
   return Object.freeze([...(input as string[])]);
 }
 
+// Beside the text both roles share, the person may write one for each role an
+// agent of a Personal Environment has (Lazurio/LazurioPlatform#1710): `chat`,
+// the threads of Lazurio Chat, which work in the Lazurio Folder, and `buddy`,
+// who works in his own. Each role's AGENTS.md renders the shared text and its
+// own, one after the other in the one section, and nothing of the other's.
+export const instructionRoles = Object.freeze(["chat", "buddy"] as const);
+export type InstructionRole = (typeof instructionRoles)[number];
+
+export const isInstructionRole = (input: unknown): input is InstructionRole =>
+  instructionRoles.some((role) => role === input);
+
+/** One role's own text, and the lines that left it, which an agent does not
+ * save again on its own. */
+export type RoleInstructions = Readonly<
+  Partial<
+    Record<
+      InstructionRole,
+      Readonly<{ text: string; undone?: readonly string[] }>
+    >
+  >
+>;
+
+/** What a role's AGENTS.md holds: the shared text, then the role's own. */
+export function joinedInstructions(shared: string, own: string): string {
+  if (shared === "" || own === "") return shared + own;
+  return `${shared}${/[\r\n]$/.test(shared) ? "" : "\n"}${own}`;
+}
+
+/** The first role whose joined text is over the bound the shared text alone
+ * has: a role's text takes its room from the same 4 KiB. */
+export function oversizedRole(
+  shared: string,
+  roles: RoleInstructions | undefined,
+): Readonly<{ role: InstructionRole; bytes: number }> | null {
+  for (const role of instructionRoles) {
+    const own = roles?.[role]?.text ?? "";
+    if (own === "") continue;
+    const size = bytes(joinedInstructions(shared, own));
+    if (size > maxOwnInstructionsBytes)
+      return Object.freeze({ role, bytes: size });
+  }
+  return null;
+}
+
+/** The recorded texts of the roles, in one representation: a role without a
+ * text and without undone lines is absent, and so is the whole record. */
+export function parseRoleInstructions(
+  input: unknown,
+  shared: string,
+): RoleInstructions {
+  const value = stateFields(
+    input,
+    instructionRoles.filter((role) => ownDataValue(input, role) !== undefined),
+  );
+  const roles: Record<string, { text: string; undone?: readonly string[] }> =
+    {};
+  for (const [role, recorded] of Object.entries(value)) {
+    const withUndone = ownDataValue(recorded, "undone") !== undefined;
+    const fields = stateFields(recorded, [
+      "text",
+      ...(withUndone ? ["undone"] : []),
+    ]);
+    const text = parseOwnInstructions(fields.text);
+    if (text === "" && !withUndone)
+      throw new Error("Empty role instructions must be absent");
+    roles[role] = Object.freeze({
+      text,
+      ...(withUndone
+        ? { undone: parseUndoneOwnInstructionLines(fields.undone) }
+        : {}),
+    });
+  }
+  if (Object.keys(roles).length === 0)
+    throw new Error("Empty role instructions must be absent");
+  if (oversizedRole(shared, roles) !== null)
+    throw new Error("Role instructions over the shared byte limit");
+  return Object.freeze(roles);
+}
+
+/** The record after the text of `role` changes to `next`. */
+export function withRoleInstructions(
+  current: RoleInstructions | undefined,
+  role: InstructionRole,
+  next: string,
+): RoleInstructions | undefined {
+  const recorded = current?.[role];
+  const undone = nextUndoneOwnInstructionLines(
+    recorded?.undone ?? [],
+    recorded?.text ?? "",
+    next,
+  );
+  const roles = Object.fromEntries(
+    instructionRoles.flatMap((name) => {
+      const entry =
+        name !== role
+          ? current?.[name]
+          : next === "" && undone.length === 0
+            ? undefined
+            : { text: next, ...(undone.length === 0 ? {} : { undone }) };
+      return entry === undefined ? [] : [[name, entry] as const];
+    }),
+  );
+  return Object.keys(roles).length === 0 ? undefined : roles;
+}
+
 /** A requested change of the own instructions, shaped like `VoiceEdit`: the
- * whole next text, or null to remove them. */
-export type OwnInstructionsEdit = Readonly<{ text: string | null }>;
+ * whole next text, or null to remove them; with `for`, of that role's text
+ * alone. */
+export type OwnInstructionsEdit = Readonly<{
+  text: string | null;
+  for?: InstructionRole;
+}>;
 
 export function parseOwnInstructionsEdit(input: unknown): OwnInstructionsEdit {
-  const value = stateFields(input, ["text"]);
-  if (value.text === null) return Object.freeze({ text: null });
+  const withRole = ownDataValue(input, "for") !== undefined;
+  const value = stateFields(input, ["text", ...(withRole ? ["for"] : [])]);
+  if (withRole && !isInstructionRole(value.for))
+    throw new Error("Unknown role of own instructions");
+  const role = withRole ? { for: value.for as InstructionRole } : {};
+  if (value.text === null) return Object.freeze({ text: null, ...role });
   const text = parseOwnInstructions(value.text);
   // One representation of "none": null, never an empty text.
   if (text === "") throw new Error("Empty own instructions must be null");
-  return Object.freeze({ text });
+  return Object.freeze({ text, ...role });
 }
 
 /** Where a person has own instructions: on their own computer, a Personal
@@ -137,6 +250,32 @@ export function ownInstructionsAllowed(
     visitorPreset(machine) === null
   );
 }
+
+/** Where a text for one role can be saved: where a person has own
+ * instructions and Buddy has his folder beside the Lazurio Folder. Elsewhere
+ * there is one role only and the shared text is its text. */
+export function roleInstructionsAllowed(
+  preset: PresetName,
+  machine: MachineBinding | null,
+): boolean {
+  return (
+    ownInstructionsAllowed(preset, machine) &&
+    machine?.entry?.buddyFolder !== undefined
+  );
+}
+
+/** What the AGENTS.md of one role renders of the recorded texts: the shared
+ * one and the role's, or the shared one alone where there is one role. A
+ * role's text recorded before Buddy's folder went away is then in none. */
+export const renderedInstructions = (
+  preset: PresetName,
+  machine: MachineBinding | null,
+  shared: string,
+  roleText: string,
+): string =>
+  roleInstructionsAllowed(preset, machine)
+    ? joinedInstructions(shared, roleText)
+    : shared;
 
 /** Whether the own instructions belong to an Organization with the
  * Environment, whose Admins may read them (root decision 0233): a Work
