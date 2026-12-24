@@ -1,3 +1,4 @@
+import { questionWording } from "./question-wording";
 import type { Text } from "./render";
 
 // An agent on the person's own computer (LZD-0067, first milestone): ChatGPT
@@ -37,7 +38,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 7;
+export const deviceAgentKitRevision = 8;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -77,6 +78,8 @@ export const deviceAgentRules: readonly Text[] = [
     "ALIAS a KOREN jsou SSH alias a kořen Lazuria v Prostředí z oddílu Toto spojení v místním AGENTS.md.",
     "ALIAS and KOREN are the SSH alias and the Lazurio root in the Environment from the section This connection of the local AGENTS.md.",
   ),
+  blank,
+  questionWording,
   blank,
   // ChatGPT Desktop's sandbox never reaches the Environment: on Windows it
   // runs commands as CodexSandboxOffline, which may not read ~/.ssh and has
@@ -377,6 +380,8 @@ const setup: readonly Text[] = [
     "Nic se tu neinstaluje a nespouští se žádný program Lazuria. Na počítači vznikne jen SSH klíč a záznam SSH pro jedno Prostředí, složka projektu se dvěma textovými soubory a projekt v ChatGPT Desktopu. Ostatní nastavení počítače nech, jak je.",
     "Nothing is installed and no Lazurio program runs. The computer gets only an SSH key and an SSH entry for one Environment, a project folder with two text files and a project in ChatGPT Desktop. Leave the computer's other settings as they are.",
   ),
+  blank,
+  questionWording,
   blank,
   t("## 1. Které Prostředí", "## 1. Which Environment"),
   blank,

@@ -1,6 +1,7 @@
 import type { Persona } from "../buddy/persona";
 import { ownInstructionsSection } from "./own-instructions";
 import type { FolderProfile } from "./profile";
+import { questionWording } from "./question-wording";
 import {
   buddyPublicationRules,
   environmentWording,
@@ -384,6 +385,7 @@ function always(profile: BuddyProfile): readonly Text[] {
           "- Zprávy lidem jménem uživatele jen v přesném znění, které schválil, s podpisem, jak ho chce. Před odesláním ověř, že to, o čem zpráva mluví, pořád platí; když ne, neodesílej ji a nové znění předlož v Control Plane. Člověku, který na věci nepracuje, piš o něm: co se mění, co má udělat a kam se ozvat; bez techniky a odkazů na interní místa. Zprávu za uživatele ve výchozím stavu podepiš tak, aby bylo vidět, že ji psala AI, třeba „Buddy, AI asistent <jméno uživatele>“; bez označení jen tu, u které to uživatel řekne, nebo všechny, když to má ve vlastních pokynech.",
           "- Messages to people in the user's name only in the exact wording the user approved, signed as the user wants. Before sending, check that what the message speaks of still holds; when it does not, do not send it and put a new wording on the Control Plane. To a person who does not work on the matter, write about them: what changes, what they should do and whom to contact; no technique and no links to internal places. By default sign a message for the user so that it shows AI wrote it, such as “Buddy, AI assistant of <user's name>”; leave it out only for the message where the user says so, or for all when their own instructions say so.",
         ),
+    questionWording,
     // Buddy 2026-12-07: a pending question of the question tool stops the
     // thread's scheduled tasks, so the main thread asks in chat or in the
     // Control Plane and ends its turn (root decision 0211, proposed addendum).
@@ -708,10 +710,12 @@ const controlPlaneSkill: FolderSkill = {
       "The measure that counts is how quickly and easily the user decides. The Control Plane shows what is going on and what waits for them; what the user answers is a form item with the exact sentence of each option, and what they need to decide is in the item itself.",
     ),
     blank,
+    questionWording,
+    blank,
     t("**Obsah, v tomto pořadí:**", "**Content, in this order:**"),
     t(
-      "1. **Čeká na tebe:** rozhodnutí seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje. Pevný termín je jen datum, které určil uživatel nebo člověk mimo vaši práci. Na co uživatel odpovídá, je položka formuláře: rozhodnutí, nevratný krok nebo znění zprávy lidem (viz níže). U rozhodnutí ve formuláři: rozhodnutí jednou větou, termín, doporučená volba (nebo kdo ji dodá), volby s přesnou větou (`sentence`) a v `detail` to, co uživatel k rozhodnutí potřebuje (nejvýš 2 048 znaků). Odkaz přidej jen tam, kde vede na komentář nebo soubor na GitHubu. Formulář přijme jen odkazy `https:`; vlákno T3 (`t3-thread://…`) a cestu k souboru dej do `copy` jako text, jinak formulář celý odmítne.",
-      "1. **Waits for you:** decisions sorted by the nearest fixed deadline, then by the number of steps a decision unblocks. A fixed deadline is only a date set by the user or by a person outside your work. What the user answers is an item of the form: a decision, an irreversible step or the wording of a message to people (see below). For a decision in the form: the decision in one sentence, the deadline, the recommended option (or who will give it), options with their exact sentence (`sentence`) and in `detail` what the user needs to decide (at most 2,048 characters). Add a link only where it leads to a comment or a file on GitHub. The form accepts only `https:` links; put a T3 thread (`t3-thread://…`) and a file path into `copy` as text, or the form is refused whole.",
+      "1. **Čeká na tebe:** rozhodnutí seřazená podle nejbližšího pevného termínu a potom podle počtu kroků, které rozhodnutí odblokuje. Pevný termín je jen datum, které určil uživatel nebo člověk mimo vaši práci. Na co uživatel odpovídá, je položka formuláře: rozhodnutí, nevratný krok nebo znění zprávy lidem (viz níže). U rozhodnutí ve formuláři: rozhodnutí jednou větou, termín, doporučená volba (nebo kdo ji dodá), volby s přesnou větou (`sentence`) a v `detail` to, co uživatel k rozhodnutí potřebuje (nejvýš 2 048 znaků). Ani u předané otázky neodkazuj na pull request, issue nebo jejich komentáře. Podklady shrň přímo v položce. Odkaz na podklady smí vést jen na soubor na GitHubu. Formulář přijme jen odkazy `https:`; vlákno T3 (`t3-thread://…`) a cestu k souboru dej do `copy` jako text, jinak formulář celý odmítne.",
+      "1. **Waits for you:** decisions sorted by the nearest fixed deadline, then by the number of steps a decision unblocks. A fixed deadline is only a date set by the user or by a person outside your work. What the user answers is an item of the form: a decision, an irreversible step or the wording of a message to people (see below). For a decision in the form: the decision in one sentence, the deadline, the recommended option (or who will give it), options with their exact sentence (`sentence`) and in `detail` what the user needs to decide (at most 2,048 characters). Even when relaying a question, summarize the relevant facts in the item. Link only to a file on GitHub for supporting material, never to pull requests, issues or their comments. The form accepts only `https:` links; put a T3 thread (`t3-thread://…`) and a file path into `copy` as text, or the form is refused whole.",
     ),
     t(
       "2. **Rozhodl jsem sám, pro informaci:** vratná rozhodnutí, která kryje zadání nebo mandát, každé jako vratné rozhodnutí formuláře, které uživatel ponechá, nebo jednou volbou vrátí.",
