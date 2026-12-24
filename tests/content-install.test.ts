@@ -153,13 +153,13 @@ posixTest(
       "workspace/docs": "denied",
       "workspace/odd": "blocked",
       "workspace/planned": "no-repository",
-      // A verified Organization Admin (the stub's default membership) installs the
+      // A verified Organization Owner (the stub's default membership) installs the
       // restricted slot too.
       "workspace/secret": "materialized",
       "workspace/secret/db": "excluded",
       "workspace/web": "materialized",
     });
-    expect(outcome?.role).toBe("organization-admin");
+    expect(outcome?.role).toBe("organization-owner");
     for (const path of [
       "workspace/web",
       "mission-control",
@@ -257,7 +257,11 @@ test("the role GitHub confirms, and the scope it gives", () => {
       ? `${answer.role}:${answer.restricted}`
       : "unverified";
   };
-  expect(verify(null, owner, "admin")).toBe("organization-admin:include");
+  // A stale caller cannot request administrative standing through GitHub.
+  expect(verify("organization-admin" as OrganizationRole, owner, "admin")).toBe(
+    "unverified",
+  );
+  expect(verify(null, owner, "admin")).toBe("organization-owner:include");
   expect(verify(null, member, "admin")).toBe("module-maintainer:exclude");
   expect(verify(null, member, "maintain")).toBe("module-maintainer:exclude");
   expect(verify(null, member, "write")).toBe("module-contributor:exclude");
@@ -275,13 +279,13 @@ test("the role GitHub confirms, and the scope it gives", () => {
   // Write needs no membership (as before): an outside collaborator Module Contributor.
   expect(verify(null, none, "write")).toBe("module-contributor:exclude");
   expect(verify(null, none, null)).toBe("unverified");
-  expect(verify("organization-admin", owner, null)).toBe(
-    "organization-admin:include",
+  expect(verify("organization-owner", owner, null)).toBe(
+    "organization-owner:include",
   );
-  expect(verify("organization-admin", member, "admin")).toBe("unverified");
+  expect(verify("organization-owner", member, "admin")).toBe("unverified");
   expect(
     verify(
-      "organization-admin",
+      "organization-owner",
       { kind: "member", state: "pending", role: "admin" },
       null,
     ),
@@ -467,7 +471,7 @@ posixTest(
         "maintain",
         { alpha: "module-maintainer" } as const,
       ],
-      // An Organization Admin may choose the narrower Module Contributor
+      // An Organization Owner may choose the narrower Module Contributor
       // scope.
       ["module-contributor", "admin", { alpha: "module-contributor" } as const],
       // Resolved live: an active member who only reads the root.
@@ -614,19 +618,19 @@ posixTest(
     world = await createWorld();
     await alphaRemotes(world);
     for (const [membership, permission, roles] of [
-      // The Organization Admin's form (the CLI without --role), but only a
+      // The Organization Owner's form (the CLI without --role), but only a
       // member.
       [
         { kind: "member", state: "active", role: "member" },
         "admin",
-        { alpha: "organization-admin" },
+        { alpha: "organization-owner" },
       ],
       // A pending Organization Owner invitation is not an Organization
       // Owner.
       [
         { kind: "member", state: "pending", role: "admin" },
         "read",
-        { alpha: "organization-admin" },
+        { alpha: "organization-owner" },
       ],
       // Asserted Module Maintainer with write only.
       [{ kind: "none" }, "write", { alpha: "module-maintainer" }],
@@ -997,7 +1001,7 @@ posixTest(
     const { steps, result } = await resolveAlpha(github, folder);
     expect(result.kind === "content-install" && result.state).toBe("succeeded");
     expect(accessDetail(steps)?.detail).toBe(
-      "as example (organization-admin); root Alpha/alpha_GEN3 (by name)",
+      "as example (organization-owner); root Alpha/alpha_GEN3 (by name)",
     );
     // Its declaration was read before anything was cloned; no scan.
     // (GitHub compares names case-insensitively; the login is as named.)
@@ -1051,7 +1055,7 @@ posixTest(
       ]).toEqual([label, "succeeded"]);
       expect([label, accessDetail(steps)?.detail]).toEqual([
         label,
-        `as example (organization-admin); root Alpha/${expected} (by name)`,
+        `as example (organization-owner); root Alpha/${expected} (by name)`,
       ]);
       expect(
         calls.some((call) => call.kind === "organizationRepositories"),
@@ -1086,7 +1090,7 @@ posixTest(
     const { steps, result } = await resolveAlpha(github, folder);
     expect(result.kind === "content-install" && result.state).toBe("succeeded");
     expect(accessDetail(steps)?.detail).toBe(
-      "as example (organization-admin); root Alpha/home (by scan)",
+      "as example (organization-owner); root Alpha/home (by scan)",
     );
     expect(calls.some((call) => call.kind === "organizationRepositories")).toBe(
       true,
@@ -1204,7 +1208,7 @@ posixTest(
       "Alpha/home",
     );
     expect(accessDetail(accepted.steps)?.detail).toBe(
-      "as example (organization-admin); root Alpha/home (named)",
+      "as example (organization-owner); root Alpha/home (named)",
     );
     // `other` declares `home` its root, not itself: refused, and no other
     // source is tried.

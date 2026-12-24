@@ -52,13 +52,12 @@ export const contentHelp = `organization install <github-login> [--role module-c
   account can read, each accepted only when its own lazurio.organization.json
   declares it the root of that login (root-declaration-mismatch for a named
   one that does not; root-not-found or root-ambiguous after the scan). The scope follows the user's role in the Organization, as
-  the resident CLI's: without --role it is the Organization Admin's
+  the resident CLI's: without --role it is the Organization Owner's
   installation, the full one, and runs only when GitHub confirms through gh
-  an active Organization Owner membership (it stands for the Organization
-  Admin's installation scope until the role in Lazurio Auth is deployed and
-  gives no access to an Environment, decision 0245); --role
+  an active Organization Owner membership. This proves neither an Admin
+  appointment nor access to an Environment (decision 0245); --role
   module-contributor, --role module-maintainer or --role module-reader
-  installs everything except the restricted (Organization Admin only) slots
+  installs everything except the restricted (Organization Owner only) slots
   and the slots below them, reported excluded_by_role_scope and never asked
   of GitHub, and runs only when GitHub confirms that Module role on the
   Organization's root repository, as root decision 0232 maps its
@@ -165,7 +164,7 @@ organization sync [<github-login>] [--folder <absolute Folder>] [--json]
 
 export class ContentUsageError extends Error {}
 
-/** The roles `--role` names (root decision 0234); the Organization Admin's
+/** The roles `--role` names (root decision 0234); the Organization Owner's
  * installation is the bare form. */
 const scopedRoles = [
   "module-contributor",
@@ -396,7 +395,7 @@ export async function runContentCommand(
     (!organization && (noun !== "personalspace" || rest.length !== 0)) ||
     (!organization &&
       (values.root !== undefined || values.role !== undefined)) ||
-    // As the resident CLI: an Organization Admin installs without --role.
+    // As the resident CLI: an Organization Owner installs without --role.
     // The resident knows no Module Reader; this CLI accepts it (decision F9,
     // addendum 2026-10-05).
     (values.role !== undefined && scopedRoleOf(values.role) === undefined) ||
@@ -438,11 +437,11 @@ export async function runContentCommand(
           },
         }
       : {}),
-    // The bare form is the Organization Admin's installation; it never
+    // The bare form is the Organization Owner's installation; it never
     // falls back to a narrower role (the Launchpad resolves the role live
     // instead).
     ...(organization
-      ? { roles: { [key]: role ?? ("organization-admin" as const) } }
+      ? { roles: { [key]: role ?? ("organization-owner" as const) } }
       : {}),
   };
   let host: ContentHost;

@@ -529,7 +529,7 @@ posixTest(
     await alphaRemotes(world);
     const folder = await presetFolder(world, "local");
     // The Folder already holds the Organization (installed by an
-    // Organization Admin).
+    // Organization Owner).
     const owner = stubGitHub(world, {
       repositories: {
         "Alpha/alpha_GEN3": {},
@@ -723,7 +723,7 @@ posixTest(
     const result = parsed.at(-1);
     expect(result.kind).toBe("content-install");
     expect(result.state).toBe("succeeded");
-    expect(result.items[0].role).toBe("organization-admin");
+    expect(result.items[0].role).toBe("organization-owner");
 
     // One install with --role <value>: its exit code, the role GitHub
     // confirmed, the stdout lines (JSON only) and the stderr notices.
@@ -793,7 +793,7 @@ posixTest(
       ]);
     }
 
-    // The bare form is the Organization Admin's installation: for an
+    // The bare form is the Organization Owner's installation: for an
     // account GitHub does not confirm as an Organization Owner it fails
     // closed (exit 1), even with write.
     const member = stubGitHub(world, {
@@ -814,7 +814,7 @@ posixTest(
     );
     // Its agent learns there how to name a narrower role.
     expect(JSON.parse(bare.at(-1) as string).failure.detail).toEndWith(
-      "without --role this is the Organization Admin's installation: name the role GitHub confirms with --role module-maintainer, --role module-contributor or --role module-reader",
+      "without --role this is the Organization Owner's installation: name the role GitHub confirms with --role module-maintainer, --role module-contributor or --role module-reader",
     );
     // The same account with --role module-contributor: confirmed by write.
     const contributor = await installAs(
@@ -999,9 +999,10 @@ posixTest(
       ["organization", "install", "Alpha", "--role", "Module-Reader"],
       ["organization", "install", "Alpha", "--role", "module-owner"],
       ["organization", "install", "Alpha", "--role", "toString"],
-      // As the resident CLI: an Organization Admin installs without --role.
+      // As the resident CLI: an Organization Owner installs without --role.
       ["organization", "install", "Alpha", "--role", "admin"],
       ["organization", "install", "Alpha", "--role", "organization-admin"],
+      ["organization", "install", "Alpha", "--role", "organization-owner"],
       ["personalspace", "install", "--folder", "relative/Folder"],
     ])
       await expect(

@@ -495,8 +495,8 @@ const missingRights: readonly Text[] = [
     "- **A repository you only read is not a missing right.** Propose a change to its content as an issue in that repository (previous section) and do not ask for write access to it. This section is for an operation you cannot do without the right: a new repository, a Team's grant, a secret, a setting.",
   ),
   t(
-    "- **Zjisti, kdo to smí.** Živě, ne z paměti: Admini Organizace (dokud role v Lazurio Auth není nasazená, aktivní Vlastníci Organizace: `gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'`) a člověk, kterého pro to jmenuje `AGENTS.md` Organizace. Jména drží Organizace, ne tenhle manuál.",
-    "- **Find out who may grant it.** Live, not from memory: the Organization Admins (until the role in Lazurio Auth is deployed, the active Organization Owners: `gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'`) and the person the Organization's `AGENTS.md` names for it. The Organization holds the names, not this manual.",
+    "- **Zjisti, kdo to smí.** Ověř živá práva pro daný krok. `gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'` vypíše Vlastníky na GitHubu. Jmenování Admina ověř samostatně podle `manual/admin.md`.",
+    "- **Find out who may grant it.** Verify current rights for the action. `gh api \"orgs/<org>/members?role=admin\" --jq '.[].login'` lists GitHub Owners. Verify Admin appointments separately using `manual/admin.md`.",
   ),
   t(
     "- **Zapiš to.** Issue v kořenovém repozitáři Organizace, přiřazené tomu, kdo to smí, s přesným popisem, co má povolit nebo udělat: repozitář, Team, úroveň práva a proč. Přiřazení je tu výslovná výjimka z pravidla o issues výše.",
@@ -1501,8 +1501,8 @@ const roles: readonly Text[] = [
     "| Organization | Organization Owner | `organization-owner` | the owner role of the GitHub Organization (`admin` in its API) and the `Owner` role in Lazurio Auth |",
   ),
   t(
-    "| Organizace | Admin Organizace | `organization-admin` | cílově role `organization-admin` u dveří Organizace (decision 0254), kterou Vlastník Organizace jmenuje v repozitáři nasazení (decision 0245); dokud není nasazená, připadají aktivnímu Vlastníkovi Organizace jen správní úkony Admina Organizace a vstup do Prostředí jimi nezíská |",
-    "| Organization | Organization Admin | `organization-admin` | as the target the `organization-admin` role at the Organization's door (decision 0254), which an Organization Owner appoints in the Deployment Repo (decision 0245); until it is deployed, only the Organization Admin's administrative acts fall to an active Organization Owner, who gets no entry to an Environment by them |",
+    "| Organizace | Admin Organizace | `organization-admin` | samostatná role jmenovaná Vlastníkem Organizace, cílově ověřená u dveří Organizace (0245, 0254) |",
+    "| Organization | Organization Admin | `organization-admin` | independent appointment by the Organization Owner, verified at the Organization’s door in the target model (0245, 0254) |",
   ),
   t(
     "| Organizace | Člen Organizace | `organization-member` | cílově členství u dveří Organizace, bez GitHub účtu (decisions 0231, 0254); do nasazení živé členství v GitHub Organizaci |",
@@ -1543,8 +1543,8 @@ const roles: readonly Text[] = [
     "- **Organization Owner**: owns the GitHub Organization, appoints and removes the Organization Admins and by that alone enters no Environment (decision 0245).",
   ),
   t(
-    "- **Admin Organizace**: spravuje členství, Teamy, přístupy včetně omezených repozitářů, zařízení, zdroj AI a Prostředí Organizace. Cílově je to role Lazuria, kterou Vlastník Organizace jmenuje v repozitáři nasazení Organizace a drží ji dveře Organizace na jejím Conglomerate Hostu (decisions 0245, 0254, target model). Do té doby připadají aktivnímu Vlastníkovi Organizace jen správní úkony Admina Organizace (schvalování zařízení, zdroj AI, odpovědi na žádosti, role aplikací) a vstup do žádného Prostředí mu nedávají: role Vlastníka Organizace roli Admina Organizace pro přístup nikdy nezastupuje. Jak roli ověřit a co Admin Organizace dělá, je v `manual/mechanisms.md` a `manual/admin.md`.",
-    "- **Organization Admin**: manages the Organization's membership, Teams, access (restricted repositories included), devices, AI source and Environments. As the target it is a role of Lazurio that an Organization Owner appoints in the Organization's Deployment Repo and the Organization's door on its Conglomerate Host holds (decisions 0245, 0254, target model). Until then only the Organization Admin's administrative acts (the approval of devices, the AI source, the answers to requests, the roles of applications) fall to an active Organization Owner and give that Owner entry to no Environment: the Organization Owner role never stands in for the Organization Admin role for access. How to check the role and what the Organization Admin does is in `manual/mechanisms.md` and `manual/admin.md`.",
+    "- **Admin Organizace** spravuje Teamy, přístupy, zařízení, zdroj AI a Prostředí v mezích schválených Vlastníkem. Změnu členství může připravit, schvaluje ji Vlastník. Jeden člověk může mít obě role. Každou ověř zvlášť podle `manual/mechanisms.md` a `manual/admin.md` (0245, 0254).",
+    "- **Organization Admin** manages Teams, access, devices, AI providers and Environments within the boundaries the Owner approved. The Admin may prepare a membership change for the Owner to approve. One person can hold both roles. Verify each separately using `manual/mechanisms.md` and `manual/admin.md` (0245, 0254).",
   ),
   t(
     "- **Člen Organizace**: každý další člověk v Organizaci. Co smí, plyne z jeho rolí na úrovni modulů a aplikací.",
@@ -1724,8 +1724,8 @@ const glossary: readonly Text[] = [
     '| Setting up the Organization in Lazurio | The step by which an Organization is set up in Lazurio and gets its first Organization Owner. People are never told "native Organization", "native Owner" or "claim"; those names stay in code and technical documents only (decision 0234). |',
   ),
   t(
-    "| Admin Organizace (`organization-admin`) | Spravuje lidi, Teamy, přístupy, zařízení a Prostředí Organizace; jmenuje ho Vlastník Organizace v repozitáři nasazení a roli cílově drží dveře Organizace; cílově smí tvořit moduly a přidělovat přístupy, i když není Vlastník na GitHubu (decision 0254); dokud není nasazená, připadají aktivnímu Vlastníkovi Organizace jen jeho správní úkony, bez vstupu do Prostředí (decisions 0245, 0234). |",
-    "| Organization Admin (`organization-admin`) | Manages the Organization's people, Teams, access, devices and Environments; an Organization Owner appoints the Admin in the Deployment Repo and as the target the Organization's door holds the role; as the target the Admin may create Modules and grant access without being an Owner on GitHub (decision 0254); until it is deployed, only the Admin's administrative acts fall to an active Organization Owner, with no entry to an Environment (decisions 0245, 0234). |",
+    "| Admin Organizace (`organization-admin`) | Spravuje lidi, Teamy, přístupy, zařízení a Prostředí Organizace; jmenuje ho Vlastník Organizace v repozitáři nasazení a roli cílově drží dveře Organizace; cílově smí tvořit moduly a přidělovat přístupy, i když není Vlastník na GitHubu (0245, 0254). |",
+    "| Organization Admin (`organization-admin`) | Manages the Organization's people, Teams, access, devices and Environments; an Organization Owner appoints the Admin in the Deployment Repo and as the target the Organization's door holds the role; as the target the Admin may create Modules and grant access without being an Owner on GitHub (0245, 0254). |",
   ),
   t(
     "| Člen Organizace (`organization-member`) | Každý další člověk v Organizaci; co smí, plyne z jeho rolí modulů a aplikací (decision 0234). |",
