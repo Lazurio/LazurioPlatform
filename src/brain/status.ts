@@ -43,8 +43,8 @@ export type BrainOwner =
   /** The interim installer's unit in ~/.config/systemd/user, running the
    * command in ~/.bun: taken over in place. */
   | "interim"
-  /** Machines' global unit on a free Environment (`workspace_hermes`):
-   * Machines' until they hand it over. */
+  /** Machines' global unit on a free Environment: Machines' until they hand
+   * it over. */
   | "machines"
   /** No unit at all. */
   | "absent"
@@ -131,7 +131,7 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Machines' global unit: `workspace_hermes` runs the system command. */
+/** Machines' global unit runs the system command. */
 const machinesServe = /^ExecStart=.*\/usr\/local\/bin\/gbrain serve --http\b/m;
 
 /** Who runs the server unit: the person's own (`unitOwner`, exact), or else

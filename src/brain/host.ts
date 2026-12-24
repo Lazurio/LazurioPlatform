@@ -23,13 +23,12 @@ import type { BrainContext } from "./status";
  * Fail closed: only a confirmed answer counts. By the Environment's binding
  * (`buddyGeneration`): Buddy GEN4, a thread of the shared T3 Code, when no
  * turn of his thread runs, as T3 Code's agent CLI says (`./buddy-turn.ts`);
- * any other binding has no Buddy who could be busy (Buddy GEN3 is gone, plan
- * LZD-0033 R9). A binding that cannot be read, or a T3 Code that does not
- * answer, is busy. */
+ * any other binding has no Buddy who could be busy. A binding that cannot be
+ * read, or a T3 Code that does not answer, is busy. */
 export async function buddyIdle(
   input: Readonly<{
     /** The binding's Buddy; `unreadable` where it could not be read. */
-    generation: 3 | 4 | undefined | "unreadable";
+    generation: 4 | undefined | "unreadable";
     gen4Turn: () => Promise<ActiveWork>;
   }>,
 ): Promise<boolean> {
@@ -60,7 +59,7 @@ export function processBrainHost(
   };
   // Which Buddy the binding names, read with the context; until then, and
   // where it cannot be read, Buddy counts as busy.
-  let generation: 3 | 4 | undefined | "unreadable" = "unreadable";
+  let generation: 4 | undefined | "unreadable" = "unreadable";
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(input.env))
     if (value !== undefined) env[name] = value;

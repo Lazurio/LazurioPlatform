@@ -16,7 +16,7 @@ import { fill } from "./update-view";
 type Copy = Readonly<Record<MessageKey, string>>;
 
 // "+ Nový modul" (decision F36's addendum of 2026-11-05): three screens in
-// one dialog, as Připojit Telegram has them. What a module is, what it should
+// one dialog. What a module is, what it should
 // do, in the person's own words with what to remember and examples that fill
 // the field in, and the whole brief, which the person can copy or open in
 // Chat through the page's hand-over (ui.ts `handOver`). A member gets the

@@ -12,8 +12,7 @@ import { buddyRoutePaths as serverPaths } from "../src/launchpad/buddy-routes";
 import { draftOf, withYourName } from "../src/launchpad/buddy-view";
 
 // Decision F65 in the page (buddy-client.ts): Buddy's reading and a change of
-// his persona, over the routes of F63 and F65. Buddy GEN3's sign-in went
-// with him (plan LZD-0033 R9).
+// his persona, over the routes of F63 and F65.
 
 const revision = "c".repeat(64);
 

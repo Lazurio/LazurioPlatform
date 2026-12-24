@@ -27,8 +27,7 @@ import { isPublicEnvironment } from "./public-environment";
 // wider default grant never reaches a browser paired here.
 //
 // Buddy GEN4's window on his own origin is the shared T3 Code (plan LZD-0033,
-// R3) and pairs as the Chat. Buddy GEN3's own T3 Code, which paired apart, is
-// gone with him (plan LZD-0033 R9).
+// R3) and pairs as the Chat.
 
 /** The public parts of the recorded entry (`GET /api/entry`): the origins the
  * page links to, so the page composes none. The admission values (auth

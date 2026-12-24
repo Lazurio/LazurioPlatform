@@ -54,9 +54,8 @@ import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
 
 // Buddy GEN4 in the handover (plan LZD-0033, Machines#1398):
-// `entry.buddy.generation: 4` converts the person, the binding records the
-// folder and profile, and every change of the Folder writes Buddy GEN4's
-// folder `~/Buddy` instead of Buddy GEN3's layer, which stays as it was.
+// `entry.buddy.generation: 4`: the binding records the folder and profile, and
+// every change of the Folder writes his folder `~/Buddy`.
 
 const FOLDER = "/home/operator/Buddy";
 const gen4 = (profile: "buddy" | "employee" = "buddy", origin = false) => ({
@@ -86,14 +85,14 @@ test("the binding records Buddy GEN4's folder and profile, and his origin only w
     buddyProfile: "buddy",
     buddyOrigin: "https://buddy.example.lazurio.io",
   });
-  // Buddy GEN3's member is read as before and records no folder.
-  const gen3 = binding({ ...personal, entry: withBuddy(entries.personal) });
-  expect(gen3.entry?.buddyOrigin).toBe("https://buddy.example.lazurio.io");
-  expect(gen3.entry?.buddyFolder).toBeUndefined();
+  // A member of any other shape is refused with the whole handover.
+  const { generation: _, ...other } = withBuddy(entries.personal).buddy;
+  expect(() =>
+    binding({ ...personal, entry: { ...entries.personal, buddy: other } }),
+  ).toThrow();
   // One rule for every reader.
   expect(buddyGeneration(converted().entry)).toBe(4);
   expect(buddyGeneration(converted("buddy", true).entry)).toBe(4);
-  expect(buddyGeneration(gen3.entry)).toBe(3);
   expect(
     buddyGeneration(binding({ ...personal, entry: entries.personal }).entry),
   ).toBeUndefined();
@@ -188,9 +187,9 @@ test("the Folder's AGENTS.md says where Buddy GEN4 lives only for a converted pe
 });
 
 // The manual promises Buddy the own instructions only where Buddy GEN4's
-// folder renders them (root decision 0233's addendum of 2026-11-25): a person
-// not yet converted has Buddy GEN3's layer, and a Work Environment no Buddy.
-test("the manual says Buddy gets the own instructions only for a converted person, and names no Buddy on a Work Environment", () => {
+// folder renders them (root decision 0233's addendum of 2026-11-25), and a
+// Work Environment has no Buddy.
+test("the manual says Buddy gets the own instructions only where the binding names him, and names no Buddy on a Work Environment", () => {
   const manual = (
     preset: "hosted-personal" | "hosted-organization-personal",
     machine: ReturnType<typeof binding>,
@@ -213,13 +212,13 @@ test("the manual says Buddy gets the own instructions only for a converted perso
     const gen4 = manual("hosted-personal", converted(), locale);
     expect(gen4).toContain(gets[locale]);
     expect(gen4).not.toContain(notYet[locale]);
-    const gen3 = manual(
+    const without = manual(
       "hosted-personal",
       binding({ ...personal, entry: entries.personal }),
       locale,
     );
-    expect(gen3).toContain(notYet[locale]);
-    expect(gen3).not.toContain(gets[locale]);
+    expect(without).toContain(notYet[locale]);
+    expect(without).not.toContain(gets[locale]);
     const work = manual(
       "hosted-organization-personal",
       binding({ ...organization, entry: entries.organization }),
@@ -291,7 +290,7 @@ const recordedBuddy = async (folder: string) =>
 const buddyLine = "`~/Buddy`";
 
 posix(
-  "a converted person's Folder: initialization writes ~/Buddy and no Buddy GEN3 layer, and a refresh after Nastavení → Buddy names the persona",
+  "a Folder with Buddy: initialization writes ~/Buddy and nothing in .agents/buddy, and a refresh after Nastavení → Buddy names the persona",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -390,7 +389,7 @@ posix(
 );
 
 posix(
-  "a conversion by refresh writes ~/Buddy for the profile and leaves a Buddy GEN3 layer an older Lazurio wrote byte for byte",
+  "a conversion by refresh writes ~/Buddy for the profile and leaves what an older Lazurio wrote into .agents/buddy byte for byte",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -399,8 +398,7 @@ posix(
         (await initializeMachineFolder(folder, plain, noChoices)).code,
       ).toBe(0);
       expect(await exists(join(parent, "Buddy"))).toBe(false);
-      // Lazurio writes no layer any more; one an older Lazurio wrote stays
-      // for the conversion to remove (plan LZD-0033 R9).
+      // What an older Lazurio wrote there stays while Buddy has his folder.
       const layer = buddyLayerPaths.map((path) => `older layer: ${path}\n`);
       for (const [index, path] of buddyLayerPaths.entries()) {
         await mkdir(dirname(join(folder, path)), { recursive: true });
@@ -853,30 +851,6 @@ posix(
         (await refreshMachineFolder(folder, convertedAt(parent))).code,
       ).toBe(0);
       expect(await exists(join(buddy, "AGENTS.md"))).toBe(true);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-posix(
-  "a folder Buddy GEN3 left in the home changes nothing in ~/Buddy/AGENTS.md, and update asks for no refresh for it",
-  async () => {
-    const { parent, folder } = await home();
-    try {
-      await mkdir(join(parent, ".t3-buddy"));
-      expect(
-        (await initializeMachineFolder(folder, convertedAt(parent), noChoices))
-          .code,
-      ).toBe(0);
-      const agents = () => readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
-      const written = await agents();
-      expect(written).not.toContain("~/.t3-buddy");
-      await rm(join(parent, ".t3-buddy"), { recursive: true });
-      expect(
-        await neededRefresh(folder, instructionTemplateRevision, folder),
-      ).toBeNull();
-      expect(await agents()).toBe(written);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

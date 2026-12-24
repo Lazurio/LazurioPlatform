@@ -13,14 +13,14 @@ import { fill } from "./update-view";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
-// Buddy in the Launchpad's page (decisions F65 and F66; the wireframe of
+// Buddy in the Launchpad's page (decision F65; the wireframe of
 // prototypes-lazurio #90): what Začínáme's step "Seznamte se s Buddym", its
 // dialog and Nastavení → Buddy say, from `GET /api/buddy`. Lazurio's own
 // lines say vy (root decision 0199); the
 // lines Buddy says himself in the dialog (his introduction and his
 // questions) follow how he addresses the person, and change at
-// once with "Tykej mi". No line names a model, Hermes, a code name or a
-// reason code. Pure: the DOM is start-panel.ts, buddy-dialog.ts and
+// once with "Tykej mi". No line names a model, a code name or a reason
+// code. Pure: the DOM is start-panel.ts, buddy-dialog.ts and
 // buddy-panel.ts.
 //
 // His first meeting (decision F60's addendum of 2026-10-26; the prototype of
@@ -484,7 +484,7 @@ export type BeatView = Readonly<{
 }>;
 
 /** His hello: "Ahoj, já jsem váš Buddy." A Buddy named Buddy is never
- * "Buddy, váš Buddy" (as SOUL.md's `who`, F64). */
+ * "Buddy, váš Buddy". */
 export function helloLine(
   buddyName: string,
   address: "ty" | "vy" | null,

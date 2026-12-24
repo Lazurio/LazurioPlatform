@@ -32,8 +32,7 @@ export const buddyHelp = `buddy status [--folder <absolute Folder>] [--json]
   sign-in of his own. {kind: "buddy", state: works|unknown, reason?:
   not-running, signIn: {state: not-needed|unknown}, locale}; without Buddy
   here {kind: "blocked", reason: "buddy-absent"}. JSON on stdout. The Folder
-  is found as for lazurio doctor. Buddy GEN3's sign-in start and sign-out
-  are gone with him (plan LZD-0033 R9).
+  is found as for lazurio doctor.
   Exit status: 0 works; 10 no Buddy here; 1 unknown; 2 usage.
 buddy persona [--apply] [--confirm] [--folder <absolute Folder>] [--json]
   Buddy's persona (decision F64): his name, how he addresses the user, the
@@ -46,10 +45,8 @@ buddy persona [--apply] [--confirm] [--folder <absolute Folder>] [--json]
   installer's checks is refused with the member (invalid-<member>) and
   nothing is written. On an Environment that is not personal it does nothing
   (not-personal), and where the binding names no Buddy GEN4 neither
-  (not-gen4): Buddy GEN3's SOUL.md, gateway, stored prompts and own T3
-  settings are gone with him (plan LZD-0033 R9). JSON on stdout:
-  {kind: "buddy-persona", state, reason?, persona?, locale?}. The Folder is
-  found as for lazurio doctor.
+  (not-gen4). JSON on stdout: {kind: "buddy-persona", state, reason?,
+  persona?, locale?}. The Folder is found as for lazurio doctor.
   Exit status: 0 in place or applied, 10 outdated or skipped, 1 unavailable
   or failed, 2 usage.`;
 
@@ -82,8 +79,8 @@ const absent = Object.freeze({
   stdout: JSON.stringify({ kind: "blocked", reason: "buddy-absent" }),
 });
 
-/** Buddy here: the binding records his origin or, for Buddy GEN4, his
- * folder; with the Folder's locale and his entry. */
+/** Buddy here: the binding records his folder; with the Folder's locale and
+ * his entry. */
 async function buddyHere(
   folder: string | undefined,
 ): Promise<Readonly<{ locale: BuddyLocale; entry: MachineEntry }> | undefined> {

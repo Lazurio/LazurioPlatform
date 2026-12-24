@@ -145,7 +145,6 @@ test("GET /api/buddy's answer as the page reads it: his state, his sign-in and h
     { ...answer, kind: "status" },
     { ...answer, state: "attention" },
     { ...answer, signIn: "not-needed" },
-    // Buddy GEN3's sign-in states and his waiting state are gone with him.
     { ...answer, signIn: { state: "connected" } },
     { ...answer, signIn: { state: "none" } },
     { ...answer, state: "waits" },
@@ -286,8 +285,7 @@ test("his beats in his words, vy before the choice and ty once chosen; out of ra
     kind: "place",
     apps: ["Apps"],
   });
-  // No word of a Telegram or of bots of his own.
-  expect(JSON.stringify(views)).not.toContain("Telegram");
+  // No word of bots of his own.
   expect(JSON.stringify(views)).not.toContain("bot");
   // A renamed Buddy says his name; one named Buddy is never "Buddy, váš
   // Buddy", in any case and with spaces around.

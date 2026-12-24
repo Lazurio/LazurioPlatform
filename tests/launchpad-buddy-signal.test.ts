@@ -19,7 +19,7 @@ import { buddyNoticePath } from "../src/shell/buddy-notice";
 import { type BuddySignal, unavailableSignal } from "../src/shell/buddy-signal";
 import { parseShell } from "../src/shell/contract";
 import { layout } from "../src/update/layout";
-import { binding, handoverEntry, withBuddy } from "./fixtures/machine-bindings";
+import { binding, handoverEntry } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
 import { freePort } from "./fixtures/ports";
 
@@ -43,8 +43,8 @@ const gen4 = (port: number, home = "/home/operator") =>
       },
     },
   });
-const gen3 = (port: number, _home?: string) =>
-  binding({ ...personal, entry: withBuddy(handoverEntry(host, port), host) });
+const without = (port: number, _home?: string) =>
+  binding({ ...personal, entry: handoverEntry(host, port) });
 
 const waiting: BuddySignal = {
   state: "waiting",
@@ -64,11 +64,11 @@ test("the shell document carries Buddy GEN4's sign beside his origin, and a sign
     buddySignal: waiting,
   });
   expect(document.buddy).toEqual({ origin: buddyOrigin, signal: waiting });
-  // Without a sign (Buddy GEN3) only the origin, as before.
+  // Without a sign only the origin.
   expect(
     shellDocument({
       preset: "hosted-personal",
-      machine: gen3(20000),
+      machine,
       locale: "cs",
       catalog: { kind: "catalog", organizations: [] },
       buddyOpen: true,
@@ -269,31 +269,25 @@ test("only an entry that names Buddy GEN4 gets a follower, and only where the se
   expect(follower?.current()).toBe(unavailableSignal);
   follower?.close();
   expect(buddySignalFollowerFor(gen4(20000).entry, undefined)).toBeNull();
-  expect(buddySignalFollowerFor(gen3(20000).entry, start)).toBeNull();
-  expect(
-    buddySignalFollowerFor(
-      binding({ ...personal, entry: handoverEntry(host) }).entry,
-      start,
-    ),
-  ).toBeNull();
+  expect(buddySignalFollowerFor(without(20000).entry, start)).toBeNull();
   expect(buddySignalFollowerFor(null, start)).toBeNull();
 });
 
 posix(
-  "Buddy GEN3's Launchpad follows nothing and has no stream of a sign",
+  "a Launchpad without Buddy follows nothing and has no stream of a sign",
   async () => {
-    const gen3Launchpad = await hosted(gen3);
+    const launchpad = await hosted(without);
     try {
-      expect(gen3Launchpad.lines).toHaveLength(0);
-      expect((await gen3Launchpad.ask({ cookie: "" })).status).toBe(401);
-      expect((await gen3Launchpad.ask()).status).toBe(404);
+      expect(launchpad.lines).toHaveLength(0);
+      expect((await launchpad.ask({ cookie: "" })).status).toBe(401);
+      expect((await launchpad.ask()).status).toBe(404);
       // Nor anything to claim a notice of, nor a choice of notices.
-      expect((await gen3Launchpad.claim()).status).toBe(404);
-      expect((await gen3Launchpad.notices()).status).toBe(404);
-      expect((await gen3Launchpad.notices("off")).status).toBe(404);
+      expect((await launchpad.claim()).status).toBe(404);
+      expect((await launchpad.notices()).status).toBe(404);
+      expect((await launchpad.notices("off")).status).toBe(404);
     } finally {
-      await gen3Launchpad.app.close();
-      await rm(gen3Launchpad.parent, { recursive: true, force: true });
+      await launchpad.app.close();
+      await rm(launchpad.parent, { recursive: true, force: true });
     }
   },
   30_000,

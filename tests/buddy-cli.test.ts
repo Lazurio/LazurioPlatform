@@ -10,9 +10,8 @@ import type { CliContext } from "../src/update/cli";
 import { personalWithEntry } from "./fixtures/machine-bindings";
 
 // Decision F63: `lazurio buddy status` on the Launchpad's core, for an
-// operator on the Environment: JSON on stdout, and nothing without Buddy's
-// recorded origin. Buddy GEN3's `sign-in start` and `sign-out` went with him
-// (plan LZD-0033 R9); Buddy GEN4's own state is tested beside his routes
+// operator on the Environment: JSON on stdout, and nothing without Buddy in
+// the recorded entry. His state is tested beside his routes too
 // (tests/launchpad-buddy-gen4.test.ts).
 
 const posix = test.skipIf(process.platform === "win32");
@@ -24,7 +23,12 @@ async function folderOf(parent: string, buddy: boolean) {
   await mkdir(join(folder, "personalspace"), { mode: 0o700 });
   await initializeHandoverFolder(folder, {
     preset: "hosted-personal",
-    machine: personalWithEntry(20999, false, false, buddy),
+    machine: personalWithEntry(
+      20999,
+      false,
+      false,
+      buddy && join(parent, "Buddy"),
+    ),
     profile: presetProfile("hosted-personal", executionOs(process.platform), {
       locale: "en",
     }),
@@ -59,11 +63,9 @@ async function within(
 }
 
 posix(
-  "lazurio buddy status: an entry that names no Buddy GEN4 claims nothing, and without Buddy it is absent",
+  "lazurio buddy status: he is not running while the shared T3 Code's unit is not, and without Buddy it is absent",
   () =>
     within(async (run, folders) => {
-      // The fixture's entry names Buddy's origin alone, the shape of Buddy
-      // GEN3, who is gone: no gateway is asked and nothing is claimed.
       expect(
         await run(["status", "--folder", folders.buddy, "--json"]),
       ).toEqual({
@@ -71,7 +73,8 @@ posix(
         stdout: JSON.stringify({
           kind: "buddy",
           state: "unknown",
-          signIn: { state: "unknown" },
+          reason: "not-running",
+          signIn: { state: "not-needed" },
           locale: "en",
         }),
       });
@@ -84,21 +87,14 @@ posix(
     }),
 );
 
-posix(
-  "Buddy GEN3's sign-in start, sign-out, gen3 remove and archive export and verify, and a wrong command line, are usage",
-  () =>
-    within(async (run, folders) => {
-      for (const args of [
-        ["sign-in", "start"],
-        ["sign-out"],
-        ["sign-in"],
-        ["gen3", "remove"],
-        ["archive", "export"],
-        ["archive", "verify", "/tmp/archive"],
-        ["status", "--apply"],
-        ["status", "--folder", "Lazurio"],
-        ["status", "--json", "--json"],
-      ])
-        expect((await run([...args, "--folder", folders.buddy])).code).toBe(2);
-    }),
+posix("a wrong command line is usage", () =>
+  within(async (run, folders) => {
+    for (const args of [
+      ["sign-in"],
+      ["status", "--apply"],
+      ["status", "--folder", "Lazurio"],
+      ["status", "--json", "--json"],
+    ])
+      expect((await run([...args, "--folder", folders.buddy])).code).toBe(2);
+  }),
 );

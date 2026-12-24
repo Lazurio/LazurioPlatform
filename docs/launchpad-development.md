@@ -69,7 +69,7 @@ frames for additional views is open.
   destination separately. Sign-in, connecting an Integration ([F42](decisions.md#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad)), access
   changes, secrets and deletion stay on the person's own trusted page.
   Never forward a session to a panel or use the agent's browser for consent.
-- Buddy GEN4 ([0210](decision-register.md#0210--buddy-is-a-hermes-agent-inside-the-personal-environment)) keeps its own thread and draft in the same Chat service.
+- Buddy GEN4 ([0210](decision-register.md#0210--buddy-is-a-standing-thread-of-the-personal-environment)) keeps its own thread and draft in the same Chat service.
   The [first task](#first-run-of-an-environment) does not depend on Buddy.
 
 **Client boundary.** Under [0241](decision-register.md#0241--lazurio-app-the-chat-with-agents-on-desktop-and-phone-built-on-t3-code-with-lazurio-and-mausbot-around-it) and [0248](decision-register.md#0248--lazurio-app-alpha-and-unified-lazurio-app-originally-framed-as-gen4-and-gen5-amended-2026-12-05-2026-12-06-2026-12-10-and-2026-12-20) the existing Lazurio App (Alpha)

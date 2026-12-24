@@ -113,22 +113,10 @@ export const skillPaths: readonly SkillPath[] = Object.freeze(
   ),
 );
 
-// Buddy's Lazurio layer (root decision 0210 with its addenda of 2026-10-20
-// evening, point 1, and night; decision F14's addendum of 2026-10-21): the
-// role and rules and the Lazurio skills Lazurio delivers to every Buddy, all
-// in `.agents/buddy/`, Buddy's working directory (`terminal.cwd`). Hermes
-// loads `.hermes.md` from its working directory instead of AGENTS.md and the
-// skills through `skills.external_dirs: [<Folder>/.agents/buddy/skills]`,
-// its lowest tier, so a variant Buddy keeps in `~/.hermes/skills` shadows
-// the Lazurio skill of the same name (Lazurio/hermes-agent d923a5eb,
-// agent/prompt_builder.py and agent/skill_utils.py). No harness discovers
-// this directory (Codex reads `.agents/skills/`), and it stays inside the
-// owned `.agents/`, so the Folder's top level is unchanged. Nobody but
-// Lazurio owned these files: they are no output of the digest manifest.
-// Buddy GEN3 is gone (plan LZD-0033 R9), so Lazurio writes them no more:
-// every change of the Folder removes them (`buddy-layer.ts`). The list stays
-// for that removal, the only reader of these paths, until no Folder an older
-// Lazurio wrote them into is left.
+// The files Lazurio before 0.1.39 wrote into `.agents/buddy/`. Nobody but
+// Lazurio owned them and they are no output of the digest manifest; every
+// change of the Folder removes them (`buddy-layer.ts`), the only reader of
+// this list.
 export const buddyDirectory = ".agents/buddy" as const;
 export const buddySkillNames = Object.freeze([
   "lazurio-t3-orchestration",
@@ -147,8 +135,7 @@ export const buddyLayerPaths: readonly BuddyLayerPath[] = Object.freeze([
   ...buddySkillNames.map(buddySkillPath),
 ]);
 
-// A file the product writes in the Folder: a digest-owned output or a file of
-// Buddy's Lazurio layer.
+// A file the product owns in the Folder or in Buddy's own folder.
 export type FolderFilePath = OutputPath | BuddyLayerPath | BuddyFolderPath;
 
 export const outputPaths = Object.freeze([

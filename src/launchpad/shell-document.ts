@@ -382,8 +382,7 @@ export function shellDocument(
     ownerKey?: string | null;
     theme?: ShellTheme;
     buddyOpen?: boolean;
-    /** Buddy GEN4's sign as the Launchpad follows it (signal.ts); absent
-     * for Buddy GEN3. */
+    /** Buddy GEN4's sign as the Launchpad follows it (signal.ts). */
     buddySignal?: BuddySignal;
     chatPanel?: boolean;
   }>,

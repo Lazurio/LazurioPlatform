@@ -50,12 +50,11 @@ export type BuddyFolderWriteFailure = Readonly<{
 }>;
 
 // Buddy's instructions after every change of the Folder (plan LZD-0033, R2):
-// a person the handover names converted (`entry.buddy.generation: 4`, the
-// binding's `buddyFolder`) gets Buddy GEN4's folder with the persona of
-// Nastavení → Buddy. Every other Folder has no Buddy who reads a layer:
-// the files Lazurio owned of Buddy GEN3's layer in `.agents/buddy/` are
-// removed (`buddy-layer.ts`). An
-// absent or unreadable persona renders the generic, formal text.
+// where the handover names Buddy (`entry.buddy.generation: 4`, the binding's
+// `buddyFolder`) he gets his folder with the persona of Nastavení → Buddy.
+// In every other Folder the files an older Lazurio kept in `.agents/buddy/`
+// are removed (`buddy-layer.ts`). An absent or unreadable persona renders the
+// generic, formal text.
 //
 // The home is the Folder's parent: a hosted Folder is `<home>/Lazurio` of
 // its operator, whose home the binding checked against the account's own
@@ -235,7 +234,7 @@ export async function writeBuddyGen4Locked(
 // (Lazurio/t3code#214). Lazurio owns exactly the files of
 // `buddyFolderPaths` there and nothing else: Buddy's own notes, the pilot's
 // files and anything the person keeps beside them are never listed, read,
-// moved or removed. As for Buddy GEN3's layer, no digest proves ownership:
+// moved or removed. No digest proves ownership:
 // a refresh writes each file over whatever bytes are there and keeps a file
 // whose bytes are the rendered ones. The folder is created owner-only when
 // absent, in an existing home; an existing one is accepted only as a real

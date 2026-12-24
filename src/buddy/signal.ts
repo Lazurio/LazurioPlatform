@@ -180,8 +180,7 @@ export function createBuddySignalFollower(seams: BuddySignalFollowerSeams) {
 export type BuddySignalFollower = ReturnType<typeof createBuddySignalFollower>;
 
 /** The Launchpad's follower: only for an entry that names Buddy GEN4, and
- * only where the installed service says how to start it; null elsewhere,
- * Buddy GEN3 included. */
+ * only where the installed service says how to start it; null elsewhere. */
 export function buddySignalFollowerFor(
   entry: MachineEntry | null | undefined,
   start: BuddySignalFollowerSeams["start"] | undefined,

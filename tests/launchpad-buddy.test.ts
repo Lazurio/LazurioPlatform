@@ -29,8 +29,7 @@ import { freePort } from "./fixtures/ports";
 
 // Decisions F63 and F65 in the Launchpad: `GET /api/buddy` and his persona on
 // a hosted Osobní Prostředí whose entry names Buddy. The POST passes only the
-// hosted same-origin rule; elsewhere every route is absent. Buddy GEN3's
-// sign-in routes and his Hermes gateway went with him (plan LZD-0033 R9).
+// hosted same-origin rule; elsewhere every route is absent.
 
 const posix = test.skipIf(process.platform === "win32");
 type Json = Record<string, unknown>;
@@ -47,13 +46,8 @@ async function hosted(
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-buddy-")),
   );
-  // The account's home, with the `~/.hermes` Buddy GEN3's persona files go
-  // to until they leave with him.
   const fake = { userHome: join(parent, "home") };
-  await mkdir(join(fake.userHome, ".hermes"), {
-    recursive: true,
-    mode: 0o700,
-  });
+  await mkdir(fake.userHome, { mode: 0o700 });
   const bin = join(fake.userHome, ".local", "bin");
   await mkdir(bin, { recursive: true, mode: 0o700 });
   const folder = join(parent, "Lazurio");
@@ -68,7 +62,12 @@ async function hosted(
   const machine =
     kind === "organization"
       ? organizationWithEntry(port)
-      : personalWithEntry(port, false, false, kind === "buddy");
+      : personalWithEntry(
+          port,
+          false,
+          false,
+          kind === "buddy" && join(parent, "Buddy"),
+        );
   const entry = machine.entry;
   if (entry === undefined) throw new Error("The fixture has an entry");
   await initializeHandoverFolder(folder, {
@@ -139,7 +138,7 @@ async function hosted(
 }
 
 posix(
-  "GET /api/buddy: an entry that names no Buddy GEN4 claims nothing, in the Folder's locale",
+  "GET /api/buddy: not running while the shared T3 Code's unit is not, in the Folder's locale",
   async () => {
     const app = await hosted();
     try {
@@ -148,7 +147,8 @@ posix(
         body: {
           kind: "buddy",
           state: "unknown",
-          signIn: { state: "unknown" },
+          reason: "not-running",
+          signIn: { state: "not-needed" },
           locale: "cs",
           // No persona here (F65): the page offers an empty introduction.
           persona: null,
@@ -205,7 +205,7 @@ posix(
 );
 
 posix(
-  "each route takes its method, JSON of its exact fields and no query; Buddy GEN3's sign-in routes are gone",
+  "each route takes its method, JSON of its exact fields and no query",
   async () => {
     const app = await hosted();
     try {
@@ -256,17 +256,6 @@ posix(
         status: 400,
         body: { error: "invalid-query" },
       });
-      // Buddy GEN3's sign-in routes are no Buddy route any more.
-      for (const path of [
-        "/api/buddy/sign-in/start",
-        "/api/buddy/sign-in/poll",
-        "/api/buddy/sign-in/cancel",
-        "/api/buddy/sign-out",
-      ]) {
-        const answer = await app.post(path, {});
-        expect(answer.status).toBe(404);
-        expect(answer.body.error).not.toBe("buddy-absent");
-      }
     } finally {
       await app.close();
     }
@@ -409,8 +398,6 @@ posix(
         user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
         confirmed: true,
         revision: written,
-        // The fixture's entry names no Buddy GEN4: nothing derives from the
-        // names here, and nothing stays on its way.
         pending: false,
       };
       expect(saved).toEqual({
@@ -419,7 +406,7 @@ posix(
           kind: "persona",
           outcome: "written",
           persona: shown,
-          applied: { state: "skipped", reason: "not-gen4" },
+          applied: { state: "applied" },
         },
       });
       expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual(shown);
@@ -430,14 +417,13 @@ posix(
         {
           scope: "buddy-persona",
           operation: "apply",
-          outcome: "skipped",
-          reason: "not-gen4",
+          outcome: "applied",
         },
         {
           scope: "buddy-persona",
           operation: "save",
           outcome: "written",
-          applied: "skipped",
+          applied: "applied",
         },
       ]);
       const everything = lines.lines.join("\n");

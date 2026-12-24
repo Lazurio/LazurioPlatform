@@ -26,7 +26,7 @@ import type { ProcessRunner } from "../src/update/self-check";
 import { userManager, userRuntime } from "./fixtures/user-manager";
 
 // The brain onto the person's vault (plan LZD-0033 R11a), the decision and
-// the rebuild Machines' `Vault` makes today, against stand-ins: gh, git and
+// the rebuild, against stand-ins: gh, git and
 // gbrain answer what they would, the brain's HTTP API is a function, and
 // systemctl is recorded. Fictional repositories and tokens; no network.
 

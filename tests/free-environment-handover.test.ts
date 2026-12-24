@@ -93,13 +93,7 @@ const personalHandover = {
     headscale_server_url: "https://network.example.invalid",
     headscale_hostname: "personal-env-0007",
   },
-  entry: {
-    ...template("lazurio.io"),
-    buddy: {
-      external_origin: "https://buddy.{dns_slug}.lazurio.io",
-      listen_port: 3774,
-    },
-  },
+  entry: template("lazurio.io"),
 };
 /** A free work Environment's handover. */
 const { team: _team, ...workOwner } = organization.owner;
@@ -297,9 +291,6 @@ test("a bound personal receipt makes its first assignee the owner, its account t
   );
   expect(context.entry?.modules.origin_template).toBe(
     "https://{module}.example-person.lazurio.io",
-  );
-  expect(context.entry?.buddy?.external_origin).toBe(
-    "https://buddy.example-person.lazurio.io",
   );
   expect("assignment_receipt" in context).toBe(false);
   expect(Object.isFrozen(context.operator)).toBe(true);

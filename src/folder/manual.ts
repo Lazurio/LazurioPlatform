@@ -43,7 +43,6 @@ import {
   agentTools,
   aiSignInRouting,
   assignmentLine,
-  buddyChatRouting,
   buddyPublicationRules,
   buddyWindowRouting,
   chatgptAppsLine,
@@ -735,8 +734,7 @@ function ownInstructionsPassage(
       `Own instructions are text in which the user says how agents work with them in this Environment (decision 0233). They are a setting of the Environment, not an edit of a generated file: the Folder renders them near the beginning of \`AGENTS.md\`, right after the communication voice, so an agent whose harness reads \`AGENTS.md\` gets them.${buddy.en} No update stops on them. They grant nothing. Where they conflict, Lazurio's rules and the rules of the Organization you work in win, and you tell the user why you do not follow the instruction.`,
     ),
     // Matěj 2026-12-06: agents may write on their own, with a notice and an
-    // undo (root decision 0233's addendum of that day). Hermes Agent's memory
-    // tool inspired the exact-line match; it has no undo or tombstone.
+    // undo (root decision 0233's addendum of that day).
     t(
       '- **Řádek na slovo uživatele.** Když tě požádá, ať si zapamatuješ, jak s ním pracovat, navrhni mu přesné znění a po jeho souhlasu ho ulož: `lazurio folder instructions add "<řádek>"`. Celý text ukáže `lazurio folder instructions show`, nahradí ho `set` a odstraní `clear`.',
       '- **A line on the user\'s word.** When they ask you to remember how to work with them, propose the exact wording and, once they agree, save it: `lazurio folder instructions add "<line>"`. `lazurio folder instructions show` prints the whole text, `set` replaces it and `clear` removes it.',
@@ -3808,11 +3806,7 @@ function operatorClient(
       : [aiSignInRouting(origin, githubIdentity(preset, machine))].filter(
           (line): line is NonNullable<typeof line> => line !== null,
         )),
-    ...(machine.entry?.buddyFolder !== undefined
-      ? [buddyWindowRouting]
-      : machine.entry?.buddyOrigin !== undefined
-        ? [buddyChatRouting(machine.entry.buddyOrigin)]
-        : []),
+    ...(machine.entry?.buddyFolder === undefined ? [] : [buddyWindowRouting]),
     ...workOnly,
     chats,
   ];

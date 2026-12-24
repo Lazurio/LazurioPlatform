@@ -397,20 +397,20 @@ test("the binding records Buddy's origin only on a personal Machine, of its own 
   ).toThrow();
 });
 
-// The handover's `entry.buddy` (Machines #811, v0.12.191; F61's addendum of
-// 2026-10-22): a personal VM that declares Buddy carries his own T3 Code's
-// origin and loopback port, and the binding records the origin.
+// The handover's `entry.buddy` (plan LZD-0033): a personal VM that declares
+// Buddy carries his folder, his profile and his window's origin, and the
+// binding records them.
 test("the handover's entry.buddy projects Buddy's origin into the binding, and its Launchpad names him", () => {
   const document = { ...personal, entry: withHandoverBuddy(entries.personal) };
   const context = parseMachineContext(Buffer.from(JSON.stringify(document)));
   expect(context.entry?.buddy).toEqual({
+    generation: 4,
+    folder: "/home/operator/Buddy",
+    profile: "buddy",
     external_origin: "https://buddy.example.lazurio.io",
-    listen_port: 3774,
   });
   const recorded = binding(document);
   expect(recorded.entry?.buddyOrigin).toBe("https://buddy.example.lazurio.io");
-  // Only the origin: the loopback port of his T3 Code is the gateway's.
-  expect(JSON.stringify(recorded)).not.toContain("3774");
   expect(recorded).toEqual(personalWithEntry(20000, false, false, true));
   // It reads back as the Folder records it, and the Launchpad names him.
   expect(parseMachineBinding(JSON.parse(JSON.stringify(recorded)))).toEqual(
@@ -1973,7 +1973,7 @@ test("Buddy GEN4's sign on the launcher: a badge and words per state, none while
     startedBy: "person",
   });
   bubble.update();
-  // Buddy GEN3, or no sign followed: the launcher as before.
+  // No sign followed: the plain launcher.
   expect(last()?.launcher.sign).toBeNull();
   expect(last()?.launcher.badge).toBeNull();
   const shown: [ShellBuddySignal["state"], string | null, string][] = [

@@ -16,12 +16,9 @@ import { applyBuddyFolderPersona, buddyFolderInPlace } from "./persona-folder";
 // `lazurio buddy persona [--apply] [--confirm]` (decision F64): Buddy's
 // persona as it is, and, with `--apply`, what derives from it put in place.
 // For Buddy GEN4 (plan LZD-0033, R3) that is his folder `~/Buddy`
-// (persona-folder.ts): no Hermes, no gateway to restart, no T3 Code of his
-// own. Buddy GEN3's derivations (SOUL.md, his gateway's acting sender, his
-// stored prompts and his own T3 settings) are gone with him (plan LZD-0033
-// R9); on any other Environment it does nothing (`not-gen4`). The Launchpad
-// calls the same core from Začínáme and Nastavení → Buddy
-// (`persona-save.ts`).
+// (persona-folder.ts); on any other Environment it does nothing
+// (`not-gen4`). The Launchpad calls the same core from Začínáme and
+// Nastavení → Buddy (`persona-save.ts`).
 
 /** The persona as the Launchpad and the command show it. */
 export type PersonaView = Readonly<{

@@ -236,9 +236,8 @@ the exact body that left. State is recognized from disk alone:
 | Finished Folder | present | Steps 6–10 | Continue verification |
 
 **Per platform.** macOS: the install base shares its directory with the legacy server
-state (4.3). Linux computers with a root checkout: a legacy Buddy bridge or resident
-unit running from the checkout is a stop condition and goes to the hosted Buddy
-manual. Windows (later): a rename fails while any handle is open; aliases are
+state (4.3). Linux computers with a root checkout: a service unit running from the
+checkout is a stop condition. Windows (later): a rename fails while any handle is open; aliases are
 junctions; `%LOCALAPPDATA%\Lazurio` is both the legacy server state and the planned
 install base.
 

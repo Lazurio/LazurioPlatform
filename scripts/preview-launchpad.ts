@@ -311,7 +311,7 @@ const hubRouted = <T extends { entry?: object }>(binding: T): T =>
     : { ...binding, entry: { ...binding.entry, browserListenPort: hubPort } };
 // Buddy's frame routed by a personal preview's entry (decision F60).
 // With `buddy-gen4` instead, the entry also records Buddy GEN4's folder
-// (plan LZD-0033): no Hermes of his own, and his step shows only his names.
+// (plan LZD-0033), and his step shows only his names.
 const withBuddyGen4 =
   process.argv[2] === "personal" &&
   process.argv.slice(3).includes("buddy-gen4");
@@ -696,8 +696,7 @@ if (withBuddyGen4) {
   );
 }
 // Buddy's persona as the installer leaves it, for the person to confirm in
-// "Seznamte se s Buddym". Buddy GEN3's Hermes stand-in went with him (plan
-// LZD-0033 R9).
+// "Seznamte se s Buddym".
 if (withBuddy && !withBuddyGen4) {
   await writePersona(
     home,

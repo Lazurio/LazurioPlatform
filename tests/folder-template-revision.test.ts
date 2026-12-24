@@ -41,9 +41,6 @@ function renderedDigest(): string {
     hash.update(`${index}\0`);
     for (const path of recordedOutputPaths(outputs))
       hash.update(`${path}\0${outputs[path]}\0`);
-    // Buddy GEN3's Lazurio layer, which carried the same revision (decision
-    // F14's addendum of 2026-10-21), is no longer rendered (plan LZD-0033
-    // R9, base-instructions-190).
   }
   return hash.digest("hex");
 }

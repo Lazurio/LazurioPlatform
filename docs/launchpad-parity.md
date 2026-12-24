@@ -816,7 +816,7 @@ the personal lane of the switch is qualified on Ubuntu only.
 
 **M6 is a rebuild with state transfer** (Matěj, 2026-09-28). It must be seamless
 for the owner: an outage of about one hour is acceptable, but SSH keys, sign-ins and
-the owner's Buddy (resident on the personal VM, with his memory) must not need
+the owner's Buddy with his memory must not need
 to be set up again. It also keeps Machines' own hard constraint for personal VMs:
 nothing may require re-pairing an owner's client devices, and a joined guest keeps
 its Headscale node, tailnet address and SSH host key (`M:docs/personal-vm.md:30-32`).

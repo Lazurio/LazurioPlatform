@@ -24,12 +24,10 @@ import {
 import { binding } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
 
-// Buddy GEN3's Lazurio layer in `.agents/buddy/` (root decision 0210, F14's
-// addendum of 2026-10-21) is no longer written: Buddy GEN3 is gone (plan
-// LZD-0033 R9). A Folder whose binding names no Buddy GEN4 removes the files
-// Lazurio owned of it at every change, and leaves every other file there and
-// any path that is no regular file of its own. Buddy GEN4's folder is tested
-// in tests/folder-buddy-gen4.test.ts.
+// The files Lazurio before 0.1.39 wrote into `.agents/buddy/`: a Folder whose
+// binding names no Buddy removes them at every change, and leaves every other
+// file there and any path that is no regular file of its own. Buddy's own
+// folder is tested in tests/folder-buddy-gen4.test.ts.
 
 const machine = binding(personal);
 const noChoices = {

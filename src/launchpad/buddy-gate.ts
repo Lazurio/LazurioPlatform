@@ -44,7 +44,7 @@ export const buddyT3Active = async (
   systemctl(service, 10_000, "is-active", "--quiet", t3codeUnit);
 
 /** Buddy's facts: Buddy GEN4's from the shared T3 Code's unit; for any
- * other entry no claim (Buddy GEN3 is retired, plan LZD-0033 R9). */
+ * other entry no claim. */
 export async function buddyFactsOf(
   entry: MachineEntry | null,
   service: ServiceRun,

@@ -139,14 +139,12 @@ export type MachineEntry = Readonly<{
   // Buddy GEN4 (plan LZD-0033, Machines#1398): `generation: 4`, his folder
   // and profile, and his window's origin where kept, served by the shared
   // T3 Code; no port of his own.
-  buddy?:
-    | Readonly<{ external_origin: string; listen_port: number }>
-    | Readonly<{
-        generation: 4;
-        folder: string;
-        profile: "buddy" | "employee";
-        external_origin?: string;
-      }>;
+  buddy?: Readonly<{
+    generation: 4;
+    folder: string;
+    profile: "buddy" | "employee";
+    external_origin?: string;
+  }>;
 }>;
 // This Environment's own vault (root decision 0198 point 1, DEV-6631 contract
 // C2): the network's Lazurio Vaultwarden, the technical account the network

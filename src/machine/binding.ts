@@ -168,9 +168,12 @@ function entry(input: HandoverEntry): MachineEntry {
         : { buddyOrigin: input.buddy.external_origin }),
       // Buddy GEN4 (plan LZD-0033): the folder the Folder writes and its
       // profile.
-      ...(input.buddy !== undefined && "generation" in input.buddy
-        ? { buddyFolder: input.buddy.folder, buddyProfile: input.buddy.profile }
-        : {}),
+      ...(input.buddy === undefined
+        ? {}
+        : {
+            buddyFolder: input.buddy.folder,
+            buddyProfile: input.buddy.profile,
+          }),
     });
   } catch {
     throw new MachineContextError("machine-context-invalid");

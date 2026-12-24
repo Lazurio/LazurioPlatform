@@ -33,7 +33,6 @@ import {
 import { renderOutputs } from "../src/folder/preview";
 import {
   aiSignInRouting,
-  buddyChatRouting,
   buddyPublicationRules,
   buddyWindowRouting,
   launchpadRouting,
@@ -53,8 +52,6 @@ import {
   bindings,
   entries,
   personalRelationships,
-  personalWithEntry,
-  withBuddy,
   workRelationships,
 } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
@@ -1100,14 +1097,14 @@ test("with a hosted entry agents send the Operator to the Launchpad for sign-ins
     }
 });
 
-// Where the user finds Buddy GEN4 (plan LZD-0033): where the binding says
-// this Osobní Prostředí has moved to him (`buddyFolder`), AGENTS.md and the
-// manual say, right after the Launchpad's lines, that he is in a window in
-// this Environment's Lazurio opened from the figure, with no address of his
-// own, and agents never write to him (root decision 0210). Buddy GEN3's
-// address (`buddyOrigin`, decision F60) is no longer named anywhere, and an
-// Environment not moved yet gets no line about the window.
-test("where the binding names Buddy GEN4, agents point the user to his window in Lazurio and never write to him; no file names Buddy GEN3's address", () => {
+// Where the user finds Buddy GEN4 (plan LZD-0033): where the binding names
+// him (`buddyFolder`), AGENTS.md and the manual say, right after the
+// Launchpad's lines, that he is in a window in this Environment's Lazurio
+// opened from the figure, with no address of his own, and agents never write
+// to him (root decision 0210). His window's origin (`buddyOrigin`, decision
+// F60) is named nowhere, and an Environment without him gets no line about
+// the window.
+test("where the binding names Buddy GEN4, agents point the user to his window in Lazurio and never write to him; no file names his window's origin", () => {
   const gen4 = binding({
     ...personal,
     relationships: personalRelationships,
@@ -1165,40 +1162,8 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
     expect(outputs["AGENTS.md"]).toContain(noChannel[locale]);
     expect(outputs["AGENTS.md"]).toContain("`~/Buddy`");
   }
-  // An Environment not moved to Buddy GEN4 keeps Buddy GEN3's chat routing
-  // (decision F14's addendum of 2026-10-26) until its move (plan LZD-0033
-  // R9): one line with his recorded address in AGENTS.md and the manual, and
-  // no line about the window.
-  const gen3 = [
-    personalWithEntry(20000, false, false, true),
-    personalWithEntry(20000, true, true, true),
-    binding({
-      ...personal,
-      relationships: personalRelationships,
-      entry: withBuddy(entries.personal),
-    }),
-  ];
-  const origin = "https://buddy.example.lazurio.io";
-  for (const machine of gen3) {
-    expect(machine.entry?.buddyOrigin).toBe(origin);
-    for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
-        preset: "hosted-personal",
-        machine,
-        profile: presetProfile("hosted-personal", "linux", { locale }),
-      });
-      for (const path of ["AGENTS.md", "manual/this-machine.md"] as const) {
-        const lines = outputs[path].split("\n");
-        expect(lines.filter((line) => line.includes(origin))).toEqual([
-          buddyChatRouting(origin)[locale],
-        ]);
-      }
-      for (const text of Object.values(outputs))
-        expect(text).not.toContain(window[locale]);
-    }
-  }
-  // Buddy GEN4 and every Environment without Buddy name no Buddy GEN3 address.
-  const without = [
+  // No Environment names an address of his, and one without him no window.
+  const every = [
     { preset: "hosted-personal" as const, machine: gen4, os: "linux" as const },
     ...allowedPresets(tryBinding()).map((preset) => ({
       preset,
@@ -1207,21 +1172,15 @@ test("where the binding names Buddy GEN4, agents point the user to his window in
     })),
     ...journeys,
   ];
-  for (const { preset, machine, os } of without)
+  for (const { preset, machine, os } of every)
     for (const locale of ["cs", "en"] as const) {
-      if (
-        machine?.entry?.buddyOrigin !== undefined &&
-        machine.entry.buddyFolder === undefined
-      )
-        continue;
       const outputs = renderOutputs({
         preset,
         machine,
         profile: presetProfile(preset, os, { locale }),
       });
       for (const text of Object.values(outputs)) {
-        expect(text).not.toContain("- Chat s Buddym, jeho konverzace");
-        expect(text).not.toContain("- Buddy's chat, his conversation");
+        expect(text).not.toContain("https://buddy.");
         if (machine?.entry?.buddyFolder === undefined)
           expect(text).not.toContain(window[locale]);
       }
