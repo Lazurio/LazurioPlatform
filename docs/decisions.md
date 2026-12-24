@@ -2096,7 +2096,7 @@ one Machine).
     tool (Claude Code `AskUserQuestion`, Codex `request_user_input`, Hermes `clarify`), not only
     in the text of a message;
   - 2–4 options, the recommended one first marked „(Doporučeno)“ ("(Recommended)"), with the
-    context in the message above the question;
+    context in the message above the question and the essential facts repeated in the question itself (0211, 2026-12-24);
   - first the agent does everything that does not depend on the answer, and asks only when the
     work cannot continue safely without it or the decision is the person's; it never asks about
     what it can find out itself;
@@ -2106,6 +2106,13 @@ one Machine).
     asks in text with numbered options and says that it waits and what is on hold;
   - a subagent, a Lazurio MausBot bot or an automated reviewer has no person in its session: it
     does not use the tool and passes the question in its output to whoever gave it the work.
+- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy, AI Employee
+  and connected computer share `questionWording` outside the customizable voice. A decision
+  must make sense without earlier messages, even when relayed. Give the situation, the reason
+  for asking, the choice and its practical effects in plain language. Explain any recommendation.
+  Omit pull request and issue links and numbers from the introduction, question and options.
+  Keep relevant figures, required action links and exact previews. The channel and the
+  exceptions for Publication are unchanged.
 - **A request that the person does something is a question too (2026-10-24, at Matěj's
   request).** Entering a verification code, signing in, or confirming or checking something is
   asked the same way. The question says exactly what to do, with the link, the code and until

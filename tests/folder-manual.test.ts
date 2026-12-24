@@ -1579,26 +1579,23 @@ test("agents ask people through the harness's question tool, and the handoff's c
       // are in the manual's safe habits.
       for (const part of cs
         ? [
-            "si vyžádej nástrojem svého harnessu na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`), nikdy jen textem ve zprávě",
-            "(ověřovací kód, přihlášení, potvrzení)",
-            "2–4 volby, doporučenou první s označením „(Doporučeno)“, kontext ve zprávě nad otázkou.",
-            "Nejdřív udělej, co na odpovědi nezávisí",
-            "Volba Publikace v nástroji je výslovný pokyn k Publikaci v aktuálním threadu, stejně jako „Publikuj“.",
-            "Bez nástroje na otázky se zeptej textem s očíslovanými volbami a napiš, co do té doby stojí.",
-            "Jako subagent, bot Lazurio MausBotu nebo automatický reviewer uživatele v relaci nemáš: nástroj nepoužij a otázku předej ve svém výstupu tomu, kdo ti práci zadal",
-            "Otázky v `manual/working-here.md`",
+            "O rozhodnutí, odpověď i úkon žádej nástrojem na otázky (Claude Code `AskUserQuestion`, Codex `request_user_input`)",
+            "Kontext dej i nad otázku. Nabídni 2–4 volby. Doporučenou dej první s „(Doporučeno)“. U Publikace nedoporučuj žádnou.",
+            "Nejdřív udělej vše nezávislé. Ptej se jen na rozhodnutí uživatele nebo co sám nezjistíš a bez čeho nelze bezpečně pokračovat.",
+            "Volba Publikace platí jako „Publikuj“ v tomto vlákně.",
+            "Bez nástroje očísluj volby v chatu a uveď, co stojí.",
+            "Subagent, bot Lazurio MausBotu a automatický recenzent nástroj nepoužijí, otázku předají zadavateli ve výstupu",
           ]
         : [
-            "through your harness's question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`), never only in a message",
-            "(a verification code, a sign-in, a confirmation)",
-            "2–4 options, the recommended one first marked “(Recommended)”, the context in the message above.",
-            "First do what does not depend on the answer",
-            "A Publication choice made in the tool is an explicit instruction to Publish in the current thread, just like “Publish”.",
-            "Without a question tool, ask in text with numbered options and say what is on hold.",
-            "As a subagent, a Lazurio MausBot bot or an automated reviewer there is no user in your session: do not use the tool, and pass the question in your output to whoever gave you the work",
-            "Questions in `manual/working-here.md`",
+            "Request decisions, answers and actions via the question tool (Claude Code `AskUserQuestion`, Codex `request_user_input`)",
+            "Also give context above. Offer 2–4 options, recommended first “(Recommended)”. Stay neutral on Publication.",
+            "Do independent work first. Ask only for user decisions or facts you cannot find but need to proceed safely.",
+            "Choosing Publication means “Publish” in this thread.",
+            "Without the tool, number options in chat and say what is on hold.",
+            "Subagents, Lazurio MausBot bots and automated reviewers skip the tool and return questions to the requester in their output",
           ])
         expect(rule).toContain(part);
+      expect(rule).toContain("0211, `manual/working-here.md`");
       for (const part of cs
         ? [
             "Stejně polož i žádost, aby uživatel něco udělal (zadal ověřovací kód, přihlásil se, něco potvrdil nebo zkontroloval)",
